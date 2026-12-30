@@ -790,23 +790,19 @@ pub fn prepare_installed_pending_source_scope(
       Some(source)
     }
   }
-  let wait_supplied_inputs = if whole || keyed is Some(_) {
-    Some(async fn(task, borrow_managed) noraise {
-      if whole {
-        for
-          occurrence in 0..<@publication_host.client_direct_acquisition_occurrence_count(
-            direct,
-          ) {
-          if @publication_host.client_direct_acquisition_occurrence_at(
-              direct, occurrence,
-            )
-            is Some((_, _, receiving_task)) &&
-            receiving_task == task &&
-            !plan.graph.is_capture_task(task) {
-            match receive(task, occurrence) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
-            }
+  let wait_supplied_inputs = Some(async fn(task, borrow_managed) noraise {
+      let count = @publication_host.client_direct_acquisition_occurrence_count(
+        direct,
+      )
+      for occurrence in 0..<count {
+        if @publication_host.client_direct_acquisition_occurrence_at(
+            direct, occurrence,
+          )
+          is Some((_, _, receiving_task)) &&
+          receiving_task == task {
+          match receive(task, occurrence) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
           }
         }
       }
@@ -814,9 +810,6 @@ pub fn prepare_installed_pending_source_scope(
         keyed_task is Some(keyed_left) &&
         task == keyed_left.task() {
         let captures = []
-        let count = @publication_host.client_direct_acquisition_occurrence_count(
-          direct,
-        )
         for occurrence in 0..<count {
           guard installed_pending_source_capture_original(owner, occurrence)
             is Some(capture) else {
@@ -859,29 +852,7 @@ pub fn prepare_installed_pending_source_scope(
         })
       }
       Ok(())
-    })
-  } else {
-    None
-  }
-  let acquire_prefix = if plan.captures.is_empty() {
-    None
-  } else {
-    Some(task => {
-      for
-        occurrence in 0..<@publication_host.client_direct_acquisition_occurrence_count(
-          direct,
-        ) {
-        if @publication_host.client_direct_acquisition_binding_at(
-            direct, occurrence,
-          )
-          is Some(@publication_host.CaptureTask(selected)) &&
-          selected == task {
-          return receive(task, occurrence)
-        }
-      }
-      Err(UnsupportedGraph)
-    })
-  }
+  })
   prepare_local_tasks_guarded(
     setup,
     finalization_quantum,
@@ -895,7 +866,6 @@ pub fn prepare_installed_pending_source_scope(
     first=@strategy.graph_captured_prefix(plan.graph),
     whole_source=if whole { Some(plan) } else { None },
     captured_source=if whole { None } else { Some(plan) },
-    acquire_prefix~,
     cleanup_ready~,
     on_first_compute_yield~,
     wait_supplied_inputs~,
@@ -1061,7 +1031,6 @@ fn[Output] prepare_local_tasks_guarded(
   whole_source~ : ClientInstalledManagedCapturePlan? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
   captured_source~ : ClientInstalledManagedCapturePlan? = None,
-  acquire_prefix~ : (async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise)? = None,
   prepare_whole_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -1085,8 +1054,14 @@ fn[Output] prepare_local_tasks_guarded(
   let count = @strategy.graph_task_count(graph)
   // Do not size the retained task table from an unsupported graph. Stopping
   // this original run is still its caller-owned cleanup, not another attempt.
+  let first_pending = if wait_supplied_inputs is Some(_) &&
+    graph.is_capture_task(0) {
+    0
+  } else {
+    first
+  }
   if count < first ||
-    (count == first && (compute is None || acquire_prefix is None)) {
+    (count == first && (compute is None || first_pending == first)) {
     let cleanup = () => {
       cleanup_ready.map(ready => ready()).unwrap_or(true) &&
       close_local_values_tasks(run, [])
@@ -1139,7 +1114,6 @@ fn[Output] prepare_local_tasks_guarded(
   let supplied_whole = whole_source is Some(_)
   let prepares_whole_inputs = prepare_whole_task is Some(_) ||
     wait_supplied_inputs is Some(_)
-  let first_pending = if acquire_prefix is Some(_) { 0 } else { first }
   if @strategy.graph_captured_prefix(graph) != first ||
     (
       !continuation &&
@@ -1697,23 +1671,6 @@ fn[Output] prepare_local_tasks_guarded(
         return Err(reject(Fenced))
       }
       match expected {
-        Some(index) if graph.is_capture_task(index) &&
-          acquire_prefix is Some(acquire) =>
-          Ok(
-            Some({
-              index,
-              await_inputs: None,
-              start_original: () => {
-                Ok(
-                  Some(
-                    local_cooperative_task(run, index, current, reject, () => {
-                      ComputeWaitIo(() => acquire(index))
-                    }),
-                  ),
-                )
-              },
-            }),
-          )
         Some(index) =>
           Ok(
             Some({
@@ -1727,7 +1684,8 @@ fn[Output] prepare_local_tasks_guarded(
                     return Err(Fenced)
                   }
                   if wait_supplied_inputs is Some(wait) {
-                    if carrier_storage is None &&
+                    if !graph.is_capture_task(index) &&
+                      carrier_storage is None &&
                       @local_driver.local_dispatch_next_carrier_path(installed) {
                       return Err(UnsupportedGraph)
                     }
@@ -1743,6 +1701,10 @@ fn[Output] prepare_local_tasks_guarded(
                     if wait(index, borrow) is Err(issue) {
                       return Err(issue)
                     }
+                    // A Query receipt completes its own task and does not place Compute.
+                    if graph.is_capture_task(index) {
+                      return Ok(())
+                    }
                     // A supplied input may have suspended across cancellation.
                     if observe_placed is Some(_) && !current() {
                       return Err(Fenced)
@@ -1754,7 +1716,18 @@ fn[Output] prepare_local_tasks_guarded(
                   Ok(())
                 })
               },
-              start_original: () => start_original(expected),
+              start_original: () => {
+                if graph.is_capture_task(index) {
+                  if !current() {
+                    return Err(reject(Fenced))
+                  }
+                  if !@strategy.captured_task_completed(run, index) {
+                    return Err(reject(UnsupportedGraph))
+                  }
+                  return Ok(None)
+                }
+                start_original(expected)
+              },
             }),
           )
         None if continuation => Ok(None)

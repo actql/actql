@@ -99,23 +99,6 @@ pub fn[Output] open_local_cooperative_task_scope(
 }
 
 ///|
-fn local_cooperative_task(
-  run : @strategy.CapturedDAG,
-  index : Int32,
-  current : () -> Bool,
-  refuse : (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure,
-  physical : () -> LocalValuesComputeTurn,
-) -> LocalValuesPreparedTask {
-  local_cooperative_task_with_progress(
-    run,
-    index,
-    current,
-    refuse,
-    local_cooperative_single_turn(physical),
-  )
-}
-
-///|
 fn local_cooperative_single_turn(
   physical : () -> LocalValuesComputeTurn,
 ) -> (Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue] {

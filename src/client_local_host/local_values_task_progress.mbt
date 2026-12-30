@@ -123,7 +123,14 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
       }
       StartTask(plan) =>
         match plan.await_inputs {
-          Some(wait) => return Ok(AwaitSourceInputs(plan, wait))
+          Some(wait) => {
+            if @strategy.captured_dag_graph(self.run).is_capture_task(
+                plan.index,
+              ) {
+              started(plan.index)
+            }
+            return Ok(AwaitSourceInputs(plan, wait))
+          }
           None => continue StartAfterInputs(plan)
         }
       StartAfterInputs(plan) if @strategy.captured_task_completed_by_ordered_source(
@@ -146,6 +153,16 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           Ok(Some(task)) => {
             started(plan.index)
             continue ComputeTask(plan.index, task)
+          }
+          Ok(None) if @strategy.captured_dag_graph(self.run).is_capture_task(
+              plan.index,
+            ) => {
+            // The checked Query receipt owns completion of this task.
+            completed(plan.index)
+            if yield_committed {
+              return Ok(AfterTaskCommit(plan.index))
+            }
+            continue NextTask
           }
           Ok(None) => break
           Err(issue) => return Err(issue)
