@@ -4,7 +4,7 @@ import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import type {Client} from '@actql/sdk';
 import type {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, stat, writeFile} from 'node:fs/promises';
 import {userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
 import {canonicalJson} from '@actql/sdk/host-port';
@@ -134,7 +134,8 @@ try {
   const requestId = cid({caller_nonce: nonce, epoch_cid: epochCid, version: 'actql-submission-identity/0.1'});
   const state = await run.wait();
   assert.equal(state.status, 'succeeded');
-  assert.equal((await run.result('records').all()).length, 2);
+  const rows = await run.result('records').all();
+  assert.equal(rows.length, 2);
   assert.ok(state.control);
   const expectedRevision = state.control.revision;
   const cancelId = 'configured-source-cancel';
@@ -146,7 +147,26 @@ try {
   const cancelRef = observed.cancellation.cancelRef;
   assert.equal((await client.cancelRequest(requestId)).kind, 'already_terminal');
 
-  if (transport === 'https') await selectAccount(withoutGrants('run-read'));
+  if (transport === 'local') {
+    const originalFile = await stat(accountPath, {bigint: true});
+    const writes = journal.writeCount(directory);
+    await selectAccount(withoutGrants('run-read'));
+    try {
+      const changedFile = await stat(accountPath, {bigint: true});
+      assert.equal(changedFile.dev, originalFile.dev);
+      assert.equal(changedFile.ino, originalFile.ino);
+      await assert.rejects(run.lookupCancellation(cancelRef), {code: 'ClientHostFailure', cancelRef});
+      assert.equal(journal.writeCount(directory), writes);
+    } finally {
+      await selectAccount(adoptedAccount);
+    }
+    assert.deepEqual(await run.result('records').all(), rows);
+    const restored = await run.status();
+    assert.equal(restored.status, state.status);
+    assert.deepEqual(restored.control, state.control);
+  } else {
+    await selectAccount(withoutGrants('run-read'));
+  }
   assert.deepEqual(await run.lookupCancellation(cancelRef),
     {kind: 'found', cancellation: observed.cancellation});
 
