@@ -40,7 +40,7 @@ struct NativeClientRelationFileWork {
   mut output_bridges : Array[@local.LocalValuesResultExport]?
   mut capture_times : (String, String)?
   mut whole_evidence : NativeRelationFileWholeEvidence?
-  mut model_content : NativeCompletedFileModelContent?
+  mut model_content : NativeLocalScheduledContent?
   mut keyed_lookup : @host.ClientKeyedLookupInput?
   mut publication_original : (
     Array[@publication.RunEvidenceValue],

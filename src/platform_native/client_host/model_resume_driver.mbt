@@ -616,6 +616,7 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
   retain_opened : (
     Result[NativeClientValuesWork, NativeClientValuesWorkFailure],
   ) -> Unit,
+  retain_publication : ((NativeLocalValuesPublicationStage) -> Unit)?,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientValuesWorkFailure]? noraise {
   guard self.requirements is Some(requirements) else { return None }
@@ -635,6 +636,11 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
     Some(assets.fragment),
     assets.ordered,
     requirements,
+    model_content=self.reads.bind(reads => {
+      self.terminal.val.bind(terminal => {
+        retain_publication.map(retain => (reads, terminal.publisher, retain))
+      })
+    }),
     managed=Some(self.managed),
     publisher=self.terminal.val.map(value => value.publisher),
     decision_store=Some(self.store),
@@ -763,7 +769,14 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
         }
       }
       match
-        self.open_values_work(host, assets, now, retain_values, yield_turn~) {
+        self.open_values_work(
+          host,
+          assets,
+          now,
+          retain_values,
+          retain_publication,
+          yield_turn~,
+        ) {
         Some(Ok(work)) => Ok(work)
         Some(Err(failure)) if restored_unknown_failure(
             failure.issue,

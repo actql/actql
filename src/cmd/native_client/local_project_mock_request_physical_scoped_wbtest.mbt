@@ -2183,7 +2183,7 @@ fn native_pure_file_capture_plan(
       manifests=native_request_manifests,
       compilation_limits=limits,
       retained_output=false,
-      provider_factory=native_request_provider_factory,
+      provider_factory=@local_host.native_local_request_provider_factory(),
     ),
   ) catch {
     issue => Err(issue)
@@ -2471,7 +2471,7 @@ fn native_shared_file_effect_observes_and_previews(
     },
     file_limits.page.max_bytes,
     capture_recipes,
-    provider_factory=native_request_provider_factory,
+    provider_factory=@local_host.native_local_request_provider_factory(),
   )
   let (_, members, _) = @local_values.prepared_installed_effect_managed_shape(
     plan,
@@ -3382,7 +3382,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
         @env.get_env_var("ACTQL_TEST_NATIVE_EVIDENCE_CONTRACT").unwrap(),
       ),
     ),
-    provider_factory=native_request_provider_factory,
+    provider_factory=@local_host.native_local_request_provider_factory(),
   )
   assert_true(
     @local_values.prepared_installed_effect_managed_whole_source(plan, 0)
@@ -3901,7 +3901,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
       file_limits.page.max_bytes,
       recipes,
       values=None,
-      provider_factory=native_request_provider_factory,
+      provider_factory=@local_host.native_local_request_provider_factory(),
     )
     |> ignore
     false
@@ -3919,7 +3919,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     file_limits.page.max_bytes,
     recipes,
     values=installation.source_free,
-    provider_factory=native_request_provider_factory,
+    provider_factory=@local_host.native_local_request_provider_factory(),
   )
   let state = @local_host.NativeLocalFileEffectWork::new(
     first, prepared, plan, recipes,

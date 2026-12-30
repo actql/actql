@@ -12,6 +12,19 @@ priv struct ClientInstalledModelContentProvider {
 }
 
 ///|
+fn terminal_model_content_provider_matches(
+  compilation : @publication_host.ClientTaskCompilation,
+  content : ClientInstalledModelContentProvider?,
+) -> Bool {
+  match (terminal_model_content_component(compilation), content) {
+    (None, None) => true
+    (Some(selected), Some(original)) =>
+      physical_equal(selected, original.component)
+    _ => false
+  }
+}
+
+///|
 // The checked single Model component is selected by its original compiler and
 // its one retained occurrence, never by a caller mode or an equal CID.
 fn installed_mock_model_compilation_matches(
@@ -54,7 +67,7 @@ fn installed_mock_model_compilation_matches(
 /// A supplied QueryTime/request pair is already bound to its original Run;
 /// the sequences retain that context without another sample or compilation.
 /// The caller backs the retained pair and all constructor overlap first.
-pub fn prepare_installed_mock_model_source_free_with_contracts(
+fn prepare_installed_mock_model_source_free_with_contracts(
   prepared : @publication_host.PreparedClientProgram,
   compilation : @publication_host.ClientTaskCompilation,
   installed_contracts : ClientInstalledSequenceContracts,
@@ -65,6 +78,7 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
+  terminal_content~ : ClientInstalledModelContentProvider?,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -76,10 +90,8 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(
   if !installed_mock_model_compilation_matches(prepared, compilation) {
     return Err(ForeignOriginal)
   }
-  // This module has no terminal Content provider. The checked original is
-  // still valid, so this is a definite preparation refusal.
-  if terminal_model_content_component(compilation) is Some(_) {
-    return Err(Unsupported)
+  if !terminal_model_content_provider_matches(compilation, terminal_content) {
+    return Err(ForeignOriginal)
   }
   let original = match
     prepare_installed_zero_acquisition_plan(
@@ -106,7 +118,10 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(
   }
   let selected = match
     attach_installed_compute_configuration(
-      prepared, original, retained_output, provider_factory,
+      prepared,
+      original,
+      retained_output,
+      model_module_provider_factory(provider_factory, terminal_content),
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -145,13 +160,8 @@ fn prepare_installed_mock_model_capture_plan(
   if !installed_mock_model_compilation_matches(prepared, compilation) {
     return Err(ForeignOriginal)
   }
-  match (terminal_model_content_component(compilation), terminal_content) {
-    (None, None) => ()
-    (Some(selected), Some(original)) if physical_equal(
-        selected,
-        original.component,
-      ) => ()
-    _ => return Err(ForeignOriginal)
+  if !terminal_model_content_provider_matches(compilation, terminal_content) {
+    return Err(ForeignOriginal)
   }
   let selected = match
     prepare_installed_managed_capture_plan_owned(
@@ -167,13 +177,9 @@ fn prepare_installed_mock_model_capture_plan(
       true,
       source_capacities,
       retained_output~,
-      provider_factory=capacity => {
-        let providers = provider_factory(capacity)
-        if terminal_content is Some(original) {
-          providers.push(original.provider)
-        }
-        providers
-      },
+      provider_factory=model_module_provider_factory(
+        provider_factory, terminal_content,
+      ),
       query_time~,
       model=if compilation.infers.length() == 1 {
         Some(compilation.infers[0])
@@ -195,6 +201,20 @@ fn prepare_installed_mock_model_capture_plan(
     @publication_host.ClientRunCompilation::Tasks(compilation),
   )
   Ok(selected)
+}
+
+///|
+fn model_module_provider_factory(
+  providers : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider],
+  content : ClientInstalledModelContentProvider?,
+) -> (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider] {
+  capacity => {
+    let original = providers(capacity)
+    if content is Some(content) {
+      original.push(content.provider)
+    }
+    original
+  }
 }
 
 ///|

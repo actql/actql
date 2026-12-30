@@ -441,7 +441,10 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   guard prepared.materials is TaskMaterials(materials) else {
     return Err(RecoveredFileSelection)
   }
-  let content = native_file_model_content(materials.compilation)
+  let content = native_scheduled_model_content(
+    prepared.compiled,
+    materials.compilation,
+  )
   let program = materials.prepared
   let graphs = materials.compilation.infers
   let listings = self.recovered_listing_origins()
@@ -672,7 +675,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     native_local_request_provider_factory(),
     (index, _, prefix, suffix) => component(index, prefix, suffix),
     { occurrences, sources: receiving, },
-    terminal_content=content.map(original => original.ports()),
+    terminal_content=content.map(original => original.model_ports()),
   ) catch {
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }
@@ -853,8 +856,9 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
     retain(BusinessEntered(true))
   }
   let content = work.model_content
-  let content_generations = match content {
-    Some(original) => [original.generation]
+  let content_generations = match
+    content.bind(original => original.generation) {
+    Some(generation) => [generation]
     None => []
   }
   let prepared = model
@@ -898,7 +902,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             evidence_entries,
             retain,
             model=Some(model),
-            terminal_content=content.map(original => original.custody),
+            terminal_content=content.bind(original => original.custody),
           )
         Err(issue) if issue.cancelled_save() =>
           self.finish_original_pure_cancelled(
@@ -906,7 +910,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             reference,
             run.compiled,
             model=Some(model),
-            terminal_content=content.map(original => original.custody),
+            terminal_content=content.bind(original => original.custody),
             retain~,
             returned_source_credentials=[],
           )
@@ -915,15 +919,12 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             // Final Content cleanup retires the Store route needed by the
             // stop Write. Return only the unpublished generation while its
             // original Read is current, and fence any unconfirmed return.
-            if content is Some(generated) {
-              guard operation.sqlite_original() is Ok(original) &&
-                generated.custody.abandon_unpublished_generated(
-                  before_stop=original,
-                )
-                is Ok(true) else {
-                return Err(refuse(issue))
-              }
-              retain(AbandonedTerminalContent)
+            if !return_unpublished_model_content(
+                operation,
+                content.bind(original => original.custody),
+                retain,
+              ) {
+              return Err(refuse(issue))
             }
             self.defer_model_result_capacity_failure(
               operation,
@@ -1021,7 +1022,9 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   let driver = match (self.model_content, content_publication) {
     (None, _) => driver
     (Some(content), Some((publisher, retain))) =>
-      content.with_driver(driver, reads, publisher, retain)
+      content.with_model_driver(driver, () => {
+        content.finish_file_model_generation(reads, publisher, retain)
+      })
     (Some(_), None) => return Err(FileWorkSourceBinding)
   }
   let opened = host.open_original_managed_relation_files_source_work(
@@ -1041,7 +1044,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     yield_turn~,
   )
   self.retain_work(opened)
-  if self.model_content is Some(content) && content.issue is Some(issue) {
+  if self.model_content is Some(content) && content.model_issue is Some(issue) {
     return Err(issue)
   }
   match opened {

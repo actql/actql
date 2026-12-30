@@ -10,7 +10,7 @@ pub(all) struct NativeLocalFileEffectWork {
     @host.ClientModelResumePreparationOriginal,
     NativeEffectModelResume,
   )?
-  priv mut store_content : NativeFileEffectContent?
+  priv mut store_content : NativeLocalScheduledContent?
   priv mut keyed_file : NativeLocalEffectKeyedFileOriginal?
   mut scopes : Array[@host.ClientModelReadScope]?
   priv mut model_lookups : Array[NativeModelLookupOccurrence]

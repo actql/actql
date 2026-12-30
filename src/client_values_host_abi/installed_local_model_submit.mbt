@@ -201,6 +201,7 @@ fn InstalledLocalSubmission::adopt_original_model_request(
         run.compiled,
         run.definition,
         plan,
+        self.file,
         owner => self.model.reads = Some(owner),
         () => self.body = None,
         managed => {
@@ -390,6 +391,9 @@ async fn InstalledLocalSubmission::run_original_model(
           Some(assets.fragment),
           assets.ordered,
           requirements,
+          model_content=Some(
+            (reads, publisher, stage => self.retain_publication_stage(stage)),
+          ),
           managed=Some(managed),
           decision_store=Some(store),
           scheduled_model=Some(model),

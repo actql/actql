@@ -317,8 +317,17 @@ fn request_model_fixture(
   } else {
     let original = if model_input {
       prepare_request_model_source_free_module(
-        parent, input, request, compiled, definition, compilation, contracts, true,
-        0, factory,
+        parent,
+        input,
+        request,
+        compiled,
+        definition,
+        compilation,
+        contracts,
+        true,
+        0,
+        factory,
+        terminal_content=None,
       )
     } else {
       prepare_installed_mock_model_source_free_with_contracts(
@@ -330,6 +339,7 @@ fn request_model_fixture(
         assets.ordered,
         retained_output=true,
         provider_factory=factory,
+        terminal_content=None,
       ).unwrap()
     }
     prepare_installed_mock_model_source_free_plan(

@@ -64,7 +64,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         query_contracts~,
       ).map(selected => FileModelModule(selected))
     None => {
-      let prepared = @local_values.prepare_request_model_source_free_module(
+      let prepared = business.file.prepare_original_local_values_model_module(
         parent,
         input,
         request,
@@ -72,11 +72,9 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         definition,
         model.plan.compilation,
         self.installed_contracts,
-        true,
         providers,
-        native_request_provider_factory,
-        component_factory~,
-        components_factory~,
+        component_factory,
+        components_factory,
       ) catch {
         issue => {
           if issue.model_module_preparation_refusal() is Some(problem) {
@@ -160,6 +158,7 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       compiled,
       definition,
       plan,
+      business.file,
       owner => {
         business.model_run = Some({ owner, requirements, })
         business.model_work = Array(capacity=count)

@@ -354,6 +354,7 @@ async fn[E] NativePurePublication::stage_values(
     input.fragment_body,
     input.ordered_body,
     requirements,
+    model_content=None,
     managed~,
     publisher=Some(publisher),
     debug_start=policy.debug_resume.map(requested => {
@@ -796,7 +797,15 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
     retain(BusinessEntered(true))
   }
   let observed = model
-    .finish_model_run_observation(models, graphs)
+    .finish_model_run_observation(
+      models,
+      graphs,
+      generations=match
+        work.terminal_content.bind(content => content.generation) {
+        Some(generation) => [generation]
+        None => []
+      },
+    )
     .map_err(refuse_model)
     .bind(_ => {
       work
@@ -811,16 +820,36 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let contexts = match
-    publisher.original_values_result_contexts(
+  let content = match
+    native_model_content_result_binding(
       run.compiled,
+      run.definition,
+      work.terminal_content.bind(content => content.generation),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(refuse(SourceWork(issue)))
+  }
+  let generations = []
+  for _ in @host.client_compiled_run_result_names(run.compiled) {
+    match publisher.sample_original_generation_cid() {
+      Ok(value) => generations.push(value)
+      Err(issue) => return Err(refuse(Generation(issue)))
+    }
+  }
+  let contexts = match
+    original_source_result_contexts(
+      run.compiled,
+      run.definition,
       run.retention,
       result_policy_cid,
       inputs,
+      intent,
+      generations[:],
       result_payload_bytes,
+      content~,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(refuse(Generation(issue)))
+    Err(issue) => return Err(refuse(SourceSave(ResultContexts(issue))))
   }
   retain(ResultContexts(contexts))
   if operation.enter_business_from_original_read() is Err(issue) {
@@ -1268,6 +1297,7 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
   }
+  let terminal_content = work.terminal_content.bind(content => content.custody)
   let (pending, terminal, evidence_entries) = match
     work.prepare_original_values_publication(
       publisher,
@@ -1289,6 +1319,8 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
           reference,
           compiled,
           model~,
+          terminal_content~,
+          retain~,
           returned_source_credentials=[],
         )
         .map_err(refuse)
@@ -1298,6 +1330,11 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
       if returned is Ok(_) &&
         original_publication_capacity_failure(Preparation(issue))
         is Some(failure) {
+        if !return_unpublished_model_content(
+            operation, terminal_content, retain,
+          ) {
+          return Err(refuse(Preparation(issue)))
+        }
         self.defer_model_result_capacity_failure(
           operation,
           work.start,
@@ -1326,8 +1363,24 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     evidence_entries,
     retain,
     model~,
+    terminal_content~,
   )
   .map_err(refuse)
+}
+
+///|
+fn return_unpublished_model_content(
+  operation : NativeLocalStoreOperation,
+  content : @publication_store.CapturedContentCustody?,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Bool {
+  guard content is Some(custody) else { return true }
+  guard operation.sqlite_original() is Ok(original) &&
+    custody.abandon_unpublished_generated(before_stop=original) is Ok(true) else {
+    return false
+  }
+  retain(AbandonedTerminalContent)
+  true
 }
 
 ///|

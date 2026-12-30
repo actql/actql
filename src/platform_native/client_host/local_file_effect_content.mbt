@@ -1,7 +1,7 @@
 ///|
-/// The original Effect Work keeps the encoder's physical holding and its
-/// checked generation until the Preview and captured Run return their borrows.
-pub struct NativeFileEffectContent {
+/// The original Work keeps the encoder's physical holding and its checked
+/// generation until its consumers return their borrows.
+priv struct NativeLocalScheduledContent {
   compiled : @host.ClientCompiledRun
   task : Int32
   mut active : (
@@ -10,18 +10,26 @@ pub struct NativeFileEffectContent {
   )?
   mut custody : @publication_store.CapturedContentCustody?
   mut generation : @host.ClientSerializationGeneration?
+  mut model_issue : NativeClientSourceWorkIssue?
 }
 
 ///|
-fn NativeFileEffectContent::new(
+fn NativeLocalScheduledContent::new(
   compiled : @host.ClientCompiledRun,
   task : Int32,
 ) -> Self {
-  { compiled, task, active: None, custody: None, generation: None, }
+  {
+    compiled,
+    task,
+    active: None,
+    custody: None,
+    generation: None,
+    model_issue: None,
+  }
 }
 
 ///|
-fn NativeFileEffectContent::retain_step(
+fn NativeLocalScheduledContent::retain_step(
   self : Self,
   step : @local.ClientLocalContentStep,
   limits : @local.ClientSerializationWorkspaceLimits,
@@ -29,6 +37,38 @@ fn NativeFileEffectContent::retain_step(
   guard self.active is None && self.generation is None else { return false }
   self.active = Some((step, limits))
   true
+}
+
+///|
+fn native_scheduled_content_physical() -> @local.ClientLocalContentPhysicalPort {
+  { cancel: () => true, stopped: () => true, cleanup: () => Ok(true), }
+}
+
+///|
+fn NativeLocalScheduledContent::model_ports(
+  self : Self,
+) -> @local.ClientTerminalModelContentPorts {
+  {
+    physical: native_scheduled_content_physical(),
+    retain: (step, demand) => self.retain_step(step, demand.limits),
+  }
+}
+
+///|
+fn scheduled_content_progress(
+  progress : @local_driver.LocalManagedAdvance,
+  settle : () -> Result[Unit, @local.LocalValuesExecutionIssue],
+) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
+  if progress.complete {
+    return Ok(@local.ModelComplete)
+  }
+  if progress.settlement is Some(1) {
+    return Ok(@local.ModelAwaitPhysical(settle))
+  }
+  if progress.waiting || progress.await_io || progress.settlement is Some(_) {
+    return Err(@local.UnsupportedGraph)
+  }
+  Ok(@local.ModelYield)
 }
 
 ///|
@@ -53,7 +93,7 @@ fn[T] Result::require_file_effect_content(
 }
 
 ///|
-fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
+fn[ScopeIssue] NativeLocalScheduledContent::complete_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -201,7 +241,7 @@ fn bind_file_effect_content_publisher(
 }
 
 ///|
-fn[ScopeIssue] NativeFileEffectContent::driver(
+fn[ScopeIssue] NativeLocalScheduledContent::driver(
   self : Self,
   journal : NativeLocalJournalCapture,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -224,37 +264,23 @@ fn[ScopeIssue] NativeFileEffectContent::driver(
       advanced
       .map_err(issue => @local.Driver(issue))
       .bind(progress => {
-        if progress.complete {
-          return Ok(@local.ModelComplete)
-        }
-        if progress.settlement is Some(1) {
-          return Ok(
-            @local.ModelAwaitPhysical(() => {
-              try {
-                self.complete_in_original_read(
-                  journal,
-                  ports,
-                  publisher(),
-                  original,
-                  current,
-                )
-                Ok(())
-              } catch {
-                issue => {
-                  report(issue)
-                  Err(@local.Fenced)
-                }
-              }
-            }),
-          )
-        }
-        if progress.waiting ||
-          progress.await_io ||
-          progress.settlement is Some(_) {
-          Err(@local.UnsupportedGraph)
-        } else {
-          Ok(@local.ModelYield)
-        }
+        scheduled_content_progress(progress, () => {
+          try {
+            self.complete_in_original_read(
+              journal,
+              ports,
+              publisher(),
+              original,
+              current,
+            )
+            Ok(())
+          } catch {
+            issue => {
+              report(issue)
+              Err(@local.Fenced)
+            }
+          }
+        })
       })
     })
   }
@@ -266,7 +292,7 @@ fn[ScopeIssue] NativeFileEffectContent::driver(
 /// task returned that Request to its existing Read owner.
 async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
   self : Self,
-  content : NativeFileEffectContent,
+  content : NativeLocalScheduledContent,
   journal : NativeLocalJournalCapture,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,

@@ -472,6 +472,7 @@ pub fn[I] prepare_request_model_source_free_module(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
+  terminal_content~ : ClientTerminalModelContentPorts?,
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   component_factory~ : ((
     @execution.ExecutionCapacity,
@@ -507,6 +508,13 @@ pub fn[I] prepare_request_model_source_free_module(
   } else {
     installed_providers
   }
+  let content = prepare_request_model_terminal_content_demand(
+    owner, input, compiled, compilation, terminal_content,
+  )
+  let installed_providers = count_request_model_content_provider(
+    installed_providers,
+    content is Some(_),
+  )
   let result : Result[
     ClientInstalledManagedSourceFreePreparation,
     ClientRequestProgramPlanIssue,
@@ -557,6 +565,18 @@ pub fn[I] prepare_request_model_source_free_module(
         }
         component_inputs = Some(inputs)
       }
+      let provider = match content {
+        None => None
+        Some((component, ports, demand)) => {
+          guard installed_model_terminal_content_provider(
+              prepared, contracts, component, ports, demand,
+            )
+            is Some(provider) else {
+            return Err(Installed(Unsupported))
+          }
+          Some(provider)
+        }
+      }
       let original = match
         prepare_installed_mock_model_source_free_with_contracts(
           prepared,
@@ -566,6 +586,7 @@ pub fn[I] prepare_request_model_source_free_module(
           contracts.original.fragment_body,
           contracts.original.ordered_body,
           retained_output~,
+          terminal_content=provider,
           provider_factory=capacity => {
             let providers = provider_factory(capacity)
             if component_factory is Some(construct) &&
@@ -610,6 +631,59 @@ pub fn[I] prepare_request_model_source_free_module(
 pub(all) struct ClientTerminalModelContentPorts {
   physical : ClientLocalContentPhysicalPort
   retain : (ClientLocalContentStep, ClientSerializationOutputDemand) -> Bool
+}
+
+///|
+fn[I] prepare_request_model_terminal_content_demand(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  compiled : @publication_host.ClientCompiledRun,
+  compilation : @publication_host.ClientTaskCompilation,
+  terminal_content : ClientTerminalModelContentPorts?,
+) -> (
+  @publication_host.ClientSerializationPlanGraph,
+  ClientTerminalModelContentPorts,
+  ClientSerializationOutputDemand,
+)? raise ClientRequestProgramPlanIssue {
+  match (terminal_model_content_component(compilation), terminal_content) {
+    (None, None) => None
+    (Some(component), Some(ports)) => {
+      let demand = match
+        prepare_request_serialization_output_limits(
+          owner,
+          input,
+          compiled,
+          component,
+          component.max_rows,
+          () => client_terminal_serialization_workspace_limits(component),
+        ) {
+        Ok(value) => value
+        Err(Policy) => raise Installed(InsufficientCapacity)
+        Err(issue) => raise Preparation(issue)
+      }
+      Some((component, ports, demand))
+    }
+    _ => raise Preparation(ForeignOriginal)
+  }
+}
+
+///|
+fn count_request_model_content_provider(
+  installed_providers : Int32,
+  content : Bool,
+) -> Int32 raise ClientRequestProgramPlanIssue {
+  guard request_model_provider_count(
+      installed_providers,
+      if content {
+        1
+      } else {
+        0
+      },
+    )
+    is Some(total) else {
+    raise Installed(InsufficientCapacity)
+  }
+  total
 }
 
 ///|
@@ -763,38 +837,13 @@ pub fn[I] prepare_request_model_capture_module(
   } else {
     installed_providers
   }
-  let content = match
-    (terminal_model_content_component(compilation), terminal_content) {
-    (None, None) => None
-    (Some(component), Some(ports)) => {
-      let demand = match
-        prepare_request_serialization_output_limits(
-          owner,
-          input,
-          compiled,
-          component,
-          component.max_rows,
-          () => client_terminal_serialization_workspace_limits(component),
-        ) {
-        Ok(value) => value
-        Err(Policy) => raise Installed(InsufficientCapacity)
-        Err(issue) => raise Preparation(issue)
-      }
-      Some((component, ports, demand))
-    }
-    _ => raise Preparation(ForeignOriginal)
-  }
-  guard request_model_provider_count(
-      installed_providers,
-      if content is Some(_) {
-        1
-      } else {
-        0
-      },
-    )
-    is Some(installed_providers) else {
-    raise Installed(InsufficientCapacity)
-  }
+  let content = prepare_request_model_terminal_content_demand(
+    owner, input, compiled, compilation, terminal_content,
+  )
+  let installed_providers = count_request_model_content_provider(
+    installed_providers,
+    content is Some(_),
+  )
   let result : Result[
     ClientInstalledManagedCapturePlan,
     ClientRequestProgramPlanIssue,

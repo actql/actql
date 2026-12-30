@@ -27,6 +27,7 @@ pub fn[Input] NativeLocalModelCompilationPlan::accept_prepared_request(
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : @local.ClientInstalledManagedModelPlan,
+  file : NativeLocalFileRun,
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
   returned_body : () -> Unit,
   retain_run : (@local.ClientInstalledManagedRun) -> Unit,
@@ -55,6 +56,7 @@ pub fn[Input] NativeLocalModelCompilationPlan::accept_prepared_request(
     Ok(owner) => owner
     Err(issue) => raise ModelManagedPlan(issue)
   }
+  owner.terminal_content = file.model_content
   retain_reads(owner)
   let material = @local.issue_request_model_run_materials(
     parent, input, request, compiled, definition,

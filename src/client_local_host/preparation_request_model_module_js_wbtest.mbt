@@ -221,8 +221,17 @@ test "Model module constructor reserves before factory and retains same module t
       ).unwrap()
     } else {
       let original = prepare_request_model_source_free_module(
-        parent, input, request, compiled, definition, compilation, contracts, true,
-        0, factory,
+        parent,
+        input,
+        request,
+        compiled,
+        definition,
+        compilation,
+        contracts,
+        true,
+        0,
+        factory,
+        terminal_content=None,
       )
       assert_true(
         parent.program_source_free is Some(same) &&
@@ -300,6 +309,7 @@ test "source-free Model component enters its one module after original input and
         Err(@connector.ComputeUnsupported)
       })
     }),
+    terminal_content=None,
   )
   assert_eq(calls.val, 1)
   assert_true(backed.val && input_prefix.val is Some(_))
@@ -345,6 +355,7 @@ test "Model module current refusal enters no factory and preserves original fail
           calls.val += 1
           []
         },
+        terminal_content=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -657,6 +668,7 @@ test "original source-free Model Host preserves the guard-distinct graph and off
       component.val = Some(provider)
       provider
     }),
+    terminal_content=None,
   )
   let selected = original.configuration.unwrap()
   let plan = prepare_installed_mock_model_source_free_plan(

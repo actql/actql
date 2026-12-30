@@ -97,6 +97,15 @@ async fn LocalCommandBusinessPreparation::open_values_work(
       installed.fragment_body,
       installed.ordered_body,
       requirements,
+      model_content=business.model_run.map(model => {
+        (
+          model.owner,
+          publisher,
+          stage => {
+            business.retain_original_values_publication_stage(stage, () => ())
+          },
+        )
+      }),
       managed=business.request_run,
       decision_store=business.store,
       scheduled_model~,

@@ -1561,7 +1561,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   })
   .bind(material => {
     let (sources, capacities, transport, executing) = material
-    let content = native_file_model_content(compilation)
+    let content = native_scheduled_model_content(compiled, compilation)
     try {
       let captured_module = @local.prepare_request_model_capture_module(
         parent,
@@ -1582,7 +1582,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
         native_sources=Some(capacities),
         component_factory~,
         components_factory~,
-        terminal_content=content.map(run => run.ports()),
+        terminal_content=content.map(run => run.model_ports()),
       )
       self.sources = Some(sources)
       self.model_content = content
@@ -1591,6 +1591,51 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
       issue => Err(ModelFileModule(issue))
     }
   })
+}
+
+///|
+/// Select the same Content holder as a captured Model before admitting its
+/// checked module. Values use only the existing scheduler and its Ledger.
+pub fn[I] NativeLocalFileRun::prepare_original_local_values_model_module(
+  self : Self,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  compilation : @host.ClientTaskCompilation,
+  contracts : @local.ClientInstalledSequenceContracts,
+  providers : Int32,
+  component_factory : ((
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider)?,
+  components_factory : ((
+    Int32,
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider)?,
+) -> @local.ClientInstalledManagedSourceFreePreparation raise @local.ClientRequestProgramPlanIssue {
+  let content = native_scheduled_model_content(compiled, compilation)
+  let selected = @local.prepare_request_model_source_free_module(
+    parent,
+    input,
+    request,
+    compiled,
+    definition,
+    compilation,
+    contracts,
+    true,
+    providers,
+    native_local_request_provider_factory(),
+    component_factory~,
+    components_factory~,
+    terminal_content=content.map(run => run.model_ports()),
+  )
+  self.model_content = content
+  selected
 }
 
 ///|

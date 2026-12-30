@@ -1443,14 +1443,17 @@ pub fn[Input, Providers] admit_original_recovered_model_work(
   )
   .map_err(issue => RecoveredModelScopes(issue))
   .bind(scopes => {
-    retain_reads(
-      native_local_model_read_ownership(
-        prepared.compiled,
-        definition,
-        graphs,
-        scopes,
-      ),
+    let reads = native_local_model_read_ownership(
+      prepared.compiled,
+      definition,
+      graphs,
+      scopes,
     )
+    reads.terminal_content = native_scheduled_model_content(
+      prepared.compiled,
+      materials.compilation,
+    )
+    retain_reads(reads)
     Ok(
       @local.prepare_request_recovered_model_managed_run(
         parent,
@@ -1464,6 +1467,7 @@ pub fn[Input, Providers] admit_original_recovered_model_work(
         1,
         native_local_request_provider_factory(),
         (index, _, prefix, suffix) => component(index, prefix, suffix),
+        terminal_content=reads.terminal_content.map(value => value.model_ports()),
       ),
     ) catch {
       issue => Err(RecoveredModelModule(issue))

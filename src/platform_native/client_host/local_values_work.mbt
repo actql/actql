@@ -14,6 +14,7 @@ struct NativeClientValuesWork {
   current : () -> Bool
   original_access : NativeLocalValuesOriginalAccess?
   managed : @local.ClientInstalledManagedRun?
+  terminal_content : NativeLocalScheduledContent?
   mut publication_invocation : (
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
@@ -230,7 +231,13 @@ fn NativeClientValuesWork::execution_failure(
     (FirstValuesStart(start), Driver(CarrierSnapshot(_))) => Some(start)
     _ => None
   }
-  let issue = values_original_issue(access, Execution(execution_issue))
+  let issue = values_original_issue(
+    access,
+    match self.terminal_content.bind(content => content.model_issue) {
+      Some(issue) => Start(issue)
+      None => Execution(execution_issue)
+    },
+  )
   // Only an entered kernel rejection or a confirmed quota refusal can
   // terminalize this Run after the publication owner acknowledges cleanup.
   let definite = match issue {
@@ -281,6 +288,11 @@ fn prepare_native_client_local_values_work(
   max_finalization_rounds : Int32,
   current : () -> Bool,
   backing~ : @resources.Ledger,
+  model_content~ : (
+    NativeLocalModelReadOwnership,
+    NativeLocalPublisherBinding,
+    (NativeLocalValuesPublicationStage) -> Unit,
+  )?,
   original_access~ : NativeLocalValuesOriginalAccess? = None,
   requirements~ : @local.ClientLocalRequirements,
   managed~ : @local.ClientInstalledManagedRun? = None,
@@ -305,6 +317,15 @@ fn prepare_native_client_local_values_work(
       is Some(@host.Tasks(compilation)) &&
       !compilation.infers.is_empty()
     _ => false
+  }
+  let terminal_content = model_content.bind(value => value.0.terminal_content)
+  let content_task = match compiled.compilation {
+    @host.Tasks(compilation) => native_file_model_content_task(compilation)
+    _ => None
+  }
+  if content_task != terminal_content.map(content => content.task) ||
+    (terminal_content is Some(_) && !model) {
+    return Err(local_values_work_failure(Configuration))
   }
   let graph_snapshots = @host.prepared_client_has_graph_task_output(prepared)
   let relation_snapshots = @local.input_stage_relation_snapshot_tasks(prepared)
@@ -502,6 +523,42 @@ fn prepare_native_client_local_values_work(
     start.observe_managed_work_cleanup(managed, definition)
   }
   let samples = debug_start.bind(debug => debug.live)
+  let work : NativeClientValuesWork = {
+    start,
+    prepared,
+    compiled,
+    definition,
+    normalization,
+    run,
+    execution: None,
+    requirements: Some(requirements),
+    current,
+    original_access,
+    managed,
+    terminal_content,
+    publication_invocation: invocation,
+    publication: None,
+  }
+  let scheduled_model = match
+    (terminal_content, model_content, scheduled_model) {
+    (Some(content), Some((reads, publisher, retain)), Some(driver)) =>
+      Some(
+        content.with_model_driver(driver, () => {
+          content.finish_model_generation(
+            reads,
+            publisher,
+            () => {
+              physical_equal(publisher.request, work.start.request()) &&
+              work.require_current() is Ok(_) &&
+              publisher.current()
+            },
+            capacity => work.fund_model_content(capacity),
+            retain,
+          )
+        }),
+      )
+    _ => scheduled_model
+  }
   let tasks = @local.open_source_free_local_tasks_guarded(
     setup,
     finalization_quantum,
@@ -525,25 +582,53 @@ fn prepare_native_client_local_values_work(
       }
     }),
   )
-  let work : NativeClientValuesWork = {
-    start,
-    prepared,
-    compiled,
-    definition,
-    normalization,
-    run,
-    execution: None,
-    requirements: Some(requirements),
-    current,
-    original_access,
-    managed,
-    publication_invocation: invocation,
-    publication: None,
-  }
   match tasks {
     Ok(tasks) => Ok({ work, tasks, })
     Err(failure) => Err(work.execution_failure(failure))
   }
+}
+
+///|
+fn NativeClientValuesWork::fund_model_content(
+  self : Self,
+  capacity : @execution.ExecutionCapacity,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  let ledger = @strategy.captured_dag_ledger(self.run)
+  guard self.managed is Some(owner) &&
+    @local.installed_managed_preparation_admission_original(
+      owner,
+      self.prepared,
+      self.start.request(),
+    )
+    is Some(admission) else {
+    return Err(OriginalRunNotCurrent)
+  }
+  let (retained, execution) = match
+    @resources.prepared_run_native_capacity(admission, self.prepared, ledger) {
+    Ok(value) => value
+    Err(issue) => return Err(InstalledRun(@local.Resource(issue)))
+  }
+  guard @execution.checked_preparation_add_product(
+      retained,
+      @execution.execution_capacity_retained_bytes(capacity),
+      1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(
+      execution,
+      @execution.execution_capacity_execution_bytes(capacity),
+      1L,
+    )
+    is Some(execution) else {
+    return Err(Configuration)
+  }
+  @resources.grow_prepared_run_native_work_capacity(
+    admission,
+    self.prepared,
+    ledger,
+    retained,
+    execution,
+  ).map_err(issue => InstalledRun(@local.Resource(issue)))
 }
 
 ///|

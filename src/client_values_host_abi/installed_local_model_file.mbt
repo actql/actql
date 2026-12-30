@@ -63,7 +63,7 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       .map(plan => (plan, None))
     })
   } else {
-    let selected_module = @client.prepare_request_model_source_free_module(
+    let selected_module = self.file.prepare_original_local_values_model_module(
       parent,
       input,
       request,
@@ -71,11 +71,9 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       run.definition,
       plan.compilation,
       contracts,
-      true,
       providers,
-      @installed_host.native_local_request_provider_factory(),
-      component_factory~,
-      components_factory~,
+      component_factory,
+      components_factory,
     ) catch {
       issue => {
         if issue.model_module_preparation_refusal() is Some(problem) {

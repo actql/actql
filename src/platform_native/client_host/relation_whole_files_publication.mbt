@@ -606,7 +606,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
       started_at: original.started,
       completed_at: original.completed,
     }),
-    terminal_content=self.model_content.map(value => value.generation),
+    terminal_content=self.model_content.bind(value => value.generation),
   )
   .map_err(issue => NativeClientSourcePublicationIssue::Work(Preparation(issue)))
   .bind(_ => {

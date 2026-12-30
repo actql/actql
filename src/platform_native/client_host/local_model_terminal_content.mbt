@@ -1,29 +1,12 @@
 ///|
-priv struct NativeFileModelContentRun {
-  task : Int32
-  mut active : (
-    @local.ClientLocalContentStep,
-    @local.ClientSerializationOutputDemand,
-  )?
-  mut issue : NativeClientSourceWorkIssue?
-}
-
-///|
-priv struct NativeCompletedFileModelContent {
-  generation : @host.ClientSerializationGeneration
-  custody : @publication_store.CapturedContentCustody
-}
-
-///|
 /// Select a receptacle for the checked downstream task. The common Request
 /// preparation still checks its exact producer, component and Definition.
-fn native_file_model_content(
+fn native_scheduled_model_content(
+  compiled : @host.ClientCompiledRun,
   compilation : @host.ClientTaskCompilation,
-) -> NativeFileModelContentRun? {
+) -> NativeLocalScheduledContent? {
   native_file_model_content_task(compilation).map(task => {
-    task,
-    active: None,
-    issue: None,
+    NativeLocalScheduledContent::new(compiled, task)
   })
 }
 
@@ -37,32 +20,10 @@ fn native_file_model_content_task(
 }
 
 ///|
-fn NativeFileModelContentRun::ports(
-  self : Self,
-) -> @local.ClientTerminalModelContentPorts {
-  {
-    // The bounded memory encoder has no outstanding external piece. At
-    // settlement the synchronous Store child is owned by publication cleanup.
-    physical: {
-      cancel: () => true,
-      stopped: () => true,
-      cleanup: () => Ok(true),
-    },
-    retain: (step, demand) => {
-      guard self.active is None else { return false }
-      self.active = Some((step, demand))
-      true
-    },
-  }
-}
-
-///|
-fn NativeFileModelContentRun::with_driver(
+fn NativeLocalScheduledContent::with_model_driver(
   self : Self,
   model : @local.LocalScheduledModelDriver,
-  reads : NativeLocalModelReadOwnership,
-  publisher : NativeLocalPublisherBinding,
-  retain : (NativeLocalValuesPublicationStage) -> Unit,
+  finish : () -> Result[Unit, NativeClientSourceWorkIssue],
 ) -> @local.LocalScheduledModelDriver {
   (task, operations) => {
     if task != self.task {
@@ -72,68 +33,78 @@ fn NativeFileModelContentRun::with_driver(
       (operations.advance)(quantum)
       .map_err(issue => @local.Driver(issue))
       .bind(progress => {
-        if progress.complete {
-          return Ok(@local.ModelComplete)
-        }
-        if progress.settlement is Some(1) {
-          return Ok(
-            @local.ModelAwaitPhysical(() => {
-              self
-              .finish_original_generation(reads, publisher, retain)
-              .map_err(issue => {
-                self.issue = Some(issue)
-                @local.Fenced
-              })
-            }),
-          )
-        }
-        if progress.waiting ||
-          progress.await_io ||
-          progress.settlement is Some(_) {
-          return Err(@local.UnsupportedGraph)
-        }
-        Ok(@local.ModelYield)
+        scheduled_content_progress(progress, () => {
+          finish().map_err(issue => {
+            self.model_issue = Some(issue)
+            @local.Fenced
+          })
+        })
       })
     })
   }
 }
 
 ///|
-fn NativeFileModelContentRun::finish_original_generation(
+fn NativeLocalScheduledContent::finish_file_model_generation(
   self : Self,
   reads : NativeLocalModelReadOwnership,
   publisher : NativeLocalPublisherBinding,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
-  guard self.active is Some((step, demand)) &&
-    self.issue is None &&
+  guard self.model_issue is None &&
     reads.file_work() is Some(work) &&
     work.model_content is None &&
-    reads.graphs() is [model] &&
-    reads.completions() is [Some(output)] &&
     physical_equal(reads.compiled(), work.compiled) &&
     physical_equal(reads.definition(), work.definition) &&
-    physical_equal(publisher.definition, work.definition) &&
-    physical_equal(publisher.request, work.start.request()) &&
-    @host.client_compiled_run_serialization(work.compiled) is Some(content) &&
+    physical_equal(publisher.request, work.start.request()) else {
+    return Err(ModelContent(TerminalContentOriginal))
+  }
+  self
+  .finish_model_generation(
+    reads,
+    publisher,
+    () => work.require_publication_current() is Ok(_) && publisher.current(),
+    capacity => work.grow_publication_identity(0L, capacity, coheld=true),
+    retain,
+  )
+  .map(_ => work.model_content = Some(self))
+}
+
+///|
+fn NativeLocalScheduledContent::finish_model_generation(
+  self : Self,
+  reads : NativeLocalModelReadOwnership,
+  publisher : NativeLocalPublisherBinding,
+  current : () -> Bool,
+  fund : (@execution.ExecutionCapacity) -> Result[
+    Unit,
+    NativeClientSourceWorkIssue,
+  ],
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  guard self.active is Some((step, limits)) &&
+    self.generation is None &&
+    self.custody is None &&
+    reads.graphs() is [model] &&
+    reads.completions() is [Some(output)] &&
+    physical_equal(reads.compiled(), self.compiled) &&
+    physical_equal(reads.definition(), publisher.definition) &&
+    @host.client_compiled_run_serialization(self.compiled) is Some(content) &&
     self.task == content.task &&
     @local.client_local_content_generation_input(step)
     is Some((input, receipt, encoder)) &&
     @local.client_local_content_generated_backing(step) is Some(backing) else {
     return Err(ModelContent(TerminalContentOriginal))
   }
-  let current = () => {
-    work.require_publication_current() is Ok(_) && publisher.current()
-  }
   if !current() {
     return Err(ModelContent(TerminalContentCurrent))
   }
-  let body = demand.limits.export_limits
+  let body = limits.export_limits
   let evidence = match
     @infer.bind_original_model_serialization_input(
       output,
-      work.compiled,
-      work.definition,
+      self.compiled,
+      publisher.definition,
       model,
       input,
       receipt,
@@ -144,20 +115,20 @@ fn NativeFileModelContentRun::finish_original_generation(
     Ok(value) => value
     Err(issue) => return Err(ModelContent(TerminalContentEvidence(issue)))
   }
-  let limits = native_generated_content_reference_limits(demand)
+  let limits = native_content_workspace_reference_limits(limits)
   let (candidate, holding, capacity) = match
-    publisher.quote_generated_content_backing(work.compiled, encoder, limits) {
+    publisher.quote_generated_content_backing(self.compiled, encoder, limits) {
     Ok(value) => value
     Err(TerminalContentCapacity) => return Err(FileWorkControlQuote)
     Err(issue) => return Err(ModelContent(issue))
   }
   // The holding stays live while the Result writer runs. Reserve its actual
   // Store construction alongside all currently live Model and Source data.
-  match work.grow_publication_identity(0L, capacity, coheld=true) {
+  match fund(capacity) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let (custody, reference, available) = match
+  let (_, reference, available) = match
     persist_native_generated_content_backing_in_read(
       publisher.store,
       candidate,
@@ -166,15 +137,18 @@ fn NativeFileModelContentRun::finish_original_generation(
       limits,
       read_current=current,
       reference_current=current,
-      retain=custody => retain(GeneratedTerminalContent(custody)),
+      retain=custody => {
+        self.custody = Some(custody)
+        retain(GeneratedTerminalContent(custody))
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(ModelContent(issue))
   }
   finish_native_generated_content_step(
     ActiveStep(step),
-    work.compiled,
-    work.definition,
+    self.compiled,
+    publisher.definition,
     evidence,
     candidate,
     reference,
@@ -182,7 +156,7 @@ fn NativeFileModelContentRun::finish_original_generation(
     body.values,
   )
   .map(generation => {
-    work.model_content = Some({ generation, custody, })
+    self.generation = Some(generation)
     self.active = None
   })
   .map_err(issue => ModelContent(issue))
@@ -201,24 +175,35 @@ priv struct NativeFileModelContentResult {
 fn NativeClientRelationFileWork::model_content_result_binding(
   self : Self,
 ) -> Result[NativeFileModelContentResult?, NativeClientSourceWorkIssue] {
-  let task = match self.compiled.compilation {
+  native_model_content_result_binding(
+    self.compiled,
+    self.definition,
+    self.model_content.bind(value => value.generation),
+  )
+}
+
+///|
+fn native_model_content_result_binding(
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  generation : @host.ClientSerializationGeneration?,
+) -> Result[NativeFileModelContentResult?, NativeClientSourceWorkIssue] {
+  let task = match compiled.compilation {
     @host.Tasks(compilation) => native_file_model_content_task(compilation)
     _ => None
   }
-  if task is None && self.model_content is None {
+  if task is None && generation is None {
     return Ok(None)
   }
   guard task is Some(task) &&
-    self.model_content is Some(original) &&
+    generation is Some(original) &&
     @host.client_serialization_generation_capture_for(
-      original.generation,
-      self.compiled,
-      self.definition,
+      original, compiled, definition,
     )
     is Some(content) &&
     @publication.bound_content_generation_input_relation_cid(content)
     is Some(input) &&
-    @host.client_compiled_run_serialization_policy_body(self.compiled)
+    @host.client_compiled_run_serialization_policy_body(compiled)
     is Some(policy) else {
     return Err(ModelContent(TerminalContentOriginal))
   }

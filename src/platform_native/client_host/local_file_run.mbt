@@ -62,7 +62,7 @@ pub struct NativeLocalFileRun {
   mut failure : NativeClientRelationFileWorkFailure?
   mut acquisition_failure : NativeLocalSourceAcquisitionFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
-  priv mut model_content : NativeFileModelContentRun?
+  priv mut model_content : NativeLocalScheduledContent?
   mut model_terminal : Result[NativeFileModelTerminal, NativeLocalAdoptionIssue]?
   priv mut pending_placed_transfer_cleanup : NativeLocalPendingTransferCleanup?
 }

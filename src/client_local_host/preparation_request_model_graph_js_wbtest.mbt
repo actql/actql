@@ -739,46 +739,67 @@ fn request_serialized_model_fixture(
 }
 
 ///|
-test "unsupported terminal Model Content keeps the original request returnable" {
+test "source-free Model and terminal Content admit the same Request and reject missing custody" {
   let document =
     #|{"version":"actql/0.1","id":"request-model-terminal-content","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":1,"text":"hello"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"},{"serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
-  let f = request_serialized_model_fixture(
-    serialized=false,
-    authored=Some(document),
-    model_content_policy_wire=Some(request_graph_policy_wire),
-  )
-  assert_true(terminal_model_content_component(f.compilation) is Some(_))
-  let prepared = Ok(
-    prepare_request_model_source_free_module(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.compilation,
-      f.contracts,
-      true,
-      0,
-      _ => abort("unexpected provider"),
-    ),
-  ) catch {
-    issue => Err(issue)
+  let ports : ClientTerminalModelContentPorts = {
+    physical: {
+      cancel: () => true,
+      stopped: () => true,
+      cleanup: () => Ok(true),
+    },
+    retain: (_, _) => abort("unexpected Content start in preparation"),
   }
-  guard prepared is Err(Installed(Unsupported) as refused) else {
-    fail("expected a checked capability refusal")
+  for terminal_content in [None, Some(ports)] {
+    let f = request_serialized_model_fixture(
+      serialized=false,
+      authored=Some(document),
+      model_content_policy_wire=Some(request_graph_policy_wire),
+    )
+    assert_true(terminal_model_content_component(f.compilation) is Some(_))
+    let prepared = Ok(
+      prepare_request_model_source_free_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        f.contracts,
+        true,
+        0,
+        _ => [],
+        terminal_content~,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+    match (terminal_content, prepared) {
+      (None, Err(Preparation(ForeignOriginal) as refused)) => {
+        assert_eq(refused.model_module_preparation_refusal(), None)
+        assert_true(f.parent.program_source_free is None)
+      }
+      (Some(_), Ok(selected)) => {
+        assert_true(
+          f.parent.program_source_free is Some(owner) &&
+          physical_equal(owner, selected),
+        )
+        assert_true(selected.model_local_requirements(f.prepared) is Some(_))
+      }
+      (_, Err(_)) => fail("unexpected Content module refusal")
+      _ => fail("terminal Content accepted without custody")
+    }
+    assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+    abort_request_preparation_after_cleanup(f.parent).unwrap()
+    assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
   }
+  let unsupported : ClientRequestProgramPlanIssue = Installed(Unsupported)
   assert_eq(
-    refused.model_module_preparation_refusal(),
+    unsupported.model_module_preparation_refusal(),
     Some(("ClientProgramUnsupported", "implementation_limit")),
   )
-  let foreign : ClientRequestProgramPlanIssue = Installed(ForeignOriginal)
   let pending : ClientRequestProgramPlanIssue = Installed(CleanupPending)
-  assert_eq(foreign.model_module_preparation_refusal(), None)
   assert_eq(pending.model_module_preparation_refusal(), None)
-  assert_true(f.parent.program_source_free is None)
-  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
-  abort_request_preparation_after_cleanup(f.parent).unwrap()
-  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
 
 ///|
@@ -1550,6 +1571,7 @@ test "serialized Model adopts the same Request Content prefix and retains both o
           calls.val += 1
           []
         },
+        terminal_content=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -1582,6 +1604,7 @@ test "serialized Model adopts the same Request Content prefix and retains both o
       calls.val += 1
       []
     },
+    terminal_content=None,
   )
   assert_eq(calls.val, 1)
   // An old module-only Plan cannot discard the still-live Content component.
@@ -1811,6 +1834,7 @@ fn request_node_model_plan_inputs() -> (
     true,
     0,
     _ => [],
+    terminal_content=None,
   )
   (f, selected_module, prefix)
 }
@@ -3095,6 +3119,7 @@ test "multiple Model graphs retain complete original order on one Request compil
         Err(@connector.ComputeUnsupported)
       })
     }),
+    terminal_content=None,
   )
   assert_eq(entries, [0, 1])
   assert_true(backed.val)
@@ -3204,6 +3229,7 @@ fn request_two_model_plan_fixture(
         Err(@connector.ComputeUnsupported)
       })
     }),
+    terminal_content=None,
   )
   {
     parent,

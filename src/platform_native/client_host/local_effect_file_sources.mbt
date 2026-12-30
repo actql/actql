@@ -553,7 +553,7 @@ priv struct NativeRegisteredFileEffectPlan {
   plan : @local.ClientInstalledEffectManagedPlan
   catalog : Array[NativeLocalEffectBorrowedQuery]
   site : NativeLocalRegisteredEffectSourcePorts?
-  content : NativeFileEffectContent?
+  content : NativeLocalScheduledContent?
   keyed : NativeLocalSiteKeyedPlan?
 }
 
@@ -653,7 +653,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
         original
       }
     }
-    let owner = NativeFileEffectContent::new(compiled, component.task)
+    let owner = NativeLocalScheduledContent::new(compiled, component.task)
     match
       @local.prepare_installed_effect_buffered_content(
         prepared,
@@ -662,7 +662,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
         first.definition,
         contracts,
         bodies,
-        { cancel: () => true, stopped: () => true, cleanup: () => Ok(true), },
+        native_scheduled_content_physical(),
         (step, limits) => owner.retain_step(step, limits),
       ) {
       Ok(value) => (Some(value), Some(owner))

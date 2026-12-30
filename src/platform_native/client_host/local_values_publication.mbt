@@ -497,27 +497,38 @@ pub fn NativeClientValuesWork::prepare_local_publication(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let (input_cids, model_evidence) = match model_leader {
+  let (input_cids, model_evidence, content) = match model_leader {
     None => {
       guard !@host.client_compiled_run_has_infers(self.compiled) else {
         return Err(BindingMismatch)
       }
-      (None, [])
+      (None, [], [])
     }
     Some(leader) => {
       guard self.publication_invocation is Some((observation, invocation)) &&
         physical_equal(leader.request, self.start.request()) &&
         physical_equal(leader.compiled, self.compiled) &&
         physical_equal(leader.definition, self.definition) &&
-        leader.observation_original()
-        is Some((expected_observation, expected_invocation)) &&
+        leader
+        .retained_observation_issuer()
+        .bind(@infer.observation_issuance_value_with_content)
+        is Some((expected_observation, expected_invocation, content)) &&
         physical_equal(observation, expected_observation) &&
         physical_equal(invocation, expected_invocation) &&
         leader.publication_inputs is Some((inputs, evidence)) else {
         return Err(BindingMismatch)
       }
-      (Some(inputs), evidence)
+      (Some(inputs), evidence, content)
     }
+  }
+  let generated_result = match
+    native_model_content_result_binding(
+      self.compiled,
+      self.definition,
+      self.terminal_content.bind(value => value.generation),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Work(Start(issue)))
   }
   if !local_values_publication_context_matches(
       self.compiled,
@@ -527,6 +538,7 @@ pub fn NativeClientValuesWork::prepare_local_publication(
       input_cids,
       results,
       intent,
+      content=generated_result,
     ) {
     return Err(BindingMismatch)
   }
@@ -552,6 +564,16 @@ pub fn NativeClientValuesWork::prepare_local_publication(
   }
   let bridges : Array[@local.LocalValuesResultExport] = []
   for index in 0..<results.length() {
+    let borrow_original = model_leader is None ||
+      generated_result
+      .map(binding => {
+        @strategy.graph_result_task(
+          @strategy.captured_dag_graph(self.run),
+          index,
+        ) ==
+        Some(binding.task)
+      })
+      .unwrap_or(false)
     match
       self.prepare_result_export(
         index,
@@ -559,7 +581,7 @@ pub fn NativeClientValuesWork::prepare_local_publication(
         max_entries,
         max_name_bytes,
         limits,
-        borrow_original=model_leader is None,
+        borrow_original~,
       ) {
       Ok(value) => bridges.push(value)
       Err(issue) => {
@@ -605,6 +627,7 @@ pub fn NativeClientValuesWork::prepare_local_publication(
     intent,
     occurrence,
     publication=self.publication,
+    content~,
     records~,
     after_all_results_sealed=if retire_terminal_execution &&
       model_leader is None {

@@ -9,6 +9,7 @@ pub struct NativeLocalModelReadOwnership {
   reads : Array[@host.ClientModelReadPreparation?]
   completions : Array[@infer.OutputUse?]
   priv mut whole_inputs : NativeLocalWholeModelInputs?
+  priv mut terminal_content : NativeLocalScheduledContent?
   mut returned : Bool
 }
 
@@ -35,6 +36,7 @@ pub fn native_local_model_read_ownership(
     reads: Array::make(scopes.length(), None),
     completions: Array::make(scopes.length(), None),
     whole_inputs: None,
+    terminal_content: None,
     returned: false,
   }
 }

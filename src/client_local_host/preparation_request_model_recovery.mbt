@@ -393,6 +393,7 @@ pub fn[I] prepare_request_recovered_model_managed_run(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider,
+  terminal_content~ : ClientTerminalModelContentPorts?,
 ) -> (ClientInstalledManagedRun, ClientLocalRequirements) raise ClientRequestProgramPlanIssue {
   let (managed, selected) = prepare_request_recovered_model_plan(
     owner,
@@ -407,6 +408,7 @@ pub fn[I] prepare_request_recovered_model_managed_run(
     provider_factory,
     component_factory,
     None,
+    terminal_content~,
   )
   guard selected is RecoveredModelValues(requirements) else {
     raise Installed(ForeignOriginal)
@@ -568,8 +570,7 @@ fn[I] prepare_request_recovered_model_plan(
   let content = match
     (terminal_model_content_component(compilation), terminal_content) {
     (None, None) => None
-    (Some(component), Some(ports)) if whole is Some(_) =>
-      Some((component, ports))
+    (Some(component), Some(ports)) => Some((component, ports))
     _ => raise Preparation(ForeignOriginal)
   }
   // Both routes lower the checked tasks and the same Model fragments.
@@ -730,6 +731,7 @@ fn[I] prepare_request_recovered_model_plan(
           contracts.original.ordered_body,
           retained_output=true,
           provider_factory=installed,
+          terminal_content~,
         ) {
         Err(issue) => raise Installed(issue)
         Ok(value) => value
