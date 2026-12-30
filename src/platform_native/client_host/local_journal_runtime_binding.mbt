@@ -186,6 +186,12 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(
 }
 
 ///|
+priv enum NativeAdoptedSdkRuntimePurpose {
+  ObserveInstalledRuntime
+  PrepareInstalledSubmission
+}
+
+///|
 /// Join the packaged Runtime to the exact SDK originals already selected by
 /// the current adoption. The ordinary Store borrows this same runtime binding.
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
@@ -195,6 +201,45 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
   capacity_policy~ : Json? = None,
   https_authority~ : NativeLocalPolicyAuthority? = None,
   admitted_environment~ : @checked.CheckEnvironment? = None,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.bind_adopted_sdk_runtime(
+    current,
+    policy,
+    ObserveInstalledRuntime,
+    capacity_policy,
+    https_authority,
+    admitted_environment,
+  )
+}
+
+///|
+/// Bind installation metadata for a connection that can prepare a submission.
+/// This does not lend a saved Run or Result or authorize checkpoint recovery.
+pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_for_submission_in_original_read(
+  self : Self,
+  current : NativeLocalPackagedRuntime,
+  policy : NativeLocalRunPolicyBinding,
+  capacity_policy~ : Json?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.bind_adopted_sdk_runtime(
+    current,
+    policy,
+    PrepareInstalledSubmission,
+    capacity_policy,
+    None,
+    None,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::bind_adopted_sdk_runtime(
+  self : Self,
+  current : NativeLocalPackagedRuntime,
+  policy : NativeLocalRunPolicyBinding,
+  purpose : NativeAdoptedSdkRuntimePurpose,
+  capacity_policy : Json?,
+  https_authority : NativeLocalPolicyAuthority?,
+  admitted_environment : @checked.CheckEnvironment?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let https_authority = match https_authority {
     Some(_) => https_authority
@@ -222,7 +267,14 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
     (host, access, _) => {
       guard physical_equal(host, policy.host) &&
         policy.sdk_read is Some(_) &&
-        (access.read_allowed)(policy.principal, policy.connection) &&
+        (
+          (access.read_allowed)(policy.principal, policy.connection) ||
+          (
+            purpose is PrepareInstalledSubmission &&
+            https_authority is None &&
+            policy.current_run_policy_authority(self, None, PrepareRunPolicy)
+          )
+        ) &&
         (access.runtime_current)(current) &&
         current.installed_assets() is Ok(installed_assets) else {
         return Err(AuthorizationDenied)

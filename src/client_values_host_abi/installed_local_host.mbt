@@ -1472,12 +1472,16 @@ pub fn client_installed_local_connect(
       Err(issue) => return Err(Adoption(issue))
       Ok(None) => ()
     }
-    journal
-    .bind_adopted_sdk_run_policy_in_original_read()
-    .map_err(issue => Adoption(issue))
+    installed_local_submit_policy(journal, AdoptedLocal, PrepareNewSubmission)
+    .map_err(issue => {
+      match issue {
+        Journal(adoption) => InstalledLocalRuntimeIssue::Adoption(adoption)
+        _ => Submission(issue)
+      }
+    })
     .bind(policy => {
       journal
-      .bind_adopted_sdk_runtime_in_original_read(
+      .bind_adopted_sdk_runtime_for_submission_in_original_read(
         runtime,
         policy,
         capacity_policy=original.capacity_policy,
@@ -1504,6 +1508,12 @@ pub fn client_installed_local_connect(
           .installed_profile(false, scope, workspace, Some(epoch))
           .map_err(issue => Adoption(issue))
           .bind(profile => {
+            match
+              journal.require_submitted_run_read_in_original_read(policy, scope) {
+              Err(Journal(AuthorizationDenied)) => return Ok(profile)
+              Err(issue) => return Err(Adoption(issue))
+              Ok(_) => ()
+            }
             original
             .recover_installed_checkpoint_reviews_in_original_read(
               journal,
