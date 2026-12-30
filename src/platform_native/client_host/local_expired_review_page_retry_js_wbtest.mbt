@@ -950,3 +950,123 @@ test "publication scratch fits its original execution limit after retaining the 
     )
   }
 }
+
+///|
+#cfg(target="js")
+test "reconciliation only observes a saved Run and refuses a foreign namespace" {
+  let (parent, _, _) = product_staging_test_roots()
+  let store_authority = "sha256:" + "1".repeat(64)
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+  defer crypto.close_checked().unwrap()
+  exercise_initial_recovery_open(
+    parent + "/sdk-installation",
+    parent,
+    filesystem,
+    @local_journal.open_host_journal,
+    (opened, capture, _, _) => {
+      assert_true(opened is Ok(None))
+      let capture = capture.unwrap()
+      with_expired_review_store_for_test(capture, store_authority, (store, _) => {
+        ignore(
+          seed_answered_review_for_expiry_test(capture, store, store_authority),
+        )
+        capture
+        .with_original_read(_ => {
+          let policy = capture
+            .bind_adopted_sdk_run_policy_in_original_read()
+            .unwrap()
+          let (principal, connection) = policy.subjects()
+          let authority = capture
+            .admit_run_read_in_original_read(principal, connection)
+            .unwrap()
+          let scope = authority.run_read_scope()
+          let (_, original) = capture
+            .lookup_retained_run_id_in_original_read(
+              principal, connection, "answered-review",
+            )
+            .unwrap()
+          let definition = @publication.publication_contract_identity(
+            original.definition(),
+          )
+          let before = capture
+            .lookup_retained_sdk_run_in_original_read(
+              policy, "local", scope, definition,
+            )
+            .unwrap()
+          let recovery : NativeLocalCancelledSaveRecovery[
+            NativeLocalAdoptionIssue,
+          ] = {
+            clock: () => "1970-01-01T00:00:04.000Z",
+            bind_publisher: (_, _) => {
+              abort("Saved state must not lend a publisher")
+            },
+            read_error: issue => issue,
+            save_error: issue => issue,
+          }
+          let observations = Ref(0)
+          for namespace_id in ["local", "foreign"] {
+            let ports : NativeLocalRunReconciliationPorts[
+              Result[
+                (NativeClientOriginalRunSelection, Int64),
+                NativeLocalAdoptionIssue,
+              ],
+            ] = {
+              stopped: _ => abort("Saved terminal must not be recovered"),
+              model: _ => abort("Saved terminal must not start Model"),
+              read_access: _ => {
+                abort("Saved terminal must not start ReadAccess")
+              },
+              effect: _ => abort("Saved terminal must not start Effect"),
+              observe: () => {
+                observations.val += 1
+                capture.lookup_retained_sdk_run_in_original_read(
+                  policy, namespace_id, scope, definition,
+                )
+              },
+            }
+            let selected = capture
+              .reconcile_original_run_in_original_read(
+                (principal, connection),
+                namespace_id,
+                scope,
+                definition,
+                4000.0,
+                recovery,
+                ports,
+              )
+              .unwrap()
+            if namespace_id == "local" {
+              let (original, revision) = selected.unwrap()
+              guard revision == before.1 &&
+                @publication.publication_contract_identity(
+                  original.definition(),
+                ) ==
+                definition else {
+                abort(
+                  "The observer must return the exact saved Run and revision",
+                )
+              }
+            } else {
+              guard selected is Err(Journal(ForeignRun)) else {
+                abort("A foreign namespace must not expose the saved Run")
+              }
+            }
+          }
+          let after = capture
+            .lookup_retained_sdk_run_in_original_read(
+              policy, "local", scope, definition,
+            )
+            .unwrap()
+          guard observations.val == 2 && after.1 == before.1 else {
+            abort(
+              "Both observations must leave the original revision unchanged",
+            )
+          }
+        })
+        .unwrap()
+      })
+    },
+    crypto~,
+  )
+}

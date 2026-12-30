@@ -17,8 +17,14 @@ fn local_checkpoint_action_selected(
 }
 
 ///|
+priv enum LocalCommandCheckpointComputation {
+  ResumeModel(@local_host.NativeLocalCheckpointSelection)
+  ResumeReadAccess(@local_host.NativeLocalCheckpointSelection)
+}
+
+///|
 priv enum LocalCommandCheckpointContinuation {
-  ResumeComputation(@local_host.NativeLocalCheckpointSelection)
+  ResumeComputation(LocalCommandCheckpointComputation)
   ResumePreparation(@local_host.NativeLocalPreparationSelection)
   ObserveReconciliation(LocalCommonStatusSelection)
   RunRegisteredEffect
@@ -39,7 +45,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
     (LocalCommandConfiguration, @local_host.NativeLocalPreparationSelection)?,
   ] = Ref(None)
   let computation : Ref[
-    (LocalCommandConfiguration, @local_host.NativeLocalCheckpointSelection)?,
+    (LocalCommandConfiguration, LocalCommandCheckpointComputation)?,
   ] = Ref(None)
   let approve_waits = operation == "approve" &&
     child.flags.get("wait").unwrap_or(false)
@@ -83,8 +89,8 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
         preparation.val = Some((configuration, selected))
         PresentedCommand(body)
       }
-      Some(ResumeComputation(selected)) => {
-        computation.val = Some((configuration, selected))
+      Some(ResumeComputation(resuming)) => {
+        computation.val = Some((configuration, resuming))
         PresentedCommand(body)
       }
       Some(ObserveReconciliation(selected)) => {
@@ -130,31 +136,34 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
     )
   }
   let (configuration, checkpoint) = if computation.val
-    is Some((configuration, selected)) {
+    is Some((configuration, continuation)) {
     command_preparation_result(
       self.close_run_observation(mode=ReturnObservationForContinuation),
     )
     self.reply_outcome = None
-    if selected.checkpoint_kind() == @checkpoint.ReadAccess {
-      return self.resume_original_target_read(
-        runtime.unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable")),
-        configuration,
-        selected,
-        input_root,
-        operation,
-        child,
-      )
+    match continuation {
+      ResumeReadAccess(selected) =>
+        return self.resume_original_target_read(
+          runtime.unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable")),
+          configuration,
+          selected,
+          input_root,
+          operation,
+          child,
+        )
+      ResumeModel(selected) => {
+        let (wire, observation) = self.resume_original_model(
+          configuration,
+          selected,
+          input_root,
+          operation,
+          child,
+          approve_waits~,
+        )
+        guard observation is Some(checkpoint) else { return wire }
+        (configuration, checkpoint)
+      }
     }
-    let (wire, observation) = self.resume_original_model(
-      configuration,
-      selected,
-      input_root,
-      operation,
-      child,
-      approve_waits~,
-    )
-    guard observation is Some(checkpoint) else { return wire }
-    (configuration, checkpoint)
   } else if waited_effect.val is Some(configuration) {
     guard self.registered_effect_stop is Some((_, checkpoint)) else {
       stop("LocalCheckpointContinuationUnavailable")
@@ -401,7 +410,9 @@ fn LocalCommandPreparationOriginal::answer_model_checkpoint_in_original_read(
   let (_, continuation) = local_host_result(
     selected.project_configured_answer(answer),
   )
-  pending_resume.val = continuation.map(value => ResumeComputation(value))
+  pending_resume.val = continuation.map(value => {
+    ResumeComputation(ResumeModel(value))
+  })
   if continuation is Some(_) {
     return ""
   }
@@ -459,52 +470,69 @@ fn LocalCommandPreparationOriginal::reconcile_saved_run(
     stop("LocalOriginalRunReferenceMismatch")
   }
   let settings = configuration.settings
-  let selected = match
-    capture.select_original_run_reconciliation_in_original_read(
+  let ports : @local_host.NativeLocalRunReconciliationPorts[
+    () -> String raise ClientStop,
+  ] = {
+    stopped: saved => () => saved.wire(),
+    observe: () => {
+      fn() raise ClientStop {
+        let failure = Ref(None)
+        let observation = match
+          select_common_status_in_original_read(
+            capture,
+            configuration,
+            input_root,
+            "reconcile",
+            child,
+            failure,
+            admitted_reference=Some(reference),
+          ) {
+          Ok(value) => value
+          Err(issue) => stop(local_common_status_failure(issue, failure.val))
+        }
+        pending_resume.val = Some(ObserveReconciliation(observation))
+        ""
+      }
+    },
+    model: checkpoint => {
+      () => {
+        pending_resume.val = Some(ResumeComputation(ResumeModel(checkpoint)))
+        ""
+      }
+    },
+    read_access: checkpoint => {
+      () => {
+        pending_resume.val = Some(
+          ResumeComputation(ResumeReadAccess(checkpoint)),
+        )
+        ""
+      }
+    },
+    effect: checkpoint => {
+      fn() raise ClientStop {
+        self.run_saved_checkpoint_effect(
+          capture,
+          configuration,
+          checkpoint,
+          Reconcile,
+          pending_resume,
+          project_file_store_only=false,
+        )
+      }
+    },
+  }
+  match
+    capture.reconcile_original_run_in_original_read(
       (settings.principal, settings.connection),
       namespace_id,
       scope,
       definition,
       @env.now().to_double(),
       self.reconciliation_recovery_ports(capture, configuration, namespace_id),
+      ports,
     ) {
-    Ok(value) => value
+    Ok(continue_run) => continue_run()
     Err(issue) => raise issue
-  }
-  match selected {
-    @local_host.ReconciledOriginalStop(saved) => saved.wire()
-    @local_host.ObserveOriginalRun => {
-      let failure = Ref(None)
-      let observation = match
-        select_common_status_in_original_read(
-          capture,
-          configuration,
-          input_root,
-          "reconcile",
-          child,
-          failure,
-          admitted_reference=Some(reference),
-        ) {
-        Ok(value) => value
-        Err(issue) => stop(local_common_status_failure(issue, failure.val))
-      }
-      pending_resume.val = Some(ObserveReconciliation(observation))
-      ""
-    }
-    @local_host.ReconcileOriginalModel(checkpoint)
-    | @local_host.ReconcileOriginalReadAccess(checkpoint) => {
-      pending_resume.val = Some(ResumeComputation(checkpoint))
-      ""
-    }
-    @local_host.ReconcileOriginalEffect(checkpoint) =>
-      self.run_saved_checkpoint_effect(
-        capture,
-        configuration,
-        checkpoint,
-        Reconcile,
-        pending_resume,
-        project_file_store_only=false,
-      )
   }
 }
 
@@ -740,7 +768,7 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
     Ok(SavedEffectApprovedForDispatch(wire, original)) => {
       pending_resume.val = if original.checkpoint_kind() ==
         @checkpoint.ReadAccess {
-        Some(ResumeComputation(original))
+        Some(ResumeComputation(ResumeReadAccess(original)))
       } else {
         self.registered_effect_stop = Some((saved, original))
         Some(RunRegisteredEffect)

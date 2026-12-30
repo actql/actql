@@ -1,14 +1,12 @@
 ///|
 /// Continue Model work or settle the retained File Effect in its original Read.
-fn select_installed_local_reconciliation(
+fn[Reply] drive_installed_local_reconciliation(
   lease : InstalledLocalSdkLease,
   reference : InstalledLocalRunRef,
   now : Double,
   answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
-) -> Result[
-  @installed_host.NativeLocalRunReconciliationSelection,
-  InstalledLocalRuntimeIssue,
-] {
+  ports : @installed_host.NativeLocalRunReconciliationPorts[Reply],
+) -> Result[Reply, InstalledLocalRuntimeIssue] {
   let attached = match answer_origin {
     @installed_host.ConfiguredHttpsCheckpointAnswer(_, _, _) => None
     @installed_host.AdoptedLocalCheckpointAnswer => Some(lease.connection)
@@ -22,18 +20,17 @@ fn select_installed_local_reconciliation(
     let policy = match
       installed_checkpoint_run_policy(journal, runtime, answer_origin) {
       Ok(policy) => policy
-      // Reconciliation without current mutation authority retains the public
-      // read-only observation. That Read admits its own current authority.
-      Err(Adoption(Journal(AuthorizationDenied))) if answer_origin
-        is @installed_host.ConfiguredHttpsCheckpointAnswer(_, _, _) =>
-        return Err(Adoption(Journal(ForeignRun)))
+      Err(Adoption(issue)) =>
+        return answer_origin
+          .observe_reconciliation_after_policy_refusal(issue, ports)
+          .map_err(issue => Adoption(issue))
       Err(issue) => return Err(issue)
     }
     guard policy.sdk_publication_store() is Some(installation) &&
       installation.namespace_id == reference.namespace_id else {
       return Err(Adoption(CustodyLost))
     }
-    journal.select_original_run_reconciliation_in_original_read(
+    journal.reconcile_original_run_in_original_read(
       policy.subjects(),
       installation.namespace_id,
       reference.scope,
@@ -42,6 +39,7 @@ fn select_installed_local_reconciliation(
       installed_reconciliation_recovery(
         original, work, journal, runtime, policy, installation, now,
       ),
+      ports,
     )
   })
 }

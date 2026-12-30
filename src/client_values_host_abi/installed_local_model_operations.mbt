@@ -254,17 +254,16 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   let reconcile_unobserved_start = self.original.active_run_control_store()
     is None &&
     self.original.retained_carrier_cleanup() is None
-  if reconcile_unobserved_start {
-    match
-      select_installed_local_reconciliation(
-        self,
-        reference,
-        now(),
-        answer_origin,
-      ) {
-      Ok(@installed_host.ReconciledOriginalStop(saved)) =>
-        return installed_local_project_saved_status(saved)
-      Ok(@installed_host.ReconcileOriginalReadAccess(target)) =>
+  if !reconcile_unobserved_start {
+    return status(false)
+  }
+  let continuations : @installed_host.NativeLocalRunReconciliationPorts[
+    async () -> Result[String, InstalledLocalRuntimeIssue] noraise,
+  ] = {
+    stopped: saved => () => installed_local_project_saved_status(saved),
+    observe: () => async fn() noraise { status(true) },
+    read_access: target => {
+      async fn() noraise {
         match
           self.drive_target_read(
             target,
@@ -274,16 +273,20 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
             answer_origin,
             _ => (),
           ) {
-          Ok(_) => return status(false)
-          Err(issue) => return Err(issue)
+          Ok(_) => status(false)
+          Err(issue) => Err(issue)
         }
-      Ok(@installed_host.ReconcileOriginalEffect(target)) =>
-        return self
-          .drive_original_effect_target(target, now, ports, answer_origin, _ => {
-            ()
-          })
-          .bind(installed_local_project_saved_status)
-      Ok(@installed_host.ReconcileOriginalModel(target)) =>
+      }
+    },
+    effect: target => {
+      async fn() noraise {
+        self
+        .drive_original_effect_target(target, now, ports, answer_origin, _ => ())
+        .bind(installed_local_project_saved_status)
+      }
+    },
+    model: target => {
+      async fn() noraise {
         match
           self.handoff_original_model_target(target, now, ports, answer_origin) {
           Ok(OriginalModelHandoffWork(submission)) => {
@@ -293,19 +296,27 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
               is Err(issue) {
               return Err(issue)
             }
-            return status(false)
+            status(false)
           }
           Ok(OriginalModelHandoffObserved(saved)) =>
-            return installed_local_project_saved_status(saved)
-          Ok(OriginalModelHandoffIdle) => ()
-          Err(issue) => return Err(issue)
+            installed_local_project_saved_status(saved)
+          Ok(OriginalModelHandoffIdle) => status(true)
+          Err(issue) => Err(issue)
         }
-      Ok(@installed_host.ObserveOriginalRun)
-      | Err(Adoption(Journal(ForeignRun))) => ()
-      Err(issue) => return Err(issue)
-    }
+      }
+    },
   }
-  status(reconcile_unobserved_start)
+  match
+    drive_installed_local_reconciliation(
+      self,
+      reference,
+      now(),
+      answer_origin,
+      continuations,
+    ) {
+    Ok(continue_run) => continue_run()
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|

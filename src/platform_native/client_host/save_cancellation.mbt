@@ -944,19 +944,25 @@ pub fn[Failure] NativeLocalJournalCapture::recover_unpublished_effect_stop_in_or
 }
 
 ///|
-pub enum NativeLocalRunReconciliationSelection {
-  ReconciledOriginalStop(NativeClientSavedRunState)
-  ReconcileOriginalModel(NativeLocalCheckpointSelection)
-  ReconcileOriginalReadAccess(NativeLocalCheckpointSelection)
-  ReconcileOriginalEffect(NativeLocalCheckpointSelection)
-  ObserveOriginalRun
+/// Physical continuations and reply projection for the already selected Run.
+pub(all) struct NativeLocalRunReconciliationPorts[Reply] {
+  stopped : (NativeClientSavedRunState) -> Reply
+  model : (NativeLocalCheckpointSelection) -> Reply
+  read_access : (NativeLocalCheckpointSelection) -> Reply
+  effect : (NativeLocalCheckpointSelection) -> Reply
+  observe : () -> Reply
 }
 
 ///|
-/// Choose recovery under the original Run Read before lending physical work.
-/// A retained stop is settled first. Observing or recovering cannot issue a
-/// new answer, and each continuation still needs its existing claim.
-pub fn[Failure] NativeLocalJournalCapture::select_original_run_reconciliation_in_original_read(
+priv enum NativeLocalRunReconciliationFailure[Failure] {
+  ReconciliationRead(NativeLocalAdoptionIssue)
+  ReconciliationPhysical(Failure)
+}
+
+///|
+/// Settle a retained stop before choosing any continuation. A missing or
+/// foreign Checkpoint can only reach the independently authorized Run Read.
+pub fn[Failure, Reply] NativeLocalJournalCapture::reconcile_original_run_in_original_read(
   self : Self,
   subjects : (String, String),
   namespace_id : String,
@@ -964,30 +970,64 @@ pub fn[Failure] NativeLocalJournalCapture::select_original_run_reconciliation_in
   definition_cid : String,
   now : Double,
   recovery : NativeLocalCancelledSaveRecovery[Failure],
-) -> Result[NativeLocalRunReconciliationSelection, Failure] {
+  ports : NativeLocalRunReconciliationPorts[Reply],
+) -> Result[Reply, Failure] {
   let (principal, connection) = subjects
-  match
-    self.recover_unpublished_effect_stop_in_original_read(
-      principal, connection, scope, definition_cid, namespace_id, recovery,
-    ) {
-    Ok(Some(state)) => return Ok(ReconciledOriginalStop(state))
-    Ok(None) => ()
-    Err(issue) => return Err(issue)
-  }
-  self
-  .lookup_resuming_checkpoint_for_run_in_original_read(
-    principal, connection, scope, definition_cid, now,
+  let stopped = self.recover_unpublished_effect_stop_in_original_read(
+    principal,
+    connection,
+    scope,
+    definition_cid,
+    namespace_id,
+    {
+      clock: recovery.clock,
+      bind_publisher: (request, definition) => {
+        (recovery.bind_publisher)(request, definition).map_err(issue => {
+          ReconciliationPhysical(issue)
+        })
+      },
+      read_error: issue => ReconciliationRead(issue),
+      save_error: issue => ReconciliationPhysical((recovery.save_error)(issue)),
+    },
   )
-  .map_err(recovery.read_error)
-  .bind(value => {
-    guard value is Some(selected) else { return Ok(ObserveOriginalRun) }
-    match selected.kind {
-      @checkpoint.ModelInvocation => Ok(ReconcileOriginalModel(selected))
-      @checkpoint.ReadAccess => Ok(ReconcileOriginalReadAccess(selected))
-      @checkpoint.EffectSet => Ok(ReconcileOriginalEffect(selected))
-      _ => Err((recovery.read_error)(Journal(ForeignRun)))
-    }
+  if stopped is Ok(Some(state)) {
+    return Ok((ports.stopped)(state))
+  }
+  let selected = stopped.bind(_ => {
+    self
+    .lookup_resuming_checkpoint_for_run_in_original_read(
+      principal, connection, scope, definition_cid, now,
+    )
+    .map_err(issue => ReconciliationRead(issue))
   })
+  match selected {
+    Ok(Some(checkpoint)) =>
+      match checkpoint.kind {
+        @checkpoint.ModelInvocation => Ok((ports.model)(checkpoint))
+        @checkpoint.ReadAccess => Ok((ports.read_access)(checkpoint))
+        @checkpoint.EffectSet => Ok((ports.effect)(checkpoint))
+        _ => Err((recovery.read_error)(Journal(ForeignRun)))
+      }
+    Ok(None) | Err(ReconciliationRead(Journal(ForeignRun))) =>
+      Ok((ports.observe)())
+    Err(ReconciliationRead(issue)) => Err((recovery.read_error)(issue))
+    Err(ReconciliationPhysical(issue)) => Err(issue)
+  }
+}
+
+///|
+/// A configured HTTPS reader can have RunRead without resolution authority.
+/// It still has to admit the exact Run in the separate observation Read.
+pub fn[Reply] NativeLocalCheckpointAnswerOrigin::observe_reconciliation_after_policy_refusal(
+  self : Self,
+  issue : NativeLocalAdoptionIssue,
+  ports : NativeLocalRunReconciliationPorts[Reply],
+) -> Result[Reply, NativeLocalAdoptionIssue] {
+  match (self, issue) {
+    (ConfiguredHttpsCheckpointAnswer(_, _, _), Journal(AuthorizationDenied)) =>
+      Ok((ports.observe)())
+    _ => Err(issue)
+  }
 }
 
 ///|
