@@ -198,17 +198,17 @@ test "mapped inference inputs have independent exact and one-short preparation b
   // bytes, two expression transitions and four field-name bytes cost 63 work
   // units. Text recheck still charges two value nodes and seven text bytes.
   // Source/key metadata and shared sorting peak at nine slots; a three-field
-  // snapshot, one detached root, mapped value and row container peak at 13.
+  // snapshot, one detached root and one mapped value peak at 12.
   // Shared sort cleanup leaves only one output index per row before mapping.
   let exact = {
     ..infer_preflight_limits(),
     max_work: 63,
-    max_workspace_slots: 13,
+    max_workspace_slots: 12,
     values: { max_nodes: 2, max_text_bytes: 7, max_depth: 0, },
   }
   let execution = start_infer_rows_preparation(@bounded.control(), input, exact).unwrap()
   let prepared = infer_preflight_drain(execution).unwrap()
-  assert_eq(infer_rows_preparation_usage(execution), (63, 6, 13))
+  assert_eq(infer_rows_preparation_usage(execution), (63, 5, 12))
   assert_eq(execution.state.value_nodes, 0)
   assert_eq(execution.state.value_bytes, 0)
   assert_true(cleanup_infer_rows_preparation(execution).unwrap())
@@ -217,7 +217,7 @@ test "mapped inference inputs have independent exact and one-short preparation b
   for
     (limits, workspace) in [
       ({ ..exact, max_work: 62, }, false),
-      ({ ..exact, max_workspace_slots: 12, }, true),
+      ({ ..exact, max_workspace_slots: 11, }, true),
     ] {
     let execution = start_infer_rows_preparation(
       @bounded.control(),
@@ -240,6 +240,46 @@ test "mapped inference inputs have independent exact and one-short preparation b
     })
     is Err(ItemLimit),
   )
+}
+
+///|
+test "inference maps rows without per-row workspace containers" {
+  let encoded = StringBuilder()
+  encoded.write_char('[')
+  for index in 0..<100 {
+    if index != 0 {
+      encoded.write_char(',')
+    }
+    encoded.write_string(
+      "{\"id\":\"" +
+      (199 - index).to_string() +
+      "\",\"text\":\"" +
+      (199 - index).to_string() +
+      "\",\"secret\":\"x\"}",
+    )
+  }
+  encoded.write_char(']')
+  let (input, source) = infer_preflight_fixture(encoded.to_string())
+  let preparation = start_infer_rows_preparation(@bounded.control(), input, {
+    ..infer_preflight_limits(),
+    max_workspace_slots: 600,
+  }).unwrap()
+  let prepared = infer_preflight_drain(preparation).unwrap()
+  assert_eq(prepared_infer_rows_count(prepared), 100)
+  for slot in 0..<100 {
+    let expected = (100 + slot).to_string()
+    let key = prepared_infer_rows_key(prepared, slot, 0).unwrap()
+    let mapped = prepared_infer_rows_value(prepared, slot, 0).unwrap()
+    assert_true(key.value is @admitted.Text(text) && text == expected)
+    assert_true(mapped.value is @admitted.Text(text) && text == expected)
+  }
+  assert_true(prepared_infer_rows_value(prepared, 0, 1) is None)
+  assert_true(prepared_infer_rows_value(prepared, 100, 0) is None)
+  assert_true(cleanup_infer_rows_preparation(preparation).unwrap())
+  assert_true(cleanup_prepared_infer_rows(prepared))
+  assert_eq(infer_rows_preparation_usage(preparation).1, 0)
+  assert_eq(infer_rows_preparation_logical_usage(preparation).1, 0L)
+  assert_eq(captured_row_count(source), 100)
 }
 
 ///|

@@ -56,7 +56,6 @@ test "prepared inference array retirement waits for every original consumer" {
   assert_true(cleanup_prepared_infer_rows(prepared))
   assert_eq(keys.capacity(), 0)
   assert_eq(values.capacity(), 0)
-  assert_eq(execution.state.mapped.capacity(), 0)
   assert_eq(execution.state.key_columns.capacity(), 0)
   assert_eq(execution.state.source_columns.capacity(), 0)
 }
@@ -104,7 +103,6 @@ test "cancelled inference preparation retires populated arrays without reclaimin
   assert_eq(values.capacity(), 0)
   assert_eq(execution.state.roots.capacity(), 0)
   assert_eq(execution.state.order.capacity(), 0)
-  assert_eq(execution.state.mapped.capacity(), 0)
   assert_eq(execution.state.key_columns.capacity(), 0)
   assert_eq(execution.state.source_columns.capacity(), 0)
   assert_eq(infer_rows_preparation_usage(execution).1, 0)
@@ -139,7 +137,6 @@ test "rejected inference keys retire partial arrays under the original cleanup" 
   assert_eq(execution.state.keys.capacity(), 0)
   assert_eq(execution.state.order.capacity(), 0)
   assert_eq(execution.state.values.capacity(), 0)
-  assert_eq(execution.state.mapped.capacity(), 0)
   assert_eq(execution.state.key_columns.capacity(), 0)
   assert_eq(execution.state.source_columns.capacity(), 0)
   assert_eq(infer_rows_preparation_usage(execution).1, 0)

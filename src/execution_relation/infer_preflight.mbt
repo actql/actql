@@ -137,7 +137,7 @@ struct PreparedInferRows {
   input : InferRowInput
   keys : Array[Array[@admitted.CheckedValue]]
   order : Array[Int32]
-  values : Array[Array[@admitted.CheckedValue]]
+  values : Array[@admitted.CheckedValue]
   workspace : RowWorkspace
   logical : LogicalBudget
   roots : Array[LogicalRoot]
@@ -232,7 +232,12 @@ pub fn prepared_infer_rows_value(
   if value.reclaimed || !infer_rows_available(value.input) {
     return None
   }
-  value.values.get(slot).bind(row => row.get(role))
+  let width = @lower.infer_input_count(value.input.prepared)
+  guard slot >= 0 && slot < value.order.length() && role >= 0 && role < width else {
+    return None
+  }
+  // Each completed row has exactly this many checked values in role order.
+  value.values.get(slot * width + role)
 }
 
 ///|
@@ -294,7 +299,7 @@ priv struct InferPreparationState {
   mut order : Array[Int32]
   mut sort : AggregateMergeSort[Int32]?
   mut comparison_failure : InferPreparationIssue?
-  values : Array[Array[@admitted.CheckedValue]]
+  values : Array[@admitted.CheckedValue]
   mut row : Int32
   mut field : Int32
   mut column : Int32
@@ -307,7 +312,6 @@ priv struct InferPreparationState {
   snapshot : Map[String, Value]
   mut frame : ExpressionFrame?
   mut snapshot_slots : Int32
-  mut mapped : Array[@admitted.CheckedValue]
   name_charge : BoundedTextCharge
   mut snapshot_charged : Bool
   mut transferred : Bool
@@ -397,7 +401,6 @@ pub fn start_infer_rows_preparation(
     snapshot: Map([]),
     frame: None,
     snapshot_slots: 0,
-    mapped: [],
     name_charge: { offset: 0, next: 0, remaining: 0, },
     snapshot_charged: false,
     transferred: false,
@@ -424,7 +427,6 @@ fn infer_preparation_cleanup(state : InferPreparationState) -> Bool {
   state.recheck = None
   state.comparison = None
   state.snapshot.clear()
-  retire_infer_owned_array(state.mapped)
   if state.sort is Some(sort) {
     close_aggregate_merge_sort(sort)
   }
@@ -854,7 +856,7 @@ fn infer_preparation_step(
             Err(e) => return Err(e)
             Ok(_) => ()
           }
-          state.mapped.push(value)
+          state.values.push(value)
           if state.pending_root is Some(root) {
             state.roots.push(root)
           }
@@ -864,12 +866,6 @@ fn infer_preparation_step(
         }
       }
     FinishRow => {
-      match infer_preparation_reserve(state, 1) {
-        Err(e) => return Err(e)
-        Ok(_) => ()
-      }
-      state.values.push(state.mapped)
-      state.mapped = []
       state.snapshot.clear()
       release_slots(state.workspace, state.snapshot_slots)
       state.snapshot_slots = 0
