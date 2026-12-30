@@ -1237,7 +1237,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","connectors","acceptance","acceptance-model-imports"]') }}
+        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","source-runs","connectors","acceptance","acceptance-model-imports"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1331,13 +1331,13 @@ jobs:
           ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
         run: node scripts/check-connector-addition.mjs --public-rest
       - name: Exercise installed Source Runs through the CLI, SDK, and HTTPS
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'source-runs') }}
         env:
           SOURCE_RUN_SCOPE: ${{ matrix.scope }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           selection=()
-          if [[ "$SOURCE_RUN_SCOPE" == interop ]]; then
+          if [[ "$SOURCE_RUN_SCOPE" == source-runs ]]; then
             selection+=(--interop-with-installed-run-shapes)
           fi
           node scripts/test-installed-local-source-interop.mjs "$consumer" \

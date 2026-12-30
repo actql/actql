@@ -1474,10 +1474,10 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     }));
   assert.equal(job.strategy['fail-fast'], false);
   assert.equal(job['timeout-minutes'], 30);
-  assert.deepEqual(select(), ['interop', 'connectors', 'acceptance', 'acceptance-model-imports']);
+  assert.deepEqual(select(), ['interop', 'source-runs', 'connectors', 'acceptance', 'acceptance-model-imports']);
   const diagnostic = 'phase2-source-run';
   assert.deepEqual(select(diagnostic), ['all']);
-  const [interop, connectors, acceptance, modelImports] = select();
+  const [interop, runScope, connectors, acceptance, modelImports] = select();
   const interopCases = cases.slice(0, boundary);
   const listing = cases.filter(step => step.run?.trimEnd().endsWith(' listing-publication-capacity'));
   const lease = cases.filter(step => step.run?.trimEnd().endsWith(' --joined-https-model-lease'));
@@ -1508,7 +1508,6 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   const originalInterop = interopCases.filter(step => !addedInterop.includes(step));
   const additional = cases.slice(additionalBoundary);
   assert.deepEqual([originalInterop.length, additionalBoundary - boundary, additional.length], [11, 20, 5]);
-  assert.deepEqual(selected(cases, interop!), interopCases);
   assert.deepEqual(selected(cases, connectors!), cases.slice(boundary, additionalBoundary));
   assert.deepEqual(selected(cases, acceptance!), additional);
   assert.deepEqual(selected(cases, acceptance!, diagnostic), []);
@@ -1520,10 +1519,11 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   const sourceRuns = originalInterop.find(step => step.name === 'Exercise installed Source Runs through the CLI, SDK, and HTTPS')!;
   assert.equal(sourceRuns.env.SOURCE_RUN_SCOPE, '${{ matrix.scope }}');
   assert(!sourceRuns['continue-on-error']);
-  assert.deepEqual(selected([sourceRuns], interop!), [sourceRuns]);
+  assert.deepEqual(selected(cases, interop!), interopCases.filter(step => step !== sourceRuns));
+  assert.deepEqual(selected(cases, runScope!), [sourceRuns]);
   assert.deepEqual(selected([sourceRuns], 'all', diagnostic), [sourceRuns]);
-  assert(evaluate(sourceRuns.if!, previousFailure));
-  for (const [scope, options] of [[interop!, ['--interop-with-installed-run-shapes']], ['all', []]] as const) {
+  assert(evaluate(sourceRuns.if!, {...previousFailure, matrix: {scope: runScope}}));
+  for (const [scope, options] of [[runScope!, ['--interop-with-installed-run-shapes']], ['all', []]] as const) {
     const argv = ['node', 'scripts/test-installed-local-source-interop.mjs', consumer, platform, revision, duckdb, ...options];
     const observed = shell.run(sourceRuns.run!, {env: {SOURCE_RUN_SCOPE: scope}, stdout: {git: revision},
       refuse: argv.join(' ')});
@@ -2034,7 +2034,9 @@ test('Source distribution and external REST acceptance use the prepared packages
       fileEffectWithUnusedModel, orderedFileModelReplyLoss, pureProjectMock].includes(invocation.at(-1)!);
     assert.equal(step.if, ordinaryOnly
       ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}"
-      : rest[0]!.if, step.name);
+      : step.env?.SOURCE_RUN_SCOPE
+        ? rest[0]!.if!.replace("'interop'", "'source-runs'")
+        : rest[0]!.if, step.name);
     return invocation;
   });
   const defaultInterop = interopCalls[2]!;
