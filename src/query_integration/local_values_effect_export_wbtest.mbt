@@ -418,6 +418,9 @@ test "Effect export refuses a pin retired inside availability without retiring C
   retire = Some(() => {
     released = @strategy.release_captured_effect_inputs(inputs)
   })
+  // The current Request is consulted when borrowing the input. The export
+  // subsequently checks the lifetime of that same pin.
+  assert_true(@strategy.captured_effect_input_at(inputs, 0) is None)
   assert_true(value.captured_export() is None)
   assert_true(released)
   value.close()
