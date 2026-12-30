@@ -666,7 +666,7 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
   let now = () => @env.now().to_double()
   let (binding, key) = if self.answer_origin
     is ConfiguredHttpsCheckpointAnswer(principal, account, _) &&
-    principal != self.principal {
+    (principal != self.principal || host.uses_operator_signers()) {
     let installed = match
       self.capture.configured_effect_answer_reviewer(
         principal,

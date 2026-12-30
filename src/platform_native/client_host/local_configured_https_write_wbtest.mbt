@@ -559,3 +559,138 @@ test "configured HTTPS records a named write only in its authorized original Rea
     is Err(Journal(AuthorizationDenied)),
   )
 }
+
+///|
+#cfg(target="js")
+test "configured Effect Reviewer keeps original owner and delegation under the current Account" {
+  for actor in ["operator", "reviewer"] {
+    let (path, root_opening, custody) = product_staging_test_roots()
+    let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+    let account = @utf8.encode(
+      (
+        #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"owner","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["resolve"]},"exclusions":[]},{"entry_id":"reviewer","outcome":"allow","principal":{"any_of":["reviewer"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["resolve"]},"exclusions":[]}]}
+      ),
+    )
+    let revoked = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[]}"
+    let reviewer_wire = @utf8.encode(
+      local_reviewer_selection_wire.replace(
+        old="\"operator\"",
+        new="\"" + actor + "\"",
+      ),
+    )
+    let host_wire = @utf8.encode(
+      (
+        #|{"version":"actql-host/0.1","signers":{"approved":{"principal":"ACTOR","key_id":"release-approver-2026","private_key":"./private.pem","public_key":"./public.pem","checkpoint_kinds":["effect_set"]}}}
+      ).replace(old="ACTOR", new=actor),
+    )
+    for
+      (name, wire) in [
+        ("account.json", account),
+        ("host.json", host_wire),
+        ("reviewer.json", reviewer_wire),
+      ] {
+      local_adoption_write(root, name, wire).unwrap() |> ignore
+    }
+    root.close().unwrap()
+    let crypto = epoch_test_crypto()
+    defer crypto.close_checked().unwrap()
+    let (capture, close) = open_fixed_account_test_journal(
+      path,
+      "account.json",
+      crypto,
+      root_opening,
+      configuration_files=["host.json", "reviewer.json"],
+      journal_open=@local_journal.open_configured_https_host_journal,
+    )
+    defer close()
+    let original = capture.original_resources.unwrap()
+    let opening = prepare_native_local_retained_product_opening(
+      path,
+      4096,
+      original.host,
+      original.pair,
+      original.read,
+      crypto,
+      0L,
+      journal_open=@local_journal.open_configured_https_host_journal,
+      shared=true,
+    )
+    let owner = capture.original_host().unwrap()
+    let settings = {
+      ..admit_native_local_operator_settings(
+        native_local_operator_settings_cursor(
+          None,
+          source_authority_operator_fixture(),
+        ),
+      ),
+      reviewer_file: Some("reviewer.json"),
+    }
+    let selected = (settings, "environment.json", "evidence.json")
+    opening.operator_settings = Some(selected)
+    // Mount the routing context around the real adopted files, Account and Read.
+    capture.opening = JournalAcquired({
+      ..owner,
+      session: {
+        ..owner.session,
+        retained_product: Some(opening),
+        operator_settings: Some(selected),
+        settings: {
+          ..owner.session.settings,
+          execution_site_host: Ok(
+            Some(
+              admit_native_local_public_host_configuration(host_wire).unwrap(),
+            ),
+          ),
+        },
+      },
+    })
+    defer {
+      capture.opening = JournalAcquired(owner)
+    }
+    let verify = fn() raise {
+      let scope = capture
+        .bind_configured_https_operator_in_original_read(
+          "operator", "cli", account,
+        )
+        .unwrap()
+      let current_account = Ref(account)
+      let current = () => Some(current_account.val)
+      let installed = capture
+        .configured_effect_answer_reviewer(actor, current, scope)
+        .unwrap()
+      assert_eq(installed.reviewer.principal, actor)
+      assert_eq(installed.reviewer.key_id, "release-approver-2026")
+      assert_eq(
+        capture.accepts_configured_https_effect_resolver("remote", actor),
+        actor != "operator",
+      )
+      assert_false(
+        capture.accepts_configured_https_effect_resolver("remote", "operator"),
+      )
+      assert_true(
+        capture.configured_effect_answer_reviewer("other", current, scope)
+        is Err(Journal(AuthorizationDenied)),
+      )
+      assert_true(
+        capture.configured_effect_answer_reviewer(
+          actor,
+          current,
+          scope + "-foreign",
+        )
+        is Err(Journal(AuthorizationDenied)),
+      )
+      current_account.val = revoked
+      assert_false(installed.current())
+      assert_true(
+        capture.configured_effect_answer_reviewer(actor, current, scope)
+        is Err(Journal(AuthorizationDenied)),
+      )
+      current_account.val = account
+      assert_true(installed.current())
+    }
+    capture
+    .with_original_read(_ => Ok(verify()) catch { error => Err(error) })
+    .unwrap()
+    .unwrap()
+  }
+}

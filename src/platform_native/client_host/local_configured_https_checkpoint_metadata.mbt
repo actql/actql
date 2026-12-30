@@ -179,10 +179,25 @@ fn NativeLocalJournalCapture::configured_effect_answer_reviewer(
   scope : String,
 ) -> Result[NativeLocalInstalledEffectReviewer, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
-    host.configured_https_effect_reviewer(principal)
-    is Some((reviewer, selected_scope)) &&
-    selected_scope == scope else {
+    host.session.retained_product is Some(opening) &&
+    opening.configured_https_operator
+    is Some((owner, connection, original_scope)) &&
+    original_scope == scope else {
     return Err(Journal(AuthorizationDenied))
+  }
+  let reviewer = if principal == owner {
+    guard host.uses_operator_signers() &&
+      self.operator_effect_reviewer(@checkpoint.EffectSet, owner, connection)
+      is Some(reviewer) else {
+      return Err(Journal(AuthorizationDenied))
+    }
+    reviewer
+  } else {
+    guard host.configured_https_effect_reviewer(principal)
+      is Some((reviewer, _)) else {
+      return Err(Journal(AuthorizationDenied))
+    }
+    reviewer
   }
   let reviewer = { ..reviewer, https_account: Some((self, scope, account)), }
   guard reviewer.current() else { return Err(Journal(AuthorizationDenied)) }
