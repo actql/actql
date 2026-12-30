@@ -1417,11 +1417,17 @@ fn NativeLocalJournalCapture::stage_registered_model_answer(
     MissingModelAnswerInput => return Err(RegisteredModelAnswerInvalidBinding)
     WaitingForModelAnswer(value) => value
     RecordedModelAnswer(value) =>
-      return self
-        .observe_recorded_model_answer(
-          value, authorization, principal, connection, input, at, fund,
-        )
-        .map(reply => ModelAnswerDone(reply))
+      // Replay verifies both proofs in one snapshot. Give pending I/O the
+      // same turn as a fresh review before opening that snapshot.
+      return Ok(
+        ModelAnswerNext(() => {
+          self
+          .observe_recorded_model_answer(
+            value, authorization, principal, connection, input, at, fund,
+          )
+          .map(reply => ModelAnswerDone(reply))
+        }),
+      )
   }
   // Measure this answer only. A replay has already returned above.
   let observation = self

@@ -38,9 +38,8 @@ priv struct InstalledLocalCheckpointAnswer {
 }
 
 ///|
-// A new Model answer may use the original async Read while its registered
-// signing stages run. Replays and the other checkpoint kinds keep their
-// original owners and immediate replies.
+// A selected Model answer uses its original Read for signing or replay.
+// Archived answers and other checkpoint kinds keep their immediate replies.
 priv enum InstalledLocalCheckpointAnswerPlan {
   CheckpointReply(InstalledLocalCheckpointAnswer)
   CheckpointModel(InstalledLocalModelCheckpointAnswer)
