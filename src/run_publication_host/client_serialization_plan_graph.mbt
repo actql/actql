@@ -690,41 +690,49 @@ fn client_serialization_model_output_direct(
 }
 
 ///|
-/// Return the original checked producer only for the selected Content edge.
-/// Other serialization prefixes must still prepare their owned operations.
-pub fn client_serialization_model_producer(
-  occurrences : Array[ClientInferOccurrence],
+/// A selected Content operation can borrow only its exact original Relation
+/// port. Earlier work remains owned by its task and is never lowered again.
+pub fn client_serialization_relation_producer(
+  graph : @strategy.CheckedDAG,
   task : Int32,
-  step : Int32,
+  barrier : @lower.PreparedSerialization,
 ) -> Int32? {
-  for occurrence in occurrences {
-    if client_terminal_model_content_coordinates(occurrence) !=
-      Some((task, step)) {
-      continue
-    }
-    guard client_serialization_model_output_direct(occurrence, task, step) else {
-      // A Result imported at a checked input port has no local producer step.
-      return None
-    }
-    return client_infer_occurrence_output_step(occurrence)
+  let step = @lower.serialization_step(barrier)
+  let owner = @lower.serialization_owner(barrier)
+  guard @strategy.graph_task_selected_step(graph, task) == Some(step) &&
+    @strategy.graph_task_owner(graph, task) is Some(receiver) &&
+    physical_equal(receiver, owner) &&
+    @pipeline.serialization_order_input(@lower.serialization_order(barrier))
+    is @pipeline.Step(terminal) else {
+    return None
   }
-  None
+  let mut original = None
+  for edge in graph.data_iter() {
+    if edge.consumer == task && edge.operation_input == Some((step, 0)) {
+      guard original is None &&
+        edge.target == @pipeline.Step(terminal) &&
+        @strategy.graph_task_target(graph, edge.producer) == Some(edge.target) &&
+        @strategy.graph_task_owner(graph, edge.producer) is Some(producer) &&
+        physical_equal(producer, owner) else {
+        return None
+      }
+      original = Some(terminal)
+    }
+  }
+  original
 }
 
 ///|
 fn client_terminal_model_content(
   components : Array[ClientInferPlanGraph],
 ) -> (ClientInferPlanGraph, Int32, Int32)? {
-  let mut selected = None
-  for model in components {
-    if model.serialization is None &&
-      client_terminal_model_content_coordinates(model.occurrence)
-      is Some((task, step)) {
-      guard selected is None else { return None }
-      selected = Some((model, task, step))
-    }
+  guard components.last() is Some(model) &&
+    model.serialization is None &&
+    client_terminal_model_content_coordinates(model.occurrence)
+    is Some((task, step)) else {
+    return None
   }
-  selected
+  Some((model, task, step))
 }
 
 ///|

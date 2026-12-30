@@ -299,10 +299,10 @@ fn assert_terminal_model_content_input_evidence(
     @lower.prepare_serialization_input_sequence(
       barrier,
       limits,
-      producer=client_serialization_model_producer(
-        [model.occurrence],
+      producer=client_serialization_relation_producer(
+        model.owner.graph,
         content.task,
-        content.step,
+        barrier,
       ),
     ).unwrap(),
     content.step,
@@ -438,7 +438,11 @@ fn assert_terminal_model_content_edge(
   let order = @lower.prepare_serialization_input_sequence(
     barrier,
     client_standard_values_sequence_limits(),
-    producer=client_serialization_model_producer([occurrence], 1, content_step),
+    producer=client_serialization_relation_producer(
+      occurrence.owner.graph,
+      1,
+      barrier,
+    ),
   ).unwrap()
   assert_true(@lower.sequence_matches_serialization_sort(order, barrier))
   for index in 0..<=model_step {

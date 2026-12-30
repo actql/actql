@@ -282,18 +282,18 @@ test "source-free published STORE selects the same checked Model to Content edge
   assert_eq(prepared_client_effect_serialization_occurrences(prepared), [
     (task, step),
   ])
-  let producer = client_serialization_model_producer([occurrence], task, step)
-  assert_eq(producer, client_infer_occurrence_output_step(occurrence))
-  assert_true(producer is Some(_))
-  assert_true(
-    client_serialization_model_producer([occurrence], task, step - 1) is None,
-  )
   let barrier = prepare_client_effect_serialization(
     prepared,
     task,
     step,
     max_work=10000,
   ).unwrap()
+  let producer = client_serialization_relation_producer(graph, task, barrier)
+  assert_eq(producer, client_infer_occurrence_output_step(occurrence))
+  assert_true(producer is Some(_))
+  assert_true(
+    client_serialization_relation_producer(graph, task - 1, barrier) is None,
+  )
   let sequence = @lower.prepare_serialization_input_sequence(
     barrier,
     run_materials_limits().sequence,

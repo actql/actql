@@ -293,22 +293,18 @@ pub fn issue_installed_client_composed_infer_plan_graph(
     @publication.PublicationContract,
   )? = None,
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
-  let terminal_content = client_terminal_model_content_coordinates(occurrence)
+  let terminal_content = prepared_client_composed_infer_occurrences(
+      occurrence.owner,
+    )
+    .bind(occurrences => occurrences.last())
+    .bind(client_terminal_model_content_coordinates)
   if keyed_native_read is Some(_) ||
     construction is Some(_) ||
     terminal_content is Some(_) {
-    // The same measured constructor is also used by an original Effect
-    // occurrence. Its Effect publication remains with the enclosing compiler;
-    // this component still emits no Effect action or independent Result.
+    // Earlier Models keep their own checked Graph. The terminal Model alone
+    // identifies the separate Content task in the enclosing compilation.
     if !prepared_client_serialization_occurrences(occurrence.owner).is_empty() &&
-      terminal_content is None &&
-      !prepared_client_composed_infer_occurrences(occurrence.owner)
-      .map(occurrences => {
-        occurrences.any(model => {
-          client_terminal_model_content_coordinates(model) is Some(_)
-        })
-      })
-      .unwrap_or(false) {
+      terminal_content is None {
       return Err(UnsupportedProgram)
     }
     return issue_client_infer_plan_graph_for_occurrence(

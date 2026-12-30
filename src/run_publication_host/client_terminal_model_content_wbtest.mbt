@@ -45,6 +45,26 @@ fn assert_terminal_model_content_original(
   assert_eq(slot, 1)
   assert_true(physical_equal(model, second))
   assert_true(physical_equal(content, planned))
+  let producer = client_serialization_relation_producer(
+    owner.graph,
+    content.task,
+    content.barrier,
+  )
+  assert_eq(producer, Some(content.step - 1))
+  assert_true(
+    client_serialization_relation_producer(
+      owner.graph,
+      content.task - 1,
+      content.barrier,
+    )
+    is None,
+  )
+  @lower.prepare_serialization_input_sequence(
+    content.barrier,
+    bounds.sequence,
+    producer~,
+  ).unwrap()
+  |> ignore
   assert_true(client_serialization_model_component_matches(compiled, second))
   assert_false(client_serialization_model_component_matches(compiled, first))
   assert_false(

@@ -831,10 +831,8 @@ fn prepare_client_local_sequences_owned(
               @lower.prepare_serialization_input_sequence(
                 barrier,
                 task_limits,
-                producer=@publication_host.client_serialization_model_producer(
-                  composed_boundaries,
-                  task,
-                  @lower.serialization_step(barrier),
+                producer=@publication_host.client_serialization_relation_producer(
+                  graph, task, barrier,
                 ),
               )
             _ =>

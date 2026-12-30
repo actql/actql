@@ -3877,7 +3877,7 @@ test "checked Pure and Effect Model shape uses the original order and the final 
             BuiltModels(graphs),
             NoEffectContent,
           ),
-          !content || count > 0,
+          !content || (count > 0 && owner is Pure(_)),
         )
         if count > 1 {
           let reversed = occurrences.copy()

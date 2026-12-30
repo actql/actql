@@ -2296,8 +2296,6 @@ pub fn client_serialization_generation_source_observations_for(ClientSerializati
 
 pub fn client_serialization_input_rows(ClientSerializationInput) -> Int32
 
-pub fn client_serialization_model_producer(Array[ClientInferOccurrence], Int32, Int32) -> Int32?
-
 pub fn client_serialization_plan_direct_occurrences(ClientSerializationPlanGraph, PreparedClientProgram) -> ClientDirectAcquisitionOccurrences?
 
 pub fn client_serialization_plan_graph_coordinates(ClientSerializationPlanGraph) -> (Int32, Int32)
@@ -2307,6 +2305,8 @@ pub fn client_serialization_plan_graph_wire(ClientSerializationPlanGraph) -> Str
 pub fn client_serialization_plan_upstream_input(ClientSerializationPlanGraph, PreparedClientProgram, Int32) -> (Int32, @pipeline_typing.Target)?
 
 pub fn client_serialization_recovery_matches_infer(ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferOccurrence, @run_publication.BoundContentGeneration) -> Bool
+
+pub fn client_serialization_relation_producer(@physical_strategy.CheckedDAG, Int32, @lowering_relation.PreparedSerialization) -> Int32?
 
 pub fn client_source_acquisition_matches_effect_program(PreparedClientEffectComputation, Int32, Int32, @sourceview_resolution.SourceAcquisition) -> Bool
 

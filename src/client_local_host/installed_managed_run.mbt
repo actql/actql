@@ -323,6 +323,8 @@ fn installed_managed_owner_shape_supported(
     (Effect(prepared), BoundEffectContent(original)) =>
       installed_effect_content_preparation_matches(original, prepared)
     (Pure(_), BoundEffectContent(_)) => false
+    (Effect(_), NoEffectContent) if models is BuiltModels(_) =>
+      serialized.is_empty()
     (_, NoEffectContent) => {
       if serialized.is_empty() || prefix is Some(_) {
         return true

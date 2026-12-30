@@ -106,26 +106,21 @@ pub fn checked_client_content_requires_source_free_policy(
     !client_graph_serialization_occurrences(graph).is_empty() else {
     return false
   }
-  let mut count = 0
   let mut selected = None
   guard visit_checked_client_infer_occurrences(graph, (
     task,
     stage,
     step,
     preparation,
-  ) => {
-    count += 1
-    selected = Some((task, stage, step, preparation))
-  }) else {
+  ) => selected = Some((task, stage, step, preparation))) else {
     return false
   }
-  match (count, selected) {
-    (0, _) => true
-    (1, Some((task, stage, step, preparation))) =>
+  match selected {
+    None => true
+    Some((task, stage, step, preparation)) =>
       client_checked_terminal_model_content_coordinates(
         graph, task, stage, step, preparation,
       )
       is Some(_)
-    _ => false
   }
 }
