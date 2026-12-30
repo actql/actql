@@ -455,7 +455,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
               effect.val = Some(
                 self.prepare_original_model_effect_resume(
                   capture, runtime, configuration, installation, reference, request,
-                  assets, saved, materials, model,
+                  saved, materials, model,
                 ),
               )
               Ok(())
@@ -639,7 +639,6 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
   request : @local_host.NativeOriginalModelResumeRequest[
     LocalCommandBusinessInput,
   ],
-  assets : @run_host.ClientLocalProductAssets,
   saved : @run_host.ClientModelResumePreparationOriginal,
   materials : @run_host.ClientEffectRunMaterials,
   model : @local_host.NativeEffectModelResume,
@@ -688,7 +687,6 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
       request.parent,
       request.input,
       request.contracts,
-      assets,
       work => business.effect_model = Some(work),
     )
     guard adopted is Ok((work, managed)) else {

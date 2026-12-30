@@ -1206,7 +1206,7 @@ pub fn prepare_installed_captured_compute_scope(ClientInstalledManagedCapturePla
 
 pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?, input_only? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_effect_buffered_content(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @run_publication.PublicationContract, ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, ClientLocalContentPhysicalPort, (ClientLocalContentStep, ClientSerializationWorkspaceLimits) -> Bool) -> Result[ClientInstalledEffectContentPreparation, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_effect_buffered_content(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @run_publication.PublicationContract, ClientInstalledSequenceContracts, (String, String?, String?), ClientLocalContentPhysicalPort, (ClientLocalContentStep, ClientSerializationWorkspaceLimits) -> Bool) -> Result[ClientInstalledEffectContentPreparation, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_capture_extent(String, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 

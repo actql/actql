@@ -388,7 +388,6 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 runtime,
                 journal,
                 selected,
-                assets,
                 contracts,
                 ports,
                 saved,
@@ -486,7 +485,6 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
   runtime : @installed_host.NativeLocalPackagedRuntime,
   journal : @installed_host.NativeLocalJournalCapture,
   selected : @installed_host.NativeLocalCheckpointSelection,
-  assets : @host.ClientLocalProductAssets,
   contracts : @client.ClientInstalledSequenceContracts,
   ports : InstalledLocalCheckpointPorts,
   saved : @host.ClientModelResumePreparationOriginal,
@@ -538,7 +536,6 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
         parent,
         self.input,
         contracts,
-        assets,
         work => submission.effect_work = Some(work),
       )
       .map(adopted => {

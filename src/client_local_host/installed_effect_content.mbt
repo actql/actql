@@ -116,7 +116,7 @@ pub fn prepare_installed_effect_buffered_content(
   compilation : @publication_host.ClientEffectCompilation,
   definition : @publication.PublicationContract,
   contracts : ClientInstalledSequenceContracts,
-  assets : @publication_host.ClientLocalProductAssets,
+  bodies : (String, String?, String?),
   physical : ClientLocalContentPhysicalPort,
   retain : (ClientLocalContentStep, ClientSerializationWorkspaceLimits) -> Bool,
 ) -> Result[
@@ -131,6 +131,7 @@ pub fn prepare_installed_effect_buffered_content(
   let (_, execution, measurement) = client_local_execution_limits(
     max_rows=component.max_rows,
   )
+  let (values, fragment, ordered) = bodies
   prepare_installed_effect_content(
     prepared,
     compiled,
@@ -138,9 +139,9 @@ pub fn prepare_installed_effect_buffered_content(
     definition,
     component,
     contracts,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
+    values,
+    fragment,
+    ordered,
     execution,
     measurement,
     workspace,

@@ -5493,7 +5493,7 @@ pub fn NativeRegisteredEffectInputs::files(Self) -> Array[LocalProjectMockEffect
 pub struct NativeRegisteredEffectPlan {
   // private fields
 }
-pub fn[I] NativeRegisteredEffectPlan::adopt_work(Self, NativeLocalEffectCompilation, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], NativeRegisteredEffectInputs, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (NativeLocalFileEffectWork) -> Unit, () -> Unit, model_work? : Array[NativeClientMockModelWork], live~ : () -> Bool) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
+pub fn[I] NativeRegisteredEffectPlan::adopt_work(Self, NativeLocalEffectCompilation, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], NativeRegisteredEffectInputs, @client_local_host.ClientInstalledSequenceContracts, (NativeLocalFileEffectWork) -> Unit, () -> Unit, values~ : @client_local_host.ClientLocalValuesInstallationData?, model_work? : Array[NativeClientMockModelWork], live~ : () -> Bool) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
 pub fn NativeRegisteredEffectPlan::bind_original_target(Self, NativeLocalPackagedRuntime, NativeLocalHttpSourceCleanup, Int32, () -> NativeRegisteredCreateTransport[Unit]) -> NativeLocalRegisteredEffectTarget?
 pub fn NativeRegisteredEffectPlan::bind_project_file_store(Self, NativeLocalHttpSourceCleanup) -> NativeLocalRegisteredEffectTarget?
 pub fn NativeRegisteredEffectPlan::bind_transport(Self, NativeLocalPackagedRuntime, NativeRegisteredCreateTransport[Unit], NativeLocalHttpSourceCleanup, Int32) -> NativeLocalRegisteredEffectTarget
@@ -5533,7 +5533,7 @@ pub struct NativeRegisteredModelEffectSelection {
   installation : @client_local_host.ClientLocalRunInstallationData
   // private fields
 }
-pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(Self, @run_publication_host.ClientModelResumePreparationOriginal, @run_publication_host.ClientEffectRunMaterials, NativeEffectModelResume, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (NativeLocalFileEffectWork) -> Unit) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
+pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(Self, @run_publication_host.ClientModelResumePreparationOriginal, @run_publication_host.ClientEffectRunMaterials, NativeEffectModelResume, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, (NativeLocalFileEffectWork) -> Unit) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
 
 pub(all) enum NativeRegisteredModelEffectSelectionIssue {
   ResumeEffectConfiguration

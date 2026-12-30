@@ -674,46 +674,102 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
     @compute_local.ManagedProvider,
   ],
 ) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
-  let prepared = self.materials.prepared
   let sources = self._retained_sources
-  // Check the original Values selection against the installed contracts in
-  // the same sequence preparation that prices the managed Plan. Do not add
-  // Fragment or Ordered capabilities omitted by the source-free installation.
-  let (values_body, fragment_body, ordered_body) = if model is None &&
-    sources.is_empty() {
-    guard native_effect_uses_host_result_policy(prepared) &&
+  let inputs : NativeFileEffectPlanInputs = {
+    sources: sources.map(value => value._retained_input),
+    protocols: query_contracts,
+    transfer_bytes: sources.map(value => value._retained_profile.transfer_bytes),
+    execution_bytes: sources.map(value => {
+      value._retained_profile.execution_bytes
+    }),
+  }
+  let bodies = self.file_effect_plan_bodies(contracts, values, inputs)
+  let operations = prepare_native_local_file_effect_operation_demand(
+    self.materials.prepared,
+    installations,
+    wire,
+    record_bytes,
+    capture_recipes,
+  )
+  self.prepare_checked_file_effect_plan(
+    inputs,
+    contracts,
+    bodies,
+    operations,
+    model,
+    None,
+    provider_factory,
+  )
+}
+
+///|
+priv struct NativeFileEffectPlanInputs {
+  sources : Array[@local.ClientInstalledEffectSourceInput]
+  protocols : (String, String)?
+  transfer_bytes : Array[Int64]
+  execution_bytes : Array[Int64]
+}
+
+///|
+/// Select the installed sequence bodies before lending them to any provider.
+/// An additional Model demand does not install omitted Compute capabilities.
+fn NativeLocalEffectCompilation::file_effect_plan_bodies(
+  self : Self,
+  contracts : @local.ClientInstalledSequenceContracts,
+  values : @local.ClientLocalValuesInstallationData?,
+  inputs : NativeFileEffectPlanInputs,
+) -> (String, String?, String?) raise NativeLocalFileEffectPlanIssue {
+  if inputs.sources.is_empty() {
+    guard native_effect_uses_host_result_policy(self.materials.prepared) &&
       values is Some(original) else {
       raise NativeLocalFileEffectPlanIssue::Managed(Unsupported)
     }
     (original.values_body, original.fragment_body, original.ordered_body)
   } else {
-    let assets = @host.client_local_product_assets()
-    (assets.values, Some(assets.fragment), assets.ordered)
+    @local.installed_sequence_bodies(contracts)
   }
-  let operations = prepare_native_local_file_effect_operation_demand(
-    prepared, installations, wire, record_bytes, capture_recipes,
-  )
-  let (query, evidence) = query_contracts.unwrap_or(("", ""))
-  match
+}
+
+///|
+fn NativeLocalEffectCompilation::prepare_checked_file_effect_plan(
+  self : Self,
+  inputs : NativeFileEffectPlanInputs,
+  contracts : @local.ClientInstalledSequenceContracts,
+  bodies : (String, String?, String?),
+  operations : Array[@local.ClientInstalledEffectOperationDemand],
+  model : @local.ClientInstalledEffectModelDemand?,
+  content : @local.ClientInstalledEffectContentPreparation?,
+  provider_factory : (@execution.ExecutionCapacity) -> Array[
+    @compute_local.ManagedProvider,
+  ],
+) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
+  let (query, evidence) = inputs.protocols.unwrap_or(("", ""))
+  let (values_body, fragment_body, ordered_body) = bodies
+  let plan = match
     @local.prepare_installed_effect_managed_source_plan(
-      prepared,
+      self.materials.prepared,
       self.request,
-      sources.map(value => value._retained_input),
+      inputs.sources,
       query,
       evidence,
-      sources.map(value => value._retained_profile.transfer_bytes),
-      sources.map(value => value._retained_profile.execution_bytes),
+      inputs.transfer_bytes,
+      inputs.execution_bytes,
       contracts,
       values_body,
       fragment_body,
       ordered_body,
       operations,
       model~,
+      content~,
       provider_factory~,
     ) {
     Ok(value) => value
     Err(issue) => raise NativeLocalFileEffectPlanIssue::Managed(issue)
   }
+  guard self.effect_source_readers_match(plan) else {
+    raise NativeLocalFileEffectPlanIssue::HttpSourceUnavailable
+  }
+  plan
 }
 
 ///|

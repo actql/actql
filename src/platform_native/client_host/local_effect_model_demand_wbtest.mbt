@@ -64,7 +64,7 @@ fn file_model_program(
     )
   }
   let stages = [first]
-  let mut final_model = ""
+  let mut final_model = "input"
   for index in 0..<count {
     let stage = "model_" + index.to_string()
     let authored =
@@ -164,24 +164,7 @@ fn native_file_effect_model_demand_fixture(
       _retained_limits: @infer.prepared_composed_bounds(occurrence, graph).unwrap(),
     }
   })
-  let assets = @host.client_local_product_assets()
-  let contracts = @local.prepare_installed_sequence_contracts(
-    assets.registry,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-  ).unwrap()
-  let values : @local.ClientLocalValuesInstallationData = {
-    _observed_registry_body: assets.registry,
-    installed_contracts: contracts,
-    values_body: assets.values,
-    fragment_body: Some(assets.fragment),
-    ordered_body: assets.ordered,
-    values_max_rows: None,
-    max_work: None,
-    result_policy_cid: "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563",
-    result_policy_wire: assets.result_policy,
-  }
+  let values = file_effect_model_demand_values()
   let result = compile_native_local_effect(
     preparation,
     "sha256:" + "a".repeat(64),
@@ -195,8 +178,131 @@ fn native_file_effect_model_demand_fixture(
     registered_mapping=true,
     values=Some(values),
   )
-  let original = result.unwrap()
-  (original, calls)
+  (result.unwrap(), calls)
+}
+
+///|
+fn file_effect_model_demand_values() -> @local.ClientLocalValuesInstallationData {
+  let assets = @host.client_local_product_assets()
+  let contracts = @local.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  {
+    _observed_registry_body: assets.registry,
+    installed_contracts: contracts,
+    values_body: assets.values,
+    fragment_body: Some(assets.fragment),
+    ordered_body: assets.ordered,
+    values_max_rows: None,
+    max_work: None,
+    result_policy_cid: "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563",
+    result_policy_wire: assets.result_policy,
+  }
+}
+
+///|
+#cfg(target="js")
+test "File Effect planning uses admitted capabilities and only the original Model and Graph providers" {
+  let (parent, _, _) = product_staging_test_roots()
+  exercise_initial_recovery_open(
+    parent + "/sdk-installation",
+    parent,
+    @node_filesystem.node_local_filesystem(),
+    @local_journal.open_host_journal,
+    (opened, capture, _, _) => {
+      assert_true(opened is Ok(None))
+      let capture = capture.unwrap()
+      let values = file_effect_model_demand_values()
+      let contracts = values.installed_contracts
+      let values_only = { ..values, fragment_body: None, ordered_body: None, }
+      let base = @execution.execution_capacity(1048576L, 1048576L).unwrap()
+      let extent = @local.prepare_installed_effect_operation_extent(
+        "fixture.update", base, 0L, false,
+      ).unwrap()
+      for (count, graph_rows) in [(0, false), (1, false), (1, true)] {
+        let (original, sends) = native_file_effect_model_demand_fixture(
+          count,
+          graph_rows~,
+        )
+        let works = []
+        let clock = () => "2026-11-05T00:00:00.000Z"
+        original
+        .prepare_mock_effect_model_works(
+          capture, works, "fixture-caller", "fixture-store", clock,
+        )
+        .unwrap()
+        let model = original.prepare_effect_model_plan(works)
+        assert_eq(model.demand is Some(_), count > 0)
+        if count > 0 {
+          assert_eq(
+            (model.provider_factory)(base).length(),
+            if graph_rows {
+              2
+            } else {
+              1
+            },
+          )
+          let refused = Ok(original.prepare_effect_model_plan([])) catch {
+            issue => Err(issue)
+          }
+          assert_true(
+            refused is Err(NativeLocalFileEffectPlanIssue::ModelUnavailable),
+          )
+        }
+        let inputs : NativeFileEffectPlanInputs = {
+          sources: [],
+          protocols: None,
+          transfer_bytes: [],
+          execution_bytes: [],
+        }
+        let operation = @local.prepare_installed_effect_operation_demand(
+          original.materials.prepared,
+          count + 1,
+          "save",
+          [extent],
+          [extent],
+        ).unwrap()
+        let admitted = original.file_effect_plan_bodies(
+          contracts,
+          Some(values),
+          inputs,
+        )
+        let plan = original.prepare_checked_file_effect_plan(
+          inputs,
+          contracts,
+          admitted,
+          [operation],
+          model.demand,
+          None,
+          model.provider_factory,
+        )
+        assert_true(
+          @local.prepared_installed_effect_source_occurrences(
+            plan,
+            original.materials.prepared,
+            original.request,
+          )
+          is Ok(None),
+        )
+        assert_eq(
+          original.file_effect_plan_bodies(contracts, Some(values_only), inputs),
+          (values.values_body, None, None),
+        )
+        let missing = Ok(
+          original.file_effect_plan_bodies(contracts, None, inputs),
+        ) catch {
+          issue => Err(issue)
+        }
+        assert_true(
+          missing is Err(NativeLocalFileEffectPlanIssue::Managed(Unsupported)),
+        )
+        assert_eq(sends.val, 0)
+      }
+    },
+  )
 }
 
 ///|

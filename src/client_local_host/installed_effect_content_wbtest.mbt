@@ -169,14 +169,7 @@ test "Effect Content plan retains and quotes the same original family without ph
     content.compilation,
     content.definition,
     contracts,
-    {
-      environment: "",
-      registry: source_query_original_registry,
-      values: source_query_original_values,
-      fragment: source_query_original_fragment,
-      ordered: None,
-      result_policy: "",
-    },
+    installed_sequence_bodies(contracts),
     {
       cancel: () => abort("no physical work while preparing"),
       stopped: () => abort("no physical work while preparing"),

@@ -470,26 +470,13 @@ fn[T] NativeLocalInputCatalog::effect_rows(
 }
 
 ///|
-fn prepare_native_local_registered_effect_plan(
-  sources : NativeRegisteredEffectInputs,
-  request : @host.ClientRequestIdentity,
-  contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
-  operations : FixedArray[@local.ClientInstalledEffectOperationDemand],
-  model~ : @local.ClientInstalledEffectModelDemand? = None,
-  content~ : @local.ClientInstalledEffectContentPreparation? = None,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @compute_local.ManagedProvider,
-  ] = native_local_request_provider_factory(),
-) -> Result[
-  @local.ClientInstalledEffectManagedPlan,
-  @local.ClientInstalledManagedRunIssue,
-] {
-  let (query, evidence) = sources.protocols.unwrap_or(("", ""))
+fn NativeRegisteredEffectInputs::file_effect_plan_inputs(
+  self : Self,
+) -> NativeFileEffectPlanInputs {
   let inputs = []
   let transfer = []
   let execution = []
-  for (source, _) in sources.ordered {
+  for (source, _) in self.ordered {
     let (input, transfer_bytes, execution_bytes) = match source {
       DeclaredFile(file) =>
         (
@@ -505,23 +492,12 @@ fn prepare_native_local_registered_effect_plan(
     transfer.push(transfer_bytes)
     execution.push(execution_bytes)
   }
-  @local.prepare_installed_effect_managed_source_plan(
-    sources.prepared,
-    request,
-    inputs,
-    query,
-    evidence,
-    transfer,
-    execution,
-    contracts,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-    Array::from_fixed_array(operations),
-    provider_factory~,
-    model~,
-    content~,
-  )
+  {
+    sources: inputs,
+    protocols: self.protocols,
+    transfer_bytes: transfer,
+    execution_bytes: execution,
+  }
 }
 
 ///|
@@ -535,9 +511,9 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
   body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
   inputs : NativeRegisteredEffectInputs,
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
+  values~ : @local.ClientLocalValuesInstallationData?,
   model_work~ : Array[NativeClientMockModelWork] = [],
   live~ : () -> Bool,
 ) -> Result[
@@ -549,7 +525,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
     first,
     inputs,
     contracts,
-    assets,
+    values,
     model_work,
     inputs.sites.map(ports => (ports, live)),
   )
@@ -588,38 +564,23 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
   first : NativeLocalEffectCompilation,
   inputs : NativeRegisteredEffectInputs,
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
+  values : @local.ClientLocalValuesInstallationData?,
   model_work : Array[NativeClientMockModelWork],
   site : (NativeLocalSiteInventory, () -> Bool)?,
 ) -> Result[NativeRegisteredFileEffectPlan, NativeLocalFileEffectAdoptionIssue] {
   guard physical_equal(inputs.prepared, first.materials.prepared) else {
     return Err(Plan(ForeignOriginal))
   }
-  let model = if first._retained_models.is_empty() {
-    None
-  } else {
-    Some(first.prepare_effect_model_plan(model_work)) catch {
-      NativeLocalFileEffectPlanIssue::ModelDemand(
-        ExecutionCapacity
-        | PublicationCapacity,
-      ) => return Err(Plan(InsufficientCapacity))
-      _ => return Err(Plan(Unsupported))
-    }
+  let model = first.prepare_effect_model_plan(model_work) catch {
+    ModelDemand(ExecutionCapacity | PublicationCapacity) =>
+      return Err(Plan(InsufficientCapacity))
+    Managed(issue) => return Err(Plan(issue))
+    _ => return Err(Plan(Unsupported))
   }
-  let provider_factory = match (model, first.model_compiled) {
-    (Some(selected), Some(compiled)) if @host.prepared_client_uses_graph_carrier(
-        compiled.owner,
-      ) ||
-      @host.prepared_client_has_graph_task_output(compiled.owner) =>
-      base => {
-        // The original Model and Graph providers keep their checked slots.
-        // The Local module verifies unique selection and quotes each provider.
-        let providers = selected.providers.copy()
-        providers.append(@installed_families.graph_only_providers(base))
-        providers
-      }
-    (Some(selected), _) => _ => selected.providers
-    (None, _) => native_local_request_provider_factory()
+  let plan_inputs = inputs.file_effect_plan_inputs()
+  let bodies = first.file_effect_plan_bodies(contracts, values, plan_inputs) catch {
+    Managed(issue) => return Err(Plan(issue))
+    _ => return Err(Plan(Unsupported))
   }
   let catalog = inputs.catalog()
   let selected_site : NativeLocalRegisteredEffectSourcePorts? = match site {
@@ -634,7 +595,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     _ => None
   }
   let prepared = first.materials.prepared
-  let keyed = if model is None &&
+  let keyed = if model.demand is None &&
     selected_site is Some(physical) &&
     self.members.all(selected => selected is Store(_)) {
     match @host.select_client_effect_single_keyed_acquisition(prepared) {
@@ -689,7 +650,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
         first.materials.compilation,
         first.definition,
         contracts,
-        assets,
+        bodies,
         { cancel: () => true, stopped: () => true, cleanup: () => Ok(true), },
         (step, limits) => owner.retain_step(step, limits),
       ) {
@@ -699,41 +660,37 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
   } else {
     (None, None)
   }
-  prepare_native_local_registered_effect_plan(
-    inputs,
-    first.request,
+  let plan = first.prepare_checked_file_effect_plan(
+    plan_inputs,
     contracts,
-    assets,
-    self.demands(),
-    provider_factory~,
-    model=model.map(selected => selected.demand),
-    content~,
-  )
-  .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
-  .bind(plan => {
-    if !first.effect_source_readers_match(plan) {
-      return Err(Plan(Unsupported))
+    bodies,
+    Array::from_fixed_array(self.demands()),
+    model.demand,
+    content,
+    model.provider_factory,
+  ) catch {
+    Managed(issue) => return Err(Plan(issue))
+    _ => return Err(Plan(Unsupported))
+  }
+  let demands = []
+  for source in catalog {
+    guard source.selection.val is Some((capacity, physical, demand)) &&
+      @local.prepared_installed_effect_managed_query_requirement(
+        plan,
+        source.slot,
+      )
+      is Ok(requirement) &&
+      @planning.query_requirement_source(requirement).0 == source.source_ref &&
+      @local.installed_selected_query_matches(capacity, requirement) &&
+      physical.original.matches_query_capacity(capacity) else {
+      return Err(Plan(ForeignOriginal))
     }
-    let demands = []
-    for source in catalog {
-      guard source.selection.val is Some((capacity, physical, demand)) &&
-        @local.prepared_installed_effect_managed_query_requirement(
-          plan,
-          source.slot,
-        )
-        is Ok(requirement) &&
-        @planning.query_requirement_source(requirement).0 == source.source_ref &&
-        @local.installed_selected_query_matches(capacity, requirement) &&
-        physical.original.matches_query_capacity(capacity) else {
-        return Err(Plan(ForeignOriginal))
-      }
-      demands.push(demand)
-    }
-    guard @resident.check_resident_source_installation_limits(demands) is Ok(_) else {
-      return Err(Plan(InsufficientCapacity))
-    }
-    Ok({ plan, catalog, site: selected_site, content: content_work, keyed, })
-  })
+    demands.push(demand)
+  }
+  guard @resident.check_resident_source_installation_limits(demands) is Ok(_) else {
+    return Err(Plan(InsufficientCapacity))
+  }
+  Ok({ plan, catalog, site: selected_site, content: content_work, keyed, })
 }
 
 ///|
@@ -994,7 +951,6 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
   parent : @local.ClientRequestPreparation[I],
   input : I,
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
   retain : (NativeLocalFileEffectWork) -> Unit,
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
@@ -1029,7 +985,7 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
     first,
     self.inputs,
     contracts,
-    assets,
+    self.installation.source_free,
     captures,
     None,
   )

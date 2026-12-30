@@ -362,7 +362,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         let adopted = try {
           match (registered_plan, sources) {
             (Some(plan), _) => {
-              guard runtime.installed_assets() is Ok((assets, _)) &&
+              guard runtime.installed_assets() is Ok(_) &&
                 registered_inputs is Some(inputs) else {
                 return Err(UnsupportedProfile)
               }
@@ -373,9 +373,9 @@ async fn InstalledLocalSubmission::run_file_effect(
                 body,
                 inputs,
                 contracts,
-                assets,
                 work => self.effect_work = Some(work),
                 () => self.body = None,
+                values=installation.source_free,
                 model_work=self.model.work,
                 live=() => self.connection.is_open(),
               )

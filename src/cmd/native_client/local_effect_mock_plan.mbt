@@ -128,7 +128,7 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
   sources : @local_host.NativeRegisteredEffectInputs,
 ) -> Bool raise ClientStop {
   guard self.original.runtime is Some(runtime) &&
-    runtime.installed_assets() is Ok((assets, _)) &&
+    runtime.installed_assets() is Ok(_) &&
     self.original.business is Some(business) &&
     business.request_parent is Some(parent) &&
     business.request_input is Some(input) &&
@@ -147,9 +147,9 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
         body,
         sources,
         self.installed_contracts,
-        assets,
         work => business.effect_model = Some(work),
         () => business.request_body = None,
+        values=self.run_installation.source_free,
         model_work=business.model_work,
         live=() => !self.original.closing && !self.original.closed,
       ) {

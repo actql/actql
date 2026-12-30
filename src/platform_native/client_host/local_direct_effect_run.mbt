@@ -464,37 +464,6 @@ fn[T] require_direct_file_effect_authority(
 }
 
 ///|
-fn NativeLocalEffectCompilation::prepare_direct_file_plan(
-  self : Self,
-  installations : Array[LocalProjectMockWriteInstallation],
-  contracts : @local.ClientInstalledSequenceContracts,
-  record_bytes : Int32,
-  capture_recipes : Array[Array[@execution.ExecutionCapacity]],
-  values~ : @local.ClientLocalValuesInstallationData?,
-  query_contracts~ : (String, String)? = None,
-) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
-  let limits = local_project_mock_file_limits()
-  self.prepare_file_plan(
-    installations,
-    contracts,
-    {
-      // The File capacity recipe consumes only the page geometry. Each
-      // field needs a value node. Actual row admission uses the checked schema.
-      max_columns: limits.page.max_nodes,
-      max_order_work: limits.max_work,
-      max_bytes: limits.page.max_bytes,
-      max_nodes: limits.page.max_nodes,
-      max_depth: limits.page.max_depth,
-    },
-    record_bytes,
-    capture_recipes,
-    values~,
-    query_contracts~,
-    provider_factory=native_local_request_provider_factory(),
-  )
-}
-
-///|
 fn NativeLocalEffectCompilation::effect_source_readers_match(
   self : Self,
   plan : @local.ClientInstalledEffectManagedPlan,
@@ -523,8 +492,10 @@ fn NativeLocalEffectCompilation::effect_source_readers_match(
 
 ///|
 priv struct NativeLocalEffectModelPlan {
-  demand : @local.ClientInstalledEffectModelDemand
-  providers : Array[@compute_local.ManagedProvider]
+  demand : @local.ClientInstalledEffectModelDemand?
+  provider_factory : (@execution.ExecutionCapacity) -> Array[
+    @compute_local.ManagedProvider,
+  ]
 }
 
 ///|
@@ -532,6 +503,15 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
   self : Self,
   model_work : Array[NativeClientMockModelWork],
 ) -> NativeLocalEffectModelPlan raise NativeLocalFileEffectPlanIssue {
+  if self._retained_models.is_empty() {
+    guard self.model_compiled is None else {
+      raise NativeLocalFileEffectPlanIssue::Managed(ForeignOriginal)
+    }
+    return {
+      demand: None,
+      provider_factory: native_local_request_provider_factory(),
+    }
+  }
   guard self.matches_model_work_before_store(model_work) else {
     raise NativeLocalFileEffectPlanIssue::ModelUnavailable
   }
@@ -566,7 +546,22 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
       },
     )
   })
-  { demand, providers, }
+  let provider_factory = if self.model_compiled is Some(compiled) &&
+    (
+      @host.prepared_client_uses_graph_carrier(compiled.owner) ||
+      @host.prepared_client_has_graph_task_output(compiled.owner)
+    ) {
+    base => {
+      // Keep the original Model slots and the Graph provider on the same
+      // admitted Compute base. The module still checks unique selection.
+      let selected = providers.copy()
+      selected.append(@installed_families.graph_only_providers(base))
+      selected
+    }
+  } else {
+    _ => providers
+  }
+  { demand: Some(demand), provider_factory, }
 }
 
 ///|
@@ -593,40 +588,33 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
     return Err(Body(BorrowReturned))
   }
   let capture_recipes = []
-  let plan = match self._retained_models {
+  let model = self.prepare_effect_model_plan(model_work)
+  let wire = match self._retained_models {
+    [selected, ..] => selected._retained_limits.identity.wire
     [] => {
-      if self.model_compiled is Some(_) {
-        raise NativeLocalFileEffectPlanIssue::Managed(ForeignOriginal)
+      let limits = local_project_mock_file_limits()
+      // The File capacity recipe consumes only the page geometry. Each
+      // field needs a value node. Actual row admission uses the checked schema.
+      {
+        max_columns: limits.page.max_nodes,
+        max_order_work: limits.max_work,
+        max_bytes: limits.page.max_bytes,
+        max_nodes: limits.page.max_nodes,
+        max_depth: limits.page.max_depth,
       }
-      self.prepare_direct_file_plan(
-        installations,
-        contracts,
-        max_bytes,
-        capture_recipes,
-        values~,
-        query_contracts~,
-      )
-    }
-    [selected, ..] => {
-      let model = self.prepare_effect_model_plan(model_work)
-      let limits = selected._retained_limits
-      let plan = self.prepare_file_plan(
-        installations,
-        contracts,
-        limits.identity.wire,
-        max_bytes,
-        capture_recipes,
-        model=Some(model.demand),
-        values~,
-        query_contracts~,
-        provider_factory=_ => model.providers,
-      )
-      if !self.effect_source_readers_match(plan) {
-        raise NativeLocalFileEffectPlanIssue::HttpSourceUnavailable
-      }
-      plan
     }
   }
+  let plan = self.prepare_file_plan(
+    installations,
+    contracts,
+    wire,
+    max_bytes,
+    capture_recipes,
+    values~,
+    model=model.demand,
+    query_contracts~,
+    provider_factory=model.provider_factory,
+  )
   self.adopt_effect_work_in_original_read(
     parent, input, body, plan, capture_recipes, retain, body_returned,
   )
