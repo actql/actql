@@ -450,7 +450,8 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     return;
   }
   const submissionRef = extendedListing ? client.newSubmission() : undefined;
-  const run = await client.startSource(sql, {format: 'sql', submissionRef}).catch(async error => {
+  const run = await client.startSource(sql, {format: 'sql',
+    ...(submissionRef === undefined ? {} : {submissionRef})}).catch(async error => {
     if (submissionRef !== undefined) {
       // Preserve the original rejection. One read of its own Submission can
       // tell preparation from a failure after the original listing began.
