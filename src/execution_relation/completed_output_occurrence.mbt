@@ -28,11 +28,33 @@ pub fn[T] managed_completed_output_original_occurrence(
 }
 
 ///|
+/// Identify the exact verified managed generation when it is consumed as a
+/// Relation. A full projection keeps the original materialized occurrence.
+pub fn[T] managed_completed_output_relation_occurrence(
+  output : ManagedCompletedOutput[T],
+) -> CompletedOutputOccurrence {
+  managed_completed_output_original_occurrence(output).unwrap_or({
+    identity: output.identity,
+    target: output.target,
+  })
+}
+
+///|
 /// Identity-only comparison, never an availability or authorization check.
 pub fn completed_output_occurrence_matches_original(
   occurrence : CompletedOutputOccurrence,
   original : CompletedOutput,
 ) -> Bool {
-  physical_equal(occurrence.identity, original.completion.result_identity) &&
-  occurrence.target == original.target
+  completed_output_occurrences_same(
+    occurrence,
+    completed_output_original_occurrence(original),
+  )
+}
+
+///|
+pub fn completed_output_occurrences_same(
+  left : CompletedOutputOccurrence,
+  right : CompletedOutputOccurrence,
+) -> Bool {
+  physical_equal(left.identity, right.identity) && left.target == right.target
 }

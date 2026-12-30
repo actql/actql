@@ -201,6 +201,9 @@ pub fn advance_prepare_producer_read(
         return Ok(
           Some({
             bound: cursor.bound,
+            source_occurrence: completed_output_original_occurrence(
+              cursor.bound.output,
+            ),
             schema: cursor.schema,
             columns: cursor.columns,
             max_entries: cursor.max_entries,

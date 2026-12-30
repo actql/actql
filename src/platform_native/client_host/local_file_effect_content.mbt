@@ -78,6 +78,7 @@ priv enum NativeFileEffectContentInput {
     NativeClientMockModelWork,
     @local.ClientInstalledManagedRun,
     @local.ClientInstalledEffectManagedPlan,
+    @strategy.CapturedEffectRunDAG,
   )
 }
 
@@ -131,7 +132,7 @@ fn[ScopeIssue] NativeLocalScheduledContent::complete_in_original_read(
           limits.contract_nodes,
           limits.contract_depth,
         )
-      Model(work, _, _) => {
+      Model(work, _, _, captured) => {
         guard work.effect_model_output is Some(output) &&
           physical_equal(work.compiled, self.compiled) &&
           physical_equal(work.definition, publisher.definition) &&
@@ -145,6 +146,7 @@ fn[ScopeIssue] NativeLocalScheduledContent::complete_in_original_read(
           work.graph,
           input,
           receipt,
+          @strategy.captured_effect_run_dag(captured),
           limits.contract_bytes,
           limits.contract_nodes,
           limits.contract_depth,
@@ -159,7 +161,7 @@ fn[ScopeIssue] NativeLocalScheduledContent::complete_in_original_read(
       .require_file_effect_content()
     match original {
       Acquired(evidence) => evidence.grow(capacity)
-      Model(work, run, plan) =>
+      Model(work, run, plan, _) =>
         match
           @local.reserve_effect_unit_publication_capacity(
             run,

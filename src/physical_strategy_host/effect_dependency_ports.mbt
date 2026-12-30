@@ -520,23 +520,23 @@ fn captured_effect_local_result_export_matches_model_suffix_owner(
       return false
     }
     let mut producer = -1
-    for edge in graph.data_iter() {
+    for index in 0..<@graph.graph_data_count(graph) {
+      let edge = @graph.graph_data_at(graph, index).unwrap()
       if edge.consumer == consumer {
         if producer >= 0 ||
           edge.input != 0 ||
           edge.producer < model_task ||
-          edge.producer >= consumer {
+          captured_completed_edge_matches(run, index) is None {
           return false
         }
         producer = edge.producer
       }
     }
-    if producer < model_task ||
-      !captured_completed_edge_matches(run, consumer, producer) {
+    if producer < model_task {
       return false
     }
     if producer == model_task {
-      guard captured_completed_task_has_original_input(run, consumer, original) &&
+      guard captured_recorded_output_matches(run, model_task, original) &&
         @execution.completed_output_available(original) &&
         @execution.completed_result_export_preparation_matches_receipt(
           value.preparation,
@@ -553,7 +553,7 @@ fn captured_effect_local_result_export_matches_model_suffix_owner(
         !run.stopped &&
         run.lifetimes[model_task].live &&
         run.lifetimes[result.task].live &&
-        captured_completed_task_has_original_input(run, consumer, original) &&
+        captured_recorded_output_matches(run, model_task, original) &&
         captured_effect_local_result_export_derived_retained(value) &&
         (match value.owner {
           EffectInputs(inputs) =>
@@ -565,46 +565,6 @@ fn captured_effect_local_result_export_matches_model_suffix_owner(
     consumer = producer
   }
   false
-}
-
-///|
-// Read the same completed task's retained admission, never the scheduling
-// cache cleared by commit_task_output. Completion already checked these exact
-// inputs before making the output visible. No callbacks or material reads.
-fn captured_completed_task_has_original_input(
-  run : CapturedDAG,
-  task : Int32,
-  original : @execution.CompletedOutput,
-) -> Bool {
-  if run.lifetimes[task].completion is Some(completed) {
-    guard completed.producer is Some(producer) &&
-      run.lifetimes[producer].completion is Some(parent) &&
-      parent.original is Some(occurrence) else {
-      return false
-    }
-    return @execution.completed_output_occurrence_matches_original(
-      occurrence, original,
-    )
-  }
-  match run.outputs[task] {
-    Some(Materialized(output)) =>
-      @execution.completed_output_has_original_operation_input(
-        output, original, 0,
-      )
-    Some(Managed(_)) => {
-      guard run.executions[task] is Some(execution) &&
-        !execution.disposed &&
-        execution.admitted_managed_inputs is Some(inputs) &&
-        inputs.length() == 1 else {
-        return false
-      }
-      @execution.managed_input_binding_has_original_completion(
-        inputs[0],
-        original,
-      )
-    }
-    _ => false
-  }
 }
 
 ///|

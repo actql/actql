@@ -542,6 +542,66 @@ fn task_completion_join_dependency_program(
 }
 
 ///|
+test "completed JOIN keeps both exact producer ports through the same proof" {
+  let load = task_completion_fixture_require(task_completion_fixture_url())
+  let graph = task_completion_fixture_graph(
+    program=task_completion_join_dependency_program(),
+    stages=4,
+  )
+  let ledger = @resources.create_ledger({
+    planning_work: 10000,
+    attempts: 4,
+    holdings: 4,
+    transfer_bytes: 4096L,
+    retained_bytes: 262144L,
+    execution_bytes: 262144L,
+  }).unwrap()
+  let run = open_source_free_dag(graph, ledger).unwrap()
+  let target = @pipeline.Step(0)
+  let commit = (task, output) => {
+    let reservation = @resources.reserve_attempt(ledger, 0L, 64L, 32L).unwrap()
+    let holding = @resources.retain_allocation(ledger, reservation, 64L).unwrap()
+    @resources.consume_reserved_attempt(ledger, reservation).unwrap()
+    commit_materialized_task_output(
+      run,
+      task,
+      output,
+      holding,
+      ForeignCandidate,
+      reservation,
+      64L,
+      0L,
+    ).unwrap()
+  }
+  let first = task_completion_fixture_output(load, graph)
+  let second = @execution.completed_output(
+    task_completion_fixture_sequence(load, graph, 1, [], [target]),
+    target,
+  ).unwrap()
+  commit(0, first)
+  commit(1, second)
+  let last = graph_data_count(graph) - 1
+  assert_false(captured_completion_derives_from(run, 2, 0, first, last, 1, 4))
+  let left = captured_task_input(run, 2, 16, 4096).unwrap()
+  let right = captured_task_input(run, 2, 16, 4096, input_index=1).unwrap()
+  let output = @execution.completed_output(
+    task_completion_fixture_sequence(load, graph, 2, [left, right], [target]),
+    target,
+  ).unwrap()
+  commit(2, output)
+  assert_eq(@execution.completed_row_count(output), 1)
+  assert_true(captured_completion_derives_from(run, 2, 0, first, last, 1, 4))
+  assert_true(captured_completion_derives_from(run, 2, 1, second, last, 1, 4))
+  assert_false(captured_completion_derives_from(run, 2, 0, second, last, 1, 4))
+  assert_false(captured_completion_derives_from(run, 2, 1, second, last, 0, 4))
+  assert_false(captured_completion_derives_from(run, 2, 1, second, last, 1, 1))
+  assert_true(retire_captured_task_outputs(run))
+  assert_false(captured_completion_derives_from(run, 2, 1, second, last, 1, 4))
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
+}
+
+///|
 test "retained JOIN observes each original producer's measured input bytes" {
   let load = task_completion_fixture_require(task_completion_fixture_url())
   let program = task_completion_join_dependency_program(

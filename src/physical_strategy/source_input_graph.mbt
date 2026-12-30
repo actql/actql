@@ -229,6 +229,29 @@ fn source_input_reactivated_task_target(
 }
 
 ///|
+/// Compare the exact checked tasks and ports across execution views. Supplied
+/// input loans and reactivated Source targets are checked at their own use.
+pub fn graph_has_original_task_bindings(
+  graph : CheckedDAG,
+  original : CheckedDAG,
+) -> Bool {
+  physical_equal(graph.program, original.program) &&
+  physical_equal(graph.owners, original.owners) &&
+  physical_equal(graph.original_tasks, original.original_tasks) &&
+  physical_equal(graph.stage_tasks, original.stage_tasks) &&
+  physical_equal(graph.selected_steps, original.selected_steps) &&
+  physical_equal(graph.prefix_ends, original.prefix_ends) &&
+  physical_equal(graph.data, original.data) &&
+  physical_equal(graph.control, original.control) &&
+  physical_equal(graph.input_counts, original.input_counts) &&
+  physical_equal(graph.operations, original.operations) &&
+  physical_equal(graph.numeric, original.numeric) &&
+  physical_equal(graph.results, original.results) &&
+  graph.original_task_count == original.original_task_count &&
+  graph.targets.length() == original.targets.length()
+}
+
+///|
 /// This private physical view preserves all checked task/operation identities.
 pub fn source_inputs_dag_matches_original(
   graph : CheckedDAG,
@@ -236,20 +259,7 @@ pub fn source_inputs_dag_matches_original(
 ) -> Bool {
   if !(graph.captured_prefix <= original.captured_prefix &&
     graph.source_free_root == original.source_free_root &&
-    physical_equal(graph.program, original.program) &&
-    physical_equal(graph.owners, original.owners) &&
-    physical_equal(graph.original_tasks, original.original_tasks) &&
-    physical_equal(graph.stage_tasks, original.stage_tasks) &&
-    physical_equal(graph.selected_steps, original.selected_steps) &&
-    physical_equal(graph.prefix_ends, original.prefix_ends) &&
-    physical_equal(graph.data, original.data) &&
-    physical_equal(graph.control, original.control) &&
-    physical_equal(graph.input_counts, original.input_counts) &&
-    physical_equal(graph.operations, original.operations) &&
-    physical_equal(graph.numeric, original.numeric) &&
-    physical_equal(graph.results, original.results) &&
-    graph.original_task_count == original.original_task_count &&
-    graph.targets.length() == original.targets.length() &&
+    graph_has_original_task_bindings(graph, original) &&
     graph.supplied_slots.length() > original.supplied_slots.length()) {
     return false
   }

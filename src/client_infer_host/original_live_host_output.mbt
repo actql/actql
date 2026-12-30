@@ -69,6 +69,7 @@ pub fn bind_original_model_serialization_input(
   plan : @publication_host.ClientInferPlanGraph,
   input : @publication_host.ClientSerializationInput,
   receipt : @relation.CompletedRelationExportReceipt,
+  captured : @strategy.CapturedDAG,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -85,7 +86,8 @@ pub fn bind_original_model_serialization_input(
     )
   }
   @publication_host.bind_client_model_serialization_input_identity(
-    compiled, plan, output, input, receipt, max_wire_bytes, max_nodes, max_depth,
+    compiled, plan, output, input, receipt, captured, max_wire_bytes, max_nodes,
+    max_depth,
   )
 }
 

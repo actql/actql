@@ -34,7 +34,7 @@ fn commit_task_output(
   output_bytes : Int64,
   remaining_execution : Int64,
   managed_inputs : Array[@execution.ManagedInputBinding]?,
-  completion~ : CapturedTaskCompletion? = None,
+  original : @execution.CompletedOutputOccurrence?,
 ) -> Result[Unit, RunIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -72,7 +72,10 @@ fn commit_task_output(
     parents: task_parents(run, task),
   })
   run.outputs[task] = Some(output)
-  run.lifetimes[task].completion = completion
+  run.lifetimes[task].completion = Some({
+    committed_inputs: Some(run.inputs[task].length()),
+    original,
+  })
   run.done[task] = true
   commit_captured_result_inputs(run, task, managed_inputs)
   clear_captured_inputs(run, task)
@@ -134,11 +137,7 @@ fn commit_materialized_task_output(
     output_bytes,
     remaining_execution,
     None,
-    completion=prepare_captured_task_completion(
-      run.graph,
-      task,
-      Some(@execution.completed_output_original_occurrence(output)),
-    ),
+    Some(@execution.completed_output_original_occurrence(output)),
   )
 }
 
@@ -258,11 +257,7 @@ pub fn[T] complete_managed_task_execution_with_inputs(
       storage_bytes,
       task_output_remaining_scratch(execution),
       managed_inputs,
-      completion=prepare_captured_task_completion(
-        run.graph,
-        task,
-        @execution.managed_completed_output_original_occurrence(output),
-      ),
+      Some(@execution.managed_completed_output_relation_occurrence(output)),
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -399,6 +394,7 @@ pub fn complete_carrier_managed_task_execution_with_inputs(
       storage_bytes,
       task_output_remaining_scratch(execution),
       managed_inputs,
+      None,
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

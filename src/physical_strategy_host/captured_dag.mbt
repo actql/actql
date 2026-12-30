@@ -1368,10 +1368,9 @@ fn open_checked_dag(
   // These exact completions passed the existing retained-input admission.
   // An initial producer has no executed predecessor edge in this Run.
   for task, output in outputs {
-    if graph_program_has_effects(graph) &&
-      output is Some(Materialized(original)) {
+    if output is Some(Materialized(original)) {
       lifetimes[task].completion = Some({
-        producer: None,
+        committed_inputs: None,
         original: Some(
           @execution.completed_output_original_occurrence(original),
         ),

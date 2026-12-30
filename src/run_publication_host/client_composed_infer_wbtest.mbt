@@ -231,7 +231,16 @@ test "Model suffix JOIN selects both original producer ports before optional Con
     #|{"version":"actql/0.1","id":"f20-14-i-m1-w0","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"one","text":"first"}]},"as":"seed"},{"values":{"schema":{"id":{"type":"string","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":"one","label":"matched"}]},"as":"labels"},{"from":"seed","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"from":"inferred","join":{"with":"labels","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"outcome":"left.outcome","label":"right.label"}},"as":"joined"},{"from":"joined","select":["outcome","label"],"as":"projected"}],"results":{"answer":{"from":"projected","fields":["outcome","label"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
   let content =
     #|,{"from":"projected","serialize":{"format":"jsonl","fields":["outcome","label"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},"preserve_order":true},"as":"attachment"}
-  for serialize in [false, true] {
+  for (serialize, model_input) in [(false, 0), (true, 0), (true, 1)] {
+    let document = if model_input == 0 {
+      document
+    } else {
+      document
+      .replace(old="\"from\":\"inferred\"", new="\"from\":\"labels\"")
+      .replace(old="\"with\":\"labels\"", new="\"with\":\"inferred\"")
+      .replace(old="left.outcome", new="right.outcome")
+      .replace(old="right.label", new="left.label")
+    }
     let authored = if serialize {
       document
       .replace(
@@ -249,10 +258,12 @@ test "Model suffix JOIN selects both original producer ports before optional Con
     let graph = prepared.graph
     let model = prepared_client_composed_infer_occurrence(prepared).unwrap()
     let join = @strategy.graph_stage_operation_task(graph, 0, 4).unwrap()
-    let original = [
-      model.task,
-      @strategy.graph_stage_operation_task(graph, 0, 1).unwrap(),
-    ]
+    let labels = @strategy.graph_stage_operation_task(graph, 0, 1).unwrap()
+    let original = if model_input == 0 {
+      [model.task, labels]
+    } else {
+      [labels, model.task]
+    }
     assert_not_eq(original[0], original[1])
     for port in 0..<original.length() {
       let edge = graph
@@ -260,7 +271,10 @@ test "Model suffix JOIN selects both original producer ports before optional Con
         .find_first(edge => edge.consumer == join && edge.input == port)
         .unwrap()
       assert_eq(edge.producer, original[port])
-      assert_eq(edge.target, @pipeline.Step(if port == 0 { 3 } else { 1 }))
+      assert_eq(
+        edge.target,
+        @pipeline.Step(if port == model_input { 3 } else { 1 }),
+      )
       assert_eq(edge.operation_input, Some((4, port)))
     }
     let bounds = run_materials_limits()

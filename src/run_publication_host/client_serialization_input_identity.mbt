@@ -132,6 +132,7 @@ pub fn bind_client_model_serialization_input_identity(
   output : @execution.CompletedOutput,
   input : ClientSerializationInput,
   receipt : @execution.CompletedRelationExportReceipt,
+  captured : @strategy.CapturedDAG,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -140,12 +141,27 @@ pub fn bind_client_model_serialization_input_identity(
   @publication.RunEvidenceValueIssue,
 ] {
   let original : ClientSerializationInputOriginal = ModelOutput(output)
-  guard client_serialization_model_component_matches(run, plan) &&
-    input.producer is Some(producer) &&
-    @execution.completed_output_has_original_input_ancestor(
-      producer, output, max_depth, max_nodes,
-    ) &&
+  guard client_compiled_run_terminal_model_content(run)
+    is Some((_, original_model, content)) &&
+    physical_equal(original_model, plan) &&
+    input.producer is Some((_, producer)) &&
     original.current() else {
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("content_model_output"),
+    )
+  }
+  let (model_task, _, _) = client_infer_occurrence_coordinates(plan.occurrence)
+  if !@strategy.captured_content_producer_matches_model(
+      captured,
+      run.owner.graph,
+      content.task,
+      content.step,
+      producer,
+      model_task,
+      output,
+      max_depth,
+      max_nodes,
+    ) {
     return Err(
       @publication.RunEvidenceReferenceMismatch("content_model_output"),
     )

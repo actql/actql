@@ -359,29 +359,42 @@ fn assert_terminal_model_content_input_evidence(
     )
     is Err(_),
   )
-  // A small Relation wire can fit its rows and still be too narrow for
-  // the separate canonical Content input artifact on the same producer.
-  assert_true(
-    bind_client_model_serialization_input_identity(
-      run, model, output, input, receipt, 16384, 8, 16,
+  let original : ClientSerializationInputOriginal = ModelOutput(output)
+  // The artifact codec still measures the borrowed row independently of
+  // the scheduler proof required at the public binding.
+  let bind_artifact = nodes => {
+    bind_client_serialization_input_identity_owned(
+      run, input, receipt, 16384, nodes, 16, original,
     )
-    is Err(@publication.RunEvidenceEncoding),
+  }
+  assert_true(bind_artifact(8) is Err(@publication.RunEvidenceEncoding))
+  let (ledger, frame) = logical_cleanup_ledger(
+    () => (),
+    initial_payload=4000L,
+    acquired_payload=30000L,
   )
-  let bind = original => {
+  let captured = @strategy.open_multi_captured_dag(
+    prepared.graph,
+    [],
+    ledger,
+    pending_acquisitions=true,
+  ).unwrap()
+  let bind = output => {
     bind_client_model_serialization_input_identity(
-      run, model, original, input, receipt, 16384, 256, 16,
+      run, model, output, input, receipt, captured, 16384, 256, 16,
     )
   }
   assert_true(
     bind(other)
     is Err(@publication.RunEvidenceReferenceMismatch("content_model_output")),
   )
-  let evidence = match bind(output) {
-    Ok(value) => value
-    Err(@publication.RunEvidenceReferenceMismatch(field)) =>
-      fail("original Model input artifact: " + field)
-    Err(_) => fail("issue the original Model input artifact")
-  }
+  assert_true(
+    bind(output)
+    is Err(@publication.RunEvidenceReferenceMismatch("content_model_output")),
+  )
+  @strategy.stop_captured_dag(captured)
+  @resources.stop_imported_child_ledger(frame).unwrap()
+  let evidence = bind_artifact(256).unwrap()
   assert_true(evidence.original.current())
   live.val = false
   assert_false(evidence.original.current())

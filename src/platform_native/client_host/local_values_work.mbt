@@ -530,6 +530,7 @@ fn prepare_native_client_local_values_work(
         content.with_model_driver(driver, () => {
           content.finish_model_generation(
             reads,
+            work.run,
             publisher,
             () => {
               physical_equal(publisher.request, work.start.request()) &&

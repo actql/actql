@@ -162,7 +162,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
             self.first,
           )
         },
-        Model(producer, run, self._retained_plan),
+        Model(producer, run, self._retained_plan, captured),
         () => current() && (ports.execution_current)(),
         report,
       ),

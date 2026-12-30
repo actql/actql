@@ -53,6 +53,7 @@ fn NativeLocalScheduledContent::finish_file_model_generation(
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   guard self.model_issue is None &&
     reads.file_work() is Some(work) &&
+    work.run is Some(captured) &&
     work.model_content is None &&
     physical_equal(reads.compiled(), work.compiled) &&
     physical_equal(reads.definition(), work.definition) &&
@@ -62,6 +63,7 @@ fn NativeLocalScheduledContent::finish_file_model_generation(
   self
   .finish_model_generation(
     reads,
+    captured,
     publisher,
     () => work.require_publication_current() is Ok(_) && publisher.current(),
     capacity => work.grow_publication_identity(0L, capacity, coheld=true),
@@ -74,6 +76,7 @@ fn NativeLocalScheduledContent::finish_file_model_generation(
 fn NativeLocalScheduledContent::finish_model_generation(
   self : Self,
   reads : NativeLocalModelReadOwnership,
+  captured : @strategy.CapturedDAG,
   publisher : NativeLocalPublisherBinding,
   current : () -> Bool,
   fund : (@execution.ExecutionCapacity) -> Result[
@@ -111,6 +114,7 @@ fn NativeLocalScheduledContent::finish_model_generation(
       model,
       input,
       receipt,
+      captured,
       limits.contract_bytes,
       limits.contract_nodes,
       limits.contract_depth,

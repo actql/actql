@@ -60,7 +60,7 @@ pub fn bind_model_scope(Execution, @model_execution.ModelPreparedCallSet, @run_p
 
 pub fn bind_original_model_preparation(Execution, @run_publication_host.ClientModelReadPreparation, Int64, Int64) -> Result[Unit, Issue]
 
-pub fn bind_original_model_serialization_input(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[@run_publication_host.ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
+pub fn bind_original_model_serialization_input(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, @physical_strategy_host.CapturedDAG, Int32, Int32, Int32) -> Result[@run_publication_host.ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
 pub fn bind_physical_preflight(Execution, (@model_execution.ModelRequest) -> Result[@model_execution.ModelRequestPreflight, @model_execution.ModelExecutionIssue]) -> Result[Unit, Issue]
 

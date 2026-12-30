@@ -131,7 +131,10 @@ pub fn complete_client_serialization_generation(
     producer: match input_evidence.original {
       ModelOutput(output) =>
         Some(@execution.completed_output_original_occurrence(output))
-      _ => input.producer.map(@execution.completed_output_original_occurrence)
+      _ =>
+        input.producer.map(producer => {
+          @execution.completed_output_original_occurrence(producer.0)
+        })
     },
   })
 }

@@ -339,7 +339,12 @@ pub fn[T] finish_managed_producer_bridge(
     prepare_producer_read(input.receiver, bound, max_entries, max_name_bytes) {
     Ok(read) => {
       bridge.handed_off = true
-      Ok(read)
+      Ok({
+        ..read,
+        source_occurrence: managed_completed_output_relation_occurrence(
+          input.output,
+        ),
+      })
     }
     Err(issue) => Err(View(issue))
   }

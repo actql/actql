@@ -88,7 +88,7 @@ struct ClientSerializationInput {
   input : @execution.CompletedOutput
   encoder : @publication.ContentByteEncoder
   rows : Int32
-  producer : @execution.CompletedOutput?
+  producer : (@execution.CompletedOutput, @execution.CompletedOutputOccurrence)?
 }
 
 ///|
@@ -133,11 +133,11 @@ pub fn bind_client_serialization_completed_input(
   let producer = match producer {
     None => None
     Some(read) => {
-      guard @execution.producer_read_original_output(read) is Some(original) else {
+      guard @execution.producer_read_original_output(read) is Some(output) else {
         @publication.cancel_content_byte_encoder(encoder)
         return Err(InputUnavailable)
       }
-      Some(original)
+      Some((output, @execution.producer_read_source_occurrence(read)))
     }
   }
   Ok({ barrier, input, encoder, rows, producer, })
