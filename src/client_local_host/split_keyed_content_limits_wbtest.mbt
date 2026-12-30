@@ -255,6 +255,10 @@ test "split keyed Content prefix retains JOIN through sort but never replays acq
     @execution.generated_sequence_step_index_at(sequence, 0),
     Some(join),
   )
+  assert_true(
+    @execution.generated_sequence_step_at(sequence, 0)
+    is Some(@lower.JoinStep(_)),
+  )
   assert_true(@execution.generated_sequence_step_count(sequence) > 1)
   let (_, execution, measurement) = client_local_execution_limits(max_rows=3)
   let capacity = client_acquired_serialization_prefix_capacity(

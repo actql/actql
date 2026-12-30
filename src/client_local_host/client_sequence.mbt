@@ -188,31 +188,19 @@ pub fn prepare_client_acquired_serialization_prefix(
           )
       })
       is Ok(query) &&
-      @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) &&
-      prepare_client_serialization_prefix_owned(
-        Pure(prepared),
-        task,
-        step,
-        installed_contracts,
-        values_body,
-        fragment_body,
-        ordered_body,
-        query_time~,
-      )
-      is Some(prefix) else {
+      @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) else {
       return None
     }
-    let count = @execution.generated_sequence_step_count(prefix)
-    guard count > 0 &&
-      @execution.generated_sequence_step_index_at(prefix, count - 1)
-      is Some(terminal) &&
-      terminal > capture else {
-      return None
-    }
-    return @execution.select_generated_sequence_range(
-      prefix,
-      capture + 1,
-      terminal,
+    return prepare_client_serialization_prefix_from_input(
+      Pure(prepared),
+      task,
+      step,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      ordered_body,
+      CapturedRelationRange(capture + 1),
+      query_time,
     )
   }
   if task == 1 {
@@ -244,28 +232,20 @@ pub fn prepare_client_acquired_serialization_prefix(
         )
     })
     is Ok(query) &&
-    @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) &&
-    prepare_client_serialization_prefix_owned(
-      Pure(prepared),
-      task,
-      step,
-      installed_contracts,
-      values_body,
-      fragment_body,
-      ordered_body,
-      query_time~,
-    )
-    is Some(prefix) else {
+    @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) else {
     return None
   }
-  let count = @execution.generated_sequence_step_count(prefix)
-  guard count > 0 &&
-    @execution.generated_sequence_step_index_at(prefix, count - 1)
-    is Some(terminal) &&
-    terminal > capture else {
-    return None
-  }
-  @execution.select_generated_sequence_range(prefix, capture + 1, terminal)
+  prepare_client_serialization_prefix_from_input(
+    Pure(prepared),
+    task,
+    step,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    CapturedRelationRange(capture + 1),
+    query_time,
+  )
 }
 
 ///|
@@ -312,6 +292,41 @@ fn prepare_client_serialization_prefix_owned(
     @publication_host.ClientRequestIdentity,
   )? = None,
 ) -> @execution.GeneratedSequence? {
+  prepare_client_serialization_prefix_from_input(
+    prepared,
+    task,
+    step,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    CheckedRelationPrefix,
+    query_time,
+  )
+}
+
+///|
+priv enum ClientSerializationPrefixInput {
+  CheckedRelationPrefix
+  CapturedRelationRange(Int32)
+  CompletedRelationPort
+}
+
+///|
+fn prepare_client_serialization_prefix_from_input(
+  prepared : ClientLocalSequenceOwner,
+  task : Int32,
+  step : Int32,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  input : ClientSerializationPrefixInput,
+  query_time : (
+    @publication_host.ClientQueryTimePreparation,
+    @publication_host.ClientRequestIdentity,
+  )?,
+) -> @execution.GeneratedSequence? {
   let (graph, barrier) = match prepared {
     Pure(value) =>
       (
@@ -343,31 +358,44 @@ fn prepare_client_serialization_prefix_owned(
     @pipeline.Step(step - 1) {
     return None
   }
-  prepare_client_local_sequences_owned(
-    prepared,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    task_count=Some(task + 1),
-    selected_task=Some(task),
-    infer_prefix=Some(
-      (
-        task,
-        if @pipeline.serialization_sort(@lower.serialization_checked(barrier))
-          is Some(_) {
-          step
-        } else {
-          step - 1
-        },
-      ),
-    ),
-    serialization_input=Some((task, barrier)),
-    query_time~,
-    complete_input_rows=None,
-  )
-  .to_option()
-  .bind(sequences => sequences.get(0))
+  let terminal = if @pipeline.serialization_sort(
+      @lower.serialization_checked(barrier),
+    )
+    is Some(_) {
+    step
+  } else {
+    step - 1
+  }
+  let producer = match input {
+    CompletedRelationPort =>
+      @publication_host.client_serialization_relation_producer(
+        graph, task, barrier,
+      )
+    CheckedRelationPrefix | CapturedRelationRange(_) => None
+  }
+  guard prepare_client_local_sequences_owned(
+      prepared,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      ordered_body,
+      task_count=Some(task + 1),
+      selected_task=Some(task),
+      infer_prefix=Some((task, terminal)),
+      serialization_input=Some((task, barrier, producer)),
+      query_time~,
+      complete_input_rows=None,
+    )
+    .to_option()
+    .bind(sequences => sequences.get(0))
+    is Some(prefix) else {
+    return None
+  }
+  match input {
+    CheckedRelationPrefix | CompletedRelationPort => Some(prefix)
+    CapturedRelationRange(first) =>
+      @execution.select_generated_sequence_range(prefix, first, terminal)
+  }
 }
 
 ///|
@@ -607,7 +635,7 @@ fn prepare_client_local_sequences_owned(
   compute_rows~ : InstalledComputeRows? = None,
   complete_input_rows~ : ((Int32) -> Int32?)?,
   retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
-  serialization_input~ : (Int32, @lower.PreparedSerialization)? = None,
+  serialization_input~ : (Int32, @lower.PreparedSerialization, Int32?)? = None,
   serialization_restore~ : (Int32, Int32, Int32)? = None,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
@@ -827,13 +855,12 @@ fn prepare_client_local_sequences_owned(
           )
         _ =>
           match serialization_input {
-            Some((serialization_task, barrier)) if task == serialization_task =>
+            Some((serialization_task, barrier, producer)) if task ==
+              serialization_task =>
               @lower.prepare_serialization_input_sequence(
                 barrier,
                 task_limits,
-                producer=@publication_host.client_serialization_relation_producer(
-                  graph, task, barrier,
-                ),
+                producer~,
               )
             _ =>
               match infer_prefix {

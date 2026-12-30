@@ -47,10 +47,22 @@ test "intermediate SERIALIZE Result owns an exact retained task without repeatin
   }
   assert_eq(inputs, 1)
   prepare_client_query_acquisition(owner, 0, 0).unwrap() |> ignore
+  let sequence_limits = run_materials_limits().sequence
+  let prefix = issue_prepared_client_serialization_prefix_fragment(
+    owner, 3, 2, 10000, sequence_limits, 1000000, 100000, 100,
+  ).unwrap()
+  let measured = measure_prepared_client_serialization_prefix_construction(
+    owner, 3, 2, 10000, sequence_limits, 1000000, 100000, 100,
+  ).unwrap()
+  let actual = content_construction_geometry(prefix.wire)
+  assert_true(actual.0 <= measured.fragment.0)
+  assert_eq(actual.1, measured.fragment.1)
+  assert_eq(actual.2, measured.fragment.2)
+  assert_eq(prefix.node_id, measured.node_id)
   let plan = issue_prepared_client_effect_compilation(
     effect,
     run_materials_manifests(),
-    run_materials_limits().sequence,
+    sequence_limits,
     1000,
     10000,
     1000000,

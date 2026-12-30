@@ -24,7 +24,7 @@ fn original_keyed_serialization_suffix_provider(
     is Some((_, actual_task, join)) &&
     actual_task == task &&
     join < step &&
-    prepare_client_serialization_prefix_owned(
+    prepare_client_serialization_prefix_from_input(
       Pure(prepared),
       task,
       step,
@@ -32,16 +32,9 @@ fn original_keyed_serialization_suffix_provider(
       values_body,
       fragment_body,
       ordered_body,
+      CapturedRelationRange(join),
+      None,
     )
-    is Some(prefix) &&
-    @execution.generated_sequence_step_count(prefix) > 0 &&
-    @execution.generated_sequence_step_index_at(
-      prefix,
-      @execution.generated_sequence_step_count(prefix) - 1,
-    )
-    is Some(terminal) &&
-    terminal >= join &&
-    @execution.select_generated_sequence_range(prefix, join, terminal)
     is Some(sequence) &&
     @local.local_bounded_relation_provider(execution, measurement, sequence)
     is Some(provider) &&

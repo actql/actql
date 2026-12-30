@@ -1236,8 +1236,11 @@ fn prepare_client_task_pipeline_input(
     Ok(value) => value
     Err(issue) => return Err(Sequence(issue))
   }
+  // A borrowed predecessor is a boundary marker, so the body and its
+  // measurement start at the operation that consumes its checked port.
   let (first_sequence_step, sequence_end) = if infer_boundary is Some(_) ||
-    completed_serialization is Some(_) {
+    completed_serialization is Some(_) ||
+    serialization_input is Some((_, Some(_))) {
     guard selected is Some(step) else { return Err(Encoding) }
     (step, step + 1)
   } else {
