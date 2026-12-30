@@ -324,13 +324,11 @@ test "ordinary AQL values root reaches the installed Local kernel" {
       max_literal_text_bytes: 1000,
     },
   }
-  let compilation = @publication_host.issue_prepared_client_values_compilation(
+  let compilation = @publication_host.issue_prepared_client_task_compilation(
     prepared, manifests, sequence_limits, 32, 64, 100000, 10000, 100,
   ).unwrap()
-  let template = @publication_host.client_values_compilation_template(
-    compilation,
-  )
-  let plan = @publication_host.client_values_compilation_compiled_plan(
+  let template = @publication_host.client_task_compilation_template(compilation)
+  let plan = @publication_host.client_task_compilation_compiled_plan(
     compilation,
   )
   let prepared_invocation = @publication.seal_run_evidence_value(
@@ -402,36 +400,6 @@ test "ordinary AQL values root reaches the installed Local kernel" {
     native_values_coordinator_authority(),
     "native-values-request-1",
   ).unwrap()
-  let run_binding = @publication_host.bind_source_free_client_values_run(
-    prepared, compilation, admission, definition,
-  ).unwrap()
-  let input_binding = @remote.prepare_remote_input_binding("{}", 16).unwrap()
-  let executor = @native_remote_values.install_native_remote_values_task_executor(
-    prepared,
-    compilation,
-    admission,
-    definition,
-    input_binding,
-    native_values_installed_contracts(),
-    @identity.stringify_value(registered_values(), 100000, 10000, 100),
-    1L,
-    0L,
-    0L,
-    0L,
-    {
-      finalization_quantum: 16,
-      max_finalization_rounds: 1000,
-      row_decode: row_limits,
-      bridge_max_entries: 100,
-      bridge_max_name_bytes: 10000,
-      output: {
-        output_export: export_limits,
-        max_manifest_bytes: 10000,
-        max_retained_bytes: 1048576L,
-        transfer_chunk_target: 4,
-      },
-    },
-  ).unwrap()
   let sqlite = @native_sqlite.load_library(sqlite_path).unwrap()
   let crypto = @native_signature.load_library(crypto_path).unwrap()
   let root = @native_filesystem.open_root(root_path).unwrap()
@@ -492,6 +460,60 @@ test "ordinary AQL values root reaches the installed Local kernel" {
   let issuer_capability = native_publication_cid(
     "native-values-issuer-capability",
   )
+  let (connector_registration, connector_revision, strategy_revision) = @native_runtime_bundle.native_active_runtime_connector_scope(
+    active_runtime,
+  )
+  let placement : @publication_host.ClientValuesSiteSelection = {
+    site_key: "native-values-site",
+    site_generation: 1,
+    runtime_bundle_cid: bundle_cid,
+    connector_registration,
+    connector_revision,
+    strategy_revision,
+    obligations_cid: native_publication_cid("native-values-obligations"),
+    budget_cid: @remote.remote_dispatch_budget_cid(budget),
+    evidence_issuer_capability_cid: issuer_capability,
+    grant_cid: operation_capability,
+  }
+  let dispatch = @publication_host.prepare_client_task_dispatch(
+    prepared, compilation, admission, definition, request, 0, 1, "native-values-dispatch-1",
+    placement,
+  ).unwrap()
+  assert_eq(
+    @remote.dispatch_request_task_scope(dispatch),
+    (definition_cid, "task_0"),
+  )
+  let input_binding = @remote.prepare_remote_input_binding("{}", 16).unwrap()
+  let materials : @publication_host.ClientRunMaterials = {
+    prepared,
+    compilation,
+    admission,
+    run_definition: definition,
+  }
+  let executor = @native_remote_values.install_native_remote_values_task_executor(
+    materials,
+    dispatch,
+    input_binding,
+    native_values_installed_contracts(),
+    @identity.stringify_value(registered_values(), 100000, 10000, 100),
+    1L,
+    0L,
+    0L,
+    0L,
+    {
+      finalization_quantum: 16,
+      max_finalization_rounds: 1000,
+      row_decode: row_limits,
+      bridge_max_entries: 100,
+      bridge_max_name_bytes: 10000,
+      output: {
+        output_export: export_limits,
+        max_manifest_bytes: 10000,
+        max_retained_bytes: 1048576L,
+        transfer_chunk_target: 4,
+      },
+    },
+  ).unwrap()
   let runtime = @native_remote_values.open_native_remote_values_site_runtime(
     site,
     active_runtime,
@@ -502,34 +524,6 @@ test "ordinary AQL values root reaches the installed Local kernel" {
     bundles,
     [budget],
   ).unwrap()
-  let (connector_registration, connector_revision, strategy_revision) = @native_runtime_bundle.native_active_runtime_connector_scope(
-    active_runtime,
-  )
-  let dispatch = @publication_host.prepare_source_free_client_values_dispatch(
-    run_binding,
-    request,
-    1,
-    "native-values-dispatch-1",
-    {
-      site_key: "native-values-site",
-      site_generation: 1,
-      runtime_bundle_cid: bundle_cid,
-      connector_registration,
-      connector_revision,
-      strategy_revision,
-      obligations_cid: native_publication_cid("native-values-obligations"),
-      budget_cid: @remote.remote_dispatch_budget_cid(budget),
-      evidence_issuer_capability_cid: issuer_capability,
-      grant_cid: operation_capability,
-    },
-  ).unwrap()
-  assert_eq(
-    @remote.dispatch_request_task_scope(dispatch),
-    (
-      definition_cid,
-      @publication_host.client_values_compilation_plan_node_id(compilation),
-    ),
-  )
   assert_true(
     @remote.remote_input_binding_matches_dispatch(input_binding, dispatch),
   )
@@ -543,27 +537,20 @@ test "ordinary AQL values root reaches the installed Local kernel" {
   } else {
     "native-values-dispatch-2"
   }
-  let second = @publication_host.prepare_source_free_client_values_dispatch(
-    run_binding,
+  let second = @publication_host.prepare_client_task_dispatch(
+    prepared,
+    compilation,
+    admission,
+    definition,
     request,
+    0,
     if external_run is Some(_) {
       1
     } else {
       2
     },
     external_dispatch_id,
-    {
-      site_key: "native-values-site",
-      site_generation: 1,
-      runtime_bundle_cid: bundle_cid,
-      connector_registration,
-      connector_revision,
-      strategy_revision,
-      obligations_cid: native_publication_cid("native-values-obligations"),
-      budget_cid: @remote.remote_dispatch_budget_cid(budget),
-      evidence_issuer_capability_cid: issuer_capability,
-      grant_cid: operation_capability,
-    },
+    placement,
   ).unwrap()
   let inventory = @publication.prepare_checked_publication_inventory(
     @publication_host.prepared_client_identity(prepared).program_definition_cid,
