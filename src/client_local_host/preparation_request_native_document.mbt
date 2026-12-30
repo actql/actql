@@ -604,6 +604,7 @@ pub fn[I] request_prepared_static_plan_view(
               manifests,
               (bytes, nodes, depth),
               infers,
+              None,
             ) {
             Err(_) => return Err(Preparation(Policy))
             Ok(value) => value
@@ -692,6 +693,7 @@ fn issue_request_static_effect_plan_compilation(
   manifests : @publication_host.ClientCompilationManifests,
   limits : (Int32, Int32, Int32),
   infers : Array[@publication_host.ClientInferPlanGraph],
+  source_free_policy : @publication.CapturedEffectDependencyBody?,
 ) -> Result[
   @publication_host.ClientEffectCompilation,
   ClientRequestPreparationIssue,
@@ -708,5 +710,6 @@ fn issue_request_static_effect_plan_compilation(
     depth,
     infer=if infers.length() == 1 { Some(infers[0]) } else { None },
     infers=if infers.length() == 1 { [] } else { infers },
+    source_free_policy~,
   ).map_err(_ => Policy)
 }

@@ -12,10 +12,19 @@ pub fn issue_prepared_client_multi_infer_compilation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   issue_prepared_client_multi_infer_compilation_owned(
-    value, components, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
-    max_nodes, max_depth,
+    value,
+    components,
+    manifests,
+    sequence_limits,
+    max_facts,
+    max_witnesses,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    source_free_policy~,
   )
 }
 
@@ -31,6 +40,7 @@ pub fn observe_prepared_client_multi_infer_plan_encoding(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
   nodes_out~ : Ref[Int64],
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   nodes_out.val = 0L
@@ -44,6 +54,7 @@ pub fn observe_prepared_client_multi_infer_plan_encoding(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    source_free_policy~,
     plan_encoding_nodes_out=Some(nodes_out),
   )
 }
@@ -71,6 +82,7 @@ fn issue_prepared_client_multi_infer_compilation_owned(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
   plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   // Retain the same singular Content original when the composed compiler has
@@ -86,7 +98,13 @@ fn issue_prepared_client_multi_infer_compilation_owned(
   }
   let (graph, terminal) = match
     issue_client_multi_infer_task_plan_graph(
-      value, components, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+      value,
+      components,
+      sequence_limits,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      source_free_policy~,
     ) {
     Ok(graph) => graph
     Err(issue) => return Err(Graph(issue))

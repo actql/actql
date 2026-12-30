@@ -43,7 +43,11 @@ pub fn issue_client_infer_run_materials(
 ) -> Result[String, ClientTaskRunMaterialsIssue] {
   guard compiled.compilation is Tasks(compilation) &&
     !compilation.infers.is_empty() &&
-    compilation.serialization is None else {
+    (match compilation.serialization {
+      None => true
+      Some(component) =>
+        original_serialized_infer_material_supported(compilation, component)
+    }) else {
     return Err(Binding(UnsupportedProgram))
   }
   if compilation.infers.length() > 1 {
@@ -88,6 +92,15 @@ pub fn issue_client_infer_run_materials(
   } catch {
     _ => return Err(Input(MaterialsEvidence("infer_execution_contract")))
   }
+  let source_free_policy_input = match
+    original_source_free_content_policy_input(
+      compiled.owner,
+      compilation.serialization,
+      None,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Input(issue))
+  }
   issue_client_run_materials_input(
     compiled.owner,
     compiled.admission,
@@ -97,6 +110,7 @@ pub fn issue_client_infer_run_materials(
     program,
     parameters_wire,
     infer_input=Some(execution),
+    source_free_policy_input~,
   ).map_err(issue => Input(issue))
 }
 
@@ -145,6 +159,7 @@ pub fn admit_client_infer_run_materials(
         limits.max_evidence_bytes,
         limits.max_evidence_nodes,
         limits.max_evidence_depth,
+        source_free_policy=input.source_free_policy,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Compilation(issue))
@@ -247,6 +262,7 @@ fn infer_run_materials_compilation(
       limits.max_evidence_bytes,
       limits.max_evidence_nodes,
       limits.max_evidence_depth,
+      source_free_policy=input.source_free_policy,
     )
   } else {
     issue_prepared_client_infer_compilation(
@@ -774,6 +790,15 @@ pub fn issue_original_client_infer_run_materials(
     Err(issue) => return Err(Input(issue))
     Ok(value) => value
   }
+  let source_free_policy_input = match
+    original_source_free_content_policy_input(
+      prepared,
+      compilation.serialization,
+      Some(before_body),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Input(issue))
+  }
   encode_client_run_materials_body(
     compiled.admission,
     definition,
@@ -784,6 +809,7 @@ pub fn issue_original_client_infer_run_materials(
     normalization_wire~,
     infer_input~,
     infer_inputs_wire~,
+    source_free_policy_input~,
     before_body=Some(before_body),
   )
   .map(wire => {

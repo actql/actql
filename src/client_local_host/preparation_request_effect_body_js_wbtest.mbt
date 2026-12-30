@@ -1795,7 +1795,14 @@ test "prepared static Effect Explanation envelopes enforce the aggregate byte li
   let (probe, probe_input, _) = request_effect_compile_fixture()
   let expected = match
     request_prepared_static_effect_explanation_wire(
-      probe, probe_input, manifests, 65536, 8192, 64, 10000,
+      probe,
+      probe_input,
+      manifests,
+      65536,
+      8192,
+      64,
+      10000,
+      model_content_policy_wire=None,
     ) {
     Ok(wire) => wire
     Err(issue) => fail(@debug.to_string(issue))
@@ -1811,7 +1818,14 @@ test "prepared static Effect Explanation envelopes enforce the aggregate byte li
   for (limit, exact_limit) in [(exact, true), (exact - 1, false)] {
     let (parent, input, _) = request_effect_compile_fixture()
     let wire = request_prepared_static_effect_explanation_wire(
-      parent, input, manifests, limit, 8192, 64, 10000,
+      parent,
+      input,
+      manifests,
+      limit,
+      8192,
+      64,
+      10000,
+      model_content_policy_wire=None,
     )
     if exact_limit {
       match wire {
@@ -1849,7 +1863,15 @@ test "prepared static Effect Explanation renders the admitted original within it
     let (parent, input, _) = request_effect_compile_fixture()
     let output = match
       request_prepared_static_effect_explanation_narrative(
-        parent, input, manifests, 65536, 8192, 64, 10000, language,
+        parent,
+        input,
+        manifests,
+        65536,
+        8192,
+        64,
+        10000,
+        language,
+        model_content_policy_wire=None,
       ) {
       Ok(wire) => wire
       Err(issue) => fail(@debug.to_string(issue))

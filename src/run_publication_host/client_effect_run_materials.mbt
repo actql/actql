@@ -380,10 +380,10 @@ pub fn admit_client_effect_run_materials(
     Some(_) => None
     None =>
       match
-        restore_client_effect_original_source_free_policy(
-          prepared,
+        restore_original_source_free_content_policy(
+          client_effect_program_view(prepared),
           body.source_free_policy_input,
-        ) {
+        ).map_err(issue => ClientEffectRunMaterialsIssue::Input(issue)) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

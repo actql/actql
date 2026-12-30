@@ -379,7 +379,13 @@ pub fn client_task_run_materials_compiled_original(
       materials.admission,
     ),
     admission: materials.admission,
-    source_free_result_policy: None,
+    source_free_result_policy: materials.compilation.serialization.bind(content => {
+      if @strategy.graph_source_free_inputs_complete(materials.prepared.graph) {
+        Some(content.policy)
+      } else {
+        None
+      }
+    }),
     definition_binding: None,
   }
   check_client_compiled_run_definition(value, materials.run_definition).map(fn(

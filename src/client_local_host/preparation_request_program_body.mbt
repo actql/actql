@@ -522,7 +522,12 @@ pub fn[I] prepare_request_program_compilation(
         Ok(_) => ()
       }
       let artifact = prepare_request_compilation_owned(
-        owner, input, prepared, manifests, compilation_limits,
+        owner,
+        input,
+        prepared,
+        manifests,
+        compilation_limits,
+        None,
       ) catch {
         issue => return Err(issue)
       }
@@ -943,7 +948,12 @@ fn[I] prepare_request_program_module_body_owned(
         }
       }
       let artifact = prepare_request_compilation_owned(
-        owner, input, prepared, manifests, compilation_limits,
+        owner,
+        input,
+        prepared,
+        manifests,
+        compilation_limits,
+        None,
       ) catch {
         issue => return Err(issue)
       }
@@ -1019,12 +1029,27 @@ fn[I] prepare_request_compilation_owned(
   prepared : @publication_host.PreparedClientProgram,
   manifests : @publication_host.ClientCompilationManifests,
   compilation_limits : @publication_host.ClientPureCompilationLimits,
+  model_content_policy_wire : String?,
 ) -> @publication_host.ClientRunCompilation raise ClientRequestProgramPlanIssue {
   if owner.program_compilation is Some(original) {
     return original
   }
   let limits = compilation_limits
   let domain = owner.program_domain_compilation_inputs
+  let source_free_wire = match domain {
+    Some(
+      RequestModelCompilation(_, _, _, _)
+      | RequestModelsCompilation(_, _, _, _),
+    ) if @publication_host.checked_client_content_requires_source_free_policy(
+        @publication_host.prepared_client_graph(prepared),
+      ) => {
+      guard model_content_policy_wire is Some(wire) else {
+        raise Preparation(Policy)
+      }
+      Some(wire)
+    }
+    _ => None
+  }
   let continuation_phase = match domain {
     Some(RequestEffectKeyedGraphConstruction(_, _, _, _))
     | Some(RequestEffectKeyedGraph(_, _, _, _))
@@ -1179,8 +1204,20 @@ fn[I] prepare_request_compilation_owned(
   let (r, e, artifact_scratch) = match owner.program_artifact_quote {
     Some(original) => original
     None => {
+      let policy_extent = match source_free_wire {
+        None => 0L
+        Some(wire) => {
+          guard serialization_source_free_policy_construction_cost(wire)
+            is Some(extent) else {
+            raise Preparation(Policy)
+          }
+          extent
+        }
+      }
       guard program_artifact_construction_extents(geometry)
         is Some((retained, scratch)) &&
+        @execution.checked_preparation_add_product(scratch, policy_extent, 1L)
+        is Some(scratch) &&
         @execution.checked_preparation_add_product(retained, scratch, 1L)
         is Some(bytes) else {
         raise Preparation(Policy)
@@ -1209,6 +1246,21 @@ fn[I] prepare_request_compilation_owned(
       raise Preparation(Capacity(issue))
     }
     Ok(_) => ()
+  }
+  let source_free_policy = match source_free_wire {
+    None => None
+    Some(wire) =>
+      match
+        @publication_host.admit_source_free_result_policy_body(
+          "sha256:" + @sha.hex(@utf8.encode(wire)),
+          wire,
+          limits.max_wire_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        ) {
+        Ok(policy) => Some(policy)
+        Err(_) => raise Preparation(Policy)
+      }
   }
   // The original hash and text writers each visit at most the quoted
   // complete Plan value nodes. This bounds only this known dimension;
@@ -1246,6 +1298,7 @@ fn[I] prepare_request_compilation_owned(
         limits.max_wire_bytes,
         limits.max_nodes,
         limits.max_depth,
+        source_free_policy~,
         nodes_out=owner.program_artifact_plan_encoding_nodes,
       )
       .map(value => @publication_host.ClientRunCompilation::Tasks(value))
@@ -1261,6 +1314,7 @@ fn[I] prepare_request_compilation_owned(
         limits.max_wire_bytes,
         limits.max_nodes,
         limits.max_depth,
+        source_free_policy~,
         nodes_out=owner.program_artifact_plan_encoding_nodes,
       )
       .map(value => @publication_host.ClientRunCompilation::Tasks(value))

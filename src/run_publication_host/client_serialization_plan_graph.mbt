@@ -473,31 +473,45 @@ fn issue_acquired_client_serialization_plan_graph(
 pub fn client_terminal_model_content_coordinates(
   occurrence : ClientInferOccurrence,
 ) -> (Int32, Int32)? {
-  let graph = occurrence.owner.graph
-  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-    client_infer_occurrence_output_step(occurrence) is Some(output) &&
-    output >= occurrence.step &&
-    @strategy.graph_stage_target_task(
+  guard client_infer_occurrence_matches(occurrence, occurrence.owner) else {
+    return None
+  }
+  client_checked_terminal_model_content_coordinates(
+    occurrence.owner.graph,
+    occurrence.task,
+    occurrence.stage,
+    occurrence.step,
+    occurrence.preparation,
+  )
+}
+
+///|
+fn client_checked_terminal_model_content_coordinates(
+  graph : @strategy.CheckedDAG,
+  model_task : Int32,
+  stage : Int32,
+  infer_step : Int32,
+  preparation : @lower.BoundPrepared,
+) -> (Int32, Int32)? {
+  guard client_task_output_step(
       graph,
-      occurrence.stage,
-      @pipeline.Step(output),
-    ) ==
-    Some(occurrence.task) else {
+      model_task,
+      @lower.node_count(@lower.bound_preparation(preparation)),
+    )
+    is Some(output) &&
+    output >= infer_step &&
+    @strategy.graph_stage_target_task(graph, stage, @pipeline.Step(output)) ==
+    Some(model_task) else {
     return None
   }
   let step = output + 1
-  guard @strategy.graph_stage_target_task(
-      graph,
-      occurrence.stage,
-      @pipeline.Step(step),
-    )
+  guard @strategy.graph_stage_target_task(graph, stage, @pipeline.Step(step))
     is Some(task) &&
-    prepared_client_serialization_occurrences(occurrence.owner) ==
-    [(task, step)] &&
+    client_graph_serialization_occurrences(graph) == [(task, step)] &&
     @strategy.graph_task_selected_step(graph, task) == Some(step) &&
     @strategy.graph_task_input_count(graph, task) == Some(1) &&
     @strategy.graph_task_owner(graph, task) is Some(owner) &&
-    physical_equal(owner, occurrence.preparation) &&
+    physical_equal(owner, preparation) &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(content) &&
     @lower.payload(content) is @lower.Serialize(_) &&
     @lower.node_input_target(content, 0) == Some(@pipeline.Step(output)) else {
@@ -507,7 +521,7 @@ pub fn client_terminal_model_content_coordinates(
     guard @strategy.graph_data_at(graph, index) is Some(edge) else {
       return None
     }
-    if @strategy.data_edge_producer(edge) == occurrence.task &&
+    if @strategy.data_edge_producer(edge) == model_task &&
       @strategy.data_edge_target(edge) == @pipeline.Step(output) &&
       @strategy.data_edge_consumer(edge) == task &&
       @strategy.data_edge_operation_input(edge) == Some((step, 0)) {

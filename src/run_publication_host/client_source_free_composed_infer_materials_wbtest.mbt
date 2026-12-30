@@ -26,6 +26,7 @@ fn source_free_composed_infer_materials_fixture() -> (
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   assert_true(compilation.infer is None)
   assert_eq(prepared_client_infer_step(prepared), Some(2))

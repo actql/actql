@@ -213,6 +213,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     contracts,
     manifests~,
     compilation_limits~,
+    model_content_policy_wire=None,
   )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,

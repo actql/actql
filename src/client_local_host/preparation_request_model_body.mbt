@@ -67,6 +67,7 @@ pub fn[I] prepare_request_model_compilation(
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
+  model_content_policy_wire~ : String?,
 ) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ModelPlanReserved &&
     owner.input is Some(original) &&
@@ -176,7 +177,7 @@ pub fn[I] prepare_request_model_compilation(
       }
       let result = Ok(
         prepare_request_compilation_owned(
-          owner, input, prepared, manifests, compilation_limits,
+          owner, input, prepared, manifests, compilation_limits, model_content_policy_wire,
         ),
       ) catch {
         issue => Err(issue)
@@ -216,6 +217,7 @@ pub fn[I] prepare_request_models_compilation(
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
+  model_content_policy_wire~ : String?,
 ) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ModelPlanReserved &&
     owner.input is Some(original) &&
@@ -274,7 +276,7 @@ pub fn[I] prepare_request_models_compilation(
         Ok(_) => ()
       }
       let compiled = prepare_request_compilation_owned(
-        owner, input, prepared, manifests, compilation_limits,
+        owner, input, prepared, manifests, compilation_limits, model_content_policy_wire,
       ) catch {
         issue => return Err(issue)
       }

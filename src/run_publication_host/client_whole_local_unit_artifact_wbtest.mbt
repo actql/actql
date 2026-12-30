@@ -27,6 +27,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let compiled = issue_client_task_compiled_run(
     prepared,

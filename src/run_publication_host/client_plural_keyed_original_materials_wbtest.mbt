@@ -188,6 +188,7 @@ test "legacy plural entries neither invent native profiles nor preserve a remove
       bounds.max_evidence_bytes,
       bounds.max_evidence_nodes,
       bounds.max_evidence_depth,
+      source_free_policy=None,
     ).unwrap()
   }
   let original_plan = compile(graphs).compiled_plan

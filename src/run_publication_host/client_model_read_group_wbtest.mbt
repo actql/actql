@@ -31,6 +31,7 @@ fn client_model_read_group_fixture() -> (
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let compiled = issue_client_task_compiled_run(
     prepared,

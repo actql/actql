@@ -210,7 +210,9 @@ fn issue_client_effect_compilation_internal(
   if (infer is Some(_) && !infers.is_empty()) ||
     (
       source_free_policy is Some(_) &&
-      !prepared_client_effect_uses_source_free_serialization_policy(owner)
+      !checked_client_content_requires_source_free_policy(
+        @strategy.checked_effect_computation_graph(owner.graph),
+      )
     ) {
     return Err(Serialization(UnsupportedGraph))
   }

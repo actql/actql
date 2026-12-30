@@ -169,6 +169,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
     input,
     occurrences,
     contracts,
+    runtime.assets.result_policy,
     has_source,
     step => {
       self.with_business_request(capture, () => step()) catch {

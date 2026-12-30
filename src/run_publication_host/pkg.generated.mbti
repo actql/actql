@@ -550,6 +550,8 @@ pub fn check_source_free_client_effect_preview_identities(PreparedClientEffectCo
 
 pub fn[E] check_unresolved_client_submitted_restart(ClientSubmittedJournalRestart, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
 
+pub fn checked_client_content_requires_source_free_policy(@physical_strategy.CheckedDAG) -> Bool
+
 pub fn checked_placed_client_task_obligations_cid(PreparedClientProgram, Int32) -> Result[String, @execution_relation.ManagedObligationIssue]
 
 pub fn checkpoint_journal_status_wire(@checkpoint_runtime.RunStateView, Int64, control? : @run_publication.RunControlFacts?) -> Result[String, ClientCheckpointJournalIssue]
@@ -2936,9 +2938,9 @@ pub fn issue_prepared_client_infer_run_materials(ClientCompiledRun, @run_publica
 
 pub fn issue_prepared_client_local_normalization(PreparedClientProgram) -> Result[ClientLocalNormalization, ClientLocalNormalizationIssue]
 
-pub fn issue_prepared_client_multi_infer_compilation(PreparedClientProgram, Array[ClientInferPlanGraph], ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
+pub fn issue_prepared_client_multi_infer_compilation(PreparedClientProgram, Array[ClientInferPlanGraph], ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, source_free_policy~ : @run_publication.CapturedEffectDependencyBody?) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
 
-pub fn issue_prepared_client_multi_infer_task_plan_graph(PreparedClientProgram, Array[ClientInferPlanGraph], @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue]
+pub fn issue_prepared_client_multi_infer_task_plan_graph(PreparedClientProgram, Array[ClientInferPlanGraph], @lowering_relation.SequenceLimits, Int32, Int32, Int32, source_free_policy~ : @run_publication.CapturedEffectDependencyBody?) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue]
 
 pub fn issue_prepared_client_publication_plan_facts(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Result[ClientPublicationPlanFacts, ClientPublicationPlanFactIssue]
 
@@ -3122,7 +3124,7 @@ pub fn observe_prepare_checked_effect_free_client_program(@program_check.Checked
 
 pub fn observe_prepare_client_local_normalization(PreparedClientProgram, ClientLocalNormalizationLimits) -> (Result[ClientLocalNormalizationPreparation, ClientLocalNormalizationIssue], Int32)
 
-pub fn observe_prepared_client_multi_infer_plan_encoding(PreparedClientProgram, Array[ClientInferPlanGraph], ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, nodes_out~ : @ref.Ref[Int64]) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
+pub fn observe_prepared_client_multi_infer_plan_encoding(PreparedClientProgram, Array[ClientInferPlanGraph], ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, source_free_policy~ : @run_publication.CapturedEffectDependencyBody?, nodes_out~ : @ref.Ref[Int64]) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
 
 pub fn observe_prepared_client_serialization_plan_encoding(PreparedClientProgram, ClientSerializationPlanGraph, ClientCompilationManifests, Int32, Int32, Int32, Int32, Int32, nodes_out~ : @ref.Ref[Int64]) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
 
@@ -3619,8 +3621,6 @@ pub fn prepared_client_effect_target_selections(PreparedClientEffectComputation)
 pub fn prepared_client_effect_task_sequence_limits(PreparedClientEffectComputation, Int32) -> @lowering_relation.SequenceLimits?
 
 pub fn prepared_client_effect_update_target_count(PreparedClientEffectComputation) -> Int32?
-
-pub fn prepared_client_effect_uses_source_free_serialization_policy(PreparedClientEffectComputation) -> Bool
 
 pub fn prepared_client_graph(PreparedClientProgram) -> @physical_strategy.CheckedDAG
 

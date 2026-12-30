@@ -640,6 +640,7 @@ pub fn[I] request_prepared_static_effect_explanation(
     max_depth,
     max_work,
     infers,
+    None,
     true,
     debug_entry_installed~,
   )
@@ -655,6 +656,7 @@ fn[I] prepare_static_effect_explanation_facets(
   max_depth : Int32,
   max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
+  model_content_policy_wire : String?,
   reserve_js_delivery : Bool,
   debug_entry_installed~ : Bool = false,
 ) -> Result[
@@ -697,9 +699,16 @@ fn[I] prepare_static_effect_explanation_facets(
         Ok(_) => ()
       }
       guard current() else { return Err(Preparation(ForeignOriginal)) }
+      let source_free_policy = match
+        prepare_static_content_policy(
+          capacity, input, graph, model_content_policy_wire, limits,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
       let compiled = match
         issue_request_static_effect_plan_compilation(
-          prepared, manifests, limits, infers,
+          prepared, manifests, limits, infers, source_free_policy,
         ) {
         Err(issue) => return Err(Preparation(issue))
         Ok(value) => value
@@ -799,6 +808,7 @@ pub fn[I] request_prepared_static_effect_explanation_wire(
   max_nodes : Int32,
   max_depth : Int32,
   max_work : Int32,
+  model_content_policy_wire~ : String?,
   infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> Result[String, ClientRequestStaticContextIssue] {
   request_prepared_static_effect_explanation_output(
@@ -810,6 +820,7 @@ pub fn[I] request_prepared_static_effect_explanation_wire(
     max_depth,
     max_work,
     infers,
+    model_content_policy_wire,
     None,
   )
 }
@@ -826,6 +837,7 @@ pub fn[I] request_prepared_static_effect_explanation_narrative(
   max_depth : Int32,
   max_work : Int32,
   language : @publication_host.ClientExplanationLanguage,
+  model_content_policy_wire~ : String?,
   infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> Result[String, ClientRequestStaticContextIssue] {
   request_prepared_static_effect_explanation_output(
@@ -837,6 +849,7 @@ pub fn[I] request_prepared_static_effect_explanation_narrative(
     max_depth,
     max_work,
     infers,
+    model_content_policy_wire,
     Some(language),
   )
 }
@@ -851,6 +864,7 @@ fn[I] request_prepared_static_effect_explanation_output(
   max_depth : Int32,
   max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
+  model_content_policy_wire : String?,
   language : @publication_host.ClientExplanationLanguage?,
 ) -> Result[String, ClientRequestStaticContextIssue] {
   if max_bytes < 1 {
@@ -860,7 +874,8 @@ fn[I] request_prepared_static_effect_explanation_output(
   // limit below applies to the completed aggregate, not private artifacts.
   let facets = match
     prepare_static_effect_explanation_facets(
-      owner, input, manifests, 65536, max_nodes, max_depth, max_work, infers, false,
+      owner, input, manifests, 65536, max_nodes, max_depth, max_work, infers, model_content_policy_wire,
+      false,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -1019,4 +1034,39 @@ fn[I, P] render_working_static_explanation(
     report.write_string(line)
   }
   Ok(report.to_string())
+}
+
+///|
+/// Static readers use the same checked policy purpose and fund the original
+/// admission before the compiler can construct their Content component.
+fn[I, P] prepare_static_content_policy(
+  capacity : @resources.PreparationCapacity[I, P],
+  input : I,
+  graph : @strategy.CheckedDAG,
+  original : String?,
+  limits : (Int32, Int32, Int32),
+) -> Result[
+  @publication.CapturedEffectDependencyBody?,
+  ClientRequestStaticContextIssue,
+] {
+  if !@publication_host.checked_client_content_requires_source_free_policy(
+      graph,
+    ) {
+    return Ok(None)
+  }
+  guard original is Some(wire) &&
+    serialization_source_free_policy_construction_cost(wire) is Some(bytes) else {
+    return Err(Preparation(Policy))
+  }
+  reserve_static_context_construction(capacity, input, bytes).bind(_ => {
+    @publication_host.admit_source_free_result_policy_body(
+      "sha256:" + @sha.hex(@utf8.encode(wire)),
+      wire,
+      limits.0,
+      limits.1,
+      limits.2,
+    )
+    .map(policy => Some(policy))
+    .map_err(_ => Preparation(Policy))
+  })
 }

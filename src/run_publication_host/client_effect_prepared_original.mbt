@@ -316,7 +316,7 @@ pub fn admit_client_effect_prepared_original(
     }
   }
   let source_free_policy_input = match
-    read_client_effect_original_source_free_policy_input(
+    read_original_source_free_content_policy_input(
       @decode.lookup(object, "source_free_result_policy_cid"),
       @decode.lookup(object, "source_free_result_policy_json"),
     ) {
@@ -324,9 +324,10 @@ pub fn admit_client_effect_prepared_original(
     Err(issue) => return Err(Input(issue))
   }
   let source_free_policy = match
-    restore_client_effect_original_source_free_policy(
-      prepared, source_free_policy_input,
-    ) {
+    restore_original_source_free_content_policy(
+      client_effect_program_view(prepared),
+      source_free_policy_input,
+    ).map_err(issue => ClientEffectRunMaterialsIssue::Input(issue)) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

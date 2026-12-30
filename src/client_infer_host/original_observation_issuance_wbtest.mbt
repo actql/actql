@@ -740,6 +740,7 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,

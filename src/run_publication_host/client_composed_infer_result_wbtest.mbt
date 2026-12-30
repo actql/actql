@@ -121,6 +121,7 @@ test "captured INFER retains its original result port before a managed Graph suf
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   assert_eq(compilation.infers.length(), 1)
   assert_true(physical_equal(compilation.infers[0], component))

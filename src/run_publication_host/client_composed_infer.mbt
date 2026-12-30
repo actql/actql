@@ -143,12 +143,28 @@ pub fn[T] prepared_client_composed_infer_occurrences_into(
   make : () -> T,
   append : (T, ClientInferOccurrence) -> Unit,
 ) -> T? {
-  let graph = owner.graph
   let selected = make()
+  if visit_checked_client_infer_occurrences(owner.graph, (
+      task,
+      stage,
+      step,
+      preparation,
+    ) => append(selected, { owner, task, stage, step, preparation, })) {
+    Some(selected)
+  } else {
+    None
+  }
+}
+
+///|
+fn visit_checked_client_infer_occurrences(
+  graph : @strategy.CheckedDAG,
+  visit : (Int32, Int32, Int32, @lower.BoundPrepared) -> Unit,
+) -> Bool {
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @strategy.graph_task_owner(graph, task) is Some(preparation) &&
       @strategy.graph_task_unit_index(graph, task) is Some(stage) else {
-      return None
+      return false
     }
     let count = @pipeline.step_count(
       @lower.pipeline(@lower.bound_preparation(preparation)),
@@ -157,33 +173,33 @@ pub fn[T] prepared_client_composed_infer_occurrences_into(
       // A checked input-only task has a real receiving Carrier, not a
       // fabricated output operation. Keep the same owner/target validation.
       guard client_task_output_target(graph, task) is Some(@pipeline.Input(_)) else {
-        return None
+        return false
       }
       continue
     }
     guard client_task_output_step(graph, task, count) is Some(last) else {
-      return None
+      return false
     }
     let first = @strategy.graph_task_selected_step(graph, task).unwrap_or(0)
     let mut selected_in_task = false
     for step in first..<(last + 1) {
       guard @lower.node_at(@lower.bound_preparation(preparation), step)
         is Some(node) else {
-        return None
+        return false
       }
       if @lower.payload(node) is @lower.Infer(_) {
         // The original checked graph already owns its task/work inventory.
         // Keep Unit/selected-task custody restrictions, not another count cap.
         if selected_in_task ||
           @strategy.graph_task_selected_step(graph, task) is Some(_) {
-          return None
+          return false
         }
-        append(selected, { owner, task, stage, step, preparation, })
+        visit(task, stage, step, preparation)
         selected_in_task = true
       }
     }
   }
-  Some(selected)
+  true
 }
 
 ///|
@@ -342,47 +358,14 @@ pub fn prepared_client_effect_infer_occurrences(
 pub fn prepared_client_composed_infer_count(
   owner : PreparedClientProgram,
 ) -> Int32? {
-  let graph = owner.graph
-  let mut selected = 0
-  for task in 0..<@strategy.graph_task_count(graph) {
-    guard @strategy.graph_task_owner(graph, task) is Some(preparation) &&
-      @strategy.graph_task_unit_index(graph, task) is Some(_) else {
-      return None
-    }
-    let count = @pipeline.step_count(
-      @lower.pipeline(@lower.bound_preparation(preparation)),
-    )
-    if count == 0 {
-      // A checked input-only task has a real receiving Carrier, not a
-      // fabricated output operation. Keep the same owner/target validation.
-      guard client_task_output_target(graph, task) is Some(@pipeline.Input(_)) else {
-        return None
-      }
-      continue
-    }
-    guard client_task_output_step(graph, task, count) is Some(last) else {
-      return None
-    }
-    let first = @strategy.graph_task_selected_step(graph, task).unwrap_or(0)
-    let mut selected_in_task = false
-    for step in first..<(last + 1) {
-      guard @lower.node_at(@lower.bound_preparation(preparation), step)
-        is Some(node) else {
-        return None
-      }
-      if @lower.payload(node) is @lower.Infer(_) {
-        // The original checked graph already owns its task/work inventory.
-        // Keep Unit/selected-task custody restrictions, not another count cap.
-        if selected_in_task ||
-          @strategy.graph_task_selected_step(graph, task) is Some(_) {
-          return None
-        }
-        selected += 1
-        selected_in_task = true
-      }
-    }
+  let mut count = 0
+  if visit_checked_client_infer_occurrences(owner.graph, (_, _, _, _) => {
+      count += 1
+    }) {
+    Some(count)
+  } else {
+    None
   }
-  Some(selected)
 }
 
 ///|

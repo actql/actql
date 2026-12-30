@@ -267,7 +267,12 @@ fn[I] prepare_request_serialization_compilation_owned(
         Ok(_) => ()
       }
       let compiled = prepare_request_compilation_owned(
-        owner, input, prepared, manifests, compilation_limits,
+        owner,
+        input,
+        prepared,
+        manifests,
+        compilation_limits,
+        None,
       ) catch {
         issue => return Err(issue)
       }

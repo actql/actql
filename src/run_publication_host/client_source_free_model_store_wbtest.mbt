@@ -2,7 +2,7 @@
 /// Exact F31E-01 Program and the same registered local STORE used by the CI
 /// AQL. The checked environment and execution contract are M's public fixture
 /// originals. Compilation here creates no Run, Model start or write.
-test "checked source-free JSON and AQL use the same Model Content STORE compiler" {
+test "checked source-free JSON and AQL retain the original Model Content policy with and without STORE" {
   let environment =
     #|{"command_contracts":[],"connector_capabilities":[],"connector_catalogs":[],"contract_registry":[],"evidence_bundle_cid":"sha256:d38b4034bf1fe3702848c6442b43c4aec5708a364e14a0811f3003f23f25b97c","host_policy_profile":{"capacity":{"max_aggregate_array_items":1000,"max_analytic_frame_memberships":1000,"max_analytic_input_wire_bytes":1000,"max_analytic_output_wire_bytes":1000,"max_analytic_partition_wire_bytes":1000,"max_artifact_bytes":16777216,"max_artifact_rows":32,"max_effect_items":1000,"max_graph_input_edges":1000,"max_graph_input_nodes":1000,"max_graph_output_rows":1000,"max_graph_paths":1000,"max_infer_items":1000,"max_model_input_tokens_per_item":256,"max_model_request_bytes_per_item":32768,"max_model_total_duration_ms":6000,"max_nested_value_bytes":1000,"max_nested_value_depth":1000,"max_relation_output_rows":32,"max_temporal_matches_per_key":1000,"max_temporal_output_rows":1000,"version":"actql-capacity-host-policy/0.1"},"text_time_evaluation":{"max_input_codepoints":4096,"max_input_utf8_bytes":16384,"max_output_bytes":1048576,"max_pattern_bytes":4096,"max_replacements":4096,"version":"actql-text-time-host-policy/0.1"}},"mapping_contracts":[],"model_task_contracts":[{"authored_model_selector":"fixture-chat","connector_id":"models/http","contract_cid":"sha256:83e1d85e8cb70933ee0eaacc35e40bf001612848fff8a0542fb82f8fdfe9e595","data_handling":{"accepted_classifications":["public","internal"],"allowed_regions":["explicit-fixture-region"],"contract_cid":"sha256:e04bf6dc7a5a983f7813f491c3c6efa067b25ca21647799c804b456f0e2e461e","retention":"none","training_use":"forbidden"},"generation_config":{"max_output_tokens":100,"temperature":0,"top_p":1},"input_contract":{"additional_properties":false,"fields":{"text":{"nullable":false,"type":"string"}},"nullable":false,"type":"object"},"input_schema_cid":"sha256:a6024d9ff46caf34b34062fb7d445a690e8a5ab261d0bf1980a569bc29ff0c75","max_items":1,"output_contract":{"additional_properties":false,"fields":{"answer":{"nullable":false,"type":"boolean"}},"nullable":false,"type":"object"},"output_schema_cid":"sha256:05b4d1890e086629f9d335c43f2aba6b772fc36d0f21810b2c3025aefaa471f8","prompt_template_cid":"sha256:36a316156008a4b747f0fddbfc08c81b5ba7ce60f59956697460060cb36bb316","retrieval_policy":"none","schema":"actql.model_task/0.1","streaming":false,"task_id":"model-task:first.v1","task_kind":"structured_generate","tool_policy":"none","version":"model-task:first.v1"}],"schema_snapshots":[],"source_views":[],"version":"actql-check-environment/0.1"}
   let base = admit_client_check_environment(
@@ -86,6 +86,23 @@ test "checked source-free JSON and AQL use the same Model Content STORE compiler
   let contract =
     #|{"backoff_contract_cid":"sha256:739f886f72a9d0393470b92ccc3eb6a3a00f0616ed2d6f61df714f429de99d56","default_publication":"outcomes","max_attempts_per_slot":1,"max_total_attempts":1,"max_total_cost_units":0,"max_total_duration_ms":6000,"max_total_token_reservation":1024,"max_total_wire_bytes":131072,"media_input_contracts":{},"model_task_contract_cid":"sha256:83e1d85e8cb70933ee0eaacc35e40bf001612848fff8a0542fb82f8fdfe9e595","retry_classification_contract_cid":"sha256:0c53e62a9c01afcf23a2036a06dd0b5e47653e943cae76d48bee1c84c11efb90","self_cid":"sha256:3b83bf9f7bf98ff36e6da540e303f5a2b408ea00808dc0f6b12ef38ab48ea923","version":"actql-model-execution-contract/0.1"}
   let policy = serialization_plan_test_policy()
+  fn model(occurrence : ClientInferOccurrence) -> ClientInferPlanGraph {
+    let execution = @environment.read_model_execution_contract(
+      client_infer_occurrence_original_task(occurrence).unwrap(),
+      @utf8.encode(contract),
+      "sha256:3b83bf9f7bf98ff36e6da540e303f5a2b408ea00808dc0f6b12ef38ab48ea923",
+      client_local_model_task_limits().bodies,
+      100000,
+    ).unwrap()
+    issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      execution,
+      restore_limits.sequence,
+      graph_limits.max_wire_bytes,
+      graph_limits.max_nodes,
+      graph_limits.max_depth,
+    ).unwrap()
+  }
   for
     (document, format) in [
       (structured, @source_frontend.Json),
@@ -117,21 +134,7 @@ test "checked source-free JSON and AQL use the same Model Content STORE compiler
     ).unwrap()
     assert_true(prepared_client_effect_published_store_selected(original))
     let occurrence = prepared_client_effect_infer_occurrence(original).unwrap()
-    let execution = @environment.read_model_execution_contract(
-      client_infer_occurrence_original_task(occurrence).unwrap(),
-      @utf8.encode(contract),
-      "sha256:3b83bf9f7bf98ff36e6da540e303f5a2b408ea00808dc0f6b12ef38ab48ea923",
-      client_local_model_task_limits().bodies,
-      100000,
-    ).unwrap()
-    let inference = issue_installed_client_composed_infer_plan_graph(
-      occurrence,
-      execution,
-      restore_limits.sequence,
-      graph_limits.max_wire_bytes,
-      graph_limits.max_nodes,
-      graph_limits.max_depth,
-    ).unwrap()
+    let inference = model(occurrence)
     let normalization = issue_prepared_client_effect_selected_normalization(
       original,
       allow_source_completion=true,
@@ -140,7 +143,9 @@ test "checked source-free JSON and AQL use the same Model Content STORE compiler
     ).unwrap()
     let manifests = run_materials_manifests()
     assert_true(
-      prepared_client_effect_uses_source_free_serialization_policy(original),
+      checked_client_content_requires_source_free_policy(
+        @strategy.checked_effect_computation_graph(original.graph),
+      ),
     )
     assert_true(
       compile_selected_client_effect(original, manifests, normalization, [
@@ -215,5 +220,165 @@ test "checked source-free JSON and AQL use the same Model Content STORE compiler
       None,
     )
     assert_true(restore(policy_removed) is Err(_))
+    let scope = "sha256:" + "a".repeat(64)
+    let configuration = "sha256:" + "b".repeat(64)
+    let at = "2026-12-30T00:00:00.000Z"
+    let until = "2099-01-01T00:00:00.000Z"
+    let request = prepare_client_original_effect_request_identity(
+      original, scope, "original-model-content-store",
+    ).unwrap()
+    let allowed = issue_client_effect_allowed_run(
+      compiled, scope, configuration, until,
+    ).unwrap()
+    let (effect_definition, _, issued) = issue_bound_client_effect_run_originals(
+      allowed, scope, "original-model-content-store", at, until, normalization, request,
+    ).unwrap()
+    let effect_wire = client_effect_issued_normalization_materials_wire(issued)
+    fn restore_effect_run(candidate : String) {
+      admit_client_effect_run_materials(
+        candidate,
+        @publication.publication_contract_identity(effect_definition),
+        { text_time: false, veca: false, },
+        {
+          rela: true,
+          sga: false,
+          tea: false,
+          calendar: false,
+          text_rank: false,
+        },
+        manifests,
+        explicit_client_effect_material_limits(restore_limits),
+        limits,
+        expected_request=Some(request),
+        graph=true,
+      )
+    }
+    let restored_effect = restore_effect_run(effect_wire).unwrap()
+    assert_eq(
+      @publication.publication_contract_identity(
+        client_effect_compilation_compiled_plan(restored_effect.compilation),
+      ),
+      cid,
+    )
+    assert_true(
+      restore_effect_run(
+        target_selection_replace_field(
+          effect_wire,
+          "source_free_result_policy_json",
+          None,
+        ),
+      )
+      is Err(Input(MaterialsMalformed)),
+    )
+
+    let pure_document = if format is @source_frontend.Json {
+      guard @json.parse(document) is Object(fields) &&
+        fields.get("stages") is Some(Array(stages)) &&
+        stages[0] is Object(stage) else {
+        fail("original JSON stage")
+      }
+      stage.remove("effects") |> ignore
+      Json::object(fields).stringify()
+    } else {
+      document.replace(
+        old="\n|> EFFECT STORE destination.files SET (path = name, content = content)",
+        new="",
+      )
+    }
+    let pure_lowered = @source_frontend.lower(
+      pure_document,
+      format,
+      Some(context),
+    ).unwrap()
+    let pure_parsed = match pure_lowered.program {
+      Some(program) => program
+      None =>
+        @syntax.parse(
+          pure_lowered.document,
+          limits.program.checking.input,
+          format=pure_lowered.format,
+        ).unwrap()
+    }
+    let pure = prepare_parsed_effect_free_client_program(
+      pure_parsed,
+      check.environment,
+      None,
+      limits.program,
+    ).unwrap()
+    assert_true(checked_client_content_requires_source_free_policy(pure.graph))
+    let pure_occurrence = prepared_client_composed_infer_occurrence(pure).unwrap()
+    let pure_inference = model(pure_occurrence)
+    fn prepare_pure(original : @publication.CapturedEffectDependencyBody?) {
+      issue_prepared_client_multi_infer_compilation(
+        pure,
+        [pure_inference],
+        manifests,
+        restore_limits.sequence,
+        graph_limits.max_facts,
+        graph_limits.max_witnesses,
+        graph_limits.max_wire_bytes,
+        graph_limits.max_nodes,
+        graph_limits.max_depth,
+        source_free_policy=original,
+      )
+    }
+    assert_true(
+      prepare_pure(None) is Err(Graph(Serialization(UnsupportedGraph))),
+    )
+    let tasks = prepare_pure(Some(policy)).unwrap()
+    let pure_run = issue_client_task_compiled_run(
+      pure, tasks, scope, configuration, until,
+    ).unwrap()
+    let definition = issue_client_compiled_run_definition(
+      pure_run, scope, "original-model-content", "2026-12-30T00:00:00.000Z", until,
+    ).unwrap()
+    assert_eq(
+      @publication.captured_effect_dependency_body_json(
+        client_compiled_run_source_free_result_policy_body(pure_run).unwrap(),
+      ),
+      @publication.captured_effect_dependency_body_json(policy),
+    )
+    let saved = issue_original_client_infer_run_materials(
+      pure_run,
+      definition,
+      None,
+      (_, _, _, _) => true,
+    ).unwrap()
+    fn restore_pure(original : String) {
+      admit_client_infer_run_materials(
+        original,
+        @publication.publication_contract_identity(definition),
+        { text_time: false, veca: false, },
+        {
+          rela: true,
+          sga: false,
+          tea: false,
+          calendar: false,
+          text_rank: false,
+        },
+        manifests,
+        restore_limits,
+        graph=true,
+      )
+    }
+    let restored_pure = restore_pure(saved).unwrap()
+    let restored_run = client_task_run_materials_compiled_original(
+      restored_pure,
+    ).unwrap()
+    assert_eq(
+      issue_original_client_infer_run_materials(
+        restored_run,
+        restored_pure.run_definition,
+        None,
+        (_, _, _, _) => true,
+      ).unwrap(),
+      saved,
+    )
+    let missing_policy = target_selection_replace_field(
+      saved,
+      "source_free_result_policy_json",
+      None,
+    )
+    assert_true(restore_pure(missing_policy) is Err(Input(MaterialsMalformed)))
   }
 }

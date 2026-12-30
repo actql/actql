@@ -261,6 +261,7 @@ fn composed_infer_run_materials_fixture() -> (
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   assert_true(compilation.infer is None)
   let compiled = issue_client_task_compiled_run(
@@ -369,6 +370,7 @@ fn plural_infer_run_materials_fixture() -> (
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let compiled = issue_client_task_compiled_run(
     prepared,
@@ -978,6 +980,7 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let compiled = issue_client_task_compiled_run(
     prepared,

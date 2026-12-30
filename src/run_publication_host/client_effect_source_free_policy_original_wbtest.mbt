@@ -79,7 +79,11 @@ test "source-free Content originals leave legacy and Model bodies absent and rej
       is Err(Input(MaterialsEvidence("source_free_result_policy"))),
     )
     assert_true(
-      restore_client_effect_original_source_free_policy(owner, None) is Ok(None),
+      restore_original_source_free_content_policy(
+        client_effect_program_view(owner),
+        None,
+      )
+      is Ok(None),
     )
   }
 }

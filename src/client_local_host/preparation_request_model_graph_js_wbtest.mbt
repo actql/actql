@@ -342,6 +342,7 @@ test "Model Graph keeps the same Request capacity and original through sourcefre
       contracts,
       manifests~,
       compilation_limits=limits,
+      model_content_policy_wire=None,
     )
     let components = @publication_host.client_task_compilation_infers(
       compilation,
@@ -509,6 +510,7 @@ test "same Request retains Content component before the original serialized Mode
     contracts,
     manifests~,
     compilation_limits~,
+    model_content_policy_wire=None,
   )
   assert_true(
     physical_equal(
@@ -701,6 +703,7 @@ fn request_serialized_model_fixture(
     contracts,
     manifests~,
     compilation_limits~,
+    model_content_policy_wire=None,
   )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
@@ -2979,6 +2982,7 @@ test "multiple Model graphs retain complete original order on one Request compil
         contracts,
         manifests~,
         compilation_limits=limits,
+        model_content_policy_wire=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -2996,6 +3000,7 @@ test "multiple Model graphs retain complete original order on one Request compil
     contracts,
     manifests~,
     compilation_limits=limits,
+    model_content_policy_wire=None,
   )
   assert_eq(compiled.infers.length(), 2)
   assert_true(physical_equal(compiled.infers[0], graphs[0]))
@@ -3119,6 +3124,7 @@ fn request_two_model_plan_fixture(
     contracts,
     manifests~,
     compilation_limits=limits,
+    model_content_policy_wire=None,
   )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
@@ -3549,6 +3555,7 @@ fn request_captured_models_original_case(
     contracts,
     manifests~,
     compilation_limits=limits,
+    model_content_policy_wire=None,
   )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,

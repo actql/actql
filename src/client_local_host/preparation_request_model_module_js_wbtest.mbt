@@ -98,6 +98,7 @@ fn request_model_module_fixture(
     contracts,
     manifests~,
     compilation_limits=limits,
+    model_content_policy_wire=None,
   )
   // The first real compiled Run/Definition below must already be backed by
   // this SAME capacity, alongside the original Graph and compiler output.
@@ -456,6 +457,7 @@ test "Model compiler metadata grow refusal keeps emitted artifact on original fa
         contracts,
         manifests~,
         compilation_limits=limits,
+        model_content_policy_wire=None,
       ),
     ) catch {
       issue => Err(issue)

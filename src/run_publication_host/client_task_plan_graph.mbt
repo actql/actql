@@ -118,9 +118,16 @@ pub fn issue_prepared_client_multi_infer_task_plan_graph(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
   issue_client_multi_infer_task_plan_graph(
-    value, components, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+    value,
+    components,
+    sequence_limits,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    source_free_policy~,
   ).map(issued => issued.0)
 }
 
@@ -132,6 +139,7 @@ fn issue_client_multi_infer_task_plan_graph(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[
   (ClientTaskPlanGraph, ClientSerializationPlanGraph?),
   ClientTaskPlanGraphIssue,
@@ -151,7 +159,13 @@ fn issue_client_multi_infer_task_plan_graph(
   }
   let serialization = match
     issue_client_terminal_model_content_component(
-      value, components, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+      value,
+      components,
+      sequence_limits,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      source_free_policy~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -181,7 +195,7 @@ fn issue_client_terminal_model_content_component(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientSerializationTaskComponent?, ClientTaskPlanGraphIssue] {
   guard client_terminal_model_content(components) is Some((model, task, step)) else {
     return Ok(None)

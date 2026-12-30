@@ -21,6 +21,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   input : InstalledLocalSubmissionInput,
   prepared : @host.PreparedClientProgram,
   contracts : @client.ClientInstalledSequenceContracts,
+  result_policy_wire : String,
   source : @installed_host.NativeLocalModelSource?,
   readers : @installed_host.NativeLocalRequestSourceReaders?,
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
@@ -48,7 +49,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   approval.bind(approval => {
     self
     .prepare_original_model_plan(
-      journal, runtime, owner, configured, route, input, prepared, contracts,
+      journal, runtime, owner, configured, route, input, prepared, contracts, result_policy_wire,
     )
     .map(plan => { plan, approval, source, readers, query_contracts, })
   })
@@ -65,6 +66,7 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
   input : InstalledLocalSubmissionInput,
   prepared : @host.PreparedClientProgram,
   contracts : @client.ClientInstalledSequenceContracts,
+  result_policy_wire : String,
 ) -> Result[
   @installed_host.NativeLocalModelCompilationPlan,
   InstalledLocalSubmissionIssue,
@@ -89,6 +91,7 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
       input,
       occurrences,
       contracts,
+      result_policy_wire,
       @host.prepared_client_has_checked_sources(prepared),
       step => self.with_request_preparation(journal, step),
       occurrence => {

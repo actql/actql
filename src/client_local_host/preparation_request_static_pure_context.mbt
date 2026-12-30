@@ -285,6 +285,7 @@ fn[I] prepare_static_pure_explanation_facets(
   limits : (Int32, Int32, Int32),
   max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
+  model_content_policy_wire : String?,
   debug_entry_installed~ : Bool = false,
 ) -> Result[
   ClientRequestStaticEffectExplanation,
@@ -368,26 +369,30 @@ fn[I] prepare_static_pure_explanation_facets(
       let sequence = @publication_host.prepared_client_values_sequence_limits(
         prepared,
       )
-      let issued = match infers.length() {
-        0 =>
-          @publication_host.issue_prepared_client_task_compilation(
-            prepared, manifests, sequence, 1000, 1000, bytes, nodes, depth,
-          )
-        1 =>
-          @publication_host.issue_prepared_client_infer_compilation(
-            prepared,
-            infers[0],
-            manifests,
-            1000,
-            1000,
-            bytes,
-            nodes,
-            depth,
-          )
-        _ =>
-          @publication_host.issue_prepared_client_multi_infer_compilation(
-            prepared, infers, manifests, sequence, 1000, 1000, bytes, nodes, depth,
-          )
+      let issued = if infers.is_empty() {
+        @publication_host.issue_prepared_client_task_compilation(
+          prepared, manifests, sequence, 1000, 1000, bytes, nodes, depth,
+        )
+      } else {
+        let source_free_policy = match
+          prepare_static_content_policy(
+            capacity, input, graph, model_content_policy_wire, bounded,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        @publication_host.issue_prepared_client_multi_infer_compilation(
+          prepared,
+          infers,
+          manifests,
+          sequence,
+          1000,
+          1000,
+          bytes,
+          nodes,
+          depth,
+          source_free_policy~,
+        )
       }
       match issued {
         Err(_) => return Err(Preparation(Policy))
@@ -442,6 +447,7 @@ pub fn[I] request_prepared_static_pure_explanation_output(
   max_depth : Int32,
   max_work : Int32,
   language : @publication_host.ClientExplanationLanguage?,
+  model_content_policy_wire~ : String?,
   debug_entry_installed~ : Bool = false,
   infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> Result[String, ClientRequestStaticContextIssue] {
@@ -456,6 +462,7 @@ pub fn[I] request_prepared_static_pure_explanation_output(
       (65536, max_nodes, max_depth),
       max_work,
       infers,
+      model_content_policy_wire,
       debug_entry_installed~,
     ) {
     Err(issue) => return Err(issue)

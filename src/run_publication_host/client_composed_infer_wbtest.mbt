@@ -90,6 +90,7 @@ test "Model component graph retains its original arrays and completed writer geo
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   assert_eq(compiled.infers.length(), 1)
   assert_true(physical_equal(compiled.infers[0], component))
@@ -146,6 +147,7 @@ test "Model original graph parts keep tighter codec bounds and refuse foreign or
       b,
       n,
       d,
+      source_free_policy=None,
     )
     is Err(UnsupportedGraph),
   )
@@ -335,6 +337,7 @@ test "common graph retains both independent Model barriers and rejects incomplet
     100000,
     10000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let graph = parse_plan_identity_value(issued.wire, 100000, 10000, 100).unwrap()
   guard @canonical.object_field(graph, "nodes") is Some(@canonical.Array(nodes)) &&
@@ -365,6 +368,7 @@ test "common graph retains both independent Model barriers and rejects incomplet
     100000,
     10000,
     100,
+    source_free_policy=None,
   ).unwrap()
   assert_true(client_task_compilation_infer(compilation) is None)
   let retained = client_task_compilation_infers(compilation)
@@ -396,6 +400,7 @@ test "common graph retains both independent Model barriers and rejects incomplet
         100000,
         10000,
         100,
+        source_free_policy=None,
       )
       is Err(UnsupportedGraph),
     )
@@ -408,6 +413,7 @@ test "common graph retains both independent Model barriers and rejects incomplet
       100000,
       10000,
       100,
+      source_free_policy=None,
     )
     is Err(UnsupportedGraph),
   )
@@ -2030,6 +2036,7 @@ test "composed Model construction geometry covers original repeated edges Result
       bounds.max_evidence_nodes,
       bounds.max_evidence_depth,
       nodes_out=count,
+      source_free_policy=None,
     ).unwrap()
     let parsed = @source.parse_json_bytes_measured(
       @utf8.encode(compiled.plan.plan.wire),
@@ -2099,6 +2106,7 @@ test "composed Model measurement retains foreign inventory refusal and bounded c
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let original = @source.parse_json_bytes_measured(
     @utf8.encode(successful.plan.plan.wire),
@@ -2121,6 +2129,7 @@ test "composed Model measurement retains foreign inventory refusal and bounded c
     one_short,
     bounds.max_evidence_depth,
     nodes_out=count,
+    source_free_policy=None,
   )
   assert_true(result is Err(_))
   assert_true(count.val >= 0L && count.val <= 2L * one_short.to_int64())

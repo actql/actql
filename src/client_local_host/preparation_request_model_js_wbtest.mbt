@@ -223,6 +223,7 @@ fn request_model_fixture(
       contracts,
       manifests~,
       compilation_limits~,
+      model_content_policy_wire=None,
     )
   } else {
     @publication_host.issue_prepared_client_multi_infer_compilation(
@@ -235,6 +236,7 @@ fn request_model_fixture(
       1000000,
       100000,
       100,
+      source_free_policy=None,
     ).unwrap()
   }
   let compiled = @publication_host.issue_client_task_compiled_run(
@@ -916,6 +918,7 @@ test "Model compiler measurement and artifact one-short growth retain the same o
           contracts,
           manifests~,
           compilation_limits~,
+          model_content_policy_wire=None,
         ),
       ) catch {
         issue => Err(issue)
@@ -951,6 +954,7 @@ test "Model compiler measurement and artifact one-short growth retain the same o
           contracts,
           manifests~,
           compilation_limits~,
+          model_content_policy_wire=None,
         ),
       ) catch {
         issue => Err(issue)
@@ -984,6 +988,7 @@ test "Model compiler measurement and artifact one-short growth retain the same o
           contracts,
           manifests~,
           compilation_limits~,
+          model_content_policy_wire=None,
         ),
       ) catch {
         issue => Err(issue)
@@ -1002,6 +1007,7 @@ test "Model compiler measurement and artifact one-short growth retain the same o
       contracts,
       manifests~,
       compilation_limits~,
+      model_content_policy_wire=None,
     )
     assert_true(
       parent.program_compilation is Some(@publication_host.Tasks(original)) &&
@@ -1018,6 +1024,7 @@ test "Model compiler measurement and artifact one-short growth retain the same o
           contracts,
           manifests~,
           compilation_limits~,
+          model_content_policy_wire=None,
         ),
       ) catch {
         issue => Err(issue)
@@ -1051,6 +1058,7 @@ test "Model compiler original input and current reentry cannot switch a selected
             contracts,
             manifests~,
             compilation_limits~,
+            model_content_policy_wire=None,
           ),
         ) catch {
           issue => Err(issue)
@@ -1085,6 +1093,7 @@ test "Model compiler original input and current reentry cannot switch a selected
         contracts,
         manifests~,
         compilation_limits~,
+        model_content_policy_wire=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -1100,6 +1109,7 @@ test "Model compiler original input and current reentry cannot switch a selected
         contracts,
         manifests~,
         compilation_limits~,
+        model_content_policy_wire=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -1115,6 +1125,7 @@ test "Model compiler original input and current reentry cannot switch a selected
     contracts,
     manifests~,
     compilation_limits~,
+    model_content_policy_wire=None,
   )
   |> ignore
   assert_true(reentered.val > 0)
@@ -1141,6 +1152,7 @@ test "Model Scope refuses an independently compiled equivalent instead of replac
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   assert_false(physical_equal(original, independent))
   assert_eq(

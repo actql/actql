@@ -462,6 +462,12 @@ fn LocalCheckContext::project_request(
       producer,
       self.static_models(original, capture, configuration),
     )
+  let model_content_policy_wire = original.runtime.bind(runtime => {
+    match runtime.installed_assets() {
+      Ok((assets, _)) => Some(assets.result_policy)
+      Err(_) => None
+    }
+  })
   let report = original.with_business_request(capture, () => {
     if static_plan is Some((kind, infers)) {
       let view = if explanation_current is Some(_) {
@@ -480,6 +486,7 @@ fn LocalCheckContext::project_request(
               8192,
               64,
               policy.planning_work,
+              model_content_policy_wire~,
               infers~,
             )
           (Effect, Some(language)) =>
@@ -492,6 +499,7 @@ fn LocalCheckContext::project_request(
               64,
               policy.planning_work,
               language,
+              model_content_policy_wire~,
               infers~,
             )
           (Pure, _) =>
@@ -504,6 +512,7 @@ fn LocalCheckContext::project_request(
               64,
               policy.planning_work,
               language,
+              model_content_policy_wire~,
               infers~,
             )
         }

@@ -126,6 +126,7 @@ fn issue_client_run_materials_input(
   parameters_wire : String?,
   infer_input~ : (String, String)? = None,
   infer_inputs_wire~ : String? = None,
+  source_free_policy_input~ : (String, String)? = None,
 ) -> Result[String, ClientValuesRunMaterialsIssue] {
   let environment_cid = @checked.checking_environment_cid(environment)
   guard environment_cid == prepared_client_check_environment_cid(prepared) &&
@@ -173,6 +174,7 @@ fn issue_client_run_materials_input(
     normalization_wire~,
     infer_input~,
     infer_inputs_wire~,
+    source_free_policy_input~,
   )
 }
 
@@ -381,6 +383,7 @@ priv struct ClientRunMaterialsInput {
   parameters_wire : String?
   infer_input : (String, String)?
   infer_inputs_wire : String?
+  source_free_policy : @publication.CapturedEffectDependencyBody?
   prepared_wire : String
   authorization_wire : String
   scope_id : String
@@ -675,7 +678,7 @@ fn read_client_run_materials_body(
     Err(issue) => return Err(issue)
   }
   let source_free_policy_input = match
-    read_client_effect_original_source_free_policy_input(
+    read_original_source_free_content_policy_input(
       @decode.lookup(object, "source_free_result_policy_cid"),
       @decode.lookup(object, "source_free_result_policy_json"),
     ) {
@@ -754,7 +757,7 @@ fn read_client_run_materials_input(
   if body.target_selections_wire is Some(_) {
     return Err(MaterialsEvidence("effect_target_selections"))
   }
-  if body.source_free_policy_input is Some(_) {
+  if !allow_infer && body.source_free_policy_input is Some(_) {
     return Err(MaterialsEvidence("source_free_result_policy"))
   }
   if !allow_infer && body.infer_input is Some(_) {
@@ -773,6 +776,18 @@ fn read_client_run_materials_input(
     ) {
     Ok(value) => value
     Err(issue) => return Err(MaterialsProgram(issue))
+  }
+  let source_free_policy = if allow_infer {
+    match
+      restore_original_source_free_content_policy(
+        prepared,
+        body.source_free_policy_input,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
   }
   if body.normalization_wire is Some(wire) {
     match restore_normalization {
@@ -823,6 +838,7 @@ fn read_client_run_materials_input(
     parameters_wire: body.parameters_wire,
     infer_input: body.infer_input,
     infer_inputs_wire: body.infer_inputs_wire,
+    source_free_policy,
     prepared_wire: body.prepared_wire,
     authorization_wire: body.authorization_wire,
     scope_id: body.scope_id,

@@ -1296,6 +1296,7 @@ async fn InstalledLocalSubmission::run_computation(
               input,
               prepared,
               runtime_assets.1,
+              runtime_assets.0.result_policy,
             )
             .map(_ => None)
         }
@@ -1322,6 +1323,7 @@ async fn InstalledLocalSubmission::run_computation(
             input,
             prepared,
             runtime_assets.1,
+            runtime_assets.0.result_policy,
             source,
             readers,
           )

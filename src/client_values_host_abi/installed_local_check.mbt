@@ -592,6 +592,10 @@ fn InstalledLocalCheckWork::run(
         is Some(work) else {
         return Err("StaticExplanationReadLimit")
       }
+      let model_content_policy_wire = match runtime.installed_assets() {
+        Ok((assets, _)) => Some(assets.result_policy)
+        Err(_) => None
+      }
       let explanation = match kind {
         Pure =>
           @client.request_prepared_static_pure_explanation_output(
@@ -604,6 +608,7 @@ fn InstalledLocalCheckWork::run(
             work.planning_work,
             None,
             debug_entry_installed~,
+            model_content_policy_wire~,
             infers~,
           )
         Effect =>
@@ -615,6 +620,7 @@ fn InstalledLocalCheckWork::run(
             nodes,
             depth,
             work.planning_work,
+            model_content_policy_wire~,
             infers~,
           )
       }

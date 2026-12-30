@@ -50,6 +50,7 @@ pub fn[Input] compile_native_model_request(
   input : Input,
   graphs : Array[@host.ClientInferPlanGraph],
   contracts : @local.ClientInstalledSequenceContracts,
+  result_policy_wire : String,
 ) -> @host.ClientTaskCompilation raise @local.ClientRequestProgramPlanIssue {
   let manifests = native_local_request_compilation_manifests()
   let compilation_limits = @host.client_standard_pure_compilation_limits()
@@ -62,6 +63,7 @@ pub fn[Input] compile_native_model_request(
         contracts,
         manifests~,
         compilation_limits~,
+        model_content_policy_wire=Some(result_policy_wire),
       )
     _ =>
       @local.prepare_request_models_compilation(
@@ -71,6 +73,7 @@ pub fn[Input] compile_native_model_request(
         contracts,
         manifests~,
         compilation_limits~,
+        model_content_policy_wire=Some(result_policy_wire),
       )
   }
 }
@@ -94,6 +97,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
   input : Input,
   occurrences : Array[@host.ClientInferOccurrence],
   contracts : @local.ClientInstalledSequenceContracts,
+  result_policy_wire : String,
   has_source : Bool,
   in_preparation : (() -> Result[Unit, Issue]) -> Result[Unit, Issue],
   bind : (@host.ClientInferOccurrence) -> Result[
@@ -170,7 +174,9 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
   in_preparation(() => {
     try {
       compilation = Some(
-        compile_native_model_request(parent, input, graphs, contracts),
+        compile_native_model_request(
+          parent, input, graphs, contracts, result_policy_wire,
+        ),
       )
       Ok(())
     } catch {

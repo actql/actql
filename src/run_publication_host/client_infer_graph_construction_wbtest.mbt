@@ -88,6 +88,7 @@ test "terminal Content keeps adopted Source capture on the preceding Model task"
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let content = compilation.serialization.unwrap()
   assert_eq((content.max_rows, content.max_bytes), (1000, 1000))
