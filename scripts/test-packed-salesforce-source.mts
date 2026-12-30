@@ -16,7 +16,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import {promisify} from 'node:util';
-import {loadTwoSourceFixtures, installTwoSourceFixtures} from
+import {loadTwoSourceFixtures, installTwoSourceFixtures, readCommittedRunSourceEvidence} from
   './fixtures/two-source-public-query.mjs';
 import {compositionProgram, compositionExpectations, databaseRows, expectedUpdates, expectedWrites, expectedModelInputs, siteApprovalProgram, twoSourceEffectProgram,
   publicFixtureEnvironment} from
@@ -71,7 +71,7 @@ type DuckDbComposition = Omit<AdoptedDuckDbSources, 'directory' | 'sources'> & {
   sourceDataPolicy: (mixed?: MixedInput, selected?: 'file' | 'resident') => string;
 };
 type ProfileEnvironment = NodeJS.ProcessEnv & {ACTQL_LOCAL_STATE_DIR: string};
-type Selection = {status: string; selectionBasis: unknown; selectedCandidate: unknown; nativeSupported: boolean; broadSupported: boolean};
+type Selection = {database: string; sourceRef: string; selectedCandidate: "nativeQuery" | "broadQuery"};
 type GraphFamily = Parameters<typeof graphCompositionExpectations>[0];
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -837,7 +837,6 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
       const sources = await installTwoSourceFixtures({root: join(root,
         'optional-effect-sources'), fixture: paired, duckdb});
       await writeFile(join(root, 'optional-effect-databases.json'), JSON.stringify(sources.databases));
-      await writeFile(join(root, 'optional-effect-selections.jsonl'), '');
     }
     // Independent bad rows in separate databases: never alter the positive
     // capture or infer that a NULL id rejected by JOIN tests assertion custody.
@@ -1002,10 +1001,6 @@ authorization.observe = (name, detail) => {
     if (typeof code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,95}$/.test(code)) failure.code = code;
     resumeFailures.push(failure);
     if (resumeFailures.length > 16) resumeFailures.shift();
-  }
-  if (optionalKind && name === 'acquisition_completed') {
-    appendFileSync('optional-effect-selections.jsonl', JSON.stringify({ref: detail.ref,
-      selection: detail.acquisition?.selection}) + '\\n');
   }
 
 };
@@ -5180,7 +5175,6 @@ try {
       const lines = async (name: string) => (await readFile(join(root, name), 'utf8'))
         .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
       const sourceBefore = (await lines('source-calls.jsonl')).length;
-      const selectionBefore = (await lines('optional-effect-selections.jsonl')).length;
       const modelBefore = await readFile(join(root, 'model-calls.jsonl'), 'utf8');
       const writesBefore = server.seen.filter(item => item.method === 'PATCH').length;
       const patches = () => server.seen.filter(item => item.method === 'PATCH').slice(writesBefore);
@@ -5203,32 +5197,40 @@ try {
         writeCounts.push(patches().length);
       }
       const expected = optionalEffectExpectations[enabled ? 'withEffect' : 'withoutEffect'];
-      const sourceCalls = (await lines('source-calls.jsonl')).slice(sourceBefore);
+      const sourceCalls: SourceReadObservation[] = (await lines('source-calls.jsonl')).slice(sourceBefore);
       assert.deepEqual(sourceCalls.map(item => item.sourceReadSessions), expected.sourceReadSessions);
       const databases = JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8'));
       const expectedDatabases = [databases.left, databases.right].sort();
-      assert.deepEqual([...new Set(sourceCalls[0].sourceReadCommands.map((item: {database: string}) => item.database))].sort(),
+      const commands = sourceCalls[0].sourceReadCommands;
+      assert.deepEqual([...new Set(commands.map(item => item.database))].sort(),
         expectedDatabases, 'both exact used Sources are read, once each');
-      for (const database of expectedDatabases) {
-        assert.equal(new Set(sourceCalls[0].sourceReadCommands.filter((item: {database: string; session: string}) => item.database === database)
-          .map((item: {session: string}) => item.session)).size, 1);
-      }
+      const source = JSON.parse(await readFile(join(environment.ACTQL_LOCAL_STATE_DIR,
+        'source', 'source-installation.json'), 'utf8')).native.source;
+      const selectedCandidate = kind === 'broad-text' ? 'broadQuery' : 'nativeQuery';
+      const priority = kind === 'broad-text' ? ['broadQuery', 'nativeQuery'] : ['nativeQuery', 'broadQuery'];
+      assert(duckDbComposition);
+      const selections: Selection[] = [source, ...source.additional_sources].map(binding => {
+        const database = join(environment.ACTQL_LOCAL_STATE_DIR, binding.database_file);
+        const reads = commands.filter(command => command.database === database);
+        assert.equal(new Set(reads.map(read => read.session)).size, 1);
+        assert.deepEqual(binding.acquisition_planning, {policy: 'priority', priority});
+        for (const read of reads) {
+          assert.equal(typeof read.sql, 'string');
+          // Native pushes the checked predicate into DuckDB. Broad scans the
+          // same database and applies that predicate in the common Host.
+          assert.equal(/\bWHERE\b/iu.test(read.sql!), selectedCandidate === 'nativeQuery',
+            'the actual physical read uses the selected provider');
+        }
+        return {database: binding.database_file, sourceRef: binding.source_ref, selectedCandidate};
+      });
+      assert.equal(selections.length, 2, 'observe actual selection for both acquisitions');
+      assert.deepEqual(selections.map(selection => selection.sourceRef).sort(), [...duckDbComposition.sources].sort());
       for (const recovered of sourceCalls.slice(1)) {
         assert.deepEqual(recovered.sourceProviderOpens, []);
         assert.equal(recovered.sourceIo, 0, 'recovery must not execute any provider SQL');
       }
       assert.equal(await readFile(join(root, 'model-calls.jsonl'), 'utf8'), modelBefore,
         'no Model is present in either submitted Program');
-      const selections = (await lines('optional-effect-selections.jsonl')).slice(selectionBefore)
-        .map(item => item.selection);
-      assert.equal(selections.length, 2, 'observe actual selection for both acquisitions');
-      for (const selection of selections) {
-        assert.equal(selection.status, 'selected');
-        assert.equal(selection.selectedCandidate, kind === 'broad-text' ? 'broadQuery' : 'nativeQuery');
-        assert.equal(selection.selectionBasis, 'explicitPriority');
-        assert.ok(selection.nativeSupported && selection.broadSupported,
-          'Effect presence must preserve both provider eligibility judgments');
-      }
       assert.deepEqual(writeCounts, expected.writeCounts);
       const writes = patches().map(item => ({id: item.path.split('/').at(-1), body: JSON.parse(item.body!)}));
       assert.deepEqual(writes, enabled ? optionalEffectExpectations.writes : []);
@@ -5237,12 +5239,17 @@ try {
         item.ref.runDefinitionCid === ref.runDefinitionCid && item.ref.authorityScopeCid === ref.authorityScopeCid);
       assert.deepEqual(boundaries.map(item => item.boundary), expected.restartBoundaries);
       for (const boundary of boundaries) assert.deepEqual(boundary.ref, ref);
+      const evidence = readCommittedRunSourceEvidence(environment.ACTQL_LOCAL_STATE_DIR,
+        ref.runDefinitionCid, expectedDatabases);
+      assert.deepEqual(evidence.map(item => item.source_ref).sort(), selections.map(item => item.sourceRef).sort());
+      const sourceEvidenceCids = evidence.map(item => item.source_evidence_cid);
+      assert.equal(new Set(sourceEvidenceCids).size, 2);
       const submission = JSON.parse(await readFile(join(root, 'rce-submission.json'), 'utf8'));
-      const observation: {rows: unknown; columns: unknown; selections: Selection[]} & Record<string, unknown> = {sourceRevision, kind, transport, effectEnabled: enabled,
+      const observation = {sourceRevision, kind, transport, effectEnabled: enabled,
         requestId: submission.requestId, submissionRef: submission.submissionRef, ref, submittedFormat: submission.format,
         submittedProgramSha256: createHash('sha256').update(submission.document).digest('hex'),
         sourceReadSessions: sourceCalls.map(item => item.sourceReadSessions),
-        modelCalls: 0, writeCounts, writes, selections,
+        modelCalls: 0, writeCounts, writes, selections, sourceEvidenceCids,
         rows: result.rows, columns: result.columns, restartBoundaries: boundaries};
       await appendFile(join(root, 'optional-effect-acceptance.jsonl'), JSON.stringify(observation) + '\n');
       console.log('packed optional Effect acceptance ' + JSON.stringify(observation));
@@ -5250,11 +5257,8 @@ try {
     }
     assert.deepEqual(pair[0].rows, pair[1].rows);
     assert.deepEqual(pair[0].columns, pair[1].columns);
-    const eligibility = (selection: Selection) => ({status: selection.status, selectionBasis: selection.selectionBasis,
-      selectedCandidate: selection.selectedCandidate,
-      nativeSupported: selection.nativeSupported, broadSupported: selection.broadSupported});
-    assert.deepEqual(pair[0].selections.map(eligibility), pair[1].selections.map(eligibility),
-      'the same priority and input requirements remain eligible with or without the Effect');
+    assert.deepEqual(pair[0].selections, pair[1].selections,
+      'each original Source uses the same provider with or without the Effect');
   }
   if (composed && !modelEntryUnknownOnly && !modelResponseTimeout && !modelStoreCapacity && !immediateAfterApprovalOnly && !graphRawCapacityOnly) {
     const boundaries = (await readFile(join(root, 'restart-boundaries.jsonl'), 'utf8'))
