@@ -854,11 +854,27 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       modelHandoff.reconciledBy = crossCheck.recoverWith;
       const rows = crossCheck.recoverWith === 'cli' ? await nativeRows('recovered-result', recovered.run_id) : reconciliation.rows;
       assert.deepEqual(rows, testCase.expectedRows);
-      const cold = crossCheck.recoverWith === 'cli' ? await native('cold', 'status', ...runSelection, '--json') : await sdk('cold');
+      if (crossCheck.recoverWith === 'cli') {
+        // An authenticated Journal-only status preserves the outcome and
+        // leaves current Result availability for a fresh Store observation.
+        const retained = await native('cold-reference-status', 'status', ...runSelection, '--json');
+        assert.deepEqual(retained.ref, ref);
+        assert.deepEqual(retained.submissionRef, issued);
+        assert.deepEqual(terminal(retained.state), {...terminal(recovered), available: false});
+        assert.deepEqual(Object.keys(retained.state.result_availability), ['answer']);
+        assert.equal(retained.state.result_availability.answer.state, 'unknown');
+        assert.equal(retained.state.result_availability.answer.reason, 'verification_pending');
+        assert.deepEqual(retained.state.next_action, {kind: 'refresh_availability', results: ['answer']});
+      }
+      const cold = crossCheck.recoverWith === 'cli'
+        ? await native('cold', 'status', state.run_id, '--json') : await sdk('cold');
       assert.deepEqual(cold.ref, ref);
       assert.deepEqual(terminal(cold.state), terminal(recovered));
-      if (entry === 'cli' && crossCheck.recoverWith === 'cli') {
-        assert.deepEqual(await nativeRows('cold-recovered-result', state.run_id), rows);
+      if (crossCheck.recoverWith === 'cli') {
+        assert.deepEqual(cold.submissionRef, issued);
+        if (entry === 'cli') {
+          assert.deepEqual(await nativeRows('cold-recovered-result', state.run_id), rows);
+        }
       }
       assert.deepEqual(readOriginalModelCalls(journal, ref.runDefinitionCid, 1), before);
       assert.equal(report.requests, 1);
