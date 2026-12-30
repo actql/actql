@@ -4764,7 +4764,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
-const [project, phase, document, journal, modelCount] = process.argv.slice(1);
+const [project, phase, document, journal, modelCount, sources] = process.argv.slice(1);
 process.chdir(project);
 const sql = document.endsWith('.sql');
 const wire = await readFile(document, 'utf8');
@@ -4798,8 +4798,10 @@ async function runPhase() {
   }
   const submissionRef = phase === 'submit' ? client.newSubmission({nonce: 'project-model-approval'}) : original;
   if (phase === 'submit') {
-    const file = await client.check('FROM LIST_FILES(local) |> SELECT path', {kind: 'text', format: 'aql', scope: 'bound_input'});
-    assert.equal(file.report.verdict, 'verified', JSON.stringify(file));
+    if (sources !== 'none') {
+      const file = await client.check('FROM LIST_FILES(local) |> SELECT path', {kind: 'text', format: 'aql', scope: 'bound_input'});
+      assert.equal(file.report.verdict, 'verified', JSON.stringify(file));
+    }
     const checked = await client.check(original, sql ? {kind: 'text', format: 'sql', scope: 'bound_input'} : {kind: 'program', scope: 'bound_input'});
     const explained = await client.explain(original, sql ? {format: 'sql'} : undefined);
     assert.equal(explained.plan.provider_io, 0);
@@ -4887,7 +4889,8 @@ async function checkProjectModelApproval() {
       // The public CLI resolves its runtime from the Native platform package.
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
-      for (const variant of ['file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
+      // Both installations use exactly the same VALUES Program and reviewer.
+      for (const variant of ['none', 'unused-declared', 'file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
         'declared', 'declared-file-store', 'csv', 'csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
         'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store'] as const) {
         const large = variant.startsWith('large-');
@@ -4896,7 +4899,8 @@ async function checkProjectModelApproval() {
         const csv = variant === 'csv' || variant === 'csv-file-store';
         const pair = variant === 'later-lookup-file-store' || variant === 'independent-lookup-file-store' ||
           variant === 'two-lookup-file-store';
-        const sources = lookup && !declared ? 'lookup-file-store' : large ? 'file-store' : variant;
+        const sources = lookup && !declared ? 'lookup-file-store' : large ? 'file-store'
+          : variant === 'unused-declared' ? 'declared' : variant;
         const before = modelSends;
         const name = `${entry}-${variant}`;
         const project = join(root, name);
@@ -5001,7 +5005,7 @@ async function checkProjectModelApproval() {
         const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
           '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
         const sdk = (phase: string, document: string) => invoke(['--input-type=module', '-e',
-          projectModelApprovalClient, project, phase, document, journal, pair ? '2' : '1'], consumer, 30000);
+          projectModelApprovalClient, project, phase, document, journal, pair ? '2' : '1', sources], consumer, 30000);
         if (sources === 'file-rest') {
           // Select the retained Project through its SDK opening before either
           // CLI or SDK consumes the same adopted Source definitions.
@@ -5021,10 +5025,12 @@ async function checkProjectModelApproval() {
           assert.equal(restGets, 0);
         };
         if (entry === 'cli') {
-          const fileCheck = join(project, 'list-files.aql');
-          await writeFile(fileCheck, 'FROM LIST_FILES(local) |> SELECT path');
-          const checked = await native('check', '--format', 'aql', '--program-file', basename(fileCheck), '--json');
-          assert.equal(checked.value.report.verdict, 'verified');
+          if (sources !== 'none') {
+            const fileCheck = join(project, 'list-files.aql');
+            await writeFile(fileCheck, 'FROM LIST_FILES(local) |> SELECT path');
+            const checked = await native('check', '--format', 'aql', '--program-file', basename(fileCheck), '--json');
+            assert.equal(checked.value.report.verdict, 'verified');
+          }
           if (sources === 'file-rest') {
             const sql = 'project-file.sql';
             await writeFile(join(project, sql), projectFileCheckSql);

@@ -187,7 +187,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   assert.equal(JSON.parse(adopted).kind, 'local_host_adopted');
 }
 
-const [project, endpoint, sha, caseId, certificate = 'provider.crt', sources, runtimeDirectory, selection] = process.argv.slice(2);
+const [project, endpoint, sha, caseId, certificate = 'provider.crt', sourceArgument, runtimeDirectory, selection] = process.argv.slice(2);
+const sources = sourceArgument === 'none' ? undefined : sourceArgument;
 assert(isAdoptedDirectModelCase(caseId));
 assert(sources === undefined || sources === 'file' || sources === 'file-rest' || sources === 'file-store' ||
   sources === 'csv' || sources === 'csv-file-store' || sources === 'declared' || sources === 'declared-file-store' ||
