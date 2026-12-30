@@ -577,6 +577,21 @@ fn Store::read_model_waiting_source_original(
 }
 
 ///|
+fn checked_effect_waiting_source_prefix(
+  artifact : @checkpoint.SealedCheckpoint,
+  review : @run_host.ClientEffectReadReview,
+) -> @run_host.ClientEffectSourceReadContinuation? {
+  guard @run_host.client_effect_source_read_checkpoint(artifact) &&
+    artifact.checkpoint.required_artifact_cid == review.scope_cid &&
+    review.source_prefix() is Some(prefix) &&
+    @sha.text_hex(prefix.wire) is Ok(digest) &&
+    "sha256:" + digest == artifact.checkpoint.continuation_state_cid else {
+    return None
+  }
+  Some(prefix)
+}
+
+///|
 pub fn NativePublicationRead::read_effect_waiting_source_capture(
   self : Self,
   artifact : @checkpoint.SealedCheckpoint,
@@ -587,13 +602,9 @@ pub fn NativePublicationRead::read_effect_waiting_source_capture(
   fund : (Int64) -> Bool,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   guard self.live &&
-    @run_host.client_effect_source_read_checkpoint(artifact) &&
-    artifact.checkpoint.required_artifact_cid == review.scope_cid &&
-    review.source_prefix() is Some(prefix) &&
     occurrence >= 0 &&
-    occurrence < prefix.captures().length() &&
-    @sha.text_hex(prefix.wire) is Ok(digest) &&
-    "sha256:" + digest == artifact.checkpoint.continuation_state_cid else {
+    checked_effect_waiting_source_prefix(artifact, review) is Some(prefix) &&
+    occurrence < prefix.captures().length() else {
     return Err(InvalidConfiguration)
   }
   self.store
@@ -1049,11 +1060,7 @@ pub fn Store::retire_advanced_effect_source_captures_in_journal_write(
   key : Bytes,
   fund : (Int64) -> Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  guard @run_host.client_effect_source_read_checkpoint(artifact) &&
-    artifact.checkpoint.required_artifact_cid == review.scope_cid &&
-    review.source_prefix() is Some(prefix) &&
-    @sha.text_hex(prefix.wire) is Ok(digest) &&
-    "sha256:" + digest == artifact.checkpoint.continuation_state_cid else {
+  guard checked_effect_waiting_source_prefix(artifact, review) is Some(prefix) else {
     return Err(StateCollision)
   }
   self.with_borrowed_journal_write(write, write => {
