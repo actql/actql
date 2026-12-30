@@ -1232,11 +1232,12 @@ jobs:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && (needs.select-targets.outputs.profile == 'full' || inputs.diagnostic_job == 'phase2-source-run') && needs.client-packages.result == 'success' && needs.native-cli-linux-local.outputs['local-release-ready'] == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # Keep diagnostics on one runner in their original order.
+    # Keep diagnostics on one runner in their original order. Give additional
+    # installed acceptance its own ordinary runner within the same deadline.
     strategy:
       fail-fast: false
       matrix:
-        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","connectors"]') }}
+        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","connectors","acceptance"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1708,6 +1709,29 @@ jobs:
           grep -Fx '# tests 1' "$evidence"
           grep -Fx '# pass 1' "$evidence"
           grep -Fx '# skipped 0' "$evidence"
+
+      - name: Exercise static Plan explanations through the installed CLI and SDK
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance' }}
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-static-plan-explanation.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)"
+      - name: Exercise Project listing UNION and Content through the installed CLI and SDK
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-listing-union-content
+      - name: Exercise wide Result capacity and cold reads through the installed CLI and SDK
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance' }}
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-native-cli-source-free-install.mjs --wide-result-capacity "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$RUNNER_TEMP/phase2-source-wide-result-capacity"
 
   # Ready PRs must exercise the README consumers on the same ordinary tars.
   # This is functional once per variant/Node, independent of speed profiles.

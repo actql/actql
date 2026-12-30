@@ -1447,7 +1447,7 @@ test('ordinary external REST acceptance installs the accepted same-run Python wh
   assert.match(install.run!, /ACTQL_CONNECTOR_ADDITION_PYTHON/u);
 });
 
-test('Source acceptance shards partition all ordinary cases and preserve one diagnostic job', () => {
+test('Source acceptance shards partition all ordinary cases and preserve one diagnostic job', t => {
   const job = jobs['phase2-source-run'];
   const evaluate = (expression: string, context: Record<string, unknown>) =>
     runInNewContext(expression.slice(3, -2).trim(), context, {timeout: 100});
@@ -1466,16 +1466,18 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   assert(largeApproval.every(step => job.steps.indexOf(step) > install && job.steps.indexOf(step) < firstAcceptance));
   const cases = [...largeApproval, ...job.steps.slice(firstAcceptance)];
   const boundary = cases.findIndex(step => step.name?.startsWith('Exercise installed BigQuery Job custody'));
+  const additionalBoundary = cases.findIndex(step => step.run?.includes('scripts/test-installed-static-plan-explanation.mjs'));
+  assert(additionalBoundary > boundary && boundary > 0);
   const selected = (steps: WorkflowStep[], scope: string, diagnostic_job = '',
     outcome = 'success', isCancelled = false) => steps.filter(step => evaluate(step.if!, {
       matrix: {scope}, inputs: {diagnostic_job}, cancelled: () => isCancelled, steps: {install: {outcome}},
     }));
   assert.equal(job.strategy['fail-fast'], false);
   assert.equal(job['timeout-minutes'], 30);
-  assert.deepEqual(select(), ['interop', 'connectors']);
+  assert.deepEqual(select(), ['interop', 'connectors', 'acceptance']);
   const diagnostic = 'phase2-source-run';
   assert.deepEqual(select(diagnostic), ['all']);
-  const [interop, connectors] = select();
+  const [interop, connectors, acceptance] = select();
   const interopCases = cases.slice(0, boundary);
   const listing = cases.filter(step => step.run?.trimEnd().endsWith(' listing-publication-capacity'));
   const lease = cases.filter(step => step.run?.trimEnd().endsWith(' --joined-https-model-lease'));
@@ -1504,9 +1506,33 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   assert.deepEqual(reports[0]!.with.path.trim().split('\n'), [...listing, ...lease].map(step =>
     `${step.env.TMPDIR}/actql-installed-source-interop-*/report.json`));
   const originalInterop = interopCases.filter(step => !addedInterop.includes(step));
-  assert.deepEqual([originalInterop.length, cases.length - boundary], [11, 20]);
+  const additional = cases.slice(additionalBoundary);
+  assert.deepEqual([originalInterop.length, additionalBoundary - boundary, additional.length], [11, 20, 3]);
   assert.deepEqual(selected(cases, interop!), interopCases);
-  assert.deepEqual(selected(cases, connectors!), cases.slice(boundary));
+  assert.deepEqual(selected(cases, connectors!), cases.slice(boundary, additionalBoundary));
+  assert.deepEqual(selected(cases, acceptance!), additional);
+  assert.deepEqual(selected(cases, acceptance!, diagnostic), []);
+  const shell = workflowCommands(t, ['node', 'git']);
+  const revision = 'a'.repeat(40);
+  const consumer = join(shell.root, 'phase2-source-consumer');
+  const platform = join(consumer, 'node_modules/@actql/cli-linux-x64-gnu');
+  const duckdb = join(consumer, 'node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so');
+  const acceptanceArgv = [
+    ['scripts/test-installed-static-plan-explanation.mjs', consumer, platform, revision],
+    ['scripts/test-installed-local-source-interop.mjs', consumer, platform, revision, duckdb, '--project-listing-union-content'],
+    ['scripts/test-native-cli-source-free-install.mjs', '--wide-result-capacity', consumer, platform, revision,
+      join(shell.root, 'phase2-source-wide-result-capacity')],
+  ];
+  for (const [index, step] of additional.entries()) {
+    assert(evaluate(step.if!, {...previousFailure, matrix: {scope: acceptance}}));
+    assert(!step['continue-on-error']);
+    const argv = acceptanceArgv[index]!;
+    const observed = shell.run(step.run!, {stdout: {git: revision}, refuse: ['node', ...argv].join(' ')});
+    assert.deepEqual(observed.calls.map(({command, argv: args}) => [command, ...args]),
+      [['git', 'rev-parse', 'HEAD'], ['node', ...argv]]);
+    assert.equal(observed.status, 7, observed.stderr);
+  }
+  assert.equal(additional[1]!.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
   assert.deepEqual(selected(addedInterop, 'all', diagnostic), [...largeApproval, ...listing, ...lease, ...reports]);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'failure'), []);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'success', true), []);
@@ -1941,7 +1967,8 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.equal(rest[0]!.if, "${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}");
   assert.equal(rest[0]!.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER,
     '${{ runner.temp }}/phase2-source-consumer');
-  const interop = phase2.steps.filter(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs'));
+  const interop = phase2.steps.filter(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs')
+    && !step.if?.includes("matrix.scope == 'acceptance'"));
   assert.match(phase2.steps[installed]!.run!,
     /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
   const savedGeometry = '--saved-result-read-geometry';
