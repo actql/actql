@@ -437,17 +437,18 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     ? testCase.source.replace('WHERE id = 1', 'WHERE id <= 2') : testCase.source;
   if (finish?.cause === 'item-limit') assert.notEqual(source, testCase.source);
   report.programSha256 = createHash('sha256').update(source).digest('hex');
+  const fixture = {
+    modelItems: testCase.expectedPosts.length === 2 || expectedRefusal ? 2 : 1,
+    ...(crossCheck ? {terminalParity: modelRefusal} : {}),
+    ...(dependentModel ? {dependentModel} : {}),
+    ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
+    ...(testCase.csv ? {
+      resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
+      modelDataPolicy: testCase.secondTable ? matrix.modelPolicies.eventsAndLabels : matrix.modelPolicies.events,
+    } : {}),
+  };
   const document = {file: testCase.program, format: testCase.format, source,
-    fixture: lateRefusal ? undefined : {
-      modelItems: testCase.expectedPosts.length === 2 || expectedRefusal ? 2 : 1,
-      ...(crossCheck ? {terminalParity: modelRefusal} : {}),
-      ...(dependentModel ? {dependentModel} : {}),
-      ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
-      ...(testCase.csv ? {
-        resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
-        modelDataPolicy: testCase.secondTable ? matrix.modelPolicies.eventsAndLabels : matrix.modelPolicies.events,
-      } : {}),
-    }};
+    ...(lateRefusal ? {} : {fixture})};
   const nativeArgs = [cli, '--mode', 'local', '--config-root', join(project, 'source'),
     '--config-file', 'config.json', '--input-root', project];
   const programInput = ['--format', document.format, '--program-file', document.file];
