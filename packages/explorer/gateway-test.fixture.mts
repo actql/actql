@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
 import {createExplorerGateway} from './gateway.mjs';
-import type {Client, Execution, RunReference} from '../sdk/index.mjs';
+import type {Client, Execution, RunReference, SourceRunOptions, SubmissionOptions} from '../sdk/index.mjs';
 import type {ExplorerGatewayOptions} from './gateway.d.ts';
 
 type Method<Function extends (...args: never[]) => unknown> =
   (...args: Parameters<Function>) => unknown;
 type FixtureExecution = Partial<{
-  [Key in 'inspect' | 'observeOwners' | 'plan' | 'explain' | 'explainContext' | 'wait' |
+  [Key in 'inspect' | 'observeOwners' | 'explain' | 'explainContext' | 'wait' |
     'cancel' | 'lookupCancellation' | 'status' | 'sample' | 'prepareResume' | 'resume' | 'lookupControlOperation']: Method<Execution[Key]>;
 }> & {result?(name: string): {describe(): unknown; rows?(): unknown}};
 type FixtureClient = {
   attach(ref: RunReference): FixtureExecution | Promise<FixtureExecution>;
-  plan?: Method<Client['plan']>;
   explain?: Method<Client['explain']>;
-  start?: Method<Client['start']>;
+  run?(...input: [text: string, options: SourceRunOptions] |
+    [program: Record<string, unknown>, options?: SubmissionOptions]): unknown;
+  newSubmission?: Method<Client['newSubmission']>;
+  lookupSubmission?: Method<Client['lookupSubmission']>;
   submit?(): unknown;
   cancel?(): unknown;
   close?(): unknown;
@@ -44,7 +46,7 @@ export function harness(options: GatewayOptions = {}) {
       };},
     };
   }, close() {assert.fail('borrowed client is not owned by Gateway');},
-  submit() {assert.fail('no business work');}, cancel() {assert.fail('no cancellation');}};
+  run() {assert.fail('no business work');}, cancel() {assert.fail('no cancellation');}};
   const {client: selected = client, ...configuration} = options;
   const gateway = createExplorerGateway({origin, ...configuration,
     client: gatewayClient(selected)});

@@ -25,22 +25,22 @@ type Meaning = Facts['steps'][number]['meaning'];
 type ProjectedPredicate = Extract<Extract<Meaning, {kind: 'filter'}>['predicate'], {state: 'projected'}>;
 type PredicateNode = ProjectedPredicate['nodes'][number];
 type Locale = NonNullable<Parameters<typeof planStoryModel>[1]>['locale'];
-type PlanOptions = Parameters<Client['plan']>[1];
-type ReadOptions = Parameters<Execution['plan']>[0];
+type PlanOptions = Parameters<Client['explain']>[1];
+type ReadOptions = Parameters<Execution['explain']>[0];
 type RunRef = Parameters<Client['attach']>[0];
 type FixtureMethod<Method extends (...args: never[]) => unknown> =
   (...args: Parameters<Method>) => unknown;
 type FixtureExecution = {
-  [Method in 'inspect' | 'plan' | 'explain']?: FixtureMethod<Execution[Method]>;
+  [Method in 'inspect' | 'explain']?: FixtureMethod<Execution[Method]>;
 } & {result?(name: string): {describe(): unknown; rows?(): unknown}};
 type FixtureClient = {attach(ref: RunRef): FixtureExecution | Promise<FixtureExecution>;
-  start?(): unknown; plan?(): unknown; close?(): unknown};
+  run?(): unknown; explain?(): unknown; close?(): unknown};
 
 // These doubles implement only the calls under test. Their responses also
 // include intentionally missing and malformed wire data for the read guards.
 const attachedClient = (client: FixtureClient) => client as unknown as Client;
-const planningClient = (client: {plan?: FixtureMethod<Client['plan']>}) =>
-  client as unknown as Pick<Client, 'plan'>;
+const planningClient = (client: {explain?: FixtureMethod<Client['explain']>}) =>
+  client as unknown as Pick<Client, 'explain'>;
 
 // Independent semantic fixture, not compiler output or public acceptance.
 const cid = (unit: string) => `sha256:${unit.repeat(64)}`;
@@ -262,9 +262,9 @@ test('a returned read model cannot be changed by later caller mutation', () => {
   assert(Object.isFrozen(model.nodes[0].ports[0].source));
 });
 
-test('static read calls only the public Plan API with unchanged Host projection limits', async () => {
-  const calls: unknown[] = [], client = {plan(input: Parameters<Client['plan']>[0], options: PlanOptions) {
-    calls.push({input, options}); return fixture();
+test('static read calls only the public explain API with unchanged Host projection limits', async () => {
+  const calls: unknown[] = [], client = {explain(input: Parameters<Client['explain']>[0], options: PlanOptions) {
+    calls.push({input, options}); return staticExplanationReply(fixture());
   }};
   await readStaticPlan(planningClient(client), 'SELECT 1 AS n', {format: 'sql'}, ticket());
   assert.deepEqual(calls, [{input: 'SELECT 1 AS n', options: {
@@ -276,8 +276,8 @@ test('static read preserves tighter caller bounds and unrelated Plan options', a
   const options: NonNullable<PlanOptions> = {format: 'sql', maxWireBytes: 1024, maxNodes: 32,
     maxDepth: 4, signal, parameters: {n: 1}};
   const before = {...options}, calls: unknown[] = [];
-  await readStaticPlan(planningClient({plan(input, selected) {
-    calls.push(selected); return fixture();
+  await readStaticPlan(planningClient({explain(input, selected) {
+    calls.push(selected); return staticExplanationReply(fixture());
   }}), 'SELECT 1 AS n', options, ticket());
   assert.deepEqual(calls, [before]);
   assert.deepEqual(options, before);
@@ -285,8 +285,8 @@ test('static read preserves tighter caller bounds and unrelated Plan options', a
 
 test('static read caps larger caller bounds at the finite projection ceilings', async () => {
   const calls: unknown[] = [];
-  await readStaticPlan(planningClient({plan(input, options) {
-    calls.push(options); return fixture();
+  await readStaticPlan(planningClient({explain(input, options) {
+    calls.push(options); return staticExplanationReply(fixture());
   }}), 'SELECT 1 AS n', {maxWireBytes: 65537, maxNodes: 10001,
     maxDepth: 65}, ticket());
   assert.deepEqual(calls, [{maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64}]);
@@ -296,8 +296,8 @@ test('static read never coerces invalid bounds before existing SDK admission', a
   for (const value of [null, '4', NaN, Infinity, 1.5, -1, 0]) {
     const options = {maxWireBytes: value, maxNodes: value, maxDepth: value};
     const calls: unknown[] = [];
-    await readStaticPlan(planningClient({plan(input, selected) {
-      calls.push(selected); return fixture();
+    await readStaticPlan(planningClient({explain(input, selected) {
+      calls.push(selected); return staticExplanationReply(fixture());
     }}), 'SELECT 1 AS n', options as PlanOptions, ticket());
     assert.deepEqual(calls, [options]);
   }
@@ -306,10 +306,10 @@ test('static read never coerces invalid bounds before existing SDK admission', a
 test('a delayed old-scope Plan reply and old-scope 401 are both discarded', async () => {
   for (const failed of [false, true]) {
     const epoch = createReadEpoch(), original = epoch.capture();
-    const client = {async plan() {
+    const client = {async explain() {
       epoch.invalidate();
       if (failed) throw Object.assign(new Error('OldSessionEnded'), {status: 401});
-      return fixture();
+      return staticExplanationReply(fixture());
     }};
     await assert.rejects(readStaticPlan(planningClient(client), {}, {}, original), {code: 'ExplorerStaleScope'});
     epoch.capture().assertCurrent();
@@ -341,20 +341,20 @@ test('scope switch during attach prevents any following inspect', async () => {
   assert.equal(inspections, 0);
 });
 
-test('saved Run Plan uses only exact original attach and Run.plan with frozen reference', async () => {
+test('saved Run Plan uses only exact original attach and Execution.explain with frozen reference', async () => {
   const original = ref(), expected = {...original}, calls: unknown[] = [], view = fixture();
   const client = {attach(selected: RunRef) {
     calls.push(['attach', selected]); original.namespaceId = 'changed';
-    return {plan(limits: ReadOptions) {calls.push(['run-plan', limits]);
-      return {version: 'actql-run-plan-view/0.1', run_ref: expected, plan_view: view};}};
-  }, plan() {assert.fail('no recompile fallback');}, start() {assert.fail('no Run');}};
+    return {explain(limits: ReadOptions) {calls.push(['explain', limits]);
+      return savedPlanReply(expected, view);}};
+  }, explain() {assert.fail('no recompile fallback');}, run() {assert.fail('no Run');}};
   const observed = await readExistingRunPlan(attachedClient(client), original, ticket());
   assert.deepEqual(observed.runRef, expected);
   assert(Object.isFrozen(observed.runRef));
   assert.equal(observed.plan.compiledPlanCid, view.compiled_plan_cid);
   assert.equal(observed.plan.logicalMapCid, view.logical_map.self_cid);
   assert.equal(observed.plan.nodes[0].id, view.logical_map.steps[0].step_id);
-  assert.deepEqual(calls, [['attach', expected], ['run-plan', {
+  assert.deepEqual(calls, [['attach', expected], ['explain', {
     maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64}]]);
 });
 
@@ -363,11 +363,11 @@ test('original explanation read uses only same Execution and preserves projected
     const view = structuredClone(value), original = {...view.run_ref}, expected = {...original}, calls: unknown[] = [];
     const execution = {explain(options: ReadOptions) {
       assert.equal(this, execution); calls.push(['explain', options]); return view;
-    }, plan() {assert.fail('no replacement Plan');}, inspect() {assert.fail('no permission inference');}};
+    }, inspect() {assert.fail('no permission inference');}};
     const client = {attach(selected: RunRef) {
       assert(Object.isFrozen(selected)); calls.push(['attach', selected]);
       original.namespaceId = 'changed-after-capture'; return execution;
-    }, start() {assert.fail('no Run');}, plan() {assert.fail('no recompile');}};
+    }, run() {assert.fail('no Run');}, explain() {assert.fail('no recompile');}};
     const result = await readExistingRunExplanation(attachedClient(client), original, ticket());
     assert.deepEqual(result, value); assert(Object.isFrozen(result.explanation));
     assert.deepEqual(calls, [['attach', expected], ['explain', {
@@ -387,8 +387,7 @@ test('original explanation read refuses stale scope and propagates original Owne
     assert.equal(explained, boundary === 'attach' ? 0 : 1);
   }
   const primary = Object.assign(new Error('original read refusal'), {code: 'RunObservationAccessDenied'});
-  await assert.rejects(readExistingRunExplanation(attachedClient({attach: () => ({explain() {throw primary;},
-    plan() {assert.fail('no fallback');}})}), runExplanation.run_ref, ticket()), cause => cause === primary);
+  await assert.rejects(readExistingRunExplanation(attachedClient({attach: () => ({explain() {throw primary;}})}), runExplanation.run_ref, ticket()), cause => cause === primary);
   await assert.rejects(readExistingRunExplanation(attachedClient({attach: () => ({})}), runExplanation.run_ref, ticket()),
     {code: 'ExplorerCapabilityUnavailable'});
 });
@@ -410,15 +409,11 @@ test('original presentation derives both models from the same Execution original
   const options: {locale: Locale; render: typeof renderFacts} = {locale: 'ja', render: renderFacts}, calls: unknown[] = [];
   const execution = {explain(limits: ReadOptions) {
     calls.push(['explain', limits]); assert.equal(this, execution);
-    return {version: 'actql-run-explanation-view/0.1', run_ref: expected,
-      explanation: {state: 'projected', facts}};
-  }, plan(limits: ReadOptions) {
-    calls.push(['plan', limits]); assert.equal(this, execution);
-    return {version: 'actql-run-plan-view/0.1', run_ref: expected, plan_view: view};
+    return {...savedPlanReply(expected, view), explanation: {state: 'projected', facts}};
   }};
   const client = {attach(selected: RunRef) {
     calls.push(['attach', selected]); original.namespaceId = 'changed'; options.locale = 'en'; return execution;
-  }, start() {assert.fail('no new Run');}};
+  }, run() {assert.fail('no new Run');}};
   const model = await readExistingRunPresentation(attachedClient(client), original, options, ticket());
   assert(model.plan && model.explanation.state === 'projected');
   assert.deepEqual(model.runRef, expected); assert.equal(model.plan.logicalMapCid, view.logical_map.self_cid);
@@ -428,55 +423,70 @@ test('original presentation derives both models from the same Execution original
   assert.equal(model.explanation.story.factsCid, facts.self_cid);
   assert.deepEqual(model.explanation.story.dependencies, model.plan.edges);
   assert(Object.isFrozen(model.explanation.story.occurrences));
-  assert.deepEqual(calls, [['attach', expected], ['explain', {maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64}],
-    ['plan', {maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64}]]);
+  assert.deepEqual(calls, [['attach', expected], ['explain', {maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64}]]);
 });
 
-test('original presentation keeps absence and Owner failure separate without a Plan repair', async () => {
-  const absent = structuredClone(unprojectedRunExplanation);
-  const model = await readExistingRunPresentation(attachedClient({attach: () => ({explain: () => absent,
-    plan() {assert.fail('absence does not request another original or compile a replacement');}})}),
-    absent.run_ref, {render: renderFacts}, ticket());
-  assert.deepEqual(model, {runRef: absent.run_ref, plan: null, explanation: absent.explanation});
-  const primary = Object.assign(new Error('original egress refused'), {code: 'RunObservationAccessDenied'});
-  await assert.rejects(readExistingRunPresentation(attachedClient({attach: () => ({explain() {throw primary;},
-    plan() {assert.fail('denial is not absence');}})}), absent.run_ref, {render: renderFacts}, ticket()), cause => cause === primary);
+test('original presentation preserves optional saved Plans and Owner failures when Facts are absent', async () => {
+  const absent = structuredClone(unprojectedRunExplanation), view = fixture();
+  for (const plan of [undefined, view]) {
+    let reads = 0;
+    const model = await readExistingRunPresentation(attachedClient({attach: () => ({explain() {
+      reads++;
+      return plan === undefined ? absent : {...absent, plan_view: plan};
+    }})}), absent.run_ref, {render: renderFacts}, ticket());
+    assert.deepEqual(model, {runRef: absent.run_ref,
+      plan: plan === undefined ? null : planReadModel(plan), explanation: absent.explanation});
+    assert.equal(reads, 1);
+  }
+  for (const code of ['RunExplanationEncodingRejected', 'RunExplanationReadLimit'] as const) {
+    const explanation = {state: 'refused' as const, code};
+    let reads = 0;
+    const model = await readExistingRunPresentation(attachedClient({attach: () => ({explain() {
+      reads++;
+      return {...savedPlanReply(absent.run_ref, view), explanation};
+    }})}), absent.run_ref, {render: () => assert.fail('refused Facts cannot be rendered')}, ticket());
+    assert.deepEqual(model, {runRef: absent.run_ref, plan: planReadModel(view), explanation});
+    assert.equal(reads, 1);
+  }
+  for (const code of ['RunObservationAccessDenied', 'RunExplanationEncodingRejected', 'RunExplanationReadLimit']) {
+    const primary = Object.assign(new Error('original read refused'), {code});
+    await assert.rejects(readExistingRunPresentation(attachedClient({attach: () => ({explain() {throw primary;}})}),
+      absent.run_ref, {render: renderFacts}, ticket()), cause => cause === primary);
+  }
 });
 
-test('original presentation rejects changed map ports and late scopes across its two reads', async () => {
-  for (const mode of ['map', 'ports', 'scope-after-explain', 'scope-after-plan', 'plan-denied']) {
+test('original presentation rejects changed map ports and late scopes on the original read', async () => {
+  for (const mode of ['map', 'ports', 'scope-after-attach', 'scope-after-explain', 'plan-denied']) {
     const view = fixture(), facts = explanationFixture(view), original = ref(), epoch = createReadEpoch();
     if (mode === 'map') facts.logical_map_cid = cid('f');
     if (mode === 'ports') facts.steps[1].input_ports[0] = cid('f');
     const primary = Object.assign(new Error('original Plan refused'), {code: 'RunObservationAccessDenied'});
-    let planCalls = 0;
-    const client = {attach: () => ({async explain() {
-      if (mode === 'scope-after-explain') epoch.invalidate();
-      return {version: 'actql-run-explanation-view/0.1', run_ref: original, explanation: {state: 'projected', facts}};
-    }, async plan() {
-      planCalls++;
-      if (mode === 'scope-after-plan') epoch.invalidate();
-      if (mode === 'plan-denied') throw primary;
-      return {version: 'actql-run-plan-view/0.1', run_ref: original, plan_view: view};
-    }})};
+    let reads = 0;
+    const client = {attach() {
+      if (mode === 'scope-after-attach') epoch.invalidate();
+      return {async explain() {
+        reads++;
+        if (mode === 'scope-after-explain') epoch.invalidate();
+        if (mode === 'plan-denied') throw primary;
+        return {...savedPlanReply(original, view), explanation: {state: 'projected', facts}};
+      }};
+    }};
     await assert.rejects(readExistingRunPresentation(attachedClient(client), original, {render: renderFacts}, epoch.capture()),
       mode === 'plan-denied' ? cause => cause === primary
         : {code: mode.startsWith('scope') ? 'ExplorerStaleScope' : 'ExplorerInvalidExplanation'});
-    assert.equal(planCalls, mode === 'scope-after-explain' ? 0 : 1);
+    assert.equal(reads, mode === 'scope-after-attach' ? 0 : 1);
   }
 });
 
-test('original presentation BrowserSource traverses one bounded Gateway slot through both original reads', async () => {
+test('original presentation BrowserSource uses one bounded Gateway slot for the original observation', async () => {
   const original = ref(), view = fixture(), facts = explanationFixture(view), calls: unknown[] = [];
-  let blockPlan = false, gatewayClosed = false;
+  let blockRead = false, gatewayClosed = false;
   const started = Promise.withResolvers<void>();
   const pending = Promise.withResolvers<void>();
-  const execution = {explain() {
-    calls.push('explain'); return {version: 'actql-run-explanation-view/0.1', run_ref: original,
-      explanation: {state: 'projected', facts}};
-  }, async plan() {
-    calls.push('plan'); if (blockPlan) {started.resolve(); await pending.promise;}
-    return {version: 'actql-run-plan-view/0.1', run_ref: original, plan_view: view};
+  const execution = {async explain() {
+    calls.push('explain');
+    if (blockRead) {started.resolve(); await pending.promise;}
+    return {...savedPlanReply(original, view), explanation: {state: 'projected', facts}};
   }};
   const gateway = await startExplorerGateway({client: attachedClient({attach(selected) {
     calls.push('attach'); assert.deepEqual(selected, original); return execution;
@@ -494,8 +504,8 @@ test('original presentation BrowserSource traverses one bounded Gateway slot thr
     assert.equal(model.explanation.story.occurrences[1].explanation.text,
       'Match rows on "id" (input origins not projected); Null keys: do not match');
     assert.deepEqual(model.plan.edges, model.explanation.story.dependencies);
-    assert.deepEqual(calls, ['attach', 'explain', 'plan']);
-    blockPlan = true;
+    assert.deepEqual(calls, ['attach', 'explain']);
+    blockRead = true;
     const reading = source.runPresentation(original, {locale: 'ja'})
       .then(value => ({value}), cause => ({cause}));
     await started.promise;
@@ -507,7 +517,7 @@ test('original presentation BrowserSource traverses one bounded Gateway slot thr
     // reply arrives. Assert non-disclosure, not an invented authorization or
     // Run outcome classification for that transport loss.
     assert(Object.hasOwn(await reading, 'cause'));
-    assert.deepEqual(calls, ['attach', 'explain', 'plan', 'attach', 'explain', 'plan']);
+    assert.deepEqual(calls, ['attach', 'explain', 'attach', 'explain']);
   } finally {source.close(); pending.resolve(); await gateway.close();}
 });
 
@@ -515,21 +525,21 @@ test('saved Story uses the same original Run without recompilation and captures 
   const original = ref(), expected = {...original}, calls: unknown[] = [], options: {locale: Locale} = {locale: 'ja'};
   const client = {async attach(selected: RunRef) {
     calls.push(['attach', selected]); original.namespaceId = 'changed'; options.locale = 'en';
-    return {plan(limits: ReadOptions) {calls.push(['run-plan', limits]);
-      return {version: 'actql-run-plan-view/0.1', run_ref: expected, plan_view: fixture()};}};
-  }, plan() {assert.fail('no compile');}, start() {assert.fail('no submit');}};
+    return {explain(limits: ReadOptions) {calls.push(['explain', limits]);
+      return savedPlanReply(expected, fixture());}};
+  }, explain() {assert.fail('no compile');}, run() {assert.fail('no submit');}};
   const read = await readExistingRunStory(attachedClient(client), original, options, ticket());
   assert.deepEqual(read.runRef, expected);
   assert.equal(read.story.locale, 'ja');
   assert.equal(read.story.occurrences[1].text, '論理演算: join');
-  assert.deepEqual(calls, [['attach', expected], ['run-plan', {
+  assert.deepEqual(calls, [['attach', expected], ['explain', {
     maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64}]]);
   assert(Object.isFrozen(read.runRef));
 });
 
 test('saved Story refuses missing or foreign originals without compile or submit fallback', async () => {
   let calls = 0;
-  const client: FixtureClient = {attach() {calls++;return {};}, plan() {assert.fail('no compile');}};
+  const client: FixtureClient = {attach() {calls++;return {};}, explain() {assert.fail('no compile');}};
   await assert.rejects(readExistingRunStory(attachedClient(client), ref(), undefined, ticket()),
     {code: 'ExplorerCapabilityUnavailable'});
   const before = calls;
@@ -537,21 +547,21 @@ test('saved Story refuses missing or foreign originals without compile or submit
     {code: 'ExplorerUnsupportedLocale'});
   assert.equal(calls, before);
   for (const dimension of ['namespaceId', 'authorityScopeCid', 'runDefinitionCid']) {
-    client.attach = () => ({plan() {return {version: 'actql-run-plan-view/0.1',
-      run_ref: {...ref(), [dimension]: dimension === 'namespaceId' ? 'foreign' : cid('c')},
-      plan_view: fixture()};}});
+    client.attach = () => ({explain() {return savedPlanReply(
+      {...ref(), [dimension]: dimension === 'namespaceId' ? 'foreign' : cid('c')}, fixture(),
+    );}});
     await assert.rejects(readExistingRunStory(attachedClient(client), ref(), undefined, ticket()),
-      {code: 'ExplorerInvalidRunPlan'});
+      {code: 'ExplorerInvalidExplanation'});
   }
 });
 
 test('saved Story discards a delayed read or failure after its presentation scope changes', async () => {
   for (const failure of [false, true]) {
     const epoch = createReadEpoch();
-    const client = {attach() {return {async plan() {
+    const client = {attach() {return {async explain() {
       epoch.invalidate();
       if (failure) throw new Error('old scope');
-      return {version: 'actql-run-plan-view/0.1', run_ref: ref(), plan_view: fixture()};
+      return savedPlanReply(ref(), fixture());
     }};}};
     await assert.rejects(readExistingRunStory(attachedClient(client), ref(), undefined, epoch.capture()),
       {code: 'ExplorerStaleScope'});
@@ -560,7 +570,7 @@ test('saved Story discards a delayed read or failure after its presentation scop
 
 test('saved Run Plan refuses each foreign Run reference dimension and malformed envelope', async () => {
   const expected = ref();
-  const good = {version: 'actql-run-plan-view/0.1', run_ref: expected, plan_view: fixture()};
+  const good = savedPlanReply(expected, fixture());
   for (const bad of [
     {...good, run_ref: {...expected, namespaceId: 'foreign'}},
     {...good, run_ref: {...expected, authorityScopeCid: cid('c')}},
@@ -569,30 +579,30 @@ test('saved Run Plan refuses each foreign Run reference dimension and malformed 
     {...good, extra: true},
     {...good, plan_view: {...good.plan_view, compiled_plan_cid: cid('c')}},
   ]) {
-    await assert.rejects(readExistingRunPlan(attachedClient({attach() {return {plan() {return bad;}};}}),
+    await assert.rejects(readExistingRunPlan(attachedClient({attach() {return {explain() {return bad;}};}}),
       expected, ticket()), error => error instanceof Error && 'code' in error &&
-        (error.code === 'ExplorerInvalidRunPlan' || error.code === 'ExplorerInvalidPlan'));
+        (error.code === 'ExplorerInvalidExplanation' || error.code === 'ExplorerInvalidPlan'));
   }
 });
 
 test('old missing saved plan never recompiles or starts replacement business work', async () => {
-  let replans = 0;
-  const client: FixtureClient = {attach() {return {};}, plan() {replans++;}};
+  let staticReads = 0;
+  const client: FixtureClient = {attach() {return {};}, explain() {staticReads++;}};
   await assert.rejects(readExistingRunPlan(attachedClient(client), ref(), ticket()),
     {code: 'ExplorerCapabilityUnavailable'});
   const unavailable = Object.assign(new Error('LegacyMissing'), {code: 'OriginalPlanUnavailable'});
-  client.attach = () => ({plan() {throw unavailable;}});
+  client.attach = () => ({explain() {throw unavailable;}});
   await assert.rejects(readExistingRunPlan(attachedClient(client), ref(), ticket()), error => error === unavailable);
-  assert.equal(replans, 0);
+  assert.equal(staticReads, 0);
 });
 
 test('saved plan discards delayed old-scope success and denial', async () => {
   for (const failed of [false, true]) {
     const epoch = createReadEpoch(), original = epoch.capture();
-    const client = {attach() {return {async plan() {
+    const client = {attach() {return {async explain() {
       epoch.invalidate();
       if (failed) throw Object.assign(new Error('old scope'), {status: 401});
-      return {version: 'actql-run-plan-view/0.1', run_ref: ref(), plan_view: fixture()};
+      return savedPlanReply(ref(), fixture());
     }};}};
     await assert.rejects(readExistingRunPlan(attachedClient(client), ref(), original), {code: 'ExplorerStaleScope'});
     epoch.capture().assertCurrent();
@@ -634,11 +644,10 @@ test('public SDK facade admits original Plan and Run wire without submitting any
     async perform(operation) {
       calls.push(operation);
       if (operation === 'connect') return profile;
-      if (operation === 'plan') return view;
+      if (operation === 'static-explanation') return staticExplanationReply(view);
       if (operation === 'attach') return {ref: reference, durability: 'volatile', revision: 1};
       if (operation === 'inspect-run') return runView;
-      if (operation === 'run-plan') return {version: 'actql-run-plan-view/0.1',
-        run_ref: reference, plan_view: view};
+      if (operation === 'run-explanation') return savedPlanReply(reference, view);
       assert.fail(`Unexpected business operation: ${operation}`);
     },
   });
@@ -649,17 +658,17 @@ test('public SDK facade admits original Plan and Run wire without submitting any
   assert.deepEqual(await readExistingRun(client, reference, ticket()), runView);
   const saved = await readExistingRunPlan(client, reference, ticket());
   assert.equal(saved.plan.logicalMapCid, view.logical_map.self_cid);
-  assert.deepEqual(calls, ['connect', 'plan', 'attach', 'inspect-run', 'attach', 'run-plan']);
+  assert.deepEqual(calls, ['connect', 'static-explanation', 'attach', 'inspect-run', 'attach', 'run-explanation']);
   for (const name of ['maxWireBytes', 'maxNodes', 'maxDepth']) {
     for (const value of ['4', NaN, Infinity, 1.5, -1, 0]) {
       await assert.rejects(readStaticPlan(client, 'SELECT 1 AS n',
         {format: 'sql', [name]: value} as PlanOptions, ticket()),
       Number.isNaN(value) || value === Infinity
         ? {name: 'TypeError', message: 'UnrepresentableClientNumber'}
-        : {code: 'InvalidClientPlanRequest'});
+        : {code: 'InvalidClientStaticExplanationRequest'});
     }
   }
-  assert.deepEqual(calls, ['connect', 'plan', 'attach', 'inspect-run', 'attach', 'run-plan']);
+  assert.deepEqual(calls, ['connect', 'static-explanation', 'attach', 'inspect-run', 'attach', 'run-explanation']);
   const gateway = await startExplorerGateway({client}); let cookie: string | undefined;
   const browser = createExplorerBrowserSource({origin: gateway.origin,
     async fetch(url, options) {
@@ -675,7 +684,7 @@ test('public SDK facade admits original Plan and Run wire without submitting any
     assert.deepEqual(throughGateway.runRef, reference);
     assert.equal(throughGateway.plan.logicalMapCid, view.logical_map.self_cid);
     assert.deepEqual(throughGateway.plan.edges, saved.plan.edges);
-    assert.deepEqual(calls.slice(6), ['attach', 'run-plan']);
+    assert.deepEqual(calls.slice(6), ['attach', 'run-explanation']);
   } finally {browser.close(); await gateway.close();}
 });
 
@@ -754,6 +763,17 @@ function explanationFixture(view: Plan, meaning: Meaning = explanationJoin): Fac
       input_ports: step.ports.filter(port => port.role === 'input').map(port => port.port_id),
       output_ports: step.ports.filter(port => port.role === 'output').map(port => port.port_id),
       meaning: structuredClone(index === 0 ? explanationValues : meaning)}))});
+}
+function staticExplanationReply(plan: Plan): WireStaticExplanationView {
+  const facts = explanationFixture(plan);
+  return {version: 'actql-static-explanation/0.1', plan, facts,
+    context: {version: 'actql-explanation-context/0.1', disclosure: 'structural', binding: {
+      program_definition_cid: facts.program_definition_cid, parameter_values_cid: facts.parameter_values_cid,
+      check_environment_cid: cid('d'), compiled_plan_cid: facts.compiled_plan_cid, logical_map_cid: facts.logical_map_cid,
+    }, items: []}};
+}
+function savedPlanReply(run_ref: RunRef, plan_view: Plan) {
+  return {...unprojectedRunExplanation, run_ref, plan_view};
 }
 function valuesMeaning(facts: Pick<Facts, 'steps'>) {
   const meaning = facts.steps[0].meaning;
