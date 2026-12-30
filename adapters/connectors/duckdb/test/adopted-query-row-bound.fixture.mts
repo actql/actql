@@ -275,6 +275,13 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   const physical = observeTwoSourceProvider(duckdb, {source: adoptedDatabase});
   try {
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+    async function checkExactOrder(run: Awaited<ReturnType<typeof client.startSource>>, signal: AbortSignal) {
+      const explain = await run.explain({signal});
+      assert.deepEqual(explain.run_ref, run.ref);
+      const decisions = explain.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []) ?? [];
+      assert.deepEqual(decisions.map(step => [step.operation, step.decision]),
+        [['order_by', 'exact'], ['limit', 'exact']]);
+    }
     try {
       for (const [residual, offset, count, nonce, wanted, validated] of [
         [false, 1, 10, 'exact-take', expected, true],
@@ -286,14 +293,17 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
         const before = physical.snapshot().sourceReadCommands.length;
         const submissionRef = client.newSubmission({nonce});
         const run = await client.startSource(JSON.stringify(program(residual, offset, count)), {format: 'json', submissionRef});
-        const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+        const signal = AbortSignal.timeout(30_000);
+        const state = await run.wait({until: 'terminal', signal});
         assert.equal(state.status, 'succeeded', JSON.stringify({state, physical: physical.snapshot()}));
+        assert.equal(state.control?.physical_stop, 'confirmed');
         const rows = await run.result('answer').all({maxRows: Math.max(expected.length, wanted.length)});
         assert.deepEqual(rows, wanted);
         const lookup = await client.lookupSubmission(submissionRef);
         assert.equal(lookup.kind, 'ready');
         assert.deepEqual(lookup.admission.ref, run.ref);
         assert.equal((await (await client.attach(run.ref)).status()).run_id, state.run_id);
+        if (validated) await checkExactOrder(run, signal);
         assert.equal(transferred, validated ? rows.length : full.length);
         assert.equal(witnesses, validated ? 1 : 0);
         const commands = physical.snapshot().sourceReadCommands.slice(before);
@@ -335,10 +345,8 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
       assert.match(commands[1].sql!, /count\(DISTINCT "id"\)/iu);
       assert.match(commands[1].sql!, /isfinite\("amount"\)/iu);
       assert.match(commands[2].sql!, /ORDER BY .+ LIMIT 10 OFFSET 1$/u);
-      const explain = await run.explain({signal});
-      const decisions = explain.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []) ?? [];
-      assert.deepEqual(decisions.map(step => [step.operation, step.decision]),
-        [['order_by', 'exact'], ['limit', 'exact']]);
+      await checkExactOrder(run, signal);
+      assert.equal(physical.snapshot().sourceReadCommands.length, before + 3);
     } finally { await client.close(); }
   } finally {
     physical.restore();
