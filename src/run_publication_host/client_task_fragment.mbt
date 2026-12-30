@@ -484,24 +484,14 @@ fn issue_client_compute_prefix_fragment_for_owner(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
-  guard output_step >= 0 &&
-    output_step <= prefix_end &&
-    @lower.node_at(@lower.bound_preparation(owner), output_step) is Some(output) else {
-    return Err(MissingOutput)
+  let input = match prepare_client_compute_prefix_fragment(
+      owner, prefix_end, output_step, sequence_limits,
+    ) {
+    Ok(input) => input
+    Err(issue) => return Err(issue)
   }
   let construction = match
-    construct_client_task_pipeline_prefix(
-      owner,
-      prefix_end,
-      @lower.node_id(output),
-      None,
-      Some(prefix_end),
-      true,
-      sequence_limits,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    ) {
+    construct_client_task_pipeline(input, max_wire_bytes, max_nodes, max_depth) {
     Ok(original) => original
     Err(issue) => return Err(Pipeline(issue))
   }
@@ -515,6 +505,24 @@ fn issue_client_compute_prefix_fragment_for_owner(
     max_nodes,
     max_depth,
   )
+}
+
+///|
+fn prepare_client_compute_prefix_fragment(
+  owner : @lower.BoundPrepared,
+  prefix_end : Int32,
+  output_step : Int32,
+  sequence_limits : @lower.SequenceLimits,
+) -> Result[ClientTaskPipelineInput, ClientTaskFragmentIssue] {
+  guard output_step >= 0 &&
+    output_step <= prefix_end &&
+    @lower.node_at(@lower.bound_preparation(owner), output_step) is Some(output) else {
+    return Err(MissingOutput)
+  }
+  prepare_client_task_pipeline_input(
+    owner, prefix_end, @lower.node_id(output), None, Some(prefix_end), true,
+    sequence_limits,
+  ).map_err(issue => Pipeline(issue))
 }
 
 ///|
@@ -602,25 +610,14 @@ fn issue_client_serialized_compute_fragment(
   max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   let owner = @lower.serialization_owner(component.barrier)
-  guard component.step < step &&
-    step <= terminal &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(output) else {
-    return Err(MissingOutput)
+  let input = match prepare_client_content_suffix_fragment(
+      owner, component.step, terminal, step, sequence_limits,
+    ) {
+    Ok(input) => input
+    Err(issue) => return Err(issue)
   }
   let construction = match
-    construct_client_task_pipeline_prefix(
-      owner,
-      step,
-      @lower.node_id(output),
-      Some(step),
-      None,
-      false,
-      sequence_limits,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      completed_serialization=Some((component.step, terminal)),
-    ) {
+    construct_client_task_pipeline(input, max_wire_bytes, max_nodes, max_depth) {
     Ok(original) => original
     Err(issue) => return Err(Pipeline(issue))
   }
@@ -628,15 +625,47 @@ fn issue_client_serialized_compute_fragment(
     owner,
     @pipeline.Step(step),
     Some(step),
-    "task_" +
-    component.task.to_string() +
-    "_after_serialize_" +
-    step.to_string(),
+    client_content_suffix_node_id(component.task, step),
     construction,
     max_wire_bytes,
     max_nodes,
     max_depth,
   )
+}
+
+///|
+fn prepare_client_content_suffix_fragment(
+  owner : @lower.BoundPrepared,
+  barrier : Int32,
+  terminal : Int32,
+  step : Int32,
+  sequence_limits : @lower.SequenceLimits,
+) -> Result[ClientTaskPipelineInput, ClientTaskFragmentIssue] {
+  guard barrier < step &&
+    step <= terminal &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(output) else {
+    return Err(MissingOutput)
+  }
+  prepare_client_task_pipeline_input(
+    owner,
+    step,
+    @lower.node_id(output),
+    Some(step),
+    None,
+    false,
+    sequence_limits,
+    completed_serialization=Some((barrier, terminal)),
+  ).map_err(issue => Pipeline(issue))
+}
+
+///|
+fn client_content_suffix_node_id(task : Int32, step : Int32) -> String {
+  "task_" + task.to_string() + "_after_serialize_" + step.to_string()
+}
+
+///|
+fn client_content_prefix_reference_node_id(task : Int32, step : Int32) -> String {
+  "task_" + task.to_string() + "_before_serialize_reference_" + step.to_string()
 }
 
 ///|

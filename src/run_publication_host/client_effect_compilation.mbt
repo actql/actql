@@ -190,6 +190,59 @@ pub fn compile_selected_client_effect(
 }
 
 ///|
+/// Select the original checked Content producer and output once before sizing
+/// or issuing the Effect compilation.
+priv struct ClientEffectCompilerSelection {
+  owner : PreparedClientEffectComputation
+  program : PreparedClientProgram
+  infer : ClientInferPlanGraph?
+  infers : Array[ClientInferPlanGraph]
+  content : ClientCompilerContentPlan
+}
+
+///|
+fn select_client_effect_compiler(
+  owner : PreparedClientEffectComputation,
+  infer : ClientInferPlanGraph?,
+  infers : Array[ClientInferPlanGraph],
+  source_free_policy : @publication.CapturedEffectDependencyBody?,
+) -> Result[ClientEffectCompilerSelection, ClientEffectCompilationIssue] {
+  if (infer is Some(_) && !infers.is_empty()) ||
+    (
+      source_free_policy is Some(_) &&
+      !checked_client_content_requires_source_free_policy(
+        @strategy.checked_effect_computation_graph(owner.graph),
+      )
+    ) {
+    return Err(Serialization(UnsupportedGraph))
+  }
+  let program = match client_effect_compilation_original_view(owner, infer, infers) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let models = match infer {
+    Some(model) => [model]
+    None => infers
+  }
+  let content = if models.is_empty() {
+    select_client_serialization_effect_output(program, source_free_policy)
+    .map_err(issue => ClientEffectCompilationIssue::Serialization(issue))
+  } else {
+    select_client_terminal_model_content_output(program, models, source_free_policy)
+    .map_err(issue => ClientEffectCompilationIssue::Graph(issue))
+  }
+  content.map(content => { owner, program, infer, infers, content })
+}
+
+///|
+fn ClientEffectCompilerSelection::models(self : Self) -> Array[ClientInferPlanGraph] {
+  match self.infer {
+    Some(model) => [model]
+    None => self.infers
+  }
+}
+
+///|
 /// Restoration selects a candidate profile only provisionally. The saved
 /// invocation/authorization and expected original Run CID must then bind it.
 /// This verifies an inventory but never issues a new normalization journal.
@@ -207,15 +260,27 @@ fn issue_client_effect_compilation_internal(
   infers~ : Array[ClientInferPlanGraph] = [],
   source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
-  if (infer is Some(_) && !infers.is_empty()) ||
-    (
-      source_free_policy is Some(_) &&
-      !checked_client_content_requires_source_free_policy(
-        @strategy.checked_effect_computation_graph(owner.graph),
-      )
-    ) {
-    return Err(Serialization(UnsupportedGraph))
-  }
+  select_client_effect_compiler(owner, infer, infers, source_free_policy).bind(selection => {
+    issue_selected_client_effect_compilation(
+      selection, manifests, sequence_limits, max_facts, max_witnesses,
+      max_wire_bytes, max_nodes, max_depth, normalization_profile,
+    )
+  })
+}
+
+///|
+fn issue_selected_client_effect_compilation(
+  selection : ClientEffectCompilerSelection,
+  manifests : ClientCompilationManifests,
+  sequence_limits : @lower.SequenceLimits,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  normalization_profile : ClientEffectNormalizationInventory?,
+) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
+  let { owner, program: value, infer, infers, content } = selection
   if normalization_profile is Some(inventory) &&
     !client_effect_normalization_inventory_matches(inventory, owner) {
     return Err(Normalization(ForeignPreparation))
@@ -295,44 +360,24 @@ fn issue_client_effect_compilation_internal(
   if !source_free && !acquired {
     return Err(UnsupportedProgram)
   }
-  // This private compiler view contains the same graph, source and Effects.
-  // It is never returned as an Effect-free preparation or checked again.
-  let value = match
-    client_effect_compilation_original_view(owner, infer, infers) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let model_components = match infer {
-    Some(model) => [model]
-    None => infers
-  }
-  let serialization = if !model_components.is_empty() {
-    match
-      issue_client_terminal_model_content_component(
-        value,
-        model_components,
-        sequence_limits,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-        source_free_policy~,
-      ) {
-      Ok(component) => component
-      Err(issue) => return Err(Graph(issue))
-    }
-  } else {
-    match
-      issue_client_serialization_effect_component(
-        value,
-        sequence_limits,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-        source_free_policy~,
-      ) {
-      Ok(component) => component
-      Err(issue) => return Err(Serialization(issue))
-    }
+  let serialization = match content {
+    NoCompilerContent => None
+    CompilerContent(selected) =>
+      if selected.model is Some(_) {
+        match issue_client_terminal_model_content_component(
+          value, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+        ) {
+          Ok(component) => Some(component)
+          Err(issue) => return Err(Graph(issue))
+        }
+      } else {
+        match issue_client_serialization_effect_component(
+          value, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+        ) {
+          Ok(component) => Some(component)
+          Err(issue) => return Err(Serialization(issue))
+        }
+      }
   }
   let required_profiles = match infer {
     None => {

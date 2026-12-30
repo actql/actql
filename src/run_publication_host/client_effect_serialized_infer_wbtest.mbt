@@ -323,7 +323,9 @@ test "mixed Effect components reject equal Programs with foreign checked owners"
 }
 
 ///|
-test "Effect compilation and restoration keep the checked Model output leading to Content" {
+fn model_to_content_effect_fixture(
+  plural : Bool,
+) -> PreparedClientEffectComputation raise {
   let (_, _, limits) = client_composed_effect_base_fixture()
   let base = admit_client_check_environment(
     local_normalization_environment_wire,
@@ -333,7 +335,22 @@ test "Effect compilation and restoration keep the checked Model output leading t
   ).unwrap()
   let document =
     #|{"version":"actql/0.1","id":"original-model-content-effect","stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]}}},{"id":"classify","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"classified"},{"select":["id","outcome"]},{"serialize":{"format":"jsonl","fields":["id","outcome"],"order_by":[{"id":"asc"}],"name":"out.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"},{"select":["name"],"as":"named"}],"results":{"rows":{"from":"named","fields":["name"]}}},{"id":"apply","inputs":{"classified":{"result":{"stage":"classify","result":"rows"}}},"steps":[{"select":["name"]},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"apply","result":"out"}}}}
-  let owner = prepare_client_effect_computation(
+  let document = if plural {
+    let earlier =
+      #|{"id":"earlier","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"earlier"}}},"as":"observed"}],"results":{"rows":{"from":"observed","fields":["id","outcome"]}}},
+    let next =
+      #|{"id":"classify"
+    let published =
+      #|"published":{"from":{"stage":"apply","result":"out"}}
+    let earlier_publication =
+      #|"earlier":{"from":{"stage":"earlier","result":"rows"}},
+    document
+    .replace(old=next, new=earlier + next)
+    .replace(old=published, new=earlier_publication + published)
+  } else {
+    document
+  }
+  prepare_client_effect_computation(
     Unsubmitted,
     document,
     Json,
@@ -342,6 +359,11 @@ test "Effect compilation and restoration keep the checked Model output leading t
     [],
     { ..limits, program: client_standard_program_preparation_limits(), },
   ).unwrap()
+}
+
+///|
+test "Effect compilation and restoration keep the checked Model output leading to Content" {
+  let owner = model_to_content_effect_fixture(false)
   let occurrence = prepared_client_effect_infer_occurrence(owner).unwrap()
   let (model_task, _, infer_step) = client_infer_occurrence_coordinates(
     occurrence,
@@ -458,5 +480,82 @@ test "Effect compilation and restoration keep the checked Model output leading t
       64,
     )
     is Ok(_),
+  )
+}
+
+///|
+test "one terminal Content producer keeps a plural Model inventory and rejects a replacement" {
+  let owner = model_to_content_effect_fixture(true)
+  let occurrences = prepared_client_effect_infer_occurrences(owner).unwrap()
+  assert_eq(occurrences.length(), 2)
+  let limits = client_standard_pure_compilation_limits()
+  let sequence = run_materials_limits().sequence
+  let issue = (occurrence : ClientInferOccurrence) => {
+    let execution = client_infer_graph_test_execution(
+      occurrence.owner,
+      occurrence=Some(occurrence),
+    )
+    let construction = measure_installed_client_composed_infer_graph_construction(
+      occurrence,
+      execution,
+      sequence,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    ).unwrap()
+    issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      execution,
+      sequence,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+      construction=Some(construction),
+    ).unwrap()
+  }
+  let components = occurrences.map(issue)
+  let selection = select_client_effect_compiler(owner, None, components, None).unwrap()
+  guard selection.content is CompilerContent(content) &&
+    content.model is Some(model) else {
+    fail("The second Model must supply the selected Content output")
+  }
+  assert_true(physical_equal(model, components[1]))
+  assert_false(physical_equal(model, components[0]))
+  let compilation = issue_selected_client_effect_compilation(
+    selection,
+    run_materials_manifests(),
+    sequence,
+    limits.max_facts,
+    limits.max_witnesses,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    None,
+  ).unwrap()
+  assert_eq(compilation.compiled.infers.length(), 2)
+  assert_true(compilation.compiled.serialization is Some(_))
+  let component = issue_client_terminal_model_content_component(
+    selection.program,
+    content,
+    sequence,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let replacement = issue(occurrences[1])
+  assert_false(physical_equal(replacement, model))
+  assert_true(
+    issue_client_task_plan_graph(
+      selection.program,
+      sequence,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+      true,
+      [],
+      infers=[components[0], replacement],
+      serialization=Some(component),
+    )
+    is Err(UnsupportedGraph),
   )
 }

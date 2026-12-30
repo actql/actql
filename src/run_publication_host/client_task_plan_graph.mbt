@@ -158,17 +158,19 @@ fn issue_client_multi_infer_task_plan_graph(
     }
   }
   let serialization = match
-    issue_client_terminal_model_content_component(
-      value,
-      components,
-      sequence_limits,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      source_free_policy~,
+    select_client_terminal_model_content_output(
+      value, components, source_free_policy,
     ) {
-    Ok(value) => value
     Err(issue) => return Err(issue)
+    Ok(NoCompilerContent) => None
+    Ok(CompilerContent(selected)) =>
+      match
+        issue_client_terminal_model_content_component(
+          value, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+        ) {
+        Ok(content) => Some(content)
+        Err(issue) => return Err(issue)
+      }
   }
   issue_client_task_plan_graph(
     value,
@@ -186,86 +188,56 @@ fn issue_client_multi_infer_task_plan_graph(
 }
 
 ///|
-/// Pure and Effect consumers share the authenticated Model output edge and
-/// the same Content policy, limits and encoder Plan.
-fn issue_client_terminal_model_content_component(
+/// Select the original Model producer and its Content coordinates once.
+/// Both compilation phases consume the exact same output selection.
+fn select_client_terminal_model_content_output(
   value : PreparedClientProgram,
   components : Array[ClientInferPlanGraph],
+  source_free_policy : @publication.CapturedEffectDependencyBody?,
+) -> Result[ClientCompilerContentPlan, ClientTaskPlanGraphIssue] {
+  guard client_terminal_model_content(components) is Some((model, task, step)) else {
+    return Ok(NoCompilerContent)
+  }
+  let policy = if @strategy.graph_source_free_inputs_complete(value.graph) {
+    guard physical_equal(value, model.owner) else {
+      return Err(Serialization(UnsupportedGraph))
+    }
+    source_free_policy
+  } else {
+    None
+  }
+  select_client_compiler_content_output(value, task, step, Some(model), policy).map_err(issue => {
+      match issue {
+        MissingCeiling(_) | InvalidCeiling(_) => Serialization(InvalidLimits)
+        _ => Serialization(UnsupportedGraph)
+      }
+    },
+  )
+}
+
+///|
+fn issue_client_terminal_model_content_component(
+  value : PreparedClientProgram,
+  selected : ClientCompilerContentOutput,
   sequence_limits : @lower.SequenceLimits,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
-) -> Result[ClientSerializationTaskComponent?, ClientTaskPlanGraphIssue] {
-  guard client_terminal_model_content(components) is Some((model, task, step)) else {
-    return Ok(None)
-  }
-  guard prepared_client_terminal_serialization_ceilings(value)
-    is Some((rows, bytes)) else {
-    return Err(Serialization(InvalidLimits))
-  }
-  let content = if @strategy.graph_source_free_inputs_complete(value.graph) {
-    guard source_free_policy is Some(policy) &&
-      physical_equal(value, model.owner) else {
-      return Err(Serialization(UnsupportedGraph))
-    }
-    issue_client_serialization_plan_graph_with_source_free_policy(
-      value,
-      task,
-      step,
-      policy,
-      rows,
-      bytes,
-      max_nodes,
-      sequence_limits,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      include_results=false,
-      model_input=if client_serialization_model_output_direct(
-          model.occurrence,
-          task,
-          step,
-        ) {
-        Some(model.output)
-      } else {
-        None
-      },
-    )
-  } else {
-    issue_acquired_client_serialization_plan_graph(
-      value,
-      task,
-      step,
-      rows,
-      bytes,
-      max_nodes,
-      sequence_limits,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      false,
-      effect_component=@strategy.graph_program_has_effects(value.graph),
-      model_input=Some(model),
-    )
-  }
-  content
+) -> Result[ClientSerializationTaskComponent, ClientTaskPlanGraphIssue] {
+  issue_selected_client_compiler_content_graph(
+    value, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+  )
   .map(content => {
-    Some({
-      serialization: content,
-      input: if client_serialization_model_output_direct(
-          model.occurrence,
-          task,
-          step,
-        ) {
-        content.output
-      } else {
-        content.input
-      },
-      output: content.output,
-      graph: content.graph,
-      external_ports: [],
-    })
+    selected,
+    serialization: content,
+    input: if selected.direct_model is Some(_) {
+      content.output
+    } else {
+      content.input
+    },
+    output: content.output,
+    graph: content.graph,
+    external_ports: [],
   })
   .map_err(issue => Serialization(issue))
 }
@@ -365,13 +337,13 @@ fn issue_client_task_plan_graph(
     guard physical_equal(original.owner, value) &&
       original.task >= 0 &&
       original.task < count &&
-      (
-        (effects && components.is_empty()) ||
-        (
-          client_terminal_model_content(components) is Some((_, task, step)) &&
-          (task, step) == (original.task, original.step)
-        )
-      ) else {
+      (component.selected.task, component.selected.step) ==
+      (original.task, original.step) &&
+      (match component.selected.model {
+        None => effects && components.is_empty()
+        Some(model) =>
+          components.any(original => physical_equal(model, original))
+      }) else {
       return Err(UnsupportedGraph)
     }
   }

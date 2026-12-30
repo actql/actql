@@ -3,6 +3,7 @@
 /// original Effect graph supplies every external producer; internal edges
 /// retain the actual Content barrier and ordinary pure consumer fragments.
 priv struct ClientSerializationTaskComponent {
+  selected : ClientCompilerContentOutput
   serialization : ClientSerializationPlanGraph
   input : ClientTaskFragmentNode
   output : ClientTaskFragmentNode
@@ -24,20 +25,36 @@ pub(all) enum ClientSerializationEffectPlanIssue {
 }
 
 ///|
-fn issue_client_serialization_effect_plan(
+// The checked output and producer selection are shared by measurement and
+// issuance. This record owns no Graph wire or physical capacity.
+priv struct ClientCompilerContentOutput {
+  task : Int32
+  step : Int32
+  terminal : Int32
+  rows : Int32
+  bytes : Int32
+  model : ClientInferPlanGraph?
+  direct_model : ClientInferPlanGraph?
+  policy : @publication.CapturedEffectDependencyBody?
+}
+
+///|
+priv enum ClientCompilerContentPlan {
+  NoCompilerContent
+  CompilerContent(ClientCompilerContentOutput)
+}
+
+///|
+fn select_client_serialization_effect_output(
   owner : PreparedClientProgram,
-  sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
-) -> Result[ClientSerializationPlanGraph?, ClientSerializationEffectPlanIssue] {
+  source_free_policy : @publication.CapturedEffectDependencyBody?,
+) -> Result[ClientCompilerContentPlan, ClientSerializationEffectPlanIssue] {
   let occurrences = prepared_client_serialization_occurrences(owner)
   if occurrences.is_empty() {
     if source_free_policy is Some(_) {
       return Err(UnsupportedGraph)
     }
-    return Ok(None)
+    return Ok(NoCompilerContent)
   }
   guard occurrences.length() == 1 &&
     @strategy.graph_program_has_effects(owner.graph) else {
@@ -52,73 +69,85 @@ fn issue_client_serialization_effect_plan(
     return Err(UnsupportedGraph)
   }
   let (task, step) = occurrences[0]
-  // Resolve finite installed Host policy before selection. Author guards can
-  // only tighten it; wire/planning limits are not byte custody capacity.
-  let capacity = match
-    @environment.read_capacity(
-      @checked.checked_environment(@strategy.graph_program(owner.graph)),
-      { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Capacity(issue))
+  select_client_compiler_content_output(owner, task, step, None, source_free_policy)
+}
+
+///|
+// Resolve the actual checked Content output and its generation limits once.
+// A Model's dedicated Content task ends at the chosen barrier. A Relation
+// task may retain ordinary checked operations after the same barrier.
+fn select_client_compiler_content_output(
+  owner : PreparedClientProgram,
+  task : Int32,
+  step : Int32,
+  model : ClientInferPlanGraph?,
+  policy : @publication.CapturedEffectDependencyBody?,
+) -> Result[ClientCompilerContentPlan, ClientSerializationEffectPlanIssue] {
+  let (rows, bytes) = match read_client_content_bounds(owner, model is Some(_)) {
+    Ok(bounds) => bounds
+    Err(issue) => return Err(issue)
   }
-  let bounds = []
-  for field in ["max_artifact_rows", "max_artifact_bytes"] {
-    guard @capacity_policy.ceiling(
-        @environment.capacity_policy(capacity),
-        field,
+  guard @strategy.graph_task_owner(owner.graph, task) is Some(preparation) &&
+    client_task_output_step(
+      owner.graph, task, @lower.node_count(@lower.bound_preparation(preparation)),
+    ) is Some(output) && output >= step else {
+    return Err(UnsupportedGraph)
+  }
+  let terminal = if model is Some(_) { step } else { output }
+  let direct_model = model.filter(model => {
+    client_serialization_model_output_direct(model.occurrence, task, step)
+  })
+  Ok(CompilerContent({ task, step, terminal, rows, bytes, model, direct_model, policy }))
+}
+
+///|
+fn issue_selected_client_compiler_content_graph(
+  owner : PreparedClientProgram,
+  selected : ClientCompilerContentOutput,
+  sequence_limits : @lower.SequenceLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
+  match selected.policy {
+    Some(original) =>
+      issue_client_serialization_plan_graph_with_source_free_policy(
+        owner, selected.task, selected.step, original, selected.rows,
+        selected.bytes, max_nodes, sequence_limits, max_wire_bytes, max_nodes,
+        max_depth, include_results=false,
+        model_input=selected.direct_model.map(model => model.output),
       )
-      is Some(ceiling) else {
-      return Err(MissingCeiling(field))
-    }
-    let value = @capacity_policy.ceiling_value(ceiling)
-    if value < 0L || value > 2147483647L {
-      return Err(InvalidCeiling(field))
-    }
-    bounds.push(value.to_int())
-  }
-  if source_free {
-    // The original Host policy is selected before compilation and retained in
-    // this same Plan. Values do not acquire a synthetic Source policy/receipt.
-    guard source_free_policy is Some(original) else {
-      return Err(UnsupportedGraph)
-    }
-    return issue_client_serialization_plan_graph_with_source_free_policy(
-        owner,
-        task,
-        step,
-        original,
-        bounds[0],
-        bounds[1],
-        max_nodes,
-        sequence_limits,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-        include_results=false,
+    None if @strategy.graph_source_free_inputs_complete(owner.graph) =>
+      Err(UnsupportedGraph)
+    None =>
+      issue_acquired_client_serialization_plan_graph(
+        owner, selected.task, selected.step, selected.rows, selected.bytes,
+        max_nodes, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+        false,
+        effect_component=@strategy.graph_program_has_effects(owner.graph),
+        model_input=selected.model,
       )
-      .map(value => Some(value))
-      .map_err(issue => Generation(issue))
   }
-  let serialization = match
-    issue_acquired_client_serialization_plan_graph(
-      owner,
-      task,
-      step,
-      bounds[0],
-      bounds[1],
-      max_nodes,
-      sequence_limits,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      false,
-      effect_component=true,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Generation(issue))
+}
+
+///|
+// The Model's existing prefix path needs only the checked Content Graph.
+fn issue_client_serialization_effect_plan(
+  owner : PreparedClientProgram,
+  sequence_limits : @lower.SequenceLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
+) -> Result[ClientSerializationPlanGraph?, ClientSerializationEffectPlanIssue] {
+  match select_client_serialization_effect_output(owner, source_free_policy) {
+    Err(issue) => Err(issue)
+    Ok(NoCompilerContent) => Ok(None)
+    Ok(CompilerContent(selected)) =>
+      issue_selected_client_compiler_content_graph(
+        owner, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+      ).map(value => Some(value)).map_err(issue => Generation(issue))
   }
-  Ok(Some(serialization))
 }
 
 ///|
@@ -127,43 +156,24 @@ fn issue_client_serialization_effect_plan(
 /// component instead of reconstructing a prefix or dropping generation.
 fn issue_client_serialization_effect_component(
   owner : PreparedClientProgram,
+  selected : ClientCompilerContentOutput,
   sequence_limits : @lower.SequenceLimits,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
-) -> Result[
-  ClientSerializationTaskComponent?,
-  ClientSerializationEffectPlanIssue,
-] {
+) -> Result[ClientSerializationTaskComponent, ClientSerializationEffectPlanIssue] {
   let serialization = match
-    issue_client_serialization_effect_plan(
-      owner,
-      sequence_limits,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      source_free_policy~,
+    issue_selected_client_compiler_content_graph(
+      owner, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
     ) {
-    Ok(Some(value)) => value
-    Ok(None) => return Ok(None)
-    Err(issue) => return Err(issue)
+    Ok(value) => value
+    Err(issue) => return Err(Generation(issue))
   }
-  let task = serialization.task
-  let step = serialization.step
+  let task = selected.task
+  let step = selected.step
+  let terminal = selected.terminal
   let barrier = serialization.barrier
-  let preparation = @lower.bound_preparation(
-    @lower.serialization_owner(barrier),
-  )
-  guard client_task_output_step(
-      owner.graph,
-      task,
-      @lower.node_count(preparation),
-    )
-    is Some(terminal) &&
-    terminal >= step else {
-    return Err(UnsupportedGraph)
-  }
+  let preparation = @lower.bound_preparation(@lower.serialization_owner(barrier))
   let base = parse_plan_identity_value(
     serialization.graph.wire,
     max_wire_bytes,
@@ -245,10 +255,7 @@ fn issue_client_serialization_effect_component(
                 @lower.serialization_owner(barrier),
                 source,
                 source,
-                "task_" +
-                task.to_string() +
-                "_before_serialize_reference_" +
-                source.to_string(),
+                client_content_prefix_reference_node_id(task, source),
                 sequence_limits,
                 max_wire_bytes,
                 max_nodes,
@@ -328,8 +335,8 @@ fn issue_client_serialization_effect_component(
     @encode.begin_array(writer)
     @encode.end_array(writer)
     @encode.end_object(writer)
-    Ok(
-      Some({
+    Ok({
+        selected,
         serialization,
         input: serialization.input,
         output,
@@ -340,8 +347,7 @@ fn issue_client_serialization_effect_component(
           standard_progress_keys: None,
         },
         external_ports,
-      }),
-    )
+      })
   } catch {
     _ => Err(Encoding)
   }
@@ -358,26 +364,11 @@ fn client_serialization_plan_edge(
 ) -> @canonical.CanonicalValue? {
   try {
     let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
-    @encode.begin_object(writer)
-    @encode.key(writer, "carrier")
-    @encode.string_value(writer, source.output_carrier)
-    @encode.key(writer, "contract_cid")
-    @encode.string_value(writer, source.output_contract_cid)
-    @encode.key(writer, "from")
-    @encode.begin_object(writer)
-    @encode.key(writer, "node_id")
-    @encode.string_value(writer, source.node_id)
-    @encode.key(writer, "port")
-    @encode.string_value(writer, source.output_port)
-    @encode.end_object(writer)
-    @encode.key(writer, "to")
-    @encode.begin_object(writer)
-    @encode.key(writer, "node_id")
-    @encode.string_value(writer, node_id)
-    @encode.key(writer, "port")
-    @encode.string_value(writer, port)
-    @encode.end_object(writer)
-    @encode.end_object(writer)
+    emit_client_compilation_data_edge(
+      writer, source.output_carrier, source.output_contract_cid,
+      source.node_id, source.output_port, node_id, port,
+      (value, writer) => @encode.string_value(writer, value),
+    )
     parse_plan_identity_value(
       @encode.finish(writer),
       max_wire_bytes,

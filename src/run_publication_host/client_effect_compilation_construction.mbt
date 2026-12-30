@@ -2,8 +2,7 @@
 /// The existing cold material reader retains these SAME checked originals.
 /// This fixed view is sizing input, not a compiler, Run, grant or reservation.
 pub struct ClientEffectCompilationConstructionInput {
-  priv owner : PreparedClientEffectComputation
-  priv components : Array[ClientInferPlanGraph]
+  priv selection : ClientEffectCompilerSelection
   priv normalization : ClientEffectNormalizationInventory?
   priv sequence : @lower.SequenceLimits
 }
@@ -29,24 +28,7 @@ pub fn client_effect_compilation_construction_matches(
   value : ClientEffectCompilationConstruction,
   owner : PreparedClientEffectComputation,
 ) -> Bool {
-  physical_equal(value.input.owner, owner)
-}
-
-///|
-// Model component wrappers remain the actual checker/graph outputs.
-fn client_effect_construction_view(
-  input : ClientEffectCompilationConstructionInput,
-) -> Result[PreparedClientProgram, ClientValuesExecutablePlanIssue] {
-  let result = if input.components.length() == 1 {
-    client_effect_compilation_original_view(
-      input.owner,
-      Some(input.components[0]),
-      [],
-    )
-  } else {
-    client_effect_compilation_original_view(input.owner, None, input.components)
-  }
-  result.map_err(_ => TaskGraph(UnsupportedGraph))
+  physical_equal(value.input.selection.owner, owner)
 }
 
 ///|
@@ -70,25 +52,24 @@ pub fn prepared_client_effect_measurement_storage(
     ) {
     return Err(InvalidLimits)
   }
-  let value = match client_effect_construction_view(input) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  let { owner, program: value, content, .. } = input.selection
+  let components = input.selection.models()
   guard client_pure_measurement_storage_owned(
       value,
-      input.components,
+      components,
+      content,
       allow_empty_results=true,
     )
     is Some(base) else {
     return Err(Encoding)
   }
   let count = @syntax.effect_header_count(
-    @checked.effect_program_static_headers(input.owner.candidate),
+    @checked.effect_program_static_headers(owner.candidate),
   ).to_int64()
-  let selections = input.owner.target_selections
+  let selections = owner.target_selections
     .map(value => value.entries.length().to_int64())
     .unwrap_or(0L)
-  let headers = @checked.effect_program_static_headers(input.owner.candidate)
+  let headers = @checked.effect_program_static_headers(owner.candidate)
   let mut changes = 0L
   for index in 0..<@syntax.effect_header_count(headers) {
     guard @syntax.effect_header_at(headers, index) is Some(header) else {
@@ -155,12 +136,10 @@ pub fn measure_prepared_client_effect_compilation_construction(
   ClientEffectCompilationConstruction,
   ClientValuesExecutablePlanIssue,
 ] {
-  let value = match client_effect_construction_view(input) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  let { owner, program: value, content, .. } = input.selection
+  let components = input.selection.models()
   if input.normalization is Some(original) &&
-    !client_effect_normalization_inventory_matches(original, input.owner) {
+    !client_effect_normalization_inventory_matches(original, owner) {
     return Err(TaskGraph(UnsupportedGraph))
   }
   let profiles = match input.normalization {
@@ -177,8 +156,9 @@ pub fn measure_prepared_client_effect_compilation_construction(
     limits.max_wire_bytes,
     limits.max_nodes,
     limits.max_depth,
-    input.components,
-    effect=Some(input.owner),
+    components,
+    content,
+    effect=Some(owner),
     extra_profiles=profiles,
   ).map(geometry => { input, geometry, })
 }

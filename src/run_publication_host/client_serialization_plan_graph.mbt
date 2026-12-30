@@ -37,32 +37,54 @@ priv struct ClientSerializationWholeSources {
 pub fn prepared_client_terminal_serialization_ceilings(
   owner : PreparedClientProgram,
 ) -> (Int32, Int32)? {
-  let policy = @checked.checked_host_capacity_policy(
-    @strategy.graph_program(owner.graph),
-  )
-  guard terminal_serialization_ceiling(policy, "max_artifact_bytes", None)
-    is Some(bytes) &&
-    terminal_serialization_ceiling(policy, "max_artifact_rows", Some(bytes))
-    is Some(rows) else {
-    return None
-  }
-  Some((rows, bytes))
+  read_client_content_bounds(owner, true).to_option()
 }
 
 ///|
-fn terminal_serialization_ceiling(
+// Use the sealed scalar policy already admitted by Check. Its closed
+// inventory is bounded independently of the Content constructor. Terminal
+// Model generation retains its existing rows-from-bytes fallback.
+fn read_client_content_bounds(
+  owner : PreparedClientProgram,
+  rows_from_bytes : Bool,
+) -> Result[(Int32, Int32), ClientSerializationEffectPlanIssue] {
+  let policy = @checked.checked_host_capacity_policy(
+    @strategy.graph_program(owner.graph),
+  )
+  let rows = "max_artifact_rows"
+  let bytes = "max_artifact_bytes"
+  if rows_from_bytes {
+    read_client_content_ceiling(policy, bytes, None).bind(byte_limit => {
+      read_client_content_ceiling(policy, rows, Some(byte_limit)).map(row_limit => {
+        (row_limit, byte_limit)
+      })
+    })
+  } else {
+    read_client_content_ceiling(policy, rows, None).bind(row_limit => {
+      read_client_content_ceiling(policy, bytes, None).map(byte_limit => {
+        (row_limit, byte_limit)
+      })
+    })
+  }
+}
+
+///|
+fn read_client_content_ceiling(
   policy : @capacity_policy.Policy,
   field : String,
   fallback : Int32?,
-) -> Int32? {
+) -> Result[Int32, ClientSerializationEffectPlanIssue] {
   guard @capacity_policy.ceiling(policy, field) is Some(original) else {
-    return fallback
+    return match fallback {
+      Some(value) => Ok(value)
+      None => Err(MissingCeiling(field))
+    }
   }
   let value = @capacity_policy.ceiling_value(original)
   if value >= 0L && value <= 2147483647L {
-    Some(value.to_int())
+    Ok(value.to_int())
   } else {
-    None
+    Err(InvalidCeiling(field))
   }
 }
 

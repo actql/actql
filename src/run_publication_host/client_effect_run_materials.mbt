@@ -460,26 +460,6 @@ pub fn admit_client_effect_run_materials(
       }
     }
   }
-  // The original parser/checker/Model preparation has already completed.
-  // A caller may grow its SAME current construction holding here, before
-  // the single artifact compiler. Failure retains that caller's responsibility.
-  // Existing wire-only/default and already-compiled entrances stay unchanged.
-  if original_compilation is None && before_compilation is Some(prepare) {
-    let components = match infer {
-      Some(component) => [component]
-      None => infers
-    }
-    match
-      prepare({
-        owner: prepared,
-        components,
-        normalization: normalization_profile,
-        sequence,
-      }) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
   let compilation = match original_compilation {
     Some(original) => {
       if !physical_equal(original.owner, prepared) ||
@@ -491,25 +471,33 @@ pub fn admit_client_effect_run_materials(
       }
       original
     }
-    None =>
-      match
-        issue_client_effect_compilation_internal(
-          prepared,
-          manifests,
-          sequence,
-          limits.max_sequence_steps,
-          limits.max_sequence_work,
-          limits.max_evidence_bytes,
-          limits.max_evidence_nodes,
-          limits.max_evidence_depth,
-          normalization_profile,
-          infer~,
-          infers~,
-          source_free_policy~,
-        ) {
+    None => {
+      let selection = match
+        select_client_effect_compiler(prepared, infer, infers, source_free_policy) {
+        Ok(selection) => selection
+        Err(issue) => return Err(Compilation(issue))
+      }
+      if before_compilation is Some(prepare) {
+        match prepare({ selection, normalization: normalization_profile, sequence }) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
+      match issue_selected_client_effect_compilation(
+        selection,
+        manifests,
+        sequence,
+        limits.max_sequence_steps,
+        limits.max_sequence_work,
+        limits.max_evidence_bytes,
+        limits.max_evidence_nodes,
+        limits.max_evidence_depth,
+        normalization_profile,
+      ) {
         Ok(value) => value
         Err(issue) => return Err(Compilation(issue))
       }
+    }
   }
   let evidence = fn(name : String, wire : String) {
     let purpose = name + "_read"

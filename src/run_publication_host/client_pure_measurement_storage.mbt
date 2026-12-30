@@ -20,7 +20,7 @@ pub fn prepared_client_pure_measurement_storage(
     ) {
     return Err(InvalidLimits)
   }
-  match client_pure_measurement_storage_owned(value, []) {
+  match client_pure_measurement_storage_owned(value, [], NoCompilerContent) {
     Some(units) => Ok(units)
     None => Err(Encoding)
   }
@@ -46,7 +46,13 @@ pub fn prepared_client_model_measurement_storage(
     ) {
     return Err(InvalidLimits)
   }
-  match client_pure_measurement_storage_owned(value, components) {
+  let content = match select_client_terminal_model_content_output(
+      value, components, None,
+    ) {
+    Ok(content) => content
+    Err(issue) => return Err(TaskGraph(issue))
+  }
+  match client_pure_measurement_storage_owned(value, components, content) {
     Some(units) => Ok(units)
     None => Err(Encoding)
   }
@@ -92,6 +98,7 @@ pub fn prepared_client_serialization_measurement_storage(
     client_pure_measurement_storage_owned(
       value,
       [],
+      NoCompilerContent,
       serialization=Some(component),
     ) {
     Some(units) => Ok(units)
@@ -103,6 +110,7 @@ pub fn prepared_client_serialization_measurement_storage(
 fn client_pure_measurement_storage_owned(
   value : PreparedClientProgram,
   components : Array[ClientInferPlanGraph],
+  content : ClientCompilerContentPlan,
   serialization~ : ClientSerializationPlanGraph? = None,
   allow_empty_results~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
@@ -116,6 +124,8 @@ fn client_pure_measurement_storage_owned(
   let mut component_nodes = 0L
   let mut component_edges = 0L
   let mut component_count = components.length().to_int64()
+  let mut content_fragments = 0L
+  let mut content_inputs = 0L
   for component in components {
     guard client_infer_graph_original_parts(
         component, value, 2147483647, 2147483647, 2147483647,
@@ -205,22 +215,58 @@ fn client_pure_measurement_storage_owned(
       }
     }
   }
-  let terminal = client_terminal_model_content(components)
-  let profile = if terminal is Some(_) {
-    2L
-  } else if component_count != 0L {
-    1L
-  } else {
-    0L
+  let profile = match content {
+    NoCompilerContent => if component_count != 0L { 1L } else { 0L }
+    CompilerContent(selected) if selected.model is Some(_) => 2L
+    CompilerContent(_) => 1L
+  }
+  if content is CompilerContent(selected) {
+    guard @strategy.graph_task_owner(graph, selected.task) is Some(owner) else {
+      return None
+    }
+    let preparation = @lower.bound_preparation(owner)
+    let source_count = @pipeline.input_count(@lower.pipeline(preparation)).to_int64()
+    let mut suffix_ports = 0L
+    let mut prefix_references = 0L
+    for step in (selected.step + 1)..<(selected.terminal + 1) {
+      guard @lower.node_at(preparation, step) is Some(node) else { return None }
+      for port in 0..<@lower.node_input_count(node) {
+        suffix_ports += 1L
+        match @lower.node_input_target(node, port) {
+          Some(@pipeline.Step(producer)) if producer < selected.step =>
+            prefix_references += 1L
+          _ => ()
+        }
+      }
+    }
+    // Each distinct earlier producer requires at most one fragment. Bound
+    // its work array and input occurrences before the measurement map exists.
+    let references = Int64::min(prefix_references, selected.step.to_int64())
+    content_fragments = (selected.terminal - selected.step).to_int64() + references
+    content_inputs = @journal_capacity.checked_nonnegative_add_scaled_value(
+      suffix_ports, references, source_count,
+    )
+    guard content_inputs >= 0L else { return None }
+    if selected.model is None {
+      component_nodes += 2L
+      component_edges += 1L
+    }
+    component_nodes += content_fragments
+    component_edges += suffix_ports + content_inputs
+  }
+  let measured_fragments = ordinary + content_fragments
+  guard @execution.checked_preparation_add_product(ports, content_inputs, 1L)
+    is Some(measured_ports) else {
+    return None
   }
   // Each Fragment has initial, projected, wire and output-contract geometry.
   let task_tuples = 4L
   // Each Result holds its six projection geometries, original Plan geometry
   // and max(direct, projected) root. Data edges and fact/witness bodies each
   // hold one three-scalar geometry; graph arrays borrow those same tuples.
-  guard @execution.checked_preparation_add_product(0L, ordinary, task_tuples)
+  guard @execution.checked_preparation_add_product(0L, measured_fragments, task_tuples)
     is Some(tuples) &&
-    @execution.checked_preparation_add_product(tuples, ports, 1L)
+    @execution.checked_preparation_add_product(tuples, measured_ports, 1L)
     is Some(tuples) &&
     @execution.checked_preparation_add_product(tuples, results, 8L)
     is Some(tuples) &&
@@ -236,14 +282,14 @@ fn client_pure_measurement_storage_owned(
     is Some(tuples) &&
     @execution.checked_preparation_add_product(tuples, tasks, 1L)
     is Some(records) &&
-    @execution.checked_preparation_add_product(records, ordinary, 1L)
+    @execution.checked_preparation_add_product(records, measured_fragments, 1L)
     is Some(records) &&
     @execution.checked_preparation_add_product(records, results, 1L)
     is Some(records) &&
     @execution.checked_preparation_add_product(records, profile, 1L)
     is Some(records) &&
     @execution.checked_preparation_add_product(0L, tuples, 3L) is Some(words) &&
-    @execution.checked_preparation_add_product(0L, ordinary, 8L)
+    @execution.checked_preparation_add_product(0L, measured_fragments, 8L)
     is Some(references) &&
     @execution.checked_preparation_add_product(references, results, 6L)
     is Some(references) &&
@@ -256,11 +302,11 @@ fn client_pure_measurement_storage_owned(
   // fragments, Results, projections, names, graph nodes/edges/roots, three
   // fact arrays and two witness arrays; each Fragment owns its port array.
   // The result-CID placeholder array contains inline Unit values, not refs.
-  guard @execution.checked_preparation_add_product(15L, ordinary, 1L)
+  guard @execution.checked_preparation_add_product(15L, measured_fragments, 1L)
     is Some(arrays) &&
     @execution.checked_preparation_add_product(arrays, profile, 1L)
     is Some(arrays) &&
-    @execution.checked_preparation_add_product(0L, ordinary, 2L) is Some(items) &&
+    @execution.checked_preparation_add_product(0L, measured_fragments, 2L) is Some(items) &&
     @execution.checked_preparation_add_product(items, tasks, 2L) is Some(items) &&
     @execution.checked_preparation_add_product(items, component_count, 1L)
     is Some(items) &&
@@ -271,7 +317,7 @@ fn client_pure_measurement_storage_owned(
     @execution.checked_preparation_add_product(items, results, 6L)
     is Some(items) &&
     @execution.checked_preparation_add_product(items, edges, 1L) is Some(items) &&
-    @execution.checked_preparation_add_product(items, ports, 1L) is Some(items) &&
+    @execution.checked_preparation_add_product(items, measured_ports, 1L) is Some(items) &&
     @execution.checked_preparation_add_product(items, facts, 3L) is Some(items) &&
     @execution.checked_preparation_add_product(items, witnesses, 2L)
     is Some(items) &&
@@ -288,22 +334,26 @@ fn client_pure_measurement_storage_owned(
     is Some(records) &&
     @execution.checked_preparation_add_product(references, geometry_reports, 4L)
     is Some(references) &&
-    @execution.checked_preparation_add_product(references, ordinary, 3L)
+    @execution.checked_preparation_add_product(references, measured_fragments, 3L)
     is Some(references) &&
     @execution.checked_preparation_add_product(words, geometry_reports, 9L)
     is Some(words) &&
     @execution.checked_preparation_add_product(items, geometry_reports, 1L)
     is Some(items) &&
+    @execution.checked_preparation_add_product(records, content_inputs, 1L)
+    is Some(records) &&
+    @execution.checked_preparation_add_product(references, content_inputs, 3L)
+    is Some(references) &&
     @shape.collection_construction_extent({
       records,
       record_references: references + 9L,
       record_words: words,
-      reference_arrays: arrays + 5L,
+      reference_arrays: arrays + (if content_fragments > 0L { 6L } else { 5L }),
       reference_items: items,
       scalar_arrays: 1L,
       scalar_items: results,
-      maps: 1L,
-      map_entries: component_count,
+      maps: if content_fragments > 0L { 2L } else { 1L },
+      map_entries: component_count + (if content_fragments > 0L { content_fragments + 2L } else { 0L }),
     })
     is Some(collections) else {
     return None
@@ -335,7 +385,7 @@ fn client_pure_measurement_storage_owned(
     owned_utf16_units: text,
     owned_wire_bytes: 0L,
   }
-  guard terminal is Some((_, task, step)) else { return Some(base) }
+  guard content is CompilerContent(selected) else { return Some(base) }
   // This component is measured before issuance. Its Content geometry contains
   // five tuples and five collection slots (only the node array has an item).
   // The policy report holds collection counts and three body geometries.
@@ -350,7 +400,7 @@ fn client_pure_measurement_storage_owned(
       record_headers: 17L,
       reference_slots: 23L,
       scalar_words: 41L,
-      owned_utf16_units: client_serialization_node_id(task, step)
+      owned_utf16_units: client_serialization_node_id(selected.task, selected.step)
       .length()
       .to_int64(),
       owned_wire_bytes: 0L,

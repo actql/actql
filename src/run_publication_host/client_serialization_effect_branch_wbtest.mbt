@@ -24,32 +24,47 @@ test "Content Effect Plan retains an original pre-generation branch and its capt
   assert_eq(@strategy.graph_captured_prefix(owner.graph), 1)
   assert_eq(@checked.unit_count(@strategy.graph_program(owner.graph)), 2)
   prepare_client_query_acquisition(owner, 0, 0).unwrap() |> ignore
+  let selection = select_client_effect_compiler(effect, None, [], None).unwrap()
+  guard selection.content is CompilerContent(selected) else {
+    fail("Missing checked Content output")
+  }
   let component = issue_client_serialization_effect_component(
-      owner,
-      run_materials_limits().sequence,
-      1000000,
-      100000,
-      100,
-      source_free_policy=None,
-    )
-    .unwrap()
-    .unwrap()
+    owner,
+    selected,
+    run_materials_limits().sequence,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
   let branch_id = "task_1_before_serialize_reference_0"
   assert_true(component.graph.wire.contains(branch_id))
   assert_false(component.graph.wire.contains("REL.values"))
   let branch = component.external_ports.filter(port => port.1 == branch_id)
   assert_eq(branch.length(), 1)
   assert_eq((branch[0].0, branch[0].2), ("rows", "rows"))
-  let plan = issue_prepared_client_effect_compilation(
-    effect,
-    run_materials_manifests(),
-    run_materials_limits().sequence,
-    1000,
-    10000,
-    1000000,
-    100000,
-    100,
-    source_free_policy=None,
+  let codec = client_standard_pure_compilation_limits()
+  let manifests = run_materials_manifests()
+  let construction : ClientEffectCompilationConstructionInput = {
+    selection,
+    normalization: None,
+    sequence: run_materials_limits().sequence,
+  }
+  assert_true(
+    prepared_client_effect_measurement_storage(construction, codec) is Ok(_),
+  )
+  let measured = measure_prepared_client_effect_compilation_construction(
+    construction, manifests, codec,
+  ).unwrap()
+  let plan = issue_selected_client_effect_compilation(
+    selection,
+    manifests,
+    construction.sequence,
+    codec.max_facts,
+    codec.max_witnesses,
+    codec.max_wire_bytes,
+    codec.max_nodes,
+    codec.max_depth,
+    None,
   )
   let plan = match plan {
     Ok(value) => value
@@ -69,6 +84,24 @@ test "Content Effect Plan retains an original pre-generation branch and its capt
   let wire = client_task_executable_plan_wire(
     client_effect_compilation_plan(plan),
   )
+  let graph_geometry = client_effect_compilation_construction_geometry(measured)
+  let actual_plan = parse_plan_identity_value(
+    wire,
+    codec.max_wire_bytes,
+    codec.max_nodes,
+    codec.max_depth,
+  ).unwrap()
+  for
+    (field, bound) in [
+      ("nodes", graph_geometry.nodes),
+      ("data_edges", graph_geometry.edges),
+      ("root_refs", graph_geometry.roots),
+    ] {
+    assert_compilation_geometry_covers(
+      bound,
+      @canonical.object_field(actual_plan, field).unwrap(),
+    )
+  }
   // The source producer must bind the branch as well as the serializer input.
   assert_true(
     wire.contains(

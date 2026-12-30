@@ -1577,9 +1577,9 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     100,
     include_results=false,
   ).unwrap()
+  let selection = select_client_effect_compiler(owner, Some(component), [], None).unwrap()
   let construction_input = {
-    owner,
-    components: [component],
+    selection,
     normalization: None,
     sequence: run_materials_limits().sequence,
   }
@@ -1821,18 +1821,10 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
   assert_false(
     client_effect_compilation_construction_matches(measured, foreign),
   )
+  // Construction sizing cannot receive a model owned by another preparation.
   assert_true(
-    measure_prepared_client_effect_compilation_construction(
-      {
-        owner: foreign,
-        components: [component],
-        normalization: None,
-        sequence: run_materials_limits().sequence,
-      },
-      manifests,
-      codec,
-    )
-    is Err(TaskGraph(UnsupportedGraph)),
+    select_client_effect_compiler(foreign, Some(component), [], None)
+    is Err(ForeignInferOwner),
   )
   let template = parse_plan_identity_value(
     @publication.run_evidence_value_json(compilation.compiled.template),

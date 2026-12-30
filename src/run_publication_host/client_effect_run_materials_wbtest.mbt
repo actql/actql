@@ -413,7 +413,7 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
     effect_limits,
     expected_request=Some(request),
     before_compilation=Some(input => {
-      quote = Some((input.sequence.max_rows, input.components.length()))
+      quote = Some((input.sequence.max_rows, input.selection.models().length()))
       let codec = {
         max_facts: limits.max_sequence_steps,
         max_witnesses: limits.max_sequence_work,

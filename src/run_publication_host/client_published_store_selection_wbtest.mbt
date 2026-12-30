@@ -25,6 +25,7 @@ fn published_selection_prepare(
   foreign_publication~ : Bool = false,
   member_limit~ : Int32 = 2,
   model_content~ : Bool = false,
+  terminal_content~ : Bool = false,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] raise {
   let base = published_selection_environment()
   let environment = if model_content {
@@ -101,7 +102,16 @@ fn published_selection_prepare(
   }
   let document =
     #|{"version":"actql/0.1","id":"published-store-selection","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"value":{"type":"string","nullable":false}},"rows":[{"id":"one","value":"original"}]},"as":"selected"}],"results":{"out":{"from":"selected","fields":["id","value"]}},"effects":{"save":{"command":{"contract":"command:fixture.upload.v1","from":{"result":"out"},"input":{"id":{"field":"id"},"value":{"field":"value"}},"target":{"published_store":{"mapping_ref":"mapping:fixture.archive.v1","target_ref":"connector://storage/archive"}}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
-  let document = if model_content {
+  let document = if terminal_content {
+    document
+    .replace(
+      old="\"as\":\"selected\"}],",
+      new="\"as\":\"seed\"},{\"serialize\":{\"format\":\"jsonl\",\"fields\":[\"id\",\"value\"],\"name\":\"one.jsonl\",\"preserve_order\":true,\"bounds\":{\"max_rows\":1,\"max_bytes\":128}},\"as\":\"selected\"}],",
+    )
+    .replace(old="\"fields\":[\"id\",\"value\"]}},\"effects\"", new="\"fields\":[\"name\"]}},\"effects\"")
+    .replace(old="{\"field\":\"id\"}", new="{\"field\":\"name\"}")
+    .replace(old="{\"field\":\"value\"}", new="{\"field\":\"name\"}")
+  } else if model_content {
     let old_steps =
       #|}],"results":{"out"
     let content_steps =
@@ -134,6 +144,55 @@ fn published_selection_prepare(
     limits,
     update_targets~,
     store_targets~,
+  )
+}
+
+///|
+test "saved published STORE measures the original terminal Content compiler without Model" {
+  let owner = published_selection_prepare(terminal_content=true).unwrap()
+  let defaults = run_materials_limits()
+  let manifests = run_materials_manifests()
+  let limits : ClientPureCompilationLimits = {
+    max_facts: defaults.max_sequence_steps,
+    max_witnesses: defaults.max_sequence_work,
+    max_wire_bytes: defaults.max_evidence_bytes,
+    max_nodes: defaults.max_evidence_nodes,
+    max_depth: defaults.max_evidence_depth,
+  }
+  let selection = select_client_effect_compiler(
+    owner, None, [], Some(serialization_plan_test_policy()),
+  ).unwrap()
+  let input : ClientEffectCompilationConstructionInput = {
+    selection,
+    normalization: None,
+    sequence: defaults.sequence,
+  }
+  assert_true(prepared_client_effect_published_store_selected(owner))
+  assert_true(prepared_client_effect_measurement_storage(input, limits) is Ok(_))
+  let measured = measure_prepared_client_effect_compilation_construction(
+    input, manifests, limits,
+  ).unwrap()
+  assert_true(client_effect_compilation_construction_matches(measured, owner))
+  let geometry = client_effect_compilation_construction_geometry(measured)
+  let (content, _) = geometry.terminal_content.unwrap()
+  assert_eq(content.nodes.length(), 2)
+  assert_eq(content.edges.length(), 1)
+  let compiled = issue_selected_client_effect_compilation(
+    selection,
+    manifests,
+    defaults.sequence,
+    limits.max_facts,
+    limits.max_witnesses,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    None,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      compiled.compiled.serialization.unwrap().owner.graph,
+      @strategy.checked_effect_computation_graph(owner.graph),
+    ),
   )
 }
 
