@@ -164,7 +164,10 @@ pub fn ClientProjectLocalFileCatalog::bind_content_profile(
     is Some(view) else {
     return Some(self)
   }
-  guard @row_host.installed_row_read_profile_construction_inventory(declaration)
+  guard @row_host.installed_row_read_profile_construction_inventory(
+      declaration,
+      view.source_ref,
+    )
     is Some((peak, retained)) &&
     reserve(peak, retained) &&
     @row_host.bind_installed_row_read_profile(declaration, view.source_ref)

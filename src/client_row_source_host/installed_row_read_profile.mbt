@@ -7,12 +7,8 @@ pub fn bind_installed_row_read_profile(
   source_ref : String,
 ) -> Result[RowDeclaration, RowMappingIssue] {
   guard row_declaration_file_read_profile(declaration, source_ref) is None &&
-    row_declaration_view(declaration, source_ref) is Some(view) &&
-    row_declaration_keyed_read_schema_identities(declaration, source_ref)
-    is Some((request, response)) &&
-    declaration.views.search_by(item => physical_equal(item, view))
-    is Some(index) &&
-    declaration.view_bodies.get(index) is Some(wire) else {
+    keyed_read_view(declaration, source_ref) is Some((view, wire)) &&
+    keyed_read_schema_identities(view, wire) is Some((request, response)) else {
     return Err(InvalidSpecification)
   }
   let body = try {
@@ -54,42 +50,29 @@ pub fn bind_installed_row_read_profile(
 }
 
 ///|
-/// Before-construction quote for the fixed descriptor and the SAME declaration
-/// export/JS metadata view. Bound by actual retained metadata, never file bytes,
-/// rows or a codec policy maximum. The installing Source material funds it.
+/// The catalog is already retained. Only the selected View is parsed to
+/// obtain its schema identities before sealing the fixed descriptor.
 pub fn installed_row_read_profile_construction_inventory(
   declaration : RowDeclaration,
+  source_ref : String,
 ) -> (
   @execution.PreparationRepresentationUnits,
   @execution.PreparationRepresentationUnits,
 )? {
-  let mut units = 0L
-  for wires in [declaration.contracts, declaration.view_bodies] {
-    for wire in wires {
-      guard @execution.checked_preparation_add_product(
-          units,
-          wire.length().to_int64(),
-          1L,
-        )
-        is Some(next) else {
-        return None
-      }
-      units = next
-    }
-  }
-  guard units < 44739242L &&
+  guard keyed_read_view(declaration, source_ref) is Some((_, wire)) &&
+    relation_restore_wire_geometry(wire) is Some(geometry) &&
     @execution.preparation_indexed_json_parse_units(2048, 32, 2, false)
     is Some(parsed) &&
     @execution.preparation_json_writer_units(2048, 32, 2) is Some(writer) &&
     @encode.hash_writer_construction_inventory(32, 2) is Some(hash) &&
     relation_construction_json_forest(128L) is Some(tree) &&
     @execution.preparation_indexed_json_parse_units(
-      (12L * units + 4096L).to_int(),
-      (8L * units + 128L).to_int(),
-      (units + 32L).to_int(),
+      geometry.bytes,
+      geometry.nodes,
+      geometry.depth,
       false,
     )
-    is Some(exported) &&
+    is Some(view_parser) &&
     @shape.collection_construction_extent({
       // Enum H1/R4/W1, declaration H1/R11, Some H1/R1/W1, quote/
       // result/projection frontiers and the old/new profile backing coexist.
@@ -126,7 +109,7 @@ pub fn installed_row_read_profile_construction_inventory(
       @execution.preparation_collection_units(controls),
     ])
     is Some(retained) &&
-    @execution.compose_preparation_representation([retained, exported])
+    @execution.compose_preparation_representation([retained, view_parser])
     is Some(peak) else {
     return None
   }

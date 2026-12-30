@@ -418,6 +418,36 @@ test "Project contents lends the admitted listing and response profile only to i
       bytes(peak) == Some(requested) && bytes(held) == Some(retained)
     })
     .unwrap()
+  // The Catalog owns the CSV Views. Binding the contents codec only
+  // decodes the same contents wire, even with sibling tables installed.
+  let with_csv = @host.admit_client_project_connections(
+      (
+        #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64","score":"int64"},"key":["id"]},"other":{"path":"other.csv","columns":{"id":"int64","score":"int64"},"key":["id"]}}}}}
+      ),
+    )
+    .unwrap()
+    .local_files(0, 100, 2)
+    .unwrap()
+    .prepare_catalog_specification("/project/data", project_file_listing_limits)
+    .unwrap()
+    .issue()
+    .unwrap()
+  assert_eq(
+    with_csv.declaration.views.length(),
+    original.declaration.views.length() + 2,
+  )
+  assert_true(
+    with_csv.bind_content_profile((peak, _) => {
+      bytes(peak).unwrap() <= requested - 1L
+    })
+    is None,
+  )
+  let bound = with_csv
+    .bind_content_profile((peak, held) => {
+      bytes(peak) == Some(requested) && bytes(held) == Some(retained)
+    })
+    .unwrap()
+  assert_eq(bound.declaration.catalog_cid, with_csv.declaration.catalog_cid)
   let other = issue()
     .bind_content_profile((peak, held) => {
       bytes(peak) == Some(requested) && bytes(held) == Some(retained)

@@ -8,6 +8,7 @@ test "installed identity row codec binds only the same original response declara
     .unwrap()
   let (quote, retained) = installed_row_read_profile_construction_inventory(
     original,
+    view.source_ref,
   ).unwrap()
   let held = @execution.preparation_representation_cost(retained).unwrap()
   assert_true(
