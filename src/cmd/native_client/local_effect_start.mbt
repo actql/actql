@@ -146,34 +146,19 @@ async fn local_effect_prepare_start_with_clocks(
   let observed_at = utc_now()
   // The existing Owner looks up this exact request before issuing a Policy.
   // A concurrent accepted request selects its saved original, not this clock.
-  let policy = local_run_policy_binding(
-    host,
-    settings,
-    crypto,
-    business=Some(business),
+  let binding = local_run_policy_binding(settings, business)
+  let selected = local_business_policy_result(
+    business,
+    business.capture.prepare_local_compiled_run_in_original_read(
+      binding,
+      reference,
+      preparation,
+      request,
+      observed_at,
+      epoch_now(),
+      target_recovery~,
+    ),
   )
-  let selected = match policy {
-    None =>
-      Ok(
-        @local_host.NativeLocalRunPolicyPreparation::Pending(
-          installed.retention,
-          observed_at,
-        ).compiled_run_preparation(),
-      )
-    Some(binding) =>
-      local_business_policy_result(
-        business,
-        business.capture.prepare_local_compiled_run_in_original_read(
-          binding,
-          reference,
-          preparation,
-          request,
-          observed_at,
-          epoch_now(),
-          target_recovery~,
-        ),
-      )
-  }
   let (run, now, until) = match selected {
     Ok(ObserveAcceptedRun) => {
       if !submit_allowed() {
@@ -224,7 +209,6 @@ async fn local_effect_prepare_start_with_clocks(
       values=run.source_free,
     ) {
     Err(issue) if target_recovery is None &&
-      policy is Some(binding) &&
       issue.submission_refusal() is Some(problem) => {
       // Compilation has returned the Request loan. Now persist the
       // refusal against the exact preparing Submission.
@@ -258,7 +242,7 @@ async fn local_effect_prepare_start_with_clocks(
   if !submit_allowed() {
     stop("LocalSubmissionAuthorizationDenied")
   }
-  if native_effect && policy is Some(binding) {
+  if native_effect {
     let submission : @local_host.NativeLocalFileEffectSubmission = {
       reference,
       preparation,

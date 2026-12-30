@@ -123,6 +123,25 @@ fn effect_finite_cli_host(
 }
 
 ///|
+fn effect_finite_cli_read_policy(
+  host : @local_host.NativeLocalHostConnection,
+  settings : LocalHostSettings,
+  crypto : @local_crypto.Library,
+) -> @local_host.NativeLocalRunPolicyBinding raise {
+  effect_finite_cli_ok(
+    host.bind_run_policy_profile_for_read(
+      crypto,
+      settings.principal,
+      settings.connection,
+      settings.run_policy_profile_file.unwrap(),
+      settings.read_file.unwrap(),
+      settings.run_file.unwrap(),
+    ),
+    "read-policy",
+  )
+}
+
+///|
 fn effect_finite_cli_submission(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
@@ -199,7 +218,7 @@ async test "CLI Effect Policy remains fresh and unaccepted before the original R
     scope,
     @local_host.native_client_submission_request_id(reference),
   )
-  let binding = local_run_policy_binding(host, settings, crypto).unwrap()
+  let binding = effect_finite_cli_read_policy(host, settings, crypto)
   guard binding.prepare_submission_policy(
       reference, policy_preparation, request, "2026-10-12T00:00:00.000Z", 1791763200002.0,
     )
@@ -263,7 +282,7 @@ async test "CLI Effect finite prefix selects an accepted original before an inva
     scope,
     @local_host.native_client_submission_request_id(reference),
   )
-  let binding = local_run_policy_binding(host, settings, crypto).unwrap()
+  let binding = effect_finite_cli_read_policy(host, settings, crypto)
   guard binding.prepare_submission_policy(
       reference, preparation, request, "2026-10-12T00:00:00.000Z", 1791763200002.0,
     )
@@ -336,7 +355,7 @@ async test "CLI Effect finite prefix refuses an accepted legacy missing Policy i
     scope,
     @local_host.native_client_submission_request_id(reference),
   )
-  let binding = local_run_policy_binding(host, settings, crypto).unwrap()
+  let binding = effect_finite_cli_read_policy(host, settings, crypto)
   guard binding.prepare_submission_policy(
       reference, preparation, request, "2026-10-12T00:00:00.000Z", 1791763200002.0,
     )
@@ -402,7 +421,7 @@ test "actual Policy binding accepts finite retention with the same original comp
     scope,
     @local_host.native_client_submission_request_id(reference),
   )
-  let binding = local_run_policy_binding(host, settings, crypto).unwrap()
+  let binding = effect_finite_cli_read_policy(host, settings, crypto)
   guard binding.prepare_submission_policy(
       reference, preparation, request, "2026-10-12T00:00:00.000Z", 1791763200002.0,
     )
@@ -539,7 +558,7 @@ test "actual Policy binding reconciles the same original across lost acknowledge
     scope,
     @local_host.native_client_submission_request_id(reference),
   )
-  let binding = local_run_policy_binding(host, settings, crypto).unwrap()
+  let binding = effect_finite_cli_read_policy(host, settings, crypto)
   guard binding.prepare_submission_policy(
       reference, preparation, request, "2026-10-12T00:00:00.000Z", 1791763200002.0,
     )
@@ -656,8 +675,7 @@ test "actual Policy binding reconciles the same original across lost acknowledge
     "reopen.open",
   )
   defer reopened.close() |> ignore
-  let restored = local_run_policy_binding(reopened, settings, crypto)
-    .unwrap()
+  let restored = effect_finite_cli_read_policy(reopened, settings, crypto)
     .lookup_submitted_run_policy(reference, original.request, 1791763200008.0)
     .unwrap()
   assert_eq(@run_host.client_local_run_policy_original_body(restored), body)
