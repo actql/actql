@@ -258,12 +258,11 @@ fn[Cause] NativeRegisteredMutationOriginal::saved_read(
         }
         Err(_) => return None
       }
-      match (check.project)(response) {
-        Some(Verified) if check.role == Metadata => Some(true)
-        Some(WriteDenied) if check.role == Metadata => Some(false)
-        Some(Before(_, version, _)) if check.role != Metadata =>
-          Some(guard_version == Some(version))
-        Some(Absent(_)) if check.role != Metadata => Some(guard_version is None)
+      match project_registered_mutation_read(check, response) {
+        Some(Verified) => Some(true)
+        Some(WriteDenied) => Some(false)
+        Some(Before(_, version, _)) => Some(guard_version == Some(version))
+        Some(Absent(_)) => Some(guard_version is None)
         _ => None
       }
     },

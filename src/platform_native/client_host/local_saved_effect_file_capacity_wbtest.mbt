@@ -438,6 +438,90 @@ test "registered target Preview keeps the original output through transport retu
 }
 
 ///|
+test "registered Preview funds metadata as workspace on the returned reservation" {
+  let receive = @execution.execution_capacity(13112188L, 29711955L).unwrap()
+  let projection = @execution.execution_capacity(175248L, 545689L).unwrap()
+  let coheld = registered_mutation_preview_input_capacity(
+    Metadata,
+    receive,
+    projection,
+    false,
+  ).unwrap()
+  let target = registered_mutation_preview_input_capacity(
+    Target,
+    receive,
+    projection,
+    true,
+  ).unwrap()
+  let preview = registered_mutation_preview_input_capacity(
+    Metadata,
+    receive,
+    projection,
+    true,
+  ).unwrap()
+  assert_eq(preview.retained_bytes, receive.retained_bytes)
+  assert_eq(preview.execution_bytes, receive.execution_bytes)
+  assert_eq(preview.execution_bytes, target.execution_bytes)
+  assert_eq(coheld.retained_bytes, 13287436L)
+  assert_eq(coheld.execution_bytes, 30257644L)
+  assert_eq(target.retained_bytes, coheld.retained_bytes)
+
+  let other_bytes = 17287427L
+  for short in [0L, 1L] {
+    let ledger = @resources.create_ledger({
+      planning_work: 0,
+      attempts: 1,
+      holdings: 0,
+      transfer_bytes: 4000001L,
+      retained_bytes: other_bytes + preview.retained_bytes - short,
+      execution_bytes: 536870912L,
+    }).unwrap()
+    let other = @resources.reserve_capacity(ledger, other_bytes, other_bytes).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let reserved = @resources.reserve_attempt(
+      ledger,
+      4000001L,
+      receive.retained_bytes,
+      receive.execution_bytes,
+    )
+    if short == 1L {
+      assert_true(reserved is Err(RetentionLimit))
+      assert_eq(@resources.ledger_usage(ledger), before)
+    } else {
+      let child = reserved.unwrap()
+      @resources.charge_transfer(ledger, child, 435L).unwrap()
+      let received = @resources.ledger_usage(ledger)
+      assert_true(
+        @resources.grow_execution_reservation_capacity(
+          ledger,
+          child,
+          target.retained_bytes,
+          target.execution_bytes,
+        )
+        is Err(RetentionLimit),
+      )
+      assert_eq(@resources.ledger_usage(ledger), received)
+      @resources.grow_execution_reservation_capacity(
+        ledger,
+        child,
+        preview.retained_bytes,
+        preview.execution_bytes,
+      ).unwrap()
+      let projected = @resources.ledger_usage(ledger)
+      assert_eq(projected.attempts, received.attempts)
+      assert_eq(projected.transferred_bytes, received.transferred_bytes)
+      assert_eq(
+        projected.reserved_retention_bytes,
+        received.reserved_retention_bytes,
+      )
+      @resources.settle_reservation(ledger, child).unwrap()
+    }
+    @resources.settle_capacity(ledger, other).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  }
+}
+
+///|
 test "registered physical phases retain fixed live backing at the credential and receive boundaries" {
   let sizing : NativeSavedCreateTransportSizing = {
     secret_bytes: 65536,

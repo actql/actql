@@ -148,15 +148,15 @@ fn fund_mutation_read_input(
     Ok(Some(extra)) => extra
     Err(_) => return Err(InsufficientCapacity)
   }
-  // The admitted maximum still covers overlap. Only the joined receive makes
-  // its scratch disjoint from the measured parser, while its retained output
-  // and cleanup backing remain charged on the same physical occurrence.
-  let total = if receive_returned {
-    @execution.preparation_sequence_capacity([initial, quote])
-  } else {
-    @execution.add_execution_capacity(initial, quote)
+  guard registered_mutation_preview_input_capacity(
+      check.role,
+      initial,
+      quote,
+      receive_returned,
+    )
+    is Some(total) else {
+    return Err(InsufficientCapacity)
   }
-  guard total is Some(total) else { return Err(InsufficientCapacity) }
   let request = check.request
   effect_mutation_extent(
     request.operation,
@@ -165,6 +165,41 @@ fn fund_mutation_read_input(
     total,
     None,
   ).bind(input => @local.begin_installed_effect_operation_input(body, input))
+}
+
+///|
+fn registered_mutation_preview_input_capacity(
+  role : @installed_effect.InstalledEffectMutationReadRole,
+  receive : @execution.ExecutionCapacity,
+  projection : @execution.ExecutionCapacity,
+  receive_returned : Bool,
+) -> @execution.ExecutionCapacity? {
+  if !receive_returned {
+    return @execution.add_execution_capacity(receive, projection)
+  }
+  // The original receipt and cleanup backing survive its transport return.
+  // A Metadata check returns only a decision. Its refreshed catalog stays
+  // inside the projector and needs the full peak only as workspace.
+  let projection = if role == Metadata {
+    @execution.project_preparation_capacity(projection, PeakAsWorkspace)
+  } else {
+    projection
+  }
+  @execution.preparation_sequence_capacity([receive, projection])
+}
+
+///|
+fn project_registered_mutation_read(
+  check : @installed_effect.InstalledEffectMutationRead,
+  receipt : @connector_io.Receipt,
+) -> @installed_effect.InstalledEffectTargetObservation? {
+  let projected = (check.project)(receipt)
+  match (check.role, projected) {
+    (Metadata, Some(Verified | WriteDenied))
+    | (Target | TargetOrNotFound, Some(Before(_, _, _) | Absent(_))) =>
+      projected
+    _ => None
+  }
 }
 
 ///|

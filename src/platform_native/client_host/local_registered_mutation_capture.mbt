@@ -384,7 +384,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
             receive_returned,
           ) {
           Ok(_) =>
-            match (check.project)(receipt) {
+            match project_registered_mutation_read(check, receipt) {
               Some(Absent(_) as absent) if receipt.response.status == 404 &&
                 check.role == TargetOrNotFound => Some(Ok(absent))
               Some(value) if receipt.response.status != 404 => Some(Ok(value))
