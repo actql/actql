@@ -897,7 +897,6 @@ test "funded material inverse retains normalization and authoring on its one ori
   // journal. The new inverse below owns its separate physical Request/Resource.
   @publication_host.issue_prepared_client_local_normalization(f.prepared).unwrap()
   |> ignore
-  let (environment, _) = effect_model_plan_source()
   let limits : @publication_host.ClientValuesRunMaterialsLimits = {
     preparation: @publication_host.client_standard_program_preparation_limits(),
     sequence: @publication_host.client_standard_values_sequence_limits(),
@@ -907,13 +906,16 @@ test "funded material inverse retains normalization and authoring on its one ori
     max_evidence_nodes: 100000,
     max_evidence_depth: 100,
   }
-  let wire = @publication_host.issue_prepared_client_infer_run_materials(
+  let material = @publication_host.issue_original_client_captured_infer_run_materials(
+    f.request,
     f.compiled,
     f.definition,
-    environment,
     None,
-    limits,
+    (_, _, _, _) => true,
   ).unwrap()
+  let wire = @publication_host.client_captured_infer_run_materials_wire(
+    material,
+  )
   for valid in [true, false] {
     let input = [192]
     let owner = begin_request_preparation(

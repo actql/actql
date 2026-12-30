@@ -2,7 +2,6 @@
 fn source_free_composed_infer_materials_fixture() -> (
   ClientCompiledRun,
   @publication.PublicationContract,
-  @checked.CheckEnvironment,
   String,
 ) raise {
   let prepared = client_infer_prefix_test_program()
@@ -68,25 +67,20 @@ fn source_free_composed_infer_materials_fixture() -> (
     ),
     source_free_policy_input=None,
   ).unwrap()
-  (compiled, definition, environment, wire)
+  (compiled, definition, wire)
 }
 
 ///|
 test "source-free composed INFER materials preserve the actual compiler mode on issuance" {
-  let (compiled, definition, environment, expected) = source_free_composed_infer_materials_fixture()
-  let wire = issue_prepared_client_infer_run_materials(
-    compiled,
-    definition,
-    environment,
-    None,
-    run_materials_limits(),
-  ).unwrap()
+  let (compiled, definition, expected) = source_free_composed_infer_materials_fixture()
+  let wire = issue_infer_run_materials_fixture(compiled, definition)
   assert_eq(wire, expected)
 }
 
 ///|
 test "source-free composed INFER materials restore only the original complete Run" {
-  let (compiled, definition, _, wire) = source_free_composed_infer_materials_fixture()
+  let (compiled, definition, _) = source_free_composed_infer_materials_fixture()
+  let wire = issue_infer_run_materials_fixture(compiled, definition)
   let restored = infer_run_materials_admit(wire, definition).unwrap()
   let inverse = client_task_run_materials_compiled_original(restored).unwrap()
   guard inverse.compilation is Tasks(compilation) else {

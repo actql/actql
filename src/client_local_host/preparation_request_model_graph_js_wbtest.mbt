@@ -4456,19 +4456,19 @@ fn request_captured_models_original_case(
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   if recovered {
-    let (environment, _) = effect_model_plan_source(
-      declaration=Some(declaration),
-    )
     @publication_host.issue_prepared_client_local_normalization(prepared).unwrap()
     |> ignore
     let codec = client_installed_model_recovery_materials_limits()
-    let wire = @publication_host.issue_prepared_client_infer_run_materials(
+    let material = @publication_host.issue_original_client_captured_infer_run_materials(
+      request,
       compiled,
       definition,
-      environment,
       None,
-      codec,
+      (_, _, _, _) => true,
     ).unwrap()
+    let wire = @publication_host.client_captured_infer_run_materials_wire(
+      material,
+    )
     let input = [193]
     let owner = begin_request_preparation(
       request_parent_fixture(input),

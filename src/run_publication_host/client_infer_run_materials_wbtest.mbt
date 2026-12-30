@@ -4,9 +4,8 @@ fn infer_run_materials_fixture() -> (
   ClientCompiledRun,
   @publication.PublicationContract,
   String,
-) raise {
+) {
   let prepared = client_infer_prefix_test_program()
-  let (environment_wire, environment) = client_infer_prefix_test_environment()
   let bounds = run_materials_limits()
   let graph = issue_installed_client_infer_plan_graph(
     prepared,
@@ -38,19 +37,35 @@ fn infer_run_materials_fixture() -> (
     compiled, "original-model-scope", "original-model-run", "2026-10-01T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let writer = @encode.writer(65536, 8192, 64)
-  @syntax.emit_program_source(prepared.source, writer)
-  let program = @encode.finish(writer)
-  let materials = issue_client_infer_run_materials(
+  let materials = issue_infer_run_materials_fixture(compiled, definition)
+  (prepared, compiled, definition, materials)
+}
+
+///|
+fn infer_run_materials_fixture_request(
+  prepared : PreparedClientProgram,
+) -> ClientRequestIdentity {
+  prepare_client_request_identity(
+    prepared,
+    "sha256:" + "b".repeat(64),
+    "original-model-materials",
+    "sha256:" + "d".repeat(64),
+  ).unwrap()
+}
+
+///|
+fn issue_infer_run_materials_fixture(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> String {
+  let material = issue_original_client_captured_infer_run_materials(
+    infer_run_materials_fixture_request(compiled.owner),
     compiled,
     definition,
-    environment,
-    environment_wire,
-    program,
     None,
-    bounds,
+    (_, _, _, _) => true,
   ).unwrap()
-  (prepared, compiled, definition, materials)
+  client_captured_infer_run_materials_wire(material)
 }
 
 ///|
@@ -80,14 +95,7 @@ test "saved INFER material retains its original Common journal without changing 
     ),
     common_local_empty_journal,
   )
-  let (_, environment) = client_infer_prefix_test_environment()
-  let wire = issue_prepared_client_infer_run_materials(
-    compiled,
-    definition,
-    environment,
-    None,
-    run_materials_limits(),
-  ).unwrap()
+  let wire = issue_infer_run_materials_fixture(compiled, definition)
   assert_true(wire != legacy)
   let restored = infer_run_materials_admit(wire, definition).unwrap()
   let restored_original = prepared_client_local_normalization_original(
@@ -275,13 +283,7 @@ fn composed_infer_run_materials_fixture() -> (
     compiled, "original-model-scope", "original-two-source-run", "2026-10-01T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let wire = issue_prepared_client_infer_run_materials(
-    compiled,
-    definition,
-    environment,
-    None,
-    bounds,
-  ).unwrap()
+  let wire = issue_infer_run_materials_fixture(compiled, definition)
   (prepared, compiled, definition, wire)
 }
 
@@ -383,14 +385,7 @@ fn plural_infer_run_materials_fixture() -> (
     compiled, "original-model-scope", "two-original-models", "2026-10-01T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let (_, environment) = client_infer_prefix_test_environment()
-  let wire = issue_prepared_client_infer_run_materials(
-    compiled,
-    definition,
-    environment,
-    None,
-    bounds,
-  ).unwrap()
+  let wire = issue_infer_run_materials_fixture(compiled, definition)
   (prepared, compiled, definition, wire)
 }
 
@@ -650,30 +645,14 @@ test "saved plural INFER remains bounded and refuses ordinary Task Source and Ef
 }
 
 ///|
-test "prepared INFER material projection preserves original source Environment and bytes" {
-  let (_, compiled, definition, wire) = infer_run_materials_fixture()
-  let (_, environment) = client_infer_prefix_test_environment()
-  let projected = issue_prepared_client_infer_run_materials(
-    compiled,
-    definition,
-    environment,
-    None,
-    run_materials_limits(),
-  ).unwrap()
-  assert_eq(projected, wire)
-  let restored = infer_run_materials_admit(projected, definition).unwrap()
-  let original = client_task_run_materials_compiled_original(restored).unwrap()
-  assert_eq(
-    @publication.run_evidence_value_json(original.prepared),
-    @publication.run_evidence_value_json(compiled.prepared),
-  )
-}
-
-///|
 test "saved INFER materials retain exact original Task settings and same Run" {
   let (prepared, original, definition, wire) = infer_run_materials_fixture()
   let restored = infer_run_materials_admit(wire, definition).unwrap()
   let compiled = client_task_run_materials_compiled_original(restored).unwrap()
+  assert_eq(
+    @publication.run_evidence_value_json(compiled.prepared),
+    @publication.run_evidence_value_json(original.prepared),
+  )
   assert_eq(
     @publication.publication_contract_json(restored.run_definition),
     @publication.publication_contract_json(definition),
@@ -793,82 +772,32 @@ test "saved INFER materials do not enter ordinary Task readers" {
 }
 
 ///|
-test "saved INFER projection refuses foreign preparation and substituted Environment" {
-  let (prepared, compiled, definition, _) = infer_run_materials_fixture()
-  let (environment_wire, environment) = client_infer_prefix_test_environment()
-  let writer = @encode.writer(65536, 8192, 64)
-  @syntax.emit_program_source(prepared.source, writer)
-  let program = @encode.finish(writer)
+test "original INFER material refuses a foreign preparation and a replaced saved Environment" {
+  let (prepared, compiled, definition, wire) = infer_run_materials_fixture()
   let foreign = client_infer_prefix_test_program()
   assert_true(
-    issue_client_infer_run_materials(
+    issue_original_client_captured_infer_run_materials(
+      infer_run_materials_fixture_request(prepared),
       { ..compiled, owner: foreign, },
       definition,
-      environment,
-      environment_wire,
-      program,
       None,
-      run_materials_limits(),
+      (_, _, _, _) => true,
     )
-    is Err(Binding(ForeignRun)),
+    is Err(RunMismatch),
   )
-  let (changed_wire, changed) = client_infer_prefix_test_environment(
-    host_items=999,
-  )
+  let (changed_wire, _) = client_infer_prefix_test_environment(host_items=999)
+  let original = parse_plan_identity_value(wire, 262144, 32, 2).unwrap()
+  let changed = @canonical.object_with_string_field(
+    @canonical.object_without_field(original, "check_environment").unwrap(),
+    "check_environment",
+    changed_wire,
+  ).unwrap()
   assert_true(
-    issue_client_infer_run_materials(
-      compiled,
+    infer_run_materials_admit(
+      @canonical.stringify_value(changed, 262144, 32, 2),
       definition,
-      changed,
-      changed_wire,
-      program,
-      None,
-      run_materials_limits(),
     )
     is Err(Input(MaterialsEnvironment)),
-  )
-}
-
-///|
-test "saved INFER projection refuses custom dependency graphs before material issuance" {
-  let prepared = client_infer_prefix_test_program()
-  let bounds = run_materials_limits()
-  let custom = client_infer_material_test_graph(prepared)
-  let compilation = issue_prepared_client_infer_compilation(
-    prepared,
-    custom,
-    run_materials_manifests(),
-    bounds.max_sequence_steps,
-    bounds.max_sequence_work,
-    bounds.max_evidence_bytes,
-    bounds.max_evidence_nodes,
-    bounds.max_evidence_depth,
-  ).unwrap()
-  let compiled = issue_client_task_compiled_run(
-    prepared,
-    compilation,
-    "sha256:" + "a".repeat(64),
-    "sha256:" + "b".repeat(64),
-    "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  let definition = issue_client_compiled_run_definition(
-    compiled, "original-model-scope", "original-model-run", "2026-10-01T00:00:00.000Z",
-    "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  let (environment_wire, environment) = client_infer_prefix_test_environment()
-  let writer = @encode.writer(65536, 8192, 64)
-  @syntax.emit_program_source(prepared.source, writer)
-  assert_true(
-    issue_client_infer_run_materials(
-      compiled,
-      definition,
-      environment,
-      environment_wire,
-      @encode.finish(writer),
-      None,
-      bounds,
-    )
-    is Err(Binding(UnsupportedProgram)),
   )
 }
 
@@ -945,34 +874,9 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
       bounds.max_evidence_depth,
     ).unwrap()
   })
-  let wire = encode_client_infer_original_inventory(occurrences, graphs, bounds).unwrap()
-  let inverse = read_plural_client_infer_run_graphs(prepared, wire, bounds).unwrap()
-  assert_eq(inverse.length(), 129)
-  for index in 0..<occurrences.length() {
-    assert_true(
-      client_infer_occurrence_matches_plan(occurrences[index], inverse[index]),
-    )
-    assert_eq(inverse[index].graph.wire, graphs[index].graph.wire)
-  }
-  assert_true(
-    encode_client_infer_original_inventory(occurrences, graphs, {
-      ..bounds,
-      max_evidence_bytes: 64,
-    })
-    is Err(_),
-  )
-  assert_true(
-    encode_client_infer_original_inventory(
-      occurrences,
-      graphs[:128].to_owned(),
-      bounds,
-    )
-    is Err(Binding(UnsupportedProgram)),
-  )
-
   let compilation = issue_prepared_client_multi_infer_compilation(
     prepared,
-    inverse,
+    graphs,
     run_materials_manifests(),
     bounds.sequence,
     4096,
@@ -993,6 +897,42 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     compiled, "complete-model-reads", "same-original", "2026-11-04T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
+  let wire = issue_infer_run_materials_fixture(compiled, definition)
+  let body = parse_plan_identity_value(wire, 262144, 32, 2).unwrap()
+  guard @canonical.object_field(body, "infer_execution_contracts_json")
+    is Some(@canonical.String(inventory)) else {
+    fail("original issued Model inventory")
+  }
+  let inverse = read_plural_client_infer_run_graphs(prepared, inventory, bounds).unwrap()
+  assert_eq(inverse.length(), 129)
+  for index in 0..<occurrences.length() {
+    assert_true(
+      client_infer_occurrence_matches_plan(occurrences[index], inverse[index]),
+    )
+    assert_eq(inverse[index].graph.wire, graphs[index].graph.wire)
+  }
+  assert_true(
+    issue_original_client_captured_infer_run_materials(
+      infer_run_materials_fixture_request(prepared),
+      compiled,
+      definition,
+      None,
+      (purpose, bytes, _, _) => purpose != "model_inventory" || bytes <= 64,
+    )
+    is Err(Input(MaterialsConstructionRefused("model_inventory"))),
+  )
+  let omitted = plural_infer_run_materials_with_entries(
+    wire,
+    plural_infer_run_materials_entries(wire)[:128].to_owned(),
+  )
+  let omitted = parse_plan_identity_value(omitted, 262144, 32, 2).unwrap()
+  guard @canonical.object_field(omitted, "infer_execution_contracts_json")
+    is Some(@canonical.String(incomplete)) else {
+    fail("incomplete saved Model inventory")
+  }
+  assert_true(
+    read_plural_client_infer_run_graphs(prepared, incomplete, bounds) is Err(_),
+  )
   let partition_bytes = Array::make(129, 1L)
   // The original census holds three bytes beside the 129 read partitions.
   for retained in [131L, 132L] {
@@ -1049,7 +989,9 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
 test "funded warm INFER projection counts the original journal before the outer writer" {
   let (prepared, compiled, definition, legacy) = infer_run_materials_fixture()
   let without_journal = Ref(0)
-  let legacy_funded = issue_original_client_infer_run_materials(
+  let request = infer_run_materials_fixture_request(prepared)
+  let legacy_funded = issue_original_client_captured_infer_run_materials(
+    request,
     compiled,
     definition,
     None,
@@ -1060,7 +1002,7 @@ test "funded warm INFER projection counts the original journal before the outer 
       true
     },
   ).unwrap()
-  assert_eq(legacy_funded, legacy)
+  assert_eq(client_captured_infer_run_materials_wire(legacy_funded), legacy)
   let original = issue_prepared_client_local_normalization(prepared).unwrap()
   let journal = @publication.run_evidence_value_json(
     prepared_client_local_normalization_evidence(prepared, original).unwrap(),
@@ -1068,7 +1010,8 @@ test "funded warm INFER projection counts the original journal before the outer 
   assert_eq(journal, common_local_empty_journal)
   let calls : Array[String] = []
   let with_journal = Ref(0)
-  let wire = issue_original_client_infer_run_materials(
+  let material = issue_original_client_captured_infer_run_materials(
+    request,
     compiled,
     definition,
     None,
@@ -1087,24 +1030,23 @@ test "funded warm INFER projection counts the original journal before the outer 
   assert_eq(calls, [
     "program", "environment", "model_execution", "run_definition_read", "run_materials",
   ])
-  let (_, environment) = client_infer_prefix_test_environment()
-  assert_eq(
-    wire,
-    issue_prepared_client_infer_run_materials(
-      compiled,
-      definition,
-      environment,
-      None,
-      run_materials_limits(),
-    ).unwrap(),
+  let wire = client_captured_infer_run_materials_wire(material)
+  assert_true(
+    @canonical.object_field(
+      parse_plan_identity_value(wire, 262144, 32, 2).unwrap(),
+      "normalization_journal_json",
+    )
+    is Some(@canonical.String(retained)) &&
+    retained == journal,
   )
   assert_true(
-    issue_original_client_infer_run_materials(compiled, definition, None, (
-      purpose,
-      _,
-      _,
-      _,
-    ) => purpose != "run_materials")
+    issue_original_client_captured_infer_run_materials(
+      request,
+      compiled,
+      definition,
+      None,
+      (purpose, _, _, _) => purpose != "run_materials",
+    )
     is Err(Input(MaterialsConstructionRefused("run_materials"))),
   )
   assert_true(
