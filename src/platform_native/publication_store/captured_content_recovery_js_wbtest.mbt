@@ -1253,52 +1253,67 @@ extern "js" fn set_publication_test_store_mode(
 
 ///|
 #cfg(target="js")
-test "refused allocation returns only its reservation while the original directory is read-only" {
+test "refused allocation returns its original reservation before becoming a Store refusal" {
   let path = writer_loan_test_directory()
   let authority = captured_recovery_cid("refused-allocation")
   let root = path + "/results"
-  let cid = captured_recovery_cid("refused-payload")
-  let request = @payload.prepare_publication_payload_request(
+  let refuse_return = Ref(false)
+  captured_recovery_store(
+    path,
     authority,
-    cid,
-    captured_recovery_cid("material"),
-    cid,
-    cid,
-    cid,
-    cid,
-    cid,
-    16L,
-    1L,
-  ).unwrap()
-  captured_recovery_store(path, authority, initialize=true, store => {
-    let sibling = store.root.create_writer("sibling-stage", 8L).unwrap()
-    sibling.append(b"original").unwrap()
-    let generation = sibling.seal("sibling").unwrap()
-    let refuse = Ref(false)
-    store.observe_allocation(step => {
-      if step == "allocation-recorded" {
-        refuse.val = true
-        set_publication_test_store_mode(root, 0o500)
+    initialize=true,
+    route=tag => if tag == 3 && refuse_return.val { 41 } else { 0 },
+    store => {
+      let sibling = store.root.create_writer("sibling-stage", 8L).unwrap()
+      sibling.append(b"original").unwrap()
+      let generation = sibling.seal("sibling").unwrap()
+      for (mode, lost_ack) in [(0o500, false), (0o555, false), (0o555, true)] {
+        let material = captured_recovery_cid(
+          mode.to_string() + "-" + lost_ack.to_string(),
+        )
+        let request = shared_capacity_result_request(authority, material, 16L)
+        let observed = Ref(false)
+        store.observe_allocation(step => {
+          if step == "allocation-recorded" {
+            observed.val = true
+            set_publication_test_store_mode(root, mode)
+            refuse_return.val = lost_ack
+          }
+        })
+        let failure = {
+          defer set_publication_test_store_mode(root, 0o700)
+          store.begin_payload(request)
+        }
+        assert_true(observed.val)
+        if lost_ack {
+          assert_true(
+            failure
+            is Err(
+              OperationRouting(
+                Some(PayloadCreationRefused(PermissionDenied)),
+                _,
+              ),
+            ),
+          )
+          refuse_return.val = false
+          assert_true(store.reconcile_original_return().unwrap())
+        } else {
+          assert_true(failure is Err(PayloadCreationRefused(PermissionDenied)))
+        }
+        let usage = store.capacity_usage().unwrap()
+        assert_eq((usage.reserved_bytes, usage.reserved_objects), (0L, 0L))
+        assert_eq(
+          store.root.inspect_directory(allocation_name(request, 1L)).unwrap(),
+          None,
+        )
+        assert_eq(
+          store.root.inspect_generation("sibling").unwrap(),
+          Some(generation),
+        )
       }
-    })
-    let failure = {
-      defer set_publication_test_store_mode(root, 0o700)
-      store.begin_payload(request)
-    }
-    assert_true(refuse.val)
-    assert_true(failure is Err(Filesystem(@filesystem.GenerationMismatch)))
-    let usage = store.capacity_usage().unwrap()
-    assert_eq((usage.reserved_bytes, usage.reserved_objects), (0L, 0L))
-    assert_eq(
-      store.root.inspect_directory(allocation_name(request, 1L)).unwrap(),
-      None,
-    )
-    assert_eq(
-      store.root.inspect_generation("sibling").unwrap(),
-      Some(generation),
-    )
-    assert_true(store.close().unwrap())
-  })
+      assert_true(store.close().unwrap())
+    },
+  )
 }
 
 ///|

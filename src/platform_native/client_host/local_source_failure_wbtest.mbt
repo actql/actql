@@ -482,22 +482,31 @@ test "Effect review reports only confirmed Store exhaustion across both save bou
 
 ///|
 test "Effect review records a payload creation refusal only after its release" {
-  let confirmed = file_effect_terminal_failure(
-    NativeLocalDirectFileEffectIssue::Review(
-      Persistence(Store(PayloadCreationRefused)),
-    ),
-  ).unwrap()
-  assert_eq(
-    confirmed.diagnostic(),
-    (
-      "ACTQL_E_UNPUBLISHED_RUN", "The Store refused to create the Effect review payload.",
-    ),
-  )
+  let refusals : Array[(@filesystem.NativeDirectoryCreationRefusal, String)] = [
+    (PermissionDenied, "The Store directory did not permit creation."),
+    (ReadOnlyFilesystem, "The filesystem is read-only."),
+    (NoSpace, "The filesystem has no free space."),
+    (QuotaExceeded, "The filesystem quota was exceeded."),
+  ]
+  for (cause, diagnostic) in refusals {
+    let confirmed = file_effect_terminal_failure(
+      NativeLocalDirectFileEffectIssue::Review(
+        Persistence(Store(PayloadCreationRefused(cause))),
+      ),
+    ).unwrap()
+    assert_eq(
+      confirmed.diagnostic(),
+      (
+        "ACTQL_E_UNPUBLISHED_RUN",
+        "The Store refused to create the Effect review payload. " + diagnostic,
+      ),
+    )
+  }
   let unresolved : Array[@publication_store.NativePublicationStoreIssue] = [
     Filesystem(GenerationMismatch),
-    Filesystem(PrivateDirectoryReadOnly),
+    Filesystem(DirectoryCreationRefused(NoSpace)),
     CleanupPending,
-    PrivateCaptureRollback(PayloadCreationRefused, Busy),
+    PrivateCaptureRollback(PayloadCreationRefused(NoSpace), Busy),
   ]
   for issue in unresolved {
     assert_true(

@@ -197,6 +197,19 @@ fn physical_create_failure(
 }
 
 ///|
+fn physical_directory_create_failure(
+  failure : PhysicalFileFailure,
+) -> @filesystem.NativeFilesystemIssue {
+  match failure.code() {
+    "EACCES" | "EPERM" => DirectoryCreationRefused(PermissionDenied)
+    "EROFS" => DirectoryCreationRefused(ReadOnlyFilesystem)
+    "ENOSPC" => DirectoryCreationRefused(NoSpace)
+    "EDQUOT" => DirectoryCreationRefused(QuotaExceeded)
+    _ => physical_create_failure(failure)
+  }
+}
+
+///|
 extern "js" fn set_file_mode(descriptor : Int32, mode : UInt32) -> Unit = "(descriptor, mode) => process.getBuiltinModule('node:fs').fchmodSync(descriptor, mode)"
 
 ///|
@@ -310,7 +323,7 @@ pub fn node_local_filesystem(
     },
     mkdir: (path, mode) => {
       observe_local_io(() => make_directory(path, mode)).map_err(
-        physical_create_failure,
+        physical_directory_create_failure,
       )
     },
     rmdir: path => {

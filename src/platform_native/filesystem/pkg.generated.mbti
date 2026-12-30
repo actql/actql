@@ -53,6 +53,14 @@ type Lock
 pub fn Lock::close(Self) -> Bool
 pub fn Lock::close_checked(Self) -> Result[Unit, NativeFilesystemIssue]
 
+pub(all) enum NativeDirectoryCreationRefusal {
+  PermissionDenied
+  ReadOnlyFilesystem
+  NoSpace
+  QuotaExceeded
+}
+pub fn NativeDirectoryCreationRefusal::diagnostic(Self) -> (String, String)
+
 pub(all) struct NativeDirectoryMember {
   name : String
   kind : NativeDirectoryMemberKind
@@ -119,7 +127,7 @@ pub(all) enum NativeFilesystemIssue {
   Seal(String)
   Cleanup(String)
   AdvisoryLockHeld
-  PrivateDirectoryReadOnly
+  DirectoryCreationRefused(NativeDirectoryCreationRefusal)
 }
 
 #derive(Eq, @debug.Debug)

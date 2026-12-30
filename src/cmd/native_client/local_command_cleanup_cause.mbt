@@ -594,7 +594,10 @@ fn command_preparation_cleanup_cause(
         DeliveryAttemptUnresolved => "DeliveryAttemptUnresolved"
         OperationRouting(_, _) => "OperationRouting"
         OperationCleanup(_, _) => "OperationCleanup"
-        PayloadCreationRefused => "PayloadCreationRefused"
+        PayloadCreationRefused(cause) => {
+          let (kind, _) = cause.diagnostic()
+          "PayloadCreationRefused:" + kind
+        }
       }
     CommandRunObservationPending => "CommandRunObservationPending"
     CommandBusinessResult(cause) =>
@@ -835,7 +838,10 @@ fn command_preparation_cleanup_cause(
         RootOpen(_) => "RootOpen"
         Lock(_) => "Lock"
         AdvisoryLockHeld => "AdvisoryLockHeld"
-        PrivateDirectoryReadOnly => "PrivateDirectoryReadOnly"
+        DirectoryCreationRefused(cause) => {
+          let (kind, _) = cause.diagnostic()
+          "DirectoryCreationRefused:" + kind
+        }
         WriterCreate(_) => "WriterCreate"
         CapacityExceeded => "CapacityExceeded"
         WriterClosed => "WriterClosed"

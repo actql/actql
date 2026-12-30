@@ -23,11 +23,31 @@ pub fn Root::create_directory(
   name : String,
   on_incomplete? : (NativeFileOwnership?) -> Unit,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
-  let path = match self.child_path(name) {
-    Ok(value) => value
+  guard valid_object_name(name) else { return Err(InvalidName) }
+  let info = match self.inspect_original_directory() {
+    Ok(info) => info
     Err(issue) => return Err(issue)
   }
-  (self.primitives.mkdir)(path, 0o700U).bind(_ => {
+  let owner = self.primitives.effective_user
+  if self.private {
+    guard info.owner == owner else { return Err(GenerationMismatch) }
+    guard local_directory_access_permitted(info, owner, PrivateDirectory) else {
+      return Err(DirectoryCreationRefused(PermissionDenied))
+    }
+  }
+  let created = match (self.primitives.mkdir)(self.path + "/" + name, 0o700U) {
+    Err(DirectoryCreationRefused(_) | Conflict as refused) =>
+      self
+      .inspect_original_directory()
+      .bind(current => {
+        guard current.owner == owner && current.owner == info.owner else {
+          return Err(GenerationMismatch)
+        }
+        Err(refused)
+      })
+    result => result
+  }
+  created.bind(_ => {
     let observed = self
       .inspect_directory(name)
       .bind(value => {

@@ -2655,6 +2655,14 @@ fn Store::begin_payload_in_scope(
         }
         return Err(Filesystem(issue))
       }
+      guard issue is @filesystem.DirectoryCreationRefused(_) ||
+        issue is @filesystem.Conflict else {
+        return Err(
+          // A lost creation acknowledgement keeps the original reservation and
+          // allocation name for recovery. The callback alone is not a refusal.
+          Filesystem(issue),
+        )
+      }
       if reclaim_record_internal(
           store_write,
           self,
@@ -2665,8 +2673,8 @@ fn Store::begin_payload_in_scope(
         is Err(_) {
         return Err(CleanupPending)
       }
-      if issue is @filesystem.PrivateDirectoryReadOnly {
-        return Err(PayloadCreationRefused)
+      if issue is @filesystem.DirectoryCreationRefused(cause) {
+        return Err(PayloadCreationRefused(cause))
       }
       return Err(Filesystem(issue))
     }

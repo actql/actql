@@ -18,14 +18,30 @@ pub(all) enum NativeFilesystemIssue {
   Seal(String)
   Cleanup(String)
   AdvisoryLockHeld
-  PrivateDirectoryReadOnly
+  DirectoryCreationRefused(NativeDirectoryCreationRefusal)
 }
 
 ///|
-// The current mode comes from the same, previously admitted private directory.
-#cfg(any(target="js", target="native"))
-fn private_directory_write_refused(mode : UInt32) -> Bool {
-  (mode & 0o777U) == 0o500U
+/// A refusal known to have acquired no child directory.
+pub(all) enum NativeDirectoryCreationRefusal {
+  PermissionDenied
+  ReadOnlyFilesystem
+  NoSpace
+  QuotaExceeded
+}
+
+///|
+/// Report the cause without exposing a physical path or the Provider's error text.
+pub fn NativeDirectoryCreationRefusal::diagnostic(
+  self : Self,
+) -> (String, String) {
+  match self {
+    PermissionDenied =>
+      ("PermissionDenied", "The Store directory did not permit creation.")
+    ReadOnlyFilesystem => ("ReadOnlyFilesystem", "The filesystem is read-only.")
+    NoSpace => ("NoSpace", "The filesystem has no free space.")
+    QuotaExceeded => ("QuotaExceeded", "The filesystem quota was exceeded.")
+  }
 }
 
 ///|

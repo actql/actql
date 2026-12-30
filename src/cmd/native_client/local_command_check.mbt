@@ -131,7 +131,10 @@ fn command_adoption_capture_cause(
         RootOpen(_) => "RootOpen"
         Lock(_) => "Lock"
         AdvisoryLockHeld => "AdvisoryLockHeld"
-        PrivateDirectoryReadOnly => "PrivateDirectoryReadOnly"
+        DirectoryCreationRefused(cause) => {
+          let (kind, _) = cause.diagnostic()
+          "DirectoryCreationRefused:" + kind
+        }
         WriterCreate(_) => "WriterCreate"
         CapacityExceeded => "CapacityExceeded"
         WriterClosed => "WriterClosed"

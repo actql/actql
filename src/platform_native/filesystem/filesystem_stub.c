@@ -81,6 +81,7 @@ typedef struct {
   int32_t test_sync_failures;
   int32_t result_directory_acquired;
   int32_t test_directory_inspect_failures;
+  int32_t test_directory_create_error;
   int32_t close_result;
   char *close_error;
   DIR *census_stream;
@@ -96,7 +97,6 @@ typedef struct {
   bool namespace_cleanup_unconfirmed;
   char *namespace_cleanup_error;
   int32_t test_namespace_close_failures;
-  bool private_admitted;
 } actql_native_filesystem_root;
 
 typedef struct {
@@ -872,7 +872,7 @@ static bool actql_private_root_namespace(
   bool matches = fstat(descriptor, &current) == 0 &&
     current.st_dev == original->st_dev && current.st_ino == original->st_ino &&
     current.st_nlink > 0 && current.st_uid == geteuid() &&
-    (current.st_mode & 0777) == (original->st_mode & 0777);
+    (current.st_mode & 0777) == 0700;
   return actql_package_namespace_close(root, descriptor) && matches;
 }
 
@@ -897,12 +897,12 @@ static bool actql_package_namespace_close(
   return false;
 }
 
-static int actql_package_namespace_walk(actql_native_filesystem_root *root) {
-  if (root->custody_path == NULL) return -1;
-  size_t length = strlen(root->custody_path);
-  if (length <= 1 || length > 4096 || root->custody_path[0] != '/' ||
-      root->custody_path[length - 1] == '/') return -1;
-  char *text = strdup(root->custody_path);
+static int actql_package_namespace_walk_prefix(
+  actql_native_filesystem_root *root, size_t length
+) {
+  if (length == 0 || length > 4096 || root->custody_path[0] != '/' ||
+      (length > 1 && root->custody_path[length - 1] == '/')) return -1;
+  char *text = strndup(root->custody_path, length);
   if (text == NULL) return -1;
   // Validate the whole selected original path before acquiring any descriptor.
   for (char *part = text + 1; *part != '\0';) {
@@ -928,6 +928,11 @@ static int actql_package_namespace_walk(actql_native_filesystem_root *root) {
   }
   free(text);
   return current;
+}
+
+static int actql_package_namespace_walk(actql_native_filesystem_root *root) {
+  if (root->custody_path == NULL || strlen(root->custody_path) <= 1) return -1;
+  return actql_package_namespace_walk_prefix(root, strlen(root->custody_path));
 }
 
 static bool actql_observed_directory_matches(
@@ -1144,22 +1149,7 @@ int32_t actql_native_filesystem_private_root_identity(
   }
   root->result_device = (uint64_t)status.st_dev;
   root->result_inode = (uint64_t)status.st_ino;
-  root->private_admitted = true;
   return 1;
-}
-
-// Physical observation only after a denied mkdirat on this already admitted
-// descriptor. A replaced namespace or unconfirmed return supplies no mode.
-int32_t actql_native_filesystem_current_private_root_mode(
-  actql_native_filesystem_root *root
-) {
-  struct stat status;
-  if (root == NULL || root->fd < 0 || !root->private_admitted ||
-      root->namespace_cleanup_unconfirmed ||
-      fstat(root->fd, &status) != 0 || !actql_private_root_owner(&status) ||
-      !actql_private_root_acl(root->fd) ||
-      !actql_private_root_namespace(root, &status)) return -1;
-  return (int32_t)(status.st_mode & 0777);
 }
 
 
@@ -1742,8 +1732,15 @@ int32_t actql_native_filesystem_test_private_mode(
 ) {
   struct stat status;
   if (root == NULL || root->fd < 0 || fstat(root->fd, &status) != 0 ||
-      status.st_uid != geteuid() || (mode != 0700 && mode != 0750)) return 0;
+      status.st_uid != geteuid() ||
+      (mode != 0700 && mode != 0750 && mode != 0500 && mode != 0555)) return 0;
   return fchmod(root->fd, (mode_t)mode) == 0;
+}
+
+void actql_native_filesystem_test_create_directory_no_space(
+  actql_native_filesystem_root *root
+) {
+  root->test_directory_create_error = ENOSPC;
 }
 
 moonbit_bytes_t actql_native_filesystem_root_error(
@@ -2915,9 +2912,44 @@ int32_t actql_native_filesystem_test_reader_consumed_unknown(
   return 1;
 }
 
-// Creates one directory exclusively below the root and reports its identity.
-// 0 with the identity in the root's result fields, 1 when the name exists,
-// 2 for access refusal before allocation, -1 otherwise.
+// Verify the held root through its parent. A denied leaf may have no search
+// permission of its own, so do not require opening it again.
+static bool actql_directory_create_refusal_root_current(
+  actql_native_filesystem_root *root
+) {
+  struct stat held;
+  if (root->custody_path == NULL || root->census_cleanup_unconfirmed ||
+      root->namespace_cleanup_unconfirmed || fstat(root->fd, &held) != 0 ||
+      !actql_private_root_owner(&held) || !actql_private_root_acl(root->fd))
+    return false;
+  const char *leaf = strrchr(root->custody_path, '/');
+  if (leaf == NULL || leaf[1] == '\0') return false;
+  size_t length = (size_t)(leaf - root->custody_path);
+  int parent = actql_package_namespace_walk_prefix(root, length == 0 ? 1 : length);
+  if (parent < 0) return false;
+  struct stat named;
+  bool same = fstatat(parent, leaf + 1, &named, AT_SYMLINK_NOFOLLOW) == 0 &&
+    actql_private_root_owner(&named) && named.st_dev == held.st_dev &&
+    named.st_ino == held.st_ino;
+  return actql_package_namespace_close(root, parent) && same;
+}
+
+// Only synchronous POSIX refusals that acquired no directory have a closed
+// cause. Ambiguous I/O errors still need the original recovery owner.
+static int32_t actql_directory_creation_refusal(int failure) {
+  switch (failure) {
+    case EEXIST: return 1;
+    case EACCES:
+    case EPERM: return 2;
+    case EROFS: return 3;
+    case ENOSPC: return 4;
+    case EDQUOT: return 5;
+    default: return -1;
+  }
+}
+
+// 0 reports the acquired identity, 1 reports conflict, 2 through 5 describe
+// a known refusal on the same root, and -1 leaves creation unconfirmed.
 int32_t actql_native_filesystem_create_directory(
   actql_native_filesystem_root *root,
   moonbit_bytes_t name,
@@ -2940,12 +2972,20 @@ int32_t actql_native_filesystem_create_directory(
     actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, "invalid directory name");
     return -1;
   }
-  if (mkdirat(root->fd, name_text, 0700) != 0) {
+  int created;
+  if (root->test_directory_create_error != 0) {
+    errno = root->test_directory_create_error;
+    root->test_directory_create_error = 0;
+    created = -1;
+  } else {
+    created = mkdirat(root->fd, name_text, 0700);
+  }
+  if (created != 0) {
     int create_error = errno;
     free(name_text);
-    if (create_error == EEXIST) return 1;
     actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "create directory", create_error);
-    if (create_error == EACCES) return 2;
+    int32_t refusal = actql_directory_creation_refusal(create_error);
+    if (refusal > 0 && actql_directory_create_refusal_root_current(root)) return refusal;
     return -1;
   }
   root->result_directory_acquired = 1;

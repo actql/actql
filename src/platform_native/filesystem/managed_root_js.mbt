@@ -167,27 +167,37 @@ fn local_directory_access_permitted(
 }
 
 ///|
-fn Root::observe_ownership(
+fn Root::inspect_original_directory(
   self : Root,
-  access : LocalDirectoryAccess,
-) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
+) -> Result[@physical_operations.FileInformation, NativeFilesystemIssue] {
   if self.directory_scan is ScanCloseUnconfirmed(issue) {
     return Err(issue)
   }
   guard !self.closed else { return Err(GenerationMismatch) }
   inspect_local_directory(self.primitives, self.path).bind(info => {
-    let observed = local_owner(info)
-    let effective_user = self.primitives.effective_user
-    guard observed == self.original else { return Err(GenerationMismatch) }
-    if local_directory_access_permitted(info, effective_user, access) {
-      Ok(observed)
-    } else if access is PrivateDirectory &&
-      info.owner == effective_user &&
-      private_directory_write_refused(info.mode) {
-      Err(PrivateDirectoryReadOnly)
-    } else {
-      Err(GenerationMismatch)
+    guard local_owner(info) == self.original else {
+      return Err(GenerationMismatch)
     }
+    Ok(info)
+  })
+}
+
+///|
+fn Root::observe_ownership(
+  self : Root,
+  access : LocalDirectoryAccess,
+) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
+  self
+  .inspect_original_directory()
+  .bind(info => {
+    guard local_directory_access_permitted(
+      info,
+      self.primitives.effective_user,
+      access,
+    ) else {
+      return Err(GenerationMismatch)
+    }
+    Ok(self.original)
   })
 }
 

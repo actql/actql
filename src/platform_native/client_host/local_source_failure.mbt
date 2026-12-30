@@ -1593,7 +1593,7 @@ priv enum NativeLocalFileEffectTerminalFailure {
   ExecutionLimit
   ReviewPreparationCapacityExceeded
   ReviewStoreCapacityExceeded
-  ReviewPayloadCreationRefused
+  ReviewPayloadCreationRefused(@filesystem.NativeDirectoryCreationRefusal)
   DirectLedgerCapacityExceeded
   SourceRefused(NativeLocalSourceReadFailure)
   WriteValueRefused(NativeLocalEffectWriteValueRefusal)
@@ -1669,8 +1669,8 @@ fn file_effect_terminal_failure(
       ),
     ) => Some(ReviewStoreCapacityExceeded)
     NativeLocalDirectFileEffectIssue::Review(
-      Persistence(Store(PayloadCreationRefused)),
-    ) => Some(ReviewPayloadCreationRefused)
+      Persistence(Store(PayloadCreationRefused(cause))),
+    ) => Some(ReviewPayloadCreationRefused(cause))
     NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause) =>
       registered_acquisition_refusal(cause).map(issue => SourceRefused(issue))
     NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
@@ -1698,9 +1698,13 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
       let (code, _) = @publication.unpublished_run_diagnostic()
       (code, "Saving the Effect review exceeded the Store capacity.")
     }
-    ReviewPayloadCreationRefused => {
+    ReviewPayloadCreationRefused(cause) => {
       let (code, _) = @publication.unpublished_run_diagnostic()
-      (code, "The Store refused to create the Effect review payload.")
+      let (_, message) = cause.diagnostic()
+      (
+        code,
+        "The Store refused to create the Effect review payload. " + message,
+      )
     }
     TargetRefused =>
       ("ACTQL_E_EFFECT_TARGET_REFUSED", "The Effect target was refused")

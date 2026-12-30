@@ -48,7 +48,7 @@ pub(all) enum NativePublicationStoreIssue {
   DeliveryAttemptUnresolved
   OperationRouting(NativePublicationStoreIssue?, @sqlite.NativeSqliteIssue)
   OperationCleanup(NativePublicationStoreIssue?, NativePublicationStoreIssue)
-  PayloadCreationRefused
+  PayloadCreationRefused(@filesystem.NativeDirectoryCreationRefusal)
 }
 
 ///|

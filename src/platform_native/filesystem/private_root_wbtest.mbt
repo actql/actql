@@ -50,17 +50,10 @@ test "Native private Host root rechecks current privacy before reuse" {
   assert_true(test_private_mode(root, 0o750))
   let denied = root.private_ownership()
   let denied_open = open_private_root(path)
-  let broadened_mode = current_private_root_mode_ffi(root).reinterpret_as_uint()
-  assert_true(test_private_mode(root, 0o500))
-  let read_only_mode = current_private_root_mode_ffi(root).reinterpret_as_uint()
-  let read_only_ownership = root.private_ownership()
   // Restore this fixture's mode even if the independent refusal expectation fails.
   assert_true(test_private_mode(root, 0o700))
   assert_true(denied is Err(RootOpen(_)))
   assert_true(denied_open is Err(RootOpen(_)))
-  assert_false(private_directory_write_refused(broadened_mode))
-  assert_true(private_directory_write_refused(read_only_mode))
-  assert_true(read_only_ownership is Err(RootOpen(_)))
   assert_eq(root.private_ownership().unwrap(), original)
 }
 
@@ -76,11 +69,6 @@ test "Native private Host root loses custody when the pinned directory is remove
   let replacement = root.create_directory("retired-private-root").unwrap()
   assert_false(replacement == original)
   assert_true(held.private_ownership() is Err(RootOpen(_)))
-  assert_false(
-    private_directory_write_refused(
-      current_private_root_mode_ffi(held).reinterpret_as_uint(),
-    ),
-  )
   assert_eq(
     root
     .open_child("retired-private-root")

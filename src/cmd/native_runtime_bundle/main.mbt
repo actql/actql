@@ -31,7 +31,7 @@ fn filesystem_issue_code(issue : @filesystem.NativeFilesystemIssue) -> String {
     @filesystem.RootOpen(_) => "root-open"
     @filesystem.Lock(_) => "lock"
     @filesystem.AdvisoryLockHeld => "advisory-lock-held"
-    @filesystem.PrivateDirectoryReadOnly => "private-directory-read-only"
+    @filesystem.DirectoryCreationRefused(_) => "directory-creation-refused"
     @filesystem.WriterCreate(_) => "writer-create"
     @filesystem.CapacityExceeded => "capacity-exceeded"
     @filesystem.WriterClosed => "writer-closed"

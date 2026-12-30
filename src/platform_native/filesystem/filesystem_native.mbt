@@ -889,10 +889,6 @@ extern "C" fn open_child_root_ffi(
 extern "C" fn root_result_directory_acquired_ffi(root : Root) -> Int32 = "actql_native_filesystem_root_result_directory_acquired"
 
 ///|
-#borrow(root)
-extern "C" fn current_private_root_mode_ffi(root : Root) -> Int32 = "actql_native_filesystem_current_private_root_mode"
-
-///|
 /// Create one directory below this root exclusively and return its identity.
 /// An existing name is a conflict. If creation succeeded but observation or
 /// sync failed, report only the identity captured during that creation.
@@ -912,14 +908,10 @@ pub fn Root::create_directory(
         inode: root_result_inode_ffi(self),
       })
     1 => Err(Conflict)
-    2 =>
-      if private_directory_write_refused(
-          current_private_root_mode_ffi(self).reinterpret_as_uint(),
-        ) {
-        Err(PrivateDirectoryReadOnly)
-      } else {
-        Err(WriterCreate(decode_diagnostic_message(root_error_ffi(self))))
-      }
+    2 => Err(DirectoryCreationRefused(PermissionDenied))
+    3 => Err(DirectoryCreationRefused(ReadOnlyFilesystem))
+    4 => Err(DirectoryCreationRefused(NoSpace))
+    5 => Err(DirectoryCreationRefused(QuotaExceeded))
     _ => {
       let issue = WriterCreate(decode_diagnostic_message(root_error_ffi(self)))
       if on_incomplete is Some(observe) {
