@@ -5437,6 +5437,32 @@ const valuesModelStoreProgram = [
   '|> EFFECT STORE destination.files SET (path = name, content = content)',
 ].join('\n');
 
+// Structured original for the same selected terminal Content edge. The
+// serializer reads the checked Model output directly and keeps its order.
+const valuesModelStoreJsonProgram = {
+  id: 'values-model-store', version: 'actql/0.1',
+  stages: [{
+    id: 'main', inputs: {},
+    steps: [
+      {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: false}},
+        rows: [{id: 'key-a', text: 'alpha'}]}, as: 'input'},
+      {assert_rows: {unique_by: ['id']}, as: 'unique'},
+      {infer: {contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'},
+      {serialize: {format: 'jsonl', fields: ['outcome'], name: 'one.jsonl', preserve_order: true,
+        bounds: {max_rows: 1, max_bytes: 512}}, as: 'attachment'},
+    ],
+    results: {answer: {from: 'attachment', fields: ['name', 'content', 'media_type', 'size_bytes', 'row_count']}},
+    effects: {save00: {command: {
+      from: {result: 'answer'},
+      target: {published_store: {target_ref: 'connector://destination/files',
+        mapping_ref: 'mapping:destination.local.files.store.v1'}},
+      contract: 'command:destination.local.files.store.v1',
+      input: {path: {field: 'name'}, content: {field: 'content'}},
+    }}},
+  }],
+  results: {answer: {from: {stage: 'main', result: 'answer'}}},
+};
+
 async function checkInstalledModelPreparationRefusal(root: string, endpoint: string, certificate: string,
   installer: string, scenario: ModelPreparationRefusalCase) {
   const project = join(root, scenario);
@@ -5608,13 +5634,14 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       // Both installations use exactly the same VALUES Program and reviewer.
       const variants = csvInt64Only ? ['csv-int64'] as const : [
         'none', 'unused-declared', 'file', 'file-rest', 'listing', 'file-store', 'large-file-store', 'large-file',
-        'values-file-store', 'declared', 'declared-file-store', 'csv', 'csv-file-store', 'sdk-open-csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
+        'values-file-store', 'json-values-file-store', 'declared', 'declared-file-store', 'csv', 'csv-file-store', 'sdk-open-csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
         'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store',
         'resident-first-lookup-file-store', 'resident-last-lookup-file-store',
       ] as const;
       for (const variant of variants) {
-        const valuesStore = variant === 'values-file-store';
-        if (valuesStore !== valuesStoreOnly ||
+        const jsonValuesStore = variant === 'json-values-file-store';
+        const valuesStore = variant === 'values-file-store' || jsonValuesStore;
+        if ((jsonValuesStore && readOnlyEffect) || valuesStore !== valuesStoreOnly ||
           (largeFileOnly ? variant !== 'large-file' : cases === 'without-large-file' && variant === 'large-file')) continue;
         const large = variant.startsWith('large-');
         const lookup = variant.endsWith('lookup-file-store');
@@ -5664,7 +5691,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             {mode: 0o600, flag: 'wx'});
         }
         const store = variant.endsWith('file-store');
-        const format = valuesStore || csv ? 'aql'
+        const format = jsonValuesStore ? 'json' : valuesStore || csv ? 'aql'
           : store || large || declared || variant === 'listing' ? 'sql' : 'json';
         const program = join(project, 'original.' + format), reference = join(project, 'submission.json');
         const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
@@ -5704,7 +5731,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             "rhs AS (" + branch('right_file', variant !== 'independent-lookup-file-store') + ") " +
             'SELECT a.outcome AS outcome FROM lhs AS a JOIN rhs AS b ON a.outcome = b.outcome MAX_OUTPUT_ROWS 1'
           : select + infer;
-        const source = valuesStore ? valuesModelStoreProgram : format !== 'json'
+        const source = jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
+          : valuesStore ? valuesModelStoreProgram : format !== 'json'
           ? statement + (store ? save : ' |> RESULT answer')
           : canonicalText(adoptedDirectModelProgram);
         const policyInput = project + '.policy-program.json';
