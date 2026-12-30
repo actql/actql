@@ -436,6 +436,8 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
   }
   let current = match (capture, https_authority) {
     (Some(_), Some(_)) => true
+    (Some(original), None) if access is LookupOriginalCancellation =>
+      binding.current_run_policy_authority(original, None, access)
     (Some(original), None) =>
       binding.current_run_policy_authority(original, None, ReadRunPolicy) ||
       (

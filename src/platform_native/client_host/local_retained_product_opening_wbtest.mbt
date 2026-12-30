@@ -453,7 +453,7 @@ test "protected SDK adoption retains the exact Account without signing ports" {
   let path = parent + "/protected"
   let filesystem = @node_filesystem.node_local_filesystem()
   let wire =
-    #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[{"entry_id":"block","outcome":"deny","principal":{"all":true},"connection":{"all":true},"resource":{"any_of":["source-free-values"]},"operation":{"any_of":["write"]},"exclusions":[]}]}
+    #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[{"entry_id":"block","outcome":"deny","principal":{"all":true},"connection":{"all":true},"resource":{"any_of":["source-free-values"]},"operation":{"any_of":["write"]},"exclusions":[]},{"entry_id":"cancel","outcome":"allow","principal":{"all":true},"connection":{"all":true},"resource":{"any_of":["run"]},"operation":{"any_of":["cancel"]},"exclusions":[]}]}
   let original = @utf8.encode(wire)
   let other = @utf8.encode(wire.replace(old="deny", new="allow"))
   let opens = []
@@ -506,24 +506,53 @@ test "protected SDK adoption retains the exact Account without signing ports" {
     }
     ignore(result.unwrap())
     let selected = journal.val.unwrap()
-    let denied = selected
+    let (denied, read_denied, cancel_allowed, foreign_denied) = selected
       .with_original_read(_ => {
+        let read_denied = selected.bind_adopted_sdk_run_policy_in_original_read()
+          is Err(Journal(AuthorizationDenied))
+        let cancel = selected
+          .bind_adopted_sdk_policy(LookupOriginalCancellation, None, None)
+          .unwrap()
+        let (principal, connection) = cancel.subjects()
         selected.with_current_adoption_material_in_original_read((
           host,
           material,
           _,
         ) => {
-          selected.operation_account(host, material, {
+          let cancel_allowed = selected.original_run_operation_allowed(
+              host,
+              material,
+              principal,
+              connection,
+              cancel.scope,
+              "cancel",
+            )
+            is Ok(true)
+          let foreign_denied = selected.original_run_operation_allowed(
+              host,
+              material,
+              "another-principal",
+              connection,
+              cancel.scope,
+              "cancel",
+            )
+            is Err(Epoch(ScopeMismatch))
+          selected
+          .operation_account(host, material, {
             principal: "local-cli",
             connection: "local",
             resource: "source-free-values",
             operation: "write",
           })
+          .map(outcome => (outcome, read_denied, cancel_allowed, foreign_denied))
         })
       })
       .unwrap()
       .unwrap()
     assert_true(denied is Deny(Explicit("block")))
+    assert_true(read_denied)
+    assert_true(cancel_allowed)
+    assert_true(foreign_denied)
   }
 }
 

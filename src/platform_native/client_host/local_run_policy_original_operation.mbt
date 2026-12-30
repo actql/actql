@@ -1,6 +1,7 @@
 ///|
 priv enum NativeRunPolicyAccess {
   ReadRunPolicy
+  LookupOriginalCancellation
   PrepareRunPolicy
   AcceptRunPolicy
 }
@@ -25,7 +26,8 @@ fn NativeLocalRunPolicyBinding::current_run_policy_authority(
   request : @host.ClientRequestIdentity?,
   access : NativeRunPolicyAccess,
 ) -> Bool {
-  if self.https_write is Some(write) && !(access is ReadRunPolicy) {
+  if self.https_write is Some(write) &&
+    access is (PrepareRunPolicy | AcceptRunPolicy) {
     return (
         request is None ||
         (
@@ -111,6 +113,23 @@ fn NativeLocalRunPolicyBinding::local_run_policy_account(
     }
     let operations = match access {
       ReadRunPolicy => ["read"]
+      LookupOriginalCancellation =>
+        return capture
+          .original_run_operation_allowed(
+            host,
+            material,
+            self.principal,
+            self.connection,
+            self.scope,
+            "cancel",
+          )
+          .bind(allowed => {
+            if allowed {
+              Ok(material.account)
+            } else {
+              Err(Journal(AuthorizationDenied))
+            }
+          })
       PrepareRunPolicy => ["submit", "publish"]
       AcceptRunPolicy => ["submit", "publish", "read"]
     }

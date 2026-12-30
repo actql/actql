@@ -503,8 +503,13 @@ pub fn NativeLocalJournalCapture::retained_adopted_cancellation_in_original_read
     @local.ClientLocalRunInstallationData,
   ) -> Unit,
 ) -> Result[String, NativeLocalAdoptionIssue] {
+  let access = if request.attempt_id is None {
+    LookupOriginalCancellation
+  } else {
+    ReadRunPolicy
+  }
   self
-  .bind_adopted_sdk_run_policy_in_original_read()
+  .bind_adopted_sdk_policy(access, None, None)
   .bind(policy => {
     self.retained_public_cancellation_in_original_read(
       policy.subjects(),
