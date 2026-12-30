@@ -54,16 +54,12 @@ const description = () => ({ref: {...ref}, resultName: 'answer',
     version: 'actql-jsonl/0.1'})}});
 const expected = {ref, resultName: 'answer', format: 'jsonl'} as const;
 
-test('describe hashes each dynamic identity once and never rehashes fixed serialization identities', async t => {
+test('describe verifies changed Result and Schema identities without using Web Crypto', async t => {
   let answer = description();
   const calls: ClientHostOperation[] = [];
-  const hashes: string[] = [];
-  const digest = crypto.subtle.digest;
-  mock.method(crypto.subtle, 'digest', function(this: SubtleCrypto, algorithm: AlgorithmIdentifier, bytes: BufferSource) {
-    hashes.push(new TextDecoder().decode(bytes));
-    return Reflect.apply(digest, this, [algorithm, bytes]);
+  const digest = t.mock.method(crypto.subtle, 'digest', () => {
+    assert.fail('Result description identity verification belongs to the common runtime');
   });
-  t.after(() => mock.restoreAll());
   const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
     perform(operation) {
       calls.push(operation);
@@ -81,22 +77,26 @@ test('describe hashes each dynamic identity once and never rehashes fixed serial
       contractCid: cid({json_value_wire_contract_cid:
         'sha256:8ce92036074141bdc4b39436fe2460c7d1460810af1c345b45c6fc102b36791b',
       version: `actql-${format}/0.1`})};
-    for (let operation = 0; operation < 2; operation++) {
-      hashes.length = 0;
-      assert.deepEqual(await result.describe({format}), answer);
-      assert.deepEqual(hashes, [canonical(schema), canonical({version: 'actql-result-definition/0.1',
-        program_definition_cid: answer.programDefinitionCid, result_name: 'answer'})],
-      'Only the actual schema and actual Result definition require runtime hashing');
-    }
+    assert.deepEqual(await result.describe({format}), answer);
+    const programDefinitionCid = cid(`${format}-second-program`);
+    const vector = {...schema.a, dimensions: schema.a.dimensions + 1};
+    answer = {...answer, programDefinitionCid,
+      resultDefinitionCid: cid({version: 'actql-result-definition/0.1',
+        program_definition_cid: programDefinitionCid, result_name: 'answer'}),
+      resultSchemaCid: cid({...schema, a: vector}),
+      columns: [answer.columns[0], {name: 'a', contract: vector}],
+    };
+    assert.deepEqual(await result.describe({format}), answer);
     answer.serialization.contractCid = cid('foreign');
     await assert.rejects(result.describe({format}), {code: 'InvalidHostResultDescription'});
   }
+  assert.equal(digest.mock.callCount(), 0);
   assert.equal(calls.filter(value => value === 'attach').length, 1);
   assert.equal(calls.filter(value => value === 'result-describe').length, 9,
     'Every public operation still reaches its current Host boundary');
 });
 
-test('Result description retains its captured Run across identity hashing awaits', async t => {
+test('Result description retains its captured Run during identity verification', async t => {
   const answer = description(), columns = answer.columns;
   let reads = 0;
   Object.defineProperty(answer, 'columns', {enumerable: true, get() {
