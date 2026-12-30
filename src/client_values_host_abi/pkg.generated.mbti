@@ -1515,15 +1515,39 @@ pub fn strategy_remote_force_loss_projection(@remote_site_protocol.ForceLossTran
 
 pub fn strategy_remote_force_loss_projection__js(@remote_site_protocol.ForceLossTransition) -> FixedArray[String]
 
-pub fn strategy_remote_gateway_delivery(@remote_site_protocol.GatewayOperation, @remote_site_protocol.RemoteDispatchResponse, Bool, (String) -> Bool) -> String
+pub fn strategy_remote_gateway_admission(@remote_site_protocol.GatewayQueue[NodeGatewayPort], NodeGatewayPort, NodeGatewayPort, String, String, NodeGatewayPort) -> Bool
 
-pub fn strategy_remote_gateway_poll(Int32, (Int32) -> String, (Int32) -> @remote_site_protocol.DispatchRequest, (Int32) -> Bool, (Int32) -> Bool, (Int32) -> Bool, (Int32) -> Bool, (Int32) -> Bool, (Int32) -> Bool, (Int32, Bool) -> Unit) -> Unit
+pub fn strategy_remote_gateway_close(@remote_site_protocol.GatewayQueue[NodeGatewayPort]) -> Unit
+
+pub fn strategy_remote_gateway_current(@remote_site_protocol.GatewayQueue[NodeGatewayPort], NodeGatewayPort, String, (NodeGatewayPort, () -> Bool) -> Unit) -> Unit
+
+pub fn strategy_remote_gateway_delivery(@remote_site_protocol.GatewayQueue[NodeGatewayPort], NodeGatewayPort, @remote_site_protocol.GatewayOperation, @remote_site_protocol.RemoteDispatchResponse, Bool, (String) -> Bool) -> String
+
+pub fn strategy_remote_gateway_detach(@remote_site_protocol.GatewayQueue[NodeGatewayPort], NodeGatewayPort, Bool) -> Unit
+
+pub fn strategy_remote_gateway_direct(@remote_site_protocol.GatewayQueue[NodeGatewayPort], NodeGatewayPort, (NodeGatewayPort, String, Bool, () -> Bool) -> Bool) -> Int32
+
+pub fn strategy_remote_gateway_drain(@remote_site_protocol.GatewayQueue[NodeGatewayPort], (NodeGatewayPort) -> Unit) -> Unit
+
+pub fn strategy_remote_gateway_get_admission(@remote_site_protocol.GatewayQueue[NodeGatewayPort], NodeGatewayPort, String, NodeGatewayPort) -> NodeGatewayPort
+
+pub fn strategy_remote_gateway_offer(@remote_site_protocol.GatewayQueue[NodeGatewayPort], String, @remote_site_protocol.DispatchRequest, NodeGatewayPort, NodeGatewayPort, NodeGatewayPort, NodeGatewayPort, NodeGatewayPort, NodeGatewayPort, String, String, String, String, Double, Double, Int64, Bool, () -> String, (NodeGatewayPort) -> Unit, (NodeGatewayPort) -> Unit) -> String
+
+pub fn strategy_remote_gateway_poll(@remote_site_protocol.GatewayQueue[NodeGatewayPort], NodeGatewayPort) -> String?
+
+pub fn strategy_remote_gateway_queue(Double, NodeGatewayPort, NodeGatewayPort) -> @remote_site_protocol.GatewayQueue[NodeGatewayPort]
 
 pub fn strategy_remote_gateway_replay_ack(String, Bool) -> String
 
-pub fn strategy_remote_gateway_reply(String, Int32, (Int32) -> String, (Int32) -> @remote_site_protocol.DispatchRequest, (Int32) -> Bool, (Int32, @remote_site_protocol.GatewayOperation, @remote_site_protocol.RemoteDispatchResponse, Bool) -> Unit, (Int32) -> Unit) -> Unit
+pub fn strategy_remote_gateway_reply(@remote_site_protocol.GatewayQueue[NodeGatewayPort], NodeGatewayPort, String, (NodeGatewayPort) -> Bool, (NodeGatewayPort, NodeGatewayPort) -> Unit, (NodeGatewayPort) -> Unit, (NodeGatewayPort, @remote_site_protocol.GatewayOperation, @remote_site_protocol.RemoteDispatchResponse, Bool, NodeGatewayPort, Bool) -> Unit, (NodeGatewayPort) -> Unit) -> Unit
 
 pub fn strategy_remote_gateway_retained_receipts() -> (String, String) -> (() -> Unit)?
+
+pub fn strategy_remote_gateway_return(@remote_site_protocol.GatewayQueue[NodeGatewayPort], @remote_site_protocol.DispatchRequest) -> Unit
+
+pub fn strategy_remote_gateway_size(@remote_site_protocol.GatewayQueue[NodeGatewayPort]) -> Int32
+
+pub fn strategy_remote_gateway_withdraw(@remote_site_protocol.GatewayQueue[NodeGatewayPort], @remote_site_protocol.DispatchRequest, (NodeGatewayPort) -> Unit) -> Bool
 
 pub fn strategy_remote_historical_restore(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.DispatchRecord raise NodeHostFailure
 
@@ -2353,6 +2377,9 @@ pub type NodeConfiguredHttpsSite
 
 #external
 pub type NodeConfiguredSourceDecision
+
+#external
+pub type NodeGatewayPort
 
 #external
 pub type NodeModelRawResponsePort

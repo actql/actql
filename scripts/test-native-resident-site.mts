@@ -33,9 +33,9 @@ import {prepareResidentEffectComputation, runResidentEffectComputation,
 import {checked} from '../adapters/host-common/runtime-result.mjs';
 import {remoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
 import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
-import {startAdoptedHttpsOutboundSiteGateway, type ReadRetainedConsumerCurrent} from
+import {exchangeGatewayOutput, startAdoptedHttpsOutboundSiteGateway, type ReadRetainedConsumerCurrent} from
   '../adapters/host-node/outbound-site-gateway.mjs';
-import {residentRetainedInput} from './fixtures/resident-retained-input.mjs';
+import {exchangeRetainedInput, residentRetainedInput} from './fixtures/resident-retained-input.mjs';
 import {residentProgramIssuer} from './fixtures/resident-program-issuer.mjs';
 import {residentRetainedIssuer, type ResidentRetainedBindings} from './fixtures/resident-retained-issuer.mjs';
 import {residentCoordinator} from './fixtures/resident-coordinator.mjs';
@@ -668,7 +668,7 @@ try {
       routeCapabilityCid: physicalCid('resident-direct-route'),
       transferOrigin: origin,
     });
-    const planned = await within(gateway.plan({dispatch, intent,
+    const planned = await within(exchangeGatewayOutput(gateway, {kind: 'plan', dispatch, intent,
       subject: terminal.subject, maxChunks: maximumTransferChunks, maxManifestBytes: 65536,
       maxReferencedBytes: 1048576n}), `${tag} plan`);
     const expected = coordinatorFixture.acceptOutput(dispatchCid(dispatch),
@@ -678,7 +678,7 @@ try {
     return {intent, planned, expected};
   };
   const requestOutput = (dispatch: Dispatch, {intent, planned}: Awaited<ReturnType<typeof planOutput>>) =>
-    gateway.output({dispatch, intent, payloadRequest: planned.payloadRequest,
+    exchangeGatewayOutput(gateway, {kind: 'output', dispatch, intent, payloadRequest: planned.payloadRequest,
       transferRequest: planned.transferRequest});
   const deliverAndRelease = async (dispatch: Dispatch, terminal: DispatchAnswer, tag: string) => {
     const delivered = await within(requestOutput(dispatch,
@@ -1666,7 +1666,7 @@ try {
           const query = borrow();
           if (query === undefined) return undefined;
           const envelope = runHost.retainedInputCurrentEnvelope(query);
-          const saved = await gateway.retainedCurrent({dispatch: producerDispatch, signal, original: {
+          const saved = await exchangeRetainedInput(gateway, {kind: 'current', dispatch: producerDispatch, signal, original: {
             envelope, transferEnvelope: runHost.retainedInputTransferEnvelope(plan),
             admit(saved) {
               runHost.admitRetainedInputCurrentReply(query, saved, currentLimits);

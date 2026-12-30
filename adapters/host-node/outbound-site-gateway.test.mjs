@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
+import {exchangeRetainedInput} from '../../scripts/fixtures/resident-retained-input.mjs';
 import {residentHost as coordinatorCore} from '../../scripts/fixtures/resident-host.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
@@ -189,7 +190,7 @@ test('retained-input transport requires original envelopes, admission and Transf
     t.after(() => gateway.close());
     const request = dispatch({dispatchId: 'retained-hooks'});
     for (const kind of ['Plan', 'Transfer', 'Current']) {
-      const start = original => gateway['retained' + kind]({dispatch: request, original});
+      const start = original => exchangeRetainedInput(gateway, {kind: ({Plan: 'read', Transfer: 'transfer', Current: 'current'})[kind], dispatch: request, original});
       const expected = {code: 'InvalidOutboundRetainedInput' + kind};
       for (const original of [undefined, {}, {envelope: 'poll'}, {admit() {}},
         {envelope: 'poll', transferEnvelope: 'transfer', admit() {}, receive: null}]) {
@@ -224,7 +225,7 @@ test('retained-input transport keeps its obligation across stale status and cust
     t.after(() => gateway.close());
     const controller = new AbortController();
     t.after(() => controller.abort());
-    const planned = gateway.retainedPlan({dispatch: request, signal: controller.signal, original: {
+    const planned = exchangeRetainedInput(gateway, {kind: 'read', dispatch: request, signal: controller.signal, original: {
       envelope,
       admit(saved) {
         assert.deepEqual(saved, {wire: report, cid: physicalCid(report)});
@@ -1866,7 +1867,7 @@ test('retained current receiver query keeps delivery pending across stale replie
     });
     t.after(() => gateway.close());
     const abort = new AbortController(); t.after(() => abort.abort());
-    const pending = gateway.retainedCurrent({dispatch: request, signal: abort.signal, original: {
+    const pending = exchangeRetainedInput(gateway, {kind: 'current', dispatch: request, signal: abort.signal, original: {
       envelope, transferEnvelope: '{"test":"transfer"}',
       admit(saved) {
         assert.deepEqual(saved, {wire: report, cid: physicalCid(report)});
@@ -1936,7 +1937,7 @@ test('the adopted Work keeps parallel producer replies distinct and refuses a re
         if (challenge === 'unavailable') return {$tag: 0, _0: new Error('Coordinator Read unavailable')};
         if (challenge === 'absent') return ok(undefined);
         const query = JSON.stringify({dispatch_request_cid: producerCid, challenge});
-        const answer = gateway.retainedCurrent({dispatch: producer, signal, original: {
+        const answer = exchangeRetainedInput(gateway, {kind: 'current', dispatch: producer, signal, original: {
           transferEnvelope: 'placed-transfer', envelope: query,
           admit(saved) {
             assert.equal(saved.cid, physicalCid(saved.wire));
@@ -2151,7 +2152,7 @@ test('placed File plan reports return only to the matching Work over mTLS',
     const admitted = [];
     const request = (edge, signal) => {
       const envelope = JSON.stringify({edge});
-      const plan = gateway.retainedPlan({dispatch: producer, signal, original: {
+      const plan = exchangeRetainedInput(gateway, {kind: 'read', dispatch: producer, signal, original: {
         envelope,
         admit({wire, cid}) {
           assert.equal(cid, physicalCid(wire));
@@ -2211,7 +2212,7 @@ test('placed File transfer report waits for custody of the original receipt',
     const report = JSON.stringify({transfer: 'saved-transfer-a', receipt: 'saved-receipt-a'});
     const envelope = JSON.stringify({plan: 'saved-plan-a'});
     let transferCandidate;
-    const transfer = gateway.retainedTransfer({dispatch: producer, original: {
+    const transfer = exchangeRetainedInput(gateway, {kind: 'transfer', dispatch: producer, original: {
       envelope,
       admit(saved) {
         transferCandidate = saved;
@@ -2235,7 +2236,7 @@ test('placed File transfer report waits for custody of the original receipt',
     assert.equal(gateway.pending(), 1);
     const currentEnvelope = JSON.stringify({plan: 'saved-plan-a', query_id: 'current-a'});
     const currentReport = JSON.stringify({receipt: 'saved-receipt-a', query_id: 'current-a'});
-    const current = gateway.retainedCurrent({dispatch: producer, original: {
+    const current = exchangeRetainedInput(gateway, {kind: 'current', dispatch: producer, original: {
       transferEnvelope: envelope,
       envelope: currentEnvelope,
       admit(saved) {

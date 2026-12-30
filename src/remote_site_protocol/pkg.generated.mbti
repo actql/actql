@@ -1043,6 +1043,19 @@ pub(all) enum GatewayDelivery {
   CompleteDelivery
 }
 
+pub(all) enum GatewayOffer {
+  DispatchOffer(String, String?)
+  QueryOffer
+  CancelOffer
+  ReleaseOffer
+  OutputPlanOffer(String, String, Double, Double, Int64)
+  OutputOffer(String, String, String, Bool)
+  OriginalPlan(String)
+  OriginalTransfer(String)
+  OriginalCurrent(String, String)
+  AdmissionOffer(String, String)
+}
+
 pub(all) enum GatewayOperation {
   SendDispatch(Bool)
   QueryDispatch
@@ -1069,6 +1082,33 @@ pub(all) enum GatewayPollRequest {
   PollAdmission
   PollRepeated
 }
+
+pub(all) struct GatewayPorts[T] {
+  peer : T
+  work : T
+  receive : T
+  direct : T
+  read : T
+  admit : T
+}
+
+pub struct GatewayQueue[T] {
+  // private fields
+}
+pub fn[T] GatewayQueue::add(Self[T], DispatchRequest?, GatewayOffer, GatewayPorts[T], () -> String, (T) -> Unit, (T) -> Unit) -> String
+pub fn[T] GatewayQueue::admission(Self[T], T, String) -> T?
+pub fn[T] GatewayQueue::close(Self[T]) -> Unit
+pub fn[T] GatewayQueue::delivery(Self[T], T, GatewayOperation, RemoteDispatchResponse, ((GatewayOperation) -> Bool)?) -> GatewayDelivery
+pub fn[T] GatewayQueue::detach(Self[T], T, Bool) -> Unit
+pub fn[T] GatewayQueue::direct(Self[T], T, (T, String, Bool, () -> Bool) -> Bool) -> Int32
+pub fn[T] GatewayQueue::drain(Self[T], (T) -> Unit) -> Unit
+pub fn[T] GatewayQueue::lend_current(Self[T], T, String, (T, () -> Bool) -> Unit) -> Unit
+pub fn[T] GatewayQueue::new(Double, T, T) -> Self[T]
+pub fn[T] GatewayQueue::poll(Self[T], T) -> String?
+pub fn[T] GatewayQueue::reply(Self[T], T, String, (T) -> Bool, (T, T) -> Unit, (T) -> Unit, (T, GatewayOperation, RemoteDispatchResponse, Bool, T, Bool) -> Unit, (T) -> Unit) -> Unit
+pub fn[T] GatewayQueue::return_current(Self[T], String) -> Unit
+pub fn[T] GatewayQueue::size(Self[T]) -> Int32
+pub fn[T] GatewayQueue::withdraw(Self[T], String, (T) -> Unit) -> Bool
 
 pub(all) enum GatewayReplayAck {
   SendOutputAck

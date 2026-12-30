@@ -83,29 +83,42 @@ type ManagedOutput = Readonly<{
 }>;
 
 // The compiled Common bindings own opaque values and Result admission.
+type GatewayPort = unknown;
 type GatewayReply =
   | {action: 'unmatched'}
-  | {action: 'not_seen'; index: number}
-  | {action: 'observe'; index: number; operation: unknown; response: unknown; statusReply: boolean};
-type GatewayCandidate = Readonly<{operation: string; dispatch: unknown; acceptanceObserved: boolean}>;
-type GatewayPollCandidate = Readonly<{
-  operation: string; dispatch?: unknown; acceptanceObserved?: boolean;
-  binding: unknown; receiveOriginalObservation?: unknown; receiveOriginalOutput?: unknown;
-  observationOnly?: boolean; offered: boolean;
-}>;
-
+  | {action: 'not_seen'; work: GatewayPort}
+  | {action: 'replay'; receiver: GatewayPort}
+  | {action: 'report'; work: GatewayPort; receiver: GatewayPort}
+  | {action: 'observe'; work: GatewayPort; operation: unknown; response: unknown; statusReply: boolean; receiver: GatewayPort; original: boolean};
+type GatewayReceiver = (work: GatewayPort) => void;
 type CommonSiteBindings = {
   strategyRemoteGatewayRetainedReceipts(): (binding: string, reportCid: string) => (() => void) | undefined;
-  strategyRemoteGatewayPoll(count: number, operation: (i: number) => string, request: (i: number) => unknown,
-    accepted: (i: number) => boolean, ownedDispatch: (i: number) => boolean, ownedOutput: (i: number) => boolean,
-    peerMatches: (i: number) => boolean, observationOnly: (i: number) => boolean, offered: (i: number) => boolean,
-    offer: (index: number, spend: boolean) => void): void;
-  strategyRemoteGatewayReply(body: string, count: number, operation: (i: number) => string,
-    request: (i: number) => unknown, accepted: (i: number) => boolean,
-    observe: (index: number, operation: unknown, response: unknown, statusReply: boolean) => void,
-    notSeen: (index: number) => void): void;
-  strategyRemoteGatewayDelivery(operation: unknown, response: unknown, durable: boolean,
-    current: (method: string) => boolean): 'await_execution' | 'retain' | 'complete';
+  strategyRemoteGatewayQueue(limit: number, absent: undefined, coordinator: GatewayPort): unknown;
+  strategyRemoteGatewayOffer(queue: unknown, operation: string, dispatch: unknown, peer: unknown,
+    work: GatewayPort, receive: unknown, direct: unknown, read: unknown, admit: unknown,
+    input: string, wire: string, subject: string, transfer: string,
+    chunks: number, manifest: number, referenced: bigint, observe: boolean,
+    encode: () => string, accept: GatewayReceiver, cancel: GatewayReceiver): string;
+  strategyRemoteGatewayAdmission(queue: unknown, peer: unknown, work: GatewayPort,
+    cid: string, wire: string, absent: undefined): boolean;
+  strategyRemoteGatewayGetAdmission(queue: unknown, peer: unknown, cid: string, absent: undefined): GatewayPort;
+  strategyRemoteGatewayPoll(queue: unknown, peer: unknown): string | undefined;
+  strategyRemoteGatewayReply(queue: unknown, peer: unknown, body: string, admit: (work: GatewayPort) => boolean,
+    report: (work: GatewayPort, receiver: GatewayPort) => void, notSeen: GatewayReceiver,
+    observe: (work: GatewayPort, operation: unknown, response: unknown, statusReply: boolean,
+      receiver: GatewayPort, original: boolean) => void, replay: GatewayReceiver): void;
+  strategyRemoteGatewayDelivery(queue: unknown, work: GatewayPort, operation: unknown, response: unknown,
+    durable: boolean, current: (method: string) => boolean): 'await_execution' | 'retain' | 'complete';
+  strategyRemoteGatewayDetach(queue: unknown, work: GatewayPort, lastWaiter: boolean): void;
+  strategyRemoteGatewayWithdraw(queue: unknown, dispatch: unknown, reject: GatewayReceiver): boolean;
+  strategyRemoteGatewayCurrent(queue: unknown, peer: unknown, cid: string,
+    lend: (read: GatewayPort, current: () => boolean) => void): void;
+  strategyRemoteGatewayReturn(queue: unknown, dispatch: unknown): void;
+  strategyRemoteGatewayDirect(queue: unknown, peer: unknown,
+    lend: (work: GatewayPort, transfer: string, observe: boolean, current: () => boolean) => boolean): number;
+  strategyRemoteGatewaySize(queue: unknown): number;
+  strategyRemoteGatewayClose(queue: unknown): void;
+  strategyRemoteGatewayDrain(queue: unknown, reject: GatewayReceiver): void;
   strategyRemoteGatewayReplayAck(version: string, hasAck: boolean): 'output' | 'reject' | 'confirm';
   strategyRemoteDispatchPrepare(
     coordinatorAuthority: string, runDefinitionCid: string, taskKey: string, taskAttempt: number,
@@ -467,28 +480,32 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       ),
     ),
     responseProjection: moon.strategyRemoteDispatchResponseProjection,
-    gatewayPoll(candidates: readonly GatewayPollCandidate[], peer: unknown): {index: number; spend: boolean} | undefined {
-      let next: {index: number; spend: boolean} | undefined;
-      moon.strategyRemoteGatewayPoll(candidates.length, i => candidates[i].operation,
-        i => candidates[i].dispatch, i => candidates[i].acceptanceObserved === true,
-        i => candidates[i].receiveOriginalObservation !== undefined,
-        i => candidates[i].receiveOriginalOutput !== undefined,
-        i => candidates[i].binding === peer, i => candidates[i].observationOnly === true,
-        i => candidates[i].offered, (index, spend) => { next = {index, spend}; });
-      return next;
-    },
-    gatewayReply(body: string, candidates: readonly GatewayCandidate[]): GatewayReply {
+    gatewayQueue: moon.strategyRemoteGatewayQueue,
+    gatewayOffer: moon.strategyRemoteGatewayOffer,
+    gatewayAdmission: moon.strategyRemoteGatewayAdmission,
+    gatewayGetAdmission: moon.strategyRemoteGatewayGetAdmission,
+    gatewayPoll: moon.strategyRemoteGatewayPoll,
+    gatewayReply(queue: unknown, peer: unknown, body: string, admit: (work: GatewayPort) => boolean): GatewayReply {
       let next: GatewayReply = {action: 'unmatched'};
-      moon.strategyRemoteGatewayReply(body, candidates.length,
-        i => candidates[i].operation, i => candidates[i].dispatch, i => candidates[i].acceptanceObserved,
-        (index, operation, response, statusReply) => {
-          next = {action: 'observe', index, operation, response, statusReply};
+      moon.strategyRemoteGatewayReply(queue, peer, body, admit,
+        (work, receiver) => { next = {action: 'report', work, receiver}; },
+        work => { next = {action: 'not_seen', work}; },
+        (work, operation, response, statusReply, receiver, original) => {
+          next = {action: 'observe', work, operation, response, statusReply, receiver, original};
         },
-        index => { next = {action: 'not_seen', index}; });
+        receiver => { next = {action: 'replay', receiver}; });
       return next;
     },
     gatewayRetainedReceipts: moon.strategyRemoteGatewayRetainedReceipts,
     gatewayDelivery: moon.strategyRemoteGatewayDelivery,
+    gatewayDetach: moon.strategyRemoteGatewayDetach,
+    gatewayWithdraw: moon.strategyRemoteGatewayWithdraw,
+    gatewayCurrent: moon.strategyRemoteGatewayCurrent,
+    gatewayReturn: moon.strategyRemoteGatewayReturn,
+    gatewayDirect: moon.strategyRemoteGatewayDirect,
+    gatewaySize: moon.strategyRemoteGatewaySize,
+    gatewayClose: moon.strategyRemoteGatewayClose,
+    gatewayDrain: moon.strategyRemoteGatewayDrain,
     gatewayReplayAck(body: string, ack: unknown) {
       let version: unknown;
       try { version = JSON.parse(body)?.version; } catch {}

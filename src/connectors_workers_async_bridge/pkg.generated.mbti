@@ -1117,13 +1117,7 @@ pub fn strategy_remote_force_loss_projection(@remote_site_protocol.ForceLossTran
 
 pub fn strategy_remote_force_loss_projection__js(@remote_site_protocol.ForceLossTransition) -> FixedArray[String]
 
-pub fn strategy_remote_gateway_delivery(@remote_site_protocol.GatewayOperation, @remote_site_protocol.RemoteDispatchResponse, Bool, (String) -> Bool) -> String
-
-pub fn strategy_remote_gateway_poll(Int32, (Int32) -> String, (Int32) -> @remote_site_protocol.DispatchRequest, (Int32) -> Bool, (Int32) -> Bool, (Int32) -> Bool, (Int32) -> Bool, (Int32) -> Bool, (Int32) -> Bool, (Int32, Bool) -> Unit) -> Unit
-
 pub fn strategy_remote_gateway_replay_ack(String, Bool) -> String
-
-pub fn strategy_remote_gateway_reply(String, Int32, (Int32) -> String, (Int32) -> @remote_site_protocol.DispatchRequest, (Int32) -> Bool, (Int32, @remote_site_protocol.GatewayOperation, @remote_site_protocol.RemoteDispatchResponse, Bool) -> Unit, (Int32) -> Unit) -> Unit
 
 pub fn strategy_remote_historical_restore(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.DispatchRecord raise NodeHostFailure
 

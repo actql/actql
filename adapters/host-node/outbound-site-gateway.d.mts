@@ -53,13 +53,18 @@ type PlanAnswer = Readonly<{
   transferRequest: ReturnType<SiteControl['outputPlanTransferRequest']>;
 }>;
 type SavedReport = Readonly<{wire: string; cid: string}>;
-type OriginalRetainedPoll<Reply> = Readonly<{
+type ReportWork<T> = {
   envelope: string;
-  admit(saved: SavedReport): Reply;
-}>;
-type OriginalRetainedRead<Reply> = OriginalRetainedPoll<Reply> & {
-  receive?(reply: Reply, saved: SavedReport): Reply | Promise<Reply>;
-};
+  receiveOriginalOutput: unknown;
+  admit(body: string, save: () => SavedReport, borrow: (cid: string) => (() => void) | undefined):
+    (observation: OriginalOutputObservation, receiver: unknown) => Promise<{answer: T; ack?: string}>;
+} & (
+  | {kind: 'plan'; prepare(): string; subject: string;
+      limits: Pick<PlanDelivery, 'maxChunks' | 'maxManifestBytes' | 'maxReferencedBytes'>}
+  | {kind: 'output'; prepare(): string; subject: string; transfer: string;
+      directDelivery?: unknown; observeOnly: boolean}
+  | {kind: 'read' | 'transfer' | 'current'; admission: (saved: SavedReport) => unknown; transfer?: string}
+);
 type AdoptedGatewayOperations = {
   host?: string;
   port?: number;
@@ -97,27 +102,10 @@ type OutboundSiteGateway = Readonly<{
   dispatch<T extends object>(options: DispatchDelivery & WorkObservation<T>):
     Promise<ObservedDispatch<T>>;
   dispatch(options: DispatchDelivery): Promise<DispatchAnswer>;
-  output<T>(options: WorkOutputDelivery & {
-    receiveOriginal(observation: OriginalOutputObservation): Readonly<{outputAckWire: string; originalObservation: T}> |
-      Promise<Readonly<{outputAckWire: string; originalObservation: T}>>;
-  }): Promise<OutputAnswer & Readonly<{originalObservation: T}>>;
-  output(options: OutputDelivery): Promise<OutputAnswer>;
-  plan<T>(options: WorkPlanDelivery & {
-    receiveOriginal(observation: OriginalOutputObservation): T | Promise<T>;
-  }): Promise<PlanAnswer & Readonly<{originalObservation: T}>>;
-  plan(options: PlanDelivery): Promise<PlanAnswer>;
+  exchange<T>(operation: DispatchOperation, bind: (control: SiteControl) => ReportWork<T>): Promise<T>;
   query<T extends object>(options: DispatchOperation & WorkObservation<T>):
     Promise<ObservedDispatch<T>>;
   query(options: DispatchOperation): Promise<DispatchAnswer>;
-  retainedPlan<Reply>(options: DispatchOperation & {
-    original: OriginalRetainedRead<Reply>;
-  }): Promise<Reply>;
-  retainedTransfer<Report, Receipt>(options: DispatchOperation & {
-    original: OriginalRetainedPoll<Report> & {receive(report: Report, saved: SavedReport): Receipt | Promise<Receipt>};
-  }): Promise<Receipt>;
-  retainedCurrent<Reply>(options: DispatchOperation & {
-    original: OriginalRetainedRead<Reply> & {transferEnvelope: string};
-  }): Promise<Reply>;
   release<T extends {canRetireReleaseDelivery(): boolean}>(options: DispatchOperation & {
     receiveOriginalObservation: OriginalSiteObserver<T>;
   }): Promise<ObservedDispatch<T>>;
@@ -130,6 +118,19 @@ type OutboundSiteGateway = Readonly<{
   pending(): number;
   close(): Promise<boolean>;
 }>;
+
+type GatewayExchange = Pick<OutboundSiteGateway, 'exchange'>;
+export function exchangeGatewayOutput<T>(gateway: GatewayExchange, options: WorkOutputDelivery & {
+  kind: 'output';
+  receiveOriginal(observation: OriginalOutputObservation): Readonly<{outputAckWire: string; originalObservation: T}> |
+    Promise<Readonly<{outputAckWire: string; originalObservation: T}>>;
+}): Promise<OutputAnswer & Readonly<{originalObservation: T}>>;
+export function exchangeGatewayOutput(gateway: GatewayExchange, options: OutputDelivery & {kind: 'output'}): Promise<OutputAnswer>;
+export function exchangeGatewayOutput<T>(gateway: GatewayExchange, options: WorkPlanDelivery & {
+  kind: 'plan';
+  receiveOriginal(observation: OriginalOutputObservation): T | Promise<T>;
+}): Promise<PlanAnswer & Readonly<{originalObservation: T}>>;
+export function exchangeGatewayOutput(gateway: GatewayExchange, options: PlanDelivery & {kind: 'plan'}): Promise<PlanAnswer>;
 
 export type AdoptedOutboundSiteGatewayMaterial = Readonly<{
   host?: string;

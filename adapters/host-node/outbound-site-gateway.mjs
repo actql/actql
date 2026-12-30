@@ -51,9 +51,6 @@ function replyCanonical(response, body) {
 
 const bindingKey = (siteKey, siteGeneration) =>
   `${siteKey.length}:${siteKey}:${siteGeneration}`;
-const retainedPollKey = (operation, identity, envelope) =>
-  `${operation}:${identity}:${createHash('sha256').update(envelope).digest('hex')}`;
-
 function checkedBinding(value) {
   if (value === null || typeof value !== 'object' || !text(value.siteKey) ||
       !Number.isSafeInteger(value.siteGeneration) ||
@@ -241,6 +238,85 @@ const placedFileReply = reply => {
   return reply._0;
 };
 
+// Both placed Work and Coordinator observations borrow the same physical
+// exchange. The output owner supplies the exact poll and report readers.
+export function exchangeGatewayOutput(gateway, {
+  kind, dispatch, signal, intent, subject, maxChunks, maxManifestBytes,
+  maxReferencedBytes, payloadRequest, transferRequest, receiveOriginal,
+  directDelivery, envelope, observeOnly = false,
+}) {
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  return gateway.exchange({dispatch, signal}, control => {
+    const plan = kind === 'plan';
+    if (dispatch === undefined || intent === undefined ||
+        ((receiveOriginal !== undefined || envelope !== undefined) &&
+          (receiveOriginal === undefined || !text(envelope))) ||
+        (plan ? typeof control.pollOutputPlanJson !== 'function' ||
+          typeof control.admitPollOutputPlan !== 'function' ||
+          typeof control.admitOutputPlan !== 'function' ||
+          typeof control.outputPlanPayloadRequest !== 'function' ||
+          typeof control.outputPlanTransferRequest !== 'function' ||
+          typeof control.managedOutputSubjectIdentity !== 'function' ||
+          subject === undefined || !Number.isSafeInteger(maxChunks) || maxChunks < 1 ||
+          !Number.isSafeInteger(maxManifestBytes) || maxManifestBytes < 1 ||
+          typeof maxReferencedBytes !== 'bigint' || maxReferencedBytes < 0n :
+          kind !== 'output' || typeof observeOnly !== 'boolean' ||
+            ((directDelivery !== undefined || observeOnly) && receiveOriginal === undefined) ||
+            payloadRequest === undefined || transferRequest === undefined)) {
+      fail(plan ? 'InvalidOutboundOutputPlan' : 'InvalidOutboundOutput');
+    }
+    const wire = envelope ?? (plan ? control.pollOutputPlanJson(dispatch, intent)
+      : control.pollOutputJson(dispatch, intent));
+    let output;
+    const prepare = () => {
+      output = plan ? control.admitPollOutputPlan(wire) : control.admitPollOutput(wire);
+      if (receiveOriginal !== undefined &&
+          control.identity(control.pollOutputRequest(output)) !== control.identity(dispatch)) {
+        fail('OutboundOutputDispatchMismatch');
+      }
+      return wire;
+    };
+    if (plan) {
+      return {kind, prepare, receiveOriginalOutput: receiveOriginal,
+        envelope: wire, subject: control.managedOutputSubjectIdentity(subject),
+        limits: {maxChunks, maxManifestBytes, maxReferencedBytes},
+        admit(body) {
+          const plan = control.admitOutputPlan(body, output, subject, maxChunks, maxManifestBytes, maxReferencedBytes);
+          return async (observation, receiver) => {
+            const originalObservation = await receiver?.(observation);
+            return {answer: Object.freeze({
+              ...(originalObservation === undefined ? {} : {originalObservation}), plan, planWire: body,
+              payloadRequest: control.outputPlanPayloadRequest(plan),
+              transferRequest: control.outputPlanTransferRequest(plan),
+            })};
+          };
+        },
+      };
+    }
+    const [payload, transfer] = control.outputExpectedIdentity(payloadRequest, transferRequest);
+    return {kind, prepare, receiveOriginalOutput: receiveOriginal,
+      directDelivery, envelope: wire, observeOnly, subject: payload, transfer,
+      admit(body) {
+        const result = control.admitOutputResult(body, output, payloadRequest, transferRequest);
+        return async (observation, receiver) => {
+          const projection = control.outputResultProjection(result, transferRequest);
+          if (receiver === undefined) fail('RemoteCoordinatorOutputDurableReceiverMissing');
+          const receipt = await receiver(observation);
+          if (typeof receipt?.outputAckWire !== 'string' ||
+              control.admitOutputReportReply(receipt.outputAckWire, result) !== true) {
+            fail('RemoteCoordinatorOutputAcceptanceUnconfirmed');
+          }
+          return {ack: receipt.outputAckWire, answer: Object.freeze({
+            ...(receipt.originalObservation === undefined ? {} : {originalObservation: receipt.originalObservation}),
+            result, resultWire: body, resultCid: projection[0], payloadRequestCid: projection[1],
+            payloadDigest: projection[2], transferRequestCid: projection[3], transferRevision: Number(projection[4]),
+          })};
+        };
+      },
+    };
+  });
+}
+
 export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
   const observations = (receive, current) => ({
     receiveOriginalObservation: ({binding, response}) =>
@@ -251,7 +327,7 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
   });
   return Object.freeze({
     async planOutput(poll, signal) {
-      const reply = await gateway.plan({
+      const reply = await exchangeGatewayOutput(gateway, {kind: 'plan',
         dispatch: poll.dispatch, intent: poll.intent, subject: poll.subject,
         envelope: poll.envelope,
         maxChunks: poll.max_chunks, maxManifestBytes: poll.max_manifest_bytes,
@@ -261,7 +337,7 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
       return reply.originalObservation;
     },
     async reportOutput(poll, signal) {
-      const reply = await gateway.output({
+      const reply = await exchangeGatewayOutput(gateway, {kind: 'output',
         dispatch: poll.dispatch, intent: poll.intent, payloadRequest: poll.payload_request,
         transferRequest: poll.transfer_request, envelope: poll.envelope,
         observeOnly: poll.observe_only, directDelivery: poll.direct ? poll.delivery : undefined,
@@ -332,6 +408,8 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       typeof control.outputResultProjection !== 'function' ||
       typeof control.outputExpectedIdentity !== 'function' ||
       typeof control.gatewayRetainedReceipts !== 'function' ||
+      typeof control.gatewayQueue !== 'function' ||
+      typeof control.gatewayOffer !== 'function' ||
       typeof control.gatewayPoll !== 'function' ||
       typeof control.gatewayReply !== 'function' ||
       typeof control.gatewayDelivery !== 'function' ||
@@ -354,11 +432,8 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
     bindings.set(key, binding);
     fingerprints.set(fingerprint, binding);
   }
-  const pending = new Map();
+  const queue = control.gatewayQueue(maxPendingDispatches, undefined, receiveObservation);
   const borrowReceipt = control.gatewayRetainedReceipts();
-  // Dispatch envelopes that also carry run materials, by dispatch identity.
-  const materialsEnvelopes = new Map();
-  const retainedCurrentLoans = new Map();
   const pollWaiters = new Map();
   const currentReads = new AbortController();
   let admissionClosed = false;
@@ -398,196 +473,58 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
     waiters.add(finish);
     timer = setTimeout(finish, idlePollMilliseconds);
   });
-  const entryFor = (
-    dispatch,
-    operation,
-    delivery,
-    outputIntent,
-    payloadRequest,
-    transferRequest,
-    subject,
-    planLimits,
-    retained,
-  ) => {
-    const identity = control.identity(dispatch);
-    const key = retained?.envelope !== undefined
-      ? retainedPollKey(operation, identity, retained.envelope)
-      : `${operation}:${identity}`;
-    const inputBindingBody = delivery?.inputBindingBody;
-    const suppliedEnvelope = delivery?.dispatchEnvelope;
-    const receiveOriginalObservation = delivery?.receiveOriginalObservation;
-    const receiveOriginalOutput = delivery?.receiveOriginalOutput;
-    const directDelivery = delivery?.directDelivery;
+  // Only physical callbacks live here. Common holds each offer until its
+  // original waiter, receiver or cleanup owner returns the same handle.
+  const settle = (entry, operation, value) => {
+    control.gatewayDetach(queue, entry, false);
+    for (const waiter of entry.waiters) {
+      if (waiter.abort !== undefined) waiter.signal.removeEventListener('abort', waiter.abort);
+      waiter[operation](value);
+    }
+    entry.waiters.clear();
+  };
+  const rejectWith = code => entry => settle(entry, 'reject', Object.assign(new Error(code), {code}));
+  const waitFor = (operation, dispatch, signal, {
+    inputBindingBody, dispatchEnvelope, receiveOriginalObservation, readRetainedConsumerCurrent,
+    receiveOriginalOutput, directDelivery, observeOnly, envelope, subject, transfer, limits, admission, admit, prepare,
+  } = {}) => {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     if (receiveOriginalOutput !== undefined && typeof receiveOriginalOutput !== 'function') {
       fail('InvalidOutboundOutputReceiver');
     }
-    if (receiveOriginalObservation !== undefined &&
-        typeof receiveOriginalObservation !== 'function') {
+    if (receiveOriginalObservation !== undefined && typeof receiveOriginalObservation !== 'function') {
       fail('InvalidOutboundObservationReceiver');
     }
-    const readWorkCurrent = delivery?.readRetainedConsumerCurrent;
-    if (readWorkCurrent !== undefined &&
-        (typeof readWorkCurrent !== 'function' || receiveOriginalObservation === undefined)) {
+    if (readRetainedConsumerCurrent !== undefined &&
+        (typeof readRetainedConsumerCurrent !== 'function' || receiveOriginalObservation === undefined)) {
       fail('InvalidOutboundRetainedInputReceiver');
     }
-    const savedEnvelope = operation === 'dispatch'
-      ? materialsEnvelopes.get(identity)
-      : undefined;
-    const outputEnvelope = delivery?.outputEnvelope ?? (operation === 'output'
-      ? control.pollOutputJson(dispatch, outputIntent)
-      : operation === 'plan'
-        ? control.pollOutputPlanJson(dispatch, outputIntent)
-        : undefined);
-    const outputExpected = operation === 'output'
-      ? control.outputExpectedIdentity(payloadRequest, transferRequest)
-      : undefined;
-    const retainedEnvelope = retained?.envelope;
-    let entry = pending.get(key);
-    if (suppliedEnvelope !== undefined &&
-        ((entry !== undefined && entry.envelope !== suppliedEnvelope) ||
-          (savedEnvelope !== undefined && savedEnvelope !== suppliedEnvelope))) {
-      fail('OutboundDispatchMaterialsCollision');
-    }
-    if (entry !== undefined) {
-      if (entry.receiveOriginalObservation !== receiveOriginalObservation ||
-          entry.receiveOriginalOutput !== receiveOriginalOutput ||
-          entry.directDelivery !== directDelivery ||
-          entry.readWorkCurrent !== readWorkCurrent) {
-        fail('OutboundObservationReceiverCollision');
-      }
-      if (retainedEnvelope !== undefined && (entry.envelope !== retainedEnvelope ||
-          entry.retained.admitOriginal !== retained.admitOriginal ||
-          entry.retained.receiveOriginal !== retained.receiveOriginal)) {
-        fail('OutboundRetainedInputBindingCollision');
-      }
-      if (operation === 'dispatch' &&
-          entry.inputBindingBody !== inputBindingBody) {
-        fail('OutboundDispatchBindingCollision');
-      }
-      if (operation === 'output' &&
-          (entry.envelope !== outputEnvelope ||
-          entry.outputExpected[0] !== outputExpected[0] ||
-          entry.outputExpected[1] !== outputExpected[1])) {
-        fail('OutboundOutputBindingCollision');
-      }
-      if (operation === 'plan' &&
-          (entry.envelope !== outputEnvelope ||
-          entry.subjectCid !== control.managedOutputSubjectIdentity(subject) ||
-          entry.planLimits.maxChunks !== planLimits.maxChunks ||
-          entry.planLimits.maxManifestBytes !== planLimits.maxManifestBytes ||
-          entry.planLimits.maxReferencedBytes !==
-            planLimits.maxReferencedBytes)) {
-        fail('OutboundOutputPlanBindingCollision');
-      }
-      if (delivery?.observeOutputOnly) entry.observationOnly = true;
-      return entry;
-    }
-    if (admissionClosed) fail('OutboundSiteGatewayClosed');
-    if (pending.size >= maxPendingDispatches) {
-      fail('OutboundSiteGatewayCapacityExceeded');
-    }
-    const siteBinding = exactBinding(dispatch);
-    const originalEnvelope = suppliedEnvelope ?? savedEnvelope;
-    const output = operation === 'output'
-      ? control.admitPollOutput(outputEnvelope)
-      : operation === 'plan'
-        ? control.admitPollOutputPlan(outputEnvelope)
-        : undefined;
-    if (receiveOriginalOutput !== undefined &&
-        control.identity(control.pollOutputRequest(output)) !== identity) {
-      fail('OutboundOutputDispatchMismatch');
-    }
-    const inputBinding = operation === 'dispatch' && originalEnvelope === undefined
-      ? control.prepareInputBinding(inputBindingBody)
-      : undefined;
-    entry = {
-      binding: siteBinding,
-      dispatch,
-      identity,
-      inputBindingBody,
-      receiveOriginalObservation,
-      receiveOriginalOutput,
-      directDelivery,
-      readWorkCurrent,
-      observationOnly: delivery?.observeOutputOnly === true,
-      offered: false,
-      output,
-      outputExpected,
-      payloadRequest,
-      transferRequest,
-      subject,
-      subjectCid: operation === 'plan'
-        ? control.managedOutputSubjectIdentity(subject)
-        : undefined,
-      planLimits,
-      retained,
-      key,
-      operation,
-      acceptanceObserved: false,
-      envelope: operation === 'query'
-        ? control.pollQueryJson(dispatch)
-        : operation === 'cancel'
-          ? control.pollCancelJson(dispatch)
-        : operation === 'release'
-          ? control.pollReleaseJson(dispatch)
-          : operation === 'output'
-            ? outputEnvelope
-          : operation === 'plan'
-            ? outputEnvelope
-          : retainedEnvelope !== undefined
-            ? retainedEnvelope
-          : originalEnvelope ??
-            control.pollJson(dispatch, inputBinding),
-      waiters: new Set(),
-    };
-    if (readWorkCurrent !== undefined && !retainedCurrentLoans.has(identity)) {
-      if (retainedCurrentLoans.size >= maxPendingDispatches) {
-        fail('OutboundSiteGatewayCapacityExceeded');
-      }
-      retainedCurrentLoans.set(identity, {binding: siteBinding, read: readWorkCurrent});
-    }
-    if (suppliedEnvelope !== undefined) materialsEnvelopes.set(identity, suppliedEnvelope);
-    pending.set(key, entry);
-    wakePolls(siteBinding);
-    return entry;
-  };
-  const waitFor = (
-    dispatch,
-    signal,
-    operation,
-    delivery,
-    outputIntent,
-    payloadRequest,
-    transferRequest,
-    subject,
-    planLimits,
-    retained,
-  ) => {
-    if (signal?.aborted) return Promise.reject(signal.reason);
-    const entry = entryFor(
-      dispatch,
-      operation,
-      delivery,
-      outputIntent,
-      payloadRequest,
-      transferRequest,
-      subject,
-      planLimits,
-      retained,
-    );
+    const binding = exactBinding(dispatch);
+    const work = {dispatch, directDelivery, admit, waiters: new Set()};
+    let entry;
+    const refusal = control.gatewayOffer(queue, operation, dispatch, binding, work,
+      receiveOriginalObservation ?? receiveOriginalOutput,
+      directDelivery, readRetainedConsumerCurrent, admission, inputBindingBody ?? '',
+      dispatchEnvelope ?? envelope ?? '', subject ?? '',
+      transfer ?? '', limits?.maxChunks ?? 0,
+      limits?.maxManifestBytes ?? 0, limits?.maxReferencedBytes ?? 0n, observeOnly === true,
+      () => {
+        if (prepare !== undefined) return prepare();
+        switch (operation) {
+          case 'query': return control.pollQueryJson(dispatch);
+          case 'cancel': return control.pollCancelJson(dispatch);
+          case 'release': return control.pollReleaseJson(dispatch);
+          default: return control.pollJson(dispatch, control.prepareInputBinding(inputBindingBody));
+        }
+      }, accepted => { entry = accepted; }, rejectWith('RemoteDispatchCancellationStarted'));
+    if (refusal) fail(refusal);
+    if (entry === work) wakePolls(binding);
     return new Promise((resolve, reject) => {
       const waiter = {resolve, reject, signal, abort: undefined};
       if (signal !== undefined) {
         waiter.abort = () => {
           entry.waiters.delete(waiter);
-          // A Cancel or Release offer keeps its cleanup custody when a waiter leaves.
-          if ((entry.operation === 'dispatch' || entry.retained?.discardWithoutWaiters ||
-              (entry.operation === 'query' && entry.receiveOriginalObservation !== undefined) ||
-              entry.receiveOriginalOutput !== undefined) &&
-              entry.waiters.size === 0 &&
-              pending.get(entry.key) === entry) {
-            pending.delete(entry.key);
-          }
+          if (entry.waiters.size === 0) control.gatewayDetach(queue, entry, true);
           reject(signal.reason);
         };
         signal.addEventListener('abort', waiter.abort, {once: true});
@@ -595,28 +532,10 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       entry.waiters.add(waiter);
     });
   };
-  const settle = (entry, operation, value) => {
-    if (pending.get(entry.key) === entry) pending.delete(entry.key);
-    for (const waiter of entry.waiters) {
-      if (waiter.abort !== undefined) {
-        waiter.signal.removeEventListener('abort', waiter.abort);
-      }
-      waiter[operation](value);
-    }
-    entry.waiters.clear();
-  };
   const endpoint = (binding, suffix) =>
     `/v1/sites/${encodeURIComponent(binding.siteKey)}/generations/` +
     `${binding.siteGeneration}/outbound/${suffix}`;
-  const pollEnvelope = binding => {
-    const candidates = [...pending.values()];
-    const offer = control.gatewayPoll(candidates, binding);
-    if (offer === undefined) return undefined;
-    const entry = candidates[offer.index];
-    if (offer.spend) entry.offered = true;
-    return entry.envelope;
-  };
-
+  const pollEnvelope = binding => control.gatewayPoll(queue, binding);
   const lendRetainedCurrent = async (request, response, binding) => {
     const consumerCid = request.headers['actql-dispatch-cid'];
     const queryId = request.headers['actql-retained-current-query'];
@@ -624,8 +543,9 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       replyJson(response, 404, {error: 'not_found'});
       return;
     }
-    const loan = retainedCurrentLoans.get(consumerCid);
-    if (loan?.binding !== binding) {
+    let loan;
+    control.gatewayCurrent(queue, binding, consumerCid, (read, current) => { loan = {read, current}; });
+    if (loan == null) {
       replyJson(response, 404, {error: 'not_found'});
       return;
     }
@@ -639,7 +559,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       // can lend it, and returning that Work also retires an in-flight answer.
       const answer = await loan.read({binding, consumerCid, queryId}, signal);
       signal.throwIfAborted();
-      if (answer === undefined || retainedCurrentLoans.get(consumerCid) !== loan) {
+      if (answer === undefined || !loan.current()) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
@@ -705,8 +625,9 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       }
       const admissionCid = request.headers['actql-site-admission-request'];
       if (admissionCid !== undefined) {
-        const entry = pending.get(`site-admission:${admissionCid}`);
-        if (entry?.binding !== binding || !entry.offered) {
+        const entry = typeof admissionCid === 'string'
+          ? control.gatewayGetAdmission(queue, binding, admissionCid, undefined) : undefined;
+        if (entry == null) {
           replyJson(response, 404, {error: 'not_found'});
           return;
         }
@@ -719,124 +640,40 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
         return;
       }
       let admitted;
-      let matched;
       let saved;
-      for (const entry of pending.values()) {
-        if (entry.binding !== binding ||
-            !['retained-plan', 'retained-transfer', 'retained-current'].includes(entry.operation)) {
-          continue;
-        }
-        saved ??= Object.freeze({wire: body,
-          cid: `sha256:${createHash('sha256').update(body).digest('hex')}`});
+      const next = control.gatewayReply(queue, binding, body, entry => {
         try {
-          admitted = entry.retained.admitOriginal(saved);
-        } catch { continue; }
-        // The common owner admits the exact report. The Host must confirm its
-        // custody before we ACK or discard this transport delivery obligation.
+          admitted = entry.admit(body, () => saved ??= Object.freeze({wire: body,
+            cid: `sha256:${createHash('sha256').update(body).digest('hex')}`}),
+            cid => borrowReceipt(bindingKey(binding.siteKey, binding.siteGeneration), cid));
+          return true;
+        } catch { return false; }
+      });
+      const matched = next.work;
+      if (next.action === 'report') {
+        // The selected Work must confirm custody before the HTTP ACK. A
+        // failed write returns the loan but keeps the same report pending.
         observationAdmissionAttempted = true;
-        if (entry.retained.receiveOriginal !== undefined) {
-          const release = borrowReceipt(bindingKey(binding.siteKey, binding.siteGeneration), saved.cid);
-          if (release === undefined) fail('OutboundObservationRetry');
-          try {
-            admitted = await entry.retained.receiveOriginal(admitted, saved);
-          } finally {
-            release();
-          }
-        }
-        settle(entry, 'resolve', admitted);
-        replyJson(response, 200, {accepted: true});
+        const {answer, ack} = await admitted(Object.freeze({body, binding}), next.receiver);
+        settle(matched, 'resolve', answer);
+        if (ack === undefined) replyJson(response, 200, {accepted: true});
+        else replyCanonical(response, ack);
         return;
       }
-      for (const entry of pending.values()) {
-        if (entry.binding !== binding || entry.operation !== 'plan') {
-          continue;
-        }
-        try {
-          admitted = control.admitOutputPlan(
-            body,
-            entry.output,
-            entry.subject,
-            entry.planLimits.maxChunks,
-            entry.planLimits.maxManifestBytes,
-            entry.planLimits.maxReferencedBytes,
-          );
-          matched = entry;
-          break;
-        } catch {}
-      }
-      if (matched !== undefined) {
-        let originalObservation;
-        if (matched.receiveOriginalOutput !== undefined) {
-          observationAdmissionAttempted = true;
-          originalObservation = await matched.receiveOriginalOutput(Object.freeze({body, binding}));
-        }
-        settle(matched, 'resolve', Object.freeze({
-          ...(originalObservation === undefined ? {} : {originalObservation}),
-          plan: admitted,
-          planWire: body,
-          payloadRequest: control.outputPlanPayloadRequest(admitted),
-          transferRequest: control.outputPlanTransferRequest(admitted),
-        }));
-        replyJson(response, 200, {accepted: true});
-        return;
-      }
-      for (const entry of pending.values()) {
-        if (entry.binding !== binding || entry.operation !== 'output') {
-          continue;
-        }
-        try {
-          admitted = control.admitOutputResult(
-            body,
-            entry.output,
-            entry.payloadRequest,
-            entry.transferRequest,
-          );
-          matched = entry;
-          break;
-        } catch {}
-      }
-      if (matched !== undefined) {
-        const projection = control.outputResultProjection(
-          admitted,
-          matched.transferRequest,
-        );
-        observationAdmissionAttempted = true;
-        const receiver = matched.receiveOriginalOutput ?? receiveObservation;
-        if (receiver === undefined) fail('RemoteCoordinatorOutputDurableReceiverMissing');
-        const receipt = await receiver(Object.freeze({body, binding}));
-        if (typeof receipt?.outputAckWire !== 'string' ||
-            control.admitOutputReportReply(receipt.outputAckWire, admitted) !== true) {
-          fail('RemoteCoordinatorOutputAcceptanceUnconfirmed');
-        }
-        settle(matched, 'resolve', Object.freeze({
-          ...(receipt.originalObservation === undefined ? {} : {originalObservation: receipt.originalObservation}),
-          result: admitted,
-          resultWire: body,
-          resultCid: projection[0],
-          payloadRequestCid: projection[1],
-          payloadDigest: projection[2],
-          transferRequestCid: projection[3],
-          transferRevision: Number(projection[4]),
-        }));
-        replyCanonical(response, receipt.outputAckWire);
-        return;
-      }
-      const candidates = [...pending.values()].filter(entry => entry.binding === binding);
-      const next = control.gatewayReply(body, candidates);
       if (next.action === 'not_seen') {
         const error = Object.assign(new Error('RemoteDispatchNotSeen'),
           {code: 'RemoteDispatchNotSeen', notSeenBody: body});
-        settle(candidates[next.index], 'reject', error);
+        settle(matched, 'reject', error);
         replyJson(response, 200, {accepted: true});
         return;
       }
       if (next.action === 'unmatched') {
-        if (receiveObservation === undefined) {
-          replyJson(response, 404, {error: 'not_found'});
-          return;
-        }
+        replyJson(response, 404, {error: 'not_found'});
+        return;
+      }
+      if (next.action === 'replay') {
         observationAdmissionAttempted = true;
-        const receipt = await receiveObservation(Object.freeze({body, binding}));
+        const receipt = await next.receiver(Object.freeze({body, binding}));
         const ack = receipt?.outputAckWire;
         switch (control.gatewayReplayAck(body, ack)) {
           case 'output': return replyCanonical(response, ack);
@@ -844,7 +681,6 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
           default: fail('RemoteCoordinatorOutputAcceptanceUnconfirmed');
         }
       }
-      matched = candidates[next.index];
       admitted = next.response;
       const projected = projectRemoteDispatchResponse(
         control,
@@ -852,32 +688,18 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
         admitted,
         {statusReply: next.statusReply},
       );
-      let observationReceipt;
-      let originalObservation;
-      if (matched.receiveOriginalObservation !== undefined) {
-        // The running Work borrows its actual authenticated reply here, while
-        // the response and its physical ACK are still owned by the transport.
+      let cleanupReceipt;
+      if (next.receiver !== undefined) {
         observationAdmissionAttempted = true;
-        originalObservation = await matched.receiveOriginalObservation(
-          Object.freeze({response: admitted, body, binding}),
-        );
-      } else if (receiveObservation !== undefined) {
-        // Commit admission and replay history before resolving a waiter or
-        // sending ACK. A failed/unknown commit leaves the waiter pending.
-        observationAdmissionAttempted = true;
-        observationReceipt = await receiveObservation(Object.freeze({body, binding}));
+        cleanupReceipt = await next.receiver(Object.freeze({
+          body, binding, ...(next.original ? {response: admitted} : {}),
+        }));
       }
-      const hasDurableOwner = matched.receiveOriginalObservation !== undefined ||
-        receiveObservation !== undefined;
-      const cleanupReceipt = matched.receiveOriginalObservation === undefined
-        ? observationReceipt : originalObservation;
-      const delivery = control.gatewayDelivery(next.operation, admitted, hasDurableOwner,
+      const delivery = control.gatewayDelivery(queue, matched, next.operation, admitted, next.receiver !== undefined,
         method => typeof cleanupReceipt?.[method] === 'function' && cleanupReceipt[method]() === true);
-      if (delivery === 'await_execution') {
-        matched.acceptanceObserved = true;
-      } else if (delivery === 'complete') {
+      if (delivery === 'complete') {
         settle(matched, 'resolve', Object.freeze({...projected, response: admitted,
-          ...(matched.receiveOriginalObservation === undefined ? {} : {originalObservation})}));
+          ...(next.original ? {originalObservation: cleanupReceipt} : {})}));
       }
       replyJson(response, 200, {accepted: true});
     } catch (error) {
@@ -905,25 +727,24 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
     observeSiteAdmission({siteKey, siteGeneration, requestCid, envelope, admit,
       timeoutMilliseconds, signal} = {}) {
       const binding = bindings.get(bindingKey(siteKey, siteGeneration));
-      const key = `site-admission:${requestCid}`;
       if (admissionClosed || binding === undefined ||
           !text(requestCid) || !text(envelope) || typeof admit !== 'function' ||
           !Number.isInteger(timeoutMilliseconds) ||
           timeoutMilliseconds < 1 || timeoutMilliseconds > 2_147_483_647 ||
-          signal?.aborted || pending.has(key) || pending.size >= maxPendingDispatches) {
+          signal?.aborted) {
         return Promise.resolve(false);
       }
       const deadline = AbortSignal.timeout(timeoutMilliseconds);
       const waiting = signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
       return new Promise(resolve => {
-        const entry = {
-          binding, key, envelope, admit, signal: waiting, operation: 'site-admission',
-          offered: false, waiters: new Set(),
-        };
+        const entry = {admit, signal: waiting, waiters: new Set()};
+        if (!control.gatewayAdmission(queue, binding, entry, requestCid, envelope, undefined)) {
+          resolve(false);
+          return;
+        }
         const abort = () => settle(entry, 'resolve', false);
         entry.waiters.add({signal: waiting, abort, resolve, reject: () => resolve(false)});
         waiting.addEventListener('abort', abort, {once: true});
-        pending.set(key, entry);
         wakePolls(binding);
       });
     },
@@ -946,194 +767,53 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       if (dispatch === undefined || typeof inputBindingBody !== 'string') {
         fail('InvalidOutboundDispatch');
       }
-      return waitFor(dispatch, signal, 'dispatch',
+      return waitFor('dispatch', dispatch, signal,
         {inputBindingBody, dispatchEnvelope, receiveOriginalObservation, readRetainedConsumerCurrent});
     },
-    output({
-      dispatch,
-      intent,
-      payloadRequest,
-      transferRequest,
-      receiveOriginal,
-      directDelivery,
-      envelope,
-      observeOnly = false,
-      signal,
-    } = {}) {
-      if ((directDelivery !== undefined && receiveOriginal === undefined) ||
-          typeof observeOnly !== 'boolean' || (observeOnly && receiveOriginal === undefined) ||
-          ((receiveOriginal !== undefined || envelope !== undefined) &&
-            (receiveOriginal === undefined || !text(envelope))) ||
-          dispatch === undefined || intent === undefined ||
-          payloadRequest === undefined || transferRequest === undefined) {
-        fail('InvalidOutboundOutput');
-      }
-      return waitFor(
-        dispatch,
-        signal,
-        'output',
-        {receiveOriginalOutput: receiveOriginal, directDelivery, outputEnvelope: envelope, observeOutputOnly: observeOnly},
-        intent,
-        payloadRequest,
-        transferRequest,
-      );
-    },
-    plan({
-      dispatch,
-      intent,
-      subject,
-      maxChunks,
-      maxManifestBytes,
-      maxReferencedBytes,
-      receiveOriginal,
-      envelope,
-      signal,
-    } = {}) {
-      if (typeof control.pollOutputPlanJson !== 'function' ||
-          typeof control.admitPollOutputPlan !== 'function' ||
-          typeof control.admitOutputPlan !== 'function' ||
-          typeof control.outputPlanPayloadRequest !== 'function' ||
-          typeof control.outputPlanTransferRequest !== 'function' ||
-          typeof control.managedOutputSubjectIdentity !== 'function' ||
-          ((receiveOriginal !== undefined || envelope !== undefined) &&
-            (receiveOriginal === undefined || !text(envelope))) ||
-          dispatch === undefined || intent === undefined ||
-          subject === undefined || !Number.isSafeInteger(maxChunks) ||
-          maxChunks < 1 || !Number.isSafeInteger(maxManifestBytes) ||
-          maxManifestBytes < 1 ||
-          typeof maxReferencedBytes !== 'bigint' ||
-          maxReferencedBytes < 0n) {
-        fail('InvalidOutboundOutputPlan');
-      }
-      return waitFor(
-        dispatch,
-        signal,
-        'plan',
-        {receiveOriginalOutput: receiveOriginal, outputEnvelope: envelope},
-        intent,
-        undefined,
-        undefined,
-        subject,
-        Object.freeze({
-          maxChunks,
-          maxManifestBytes,
-          maxReferencedBytes,
-        }),
-      );
+    exchange({dispatch, signal}, bind) {
+      const work = bind(control);
+      return waitFor(work.kind, dispatch, signal, work);
     },
     query({dispatch, receiveOriginalObservation, readRetainedConsumerCurrent, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      return waitFor(dispatch, signal, 'query',
+      return waitFor('query', dispatch, signal,
         {receiveOriginalObservation, readRetainedConsumerCurrent});
-    },
-    retainedPlan({dispatch, original, signal} = {}) {
-      if (dispatch === undefined || !text(original?.envelope) ||
-          typeof original.admit !== 'function' ||
-          (original.receive !== undefined && typeof original.receive !== 'function')) {
-        fail('InvalidOutboundRetainedInputPlan');
-      }
-      return waitFor(dispatch, signal, 'retained-plan', undefined, undefined,
-        undefined, undefined, undefined, undefined, {
-          envelope: original.envelope, admitOriginal: original.admit,
-          receiveOriginal: original.receive, discardWithoutWaiters: true,
-        });
-    },
-    retainedTransfer({dispatch, original, signal} = {}) {
-      if (dispatch === undefined || !text(original?.envelope) ||
-          typeof original.admit !== 'function' || typeof original.receive !== 'function') {
-        fail('InvalidOutboundRetainedInputTransfer');
-      }
-      return waitFor(dispatch, signal, 'retained-transfer', undefined, undefined,
-        undefined, undefined, undefined, undefined, {
-          envelope: original.envelope, admitOriginal: original.admit, receiveOriginal: original.receive,
-        });
-    },
-    retainedCurrent({dispatch, original, signal} = {}) {
-      if (dispatch === undefined || !text(original?.envelope) ||
-          !text(original.transferEnvelope) || typeof original.admit !== 'function' ||
-          (original.receive !== undefined && typeof original.receive !== 'function')) {
-        fail('InvalidOutboundRetainedInputCurrent');
-      }
-      if (signal?.aborted) return Promise.reject(signal.reason);
-      const observation = waitFor(dispatch, signal, 'retained-current', undefined, undefined,
-        undefined, undefined, undefined, undefined, {
-          envelope: original.envelope, admitOriginal: original.admit,
-          receiveOriginal: original.receive, discardWithoutWaiters: true,
-        });
-      const transfer = pending.get(retainedPollKey('retained-transfer',
-        control.identity(dispatch), original.transferEnvelope));
-      if (transfer !== undefined) transfer.observationOnly = true;
-      return observation;
     },
     release({dispatch, receiveOriginalObservation, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      return waitFor(dispatch, signal, 'release', {receiveOriginalObservation});
+      return waitFor('release', dispatch, signal, {receiveOriginalObservation});
     },
     cancel({dispatch, receiveOriginalObservation, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      const waiting = waitFor(dispatch, signal, 'cancel', {receiveOriginalObservation});
-      if (receiveOriginalObservation !== undefined && !signal?.aborted) {
-        const identity = control.identity(dispatch);
-        for (const operation of ['dispatch', 'query']) {
-          const prior = pending.get(`${operation}:${identity}`);
-          if (prior !== undefined) {
-            settle(prior, 'reject', Object.assign(new Error('RemoteDispatchCancellationStarted'),
-              {code: 'RemoteDispatchCancellationStarted'}));
-          }
-        }
-      }
-      return waiting;
+      return waitFor('cancel', dispatch, signal, {receiveOriginalObservation});
     },
     returnRetainedConsumer(dispatch) {
-      retainedCurrentLoans.delete(control.identity(dispatch));
+      control.gatewayReturn(queue, dispatch);
     },
-    // Stop offering a dispatch the Site has not accepted; its waiters are
-    // rejected. The Coordinator then learns the outcome by query.
     withdraw({dispatch} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      const identity = control.identity(dispatch);
-      materialsEnvelopes.delete(identity);
-      retainedCurrentLoans.delete(identity);
-      // Every operation still pending for the dispatch is withdrawn, so an
-      // abandoned one is not served ahead of later work.
-      const entries = [...pending.values()]
-        .filter(entry => entry.identity === identity);
-      for (const entry of entries) {
-        settle(entry, 'reject', Object.assign(
-          new Error('RemoteDispatchWithdrawn'),
-          {code: 'RemoteDispatchWithdrawn'},
-        ));
-      }
-      return entries.length > 0;
+      return control.gatewayWithdraw(queue, dispatch, rejectWith('RemoteDispatchWithdrawn'));
     },
     borrowDirectReturnBody(siteKey, generation, request, lend) {
       const binding = bindings.get(bindingKey(siteKey, generation));
-      if (admissionClosed || binding === undefined) return {$tag: 0, _0: 404};
+      if (binding === undefined) return {$tag: 0, _0: 404};
       let original;
-      for (const entry of pending.values()) {
-        if (entry.binding !== binding || entry.operation !== 'output' ||
-            entry.directDelivery === undefined || !(entry.offered || entry.observationOnly)) {
-          continue;
-        }
-        const observationOnly = entry.observationOnly;
-        const loan = lend(entry.directDelivery, entry.outputExpected[1], siteKey, generation, ...request, observationOnly);
-        if (loan.$tag !== 1) continue;
-        if (original !== undefined) return {$tag: 0, _0: 503};
+      const status = control.gatewayDirect(queue, binding, (entry, transfer, observationOnly, current) => {
+        const loan = lend(entry.directDelivery, transfer, siteKey, generation, ...request, observationOnly);
+        if (loan.$tag !== 1) return false;
         original = {
           exact_bytes: loan._0.exact_bytes,
           receive(body) {
-            if (admissionClosed || pending.get(entry.key) !== entry ||
-                entry.observationOnly !== observationOnly) {
-              return {status: 404, body: Buffer.from('{"error":"not_found"}')};
-            }
+            if (!current()) return {status: 404, body: Buffer.from('{"error":"not_found"}')};
             return loan._0.receive(body);
           },
         };
-      }
-      return original === undefined ? {$tag: 0, _0: 404} : {$tag: 1, _0: original};
+        return true;
+      });
+      return status === 200 ? {$tag: 1, _0: original} : {$tag: 0, _0: status};
     },
     pending() {
-      return pending.size;
+      return control.gatewaySize(queue);
     },
     async close() {
       if (listenerClosed && admissionClosed) return false;
@@ -1141,7 +821,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       // These HTTP responses otherwise wait for the producer while the
       // physical listener waits for the same responses to finish.
       currentReads.abort();
-      retainedCurrentLoans.clear();
+      control.gatewayClose(queue);
       for (const binding of bindings.values()) wakePolls(binding);
       if (closeInFlight !== undefined) return await closeInFlight;
       const attempt = (async () => {
@@ -1149,13 +829,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
           await closeSiteSocket(server);
           listenerClosed = true;
         }
-        const error = Object.assign(
-          new Error('OutboundSiteGatewayClosed'),
-          {code: 'OutboundSiteGatewayClosed'},
-        );
-        for (const entry of [...pending.values()]) {
-          settle(entry, 'reject', error);
-        }
+        control.gatewayDrain(queue, rejectWith('OutboundSiteGatewayClosed'));
         return true;
       })();
       closeInFlight = attempt;
