@@ -4180,6 +4180,47 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
   }
 }
 
+async function prepareDirectFileEffectHttpsAdoption(project: string, directory: string, home: string) {
+  const {resultName} = effectDefinition.effect;
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact, directory,
+    configuredHttps: true, cancellation: true, resultName});
+  const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
+  const [config, account, readInstallation, connections, catalog] = await Promise.all([
+    read('config.json'), read('account.json'), read('read-installation.json'),
+    readFile(join(project, 'connectors.json'), 'utf8'), readFile(join(project, 'mock/catalog.json'), 'utf8'),
+  ]);
+  const local = config.native.local;
+  const attestation = 'key/initial-host-attestation';
+  const connection = 'salesforce', resource = 'Account', realization = 'nullable-write';
+  const submit = permission('https-effect-submit', realization, 'write');
+  const targetPermission = (name: string, operation: string, outcome: 'allow' | 'delegate') =>
+    ({...permission(name, resource, operation), outcome, connection: {any_of: [connection]}});
+  // The HTTPS peer and the reviewer both use the same Account admitted before submission.
+  account.entries = [
+    permission('local-run', 'run', ['cancel', 'publish', 'read', 'resolve', 'submit']),
+    submit,
+    permission('local-sign', attestation, 'sign'),
+    permission('result-updates-read', 'result/' + resultName, 'read'),
+    targetPermission('mock-read', 'read', 'allow'),
+    targetPermission('mock-update', 'effect', 'delegate'),
+  ].sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+  local.managed_root = project;
+  local.source_file = 'config.json';
+  local.effect_review_readers = [local.principal];
+  local.initial_host_signing = {principal: local.principal, connection: local.connection, resource: attestation};
+  config.native.source = {kind: 'declared_file', data_file: join(project, 'mock/data.json'), connections, catalog};
+  const {data_policy_cids: _, ...resultRead} = readInstallation.native.result_read;
+  readInstallation.native.result_read = {...resultRead, accepted_run_policy: true};
+  const operator = join(home, '.config', 'actql');
+  await mkdir(operator, {recursive: true, mode: 0o700});
+  await Promise.all([
+    ...Object.entries({'account.json': account, 'config.json': config, 'read-installation.json': readInstallation})
+      .map(([name, body]) => writeFile(join(source, name), canonicalText(body), {mode: 0o600})),
+    writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}), {mode: 0o600, flag: 'wx'}),
+  ]);
+  return {source, https: {connection: submit.connection.any_of[0], realization}};
+}
+
 async function checkDirectFileEffect(mode: 'local' | 'remote',
   approval: 'sdk' | 'cli' | 'crash' | 'source-failure' | 'cancel-request' | 'cancel-run'
     | 'cancel-prepared' | 'overlap' = 'sdk', decision?: 'permit' | 'reject',
@@ -4201,16 +4242,23 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   assert(runtime);
   const environment: NodeJS.ProcessEnv = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  const state = join(project, '.actql');
+  let https;
+  let adoption = [...projectInitialAdoptionArguments({
+    configuration: join(project, 'actql.config.json'), stateDirectory: state,
+  })];
+  let lookupConfiguration = ['--mode', 'local', '--config', join(project, 'actql.config.json'), '--state-dir', state];
   if (mode === 'remote') {
     execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
       '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
       '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: project, stdio: 'ignore', timeout: 15000});
     environment.NODE_EXTRA_CA_CERTS = join(project, 'host.crt');
+    const configured = await prepareDirectFileEffectHttpsAdoption(project, state, home);
+    https = configured.https;
+    lookupConfiguration = ['--mode', 'local', '--config-root', configured.source, '--config-file', 'config.json'];
+    adoption = [...lookupConfiguration, 'adopt', '--initialize-signing', '--json'];
   }
-  const state = join(project, '.actql');
-  child([cli, ...projectInitialAdoptionArguments({
-    configuration: join(project, 'actql.config.json'), stateDirectory: state,
-  })], project, environment, 'direct-file-effect-adopt');
+  child([cli, ...adoption], project, environment, 'direct-file-effect-adopt');
   const target = join(project, 'mock/data.json');
   const handoffName = 'effect-reference.json';
   const handoff = join(project, handoffName);
@@ -4223,7 +4271,7 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
         countDelegateReplacements: true}
       : {documentPath: createFromSource.programFile, format: 'aql-json'}),
     resultName: createFromSource.resultName, expectedRows: createFromSource.rows,
-  } : {...effectDefinition.effect, decision, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
+  } : {...effectDefinition.effect, decision, https, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
   const step = (phase: 'submit' | 'approve' | 'approve-crash' | 'recover' | 'cold' | 'fail-source' | 'cold-failed'
     | 'cancel-request' | 'cancel-run' | 'cold-cancelled' | 'prepare-crash' | 'cancel-prepared'
     | 'cold-prepared-cancelled', requestId = '') =>
@@ -4233,8 +4281,7 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
     phase === 'approve-crash' || phase === 'prepare-crash' ? 'SIGKILL' : 0);
   if (approval === 'cancel-prepared') {
     const first = step('prepare-crash');
-    const lookup = () => JSON.parse(child([cli, '--mode', 'local', '--config', join(project, 'actql.config.json'),
-      '--state-dir', state, 'lookup-submission', '--submission-ref-file', handoffName],
+    const lookup = () => JSON.parse(child([cli, ...lookupConfiguration, 'lookup-submission', '--submission-ref-file', handoffName],
     project, environment, 'direct-file-effect-' + name + '-cli-lookup').stdout);
     const preparing = lookup();
     assert.equal(preparing.phase, 'preparing');

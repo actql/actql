@@ -157,18 +157,14 @@ try {
     const accountWire = await readFile(join(directory, 'source/account.json'));
     const account = JSON.parse(accountWire);
     const principal = account.account_id;
-    const {connection, realization} = input.https ?? {connection: 'local', realization: 'nullable-write'};
+    const {connection, realization} = input.https;
     if (!modeled) {
-      account.entries.push({entry_id: 'https-effect-submit', outcome: 'allow',
-        principal: {any_of: [principal]}, connection: {any_of: [connection]},
-        resource: {any_of: [realization]}, operation: {any_of: ['write']}, exclusions: []});
-      account.entries.sort((left, right) => left.entry_id.localeCompare(right.entry_id));
-      const restricted = structuredClone(account);
-      const runGrant = restricted.entries.find(entry => entry.entry_id === 'local-run');
+      const runGrant = account.entries.find(entry => entry.entry_id === 'local-run');
+      assert(runGrant.operation.any_of.includes('resolve'));
       runGrant.operation.any_of = runGrant.operation.any_of.filter(operation => operation !== 'resolve');
-      deniedAccount = Buffer.from(JSON.stringify(restricted));
+      deniedAccount = Buffer.from(JSON.stringify(account));
     }
-    currentAccount = modeled ? accountWire : Buffer.from(JSON.stringify(account));
+    currentAccount = accountWire;
     host = await openInstalledRemoteHttpHost({directory,
       authenticate: header => header === 'Bearer file-effect-check' ? principal : undefined,
       authorization: {...authorization, principal, connection, realization,
@@ -383,7 +379,12 @@ try {
         assert.deepEqual(items.map(({kind, checkpointId, checkpointCid}) => [kind, checkpointId, checkpointCid]),
           [['effect_set', checkpoint, checkpointCid]]);
       }
-      let answer;
+      let answer, conflictingAnswer;
+      const target = join(project, 'mock/data.json');
+      const targetOriginal = async () => ({
+        bytes: await readFile(target),
+        inode: (await stat(target, {bigint: true})).ino,
+      });
       if (mode === 'remote') {
         const {items} = await client.checkpoints({checkpointId: checkpoint});
         assert.equal(items.length, 1);
@@ -399,25 +400,21 @@ try {
         const signer = {keyId, reviewerId: JSON.parse(currentAccount).account_id, authorityScopeCid: ref.authorityScopeCid,
           sign: bytes => sign(null, bytes, key)};
         const approved = await signCheckpointAnswer(summary, 'approved', signer);
-        const target = join(project, 'mock/data.json');
         if (deniedAccount) {
-          const before = await readFile(target);
+          const before = await targetOriginal();
           const authorized = currentAccount;
           currentAccount = deniedAccount;
-          await assert.rejects(client.resolveCheckpoints([approved]), {code: 'CheckpointAnswerDenied', status: 403});
-          assert.equal((await run.status()).status, 'waiting_checkpoint');
-          assert.deepEqual(await readFile(target), before);
-          currentAccount = authorized;
+          try {
+            await assert.rejects(client.resolveCheckpoints([approved]), {code: 'CheckpointAnswerDenied', status: 403});
+            assert.equal((await run.status()).status, 'waiting_checkpoint');
+            assert.deepEqual(await targetOriginal(), before);
+          } finally {
+            currentAccount = authorized;
+          }
+          conflictingAnswer = await signCheckpointAnswer(summary, 'rejected', signer);
         }
         answer = await client.resolveCheckpoints([approved]);
         assert.deepEqual(answer.signed, [approved]);
-        if (deniedAccount) {
-          const replacement = await stat(target, {bigint: true});
-          const rejected = await signCheckpointAnswer(summary, 'rejected', signer);
-          assert.equal((await client.resolveCheckpoints([approved])).results[0].status, 'duplicate');
-          assert.equal((await client.resolveCheckpoints([rejected])).results[0].status, 'conflicting');
-          assert.equal((await stat(target, {bigint: true})).ino, replacement.ino);
-        }
       } else {
         answer = await client.approve(checkpoint);
       }
@@ -425,6 +422,14 @@ try {
       [resolution] = answer.results;
       assert.equal(resolution.status, 'committed');
       assert.equal(resolution.decision, 'approved');
+      if (conflictingAnswer) {
+        const replacement = await targetOriginal();
+        assert.deepEqual((await client.resolveCheckpoints(answer.signed)).results, [{...resolution, status: 'duplicate'}]);
+        const {results} = await client.resolveCheckpoints([conflictingAnswer]);
+        assert.equal(results.length, 1);
+        assert.equal(results[0].status, 'conflicting');
+        assert.deepEqual(await targetOriginal(), replacement);
+      }
       if (modeled) {
         assert.equal(answer.signed.length, 1);
         assert.equal(resolution.checkpointCid, waiting.checkpoint.checkpoint_cid);
