@@ -273,6 +273,9 @@ fn prepare_installed_managed_capture_plan_owned(
       ordered_body,
       query_time=query_time.map(original => (original, request)),
       compute_rows=Some(rows),
+      complete_input_rows=Some(task => {
+        installed_whole_input_rows_for_task(graph, task, whole_sources)
+      }),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

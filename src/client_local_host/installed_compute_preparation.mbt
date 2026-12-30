@@ -37,6 +37,44 @@ fn installed_whole_source_input_rows(
 }
 
 ///|
+fn installed_complete_input_rows_for_task(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  inputs : Iter[(@sourceviews.SourceAcquisition, Int32)],
+) -> Int32? {
+  let mut rows = None
+  for (source, maximum) in inputs {
+    let stage = @sourceviews.declaration(
+        @sourceviews.mode_input(@sourceviews.source_acquisition_mode(source)),
+      ).stage_index
+    if @strategy.graph_stage_operation_task(graph, stage, 0) == Some(task) {
+      rows = Some(Int32::max(rows.unwrap_or(0), maximum))
+    }
+  }
+  rows
+}
+
+///|
+fn installed_whole_input_rows_for_task(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  sources : Array[ClientInstalledWholeSourceCapacity],
+) -> Int32? {
+  installed_complete_input_rows_for_task(
+    graph,
+    task,
+    sources
+    .iter()
+    .map(source => {
+      (
+        source.original,
+        @row_source_host.row_input_acquisition_max_rows(source.acquisition),
+      )
+    }),
+  )
+}
+
+///|
 // The initial quote may cover only a page. Fragments consuming captured
 // relations need the admitted execution domain, including later pages.
 priv struct InstalledComputeRows {

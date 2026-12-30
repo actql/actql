@@ -760,6 +760,19 @@ pub fn prepare_installed_effect_managed_source_plan(
           fragment_body,
           ordered_body,
           compute_rows=Some(rows),
+          complete_input_rows=Some(task => {
+            installed_complete_input_rows_for_task(
+              graph,
+              task,
+              bindings
+              .iter()
+              .filter_map(value => {
+                value.map(binding => {
+                  (binding.original, binding.input_limits.max_rows)
+                })
+              }),
+            )
+          }),
           query_time=invocation,
         ) {
         Ok(value) => value

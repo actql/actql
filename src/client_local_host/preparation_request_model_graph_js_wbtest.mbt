@@ -2484,6 +2484,64 @@ test "same Unit captured Model consumes its original generated prefix without re
 }
 
 ///|
+test "initial Whole Model prefix keeps its original Source input row limit before filtering" {
+  let document =
+    #|{"version":"actql/0.1","id":"whole-model-filter","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id = 1"},{"select":["id","amount"],"as":"selected"},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
+  let f = request_serialized_model_fixture(
+    single_capture=true,
+    serialized=false,
+    authored=Some(document),
+  )
+  let (_, selected, has_query) = reserve_request_model_file_source_inputs(
+    f.parent,
+    f.input,
+    f.request,
+    requirement_for=(_, _) => Some(CompleteInput),
+  )
+  guard !has_query && selected is [@sourceviews.WholeInputRoute(original)] else {
+    fail("expected the selected original input")
+  }
+  let source = prepare_installed_whole_source_capacity(
+    f.prepared,
+    original,
+    f.declaration.unwrap(),
+    f.contracts,
+    installed_row_input_policy(256, 4096, 1000, 20, 256),
+    None,
+    input_only=true,
+  ).unwrap()
+  let plan = prepare_request_model_capture_module(
+    f.parent,
+    f.input,
+    f.request,
+    f.compiled,
+    f.definition,
+    f.compilation,
+    [],
+    "",
+    "",
+    [4096L],
+    [2048L],
+    f.contracts,
+    true,
+    0,
+    _ => [],
+    whole_sources=[source],
+  )
+  let prefix = prepared_request_model_input_prefix(plan).unwrap()
+  let requirements = @execution.generated_sequence_requirements(prefix, 100).unwrap()
+  let filter = @lower.sequence_requirements_fragment_for_step(requirements, 0).unwrap()
+  assert_eq(filter.logical.max_input_rows, 256L)
+  assert_eq(
+    @row_source_host.row_input_acquisition_max_rows(source.acquisition),
+    256,
+  )
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  abort_request_preparation_after_cleanup(f.parent).unwrap()
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+}
+
+///|
 test "plain acquired Model original occurrence gate does not widen ordinary purpose or accept another Prepared" {
   let declaration = request_model_module_declaration()
   let (parent, input, prepared) = request_model_input_fixture(

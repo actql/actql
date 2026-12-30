@@ -596,6 +596,7 @@ fn prepare_client_local_sequences_owned(
   acquisition_source~ : (Int32, Int32)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
   compute_rows~ : InstalledComputeRows? = None,
+  complete_input_rows~ : ((Int32) -> Int32?)? = None,
   retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
   serialization_input~ : (Int32, @lower.PreparedSerialization)? = None,
   serialization_restore~ : (Int32, Int32, Int32)? = None,
@@ -784,6 +785,12 @@ fn prepare_client_local_sequences_owned(
             })
             .unwrap_or(owner_fragment_rows)
         }
+    }
+    // A checked Query can also be lowered against its whole supplied input.
+    // In that case the fragment sees the admitted rows before filtering.
+    let fragment_rows = match complete_input_rows.bind(bound => bound(task)) {
+      Some(rows) => Int64::max(fragment_rows, rows.to_int64())
+      None => fragment_rows
     }
     let sequence = match
       (match serialization_restore {

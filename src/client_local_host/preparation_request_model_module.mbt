@@ -360,6 +360,7 @@ fn[I] construct_request_model_input(
   graph : @publication_host.ClientInferPlanGraph,
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
+  complete_input_rows~ : ((Int32) -> Int32?)? = None,
 ) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
   guard graph.serialization is None else { raise Installed(Unsupported) }
   let input_calls = model_component_sequence_count(graph)
@@ -370,7 +371,14 @@ fn[I] construct_request_model_input(
     raise Preparation(Policy)
   }
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
-  lower_request_model_component(prepared, request, graph, contracts, query_time)
+  lower_request_model_component(
+    prepared,
+    request,
+    graph,
+    contracts,
+    query_time,
+    complete_input_rows~,
+  )
 }
 
 ///|
@@ -392,6 +400,7 @@ fn lower_request_model_component(
   graph : @publication_host.ClientInferPlanGraph,
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
+  complete_input_rows~ : ((Int32) -> Int32?)? = None,
 ) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
   guard graph.serialization is None else { raise Installed(Unsupported) }
   let input_calls = model_component_sequence_count(graph)
@@ -407,6 +416,7 @@ fn lower_request_model_component(
       contracts.original.ordered_body,
       selected_task=Some(task),
       infer_prefix=Some((task, step - 1)),
+      complete_input_rows~,
       query_time=query_time.map(original => (original, request)),
     ) {
     Err(issue) => raise Installed(issue)
@@ -991,11 +1001,25 @@ pub fn[I] prepare_request_model_capture_module(
       let mut input_prefix = None
       let mut input_suffix = None
       let mut component_inputs = None
+      let complete_input_rows = Some(task => {
+        installed_whole_input_rows_for_task(
+          @publication_host.prepared_client_graph(prepared),
+          task,
+          whole_sources,
+        )
+      })
       if components_factory is Some(_) {
         let inputs = []
         for graph in compilation.infers {
           let original = construct_request_model_input(
-            owner, input, prepared, request, graph, contracts, query_time,
+            owner,
+            input,
+            prepared,
+            request,
+            graph,
+            contracts,
+            query_time,
+            complete_input_rows~,
           ) catch {
             issue => return Err(issue)
           }
@@ -1016,6 +1040,7 @@ pub fn[I] prepare_request_model_capture_module(
             contracts.original.ordered_body,
             selected_task=Some(task),
             infer_prefix=Some((task, step - 1)),
+            complete_input_rows~,
             query_time=query_time.map(original => (original, request)),
           ) {
           Err(issue) => return Err(Installed(issue))
