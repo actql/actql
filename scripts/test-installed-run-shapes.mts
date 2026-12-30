@@ -102,7 +102,9 @@ try {
       endpoint: 'https://127.0.0.1:' + server.address().port + '/'});
   } else {
     client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
-      directory: project, restConnectors: {projectDirectory: join(project, 'source')},
+      directory: project,
+      // A continuation of a CLI Run opens the already adopted Project.
+      ...(entry === 'retained-sdk' ? {} : {restConnectors: {projectDirectory: join(project, 'source')}}),
       authorization: {observe(name) {if (name === 'physical_start_reserved') physicalStarts++;}},
     }});
   }
@@ -496,9 +498,11 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     }
   }
   const native = async (phase: string, ...args: string[]) => JSON.parse(await child(phase, [...nativeArgs, ...args], project));
+  const sdkConnection = entry === 'https' ? 'https'
+    : entry === 'cli' && crossCheck?.cause === 'saved-response' ? 'retained-sdk' : 'sdk';
   const sdk = async (phase: string, label = phase,
     approval?: {checkpoint: string; kind: 'model_invocation' | 'effect_set'; nextCheckpoint: boolean},
-    selected = entry === 'https' ? 'https' : 'sdk') =>
+    selected = sdkConnection) =>
     JSON.parse(await child(label,
       ['--input-type=module', '-e', sdkChild, project, phase, document.file, document.format, prior,
         approval?.checkpoint ?? '', approval?.kind ?? '', String(approval?.nextCheckpoint ?? false), String(deadline),
