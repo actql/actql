@@ -6,14 +6,14 @@ fn waiting_preview_fixture_display(
 ) -> String? {
   try {
     let source = @source.parse_json_bytes_preserving(@utf8.encode(preview), {
-      max_input_bytes: 65536,
+      max_input_bytes: 1048576,
       max_nodes: 8192,
       max_depth: 64,
     }).unwrap_or_else(() => stop("LocalEffectReviewDisplayUnavailable"))
-    let root = @canonical.from_source(source, 8192, 64, 65536, data_keys=true) catch {
+    let root = @canonical.from_source(source, 8192, 64, 1048576, data_keys=true) catch {
       _ => stop("LocalEffectReviewDisplayUnavailable")
     }
-    local_waiting_preview_display(state, root, maximum~)
+    Some(local_waiting_preview_display(state, root, maximum))
   } catch {
     ClientStop(_) => None
   }
@@ -90,14 +90,21 @@ test "waiting human Preview enforces exact text bound and no nonwaiting fallback
     ),
     Some(human),
   )
-  assert_eq(
-    waiting_preview_fixture_display(
-      waiting_preview_state,
-      waiting_preview_data,
-      maximum=bytes - 1,
-    ),
-    None,
+  let summary = waiting_preview_fixture_display(
+    waiting_preview_state,
+    waiting_preview_data,
+    maximum=bytes - 1,
+  ).unwrap()
+  assert_true(
+    summary.has_prefix(local_run_state_display(waiting_preview_state).unwrap()),
   )
+  assert_true(summary.contains("requires \{bytes} bytes"))
+  assert_true(summary.contains("reviewCheckpoint"))
+  assert_true(
+    summary.contains("Approve only after inspecting the complete review"),
+  )
+  assert_false(summary.contains("Changes:"))
+  assert_false(summary.contains("9007199254740992"))
   for
     invalid in [
       "{",
@@ -177,4 +184,18 @@ test "waiting human Preview preserves an original with no observation revision" 
     ),
     None,
   )
+}
+
+///|
+test "oversized waiting Preview retains its original checkpoint and no partial changes" {
+  let full = waiting_preview_data.replace_all(
+    old="Negotiation",
+    new="日".repeat(23000),
+  )
+  let summary = waiting_preview_fixture_display(waiting_preview_state, full).unwrap()
+  assert_true(summary.contains("State: \"waiting_checkpoint\""))
+  assert_true(summary.contains("Checkpoint: \"original-checkpoint\""))
+  assert_true(summary.contains("display limit 65536"))
+  assert_false(summary.contains("Proposal"))
+  assert_false(summary.contains("日"))
 }

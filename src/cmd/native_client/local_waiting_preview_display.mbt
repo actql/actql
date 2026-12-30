@@ -40,72 +40,111 @@ fn local_preview_field(
 }
 
 ///|
-fn local_preview_literal(
-  value : @canonical.CanonicalValue,
-) -> String raise ClientStop {
-  @canonical.stringify_value(value, 65536, 8192, 64) catch {
-    _ => stop("LocalEffectReviewDisplayUnavailable")
+let local_waiting_preview_max_bytes : Int32 = 65536
+
+///|
+priv struct LocalWaitingPreviewText {
+  buffer : StringBuilder
+  maximum : Int64
+  mut bytes : Int64
+}
+
+///|
+fn LocalWaitingPreviewText::append(
+  self : LocalWaitingPreviewText,
+  text : String,
+) -> Unit {
+  self.bytes += @utf8.encode(text).length().to_int64()
+  if self.bytes <= self.maximum {
+    self.buffer.write_string(text)
   }
 }
 
 ///|
-// Whitelist displayed evidence, never print the private continuation, guard,
-// request/credential handles or authoring evidence. Canonical JSON literals
-// preserve precision and escape terminal control characters in original DATA.
+fn LocalWaitingPreviewText::append_field(
+  self : LocalWaitingPreviewText,
+  value : @canonical.CanonicalValue,
+  name : String,
+) -> Unit raise ClientStop {
+  let field = local_preview_field(value, name)
+  let policy = @run_host.client_standard_effect_computation_limits()
+  let max_nodes = policy.effects.max_admission_nodes
+  let max_depth = policy.effects.max_admission_depth
+  let available = (self.maximum - self.bytes).max(0L).to_int()
+  if available > 0 {
+    try {
+      let (literal, bytes, _, _) = @canonical.stringify_value_with_usage(
+        field, available, max_nodes, max_depth,
+      )
+      self.bytes += bytes.to_int64()
+      self.buffer.write_string(literal)
+      return
+    } catch {
+      @encode.OutputLimit => ()
+      _ => stop("LocalEffectReviewDisplayUnavailable")
+    }
+  }
+  // Once the presentation will not fit, measure without retaining a literal.
+  // The same encoder still checks the admitted value completely.
+  let bytes = @canonical.measure_value(field, 2147483647, max_nodes, max_depth) catch {
+    _ => stop("LocalEffectReviewDisplayUnavailable")
+  }
+  self.bytes += bytes.to_int64()
+}
+
+///|
+// Whitelist displayed evidence. The authenticated Preview enters from the
+// existing saved reader. If the display cannot fit, discard it in full and
+// leave only the same waiting State and instructions for a full review.
 fn local_waiting_preview_display(
   state : String,
   root : @canonical.CanonicalValue,
-  maximum~ : Int32 = 65536,
-) -> String? {
-  if maximum < 0 ||
-    maximum > 65536 ||
-    local_waiting_effect_checkpoint(state) is None {
-    return None
+  maximum : Int32,
+) -> String raise ClientStop {
+  guard maximum >= 0 &&
+    maximum <= local_waiting_preview_max_bytes &&
+    local_waiting_effect_checkpoint(state) is Some(_) &&
+    local_run_state_display(state) is Some(base) &&
+    local_preview_field(root, "effects") is @canonical.Array(effects) else {
+    stop("LocalEffectReviewDisplayUnavailable")
   }
-  try {
-    guard local_preview_field(root, "effects") is @canonical.Array(effects) else {
-      return None
+  let output : LocalWaitingPreviewText = {
+    buffer: StringBuilder(),
+    maximum: maximum.to_int64(),
+    bytes: 0L,
+  }
+  output.append(base)
+  output.append("Stored Effect Preview (read-only; not approval):\n")
+  for effect in @canonical.array_values(effects) {
+    output.append("  Effect: ")
+    output.append_field(effect, "effect_kind")
+    output.append("  Target: ")
+    output.append_field(effect, "target")
+    output.append("\n  Items: ")
+    output.append_field(effect, "count")
+    output.append("\n  Preview strength: ")
+    output.append_field(effect, "preview_strength")
+    output.append("\n  Changes:\n")
+    guard local_preview_field(effect, "changes") is @canonical.Array(rows) else {
+      stop("LocalEffectReviewDisplayUnavailable")
     }
-    let output : LocalRunStateText = {
-      buffer: StringBuilder(),
-      remaining_bytes: maximum,
+    for row in @canonical.array_values(rows) {
+      output.append("    Row: ")
+      output.append_field(row, "target_row_identity")
+      output.append("\n      Before: ")
+      output.append_field(row, "before")
+      output.append("\n      After: ")
+      output.append_field(row, "after")
+      output.append("\n")
     }
-    output.append(
-      local_run_state_display(state).unwrap_or_else(() => {
-        stop("LocalRunStateDisplayUnavailable")
-      }),
-    )
-    output.append("Stored Effect Preview (read-only; not approval):\n")
-    for effect in @canonical.array_values(effects) {
-      output.append(
-        "  Effect: " +
-        local_preview_literal(local_preview_field(effect, "effect_kind")) +
-        "  Target: " +
-        local_preview_literal(local_preview_field(effect, "target")) +
-        "\n  Items: " +
-        local_preview_literal(local_preview_field(effect, "count")) +
-        "\n  Preview strength: " +
-        local_preview_literal(local_preview_field(effect, "preview_strength")) +
-        "\n  Changes:\n",
-      )
-      guard local_preview_field(effect, "changes") is @canonical.Array(rows) else {
-        return None
-      }
-      for row in @canonical.array_values(rows) {
-        output.append(
-          "    Row: " +
-          local_preview_literal(local_preview_field(row, "target_row_identity")) +
-          "\n      Before: " +
-          local_preview_literal(local_preview_field(row, "before")) +
-          "\n      After: " +
-          local_preview_literal(local_preview_field(row, "after")) +
-          "\n",
-        )
-      }
-    }
-    Some(output.buffer.to_string())
-  } catch {
-    ClientStop(_) => None
+  }
+  if output.bytes <= output.maximum {
+    output.buffer.to_string()
+  } else {
+    base +
+    "Stored Effect Preview requires \{output.bytes} bytes (display limit \{maximum}). No changes are shown.\n" +
+    "Read the complete saved review with an authorized reviewer using reviewCheckpoint with the Original CID above and a sufficient maxBytes.\n" +
+    "Approve only after inspecting the complete review for that CID.\n"
   }
 }
 
@@ -176,11 +215,10 @@ fn LocalCommandPreparationOriginal::display_saved_waiting_run(
   configuration : LocalCommandConfiguration,
   wire : String,
 ) -> String raise ClientStop {
-  let base = local_run_state_display(wire).unwrap_or_else(() => {
-    stop("LocalRunStateDisplayUnavailable")
-  })
   guard local_waiting_effect_checkpoint(wire) is Some((id, cid)) else {
-    return base
+    return local_run_state_display(wire).unwrap_or_else(() => {
+      stop("LocalRunStateDisplayUnavailable")
+    })
   }
   let settings = configuration.settings
   let selected = match
@@ -226,9 +264,7 @@ fn LocalCommandPreparationOriginal::display_saved_waiting_run(
       cid,
     ),
   )
-  local_waiting_preview_display(wire, preview).unwrap_or_else(() => {
-    stop("LocalEffectReviewDisplayUnavailable")
-  })
+  local_waiting_preview_display(wire, preview, local_waiting_preview_max_bytes)
 }
 
 ///|
@@ -261,9 +297,9 @@ fn LocalCommandPreparationOriginal::prepare_human_run_reply(
       cid,
     ),
   )
-  let response = local_waiting_preview_display(wire, preview).unwrap_or_else(() => {
-    stop("LocalEffectReviewDisplayUnavailable")
-  })
+  let response = local_waiting_preview_display(
+    wire, preview, local_waiting_preview_max_bytes,
+  )
   self.run_reply = Some(RunRenderedHuman)
   response
 }
