@@ -967,8 +967,11 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               ResumedTargetReadValuesStart(start) =>
                 stopped_target = Some((start, observed_at))
               ResumedModelValuesStart(start) => {
-                let preparation_refused = match
-                  (values_failure, effect_failure, stopped_effect) {
+                let terminal_proved = match
+                  (
+                    values_failure, effect_failure, stopped_effect, model_failure,
+                  ) {
+                  (None, None, None, Some(_)) => true
                   (
                     Some(
                       ValuesCapacityExceeded(_)
@@ -976,15 +979,16 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                     ),
                     None,
                     None,
+                    None,
                   ) => true
-                  (Some(ResultStoreCapacityExceeded), None, Some(_)) =>
+                  (Some(ResultStoreCapacityExceeded), None, Some(_), None) =>
                     model_settlement_refusal is Some(refusal) &&
                     refusal.values_failure()
                     is Some(ResultStoreCapacityExceeded)
-                  (None, Some(_), Some(_)) => true
+                  (None, Some(_), Some(_), None) => true
                   _ => false
                 }
-                guard preparation_refused &&
+                guard terminal_proved &&
                   !execution_unknown &&
                   !run.cancellation_requested() &&
                   physical_equal(start.journal, journal) &&

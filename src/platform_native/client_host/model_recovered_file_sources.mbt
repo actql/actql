@@ -1173,25 +1173,18 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               ) {
               return Ok(DeferredOriginalFileModelRefusal)
             }
+            let (_, settled) = unsettled_model_owner(works, work => {
+              work.terminal_evidence() is Some(SettledFailure(_))
+            })
+            if failure.model_start is Some(start) &&
+              settled is Some(work) &&
+              works.iter().all(work => !work.has_unsettled_entered_call()) &&
+              operation.defer_settled_http_failure(
+                work, start, publisher, reference,
+              ) {
+              return Err(issue)
+            }
             for work in works {
-              if failure.failed_initial_model is Some(start) &&
-                work.terminal_evidence() is Some(SettledFailure(_)) {
-                // Keep the acknowledged outcome before returning the Model
-                // and File children. Only their close permits a terminal Write.
-                self.model_terminal = Some(
-                  work
-                  .bind_stopped_http_failure(store, publisher.definition)
-                  .map(proof => {
-                    work.file_model_terminal(
-                      publisher,
-                      reference,
-                      FailedModel(start, proof),
-                    )
-                  })
-                  .map_err(issue => Journal(issue)),
-                )
-                break
-              }
               work.retain_scheduled_http_terminal(
                 operation,
                 publisher,

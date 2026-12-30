@@ -138,7 +138,7 @@ priv struct NativeStoppedFileModelEvidence {
 
 ///|
 priv enum NativeFileModelTerminalObservation {
-  FailedModel(NativeClientWorkFirstStart, @publication.BoundModelHttpFailure)
+  FailedModel(NativeValuesWorkStart, @publication.BoundModelHttpFailure)
   RefusedModel(NativeClientWorkFirstStart, @local.LocalModelDispatchRefusal?)
   UnknownModel(NativeValuesWorkStart, NativeStoppedFileModelEvidence)
   AcknowledgedCancellation
@@ -191,7 +191,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
     let retained = match self.observation {
       FailedModel(start, proof) =>
         capture.retain_original_work_failure_in_original_read(
-          FirstValuesStart(start),
+          start,
           self.publisher,
           self.reference,
           names,
@@ -563,6 +563,48 @@ fn NativeLocalStoreOperation::defer_unknown_http_stop(
       )
     Err(issue) => Err(NativeLocalAdoptionIssue::Journal(issue))
   }
+  self.defer_file_model_terminal(terminal)
+}
+
+///|
+/// Keep the authenticated response while the same File and Model children
+/// return. The terminal writer will recheck the original Run and authority.
+fn NativeLocalStoreOperation::defer_settled_http_failure(
+  self : Self,
+  work : NativeClientMockModelWork,
+  start : NativeValuesWorkStart,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+) -> Bool {
+  guard self.receiver.run_stop_after_return is None &&
+    work.matches_model_publisher(publisher) &&
+    @host.client_request_identity_relation(work.request, start.request())
+    is @host.SameRequest else {
+    return false
+  }
+  let matches_start = match start {
+    FirstValuesStart(_) => work.resumption is None
+    ResumedModelValuesStart({ owner: CheckpointOwner(claim), .. }) =>
+      work.claimed_model_resume() is Some(original) &&
+      physical_equal(claim, original)
+    _ => false
+  }
+  guard matches_start else { return false }
+  let terminal = work
+    .bind_stopped_http_failure(publisher.store, publisher.definition)
+    .map(proof => {
+      work.file_model_terminal(publisher, reference, FailedModel(start, proof))
+    })
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+  self.defer_file_model_terminal(terminal)
+}
+
+///|
+fn NativeLocalStoreOperation::defer_file_model_terminal(
+  self : Self,
+  terminal : Result[NativeFileModelTerminal, NativeLocalAdoptionIssue],
+) -> Bool {
+  guard self.receiver.run_stop_after_return is None else { return false }
   self.receiver.run_stop_after_return = Some(() => {
     terminal.bind(saved => saved.retain_after_file_return()).map(_ => None)
   })
