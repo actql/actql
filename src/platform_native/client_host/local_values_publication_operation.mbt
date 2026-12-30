@@ -49,7 +49,6 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   borrowed : (NativeClientBorrowedJournalWrite) -> NativeClientPublicationFenceResult,
   atomic_publication~ : Bool = false,
   terminal~ : NativeAtomicValuesTerminal? = None,
-  recheck_values_account~ : Bool = false,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> NativeClientPublicationFenceResult {
   let receiver = self.operation.receiver
@@ -112,19 +111,6 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       return Err(Journal(AuthorizationDenied))
     }
     let operations = queries.operation_access()
-    let publication_account_current = () => {
-      if !recheck_values_account {
-        return true
-      }
-      // This is the existing Account source read, under the same entered
-      // Read owner. A changed original cannot authorize a publication even
-      // though the command's admitted Account is still retained for cleanup.
-      native_timing_count(37)
-      host.session.check_account_source_original(
-        Some(value => original.prepare_account_construction(value)),
-      )
-      is Ok(_)
-    }
     let terminal_result : Ref[(NativeClientSavedRunState, String)?] = Ref(None)
     let terminal_row : Ref[@host.ClientJournalPhysicalExactRow?] = Ref(None)
     let save_terminal : ((NativeClientRunRecord) -> Result[
@@ -155,7 +141,9 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
         commit,
         operations,
         atomic_publication~,
-        publication_account_current~,
+        publication_account_current=() => {
+          receiver.publication_account_current(host)
+        },
         save_terminal~,
       ) {
       Ok(result) => {

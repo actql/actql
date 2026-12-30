@@ -10130,7 +10130,6 @@ type PreparedClientEffectComputation
 type PreparedClientEffectRun
 
 type PreparedClientProgram
-pub fn PreparedClientProgram::is_source_free_values_publication(Self) -> Bool
 
 type PublicationOutputExport
 pub fn PublicationOutputExport::admit_captured_snapshot(Self, Int32, Int32, Int32) -> Result[@run_publication.CapturedResultSnapshot, PublicationOutputExportIssue]

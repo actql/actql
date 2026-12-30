@@ -952,6 +952,7 @@ test "Native publication fence permits only original readback and blocks nested 
       () => true,
       write,
       standalone_journal_access(database),
+      publication_account_current=() => true,
       atomic_publication=true,
     )
     is Err(
@@ -972,6 +973,7 @@ test "Native publication fence permits only original readback and blocks nested 
       () => true,
       write,
       standalone_journal_access(database),
+      publication_account_current=() => true,
       atomic_publication=true,
     )
     is Err(Fenced),
@@ -1196,6 +1198,7 @@ test "Native publication Write refreshes a Run cached before another connection 
                 abort("publication cannot stage during the cancellation Write")
               },
               operations,
+              publication_account_current=() => true,
               atomic_publication=true,
             )
             is Err(
@@ -1225,6 +1228,7 @@ test "Native publication Write refreshes a Run cached before another connection 
       Err(@native_publication.AccessDenied)
     },
     operations,
+    publication_account_current=() => true,
     atomic_publication=true,
   )
   assert_true(fenced is Ok(Err(SaveCancelled)))
@@ -1298,6 +1302,7 @@ test "Native cancellation contends with the final publication Write and then obs
       })
     },
     operations,
+    publication_account_current=() => true,
     atomic_publication=true,
   )
   assert_true(published is Ok(Ok(result)) && result.committed)
@@ -1340,6 +1345,7 @@ test "Native final publication requires Current before entering and inside its S
       },
       () => abort("publication must not stage when Current refuses"),
       operations,
+      publication_account_current=() => true,
       atomic_publication=true,
     )
     if refused_check == 1 {
@@ -1515,7 +1521,10 @@ test "Native final publication rolls back its index when save entry retirement f
       Err(@sqlite.Collision)
     },
   }
-  let publish = (access : NativeClientJournalOperationAccess) => {
+  let publish = (
+    access : NativeClientJournalOperationAccess,
+    account_current : () -> Bool,
+  ) => {
     journal.fence_publication_outcome(
       request,
       run.definition,
@@ -1533,15 +1542,33 @@ test "Native final publication rolls back its index when save entry retirement f
         })
       },
       access,
+      publication_account_current=account_current,
       atomic_publication=true,
     )
   }
-  assert_true(publish(fail_retirement) is Err(Physical(@sqlite.Collision)))
+  assert_true(
+    publish(fail_retirement, () => abort("retirement precedes Account recheck"))
+    is Err(Physical(@sqlite.Collision)),
+  )
   assert_true(
     database.read("public_index", "original-published") is Err(@sqlite.NotFound),
   )
   assert_eq(database.read(table, key).unwrap().body, body)
-  assert_true(publish(operations) is Ok(Ok(result)) && result.committed)
+  let staged = Ref(false)
+  let denied = publish(operations, () => {
+    staged.val = database.read("public_index", "original-published") is Ok(_) &&
+      database.read(table, key) is Err(@sqlite.NotFound)
+    false
+  })
+  assert_true(staged.val)
+  assert_true(denied is Ok(Err(@native_publication.AccessDenied)))
+  assert_true(
+    database.read("public_index", "original-published") is Err(@sqlite.NotFound),
+  )
+  assert_eq(database.read(table, key).unwrap().body, body)
+  assert_true(
+    publish(operations, () => true) is Ok(Ok(result)) && result.committed,
+  )
   assert_true(database.read("public_index", "original-published") is Ok(_))
   assert_true(database.read(table, key) is Err(@sqlite.NotFound))
   database.close_checked().unwrap()

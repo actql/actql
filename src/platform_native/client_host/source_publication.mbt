@@ -438,11 +438,31 @@ fn NativeClientRunJournal::fence_publication(
       current,
       commit,
       standalone_journal_access(self.database),
+      publication_account_current=current,
       atomic_publication~,
     ) {
     Ok(outcome) => outcome
     Err(_) => Err(@native_publication.CommitFenceUnavailable)
   }
+}
+
+///|
+// Work authorization may reuse the material admitted for this Read. At the
+// publication fence the same owner must still see the original Account bytes.
+fn NativeLocalStoreOperationReceiver::publication_account_current(
+  self : Self,
+  host : NativeLocalHostConnection,
+) -> Bool {
+  guard self.capture.opening is JournalAcquired(owner) &&
+    physical_equal(owner, host) &&
+    self.capture.original_resources is Some(original) else {
+    return false
+  }
+  native_timing_count(37)
+  host.session.check_account_source_original(
+    Some(value => original.prepare_account_construction(value)),
+  )
+  is Ok(_)
 }
 
 ///|
@@ -461,7 +481,7 @@ fn NativeClientRunJournal::fence_publication_outcome(
   ],
   operations : NativeClientJournalOperationAccess,
   atomic_publication~ : Bool = false,
-  publication_account_current~ : () -> Bool = () => true,
+  publication_account_current~ : () -> Bool,
   save_terminal~ : ((NativeClientRunRecord) -> Result[
     Unit,
     NativeClientRunJournalIssue,

@@ -255,6 +255,9 @@ fn NativeLocalPublisherBinding::fence_effect_publication(
         },
         () => commit(write),
         operations,
+        publication_account_current=() => {
+          operation.receiver.publication_account_current(host)
+        },
         atomic_publication=true,
       ) {
       Ok(value) => {

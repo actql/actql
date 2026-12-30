@@ -99,6 +99,68 @@ async function requireCombined(directory: string) {
   await assert.rejects(access(join(directory, 'requests/client-requests.sqlite3')), {code: 'ENOENT'});
 }
 
+for (const [input, sql] of [['Values', 'SELECT 19 AS id'], ['File', 'SELECT id FROM vectors ORDER BY id']] as const) {
+  test(`adopted Local ${input} rolls back publication when the Account changes after staging`, async t => {
+    const scratch = await controlScratch(t);
+    const directory = join(scratch.path, 'host');
+    if (input === 'File') {
+      await adoptNativeFileQuery({directory, configuredHttps: false, profile: 'file-vector',
+        runtimeDirectory: join(packageDirectory, '_build/local-runtime')}, fileURLToPath(new URL('../../', import.meta.url)));
+    } else {
+      await adoptValuesHost(directory, {resultNames: ['main']});
+    }
+    await requireCombined(directory);
+    const accountFile = join(directory, 'source/account.json');
+    const account = JSON.parse(await readFile(accountFile, 'utf8'));
+    const publish = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'publish');
+    assert.equal(publish.outcome, 'allow');
+    publish.outcome = 'deny';
+    const starts: RunReference[] = [];
+    const client = await connectLocal({mode: 'local', owner: 'local', installation: {directory,
+      authorization: {observe(name, detail) {if (name === 'physical_start_reserved') starts.push(detail.ref);}}}});
+    const path = join(directory, 'state/client.sqlite3');
+    const write = StatementSync.prototype.run;
+    const execute = DatabaseSync.prototype.exec;
+    let staged = 0;
+    let boundary: string | undefined;
+    const stage = t.mock.method(StatementSync.prototype, 'run', function(this: StatementSync,
+      ...args: Parameters<StatementSync['run']>) {
+      const result = Reflect.apply(write, this, args);
+      const first = args[0];
+      const namespace = typeof first === 'object' && first !== null && '?1' in first ? first['?1'] : first;
+      if (namespace === 'public_index' && Number(result.changes) === 1) {
+        staged++;
+        fs.writeFileSync(accountFile, JSON.stringify(account));
+      }
+      return result;
+    });
+    const finish = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, command: string) {
+      const result = Reflect.apply(execute, this, [command]);
+      if (staged && this.location('main') === path && (command === 'COMMIT' || command === 'ROLLBACK')) {
+        boundary ??= command;
+      }
+      return result;
+    });
+    try {
+      await assert.rejects(client.startSource(sql, {format: 'sql', signal: AbortSignal.timeout(15_000)}),
+        {code: 'SubmissionUnknown'});
+      assert.equal(starts.length, 1);
+      assert.equal(staged, 1);
+      assert.equal(boundary, 'ROLLBACK');
+      const journal = new DatabaseSync(path, {readOnly: true});
+      try {
+        assert.equal(journal.prepare(`SELECT count(*) AS n FROM actql_records
+          WHERE namespace IN ('public_index', 'committed_result', 'delivery_attempt')`).get()?.n, 0);
+      } finally { journal.close(); }
+    } finally {
+      finish.mock.restore();
+      stage.mock.restore();
+      await client.close();
+    }
+    scratch.passed();
+  });
+}
+
 async function stoppedRun(run: Execution) {
   const signal = AbortSignal.timeout(10_000);
   assert.equal((await run.wait({signal})).status, 'succeeded');

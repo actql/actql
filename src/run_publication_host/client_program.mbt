@@ -300,31 +300,6 @@ fn client_graph_uses_graph_carrier(graph : @strategy.CheckedDAG) -> Bool {
 }
 
 ///|
-/// Only the original single Values publication path uses the Account source
-/// recheck performed by its terminal Write.
-pub fn PreparedClientProgram::is_source_free_values_publication(
-  self : PreparedClientProgram,
-) -> Bool {
-  if prepared_client_acquisition_count(self) != 0 ||
-    @strategy.graph_task_count(self.graph) != 1 ||
-    prepared_client_result_count(self) != 1 ||
-    prepared_client_uses_graph_carrier(self) ||
-    !@strategy.graph_source_free_inputs_complete(self.graph) ||
-    @strategy.graph_program_has_effects(self.graph) ||
-    !prepared_client_serialization_occurrences(self).is_empty() ||
-    !(prepared_client_composed_infer_occurrences(self) is Some(occurrences) &&
-    occurrences.is_empty()) {
-    return false
-  }
-  guard @strategy.graph_task_owner(self.graph, 0) is Some(owner) else {
-    return false
-  }
-  let pipeline = @lower.pipeline(@lower.bound_preparation(owner))
-  !@pipeline.starts_with_selected_local_generator(pipeline) ||
-  @pipeline.starts_with_values(pipeline)
-}
-
-///|
 /// The same checked Stage lowering is used by Effect-free and Effectful
 /// computations. This does not admit an Effect or grant physical execution.
 pub(all) enum ClientStageOwnerIssue {
