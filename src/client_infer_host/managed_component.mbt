@@ -1,4 +1,12 @@
 ///|
+fn has_original_run_model_owner(active : Execution) -> Bool {
+  active.original_preparation
+  is Some({ read: Claimed(_), shared_mock: true, .. }) &&
+  active.run_binding is Some(_) &&
+  active.plan is Some(_)
+}
+
+///|
 /// Adapt the existing Model execution to the common Local task lifecycle.
 /// Selection, capacity, inputs and Run admission remain with their existing
 /// owners. The Host retains typed Model failures when projecting to the Local
@@ -46,10 +54,7 @@ pub fn local_component(
   if fund_original_phases &&
     !(output_workspace is Some(_) &&
     active.identity_body is Some(_) &&
-    active.original_preparation
-    is Some({ read: Claimed(_), shared_mock: true, .. }) &&
-    active.run_binding is Some(_) &&
-    active.plan is Some(_)) {
+    has_original_run_model_owner(active)) {
     return Err(InvalidAdvance)
   }
   active.local_component_binding = if output_workspace is Some(sequence) {

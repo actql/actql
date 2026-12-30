@@ -39,7 +39,7 @@ test "Model capacity inventory keeps output text wire and measurement simultaneo
     limits.input,
     limits.measurement,
   ).unwrap()
-  let composed = composed_local_capacity(prefix, limits).unwrap()
+  let composed = composed_local_capacity(prefix, limits, TaskModelAndRows).unwrap()
   // Seven quoted retained bytes + two nodes + three text bytes + five wire
   // bytes: 583. They coexist with eleven quoted execution bytes, seven
   // measurement nodes and eleven wire bytes: another 1891.
@@ -166,6 +166,7 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
       Ok(active)
     },
     _ => @connector.ComputeUnsupported,
+    PrepaidModel,
     retain_completed=active => {
       if !physical_equal(active, owner.val.unwrap()) {
         return false
@@ -213,7 +214,11 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
     Some(suffix),
     limits,
   ).unwrap()
-  let prefix_capacity = composed_local_capacity(prefix, limits).unwrap()
+  let prefix_capacity = composed_local_capacity(
+    prefix,
+    limits,
+    TaskModelAndRows,
+  ).unwrap()
   let suffix_capacity = @relation.generated_sequence_capacity(
     suffix,
     limits.input,
@@ -272,7 +277,9 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
         ledger: { ..limits.model.ledger, retained_bytes: bytes, },
       },
     }
-    assert_true(composed_local_capacity(sequence, impossible) is None)
+    assert_true(
+      composed_local_capacity(sequence, impossible, TaskModelAndRows) is None,
+    )
     assert_true(
       keyed_root_capacity(occurrence, prefix, Some(suffix), impossible) is None,
     )
@@ -615,4 +622,197 @@ test "Local selects the original whole INFER Unit and retains its Model owner" {
 ///|
 test "Local retains the original INFER Result prefix before a later independent projection" {
   exercise_original_local_infer_provider(true)
+}
+
+///|
+test "composed Model Task leaves the checked Model allowance on its original Run Ledger" {
+  let source = infer_fixture_program
+    .replace(
+      old="\"as\":\"captured\"}],",
+      new="\"as\":\"captured\"},{\"select\":[\"id\",\"outcome\",\"value\"],\"as\":\"projected\"}],",
+    )
+    .replace(old="\"from\":\"captured\"", new="\"from\":\"projected\"")
+  let prepared = fixture_prepared(source~)
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  let suffix = @input.prepare_client_composed_infer_suffix(
+    prepared,
+    occurrence,
+    infer_fixture_installed_contracts(),
+    infer_fixture_values,
+  ).unwrap()
+  let sequence = @input.prepare_client_local_sequences(
+      prepared,
+      infer_fixture_installed_contracts(),
+      infer_fixture_values,
+      None,
+      None,
+    ).unwrap()[0]
+  assert_false(@publication_host.client_infer_occurrence_terminal(occurrence))
+  let plan = call_identity_plan(prepared, occurrence=Some(occurrence))
+  let limits = prepared_composed_bounds(occurrence, plan).unwrap()
+  let (compiled, definition) = original_input_capacity_run(prepared, plan)
+  let standard = @input.client_local_preparation_initial_limits(
+    @input.client_local_resource_policy(),
+  ).unwrap()
+  let ledger = @resources.create_ledger(standard).unwrap()
+  let bootstrap = @resources.reserve_capacity(ledger, 3L, 2L).unwrap()
+  let scope = @publication_host.begin_client_model_read_scope(
+    compiled, definition, plan, ledger, bootstrap, 8, 2, 0,
+  ).unwrap()
+  let read_retained = 7L
+  let read_execution = 5L
+  let entered : Ref[@publication_host.ClientModelReadConsumer?] = Ref(None)
+  let calls = Ref(0)
+  let provider = original_funded_start_provider(calls)
+  let open = inputs => {
+    // Capture the original Ledger only after the scheduler has admitted Task
+    // capacity, as the installed provider does before opening a consumer.
+    @publication_host.prepare_claimed_client_model_read(
+      scope,
+      compiled,
+      definition,
+      plan,
+      read_retained,
+      read_execution,
+      _ => (),
+    )
+    .map_err(issue => OriginalCapacity(@publication_host.Read(issue)))
+    .bind(pair => {
+      let (_, consumer) = pair
+      entered.val = Some(consumer)
+      start_original_composed(
+        occurrence, plan, prefix, inputs, provider, limits, compiled, definition,
+        consumer, read_retained, read_execution, 100L, 5L,
+      ).bind(active => bind_compute_suffix(active, suffix).map(_ => active))
+    })
+  }
+  let refusal : Ref[Issue?] = Ref(None)
+  let project = issue => {
+    refusal.val = Some(issue)
+    @connector.ComputeUnsupported
+  }
+  let prepaid = composed_local_provider(
+    occurrence,
+    limits,
+    open,
+    project,
+    PrepaidModel,
+    input_prefix=Some(prefix),
+  )
+  let original = composed_local_provider(
+    occurrence,
+    limits,
+    open,
+    project,
+    OriginalRunModel(_ => Ok(()), (_, _) => Ok(())),
+    input_prefix=Some(prefix),
+  )
+  let full = @local.managed_provider_capacity(prepaid, sequence).unwrap()
+  let task = @local.managed_provider_capacity(original, sequence).unwrap()
+  assert_eq(
+    full.retained_bytes - task.retained_bytes,
+    limits.model.ledger.retained_bytes,
+  )
+  // An earlier producer still holds a reservation. Leave room for one Model
+  // attempt and its proof alongside the task, but not for its full allowance.
+  let model_task = @environment.model_execution_task(
+    @publication_host.client_infer_plan_graph_execution_contract(plan),
+  )
+  let model_retained = @model.durable_model_attempt_retained_bytes(
+      model_task,
+      limits.model.max_request_bytes + limits.model.max_response_bytes,
+    ).unwrap() +
+    @model.durable_model_attempt_proof_retained_bytes(model_task).unwrap()
+  let usage = @resources.ledger_usage(ledger)
+  let sibling = @resources.reserve_capacity(
+    ledger,
+    standard.retained_bytes -
+    usage.held_bytes -
+    usage.reserved_retention_bytes -
+    task.retained_bytes -
+    model_retained -
+    read_retained,
+    0L,
+  ).unwrap()
+  let one_byte_short = @resources.reserve_capacity(
+    ledger,
+    model_retained + read_retained + 1L,
+    0L,
+  ).unwrap()
+  let short_usage = @resources.ledger_usage(ledger)
+  assert_true(
+    @resources.reserve_attempt(
+      ledger,
+      0L,
+      task.retained_bytes,
+      task.execution_bytes,
+    )
+    is Err(RetentionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), short_usage)
+  @resources.settle_capacity(ledger, one_byte_short).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  assert_true(
+    @resources.reserve_attempt(
+      ledger,
+      0L,
+      full.retained_bytes,
+      full.execution_bytes,
+    )
+    is Err(RetentionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before)
+  let task_reservation = @resources.reserve_attempt(
+    ledger,
+    0L,
+    task.retained_bytes,
+    task.execution_bytes,
+  ).unwrap()
+  let started = @local.start_managed_provider_with_inputs_and_execution(
+    original,
+    sequence,
+    [],
+    limits.output_rows,
+    500000,
+    limits.input,
+  )
+  guard started is Ok(child) else {
+    match refusal.val {
+      Some(Input(@input.Local(@connector.ComputeUnsupported))) =>
+        abort("the selected Local prefix was unsupported")
+      Some(Input(_)) => abort("the original input refused")
+      Some(OriginalCapacity(issue)) =>
+        abort("the original Model Read refused: " + @debug.to_string(issue))
+      Some(InvalidAdvance) =>
+        abort("the opened component did not bind its original Run")
+      Some(_) =>
+        abort("the opened Model failed before entering its original Run")
+      None =>
+        abort("the provider rejected the selected sequence before opening")
+    }
+  }
+  assert_true(
+    @local.start_managed_provider_with_inputs_and_execution(
+      original,
+      sequence,
+      [],
+      limits.output_rows,
+      500000,
+      limits.input,
+    )
+    is Err(@connector.ComputeUnsupported),
+  )
+  assert_true(@local.cancel_managed_provider(child))
+  for _ in 0..<5000 {
+    if @local.advance_managed_provider(child, 1).unwrap() is @local.Stopped(..) {
+      break
+    }
+  }
+  assert_true(@local.cleanup_managed_provider(child).unwrap())
+  @resources.settle_reservation(ledger, task_reservation).unwrap()
+  assert_eq(calls.val, 0)
+  assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 0L)
+  assert_true(@resources.capacity_reservation_open(sibling))
+  @resources.settle_capacity(ledger, sibling).unwrap()
+  original_composed_test_release(ledger, entered.val.unwrap())
 }

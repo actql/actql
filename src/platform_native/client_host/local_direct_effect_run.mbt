@@ -539,6 +539,10 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
     Err(issue) => raise NativeLocalFileEffectPlanIssue::ModelDemand(issue)
   }
   let providers = self._retained_models.mapi((index, selected) => {
+    let (enter, leave) = native_original_model_step_ports(
+      () => model_work.get(index),
+      _ => @connector.ComputeUnsupported,
+    )
     @infer.composed_local_provider(
       selected.graph.occurrence,
       selected._retained_limits,
@@ -555,12 +559,7 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
       issue => {
         model_item_limit_compute_issue(issue).unwrap_or(ComputeUnsupported)
       },
-      host_await_io=true,
-      original_step=Some(
-        native_original_model_step_ports(() => model_work.get(index), _ => {
-          @connector.ComputeUnsupported
-        }),
-      ),
+      OriginalRunModel(enter, leave),
       retain_completed=active => {
         model_work.get(index) is Some(work) &&
         work.retain_effect_model_task_output(active)

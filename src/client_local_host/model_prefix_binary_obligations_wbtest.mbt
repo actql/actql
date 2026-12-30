@@ -62,6 +62,7 @@ test "bounded binary obligations use only the same original Model prefix" {
       Err(@infer_host.InvalidAdvance)
     },
     _ => @connector.ComputeUnsupported,
+    PrepaidModel,
     input_prefix=Some(prefix),
   )
   let bundle : @connector.CapabilityBundle[Unit, Unit, Unit] = {

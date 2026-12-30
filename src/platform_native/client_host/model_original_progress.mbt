@@ -87,6 +87,9 @@ pub fn native_original_managed_model_provider(
       _ => @connector.ComputeUnsupported
     }
   }
+  let (enter, leave) = native_original_model_step_ports(
+    current_work, compute_issue,
+  )
   @infer.composed_local_provider(
     graph.occurrence,
     limits,
@@ -109,15 +112,12 @@ pub fn native_original_managed_model_provider(
       })
     },
     issue => compute_issue(Model(issue)),
+    OriginalRunModel(enter, leave),
     retain_completed=active => {
       current_reads() is Some(reads) && reads.retain_completed(index, active)
     },
     allow_cleanup=_ => current_work() is None,
     input_prefix=Some(prefix),
-    host_await_io=true,
-    original_step=Some(
-      native_original_model_step_ports(current_work, compute_issue),
-    ),
   )
 }
 

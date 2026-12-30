@@ -430,6 +430,7 @@ test "generated Content and Infer share checked Plan components without syntheti
     standard_limits(),
     _ => Err(InvalidAdvance),
     _ => @connector.ComputeUnsupported,
+    PrepaidModel,
     boundary_only=true,
   )
   assert_true(@local.managed_provider_accepts(child_provider, selected))
@@ -584,6 +585,7 @@ test "generated Content and Infer share checked Plan components without syntheti
       )
     },
     _ => @connector.ComputeUnsupported,
+    PrepaidModel,
     boundary_only=true,
   )
   let selected_child = @local.start_managed_provider_with_inputs_and_execution(

@@ -663,6 +663,7 @@ test "original source-free Model Host preserves the guard-distinct graph and off
           Err(@infer_host.InvalidAdvance)
         },
         _ => @connector.ComputeUnsupported,
+        PrepaidModel,
         input_prefix=Some(prefix),
       )
       component.val = Some(provider)

@@ -43,11 +43,30 @@ fn composed_local_sequence_matches(
 }
 
 ///|
+/// Select the physical Model owner together with its existing Read ports.
+/// The original Run reserves its Model work as it is admitted; a standalone
+/// provider keeps the complete Model allowance in its managed task quote.
+pub(all) enum ComposedModelFunding {
+  PrepaidModel
+  OriginalRunModel(
+    (Execution) -> Result[Unit, @connector.FixedComputeIssue],
+    (Execution, Bool) -> Result[Unit, @connector.FixedComputeIssue],
+  )
+}
+
+///|
+priv enum ComposedCapacityOwner {
+  TaskModelAndRows
+  RunModelTaskRows
+  RunModelAndRows
+}
+
+///|
 fn composed_local_capacity(
   sequence : @relation.GeneratedSequence,
   limits : Limits,
+  owner : ComposedCapacityOwner,
   initial_prefix? : @relation.ExecutionCapacity,
-  phase_funded~ : Bool = false,
 ) -> @relation.ExecutionCapacity? {
   guard (match initial_prefix {
       Some(capacity) => Some(capacity)
@@ -61,8 +80,6 @@ fn composed_local_capacity(
     is Some(base) else {
     return None
   }
-  // Fresh phase-funded Models use their separately funded original handoff
-  // and attempt reservations; other callers prepay the component envelope.
   @relation.execution_capacity_inventory(
     [
       {
@@ -72,16 +89,16 @@ fn composed_local_capacity(
       },
       {
         unit: QuotedBytes,
-        count: if phase_funded {
-          0L
-        } else {
+        count: if owner is TaskModelAndRows {
           limits.model.ledger.retained_bytes
+        } else {
+          0L
         },
         copies: 1,
       },
       {
         unit: ValueNodeSlots,
-        count: if phase_funded {
+        count: if owner is RunModelAndRows {
           0L
         } else {
           limits.output_values.max_nodes.to_int64()
@@ -90,7 +107,7 @@ fn composed_local_capacity(
       },
       {
         unit: DecodedTextBytes,
-        count: if phase_funded {
+        count: if owner is RunModelAndRows {
           0L
         } else {
           limits.output_values.max_text_bytes.to_int64()
@@ -99,7 +116,7 @@ fn composed_local_capacity(
       },
       {
         unit: CanonicalWireBytes,
-        count: if phase_funded {
+        count: if owner is RunModelAndRows {
           0L
         } else {
           limits.identity.logical_wire.max_bytes.to_int64()
@@ -115,16 +132,16 @@ fn composed_local_capacity(
       },
       {
         unit: QuotedBytes,
-        count: if phase_funded {
-          0L
-        } else {
+        count: if owner is TaskModelAndRows {
           limits.model.ledger.execution_bytes
+        } else {
+          0L
         },
         copies: 1,
       },
       {
         unit: ValueNodeSlots,
-        count: if phase_funded {
+        count: if owner is RunModelAndRows {
           0L
         } else {
           limits.measurement.max_nodes.to_int64()
@@ -133,7 +150,7 @@ fn composed_local_capacity(
       },
       {
         unit: CanonicalWireBytes,
-        count: if phase_funded {
+        count: if owner is RunModelAndRows {
           0L
         } else {
           limits.measurement.max_bytes.to_int64()
@@ -168,7 +185,7 @@ pub fn keyed_root_capacity(
       return None
     }
   }
-  guard composed_local_capacity(prefix, limits) is Some(base) else {
+  guard composed_local_capacity(prefix, limits, TaskModelAndRows) is Some(base) else {
     return None
   }
   let mut capacity = base
@@ -255,15 +272,11 @@ pub fn composed_local_provider(
   limits : Limits,
   open : (Array[@local.ManagedProviderInput]) -> Result[Execution, Issue],
   project_issue : (Issue) -> @connector.FixedComputeIssue,
+  funding : ComposedModelFunding,
   retain_completed~ : (Execution) -> Bool = _ => true,
   allow_cleanup~ : (Execution) -> Bool = _ => true,
   boundary_only~ : Bool = false,
   input_prefix~ : @relation.GeneratedSequence? = None,
-  host_await_io~ : Bool = false,
-  original_step~ : (
-    (Execution) -> Result[Unit, @connector.FixedComputeIssue],
-    (Execution, Bool) -> Result[Unit, @connector.FixedComputeIssue],
-  )? = None,
 ) -> @local.ManagedProvider {
   let connector_name = "llm"
   let bundles = @builtin.managed_compute_bundles(name => {
@@ -276,12 +289,11 @@ pub fn composed_local_provider(
         limits,
         (_, inputs, _) => open(inputs),
         project_issue,
+        funding,
         retain_completed~,
         allow_cleanup~,
         boundary_only~,
         input_prefix~,
-        host_await_io~,
-        original_step~,
       )
     })
   })
@@ -321,24 +333,24 @@ fn composed_local_provider_with_workspace(
     @relation.GeneratedSequence?,
   ) -> Result[Execution, Issue],
   project_issue : (Issue) -> @connector.FixedComputeIssue,
+  funding : ComposedModelFunding,
   retain_completed~ : (Execution) -> Bool = _ => true,
   allow_cleanup~ : (Execution) -> Bool = _ => true,
   boundary_only~ : Bool = false,
   input_prefix~ : @relation.GeneratedSequence? = None,
-  host_await_io~ : Bool = false,
   portable_vm~ : Bool = false,
-  original_step~ : (
-    (Execution) -> Result[Unit, @connector.FixedComputeIssue],
-    (Execution, Bool) -> Result[Unit, @connector.FixedComputeIssue],
-  )? = None,
 ) -> @local.ManagedProvider {
+  let (original_step, owner) = match funding {
+    PrepaidModel => (None, TaskModelAndRows)
+    OriginalRunModel(enter, leave) => (Some((enter, leave)), RunModelTaskRows)
+  }
   let opened = Ref(false)
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
   let initial_prefix = match input_prefix {
     Some(prefix) if portable_vm &&
-      host_await_io &&
+      original_step is Some(_) &&
       !boundary_only &&
       @publication_host.client_infer_occurrence_terminal(occurrence) &&
       physical_equal(
@@ -376,8 +388,8 @@ fn composed_local_provider_with_workspace(
       composed_local_capacity(
         prefix,
         limits,
+        RunModelAndRows,
         initial_prefix=base,
-        phase_funded=true,
       )
     _ => None
   }
@@ -387,7 +399,7 @@ fn composed_local_provider_with_workspace(
     },
     sequence => {
       if composed_local_sequence_matches(occurrence, sequence, boundary_only) {
-        composed_local_capacity(sequence, limits, initial_prefix?)
+        composed_local_capacity(sequence, limits, owner, initial_prefix?)
       } else {
         None
       }
@@ -440,12 +452,15 @@ fn composed_local_provider_with_workspace(
         @publication_host.client_infer_occurrence_coordinates(occurrence) {
         return Err(project_issue(InvalidAdvance))
       }
+      if owner is RunModelTaskRows && !has_original_run_model_owner(active) {
+        return Err(project_issue(InvalidAdvance))
+      }
       local_component(
         active,
         project_issue,
         retain_completed~,
         allow_cleanup~,
-        host_await_io~,
+        host_await_io=original_step is Some(_),
         original_step~,
         output_workspace=if portable_vm { Some(sequence) } else { None },
         fund_original_phases=metered_output_start is Some(_),

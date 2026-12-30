@@ -410,6 +410,7 @@ fn native_mock_readme_content_join(
       limits,
       _ => Err(@infer.InvalidAdvance),
       _ => @compute_sdk.ComputeUnsupported,
+      PrepaidModel,
     )
     let selected = native_mock_effect_managed_plan(
       first, original, contracts, provider,
