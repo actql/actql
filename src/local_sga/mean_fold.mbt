@@ -112,6 +112,7 @@ fn prepare_mean_fold(
   inputs : Array[GraphReadSource],
   builder : @storage.Builder,
   limits : @storage.Limits,
+  comparison_limits : @value.Limits,
   remaining : Int32,
   arithmetic : MeanArithmeticBudget,
 ) -> Result[MeanFold, MeanFoldIssue] {
@@ -135,11 +136,7 @@ fn prepare_mean_fold(
     arithmetic,
     total,
     profile: @carrier.graph_definition(graph),
-    limits: {
-      max_nodes: limits.max_value_nodes,
-      max_depth: limits.max_value_depth,
-      max_text_bytes: limits.max_value_bytes,
-    },
+    limits: comparison_limits,
     present: None,
     remaining,
     phase: AdmitMeanSamples,

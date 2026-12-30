@@ -17,6 +17,7 @@ pub(all) struct MeanLimits {
 /// producer/consumer owners and are not replaced by this output reservation.
 struct MeanReservation {
   output_limits : @storage.Limits
+  comparison_limits : @value.Limits
   scratch_slots : Int32
   scratch_bytes : Int32
   exact_operations : Int32
@@ -42,15 +43,31 @@ pub fn mean_limits_valid(profile : MeanLimits) -> Bool {
 }
 
 ///|
+pub fn mean_storage_value_limits(limits : @storage.Limits) -> @value.Limits {
+  {
+    max_nodes: limits.max_value_nodes,
+    max_depth: limits.max_value_depth,
+    max_text_bytes: limits.max_value_bytes,
+  }
+}
+
+///|
 /// Reserve all simultaneous private roots before reading a sample. The output
 /// Store subsequently enforces the remainder, including retained record/key
 /// growth, value traffic and bounded append work. No meter resets by field.
 pub fn prepare_mean_reservation(
   checked : @graph_type.CheckedMean,
   limits : @storage.Limits,
+  comparison_limits : @value.Limits,
   profile : MeanLimits,
 ) -> Result[MeanReservation, MeanResourceIssue] {
-  if !mean_limits_valid(profile) {
+  if !mean_limits_valid(profile) ||
+    comparison_limits.max_nodes < 0 ||
+    comparison_limits.max_nodes > limits.max_value_nodes ||
+    comparison_limits.max_depth < 0 ||
+    comparison_limits.max_depth > limits.max_value_depth ||
+    comparison_limits.max_text_bytes < 0 ||
+    comparison_limits.max_text_bytes > limits.max_value_bytes {
     return Err(InvalidMeanLimits)
   }
   let samples = @graph_type.mean_sample_count(
@@ -71,8 +88,8 @@ pub fn prepare_mean_reservation(
   let slots = append.to_int64() +
     2L * samples.to_int64() +
     limits.max_nodes.to_int64() +
-    16L * limits.max_value_nodes.to_int64() +
-    8L * limits.max_value_depth.to_int64() +
+    16L * comparison_limits.max_nodes.to_int64() +
+    8L * comparison_limits.max_depth.to_int64() +
     64L
   if slots > limits.max_workspace_slots.to_int64() || slots > 2147483647L {
     return Err(MeanWorkspaceLimit)
@@ -84,7 +101,8 @@ pub fn prepare_mean_reservation(
   // envelope, not allocator overhead. Keys already owned by immutable input
   // and output storage are references, not newly serialized private copies.
   let coefficient_bytes = (profile.max_coefficient_bits.to_int64() + 8L) / 8L
-  let bytes = 16L * coefficient_bytes + 2L * limits.max_value_bytes.to_int64()
+  let bytes = 16L * coefficient_bytes +
+    2L * comparison_limits.max_text_bytes.to_int64()
   if bytes > profile.max_temporary_bytes.to_int64() || bytes > 2147483647L {
     return Err(MeanTemporaryLimit)
   }
@@ -96,6 +114,7 @@ pub fn prepare_mean_reservation(
       ..limits,
       max_workspace_slots: limits.max_workspace_slots - slots.to_int(),
     },
+    comparison_limits,
     scratch_slots: slots.to_int(),
     scratch_bytes: bytes.to_int(),
     exact_operations: profile.max_exact_operations,

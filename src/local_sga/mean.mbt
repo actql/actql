@@ -118,6 +118,7 @@ fn mean_step(
           state.sources,
           builder,
           limits,
+          state.reservation.comparison_limits,
           state.remaining,
           mean_reserved_arithmetic(state.reservation),
         ) {
@@ -207,6 +208,7 @@ pub fn start_mean_views(
   step : Int32,
   inputs : Array[@lifecycle.ProducerView],
   limits : @storage.Limits,
+  comparison_limits : @value.Limits,
   profile : MeanLimits,
   storage_bytes : Int64,
   available : () -> Bool,
@@ -222,7 +224,8 @@ pub fn start_mean_views(
     storage_bytes < 0L {
     return Err(InvalidMeanExecution)
   }
-  let reservation = match prepare_mean_reservation(checked, limits, profile) {
+  let reservation = match
+    prepare_mean_reservation(checked, limits, comparison_limits, profile) {
     Ok(reservation) => reservation
     Err(issue) => return Err(MeanResources(issue))
   }

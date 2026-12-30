@@ -248,6 +248,7 @@ fn mean_fold_test_prepare(
       union_fold_test_limits(),
     ).unwrap(),
     union_fold_test_limits(),
+    mean_storage_value_limits(union_fold_test_limits()),
     work,
     { max_bits: 8192, remaining: exact_work, },
   ).unwrap()

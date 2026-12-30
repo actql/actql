@@ -26,33 +26,57 @@ test "Mean reserves an independent finite coefficient and cursor envelope before
     max_workspace_slots: slots,
     max_retained_value_bytes: bytes,
   }
-  let exact = prepare_mean_reservation(checked, limits, profile).unwrap()
+  let comparison_limits = mean_storage_value_limits(limits)
+  let exact = prepare_mean_reservation(
+    checked, limits, comparison_limits, profile,
+  ).unwrap()
   assert_eq(mean_reserved_scratch_slots(exact), slots)
   assert_eq(mean_reserved_scratch_bytes(exact), bytes)
   assert_eq(mean_reserved_output_limits(exact).max_workspace_slots, 0)
   assert_eq(mean_reserved_output_limits(exact).max_retained_value_bytes, bytes)
+  // A larger encoded Graph result does not add live comparison roots. The
+  // same admitted per-value bound also governs the fold over borrowed input.
+  let large_output = { ..limits, max_value_bytes: 65536, }
+  let large = prepare_mean_reservation(
+    checked, large_output, comparison_limits, profile,
+  ).unwrap()
+  assert_eq(mean_reserved_scratch_bytes(large), bytes)
+  assert_eq(mean_reserved_output_limits(large).max_value_bytes, 65536)
+  assert_true(
+    prepare_mean_reservation(
+      checked,
+      large_output,
+      mean_storage_value_limits(large_output),
+      profile,
+    )
+    is Err(MeanTemporaryLimit),
+  )
   assert_true(
     prepare_mean_reservation(
       checked,
       { ..limits, max_workspace_slots: slots - 1, },
+      comparison_limits,
       profile,
     )
     is Err(MeanWorkspaceLimit),
   )
   assert_true(
-    prepare_mean_reservation(checked, limits, {
+    prepare_mean_reservation(checked, limits, comparison_limits, {
       ..profile,
       max_temporary_bytes: bytes - 1,
     })
     is Err(MeanTemporaryLimit),
   )
   assert_true(
-    prepare_mean_reservation(checked, limits, { ..profile, max_samples: 2, })
+    prepare_mean_reservation(checked, limits, comparison_limits, {
+      ..profile,
+      max_samples: 2,
+    })
     is Err(MeanSampleLimit),
   )
   for bits in [0, 8193] {
     assert_true(
-      prepare_mean_reservation(checked, limits, {
+      prepare_mean_reservation(checked, limits, comparison_limits, {
         ..profile,
         max_coefficient_bits: bits,
       })
@@ -69,6 +93,7 @@ test "Mean private reservation and output share one peak ceiling without input c
   let reserved = prepare_mean_reservation(
     checked,
     union_fold_test_limits(),
+    mean_storage_value_limits(union_fold_test_limits()),
     mean_resource_test_profile(),
   ).unwrap()
   let limits = mean_reserved_output_limits(reserved)
@@ -82,6 +107,7 @@ test "Mean private reservation and output share one peak ceiling without input c
     [Accumulated(input), Accumulated(input), Accumulated(input)],
     builder,
     limits,
+    reserved.comparison_limits,
     limits.max_work,
     mean_reserved_arithmetic(reserved),
   ).unwrap()

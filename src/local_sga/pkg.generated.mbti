@@ -129,11 +129,13 @@ pub fn mean_reserved_scratch_bytes(MeanReservation) -> Int32
 
 pub fn mean_reserved_scratch_slots(MeanReservation) -> Int32
 
+pub fn mean_storage_value_limits(@managed_graph_storage.Limits) -> @value_admission.Limits
+
 pub fn normalize_cleanup_pending(NormalizeExecution) -> Bool
 
 pub fn prepare_delta_apply_input(@lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, @execution_relation.ProducerRead, @bounded_graph_diff.Limits, @managed_graph_storage.Limits, Int64, () -> Bool) -> Result[DeltaApplyInputPreparation, DeltaApplyIssue]
 
-pub fn prepare_mean_reservation(@graph_typing.CheckedMean, @managed_graph_storage.Limits, MeanLimits) -> Result[MeanReservation, MeanResourceIssue]
+pub fn prepare_mean_reservation(@graph_typing.CheckedMean, @managed_graph_storage.Limits, @value_admission.Limits, MeanLimits) -> Result[MeanReservation, MeanResourceIssue]
 
 pub fn start_components(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_graph_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[ComponentsExecution, ComponentsIssue]
 
@@ -165,7 +167,7 @@ pub fn start_match_nodes(@bounded_execution.Control, @execution_relation.Complet
 
 pub fn start_match_nodes_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[MatchNodesExecution, MatchNodesIssue]
 
-pub fn start_mean_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, MeanLimits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[MeanExecution, MeanIssue]
+pub fn start_mean_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, @value_admission.Limits, MeanLimits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[MeanExecution, MeanIssue]
 
 pub fn start_normalize_view(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[NormalizeExecution, NormalizeIssue]
 

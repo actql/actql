@@ -58,6 +58,7 @@ priv struct Execution {
   mut normalization : @sga.NormalizeExecution?
   mut union : @sga.UnionExecution?
   mean_policy : MeanPolicy?
+  mean_comparison_limits : @value.Limits
   mut mean : @sga.MeanExecution?
   mut graph : @graph.Completed?
   mut transform : @sga.SubgraphExecution?
@@ -775,6 +776,7 @@ fn advance_execution(
             value.selected_step.unwrap_or(0),
             value.carrier_inputs,
             value.limits,
+            value.mean_comparison_limits,
             policy.limits,
             value.storage_bytes,
             () => true,
@@ -1875,6 +1877,27 @@ pub fn provider(
   mean_policy~ : MeanPolicy? = None,
   reference_issuer~ : @value.ReferenceIssuer? = None,
 ) -> @local.ManagedProvider {
+  // Both quoting and borrowed input use the selected snapshot value policy.
+  // The builder still owns its distinct encoded output and generation limits.
+  let storage_values = @sga.mean_storage_value_limits(limits)
+  let mean_comparison_limits : @value.Limits = match snapshot_policy {
+    Some(snapshot) =>
+      {
+        max_nodes: Int32::min(
+          storage_values.max_nodes,
+          snapshot.serialization.value_limits.max_nodes,
+        ),
+        max_depth: Int32::min(
+          storage_values.max_depth,
+          snapshot.serialization.value_limits.max_depth,
+        ),
+        max_text_bytes: Int32::min(
+          storage_values.max_text_bytes,
+          snapshot.serialization.value_limits.max_text_bytes,
+        ),
+      }
+    None => storage_values
+  }
   let eligible = fn(sequence) {
     accepts(sequence) &&
     (
@@ -1952,6 +1975,7 @@ pub fn provider(
           @sga.prepare_mean_reservation(
             @lower.graph_mean_checked(mean),
             { ..limits, max_workspace_slots: policy.max_workspace_slots, },
+            mean_comparison_limits,
             policy.limits,
           )
           is Ok(_) else {
@@ -2251,6 +2275,7 @@ pub fn provider(
         normalization: None,
         union: None,
         mean_policy,
+        mean_comparison_limits,
         mean: None,
         graph: None,
         transform: None,
