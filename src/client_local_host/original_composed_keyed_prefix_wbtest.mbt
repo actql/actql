@@ -1874,7 +1874,7 @@ async fn original_composed_keyed_consumer(
       captures,
     )
   }
-  let (_, row_inputs, sources) = selected_inputs.unwrap()
+  let (_, _, sources) = selected_inputs.unwrap()
   let children = []
   let source_results = []
   for
