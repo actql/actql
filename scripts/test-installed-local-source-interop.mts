@@ -106,6 +106,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
     selection === '--engine-public-acceptance' ||
     selection === '--engine-internal-result' && internalResult !== undefined ||
+    selection === '--model-csv-publication-in-process' ||
     selection === '--interop-with-installed-run-shapes' ||
     selection === '--joined-https-model-lease' ||
     selection === '--saved-result-read-geometry' || selection === '--local-file-predicates' ||
@@ -5343,10 +5344,10 @@ try {
 
 const projectModelApprovalClient = String.raw`
 import assert from 'node:assert/strict';
-import {createPrivateKey, sign} from 'node:crypto';
+import {createHash, createPrivateKey, sign} from 'node:crypto';
 import {createServer} from 'node:https';
-import {writeFileSync} from 'node:fs';
-import {readFile} from 'node:fs/promises';
+import fs, {writeFileSync} from 'node:fs';
+import {readFile, rename} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -5390,6 +5391,18 @@ async function open() {
   });
   return connect({mode: 'remote', endpoint: 'https://127.0.0.1:' + listener.address().port + '/',
     token: 'fixture-engine-acceptance', durability: 'durable'});
+}
+async function signedAnswer(run, item, effect) {
+  const reviewer = ${JSON.stringify(projectFileStoreReviewer)};
+  const keyFile = effect ? join(homedir(), '.config', 'actql', reviewer.privateKeyFile)
+    : join(project, 'source/direct-model-reviewer-key.pem');
+  const key = createPrivateKey(await readFile(keyFile));
+  return await signCheckpointAnswer(item, 'approved', {
+    keyId: effect ? reviewer.keyId : 'direct-model-reviewer-key',
+    reviewerId: effect ? reviewer.id : 'direct-model-reviewer',
+    ...(effect ? {authorityScopeCid: run.ref.authorityScopeCid} : {}),
+    sign: bytes => sign(null, bytes, key),
+  });
 }
 async function runPhase() {
   if (phase === 'open') {
@@ -5468,16 +5481,7 @@ async function runPhase() {
       console.log(JSON.stringify({submissionRef, ref: run.ref, runId: waiting.run_id, checkpoint,
         ...(acceptance && !acceptance.internalResult ? {explained, waitingPlan: await run.explain()} : {})}));
     } else {
-      const reviewer = ${JSON.stringify(projectFileStoreReviewer)};
-      const keyFile = effect ? join(homedir(), '.config', 'actql', reviewer.privateKeyFile)
-        : join(project, 'source/direct-model-reviewer-key.pem');
-      const key = createPrivateKey(await readFile(keyFile));
-      const answer = await signCheckpointAnswer(items[0], 'approved', {
-        keyId: effect ? reviewer.keyId : 'direct-model-reviewer-key',
-        reviewerId: effect ? reviewer.id : 'direct-model-reviewer',
-        ...(effect ? {authorityScopeCid: run.ref.authorityScopeCid} : {}),
-        sign: bytes => sign(null, bytes, key),
-      });
+      const answer = await signedAnswer(run, items[0], effect);
       if (phase === 'commit') {
         const {stopAfterCommittedEffectApproval} = await import(acceptance.commitFixture);
         stopAfterCommittedEffectApproval(project, run.ref.runDefinitionCid);
@@ -5549,9 +5553,91 @@ async function runPhase() {
           contentCid: row.content.metadata.content_cid})) : rows}));
   }
 }
+
+async function inProcessCsvPublication() {
+  const csv = join(project, 'data/events.csv');
+  const originalOpen = fs.openSync;
+  let sourceOpens = 0;
+  fs.openSync = function(path, ...args) {
+    if (String(path).endsWith('/events.csv')) sourceOpens++;
+    return originalOpen.call(this, path, ...args);
+  };
+  function records() {
+    const db = new DatabaseSync(journal, {readOnly: true});
+    try {
+      return db.prepare("SELECT namespace, record_key, revision, body FROM actql_records " +
+        "WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements', 'public_index') " +
+        "ORDER BY namespace, record_key").all();
+    } finally {db.close();}
+  }
+  async function result(run, state) {
+    assert.deepEqual([state.status, state.control?.physical_stop, state.result_available],
+      ['succeeded', 'confirmed', true], JSON.stringify(state));
+    const answer = run.result('answer');
+    const rows = await answer.all();
+    assert.equal(rows.length, 1);
+    const [{name, content, media_type, row_count, size_bytes}] = rows;
+    const body = '{"outcome":"ok"}\n';
+    const contentCid = 'sha256:' + createHash('sha256').update(body).digest('hex');
+    assert.deepEqual([name, content.$actql_ref, media_type, Number(row_count), Number(size_bytes),
+      content.metadata.content_cid], ['one.jsonl', 'content', 'application/x-ndjson', 1, Buffer.byteLength(body), contentCid]);
+    const {resultArtifactCid} = await answer.describe();
+    assert.match(resultArtifactCid, /^sha256:[0-9a-f]{64}$/u);
+    return {runId: state.run_id, revision: state.control.revision, resultArtifactCid, rows};
+  }
+  try {
+    const warm = await open();
+    let submissionRef, ref, first, sourceReads;
+    try {
+      requireAdoptedModelCheck(await warm.check(original, {kind: 'program', scope: 'bound_input'}), journal);
+      assert.equal(physicalStarts, 0);
+      const beforeSource = sourceOpens;
+      submissionRef = warm.newSubmission({nonce: 'model-csv-publication-in-process'});
+      const run = await warm.run(original, {submissionRef});
+      ref = run.ref;
+      const waiting = await run.wait({signal: AbortSignal.timeout(15000)});
+      assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
+      assert.equal(waiting.result_available, false);
+      const {items} = await warm.checkpoints({checkpointId: waiting.checkpoint.id});
+      assert.deepEqual(items.map(item => [item.kind, item.checkpointId]),
+        [['model_invocation', waiting.checkpoint.id]]);
+      const answer = await signedAnswer(run, items[0], false);
+      assert.deepEqual((await warm.resolveCheckpoints([answer])).results.map(item => item.status), ['committed']);
+      first = await result(run, await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)}));
+      assert.equal(first.runId, waiting.run_id);
+      sourceReads = sourceOpens - beforeSource;
+      assert.equal(sourceReads, 1);
+    } finally {await warm.close();}
+
+    const saved = records();
+    for (const namespace of ['client_model_call_originals', 'client_model_call_settlements']) {
+      assert.equal(saved.filter(row => row.namespace === namespace).length, 1, namespace);
+    }
+    assert.equal(saved.filter(row => row.namespace === 'public_index').length, 1);
+    const starts = physicalStarts, reads = sourceOpens;
+    await rename(csv, csv + '.withheld');
+    const cold = await open();
+    try {
+      const submission = await cold.lookupSubmission(submissionRef);
+      assert.equal(submission.kind, 'ready');
+      assert.deepEqual(submission.admission.ref, ref);
+      const run = await cold.attach(ref);
+      const resumed = await run.reconcile();
+      assert.deepEqual(await result(run, resumed), first);
+    } finally {await cold.close();}
+    assert.deepEqual(records(), saved);
+    assert.equal(sourceOpens, reads);
+    assert.equal(physicalStarts, starts);
+    console.log(JSON.stringify({pid: process.pid, runId: first.runId, sourceReads,
+      resultArtifactCid: first.resultArtifactCid, additionalSourceReads: 0, additionalStarts: 0}));
+  } finally {fs.openSync = originalOpen;}
+}
 try {
-  client = await open();
-  await runPhase();
+  if (phase === 'in-process-csv-publication') await inProcessCsvPublication();
+  else {
+    client = await open();
+    await runPhase();
+  }
 } catch (error) {
   if (acceptance?.internalResult) {
     console.error(JSON.stringify({engineInternalPhase: phase,
@@ -5732,13 +5818,14 @@ const engineResultContent = (acceptance?: EngineAcceptance) => acceptance?.sourc
 type ModelUnitImportCase = {
   entry: 'cli' | 'sdk';
   input: 'csv' | 'values';
-  intermediates: 1 | 3;
+  intermediates: 0 | 1 | 3;
   store: boolean;
   checkOnly?: 'two-models' | 'postposed';
+  inProcess?: 'result-import' | 'same-unit';
   acceptance?: EngineAcceptance;
 };
 
-function modelUnitImportProgram({input, intermediates, store, checkOnly, acceptance}: ModelUnitImportCase) {
+function modelUnitImportProgram({input, intermediates, store, checkOnly, inProcess, acceptance}: ModelUnitImportCase) {
   const csv = input === 'csv';
   const seed = csv ? {
     id: 'seed', inputs: {events: {connector: 'local', resource: 'events', view: 'records'}},
@@ -5760,6 +5847,9 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly, accepta
   }));
   const root = store ? valuesModelStoreJsonProgram : valuesModelJsonResult;
   const main = root.stages[0];
+  if (inProcess === 'same-unit') {
+    return {...root, stages: [{...main, inputs: seed.inputs, steps: [...seed.steps, ...main.steps.slice(1)]}]};
+  }
   const reviewed = {result: {stage: 'main', result: 'reviewed'}};
   const modelSteps = main.steps.slice(1).map(step => acceptance && step.serialize ? {
     ...step, serialize: {...step.serialize,
@@ -6195,7 +6285,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const unitName = units && (acceptance
     ? 'engine-' + engineAcceptanceLabel(acceptance, units.store).replaceAll('/', '-')
-    : `model-units-${units.entry}-${units.input}-${units.intermediates}-${units.checkOnly ?? (units.store ? 'store' : 'result')}`);
+    : `model-units-${units.entry}-${units.input}-${units.intermediates}-${units.inProcess ?? units.checkOnly ?? (units.store ? 'store' : 'result')}`);
   const root = join(scratch.path, unitName ?? (refusalCases.length ? 'project-model-preparation-refusal'
     : filteredCsv ? cases : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64'
     : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}-${csvVariant}` : valuesResultEntry ? cases : 'project-model-approval'));
@@ -6561,6 +6651,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             settlementFixture: new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href}) : ''];
         const sdk = (phase: string, document: string, checkpoint = '') =>
           invoke(sdkArguments(phase, document, checkpoint), consumer, acceptance?.internalResult ? 600000 : 30000);
+        if (units?.inProcess) {
+          const qualified = await sdk('in-process-csv-publication', basename(program));
+          assert.equal(qualified.value.pid, qualified.pid);
+          assert.deepEqual({modelSends: modelSends - before, restGets}, {modelSends: 1, restGets: 0});
+          report.push({case: units.inProcess, modelSends: modelSends - before, ...qualified.value});
+          continue;
+        }
         const projectSelection = () => {
           const database = new DatabaseSync(journal, {readOnly: true});
           try {
@@ -7784,6 +7881,17 @@ try {
     await checkEnginePublicAcceptance(engineAcceptanceOutput);
   } else if (selection === '--model-unit-imports') {
     await checkModelUnitImportMatrix('standalone');
+  } else if (selection === '--model-csv-publication-in-process') {
+    const failures: Error[] = [];
+    for (const inProcess of ['result-import', 'same-unit'] as const) {
+      try {
+        await checkProjectModelApproval('values-result-sdk', [], undefined,
+          {entry: 'sdk', input: 'csv', intermediates: 0, store: false, inProcess});
+      } catch (cause) {
+        failures.push(new Error(`In-process CSV Model publication (${inProcess})`, {cause}));
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'In-process CSV Model publication');
   } else if (selection === '--values-model-result') {
     const cases = await Promise.allSettled(valuesResultSelections.map(entry => checkProjectModelApproval(entry)));
     const failures = cases.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
