@@ -21,20 +21,7 @@ pub fn borrow_installed_managed_dispatch_preparation(
   guard custody is PurePreparation(original) else {
     return Err(ForeignOriginal)
   }
-  guard original.holder is Some(holder) &&
-    @resources.preparation_body_borrow_value(holder) is Some(body) &&
-    physical_equal(body, prepared) &&
-    !@resources.preparation_body_retirement_started(holder) else {
-    return Err(Retired)
-  }
-  // Sibling acquisition rechecks the same original Resource currentness and
-  // claims its live borrower slot before callbacks; no adapter-owned count.
-  match @resources.borrow_preparation_body_sibling(holder) {
-    Ok(borrowed) => Ok(Some(borrowed))
-    Err(@resources.PreparationCapacityIssue::Resource(issue)) =>
-      Err(Ledger(issue))
-    Err(_) => Err(CleanupPending)
-  }
+  borrow_original_dispatch_preparation_body(original, prepared)
 }
 
 ///|
@@ -59,13 +46,26 @@ pub fn borrow_installed_effect_dispatch_preparation(
     Ok(_) => ()
   }
   guard value.preparation_retirement is Some(custody) else { return Ok(None) }
-  guard custody is EffectPlanPreparation(original) &&
-    original.holder is Some(holder) &&
+  guard custody is EffectPlanPreparation(original) else { return Err(Retired) }
+  borrow_original_dispatch_preparation_body(original, plan)
+}
+
+///|
+fn[P] borrow_original_dispatch_preparation_body(
+  original : ClientManagedPreparationRetirement[P],
+  prepared : P,
+) -> Result[
+  @resources.PreparationBodyBorrow[P]?,
+  ClientInstalledManagedRunIssue,
+] {
+  guard original.holder is Some(holder) &&
     @resources.preparation_body_borrow_value(holder) is Some(body) &&
-    physical_equal(body, plan) &&
+    physical_equal(body, prepared) &&
     !@resources.preparation_body_retirement_started(holder) else {
     return Err(Retired)
   }
+  // Sibling acquisition rechecks the same original Resource currentness and
+  // claims its live borrower slot before callbacks; no adapter-owned count.
   match @resources.borrow_preparation_body_sibling(holder) {
     Ok(borrowed) => Ok(Some(borrowed))
     Err(@resources.PreparationCapacityIssue::Resource(issue)) =>

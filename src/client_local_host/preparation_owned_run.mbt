@@ -84,13 +84,8 @@ fn[I] begin_preparation_owned_installed_managed_run_original(
     0 {
     return Err(Unsupported)
   }
-  match check_preparation_owned_body_limits(initial, input, capacity) {
+  match check_preparation_owned_without_inventory(initial, input, capacity) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  match
-    @resources.discard_unbound_preparation_capacity_inventory(capacity, input) {
-    Err(issue) => return Err(Preparation(issue))
     Ok(_) => ()
   }
   adopt_preparation_owned_pure_plan(
@@ -127,15 +122,8 @@ fn[I] begin_preparation_owned_installed_capture_run_original(
   if !installed_managed_run_purpose_supported(prepared) {
     return Err(Unsupported)
   }
-  match check_preparation_owned_body_limits(initial, input, capacity) {
+  match check_preparation_owned_without_inventory(initial, input, capacity) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  // This existing opaque constructor already selected ordinary, non-Model
-  // capture. Disposal changes no byte debit or consumed input history.
-  match
-    @resources.discard_unbound_preparation_capacity_inventory(capacity, input) {
-    Err(issue) => return Err(Preparation(issue))
     Ok(_) => ()
   }
   adopt_preparation_owned_pure_plan(
@@ -204,19 +192,14 @@ fn[I] begin_preparation_owned_installed_effect_managed_run_original(
   if plan.model is Some(_) {
     return Err(Unsupported)
   }
-  match check_preparation_owned_effect_limits(initial, input, capacity) {
+  // The checked keyed Source already owns its census on this same Plan.
+  let limits = match plan.keyed_original {
+    Some(_) => check_preparation_owned_body_limits(initial, input, capacity)
+    None => check_preparation_owned_without_inventory(initial, input, capacity)
+  }
+  match limits {
     Err(issue) => return Err(issue)
     Ok(_) => ()
-  }
-  // The original plan.model guard above already selected this non-Model
-  // constructor. A checked keyed Source retains its same original census;
-  // all other non-Model Plans still discard only unused census metadata.
-  if plan.keyed_original is None {
-    match
-      @resources.discard_unbound_preparation_capacity_inventory(capacity, input) {
-      Err(issue) => return Err(Preparation(issue))
-      Ok(_) => ()
-    }
   }
   adopt_preparation_owned_installed_effect_plan(
     initial, input, capacity, request, plan,
@@ -274,7 +257,7 @@ fn[I] begin_preparation_owned_installed_effect_model_run(
   if !matches || !installed_effect_model_demand_complete(selected) {
     return Err(ForeignOriginal)
   }
-  match check_preparation_owned_effect_limits(initial, input, capacity) {
+  match check_preparation_owned_body_limits(initial, input, capacity) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -284,12 +267,19 @@ fn[I] begin_preparation_owned_installed_effect_model_run(
 }
 
 ///|
-fn[I] check_preparation_owned_effect_limits(
+/// Only ordinary entry without any Model or keyed reader can drop the unused
+/// census. The original checked limits and spent input work remain in force.
+fn[I, P] check_preparation_owned_without_inventory(
   initial : ClientPreparationInitial[I],
   input : I,
-  capacity : @resources.PreparationCapacity[I, ClientInstalledEffectManagedPlan],
+  capacity : @resources.PreparationCapacity[I, P],
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
-  check_preparation_owned_body_limits(initial, input, capacity)
+  check_preparation_owned_body_limits(initial, input, capacity).bind(_ => {
+    @resources.discard_unbound_preparation_capacity_inventory(capacity, input).map_err(issue => {
+        Preparation(issue)
+      },
+    )
+  })
 }
 
 ///|
