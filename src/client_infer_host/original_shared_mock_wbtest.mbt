@@ -35,6 +35,11 @@ fn shared_mock_test_finish(
   assert_true(
     @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
   )
+  let returned = @resources.ledger_usage(ledger)
+  assert_eq(returned.live_reservations, 0)
+  assert_eq(returned.held_bytes, 0L)
+  assert_eq(returned.reserved_retention_bytes, 0L)
+  assert_eq(returned.reserved_execution_bytes, 0L)
 }
 
 ///|
@@ -230,8 +235,9 @@ test "shared original Mock preserves Model attempts and retention caps despite l
 
 ///|
 test "shared original Mock publication keeps parent live bytes and its own planning cap on the same Run" {
+  let parent = shared_mock_test_parent()
   let base = standard_limits().model.ledger
-  let purpose = {
+  let old_purpose = {
     ..base,
     planning_work: 1,
     attempts: 4,
@@ -241,11 +247,57 @@ test "shared original Mock publication keeps parent live bytes and its own plann
   }
   let calls = Ref(0)
   let sibling : Ref[@resources.CapacityReservation?] = Ref(None)
+  let (short, short_installation, short_profile, short_read, short_ledger, _, _) = original_mock_fixture(
+    calls,
+    shared_parent=Some(parent),
+    shared_sibling=Some(sibling),
+    purpose_ledger=Some(old_purpose),
+    expected_prefix_issue=Some(issue => {
+      issue is @model.Ledger(@resources.ExecutionLimit)
+    }),
+  )
+  // Mandatory proof construction exceeds the old 6 B component ceiling
+  // before any Entry or invocation, even with spare capacity on the Run.
+  assert_true(short.phase is Terminal)
+  assert_true(prepared_call_set(short) is None)
+  assert_true(call_settlement(short) is None)
+  assert_eq(@model.stopped_model_attempt_count(short.model.unwrap()), Some(0))
+  assert_eq(@resources.ledger_usage(short_ledger).attempts, 0)
+  assert_eq(calls.val, 0)
+  let task = @environment.model_execution_task(
+    @publication_host.client_infer_plan_graph_execution_contract(
+      short.plan.unwrap(),
+    ),
+  )
+  let (proof_retained, proof_execution) = @model.durable_model_attempt_proof_bounds(
+    task, 1,
+  ).unwrap()
+  shared_mock_test_finish(
+    short,
+    short_installation,
+    short_profile,
+    short_read,
+    short_ledger,
+    sibling.val.unwrap(),
+  )
+
+  // The same one-call Task keeps the original Model startup and adds only
+  // the common proof quote to its synthetic execution ceiling.
+  let purpose = { ..old_purpose, execution_bytes: 5L + proof_execution, }
   let (active, installation, profile, read, ledger, _, _) = original_mock_fixture(
     calls,
-    shared_parent=Some(shared_mock_test_parent()),
+    shared_parent=Some(parent),
     shared_sibling=Some(sibling),
     purpose_ledger=Some(purpose),
+  )
+  let funded_task = @environment.model_execution_task(
+    @publication_host.client_infer_plan_graph_execution_contract(
+      active.plan.unwrap(),
+    ),
+  )
+  assert_eq(
+    @environment.model_task_identity(funded_task),
+    @environment.model_task_identity(task),
   )
   let work = match fixture_finish(active, initial_work=active.work) {
     Settling(_, work~) => work
@@ -258,25 +310,33 @@ test "shared original Mock publication keeps parent live bytes and its own plann
   assert_eq(calls.val, 1)
   let model = active.model.unwrap()
   let scope = active.call_scope.unwrap()
-  // Settlement acknowledgement does not retire the original attempt metadata.
-  // Retain 1000 request + 65536 response + 81920 Entry/evidence bytes, in
-  // addition to Model startup 100, bootstrap/read 3+7 and sibling 20.
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 148586L)
-  // Original bootstrap2 + read5 + Model startup5 + independent sibling10.
-  // This fixture has no physical preflight workspace on its Mock attempt.
-  assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 22L)
-  let parent = shared_mock_test_parent()
-  // Publication is a separate original Host lifetime on the SAME parent. Its
-  // bytes do not consume Model call/output ceilings (300000/6 above), while
-  // the existing publication planning step still has that purpose's cap1.
-  // Fill exactly the independently inventoried parent remainder, then reject
-  // one extra byte without changing usage. No ceiling is raised here.
-  let retained = parent.retained_bytes - 148586L - 8L
-  let workspace = parent.execution_bytes - 22L - 8L
+  // The original 148586 R / 22 E comprise the Model attempt, startup, Read,
+  // bootstrap and sibling. The added live capacity belongs to one proof.
+  let model_usage = @resources.ledger_usage(ledger)
+  let live_proof_retained = model_usage.reserved_retention_bytes - 148586L
+  let live_proof_execution = model_usage.reserved_execution_bytes - 22L
+  assert_true(live_proof_retained > 0L && live_proof_retained <= proof_retained)
+  assert_true(
+    live_proof_execution > 0L && live_proof_execution <= proof_execution,
+  )
+  assert_eq(model_usage.held_bytes, 0L)
+  // Fill exactly the independent parent's remaining capacity, including the
+  // publication carrier, and keep the Model component's planning cap of 1.
+  let carrier = @model.original_model_publication_payload_extent(0L).unwrap()
+  let retained = parent.retained_bytes -
+    model_usage.reserved_retention_bytes -
+    carrier
+  let workspace = parent.execution_bytes -
+    model_usage.reserved_execution_bytes -
+    carrier
+  assert_true(retained > purpose.retained_bytes)
+  assert_true(workspace > purpose.execution_bytes)
   let grant = @model.reserve_original_model_publication_capacity(
     model, scope, retained, workspace,
   ).unwrap()
   let before = @resources.ledger_usage(ledger)
+  assert_eq(before.reserved_retention_bytes, parent.retained_bytes)
+  assert_eq(before.reserved_execution_bytes, parent.execution_bytes)
   assert_true(
     @model.reserve_original_model_publication_capacity(model, scope, 1L, 0L)
     is Err(@model.Ledger(@resources.RetentionLimit)),
@@ -296,6 +356,15 @@ test "shared original Mock publication keeps parent live bytes and its own plann
     @model.original_model_publication_capacity_current(grant, model, scope),
   )
   let before = @resources.ledger_usage(ledger)
+  assert_eq(
+    before.reserved_retention_bytes,
+    model_usage.reserved_retention_bytes,
+  )
+  assert_eq(
+    before.reserved_execution_bytes,
+    model_usage.reserved_execution_bytes,
+  )
+  assert_eq(before.live_reservations, model_usage.live_reservations)
   assert_true(
     @model.reserve_original_model_publication_capacity(
       model,
@@ -310,6 +379,7 @@ test "shared original Mock publication keeps parent live bytes and its own plann
     model, scope, 1L, workspace,
   ).unwrap()
   assert_true(@model.release_original_model_publication_capacity(next).unwrap())
+  assert_eq(@resources.ledger_usage(ledger), before)
   shared_mock_test_finish(
     active,
     installation,
