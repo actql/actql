@@ -55,6 +55,62 @@ priv enum CompletedTable {
   AdmittedTable(CompletedAdmitted)
   ColumnTable(CompletedColumns)
   PresenceTable(CompletedPresence)
+  ResultOrderTable(CompletedTable, Array[Int32], CompletedOutputOccurrence)
+}
+
+///|
+fn adopt_completed_table(
+  source : CompletedTable,
+  owner : @lower.BoundPrepared,
+  id : String,
+) -> CompletedTable {
+  match source {
+    RowTable(table) => RowTable({ ..table, owner, id, })
+    NumberTable(table) => NumberTable({ ..table, owner, id, })
+    AdmittedTable(table) => AdmittedTable({ ..table, owner, id, })
+    ColumnTable(table) => ColumnTable({ ..table, owner, id, })
+    PresenceTable(table) => PresenceTable({ ..table, owner, id, })
+    ResultOrderTable(table, rows, original) =>
+      ResultOrderTable(adopt_completed_table(table, owner, id), rows, original)
+  }
+}
+
+///|
+fn completed_table_has_presence(table : CompletedTable) -> Bool {
+  match table {
+    PresenceTable(_) => true
+    ResultOrderTable(source, _, _) => completed_table_has_presence(source)
+    _ => false
+  }
+}
+
+///|
+fn completed_table_admitted_cell(
+  table : CompletedTable,
+  row : Int32,
+  column : Int32,
+) -> @admitted.Value? {
+  match table {
+    AdmittedTable(value) => value.rows.get(row).bind(cells => cells.get(column))
+    ResultOrderTable(source, rows, _) =>
+      rows
+      .get(row)
+      .bind(index => completed_table_admitted_cell(source, index, column))
+    _ => None
+  }
+}
+
+///|
+fn completed_table_presence_row(
+  table : CompletedTable,
+  row : Int32,
+) -> AdmittedRelationRow? {
+  match table {
+    PresenceTable(table) => table.rows.get(row)
+    ResultOrderTable(source, rows, _) =>
+      rows.get(row).bind(index => completed_table_presence_row(source, index))
+    _ => None
+  }
 }
 
 ///|
@@ -65,6 +121,7 @@ impl IndexedRows for CompletedTable with fn row_count(self) {
     AdmittedTable(table) => table.rows.length()
     ColumnTable(table) => table.count
     PresenceTable(table) => table.rows.length()
+    ResultOrderTable(_, rows, _) => rows.length()
   }
 }
 
@@ -76,6 +133,7 @@ impl IndexedRows for CompletedTable with fn column_count(self) {
     AdmittedTable(table) => table.names.length()
     ColumnTable(table) => table.names.length()
     PresenceTable(table) => table.names.length()
+    ResultOrderTable(table, _, _) => IndexedRows::column_count(table)
   }
 }
 
@@ -87,6 +145,7 @@ impl IndexedRows for CompletedTable with fn row_width(self, row) {
     AdmittedTable(table) => table.names.length()
     ColumnTable(table) => table.names.length()
     PresenceTable(table) => table.names.length()
+    ResultOrderTable(table, rows, _) => IndexedRows::row_width(table, rows[row])
   }
 }
 
@@ -99,6 +158,8 @@ impl IndexedRows for CompletedTable with fn read_cell(self, row, column) {
       // Only a proven-present coordinate may enter an ordinary value reader.
       // Absence is never synthesized as NULL or a Missing scalar.
       capture(table.rows[row].cells[column].unwrap())
+    ResultOrderTable(table, rows, _) =>
+      IndexedRows::read_cell(table, rows[row], column)
     ColumnTable(table) => {
       let index = match table.selection {
         Some(indices) => indices[row]
@@ -129,6 +190,7 @@ impl RelationRows for CompletedTable with fn checked_owner(self) {
     AdmittedTable(table) => table.owner
     ColumnTable(table) => table.owner
     PresenceTable(table) => table.owner
+    ResultOrderTable(table, _, _) => RelationRows::checked_owner(table)
   }
 }
 
@@ -136,6 +198,8 @@ impl RelationRows for CompletedTable with fn checked_owner(self) {
 impl IndexedRows for CompletedTable with fn cell_present(self, row, column) {
   match self {
     PresenceTable(table) => table.rows[row].cells[column] is Some(_)
+    ResultOrderTable(table, rows, _) =>
+      IndexedRows::cell_present(table, rows[row], column)
     _ => true
   }
 }
@@ -148,6 +212,7 @@ impl RelationRows for CompletedTable with fn relation_id(self) {
     AdmittedTable(table) => table.id
     ColumnTable(table) => table.id
     PresenceTable(table) => table.id
+    ResultOrderTable(table, _, _) => RelationRows::relation_id(table)
   }
 }
 
@@ -159,6 +224,7 @@ impl RelationRows for CompletedTable with fn field_names(self) {
     AdmittedTable(table) => table.names
     ColumnTable(table) => table.names
     PresenceTable(table) => table.names
+    ResultOrderTable(table, _, _) => RelationRows::field_names(table)
   }
 }
 
@@ -207,6 +273,9 @@ fn reserve_completed_storage(
 ) -> Bool {
   match table {
     RowTable(_) | AdmittedTable(_) => true
+    ResultOrderTable(table, rows, _) =>
+      reserve_slots(workspace, rows.length()) &&
+      reserve_completed_storage(table, workspace, control)
     PresenceTable(table) => {
       if !reserve_slots(workspace, table.rows.length()) {
         return false

@@ -45,21 +45,31 @@ pub fn restrict_completed_output(
   live : () -> Bool,
 ) -> CompletedOutput {
   let original = output.completion
+  {
+    ..output,
+    completion: {
+      ..original,
+      live: Some(restrict_completed_lifetime(original, live)),
+    },
+  }
+}
+
+///|
+fn restrict_completed_lifetime(
+  original : CompletedSequence,
+  live : () -> Bool,
+) -> () -> Bool {
   // Capture only the logical predicate, not the original completion's storage.
   // A verified representation conversion must not retain old row buffers just
   // because this result had an additional logical-use restriction.
   let original_live = original.live
-  let completion = {
-    ..original,
-    live: Some(fn() {
-      let prior = match original_live {
-        None => true
-        Some(check) => check()
-      }
-      prior && live()
-    }),
+  fn() {
+    let prior = match original_live {
+      None => true
+      Some(check) => check()
+    }
+    prior && live()
   }
-  { ..output, completion, }
 }
 
 ///|
@@ -373,8 +383,10 @@ pub fn completed_cell(
   if output.completion.readmitted && !completed_output_available(output) {
     return None
   }
-  if table is PresenceTable(values) {
-    guard values.rows.get(row) is Some(value) else { return None }
+  if completed_table_has_presence(table) {
+    guard completed_table_presence_row(table, row) is Some(value) else {
+      return None
+    }
     return relation_row_required_value(value, column).to_option().map(capture)
   }
   if row < 0 ||
@@ -384,6 +396,11 @@ pub fn completed_cell(
     return None
   }
   Some(IndexedRows::read_cell(table, row, column))
+}
+
+///|
+fn completed_output_has_presence_cells(output : CompletedOutput) -> Bool {
+  output.table.map(completed_table_has_presence).unwrap_or(false)
 }
 
 ///|
@@ -397,8 +414,8 @@ pub fn completed_presence_cell(
   if !completed_output_available(output) {
     return Err(Unavailable)
   }
-  guard output.table is Some(PresenceTable(table)) &&
-    table.rows.get(row) is Some(value) else {
+  guard output.table is Some(table) &&
+    completed_table_presence_row(table, row) is Some(value) else {
     return Err(InvalidLayout)
   }
   relation_row_cell(value, column)

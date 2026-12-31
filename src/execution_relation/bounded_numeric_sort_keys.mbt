@@ -65,7 +65,7 @@ fn prepare_borrowed_numeric_sort_reader(
           _ => None
         }
       }
-    PresenceTable(_) => return None
+    PresenceTable(_) | ResultOrderTable(_, _, _) => return None
   }
   Some((row, term) => {
     if producer_read_available(read) {

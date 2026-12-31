@@ -25,7 +25,7 @@ fn evaluate_completed_body(
       @lower.kernel_group(kernel) is Some(_) ||
       @lower.kernel_count_group(kernel) is Some(_)
     )
-  if input is PresenceTable(table) && !projection && !aggregation {
+  if completed_table_has_presence(input) && !projection && !aggregation {
     guard body is PreparedBody(kernel) &&
       (
         @lower.kernel_body(kernel) is @lower.Filter(_) ||
@@ -37,6 +37,7 @@ fn evaluate_completed_body(
     let rows = []
     let dense : Array[Array[@admitted.Value]] = []
     let schema = @lower.kernel_output_schema(kernel)
+    let owner = RelationRows::checked_owner(input)
     let names = match
       evaluate_row_body_into(
         body,
@@ -73,7 +74,7 @@ fn evaluate_completed_body(
     return if @schema.all_fields_required(schema) {
       Ok(
         AdmittedTable({
-          owner: table.owner,
+          owner,
           id,
           names,
           rows: dense,
@@ -81,11 +82,11 @@ fn evaluate_completed_body(
         }),
       )
     } else {
-      Ok(PresenceTable({ ..table, id, names, rows, }))
+      Ok(PresenceTable({ owner, id, names, rows, }))
     }
   }
   let generic_rows = match input {
-    RowTable(_) | ColumnTable(_) => true
+    RowTable(_) | ColumnTable(_) | ResultOrderTable(_, _, _) => true
     NumberTable(_) | AdmittedTable(_) | PresenceTable(_) => false
   }
   if generic_rows || !projection {
@@ -244,6 +245,16 @@ fn completed_selection(
   workspace : RowWorkspace,
 ) -> Result[CompletedTable, RowIssue] {
   match input {
+    ResultOrderTable(source, rows, _) => {
+      let count = indices.length()
+      if !reserve_slots(workspace, count) || !spend_control(control, count) {
+        return Err(RowLimit)
+      }
+      let selected = indices.map(index => rows[index])
+      let result = completed_selection(source, id, selected, control, workspace)
+      release_slots(workspace, count)
+      result
+    }
     PresenceTable(table) => {
       if !reserve_slots(workspace, indices.length()) ||
         !spend_control(control, indices.length()) {

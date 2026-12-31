@@ -428,6 +428,84 @@ pub fn completed_result_export_preparation_matches_receipt(
 }
 
 ///|
+/// Lend the exact finished Result order to its checked receiving ports. The
+/// receiving Reader still owns its column projection. The export retains the
+/// row index and the original producer remains the source of dependency proof.
+pub fn borrow_completed_result_export_input(
+  preparation : CompletedResultRelationExportPreparation,
+  receipt : CompletedRelationExportReceipt,
+  original : CompletedOutput,
+  retained : () -> Bool,
+) -> CompletedOutput? {
+  guard completed_result_export_preparation_matches_receipt(
+      preparation,
+      receipt,
+      completed=original,
+    ) &&
+    retained() &&
+    receipt.rows.source is Some(source) &&
+    physical_equal(source, original) else {
+    return None
+  }
+  let current = () => retained() && receipt.rows.source is Some(_)
+  if @results.port_order_term_count(preparation.rows.port) == 0 {
+    return Some(restrict_completed_output(original, current))
+  }
+  guard preparation.stream is Some(stream) &&
+    stream.rows.rows is Some(indices) &&
+    original.table is Some(table) &&
+    physical_equal(stream.rows.table, table) else {
+    return None
+  }
+  let view = ResultOrderTable(
+    table,
+    indices,
+    completed_output_original_occurrence(original),
+  )
+  Some({
+    ..original,
+    completion: {
+      ..original.completion,
+      result_identity: Ref(()),
+      readmitted: true,
+      store: ImportedStore(
+        original.completion.store.input_count(),
+        original.target,
+        view,
+      ),
+      live: Some(restrict_completed_lifetime(original.completion, current)),
+    },
+    table: Some(view),
+    representation: None,
+  })
+}
+
+///|
+/// The existing export reservation owns the row index. Only the ordered
+/// table, original occurrence, distinct view identity, restricted store,
+/// table Option and receipt liveness closure are the retained objects.
+pub fn completed_result_export_input_view_capacity(
+  preparation : CompletedResultRelationExportPreparation,
+) -> ExecutionCapacity? {
+  if @results.port_order_term_count(preparation.rows.port) == 0 {
+    return preparation_representation_cost({
+      record_headers: 1L,
+      reference_slots: 2L,
+      scalar_words: 0L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }).bind(bytes => execution_capacity(bytes, bytes))
+  }
+  preparation_representation_cost({
+    record_headers: 6L,
+    reference_slots: 10L,
+    scalar_words: 2L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }).bind(bytes => execution_capacity(bytes, bytes))
+}
+
+///|
 /// The prepared view must belong to this exact named Result occurrence and
 /// the completed generation returned by its managed import bridge.
 pub fn completed_result_export_preparation_matches_owner(

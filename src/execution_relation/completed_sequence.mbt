@@ -33,17 +33,7 @@ fn prepare_physical_sequence(
     },
     fn(bound, id, output_budget) {
       guard bound.output.table is Some(source) else { return Err(InvalidRows) }
-      let adopted = match source {
-        RowTable(table) => RowTable({ ..table, owner: bound.receiver, id, })
-        NumberTable(table) =>
-          NumberTable({ ..table, owner: bound.receiver, id, })
-        AdmittedTable(table) =>
-          AdmittedTable({ ..table, owner: bound.receiver, id, })
-        ColumnTable(table) =>
-          ColumnTable({ ..table, owner: bound.receiver, id, })
-        PresenceTable(table) =>
-          PresenceTable({ ..table, owner: bound.receiver, id, })
-      }
+      let adopted = adopt_completed_table(source, bound.receiver, id)
       match bound.projection {
         None => Ok(adopted)
         Some(projection) =>

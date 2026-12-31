@@ -343,7 +343,7 @@ pub fn[T] finish_managed_producer_bridge(
   } else {
     {
       ..bound,
-      identity: { ..bound.identity, origin: ManagedRelation(source), },
+      identity: { ..bound.identity, origin: OriginalRelation(source), },
     }
   }
   match

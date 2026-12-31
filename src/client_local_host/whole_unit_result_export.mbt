@@ -445,7 +445,16 @@ fn finish_local_whole_unit_result_export(
       preparation, receipt,
     )
     is Some(survivors) &&
-    fund(survivors) else {
+    @execution.completed_result_export_input_view_capacity(preparation)
+    is Some(view) &&
+    @execution.checked_preparation_add_product(
+      @execution.execution_capacity_retained_bytes(survivors),
+      @execution.execution_capacity_retained_bytes(view),
+      1L,
+    )
+    is Some(retained) &&
+    @execution.execution_capacity(retained, retained) is Some(capacity) &&
+    fund(capacity) else {
     @execution.cancel_completed_relation_export_receipt(receipt)
     return Err(Capacity)
   }

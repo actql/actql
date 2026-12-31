@@ -102,11 +102,10 @@ pub fn[T] prepare_captured_completed_unit_result_handoff(
       unit.run.graph,
       unit.unit,
       @ports.port_target(port),
-    ) is Some(producer) &&
-    @execution.completed_relation_export_original_source(receipt) is Some(original) &&
-    @execution.completed_result_export_preparation_matches_receipt(
-      preparation, receipt, completed=original,
-    ) &&
+    )
+    is Some(producer) &&
+    @execution.completed_relation_export_original_source(receipt)
+    is Some(original) &&
     @execution.completed_has_cell_access(original) else {
     return Err(ForeignCandidate)
   }
@@ -116,8 +115,11 @@ pub fn[T] prepare_captured_completed_unit_result_handoff(
         pinned_export.index == index &&
         physical_equal(pinned_export.preparation, preparation) &&
         !captured_any_result_borrow_requires_managed_export(borrow) &&
-        captured_any_result_borrow_export_original_output(borrow, receipt) is Some(pinned) &&
-        @execution.completed_relation_export_has_output_identity(receipt, pinned) &&
+        captured_any_result_borrow_export_original_output(borrow, receipt)
+        is Some(pinned) &&
+        @execution.completed_relation_export_has_output_identity(
+          receipt, pinned,
+        ) &&
         @execution.completed_result_export_preparation_matches_owner(
           preparation, occurrence, original,
         ) else {
@@ -141,8 +143,12 @@ pub fn[T] prepare_captured_completed_unit_result_handoff(
     retained_backing() &&
     @execution.completed_relation_export_has_output_identity(receipt, original)
   }
-  guard retained() else { return Err(ForeignCandidate) }
-  let source = @execution.restrict_completed_output(original, retained)
+  guard @execution.borrow_completed_result_export_input(
+      preparation, receipt, original, retained,
+    )
+    is Some(source) else {
+    return Err(ForeignCandidate)
+  }
   Ok({ unit, index, producer, port, receipt, source, retained, })
 }
 
