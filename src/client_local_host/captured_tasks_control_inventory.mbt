@@ -40,7 +40,7 @@ pub fn retained_effect_local_tasks_control_capacity(
   if !@strategy.graph_program_has_effects(graph) {
     return None
   }
-  guard local_tasks_control_capacity(graph, host_drive=false) is Some(base) &&
+  guard local_tasks_drive_capacity(graph, host_drive=false) is Some(base) &&
     // The Host callback (1H/2R) and the optional completed Result lookup
     // (2H/3R) borrow the existing task table.
     @execution.preparation_representation_cost({
@@ -110,7 +110,18 @@ pub fn installed_captured_local_tasks_control_capacity(
 ///|
 fn local_tasks_control_capacity(
   graph : @strategy.CheckedDAG,
-  host_drive~ : Bool = true,
+) -> @execution.ExecutionCapacity? {
+  guard local_tasks_drive_capacity(graph, host_drive=true) is Some(drive) &&
+    captured_task_completion_control_capacity(graph) is Some(history) else {
+    return None
+  }
+  @execution.add_execution_capacity(drive, history)
+}
+
+///|
+fn local_tasks_drive_capacity(
+  graph : @strategy.CheckedDAG,
+  host_drive~ : Bool,
 ) -> @execution.ExecutionCapacity? {
   let tasks = @strategy.graph_task_count(graph).to_int64()
   let ports = @strategy.graph_data_count(graph).to_int64()
@@ -142,7 +153,7 @@ fn local_tasks_control_capacity(
 }
 
 ///|
-// SAME Effect control owner, retained beyond individual output/body retirement.
+// The Run control owner retains completion evidence beyond output retirement.
 // Per checked task: completion field; completion Some + record; count Some;
 // occurrence Some + record. Original identity/target are borrowed DATA only.
 // No rows, callbacks, input binding, holding or owned text/wire are retained.
@@ -157,4 +168,33 @@ fn captured_task_completion_control_capacity(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).bind(bytes => @execution.execution_capacity(bytes, bytes))
+}
+
+///|
+// Effect's outer Run token retains the history through completion and recovery.
+// The independently funded suffix only owns its driving loop.
+fn retained_effect_operation_inventory_capacity(
+  graph : @strategy.CheckedDAG,
+  control : @execution.ExecutionCapacity,
+  implementation_retained : Int64,
+  implementation_workspace : Int64,
+) -> (@execution.ExecutionCapacity, Int64)? {
+  guard captured_task_completion_control_capacity(graph) is Some(history) &&
+    @execution.add_execution_capacity(control, history) is Some(base) &&
+    @execution.checked_preparation_add_product(
+      @execution.execution_capacity_execution_bytes(base),
+      implementation_retained,
+      1L,
+    )
+    is Some(idle) &&
+    @execution.checked_preparation_add_product(
+      implementation_retained, implementation_workspace, 1L,
+    )
+    is Some(working) &&
+    @execution.execution_capacity(implementation_retained, working)
+    is Some(implementation) &&
+    @execution.add_execution_capacity(base, implementation) is Some(full) else {
+    return None
+  }
+  Some((full, idle))
 }

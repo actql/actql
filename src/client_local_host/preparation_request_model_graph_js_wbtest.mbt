@@ -5904,6 +5904,21 @@ test "two Model Request adopts one module and all original scopes with one aggre
   let configured = selected_module.configuration.unwrap()
   assert_eq(@strategy.graph_task_count(configured.graph), 3)
   assert_eq(@strategy.graph_data_count(configured.graph), 2)
+  assert_eq(
+    @strategy.captured_task_completion_history_count(configured.graph),
+    3,
+  )
+  let drive = local_tasks_drive_capacity(configured.graph, host_drive=true).unwrap()
+  let control = local_tasks_control_capacity(configured.graph).unwrap()
+  let history_bytes = 3L * (5L * 16L + 7L * 8L + 4L * 8L)
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(control),
+    @execution.execution_capacity_retained_bytes(drive) + history_bytes,
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(control),
+    @execution.execution_capacity_execution_bytes(drive) + history_bytes,
+  )
   assert_eq(configured.capacity_plan.graph_offset, 0)
   assert_true(configured.retained_output)
   assert_eq(@local_driver.local_dispatch_work_slots(), 5)

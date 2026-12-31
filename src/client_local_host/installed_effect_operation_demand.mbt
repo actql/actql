@@ -1365,56 +1365,15 @@ pub fn prepare_installed_effect_managed_source_plan(
     execution > 9223372036854775807L - controls - temporary {
     return Err(Unsupported)
   }
-  let operation_control_capacity = match
-    installed_effect_operation_control_capacity(
+  guard installed_effect_operation_control_capacity(
       held_children.to_int(),
       recovery_members=selected_operations.length(),
-    ) {
-    Some(value) => value
-    None => return Err(Unsupported)
-  }
-  // The existing mutable child/index inventory can grow before any control
-  // callback. Keep that original base workspace prepaid in the same token.
-  guard @execution.execution_capacity_inventory_add(
-      @execution.execution_capacity_execution_bytes(operation_control_capacity),
-      QuotedBytes,
-      implementation_control_retained,
-      1,
     )
-    is Some(operation_control_idle_execution) else {
-    return Err(Unsupported)
-  }
-  guard @execution.execution_capacity_inventory_add(
-      implementation_control_retained,
-      QuotedBytes,
-      implementation_control_workspace,
-      1,
+    is Some(base) &&
+    retained_effect_operation_inventory_capacity(
+      graph, base, implementation_control_retained, implementation_control_workspace,
     )
-    is Some(implementation_control_execution) else {
-    return Err(Unsupported)
-  }
-  guard @execution.execution_capacity(
-      implementation_control_retained, implementation_control_execution,
-    )
-    is Some(implementation_control_capacity) &&
-    @execution.add_execution_capacity(
-      operation_control_capacity, implementation_control_capacity,
-    )
-    is Some(operation_control_capacity) else {
-    return Err(Unsupported)
-  }
-  // This SAME Run control token outlives completed task body/row reclamation.
-  // Keep its bounded successful-completion DATA in the fixed portion, not in
-  // per-task provider metadata or a transient simultaneous-inventory quote.
-  guard captured_task_completion_control_capacity(graph) is Some(completion) &&
-    @execution.add_execution_capacity(operation_control_capacity, completion)
-    is Some(operation_control_capacity) &&
-    @execution.checked_preparation_add_product(
-      operation_control_idle_execution,
-      @execution.execution_capacity_retained_bytes(completion),
-      1L,
-    )
-    is Some(operation_control_idle_execution) else {
+    is Some((operation_control_capacity, operation_control_idle_execution)) else {
     return Err(Unsupported)
   }
   let control_retained = @execution.execution_capacity_retained_bytes(

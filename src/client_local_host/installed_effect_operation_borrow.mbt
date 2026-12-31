@@ -2355,18 +2355,13 @@ fn installed_effect_control_capacity_for_rows(
       recovery_members=plan.operations.length(),
     )
     is Some(base) &&
-    captured_task_completion_control_capacity(plan.graph) is Some(completion) &&
-    @execution.add_execution_capacity(base, completion) is Some(base) &&
-    @execution.checked_preparation_add_product(
-      @execution.execution_capacity_execution_bytes(base),
+    retained_effect_operation_inventory_capacity(
+      plan.graph,
+      base,
       retained,
-      1L,
+      workspace,
     )
-    is Some(idle) &&
-    @execution.checked_preparation_add_product(retained, workspace, 1L)
-    is Some(execution) &&
-    @execution.execution_capacity(retained, execution) is Some(implementation) &&
-    @execution.add_execution_capacity(base, implementation) is Some(capacity) else {
+    is Some((capacity, idle)) else {
     return None
   }
   Some((capacity, idle, children.to_int()))
