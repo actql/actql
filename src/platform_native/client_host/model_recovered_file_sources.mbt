@@ -382,12 +382,9 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   project_files~ : NativeLocalProjectFiles? = None,
   project_workspace~ : Int64 = 0L,
   query_contracts~ : (String, String)?,
-) -> Result[
-  @local.ClientInstalledManagedRun,
-  NativeInstalledWholeModelResumeIssue,
-] {
+) -> Result[@local.ClientInstalledManagedRun, NativeOriginalModelResumeIssue] {
   guard recovery.plan.materials is TaskMaterials(_) else {
-    return Err(WholeModelFile(RecoveredFileSelection))
+    return Err(ResumeRecoveredFileSelection)
   }
   let (principal, _) = request.subjects
   let operation = request.operation
@@ -457,7 +454,8 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
     retain_refusal(issue)
     issue
   })
-  selected.bind(source => {
+  selected
+  .bind(source => {
     operation
     .enter_business_from_original_read()
     .map_err(issue => WholeModelStore(issue))
@@ -478,6 +476,36 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
       )
     })
   })
+  .map_err(classify_recovered_file_model_resume)
+}
+
+///|
+// Classify the returned source recovery once. The CLI and SDK project this
+// into their existing response families. Refusal retention above keeps the
+// original issue and still waits for the exact business return.
+fn classify_recovered_file_model_resume(
+  issue : NativeInstalledWholeModelResumeIssue,
+) -> NativeOriginalModelResumeIssue {
+  match issue {
+    WholeModelAdoption(cause) | WholeModelFile(RecoveredFileRead(cause)) =>
+      ResumeJournal(cause)
+    WholeModelStore(cause) | WholeModelFile(RecoveredFileStore(cause)) =>
+      ResumeStore(cause)
+    WholeModelFile(RecoveredFileSelection) => ResumeRecoveredFileSelection
+    WholeModelFile(RecoveredFilePreparation(cause)) =>
+      ResumeRecoveredFilePreparation(cause)
+    WholeModelFile(RecoveredFileCapture(cause)) => {
+      let capture = NativeClientSourceWorkIssue::RestoredSourceCapture(cause)
+      if capture.is_restored_execution_capacity_refusal() {
+        ResumeRecoveredFileCaptureCapacity(capture)
+      } else {
+        ResumeRecoveredFileCapture(capture)
+      }
+    }
+    WholeModelFile(RecoveredFileModel(RecoveredModelQuantities)) =>
+      ResumeRecoveredFileQuantities
+    WholeModelFile(RecoveredFileModel(cause)) => ResumeAdmission(cause)
+  }
 }
 
 ///|

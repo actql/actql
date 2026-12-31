@@ -46,24 +46,7 @@ fn[I, P] finish_program_check_preparation_owned(
     }
     Ok(value) => value
   }
-  let charged = @resources.spend_preparation_phase_work64(
-    work,
-    spent.to_int64(),
-  )
-  match @resources.finish_preparation_phase_work64(work) {
-    Err(issue) => {
-      owner.phase = Failed
-      raise Work(issue)
-    }
-    Ok(_) => owner.work = None
-  }
-  match charged {
-    Err(issue) => {
-      owner.phase = Failed
-      raise Work(issue)
-    }
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent.to_int64())
   owner.check_outcome = Some(outcome)
   owner.check_work_complete = complete
   owner.phase = if outcome is @checked.Checked(_) {
@@ -182,24 +165,7 @@ fn[I, P] finish_effect_program_check_preparation_owned(
     calls_out=Some(calls),
   )
   owner._observed_semantic_check_calls += calls.val
-  let charged = @resources.spend_preparation_phase_work64(
-    work,
-    spent.to_int64(),
-  )
-  match @resources.finish_preparation_phase_work64(work) {
-    Err(issue) => {
-      owner.phase = Failed
-      raise Work(issue)
-    }
-    Ok(_) => owner.work = None
-  }
-  match charged {
-    Err(issue) => {
-      owner.phase = Failed
-      raise Work(issue)
-    }
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent.to_int64())
   owner.check_work_complete = complete
   match result {
     Err(issue) => {

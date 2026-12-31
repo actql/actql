@@ -382,32 +382,53 @@ pub fn start_imported_child_ledger(
 }
 
 ///|
+priv enum ImportedChildLedgerTake {
+  SeededRuntimeCapacities
+  FundedOriginalBootstrap
+}
+
+///|
+fn imported_child_for_take(
+  value : ImportedChildLedger,
+  purpose : ImportedChildLedgerTake,
+) -> Result[Ledger, ImportedChildLedgerIssue] {
+  imported_child_original(value).bind(_ => {
+    match (purpose, value.origin.fixed_capacities) {
+      (SeededRuntimeCapacities, true) | (FundedOriginalBootstrap, false) => ()
+      _ => return Err(Unavailable)
+    }
+    if value.taken || value.origin.stopping {
+      return Err(AlreadyConsumed)
+    }
+    match value.ledger {
+      Some(ledger) => Ok(ledger)
+      None => Err(Unavailable)
+    }
+  })
+}
+
+///|
+fn commit_imported_child_take(
+  value : ImportedChildLedger,
+  ledger : Ledger,
+) -> Result[Unit, ImportedChildLedgerIssue] {
+  check_imported_child_admission(ledger)
+  .map_err(issue => ImportedChildLedgerIssue::Resource(issue))
+  .map(_ => value.taken = true)
+}
+
+///|
 /// Existing Root assembly only. No packet/CID/scalar limits enter this take.
 /// Its original carrier remains retained for reporting and logical stop.
 pub fn take_imported_child_ledger(
   value : ImportedChildLedger,
 ) -> Result[(Ledger, SharedCapacity, SharedCapacity), ImportedChildLedgerIssue] {
-  match imported_child_original(value) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  if !value.origin.fixed_capacities {
-    return Err(Unavailable)
-  }
-  if value.taken || value.origin.stopping {
-    return Err(AlreadyConsumed)
-  }
-  guard value.ledger is Some(ledger) &&
-    value.wasm_capacity is Some(wasm) &&
-    value.host_capacity is Some(host) else {
-    return Err(Unavailable)
-  }
-  match check_imported_child_admission(ledger) {
-    Err(issue) => return Err(Resource(issue))
-    Ok(_) => ()
-  }
-  value.taken = true
-  Ok((ledger, wasm, host))
+  imported_child_for_take(value, SeededRuntimeCapacities).bind(ledger => {
+    guard value.wasm_capacity is Some(wasm) && value.host_capacity is Some(host) else {
+      return Err(Unavailable)
+    }
+    commit_imported_child_take(value, ledger).map(_ => (ledger, wasm, host))
+  })
 }
 
 ///|
@@ -417,23 +438,9 @@ pub fn take_imported_child_ledger(
 pub fn take_imported_original_child_ledger(
   value : ImportedChildLedger,
 ) -> Result[Ledger, ImportedChildLedgerIssue] {
-  match imported_child_original(value) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  if value.origin.fixed_capacities {
-    return Err(Unavailable)
-  }
-  if value.taken || value.origin.stopping {
-    return Err(AlreadyConsumed)
-  }
-  guard value.ledger is Some(ledger) else { return Err(Unavailable) }
-  match check_imported_child_admission(ledger) {
-    Err(issue) => return Err(Resource(issue))
-    Ok(_) => ()
-  }
-  value.taken = true
-  Ok(ledger)
+  imported_child_for_take(value, FundedOriginalBootstrap).bind(ledger => {
+    commit_imported_child_take(value, ledger).map(_ => ledger)
+  })
 }
 
 ///|

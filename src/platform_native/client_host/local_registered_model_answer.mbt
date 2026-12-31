@@ -860,18 +860,9 @@ fn NativeLocalAdoptedModelHostAnswer::registered_signing_current(
     return Err(OriginalSigningUnavailable)
   }
   let authority = match
-    native_local_policy_authority_for(
-      host,
-      reviewer.crypto,
-      reviewer.principal,
-      reviewer.connection,
-      reviewer.request,
-      ReadRunMaterials,
-      fresh_account=true,
-      capture=Some(self.capture),
-    ) {
+    reviewer.read_signing_run_material_authority(self.capture) {
     Ok(value) => value
-    Err(issue) => return Err(OriginalSigningJournal(issue))
+    Err(issue) => return Err(issue)
   }
   match materials.require_current() {
     Ok(_) => ()

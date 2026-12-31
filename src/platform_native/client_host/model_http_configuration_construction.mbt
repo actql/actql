@@ -40,52 +40,6 @@ fn fund_native_model_http_configuration(
 }
 
 ///|
-fn native_model_http_configuration_parse(
-  bytes : Int32,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  normalize_keys~ : Bool = false,
-) -> @execution.PreparationRepresentationUnits? {
-  if bytes <= 0 || bytes > max_bytes || max_nodes < 1 || max_depth < 1 {
-    return None
-  }
-  // Every JSON node consumes at least one byte from the same input.
-  let nodes = Int32::min(max_nodes, bytes)
-  let depth = Int32::min(max_depth, nodes)
-  guard @decode.preserving_json_admission_construction_inventory(
-      bytes, nodes, depth,
-    )
-    is Some(parse) &&
-    @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
-    is Some(source) &&
-    @source.json_literal_construction_extent(bytes, nodes, depth)
-    is Some(literal) else {
-    return None
-  }
-  Some({
-    record_headers: parse.record_headers +
-    source.record_headers -
-    literal.record_headers +
-    24L,
-    reference_slots: parse.reference_slots +
-    source.reference_slots -
-    literal.reference_slots +
-    40L,
-    scalar_words: parse.scalar_words +
-    source.scalar_words -
-    literal.scalar_words +
-    24L,
-    // Also back the native UTF8 destination array before it becomes a String.
-    owned_utf16_units: parse.owned_utf16_units +
-    source.owned_utf16_units -
-    literal.owned_utf16_units +
-    bytes.to_int64(),
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 fn native_model_http_utf8_configuration_working(
   provider : Bytes,
   revision : Bytes,
@@ -128,7 +82,7 @@ fn native_model_http_profile_construction(
   @execution.PreparationRepresentationUnits,
 )? {
   let nodes = Int32::min(body.length(), limits.max_nodes)
-  guard native_model_http_configuration_parse(
+  guard @model.portable_model_http_configuration_construction_extent(
       body.length(),
       limits.max_bytes,
       nodes,
@@ -200,7 +154,7 @@ fn native_model_http_execution_construction(
     let nodes = Int32::min(bytes, limits.max_nodes)
     let depth = Int32::min(nodes, limits.max_depth)
     let fields = nodes - 1
-    guard native_model_http_configuration_parse(
+    guard @model.portable_model_http_configuration_construction_extent(
         bytes,
         limits.max_bytes,
         nodes,

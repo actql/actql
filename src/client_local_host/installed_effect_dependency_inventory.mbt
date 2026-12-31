@@ -177,13 +177,9 @@ fn prepare_installed_effect_dependency_inventory_original(
   @publication.CapturedEffectDependencyInventory,
   ClientInstalledManagedRunIssue,
 ] {
-  guard owner.original is Some(original) && physical_equal(original, owner) else {
-    return Err(ForeignOriginal)
+  if enter_installed_effect_dependency_construction(owner) is Err(issue) {
+    return Err(issue)
   }
-  if owner.effect_operation_opening || owner.effect_operation_closing {
-    return Err(AlreadyBound)
-  }
-  owner.effect_operation_opening = true
   defer {
     owner.effect_operation_opening = false
   }
@@ -201,7 +197,7 @@ fn prepare_installed_effect_dependency_inventory_original(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if !physical_equal(plan, expected_plan) ||
+  if !effect_dependency_construction_current(plan, expected_plan, control) ||
     !(match control.dependency_group {
       Some((entries, roots)) =>
         wires.length() <= entries &&
@@ -212,9 +208,6 @@ fn prepare_installed_effect_dependency_inventory_original(
     control.dependency_inventory is Some(_) ||
     kinds.length() != wires.length() ||
     identities.length() != wires.length() ||
-    control.construction_active ||
-    control.ledger_codec_active ||
-    control.constructor_frame is Some(_) ||
     !@strategy.captured_effect_inputs_match_captured_run(inputs, captured) ||
     !@strategy.captured_effect_inputs_retained(inputs) ||
     max_bytes < 1 ||
@@ -503,4 +496,30 @@ fn prepare_installed_effect_dependency_inventory_original(
   control.dependency_inventory = Some(inventory)
   control.dependency_inventory_geometry = Some(geometry)
   Ok(inventory)
+}
+
+///|
+fn enter_installed_effect_dependency_construction(
+  owner : ClientInstalledManagedRun,
+) -> Result[Unit, ClientInstalledManagedRunIssue] {
+  guard owner.original is Some(original) && physical_equal(original, owner) else {
+    return Err(ForeignOriginal)
+  }
+  if owner.effect_operation_opening || owner.effect_operation_closing {
+    return Err(AlreadyBound)
+  }
+  owner.effect_operation_opening = true
+  Ok(())
+}
+
+///|
+fn effect_dependency_construction_current(
+  plan : ClientInstalledEffectManagedPlan,
+  original : ClientInstalledEffectManagedPlan,
+  control : ClientEffectOperationControls,
+) -> Bool {
+  physical_equal(plan, original) &&
+  !control.construction_active &&
+  !control.ledger_codec_active &&
+  control.constructor_frame is None
 }

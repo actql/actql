@@ -70,8 +70,21 @@ fn source_capture_decode() -> @execution.RetainedRowDecodeLimits {
 fn source_capture_descriptor_wire(
   value : @execution.RetainedCompletionDescriptor,
 ) -> String? {
+  retained_completion_descriptor_wire(
+    value, source_completion_descriptor_version,
+  )
+}
+
+///|
+let source_completion_descriptor_version = "actql-host-source-completion/0.1"
+
+///|
+fn retained_completion_descriptor_wire(
+  value : @execution.RetainedCompletionDescriptor,
+  version : String,
+) -> String? {
   let document : Json = {
-    "version": "actql-host-source-completion/0.1",
+    "version": version,
     "registry_cid": value.registry_cid,
     "values_contract_cid": value.values_contract_cid,
     "rows_cid": value.rows_cid,
@@ -136,15 +149,29 @@ fn source_capture_descriptor_cid(
 pub fn read_client_source_capture_descriptor(
   wire : String,
 ) -> Result[@execution.RetainedCompletionDescriptor, ClientSourceCaptureIssue] {
+  match
+    read_retained_completion_descriptor(
+      wire, source_completion_descriptor_version,
+    ) {
+    Some(descriptor) => Ok(descriptor)
+    None => Err(InvalidDescriptor)
+  }
+}
+
+///|
+fn read_retained_completion_descriptor(
+  wire : String,
+  version : String,
+) -> @execution.RetainedCompletionDescriptor? {
   if wire.length() > 8192 {
-    return Err(InvalidDescriptor)
+    return None
   }
   let value = @identity.from_json(@json.parse(wire), 128, 8, 8192) catch {
-    _ => return Err(InvalidDescriptor)
+    _ => return None
   }
   guard @identity.object_field_count(value) == Some(12) &&
-    @identity.object_field(value, "version")
-    is Some(String("actql-host-source-completion/0.1")) &&
+    @identity.object_field(value, "version") is Some(String(actual_version)) &&
+    actual_version == version &&
     source_capture_descriptor_cid(value, "registry_cid") is Some(registry_cid) &&
     source_capture_descriptor_cid(value, "values_contract_cid")
     is Some(values_contract_cid) &&
@@ -161,7 +188,7 @@ pub fn read_client_source_capture_descriptor(
     source_capture_descriptor_number(values, "nodes") is Some(value_nodes) &&
     source_capture_descriptor_number(values, "text_bytes") is Some(text_bytes) &&
     source_capture_descriptor_number(values, "work") is Some(work) else {
-    return Err(InvalidDescriptor)
+    return None
   }
   let descriptor : @execution.RetainedCompletionDescriptor = {
     registry_cid,
@@ -177,10 +204,10 @@ pub fn read_client_source_capture_descriptor(
     values: { nodes: value_nodes, text_bytes, work, },
   }
   // Closed shape and canonical spelling, including normalized keys and integers.
-  if source_capture_descriptor_wire(descriptor) != Some(wire) {
-    return Err(InvalidDescriptor)
+  if retained_completion_descriptor_wire(descriptor, version) != Some(wire) {
+    return None
   }
-  Ok(descriptor)
+  Some(descriptor)
 }
 
 ///|

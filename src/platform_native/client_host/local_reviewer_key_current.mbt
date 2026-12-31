@@ -24,10 +24,31 @@ fn local_reviewer_signing_registration_matches(
   key_id == installed.key_id &&
   public_key == installed.public_key_pem &&
   selected.principal_id == installed.principal &&
+  reviewer_registration_matches_key_originals(
+    registration,
+    selected,
+    installed.key_id,
+    installed.reviewer_id,
+    installed.public_key_pem,
+    scope,
+    policy,
+  )
+}
+
+///|
+fn reviewer_registration_matches_key_originals(
+  registration : @effect_resolution.NativeEffectReviewerRegistration,
+  selected : @effect_resolution.NativeEffectReviewerSelection,
+  key_id : String,
+  reviewer_id : String,
+  public_key : String,
+  scope : String,
+  policy : String,
+) -> Bool {
   registration.selection == selected &&
-  registration.key_id == installed.key_id &&
-  registration.reviewer_id == installed.reviewer_id &&
-  registration.public_key_pem == installed.public_key_pem &&
+  registration.key_id == key_id &&
+  registration.reviewer_id == reviewer_id &&
+  registration.public_key_pem == public_key &&
   registration.authority_context_cid == scope &&
   registration.policy_cid == policy
 }

@@ -525,7 +525,7 @@ fn native_local_published_effect_environment(
       manifest_merge=true,
     )
     is Some(writer) &&
-    native_model_http_configuration_parse(
+    @model.portable_model_http_configuration_construction_extent(
       bytes,
       4000000,
       nodes,

@@ -105,33 +105,15 @@ pub(all) enum ClientInferRetainedInputIssue {
 }
 
 ///|
+let infer_completion_descriptor_version = "actql-host-model-input-completion/0.1"
+
+///|
 fn infer_retained_descriptor_wire(
   value : @execution.RetainedCompletionDescriptor,
 ) -> String? {
-  let document : Json = {
-    "version": "actql-host-model-input-completion/0.1",
-    "registry_cid": value.registry_cid,
-    "values_contract_cid": value.values_contract_cid,
-    "rows_cid": value.rows_cid,
-    "output_step": value.output_step,
-    "input_count": value.input_count,
-    "columns": value.columns,
-    "rows": value.rows,
-    "bytes": value.bytes,
-    "nodes": value.nodes,
-    "depth": value.depth,
-    "values": {
-      "nodes": value.values.nodes,
-      "text_bytes": value.values.text_bytes,
-      "work": value.values.work,
-    },
-  }
-  let canonical = @identity.from_json(document, 128, 8, 8192) catch {
-    _ => return None
-  }
-  Some(@identity.stringify_value(canonical, 8192, 128, 8)) catch {
-    _ => None
-  }
+  retained_completion_descriptor_wire(
+    value, infer_completion_descriptor_version,
+  )
 }
 
 ///|
@@ -141,50 +123,13 @@ pub fn read_client_infer_retained_input_descriptor(
   @execution.RetainedCompletionDescriptor,
   ClientInferRetainedInputIssue,
 ] {
-  if wire.length() > 8192 {
-    return Err(InvalidDescriptor)
+  match
+    read_retained_completion_descriptor(
+      wire, infer_completion_descriptor_version,
+    ) {
+    Some(descriptor) => Ok(descriptor)
+    None => Err(InvalidDescriptor)
   }
-  let value = @identity.from_json(@json.parse(wire), 128, 8, 8192) catch {
-    _ => return Err(InvalidDescriptor)
-  }
-  guard @identity.object_field_count(value) == Some(12) &&
-    @identity.object_field(value, "version")
-    is Some(String("actql-host-model-input-completion/0.1")) &&
-    source_capture_descriptor_cid(value, "registry_cid") is Some(registry_cid) &&
-    source_capture_descriptor_cid(value, "values_contract_cid")
-    is Some(values_contract_cid) &&
-    source_capture_descriptor_cid(value, "rows_cid") is Some(rows_cid) &&
-    source_capture_descriptor_number(value, "output_step") is Some(output_step) &&
-    source_capture_descriptor_number(value, "input_count") is Some(input_count) &&
-    source_capture_descriptor_number(value, "columns") is Some(columns) &&
-    source_capture_descriptor_number(value, "rows") is Some(rows) &&
-    source_capture_descriptor_number(value, "bytes") is Some(bytes) &&
-    source_capture_descriptor_number(value, "nodes") is Some(nodes) &&
-    source_capture_descriptor_number(value, "depth") is Some(depth) &&
-    @identity.object_field(value, "values") is Some(values) &&
-    @identity.object_field_count(values) == Some(3) &&
-    source_capture_descriptor_number(values, "nodes") is Some(value_nodes) &&
-    source_capture_descriptor_number(values, "text_bytes") is Some(text_bytes) &&
-    source_capture_descriptor_number(values, "work") is Some(work) else {
-    return Err(InvalidDescriptor)
-  }
-  let descriptor : @execution.RetainedCompletionDescriptor = {
-    registry_cid,
-    values_contract_cid,
-    rows_cid,
-    output_step,
-    input_count,
-    columns,
-    rows,
-    bytes,
-    nodes,
-    depth,
-    values: { nodes: value_nodes, text_bytes, work, },
-  }
-  if infer_retained_descriptor_wire(descriptor) != Some(wire) {
-    return Err(InvalidDescriptor)
-  }
-  Ok(descriptor)
 }
 
 ///|

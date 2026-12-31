@@ -171,12 +171,15 @@ fn NativeLocalInitialReviewerSigningKey::read_current_reviewer(
   }
   let selected = binding.selected()
   guard binding.read_current(selected, self.fields.key_id) is Some(registration) &&
-    registration.selection == selected &&
-    registration.reviewer_id == installed.reviewer.reviewer_id &&
-    registration.key_id == self.fields.key_id &&
-    registration.public_key_pem == self.original.public_key_pem &&
-    registration.authority_context_cid == self.fields.authority_scope_cid &&
-    registration.policy_cid == self.fields.account_configuration_cid else {
+    reviewer_registration_matches_key_originals(
+      registration,
+      selected,
+      self.fields.key_id,
+      installed.reviewer.reviewer_id,
+      self.original.public_key_pem,
+      self.fields.authority_scope_cid,
+      self.fields.account_configuration_cid,
+    ) else {
     return Err(SigningOriginalUnavailable)
   }
   // read_current already checks the original Client before/after its clock

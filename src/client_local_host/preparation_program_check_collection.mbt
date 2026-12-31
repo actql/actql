@@ -211,20 +211,27 @@ fn[I, P] finish_program_check_source_work(
   work : @resources.PreparationPhaseWork64,
   amount : Int64,
 ) -> Unit raise ClientProgramCheckPreparationIssue {
+  if settle_program_check_work(owner, work, amount) is Err(issue) {
+    owner.phase = Failed
+    raise Work(issue)
+  }
+}
+
+///|
+// Finishing has priority over spend failure, and only its acknowledged exit
+// clears the original meter from the owner.
+fn[I, P] settle_program_check_work(
+  owner : ClientProgramCheckPreparation[I, P],
+  work : @resources.PreparationPhaseWork64,
+  amount : Int64,
+) -> Result[Unit, @resources.PreparationWorkIssue] {
   let charged = @resources.spend_preparation_phase_work64(work, amount)
   match @resources.finish_preparation_phase_work64(work) {
-    Err(issue) => {
-      owner.phase = Failed
-      raise Work(issue)
+    Err(issue) => Err(issue)
+    Ok(_) => {
+      owner.work = None
+      charged
     }
-    Ok(_) => owner.work = None
-  }
-  match charged {
-    Err(issue) => {
-      owner.phase = Failed
-      raise Work(issue)
-    }
-    Ok(_) => ()
   }
 }
 

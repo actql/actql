@@ -1,4 +1,33 @@
 ///|
+/// Project the original adopted Site coordinates from the flat ABI.
+/// Current authority and physical admission remain with the caller.
+fn client_values_host_dispatch_site_selection(
+  site_key : String,
+  site_generation : Int32,
+  runtime_bundle_cid : String,
+  connector_registration : String,
+  connector_revision : String,
+  strategy_revision : String,
+  obligations_cid : String,
+  budget_cid : String,
+  evidence_issuer_capability_cid : String,
+  grant_cid : String,
+) -> @host.ClientValuesSiteSelection {
+  {
+    site_key,
+    site_generation,
+    runtime_bundle_cid,
+    connector_registration,
+    connector_revision,
+    strategy_revision,
+    obligations_cid,
+    budget_cid,
+    evidence_issuer_capability_cid,
+    grant_cid,
+  }
+}
+
+///|
 /// Original caller scope only. Source permission and Effect approval remain
 /// current decisions of their existing Host owners, not this identity issuer.
 #export_name("clientValuesHostEffectRequestIdentity")
@@ -51,18 +80,11 @@ pub fn client_values_host_prepare_effect_source_dispatch(
     request,
     task_attempt,
     dispatch_id,
-    {
-      site_key,
-      site_generation,
-      runtime_bundle_cid,
-      connector_registration,
-      connector_revision,
-      strategy_revision,
-      obligations_cid,
-      budget_cid,
-      evidence_issuer_capability_cid,
+    client_values_host_dispatch_site_selection(
+      site_key, site_generation, runtime_bundle_cid, connector_registration, connector_revision,
+      strategy_revision, obligations_cid, budget_cid, evidence_issuer_capability_cid,
       grant_cid,
-    },
+    ),
   )
 }
 
@@ -103,18 +125,11 @@ pub fn client_values_host_prepare_effect_retained_task_dispatch(
     request,
     task_attempt,
     dispatch_id,
-    {
-      site_key,
-      site_generation,
-      runtime_bundle_cid,
-      connector_registration,
-      connector_revision,
-      strategy_revision,
-      obligations_cid,
-      budget_cid,
-      evidence_issuer_capability_cid,
+    client_values_host_dispatch_site_selection(
+      site_key, site_generation, runtime_bundle_cid, connector_registration, connector_revision,
+      strategy_revision, obligations_cid, budget_cid, evidence_issuer_capability_cid,
       grant_cid,
-    },
+    ),
     value,
   )
 }

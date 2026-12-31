@@ -123,33 +123,8 @@ fn command_adoption_capture_cause(
   issue : @local_host.NativeLocalAdoptionCaptureIssue,
 ) -> String {
   match issue {
-    AdoptionOriginal(Filesystem(cause)) => {
-      let tag = match cause {
-        UnsupportedTarget => "UnsupportedTarget"
-        InvalidName => "InvalidName"
-        InvalidLimit => "InvalidLimit"
-        RootOpen(_) => "RootOpen"
-        Lock(_) => "Lock"
-        AdvisoryLockHeld => "AdvisoryLockHeld"
-        DirectoryCreationRefused(cause) => {
-          let (kind, _) = cause.diagnostic()
-          "DirectoryCreationRefused:" + kind
-        }
-        WriterCreate(_) => "WriterCreate"
-        CapacityExceeded => "CapacityExceeded"
-        WriterClosed => "WriterClosed"
-        Write(_) => "Write"
-        Conflict => "Conflict"
-        GenerationMismatch => "GenerationMismatch"
-        InvalidReadSize => "InvalidReadSize"
-        IncompleteRead => "IncompleteRead"
-        ReaderClosed => "ReaderClosed"
-        Read(_) => "Read"
-        Seal(_) => "Seal"
-        Cleanup(_) => "Cleanup"
-      }
-      "AdoptionOriginal:Filesystem:" + tag
-    }
+    AdoptionOriginal(Filesystem(cause)) =>
+      "AdoptionOriginal:Filesystem:" + command_native_filesystem_cause(cause)
     AdoptionOriginal(Crypto(cause)) => {
       let tag = match cause {
         UnsupportedTarget => "UnsupportedTarget"

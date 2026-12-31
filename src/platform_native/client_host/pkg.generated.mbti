@@ -2931,7 +2931,7 @@ pub struct NativeLocalFileRun {
   mut model_recovery : NativeRecoveredWholeModelFiles?
   // private fields
 }
-pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeWholeModelRecovery, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, publication_original~ : (String, NativeLocalRunPolicyBinding?), site? : NativeLocalSiteInventory?, project_files? : ((String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory)?, project_workspace? : Int64, query_contracts~ : (String, String)?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
+pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeWholeModelRecovery, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, publication_original~ : (String, NativeLocalRunPolicyBinding?), site? : NativeLocalSiteInventory?, project_files? : ((String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory)?, project_workspace? : Int64, query_contracts~ : (String, String)?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeOriginalModelResumeIssue]
 pub fn NativeLocalFileRun::cancel_unclaimed_entry(Self) -> Unit
 pub fn NativeLocalFileRun::check_namespace_evidence_in_original_read(Self, NativeLocalJournalCapture, NativeLocalAdoptedRequestEnvironment, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String, String, String, @source_frontend.Format, https_subject? : NativeLocalConfiguredHttpsCheckSubject?, describe_site? : NativeLocalSiteInventory?) -> NativeLocalCheckNamespaceEvidence?
 pub fn NativeLocalFileRun::close_after_execution(Self, @client_local_host.ClientInstalledManagedRun?, () -> Unit, before_entry? : () -> Bool) -> Bool
@@ -3804,8 +3804,6 @@ pub fn NativeLocalModelReadOwnership::file_work(Self) -> NativeClientRelationFil
 pub fn NativeLocalModelReadOwnership::graphs(Self) -> Array[@run_publication_host.ClientInferPlanGraph]
 pub fn NativeLocalModelReadOwnership::original_mock_model_group_driver(Self, Array[NativeClientMockModelWork], NativeLocalStoreOperation, NativeLocalPublisherBinding, Int64, NativeClientSubmittedIntentRecord, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue) -> Result[(Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeClientMockModelIssue]
 pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(Self, Array[NativeClientMockModelWork], NativeLocalStoreOperation, NativeLocalPublisherBinding, Int64, NativeClientSubmittedIntentRecord, String, NativeLocalModelApproval, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalAdoptionIssue) -> @client_local_host.LocalValuesExecutionIssue, policy? : NativeLocalRunPolicyBinding?, retain_cancellation? : ((NativeOriginalModelCancellation) -> Unit)?) -> Result[(Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeClientMockModelIssue]
-pub fn NativeLocalModelReadOwnership::prepare_mock_model_works(Self, NativeLocalStoreOperation, @publication_store.Store, @run_publication_host.ClientRequestIdentity, Array[NativeLocalEffectModelProvider], Array[@client_infer_host.Limits], String, String, () -> String, (NativeClientMockModelWork) -> Unit) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeLocalModelReadOwnership::prepare_model_works(Self, NativeLocalStoreOperation, @run_publication_host.ClientRequestIdentity, Array[NativeModelHttpInstallation], Array[@client_infer_host.Limits], @publication_store.Store, String, String, String, () -> String, (NativeClientMockModelWork) -> Unit, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeLocalModelReadOwnership::release_completions(Self) -> Unit
 pub fn NativeLocalModelReadOwnership::retain_completed(Self, Int32, @client_infer_host.Execution) -> Bool
 pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(Self, NativeLocalStoreOperation, NativeLocalPublisherBinding, NativeClientSubmissionReference, NativeClientValuesWorkFailure, Array[NativeClientMockModelWork], () -> String, (NativeLocalValuesPublicationStage) -> Unit) -> Result[NativeModelInputRefusal, NativeLocalStoreOperationIssue] noraise
@@ -5311,6 +5309,11 @@ pub(all) struct NativeOriginalModelFileResumeWork {
   reads : NativeLocalModelReadOwnership
   retention : @actql/actql/run_publication.PublicationContract
 }
+  ResumeRecoveredFileSelection
+  ResumeRecoveredFilePreparation(NativeLocalFilePreparationIssue)
+  ResumeRecoveredFileCapture(NativeClientSourceWorkIssue)
+  ResumeRecoveredFileCaptureCapacity(NativeClientSourceWorkIssue)
+  ResumeRecoveredFileQuantities
 
 pub(all) enum NativeOriginalModelHttpExecutionIssue {
   ModelHttpOccurrence

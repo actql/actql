@@ -173,7 +173,7 @@ fn prepare_model_configuration_locators(
   limits : @environment.Limits,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Bool {
-  guard native_model_http_configuration_parse(
+  guard @model.portable_model_http_configuration_construction_extent(
       original.body.length(),
       limits.max_bytes,
       limits.max_nodes,

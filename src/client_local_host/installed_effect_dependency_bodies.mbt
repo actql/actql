@@ -49,13 +49,9 @@ fn prepare_installed_effect_dependency_bodies_original(
   Array[(String, @checked.CheckedLocalDependencyBody)],
   ClientInstalledManagedRunIssue,
 ] {
-  guard owner.original is Some(original) && physical_equal(original, owner) else {
-    return Err(ForeignOriginal)
+  if enter_installed_effect_dependency_construction(owner) is Err(issue) {
+    return Err(issue)
   }
-  if owner.effect_operation_opening || owner.effect_operation_closing {
-    return Err(AlreadyBound)
-  }
-  owner.effect_operation_opening = true
   defer {
     owner.effect_operation_opening = false
   }
@@ -71,11 +67,8 @@ fn prepare_installed_effect_dependency_bodies_original(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if !physical_equal(plan, expected_plan) ||
+  if !effect_dependency_construction_current(plan, expected_plan, control) ||
     !physical_equal(inputs, original_inputs) ||
-    control.construction_active ||
-    control.ledger_codec_active ||
-    control.constructor_frame is Some(_) ||
     !@strategy.captured_effect_inputs_match_captured_run(inputs, captured) ||
     !@strategy.captured_effect_inputs_match_computation(
       inputs,

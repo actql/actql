@@ -301,6 +301,59 @@ fn document_header(
 }
 
 ///|
+fn original_state_document_node_bound(bounds : (Int32, Int32, Int32)) -> Int32? {
+  let (reservations, holdings, delegations) = bounds
+  if reservations < 1 || holdings < 0 || delegations < 0 {
+    return None
+  }
+  let nodes = 85L +
+    25L * reservations.to_int64() +
+    5L * holdings.to_int64() +
+    18L * delegations.to_int64()
+  if nodes > 2147483647L {
+    None
+  } else {
+    Some(nodes.to_int())
+  }
+}
+
+///|
+fn original_state_document_tree_within(
+  source : @decode.Cursor,
+  bounds : (Int32, Int32, Int32),
+  limits : @decode.Limits,
+) -> Bool {
+  guard original_state_document_node_bound(bounds) is Some(_) else {
+    return false
+  }
+  let usage = @decode.admission_usage(source)
+  usage.nodes <= limits.max_nodes &&
+  usage.depth <= limits.max_depth &&
+  usage.largest_string_bytes <= limits.max_string_bytes &&
+  usage.total_string_bytes <= limits.max_total_string_bytes
+}
+
+///|
+fn original_state_document_counts(
+  source : @decode.Cursor,
+  bounds : (Int32, Int32, Int32),
+) -> (Int32, Int32, Int32) raise OriginalStateDocumentFailure {
+  let (max_reservations, max_holdings, max_delegations) = bounds
+  let n = @decode.array_length(document_at(source, 9)).unwrap_or(-1)
+  let h = @decode.array_length(document_at(source, 10)).unwrap_or(-1)
+  let d = @decode.array_length(document_at(source, 11)).unwrap_or(-1)
+  if n < 1 ||
+    n > max_reservations ||
+    h < 0 ||
+    h > max_holdings ||
+    d < 0 ||
+    d > max_delegations {
+    raise BadDocument
+  }
+  (n, h, d)
+}
+
+///|
 // Shape ceilings only. They are not byte coefficients, authentication or a
 // capacity grant. Indexed access borrows the admitted tree: no elements() copy,
 // detached token arrays or duplicate body map is made by this codec.
@@ -311,14 +364,10 @@ pub fn start_original_state_document_read(
   max_delegations : Int32,
   max_work : Int32,
 ) -> Result[OriginalStateDocumentRead, OriginalStateDocumentIssue] {
-  if max_reservations < 1 || max_holdings < 0 || max_delegations < 0 {
-    return Err(InvalidBounds)
-  }
-  let nodes = 85L +
-    25L * max_reservations.to_int64() +
-    5L * max_holdings.to_int64() +
-    18L * max_delegations.to_int64()
-  if nodes > 2147483647L {
+  guard original_state_document_node_bound(
+      (max_reservations, max_holdings, max_delegations),
+    )
+    is Some(nodes) else {
     return Err(InvalidBounds)
   }
   start_original_state_document_read_in_owned_tree(
@@ -328,7 +377,7 @@ pub fn start_original_state_document_read(
     max_delegations,
     max_work,
     {
-      max_nodes: nodes.to_int(),
+      max_nodes: nodes,
       max_depth: 6,
       max_string_bytes: 64,
       max_total_string_bytes: 2147483647,
@@ -351,44 +400,17 @@ pub fn start_original_state_document_read_in_owned_tree(
   max_work : Int32,
   owned_tree_limits : @decode.Limits,
 ) -> Result[OriginalStateDocumentRead, OriginalStateDocumentIssue] {
-  if max_reservations < 1 ||
-    max_holdings < 0 ||
-    max_delegations < 0 ||
-    owned_tree_limits.max_nodes < 0 ||
-    owned_tree_limits.max_depth < 0 ||
-    owned_tree_limits.max_string_bytes < 0 ||
-    owned_tree_limits.max_total_string_bytes < 0 {
-    return Err(InvalidBounds)
-  }
-  let nodes = 85L +
-    25L * max_reservations.to_int64() +
-    5L * max_holdings.to_int64() +
-    18L * max_delegations.to_int64()
-  if nodes > 2147483647L {
-    return Err(InvalidBounds)
-  }
-  let usage = @decode.admission_usage(source)
-  if usage.nodes > owned_tree_limits.max_nodes ||
-    usage.depth > owned_tree_limits.max_depth ||
-    usage.largest_string_bytes > owned_tree_limits.max_string_bytes ||
-    usage.total_string_bytes > owned_tree_limits.max_total_string_bytes {
-    return Err(InvalidBounds)
-  }
   let bounds = (max_reservations, max_holdings, max_delegations)
+  if !original_state_document_tree_within(source, bounds, owned_tree_limits) {
+    return Err(InvalidBounds)
+  }
   let document = (fn() -> OriginalStateDocument raise OriginalStateDocumentFailure {
     let state = document_header(source, bounds)
-    let n = @decode.array_length(document_at(source, 9)).unwrap_or(-1)
-    let h = @decode.array_length(document_at(source, 10)).unwrap_or(-1)
-    let d = @decode.array_length(document_at(source, 11)).unwrap_or(-1)
-    if n < 1 ||
-      n > max_reservations ||
-      h < 0 ||
-      h > max_holdings ||
-      d < 0 ||
-      d > max_delegations {
-      raise BadDocument
+    {
+      source: Some(source),
+      state,
+      counts: original_state_document_counts(source, bounds),
     }
-    { source: Some(source), state, counts: (n, h, d), }
   })() catch {
     _ => return Err(InvalidRecord)
   }
