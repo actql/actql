@@ -144,6 +144,57 @@ fn commit_materialized_task_output(
 }
 
 ///|
+// Check the exact active attempt before consulting its existing readiness
+// hook. Each completion still verifies its own output Port and inputs.
+fn ready_managed_task_completion(
+  run : CapturedDAG,
+  execution : TaskExecution,
+) -> Result[Int32, RunIssue] {
+  if run.stopped {
+    return Err(Stopped)
+  }
+  guard run.running is Some((task, active)) &&
+    physical_equal(active, execution) &&
+    task_execution_matches(run, execution) else {
+    return Err(ForeignCandidate)
+  }
+  if execution.disposed ||
+    !execution.execution_settled ||
+    execution.resident is Some(_) ||
+    !numeric_reductions_ready_for_completion(
+      execution.numeric.length(),
+      execution.numeric_sealed,
+    ) {
+    return Err(Physical(InvalidCharge))
+  }
+  task_execution_ready(execution).map(_ => task)
+}
+
+///|
+fn managed_task_completion_holding(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  allocation : TaskRetainedAllocation?,
+  storage_bytes : Int64,
+) -> Result[@resources.Holding?, RunIssue] {
+  if storage_bytes == 0L {
+    if allocation is Some(_) {
+      return Err(Physical(InvalidCharge))
+    }
+    return Ok(None)
+  }
+  guard allocation is Some(owned) &&
+    owned.live &&
+    physical_equal(owned.owner, run) &&
+    physical_equal(owned.execution, execution) &&
+    owned.bytes == storage_bytes &&
+    @resources.holding_available(run.ledger, owned.holding) else {
+    return Err(Physical(InvalidCharge))
+  }
+  Ok(Some(owned.holding))
+}
+
+///|
 /// New-profile success boundary. It consumes an exact managed completion and
 /// the already-admitted retained-body allocation without manufacturing a
 /// legacy `CompletedOutput` or calling the legacy finisher. Resident-table
@@ -177,26 +228,9 @@ pub fn[T] complete_managed_task_execution_with_inputs(
   allocation? : TaskRetainedAllocation,
   managed_inputs? : Array[@execution.ManagedInputBinding],
 ) -> Result[Unit, RunIssue] {
-  if run.stopped {
-    return Err(Stopped)
-  }
-  guard run.running is Some((task, active)) &&
-    physical_equal(active, execution) &&
-    task_execution_matches(run, execution) else {
-    return Err(ForeignCandidate)
-  }
-  if execution.disposed ||
-    !execution.execution_settled ||
-    execution.resident is Some(_) ||
-    !numeric_reductions_ready_for_completion(
-      execution.numeric.length(),
-      execution.numeric_sealed,
-    ) {
-    return Err(Physical(InvalidCharge))
-  }
-  match task_execution_ready(execution) {
+  let task = match ready_managed_task_completion(run, execution) {
+    Ok(task) => task
     Err(issue) => return Err(issue)
-    Ok(_) => ()
   }
   guard captured_task_target(run, task) is Some(target) &&
     @execution.managed_completed_output_matches_port(
@@ -230,21 +264,10 @@ pub fn[T] complete_managed_task_execution_with_inputs(
     is Some(storage_bytes) else {
     return Err(MissingOutput)
   }
-  let holding = if storage_bytes == 0L {
-    if allocation is Some(_) {
-      return Err(Physical(InvalidCharge))
-    }
-    None
-  } else {
-    guard allocation is Some(owned) &&
-      owned.live &&
-      physical_equal(owned.owner, run) &&
-      physical_equal(owned.execution, execution) &&
-      owned.bytes == storage_bytes &&
-      @resources.holding_available(run.ledger, owned.holding) else {
-      return Err(Physical(InvalidCharge))
-    }
-    Some(owned.holding)
+  let holding = match
+    managed_task_completion_holding(run, execution, allocation, storage_bytes) {
+    Ok(holding) => holding
+    Err(issue) => return Err(issue)
   }
   if run.stopped || !@execution.managed_completed_output_available(output) {
     return Err(if run.stopped { Stopped } else { MissingOutput })
@@ -306,26 +329,9 @@ pub fn complete_carrier_managed_task_execution_with_inputs(
   allocation? : TaskRetainedAllocation,
   managed_inputs? : Array[@execution.ManagedInputBinding],
 ) -> Result[Unit, RunIssue] {
-  if run.stopped {
-    return Err(Stopped)
-  }
-  guard run.running is Some((task, active)) &&
-    physical_equal(active, execution) &&
-    task_execution_matches(run, execution) else {
-    return Err(ForeignCandidate)
-  }
-  if execution.disposed ||
-    !execution.execution_settled ||
-    execution.resident is Some(_) ||
-    !numeric_reductions_ready_for_completion(
-      execution.numeric.length(),
-      execution.numeric_sealed,
-    ) {
-    return Err(Physical(InvalidCharge))
-  }
-  match task_execution_ready(execution) {
+  let task = match ready_managed_task_completion(run, execution) {
+    Ok(task) => task
     Err(issue) => return Err(issue)
-    Ok(_) => ()
   }
   guard captured_task_target(run, task) is Some(target) &&
     @execution.carrier_managed_completed_output_matches_port(
@@ -366,21 +372,10 @@ pub fn complete_carrier_managed_task_execution_with_inputs(
     is Some(storage_bytes) else {
     return Err(MissingOutput)
   }
-  let holding = if storage_bytes == 0L {
-    if allocation is Some(_) {
-      return Err(Physical(InvalidCharge))
-    }
-    None
-  } else {
-    guard allocation is Some(owned) &&
-      owned.live &&
-      physical_equal(owned.owner, run) &&
-      physical_equal(owned.execution, execution) &&
-      owned.bytes == storage_bytes &&
-      @resources.holding_available(run.ledger, owned.holding) else {
-      return Err(Physical(InvalidCharge))
-    }
-    Some(owned.holding)
+  let holding = match
+    managed_task_completion_holding(run, execution, allocation, storage_bytes) {
+    Ok(holding) => holding
+    Err(issue) => return Err(issue)
   }
   if run.stopped ||
     !@execution.carrier_managed_completed_output_available(output) {

@@ -14,25 +14,35 @@ fn bounded_global_count_issue(
 }
 
 ///|
+// Inspect the selected coordinate in the same checked owner, even when the
+// selected operation is not the first step of the original sequence.
+fn single_managed_relation_step(
+  sequence : @execution.GeneratedSequence,
+) -> @lower.PreparedStep? {
+  guard @execution.generated_sequence_step_count(sequence) == 1 &&
+    @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) else {
+    return None
+  }
+  let original = @execution.generated_prepared_sequence(sequence)
+  let prepared = @lower.bound_preparation(
+    @execution.generated_sequence_owner(sequence),
+  )
+  guard @lower.node_at(prepared, step) is Some(node) &&
+    @lower.node_accepts_managed_relation_view(node, 0) else {
+    return None
+  }
+  @lower.sequence_step(original, step)
+}
+
+///|
 fn global_count_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> ManagedProvider {
   managed_provider_with_inputs(
     sequence => {
-      guard @execution.generated_sequence_step_count(sequence) == 1 &&
-        @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
-        @execution.generated_sequence_step_at(sequence, 0)
-        is Some(@lower.RowStep(kernel)) &&
-        @lower.kernel_count_group(kernel) is Some(_) else {
-        return false
-      }
-      @lower.node_at(
-        @lower.bound_preparation(@execution.generated_sequence_owner(sequence)),
-        step,
-      )
-      .map(node => @lower.node_accepts_managed_relation_view(node, 0))
-      .unwrap_or(false)
+      single_managed_relation_step(sequence) is Some(@lower.RowStep(kernel)) &&
+      @lower.kernel_count_group(kernel) is Some(_)
     },
     sequence => {
       @execution.generated_bounded_sequence_capacity(

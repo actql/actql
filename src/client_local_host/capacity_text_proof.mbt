@@ -270,6 +270,40 @@ fn client_local_closed_text_task_preparation(
 }
 
 ///|
+// Count each checked Text field on the same traversal budget. An unknown
+// field or a non-leaf contract cannot contribute a finite proof.
+fn client_local_closed_text_field_count(
+  schema : @schema.Schema,
+  remaining : Ref[Int32],
+) -> Int64? {
+  guard client_local_json_leaf_schema(schema) else { return None }
+  let fields = @schema.field_count(schema)
+  guard fields <= remaining.val else { return None }
+  remaining.val -= fields
+  let mut count = 0L
+  for index in 0..<fields {
+    guard @schema.field_at(schema, index) is Some(field) else { return None }
+    match field.contract.shape {
+      @contract.Text(_) => count += 1L
+      @contract.Number | @contract.Boolean => ()
+      _ => return None
+    }
+  }
+  Some(count)
+}
+
+///|
+fn client_local_add_values_literal_text(
+  total : Int64,
+  node : @lower.PreparedNode,
+) -> Int64? {
+  guard @lower.node_values_literal_text_bytes(node) is Some(bytes) else {
+    return None
+  }
+  @execution.checked_preparation_add_product(total, bytes.to_int64(), 1L)
+}
+
+///|
 // Borrow cached literal geometry only through the same closed checked graph.
 // Field selection, filtering, sorting, limiting and proved scalar bindings
 // cannot create Text. Actual immutable parameter literals contribute their own
@@ -314,35 +348,17 @@ fn client_local_original_values_copy_text_bound(
       remaining.val -= 1
       guard @lower.sequence_step(original, step) is Some(operation) &&
         @lower.node_at(prepared, step) is Some(node) &&
-        @lower.node_relation_schema(node) is Some(schema) &&
-        client_local_json_leaf_schema(schema) else {
+        @lower.node_relation_schema(node) is Some(schema) else {
         return None
       }
-      let fields = @schema.field_count(schema)
-      if fields > remaining.val {
+      guard client_local_closed_text_field_count(schema, remaining)
+        is Some(row_text_fields) else {
         return None
-      }
-      remaining.val -= fields
-      let mut row_text_fields = 0L
-      for field in 0..<fields {
-        guard @schema.field_at(schema, field) is Some(field) else {
-          return None
-        }
-        match field.contract.shape {
-          @contract.Text(_) => row_text_fields += 1L
-          @contract.Number | @contract.Boolean => ()
-          _ => return None
-        }
       }
       text_fields = Int64::max(text_fields, row_text_fields)
       match operation {
         @lower.ValuesStep(_) => {
-          guard @lower.node_values_literal_text_bytes(node) is Some(bytes) &&
-            @execution.checked_preparation_add_product(
-              literal_text.val,
-              bytes.to_int64(),
-              1L,
-            )
+          guard client_local_add_values_literal_text(literal_text.val, node)
             is Some(next) else {
             return None
           }
@@ -388,7 +404,8 @@ fn client_local_original_values_copy_text_bound(
           }
           // Prepared projections contain field references only. Null extension
           // can add no Text backing, even when the two sides duplicate rows.
-          if @lower.interval_join_field_count(join) != fields {
+          if @lower.interval_join_field_count(join) !=
+            @schema.field_count(schema) {
             return None
           }
         }
@@ -415,17 +432,25 @@ fn client_local_original_values_copy_text_bound(
       }
     }
   }
-  // A copied cell cannot contain more Text than all original literal backing.
-  // Count every possible field/row occurrence; equal Text never grants sharing.
-  guard literal_seeds > 0 &&
-    literal_text.val >= 0L &&
-    @execution.checked_preparation_add_product(
+  guard literal_seeds > 0 && literal_text.val >= 0L else { return None }
+  client_local_closed_text_wire_bound(demand, text_fields, literal_text.val)
+}
+
+///|
+// Keep every field, row and name occurrence. Equal bytes do not establish
+// shared custody. Each proof supplies its own conservative Text backing.
+fn client_local_closed_text_wire_bound(
+  demand : ClientLocalValueNodeDemand,
+  text_fields : Int64,
+  backing : Int64,
+) -> (Int32, Int32, Int32)? {
+  guard @execution.checked_preparation_add_product(
       0L,
       text_fields,
       demand.rows.to_int64(),
     )
     is Some(copies) &&
-    @execution.checked_preparation_add_product(0L, literal_text.val, copies)
+    @execution.checked_preparation_add_product(0L, backing, copies)
     is Some(payload) &&
     @execution.checked_preparation_add_product(
       payload,
@@ -440,11 +465,7 @@ fn client_local_original_values_copy_text_bound(
       total,
     )
     is Some(wire) &&
-    @execution.checked_preparation_add_product(
-      0L,
-      literal_text.val,
-      text_fields,
-    )
+    @execution.checked_preparation_add_product(0L, backing, text_fields)
     is Some(row_payload) &&
     @execution.checked_preparation_add_product(
       row_payload,

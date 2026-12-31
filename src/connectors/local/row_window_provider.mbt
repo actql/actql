@@ -20,19 +20,7 @@ fn row_window_provider(
 ) -> ManagedProvider {
   managed_provider_with_inputs(
     sequence => {
-      guard @execution.generated_sequence_step_index_at(sequence, 0)
-        is Some(step) &&
-        @execution.generated_sequence_step_index_at(sequence, 1) is None &&
-        @execution.generated_sequence_step_at(sequence, 0)
-        is Some(@lower.WindowStep(_)) else {
-        return false
-      }
-      @lower.node_at(
-        @lower.bound_preparation(@execution.generated_sequence_owner(sequence)),
-        step,
-      )
-      .map(node => @lower.node_accepts_managed_relation_view(node, 0))
-      .unwrap_or(false)
+      single_managed_relation_step(sequence) is Some(@lower.WindowStep(_))
     },
     sequence => {
       @execution.generated_bounded_sequence_capacity(

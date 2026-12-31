@@ -155,35 +155,17 @@ fn client_local_original_values_replace_text_bound(
       remaining.val -= 1
       guard @lower.sequence_step(original, step) is Some(operation) &&
         @lower.node_at(prepared, step) is Some(node) &&
-        @lower.node_relation_schema(node) is Some(schema) &&
-        client_local_json_leaf_schema(schema) else {
+        @lower.node_relation_schema(node) is Some(schema) else {
         return None
       }
-      let fields = @schema.field_count(schema)
-      if fields > remaining.val {
+      guard client_local_closed_text_field_count(schema, remaining)
+        is Some(count) else {
         return None
-      }
-      remaining.val -= fields
-      let mut count = 0L
-      for index in 0..<fields {
-        guard @schema.field_at(schema, index) is Some(field) else {
-          return None
-        }
-        match field.contract.shape {
-          @contract.Text(_) => count += 1L
-          @contract.Number | @contract.Boolean => ()
-          _ => return None
-        }
       }
       text_fields = Int64::max(text_fields, count)
       match operation {
         @lower.ValuesStep(_) => {
-          guard @lower.node_values_literal_text_bytes(node) is Some(bytes) &&
-            @execution.checked_preparation_add_product(
-              literals,
-              bytes.to_int64(),
-              1L,
-            )
+          guard client_local_add_values_literal_text(literals, node)
             is Some(next) else {
             return None
           }
@@ -244,41 +226,7 @@ fn client_local_original_values_replace_text_bound(
       }
     }
   }
-  // Keep every intermediate plus all possible field/row/name occurrences.
-  // Equal byte contents and unused selected fields grant no sharing credit.
-  guard replaced &&
-    @execution.checked_preparation_add_product(
-      0L,
-      text_fields,
-      demand.rows.to_int64(),
-    )
-    is Some(copies) &&
-    @execution.checked_preparation_add_product(0L, held, copies)
-    is Some(payload) &&
-    @execution.checked_preparation_add_product(
-      payload,
-      demand.original.max_name_width,
-      demand.rows.to_int64(),
-    )
-    is Some(total) &&
-    total < 2147483647L &&
-    client_local_json_leaf_wire_byte_bound(
-      demand.original.fields,
-      demand.rows,
-      total,
-    )
-    is Some(wire) &&
-    @execution.checked_preparation_add_product(0L, held, text_fields)
-    is Some(row_payload) &&
-    @execution.checked_preparation_add_product(
-      row_payload,
-      demand.original.max_name_width,
-      1L,
-    )
-    is Some(row_text) &&
-    client_local_json_leaf_wire_byte_bound(demand.original.fields, 1, row_text)
-    is Some(row_wire) else {
-    return None
-  }
-  Some((total.to_int(), wire, row_wire))
+  // This proof includes the retained intermediate and grown REPLACE text.
+  guard replaced else { return None }
+  client_local_closed_text_wire_bound(demand, text_fields, held)
 }
