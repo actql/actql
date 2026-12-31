@@ -910,21 +910,23 @@ fn complete_installed_pending_source_capture(
   owner : ClientInstalledManagedRun,
   run : @strategy.CapturedDAG,
   task : Int32,
-  occurrence : Int32,
+  acquisition : Int32,
   receipt : ClientInstalledPendingCapture,
 ) -> Result[Unit, ClientInstalledPendingCaptureIssue] {
   guard owner.captured_preparation is Some(plan) &&
-    plan.direct_occurrences is Some(direct) &&
-    @publication_host.client_direct_acquisition_occurrence_at(
-      direct, occurrence,
-    )
-    is Some((_, _, selected)) &&
-    task == selected else {
+    owner.source_free_captured is Some(original) &&
+    physical_equal(original, run) &&
+    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
+    plan.graph.bound_source_decisions() is Ok(decisions) &&
+    decisions.at(acquisition) is Some(decision) &&
+    decision.direct_read_index() is Some(occurrence) else {
     return Err(PendingCapturePlan)
   }
   let capture = match receipt {
     BorrowedInput(requirement, input, holding) => {
-      guard prepared_installed_catalog_query_capacity(plan, occurrence)
+      guard decision.delivery is @graph.Completed(port, _) &&
+        port.task == task &&
+        prepared_installed_catalog_query_capacity(plan, occurrence)
         is Some(capacity) &&
         physical_equal(capacity.requirement, requirement) &&
         @resources.holding_available(
@@ -946,29 +948,55 @@ fn complete_installed_pending_source_capture(
     read.run is Some(original) else {
     return Err(PendingCaptureRead)
   }
-  let received = if plan.graph.is_capture_task(task) {
-    guard @row_source_host.check_row_query_capture_run(capture, original) else {
-      return Err(PendingCaptureRead)
-    }
-    @row_source_host.complete_row_capture_task(capture, run, task).map_err(issue => {
-      PendingQueryReceipt(issue)
-    })
-  } else {
-    guard @row_source_host.check_row_input_capture_run(capture, original)
-      is Ok(_) else {
-      return Err(PendingCaptureRead)
-    }
-    @row_source_host.row_capture_source(capture)
-    .map_err(issue => PendingWholeCapture(issue))
-    .bind(source => {
-      Ok(
-        complete_installed_whole_source_input(
-          owner, run, task, occurrence, source,
-        ),
-      ) catch {
-        issue => Err(PendingWholeInput(issue))
+  let received = match decision.delivery {
+    @graph.Completed(port, _) if port.task == task => {
+      guard @row_source_host.check_row_query_capture_run(capture, original) else {
+        return Err(PendingCaptureRead)
       }
-    })
+      @row_source_host.complete_row_capture_task(capture, run, task).map_err(issue => {
+        PendingQueryReceipt(issue)
+      })
+    }
+    @graph.Supply(_) | @graph.OrderedCandidate(_) => {
+      guard @row_source_host.check_row_input_capture_run(capture, original)
+        is Ok(_) &&
+        prepared_installed_managed_whole_source_capacity(plan, occurrence)
+        is Some(input) else {
+        return Err(PendingCaptureRead)
+      }
+      @row_source_host.row_capture_source(capture)
+      .map_err(issue => PendingWholeCapture(issue))
+      .bind(source => {
+        guard @query.captured_source_matches_selected_acquisition(
+          source, input.original,
+        ) else {
+          return Err(PendingCaptureRead)
+        }
+        let ordered = @query.captured_ordered_query_input(source)
+        if ordered is Some(_) {
+          guard decision.delivery is @graph.OrderedCandidate(candidate) &&
+            @row_source_host.row_ordered_capture_matches_take(
+              capture,
+              candidate.take,
+            ) else {
+            return Err(PendingCaptureRead)
+          }
+        }
+        @strategy.complete_planned_captured_source(
+          run, task, acquisition, source, order_residual=read.order_residual,
+        )
+        .map_err(issue => PendingWholeInput(Run(issue)))
+        .bind(_ => {
+          if ordered is Some(_) {
+            @row_source_host.check_row_input_compute_binding(capture, run, task)
+            .map_err(issue => PendingQueryReceipt(issue))
+          } else {
+            Ok(())
+          }
+        })
+      })
+    }
+    _ => Err(PendingCapturePlan)
   }
   received.map(_ => read.capture = Some(capture))
 }
@@ -987,34 +1015,6 @@ pub fn installed_pending_source_capture_original(
     return None
   }
   read.capture
-}
-
-///|
-/// Attach only the acquisition belonging to this retained Whole Plan and task.
-pub fn complete_installed_whole_source_input(
-  owner : ClientInstalledManagedRun,
-  run : @strategy.CapturedDAG,
-  task : Int32,
-  occurrence : Int32,
-  source : @query.CapturedInputSource,
-) -> Unit raise ClientInstalledCaptureHostIssue {
-  guard owner.captured_preparation is Some(plan) &&
-    owner.source_free_captured is Some(original) &&
-    physical_equal(original, run) &&
-    prepared_installed_managed_whole_source_capacity(plan, occurrence)
-    is Some(input) &&
-    @query.captured_source_matches_selected_acquisition(source, input.original) else {
-    raise Run(ForeignCapture)
-  }
-  let order_residual = owner.reads
-    .get(occurrence)
-    .bind(read => read)
-    .bind(read => read.order_residual)
-  match
-    @strategy.complete_captured_source_input(run, task, source, order_residual~) {
-    Ok(_) => ()
-    Err(issue) => raise Run(issue)
-  }
 }
 
 ///|

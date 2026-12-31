@@ -1,7 +1,6 @@
 ///|
-/// A second statement over the existing Source transaction. Its admitted
-/// output is reclaimed by the same RowRun after both physical work and its
-/// consumer have stopped.
+/// The validated ordered response of the existing Source transaction. Its
+/// admitted output stays with the original RowRun through reclamation.
 pub struct ClientDuckDBOrderedRead {
   priv run : @row_source_host.RowRun
   priv companion : @row_source_host.RowInputCompanion
@@ -13,12 +12,11 @@ pub struct ClientDuckDBOrderedRead {
   priv cells : Int32
   priv mut physical : @duckdb_input.PhysicalResult?
   priv mut finished : Bool
-  priv validation : (@duckdb_input.OrderedValidation, Int32)?
+  priv validation : (@duckdb_input.OrderedValidation, Int32)
 }
 
 ///|
-/// One checked candidate for this original source and transport. Both the
-/// validation and whole-response paths keep the same prepared statements.
+/// One checked candidate for this original Source and transport.
 priv struct ClientDuckDBOrderCandidate {
   acquisition : @row_source_host.RowInputAcquisition
   query : @duckdb_input.NativeSourceOrder
@@ -27,7 +25,7 @@ priv struct ClientDuckDBOrderCandidate {
 
 ///|
 /// Compile a candidate against this original Source acquisition.
-/// The reader admits the second statement against its measured allowance.
+/// The reader checks the allowance before sending the ordered request.
 fn client_duckdb_order_candidate(
   capacity : @local.ClientInstalledWholeSourceCapacity,
   database_schema : String,
@@ -85,74 +83,6 @@ fn client_duckdb_order_candidate(
 }
 
 ///|
-/// Decide using only installed declarations, the checked terminal operation,
-/// and the remaining allowance of the already-open reader.
-fn prepare_installed_duckdb_ordered_read(
-  run : @row_source_host.RowRun,
-  candidate : ClientDuckDBOrderCandidate?,
-  whole_rows : Int32,
-  whole_cells : Int64,
-  used_bytes : Int64,
-  max_rows : Int32,
-  max_cells : Int64,
-  max_bytes : Int64,
-  header_bytes : Int64,
-  widest_row_bytes : Int64,
-) -> Result[ClientDuckDBOrderedRead?, @row_source_host.RowHostIssue] {
-  guard candidate is Some({ acquisition, query, completion, }) &&
-    query.count > 0L &&
-    whole_rows >= 0 &&
-    whole_rows <= max_rows &&
-    whole_cells >= 0L &&
-    whole_cells <= max_cells &&
-    used_bytes >= 0L &&
-    used_bytes <= max_bytes &&
-    header_bytes > 0L &&
-    widest_row_bytes >= 0L &&
-    (whole_rows == 0 || widest_row_bytes > 0L) else {
-    return Ok(None)
-  }
-  let limits = @row_source_host.row_input_acquisition_limits(acquisition)
-  let width = @schema.field_count(
-    @row_source_host.row_input_acquisition_schema(acquisition),
-  )
-  let full = whole_rows.to_int64()
-  let slice = Int64::min(query.count, full - Int64::min(full, query.offset))
-  let cells = slice * width.to_int64()
-  // The unchanged columns have identical parameter and metadata framing.
-  // A Take row belongs to the full input; allow one frame per returned row.
-  guard slice <= (max_rows - whole_rows).to_int64() &&
-    cells <= max_cells - whole_cells &&
-    cells <= limits.retention.max_nodes.to_int64() &&
-    @execution.checked_preparation_add_product(
-      header_bytes, slice, widest_row_bytes,
-    )
-    is Some(transfer) &&
-    transfer <= max_bytes - used_bytes else {
-    return Ok(None)
-  }
-  let frame_rows = Int64::min(slice, limits.page.max_rows.to_int64())
-
-  guard @execution.checked_preparation_add_product(
-      header_bytes, frame_rows, widest_row_bytes,
-    )
-    is Some(frame_bytes) else {
-    return Ok(None)
-  }
-  reserve_ordered_read(
-    run,
-    acquisition,
-    query,
-    completion,
-    slice,
-    width,
-    frame_rows,
-    frame_bytes,
-    None,
-  )
-}
-
-///|
 fn reserve_ordered_read(
   run : @row_source_host.RowRun,
   acquisition : @row_source_host.RowInputAcquisition,
@@ -162,7 +92,7 @@ fn reserve_ordered_read(
   width : Int32,
   frame_rows : Int64,
   frame_bytes : Int64,
-  validation : (@duckdb_input.OrderedValidation, Int32)?,
+  validation : (@duckdb_input.OrderedValidation, Int32),
 ) -> Result[ClientDuckDBOrderedRead?, @row_source_host.RowHostIssue] {
   let owner = @row_source_host.row_input_bound_owner(acquisition)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
@@ -273,13 +203,7 @@ pub fn accept_installed_duckdb_ordered_page(
     None => {
       guard @duckdb_input.decode_physical_fields(fields_wire, transport)
         is Ok(fields) &&
-        (
-          read.validation is None ||
-          (
-            read.validation is Some((validation, _)) &&
-            validation.matches_fields(fields)
-          )
-        ) &&
+        read.validation.0.matches_fields(fields) &&
         @duckdb_input.prepare_physical_result(
           @row_source_host.row_input_acquisition_schema(read.acquisition),
           fields,
@@ -313,46 +237,6 @@ pub fn accept_installed_duckdb_ordered_page(
     }
   }
   Ok(())
-}
-
-///|
-pub fn finish_installed_duckdb_ordered_read(
-  read : ClientDuckDBOrderedRead,
-  captured : @row_source_host.RowSourceCapture,
-) -> Result[Unit, @row_source_host.RowHostIssue] {
-  guard !read.finished &&
-    read.physical is Some(_) &&
-    @row_source_host.row_input_companion_original(read.companion, captured)
-    is Some(input) &&
-    @row_source_host.row_capture_source(captured) is Ok(source) &&
-    @execution.finish_admitted_output(read.output) is Ok(output) &&
-    @execution.admitted_output_row_count(output) == read.expected else {
-    return Err(@row_source_host.InvalidState)
-  }
-  read.finished = true
-  let limits = @row_source_host.row_input_acquisition_limits(read.acquisition)
-  @duckdb_query.capture_duckdb_ordered_source(
-    read.query.source,
-    @row_source_host.row_input_program(read.acquisition),
-    read.completion,
-    read.query,
-    input,
-    output,
-    limits.wire,
-    limits.retention.max_work,
-    limits.wire.max_columns,
-    limits.wire.max_bytes,
-    () => @row_source_host.row_input_companion_current(read.companion),
-    registration=Some(
-      @row_source_host.row_input_acquisition_registration(read.acquisition),
-    ),
-  )
-  .map_err(issue => @row_source_host.Consumer(issue))
-  .bind(receipt => {
-    @query.retain_captured_ordered_source_result(source, receipt).map_err(issue => {
-      @row_source_host.Consumer(issue)
-    })
-  })
 }
 
 ///|

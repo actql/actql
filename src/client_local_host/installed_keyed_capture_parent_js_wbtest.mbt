@@ -423,10 +423,22 @@ async test "installed task scope awaits the original keyed input before starting
   assert_eq(executed.rows().unwrap(), [])
   assert_eq(events, ["direct", "keyed"])
   assert_true(@strategy.captured_task_completed(run, task))
+  let graph = @strategy.captured_dag_graph(run)
+  let decisions = graph.bound_source_decisions().unwrap()
+  let lookup_index = graph
+    .task_source_decisions(task)
+    .unwrap()
+    .iter()
+    .find_first(index => {
+      decisions.at(index) is Some(decision) &&
+      decision.delivery is @graph.Lookup(_, _, _)
+    })
+    .unwrap()
   assert_true(
     @publication_host.complete_client_keyed_lookup_dag_input(
       lookup.val.unwrap(),
       run,
+      lookup_index,
     )
     is Err(_),
   )

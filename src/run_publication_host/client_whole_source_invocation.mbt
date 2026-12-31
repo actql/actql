@@ -4,6 +4,7 @@
 pub fn issue_client_compiled_whole_source_invocation(
   run : ClientCompiledRun,
   definition : @publication.PublicationContract,
+  occurrences : ClientDirectAcquisitionOccurrences,
   capture : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   acquisition : @acquisition.SourceAcquisition,
@@ -24,6 +25,7 @@ pub fn issue_client_compiled_whole_source_invocation(
   issue_client_compiled_direct_sources_invocation(
     run,
     definition,
+    occurrences,
     [capture],
     [identity],
     [WholeSourceOriginal(acquisition)],
@@ -42,13 +44,12 @@ pub fn issue_client_compiled_whole_source_invocation(
 }
 
 ///|
-
-///|
 /// The same original full-input capture supplies the ordinary Source
 /// observation. It is never cast to a Query requirement or emitted/readmitted.
 pub fn issue_client_compiled_direct_sources_invocation(
   run : ClientCompiledRun,
   definition : @publication.PublicationContract,
+  occurrences : ClientDirectAcquisitionOccurrences,
   captures : Array[@query.CapturedInputSource],
   identities : Array[@query.CapturedSourceRelationIdentity],
   originals : Array[ClientDirectSourceOriginal],
@@ -77,25 +78,25 @@ pub fn issue_client_compiled_direct_sources_invocation(
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(@publication.RunEvidenceInvalidLimits)
   }
-  let occurrences = match
-    select_client_direct_acquisition_occurrences(run.owner, max_nodes) {
-    Ok(value) => value
-    Err(_) =>
-      return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
-  }
   if keyed is Some(value) {
     guard value.lookup.left.composed is Some(original) &&
-      original.origin is SourceReadOrigin(prepared, _) &&
+      original.origin is SourceReadOrigin(prepared, original_run, lookup_index) &&
       physical_equal(prepared, run.owner) &&
       physical_equal(original.compiled, run) &&
       physical_equal(original.definition, definition) &&
       physical_equal(original.keyed, value.lookup.left.acquisition) &&
-      original.sources.length() == captures.length() &&
+      @strategy.captured_dag_graph(original_run).bound_source_decisions()
+      is Ok(decisions) &&
+      decisions.lookup_left_acquisitions(lookup_index) is Some(left) &&
+      left.length() == original.sources.length() &&
       client_composed_keyed_original_current(original) else {
       return Err(@publication.RunEvidenceReferenceMismatch("source_owner"))
     }
-    for index, source in captures {
-      if !physical_equal(source, original.sources[index]) {
+    for index, acquisition in left {
+      guard decisions.at(acquisition) is Some(decision) &&
+        decision.direct_read_index() is Some(direct) &&
+        captures.get(direct) is Some(source) &&
+        physical_equal(source, original.sources[index]) else {
         return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
       }
     }

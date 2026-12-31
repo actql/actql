@@ -101,6 +101,7 @@ pub fn issue_program_whole_sources_publication_invocation(
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, owner.request) &&
     !plan.whole_sources.is_empty() &&
+    plan.direct_occurrences is Some(occurrences) &&
     captures.length() == plan.whole_sources.length() &&
     identities.length() == captures.length() &&
     sources.length() == captures.length() &&
@@ -132,6 +133,7 @@ pub fn issue_program_whole_sources_publication_invocation(
     @publication_host.issue_client_compiled_direct_sources_invocation(
       compiled,
       definition,
+      occurrences,
       captured,
       identities,
       plan.whole_sources.map(value => {

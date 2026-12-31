@@ -697,6 +697,7 @@ fn whole_source_result_publication_fixture(
       @publication_host.issue_client_compiled_whole_source_invocation(
         compiled,
         definition,
+        plan.direct_occurrences.unwrap(),
         captured,
         identity,
         original,

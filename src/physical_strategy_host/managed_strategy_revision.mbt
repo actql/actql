@@ -122,9 +122,9 @@ pub fn install_managed_strategy_recorder(
     run.managed_strategy_revisions.any(revision => revision is Some(_)) {
     return Err(NotReady)
   }
-  if run.ordered_source_attempt is Some((task, source)) &&
+  if run.ordered_source_attempt is Some((port, source)) &&
     @query.captured_ordered_source_pushdown(source) is Some(decision) {
-    match record(run, task, OrderedSource(decision)) {
+    match record(run, port.consumer, OrderedSource(decision)) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }

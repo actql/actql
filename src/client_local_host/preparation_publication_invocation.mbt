@@ -227,7 +227,8 @@ pub fn issue_program_captured_publication_invocation(
       retained_source_metadata~,
     )
   } else {
-    guard captures.length() == installed_plan_source_count(plan) &&
+    guard plan.direct_occurrences is Some(occurrences) &&
+      captures.length() == installed_plan_source_count(plan) &&
       requirements.length() == plan.captures.length() else {
       return Err(ForeignOriginal)
     }
@@ -250,6 +251,7 @@ pub fn issue_program_captured_publication_invocation(
     @publication_host.issue_client_compiled_direct_sources_invocation(
       compiled,
       definition,
+      occurrences,
       captures,
       identities,
       originals,

@@ -752,21 +752,37 @@ pub fn prepare_installed_pending_source_scope(
     owner.source_free_captured is Some(original) &&
     physical_equal(original, run) &&
     physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
-    plan.direct_occurrences is Some(direct) else {
+    plan.graph.bound_source_decisions() is Ok(decisions) else {
     return Err(failed_local_values_execution(UnsupportedGraph))
   }
-  let receive = async fn(task, occurrence) noraise {
-    guard @publication_host.client_direct_acquisition_occurrence_subject(
-        direct, occurrence,
-      )
-      is Some(subject) else {
+  let receive = async fn(task, acquisition, decision : @graph.SourceDecision) noraise {
+    guard decision.direct_read_index() is Some(occurrence) else {
       return Err(UnsupportedGraph)
     }
-    let slot = { occurrence, task, subject, }
-    let ledger = @strategy.captured_dag_ledger(run)
-    let completed = acquire(slot, owner, ledger).bind(receipt => {
+    let first = match decision.delivery {
+      @graph.Completed(port, _) => port.task
+      @graph.Supply(ports) | @graph.OrderedCandidate({ supply: ports, .. }) => {
+        guard ports.get(0) is Some(port) else { return Err(UnsupportedGraph) }
+        port.consumer
+      }
+      @graph.Lookup(_, _, _) => return Err(UnsupportedGraph)
+    }
+    let receipt = match installed_pending_source_capture_original(owner, occurrence) {
+      Some(retained) => Ok(OriginalRows(retained))
+      None => {
+        // A refused borrow, or a later consumer of this Source, cannot
+        // reopen the physical read. Its original owner retains cleanup.
+        guard task == first && owner.reads.get(occurrence) is Some(None) else {
+          return Err(Fenced)
+        }
+        let subject = @checked.source_execution_subject(decision.original)
+        let slot = { occurrence, task, subject, }
+        acquire(slot, owner, @strategy.captured_dag_ledger(run))
+      }
+    }
+    let completed = receipt.bind(receipt => {
       complete_installed_pending_source_capture(
-        owner, run, task, occurrence, receipt,
+        owner, run, task, acquisition, receipt,
       ).map_err(refuse_capture)
     })
     completed.bind(_ => {
@@ -780,55 +796,42 @@ pub fn prepare_installed_pending_source_scope(
         InputsSupplied
       }
       match capture_received {
-        Some(record) => record().map(_ => receipt)
-        None => Ok(receipt)
+        Some(record) if task == first => record().map(_ => receipt)
+        _ => Ok(receipt)
       }
     })
   }
   let whole = !plan.whole_sources.is_empty()
-  let keyed_task = match keyed {
-    None => None
-    Some(input) => {
-      guard @publication_host.client_keyed_installed_dag_input(
-          prepared,
-          input.acquisition,
-        )
-        is Some(source) else {
-        return Err(failed_local_values_execution(UnsupportedGraph))
-      }
-      Some(source)
+  let receive_lookup = async fn(task, acquisition, decision : @graph.SourceDecision, borrow_managed) noraise {
+    guard keyed is Some(input) &&
+      decision.delivery is @graph.Lookup(port, binding, _) &&
+      port.consumer == task &&
+      physical_equal(
+        @publication_host.client_keyed_acquisition_check(input.acquisition),
+        decision.original,
+      ) &&
+      decisions.lookup_left_acquisitions(acquisition) is Some(left_acquisitions) else {
+      return Err(UnsupportedGraph)
     }
-  }
-  let wait_supplied_inputs = Some(async fn(task, borrow_managed) noraise {
-    let (first, end) = @publication_host.client_direct_acquisition_task_range(
-      direct, task,
-    )
-    for occurrence in first..<end {
-      if occurrence != first && !require_current() {
-        return Err(Fenced)
+    let left_target = @sourceviews.keyed_join_left(binding.join)
+    let captures = Array(capacity=left_acquisitions.length())
+    let mut direct_left = None
+    for number in left_acquisitions {
+      guard decisions.at(number) is Some(dependency) &&
+        dependency.direct_read_index() is Some(index) &&
+        installed_pending_source_capture_original(owner, index) is Some(capture) else {
+        return Err(UnsupportedGraph)
       }
-      match receive(task, occurrence) {
-        Ok(InputsSupplied) => ()
-        Ok(ReceivedTask(_) as receipt) => return Ok(receipt)
-        Err(issue) => return Err(issue)
+      captures.push(capture)
+      if dependency.delivery is @graph.Completed(completed, _) &&
+        completed.target == left_target &&
+        @checked.source_execution_subject(dependency.original).stage == binding.stage &&
+        @strategy.captured_task_completed(run, completed.task) {
+        direct_left = Some(capture)
       }
     }
-    if keyed is Some(input) &&
-      keyed_task is Some(keyed_left) &&
-      task == keyed_left.task() {
-      let captures = []
-      let count = @publication_host.client_direct_acquisition_occurrence_count(
-        direct,
-      )
-      for occurrence in 0..<count {
-        guard installed_pending_source_capture_original(owner, occurrence)
-          is Some(capture) else {
-          return Err(UnsupportedGraph)
-        }
-        captures.push(capture)
-      }
-      let left = if keyed_left is @publication_host.CapturedLeft(_) {
-        guard captures is [capture] else { return Err(UnsupportedGraph) }
+    let left = match direct_left {
+      Some(capture) =>
         @row_source_host.row_capture_source(capture)
         .map_err(_ => UnsupportedGraph)
         .bind(source => {
@@ -842,22 +845,45 @@ pub fn prepare_installed_pending_source_scope(
             ),
           ).map_err(input.refuse)
         })
-      } else {
+      None =>
         drive_installed_query_keyed_prefix(
-          owner, plan, run, input, captures, borrow_managed, require_current,
+          owner, plan, run, acquisition, input, captures, borrow_managed,
+          require_current,
         )
+    }
+    guard left is Ok(left) else { return left.map(_ => InputsSupplied) }
+    let lookup = (input.receive)(
+      left,
+      captures,
+      @strategy.captured_dag_ledger(run),
+    )
+    lookup.bind(value => {
+      @publication_host.complete_client_keyed_lookup_dag_input(value, run, acquisition)
+      .map(_ => InputsSupplied)
+      .map_err(input.refuse)
+    })
+  }
+  let wait_supplied_inputs = Some(async fn(task, borrow_managed) noraise {
+    guard plan.graph.task_source_decisions(task) is Ok(receiving) else {
+      return Err(UnsupportedGraph)
+    }
+    for index, acquisition in receiving {
+      if index != 0 && !require_current() {
+        return Err(Fenced)
       }
-      guard left is Ok(left) else { return left.map(_ => InputsSupplied) }
-      let lookup = (input.receive)(
-        left,
-        captures,
-        @strategy.captured_dag_ledger(run),
-      )
-      return lookup.bind(value => {
-        @publication_host.complete_client_keyed_lookup_dag_input(value, run)
-        .map(_ => InputsSupplied)
-        .map_err(input.refuse)
-      })
+      guard decisions.at(acquisition) is Some(decision) else {
+        return Err(UnsupportedGraph)
+      }
+      let result = match decision.delivery {
+        @graph.Lookup(_, _, _) => receive_lookup(task, acquisition, decision, borrow_managed)
+        @graph.Completed(_, _) | @graph.Supply(_) | @graph.OrderedCandidate(_) =>
+          receive(task, acquisition, decision)
+      }
+      match result {
+        Ok(InputsSupplied) => ()
+        Ok(ReceivedTask(_) as receipt) => return Ok(receipt)
+        Err(issue) => return Err(issue)
+      }
     }
     Ok(InputsSupplied)
   })

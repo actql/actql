@@ -27,6 +27,7 @@ test "Whole invocation preserves invalid-limit precedence before Source selectio
     issue_client_compiled_direct_sources_invocation(
       run,
       definition,
+      select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap(),
       [],
       [],
       [],
@@ -116,6 +117,7 @@ test "Whole invocation reuses the same sealed 256 report bytes from its original
     issue_client_compiled_whole_source_invocation(
       run,
       definition,
+      select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap(),
       capture,
       identity,
       acquisition,

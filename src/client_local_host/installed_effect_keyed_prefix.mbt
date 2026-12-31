@@ -10,6 +10,7 @@ priv enum InstalledSourceKeyedOrigin {
     @publication.PublicationContract,
     @publication_host.ClientKeyedAcquisition,
     @strategy.CapturedDAG,
+    Int32,
   )
 }
 
@@ -79,6 +80,7 @@ fn start_installed_query_keyed_prefix(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   run : @strategy.CapturedDAG,
+  lookup_index : Int32,
   keyed : @publication_host.ClientKeyedAcquisition,
   borrow_managed : @strategy.CapturedManagedRelationRead,
 ) -> Result[ClientInstalledSourceKeyedPrefix, ClientSerializationPrefixIssue] {
@@ -104,7 +106,7 @@ fn start_installed_query_keyed_prefix(
   start_installed_source_keyed_prefix(
     owner,
     @strategy.captured_dag_ledger(run),
-    QueryKeyed(plan.prepared, compiled, definition, keyed, run),
+    QueryKeyed(plan.prepared, compiled, definition, keyed, run, lookup_index),
     keyed,
     plan.sequences,
     plan.capacity_plan,
@@ -154,10 +156,11 @@ fn start_installed_source_keyed_prefix(
           measurement.max_bytes,
           borrow_managed~,
         )
-      QueryKeyed(_, _, _, _, run) =>
+      QueryKeyed(_, _, _, _, run, lookup) =>
         @publication_host.prepare_client_source_keyed_prefix_inputs(
           keyed,
           run,
+          lookup,
           sequence,
           execution.rows.operation_entries,
           measurement.max_bytes,
@@ -224,13 +227,14 @@ pub fn complete_installed_source_keyed_prefix(
         max_entries,
         max_name_bytes,
       )
-    QueryKeyed(prepared, compiled, definition, keyed, run) =>
+    QueryKeyed(prepared, compiled, definition, keyed, run, lookup_index) =>
       @publication_host.prepare_client_query_keyed_prefix_left(
         prepared,
         compiled,
         definition,
         keyed,
         run,
+        lookup_index,
         captures,
         value.sequence,
         value.inputs,
@@ -283,6 +287,7 @@ async fn drive_installed_query_keyed_prefix(
   owner : ClientInstalledManagedRun,
   plan : ClientInstalledManagedCapturePlan,
   run : @strategy.CapturedDAG,
+  lookup_index : Int32,
   input : ClientInstalledPendingKeyedInput,
   captures : Array[@row_source_host.RowSourceCapture],
   borrow_managed : @strategy.CapturedManagedRelationRead,
@@ -295,6 +300,7 @@ async fn drive_installed_query_keyed_prefix(
     input.compiled,
     input.definition,
     run,
+    lookup_index,
     input.acquisition,
     borrow_managed,
   )

@@ -88,19 +88,6 @@ pub fn row_input_companion_current(companion : RowInputCompanion) -> Bool {
 }
 
 ///|
-pub fn row_input_companion_original(
-  companion : RowInputCompanion,
-  capture : RowSourceCapture,
-) -> @execution.SuppliedRelationRead? {
-  if physical_equal(companion.run, capture.run) &&
-    row_input_companion_current(companion) {
-    row_capture_original_read(capture)
-  } else {
-    None
-  }
-}
-
-///|
 /// Select the existing checked ordered output without constructing an evaluator or a
 /// second acquisition. The graph's original input and owner stay unchanged.
 pub fn row_input_ordered_output_context(

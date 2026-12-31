@@ -88,23 +88,11 @@ pub struct InstalledNativeWholeRead {
 }
 
 ///|
-pub fn InstalledNativeWholeRead::finish_capture(
-  self : Self,
-  capture : @row_source_host.RowSourceCapture,
-) -> Result[Unit, @row_source_host.RowHostIssue] {
-  match self.ordered {
-    Some(companion) => finish_installed_duckdb_ordered_read(companion, capture)
-    None => Ok(())
-  }
-}
-
-///|
 async fn receive_installed_duckdb_columns(
   command : @physical.CooperativeSourceCommand,
   statement : @physical.NativeSourceStatement,
   responses : @local.InstalledWholeSourceResponses,
   width : Int32,
-  header_received : () -> Unit,
   receive : (@row_source_host.RowPageCharge, String, String, Int32) -> Bool,
 ) -> Bool noraise {
   let mut fields = None
@@ -123,7 +111,6 @@ async fn receive_installed_duckdb_columns(
       statement,
       header => {
         fields = Some(header)
-        header_received()
         true
       },
       (rows, columns) => accept(columns, rows),
@@ -140,8 +127,8 @@ async fn receive_installed_duckdb_columns(
 }
 
 ///|
-/// Read the whole input and, when its admitted extent leaves capacity, the
-/// exact ordered slice in the same physical transaction.
+/// Use one physical transaction for the ordinary input or the validated
+/// ordered slice. The full-input branch never submits an ordered statement.
 pub async fn InstalledNativeWholeTransport::read(
   self : Self,
   source : @source.ResidentSourceConfiguration,
@@ -160,7 +147,6 @@ pub async fn InstalledNativeWholeTransport::read(
   }
   let used = Ref(0L)
   let refusal = Ref(None)
-  let charge = Ref(0L)
   let ordered = Ref(None)
   stopped.val = () => false
   let transport = physical(
@@ -171,9 +157,6 @@ pub async fn InstalledNativeWholeTransport::read(
     self.frame.frame_budget().for_width(Int32::max(self.width, 3)),
     self.bounds,
     async fn(command) noraise {
-      let header = Ref(0L)
-      let total = Ref(0)
-      let widest_frame = Ref(0L)
       let remaining = Ref(self.bounds.result)
       let order = if @local.installed_ordered_source_shape(prepared) {
         client_duckdb_order_candidate(
@@ -185,59 +168,35 @@ pub async fn InstalledNativeWholeTransport::read(
       } else {
         None
       }
-      let candidate = match
-        self.validated_query(
-          command, run, order, responses, current, used, refusal, remaining,
-        ) {
-        Err(_) => return false
-        Ok(Some(value)) => Ok(Some(value))
-        Ok(None) => {
-          if !receive_installed_duckdb_columns(
-              command,
-              { sql, parameters: [], max_rows: remaining.val.max_rows, },
-              responses,
-              self.width,
-              () => header.val = charge.val,
-              (ticket, fields, columns, rows) => {
-                if rows > remaining.val.max_rows - total.val {
-                  refusal.val = Some(TransportFailure(Observed(Some("Rows"))))
-                  return false
-                }
-                guard (total.val + rows).to_int64() * self.width.to_int64() <=
-                  remaining.val.max_cells.to_int64() &&
-                  accept_installed_duckdb_whole_source_page(
-                    run, acquisition, ticket, fields, columns, rows,
-                  )
-                  is Ok(_) else {
-                  return false
-                }
-                if rows > 0 {
-                  total.val += rows
-                  widest_frame.val = Int64::max(widest_frame.val, charge.val)
-                }
-                true
-              },
-            ) ||
-            !current() {
-            return false
-          }
-          prepare_installed_duckdb_ordered_read(
-            run,
-            order,
-            total.val,
-            total.val.to_int64() * self.width.to_int64(),
-            used.val,
-            remaining.val.max_rows,
-            remaining.val.max_cells.to_int64(),
-            self.bounds.transfer_bytes,
-            header.val,
-            widest_frame.val,
-          )
-        }
-      }
-      match candidate {
-        Ok(None) => true
+      match self.validated_query(
+        command, run, order, responses, current, used, refusal, remaining,
+      ) {
         Err(_) => false
+        Ok(None) => {
+          let total = Ref(0)
+          receive_installed_duckdb_columns(
+            command,
+            { sql, parameters: [], max_rows: remaining.val.max_rows, },
+            responses,
+            self.width,
+            (ticket, fields, columns, rows) => {
+              if rows > remaining.val.max_rows - total.val {
+                refusal.val = Some(TransportFailure(Observed(Some("Rows"))))
+                return false
+              }
+              guard (total.val + rows).to_int64() * self.width.to_int64() <=
+                remaining.val.max_cells.to_int64() &&
+                accept_installed_duckdb_whole_source_page(
+                  run, acquisition, ticket, fields, columns, rows,
+                )
+                is Ok(_) else {
+                return false
+              }
+              total.val += rows
+              true
+            },
+          ) && current()
+        }
         Ok(Some(companion)) => {
           ordered.val = Some(companion)
           receive_installed_duckdb_columns(
@@ -245,11 +204,10 @@ pub async fn InstalledNativeWholeTransport::read(
             {
               sql: installed_duckdb_ordered_statement(companion),
               parameters: [],
-              max_rows: remaining.val.max_rows - total.val,
+              max_rows: remaining.val.max_rows,
             },
             responses,
             self.width,
-            () => (),
             (ticket, fields, columns, rows) => {
               accept_installed_duckdb_ordered_page(
                 companion, ticket, fields, columns, rows,
@@ -265,7 +223,6 @@ pub async fn InstalledNativeWholeTransport::read(
       start: () => responses.start() is Ok(_),
       charge: bytes => {
         guard responses.meter(bytes) is Ok(_) else { return false }
-        charge.val = bytes
         used.val += bytes
         true
       },

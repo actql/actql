@@ -597,8 +597,6 @@ pub fn row_input_capture_schema_geometry(RowInputAcquisition) -> (Int32, Int32, 
 
 pub fn row_input_companion_current(RowInputCompanion) -> Bool
 
-pub fn row_input_companion_original(RowInputCompanion, RowSourceCapture) -> @execution_relation.SuppliedRelationRead?
-
 pub fn row_input_ordered_output_context(RowInputAcquisition, Int32) -> Result[@execution_relation.CompletionPreparation, RowHostIssue]
 
 pub fn row_input_program(RowInputAcquisition) -> @pipeline_check_context.ProgramSourceIdentity
@@ -614,6 +612,8 @@ pub fn row_listing_response_workspace(Int32) -> Int64
 pub fn row_mapping_target_fields(RowMapping, RowDeclarationLimits) -> Result[Array[String], RowMappingIssue]
 
 pub fn row_observation_cid(RowObservation) -> String
+
+pub fn row_ordered_capture_matches_take(RowSourceCapture, @query_planning.CheckedOrderedSourceTake) -> Bool
 
 pub fn row_original_capture_export_facts(RowOriginalCaptureExport) -> (String, String, Array[String])
 

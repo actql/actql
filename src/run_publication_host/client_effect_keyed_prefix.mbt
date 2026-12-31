@@ -28,18 +28,51 @@ fn client_keyed_source_captures_match(
 fn client_source_keyed_composed_prefix_current(
   original : ClientComposedKeyedOriginal,
   run : @strategy.CapturedDAG,
+  lookup_index : Int32,
 ) -> Bool {
-  let graph = client_composed_keyed_original_program(original).graph
-  let runtime = @strategy.captured_dag_graph(run)
-  (
-    physical_equal(runtime, graph) ||
-    @strategy.source_inputs_dag_matches_original(runtime, graph)
-  ) &&
-  physical_equal(
-    @strategy.captured_dag_ledger(run),
-    client_composed_keyed_original_ledger(original),
-  ) &&
-  client_keyed_source_captures_match(run, graph, original.sources) &&
+  let graph = @strategy.captured_dag_graph(run)
+  guard graph.bound_source_decisions() is Ok(decisions) &&
+    decisions.at(lookup_index) is Some(lookup) &&
+    physical_equal(lookup.original, client_keyed_acquisition_check(original.keyed)) &&
+    decisions.lookup_left_acquisitions(lookup_index) is Some(left) &&
+    left.length() == original.sources.length() &&
+    physical_equal(
+      @strategy.captured_dag_ledger(run),
+      client_composed_keyed_original_ledger(original),
+    ) else {
+    return false
+  }
+  for index, acquisition in left {
+    guard decisions.at(acquisition) is Some(decision) else { return false }
+    let source = original.sources[index]
+    let matches = match decision.delivery {
+      @strategy_view.Completed(port, _) =>
+        @strategy.captured_task_source_matches(run, port.task, source)
+      @strategy_view.Supply(ports) |
+      @strategy_view.OrderedCandidate({ supply: ports, .. }) =>
+        ports.any(port => {
+          @strategy.captured_source_input_original_matches(
+            run,
+            port.consumer,
+            port.input,
+            source,
+            after_completion=@strategy.captured_task_completed(run, port.consumer),
+          )
+        })
+      @strategy_view.Lookup(_, _, _) => false
+    }
+    if !matches {
+      return false
+    }
+  }
+  client_keyed_composed_prefix_available(original, run)
+}
+
+///|
+fn client_keyed_composed_prefix_available(
+  original : ClientComposedKeyedOriginal,
+  run : @strategy.CapturedDAG,
+) -> Bool {
   client_composed_keyed_original_prefix_available(original) &&
   client_composed_keyed_original_output(original) is Some(_) &&
   @row_host.dag_row_captured_inputs_available(
@@ -62,15 +95,22 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
 ] {
   let run = @strategy.captured_effect_run_dag(host)
   let graph = client_effect_program_view(parent.prepared).graph
+  let physical = @strategy.captured_dag_graph(run)
   guard client_effect_keyed_original_available(parent) &&
     !parent.started &&
     @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
+    (
+      physical_equal(physical, graph) ||
+      @strategy.source_inputs_dag_matches_original(physical, graph)
+    ) &&
+    @strategy_view.graph_keyed_source_plan_input(physical) is Some(slot) &&
     physical_equal(@strategy.captured_dag_ledger(run), parent.ledger) else {
     return Err(ForeignLeft)
   }
-  prepare_client_source_keyed_prefix_inputs(
+  prepare_keyed_prefix_inputs(
     parent.keyed,
     run,
+    slot,
     sequence,
     max_entries,
     max_name_bytes,
@@ -88,6 +128,7 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
 pub fn prepare_client_source_keyed_prefix_inputs(
   keyed : ClientKeyedAcquisition,
   run : @strategy.CapturedDAG,
+  lookup : Int32,
   sequence : @execution.GeneratedSequence,
   max_entries : Int32,
   max_name_bytes : Int32,
@@ -97,16 +138,34 @@ pub fn prepare_client_source_keyed_prefix_inputs(
   ClientKeyedRequestIssue,
 ] {
   let graph = @strategy.captured_dag_graph(run)
-  let checked = match keyed.program {
-    KeyedPure(prepared) => prepared.graph
-    KeyedEffect(prepared) => client_effect_program_view(prepared).graph
+  guard keyed.program is KeyedPure(prepared) &&
+    @strategy_view.graph_has_original_task_bindings(graph, prepared.graph) &&
+    graph.bound_source_decisions() is Ok(decisions) &&
+    decisions.at(lookup) is Some(decision) &&
+    physical_equal(decision.original, keyed.check) &&
+    decision.delivery is @strategy_view.Lookup(slot, _, _) else {
+    return Err(ForeignLeft)
   }
-  guard (
-      physical_equal(graph, checked) ||
-      @strategy.source_inputs_dag_matches_original(graph, checked)
-    ) &&
-    client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
-    @strategy_view.graph_keyed_source_plan_input(graph) is Some(slot) &&
+  prepare_keyed_prefix_inputs(
+    keyed, run, slot, sequence, max_entries, max_name_bytes, borrow_managed~,
+  )
+}
+
+///|
+fn prepare_keyed_prefix_inputs(
+  keyed : ClientKeyedAcquisition,
+  run : @strategy.CapturedDAG,
+  slot : @strategy_view.LocalInputSlot,
+  sequence : @execution.GeneratedSequence,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead?,
+) -> Result[
+  Array[(Int32, Int32, @execution.ProducerRead)],
+  ClientKeyedRequestIssue,
+] {
+  let graph = @strategy.captured_dag_graph(run)
+  guard client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
     slot.consumer == task &&
     @strategy.graph_task_owner(graph, task) is Some(owner) &&
     physical_equal(owner, keyed.owner) &&
@@ -201,6 +260,7 @@ pub fn prepare_client_query_keyed_prefix_left(
   definition : @publication.PublicationContract,
   keyed : ClientKeyedAcquisition,
   run : @strategy.CapturedDAG,
+  lookup_index : Int32,
   rows : Array[@row_host.RowCapturedInput],
   sequence : @execution.GeneratedSequence,
   inputs : Array[(Int32, Int32, @execution.ProducerRead)],
@@ -217,7 +277,7 @@ pub fn prepare_client_query_keyed_prefix_left(
     return Err(ForeignLeft)
   }
   prepare_client_source_keyed_prefix_left(
-    SourceReadOrigin(prepared, run),
+    SourceReadOrigin(prepared, run, lookup_index),
     compiled,
     definition,
     keyed,

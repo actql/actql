@@ -63,7 +63,6 @@ async fn InstalledNativeWholeTransport::validated_query(
       { sql: plan.fields_sql, parameters: [], max_rows: 1, },
       responses,
       self.width,
-      () => (),
       (ticket, fields, _, rows) => {
         guard rows == 0 &&
           @row_source_host.consume_row_run_observation_charge(run, ticket)
@@ -90,7 +89,6 @@ async fn InstalledNativeWholeTransport::validated_query(
       { sql: plan.counts_sql, parameters: [], max_rows: 1, },
       responses,
       3,
-      () => (),
       (ticket, fields, columns, rows) => {
         guard @row_source_host.consume_row_run_observation_charge(run, ticket)
           is Ok(_) &&
@@ -127,7 +125,7 @@ async fn InstalledNativeWholeTransport::validated_query(
       return Err(())
     }
     Some(Err(InvalidWitness)) => return Err(())
-    None => return Ok(None)
+    None => return Err(())
   }
   // The header probe consumed bytes only. This witness consumed one row
   // and three cells, even if the ordered reservation subsequently declines.
@@ -155,13 +153,13 @@ async fn InstalledNativeWholeTransport::validated_query(
     self.width,
     frame_rows,
     frame_bytes,
-    Some((plan, n)),
+    (plan, n),
   ).map_err(_ => ())
 }
 
 ///|
 pub fn InstalledNativeWholeRead::is_ordered_query(self : Self) -> Bool {
-  self.ordered is Some(read) && read.validation is Some(_)
+  self.ordered is Some(_)
 }
 
 ///|
@@ -178,11 +176,13 @@ pub fn InstalledNativeWholeRead::finish_ordered_query(
     physical_equal(read.acquisition, acquisition) &&
     !read.finished &&
     read.physical is Some(_) &&
-    read.validation is Some((plan, validated_rows)) &&
     @execution.finish_admitted_output(read.output) is Ok(slice) &&
     @execution.admitted_output_row_count(slice) == read.expected &&
-    @publication.client_request_identity_record_wire(request) is Ok(run_wire) &&
-    @sha.text_hex(plan.fields_sql) is Ok(fields) &&
+    @publication.client_request_identity_record_wire(request) is Ok(run_wire) else {
+    return Err(@row_source_host.InvalidState)
+  }
+  let (plan, validated_rows) = read.validation
+  guard @sha.text_hex(plan.fields_sql) is Ok(fields) &&
     @sha.text_hex(plan.counts_sql) is Ok(validation) &&
     @sha.text_hex(plan.query.result_sql) is Ok(result) else {
     return Err(@row_source_host.InvalidState)

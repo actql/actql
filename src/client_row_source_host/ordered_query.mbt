@@ -84,3 +84,18 @@ pub fn finish_ordered_row_query(
   run.attempt.state = OrderedInput(read.input, Some((source, receipt, scope)))
   Ok(())
 }
+
+///|
+/// Compare the sealed receipt of the original acquisition attempt with its
+/// planned Take. Live custody of the capture is checked by the receiver.
+pub fn row_ordered_capture_matches_take(
+  capture : RowSourceCapture,
+  take : @planning.CheckedOrderedSourceTake,
+) -> Bool {
+  capture.observation is OrderedObservation(original, receipt, _) &&
+  capture.run.attempt.authority is InputAuthority(authority) &&
+  physical_equal(original, authority) &&
+  capture.run.attempt.state is OrderedInput(_, None) &&
+  receipt.validation.count == take.count &&
+  receipt.validation.offset == take.offset
+}

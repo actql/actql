@@ -169,7 +169,7 @@ pub fn client_effect_allowed_keyed_run(
 priv enum ClientComposedKeyedOrigin {
   ModelOrigin(ClientModelReadScope, ClientInferPlanGraph)
   SourceEffectOrigin(ClientEffectKeyedOriginal)
-  SourceReadOrigin(PreparedClientProgram, @strategy.CapturedDAG)
+  SourceReadOrigin(PreparedClientProgram, @strategy.CapturedDAG, Int32)
 }
 
 ///|
@@ -198,7 +198,7 @@ fn client_composed_keyed_original_component(
 ) -> ClientKeyedPlanComponent? {
   match value.origin {
     ModelOrigin(_, plan) => plan.keyed
-    SourceEffectOrigin(_) | SourceReadOrigin(_, _) => None
+    SourceEffectOrigin(_) | SourceReadOrigin(_, _, _) => None
   }
 }
 
@@ -217,7 +217,7 @@ fn client_composed_keyed_original_program(
     ModelOrigin(_, plan) => plan.owner
     SourceEffectOrigin(original) =>
       client_effect_program_view(original.prepared)
-    SourceReadOrigin(prepared, _) => prepared
+    SourceReadOrigin(prepared, _, _) => prepared
   }
 }
 
@@ -228,7 +228,7 @@ fn client_composed_keyed_original_ledger(
   match value.origin {
     ModelOrigin(scope, _) => scope.ledger
     SourceEffectOrigin(original) => original.ledger
-    SourceReadOrigin(_, run) => @strategy.captured_dag_ledger(run)
+    SourceReadOrigin(_, run, _) => @strategy.captured_dag_ledger(run)
   }
 }
 
@@ -239,7 +239,7 @@ fn client_composed_keyed_original_identity(
   match value.origin {
     ModelOrigin(scope, _) => Some(scope.identity)
     SourceEffectOrigin(original) => Some(original.identity)
-    SourceReadOrigin(_, _) => None
+    SourceReadOrigin(_, _, _) => None
   }
 }
 
@@ -250,7 +250,7 @@ fn client_composed_keyed_original_graph_nodes(
   match value.origin {
     ModelOrigin(_, plan) => plan.graph_nodes
     SourceEffectOrigin(original) => original.plan.graph_nodes
-    SourceReadOrigin(_, _) => []
+    SourceReadOrigin(_, _, _) => []
   }
 }
 
@@ -262,7 +262,7 @@ fn client_composed_keyed_original_stage(
     ModelOrigin(_, plan) => plan.stage
     SourceEffectOrigin(original) =>
       client_effect_keyed_plan_graph_coordinates(original.plan).0
-    SourceReadOrigin(_, _) => value.keyed.binding.stage
+    SourceReadOrigin(_, _, _) => value.keyed.binding.stage
   }
 }
 
@@ -281,15 +281,15 @@ fn client_effect_keyed_composed_original_current(
     return false
   }
   if value.host is Some(host) {
-    return @strategy.captured_effect_run_matches_preparation(
-        host,
-        @strategy.captured_effect_run_dag(host),
-        client_effect_program_view(bound.prepared).graph,
+    let run = @strategy.captured_effect_run_dag(host)
+    let graph = client_effect_program_view(bound.prepared).graph
+    return @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
+      physical_equal(
+        @strategy.captured_dag_ledger(run),
+        client_composed_keyed_original_ledger(value),
       ) &&
-      client_source_keyed_composed_prefix_current(
-        value,
-        @strategy.captured_effect_run_dag(host),
-      ) &&
+      client_keyed_source_captures_match(run, graph, value.sources) &&
+      client_keyed_composed_prefix_available(value, run) &&
       @resources.original_ledger_inventory_available(bound.identity)
   }
   guard value.prefix is None &&

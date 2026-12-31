@@ -740,10 +740,10 @@ fn client_composed_keyed_original_current(
   match value.origin {
     SourceEffectOrigin(_) =>
       return client_effect_keyed_composed_original_current(value)
-    SourceReadOrigin(prepared, run) =>
+    SourceReadOrigin(prepared, run, lookup_index) =>
       return client_compiled_run_matches(value.compiled, prepared) &&
         client_keyed_acquisition_matches_program(value.keyed, prepared) &&
-        client_source_keyed_composed_prefix_current(value, run)
+        client_source_keyed_composed_prefix_current(value, run, lookup_index)
     ModelOrigin(_, _) => ()
   }
   let scope = client_composed_keyed_original_model_scope(value).unwrap()

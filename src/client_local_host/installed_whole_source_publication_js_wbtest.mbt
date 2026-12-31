@@ -852,7 +852,7 @@ async fn check_whole_source_publication_fixture(
       is Err(InvalidState),
     )
   }
-  let capture = @row_source_host.capture_row_run(run).unwrap()
+  let capture = capture_installed_whole_source_read(read).unwrap()
   if pushed {
     let before = @resources.ledger_usage(parent.ledger)
     assert_true(
@@ -956,6 +956,7 @@ async fn check_whole_source_publication_fixture(
     @publication_host.issue_client_compiled_whole_source_invocation(
       compiled,
       definition,
+      plan.direct_occurrences.unwrap(),
       captured,
       identity,
       original,
@@ -1129,7 +1130,9 @@ async fn check_whole_source_publication_fixture(
       }),
       after_commit=Some(after_commit),
     )
-    assert_eq(acquired, [(0, 0, 0, 0)])
+    // The original RowRun was already captured. The scheduled Task must
+    // receive that capture without entering physical acquisition again.
+    assert_eq(acquired, [])
     if ordered_attempt is RefuseOrderedAttempt {
       guard outcome is Err((failure, None)) else {
         return fail("a refused ordered attempt must not finish the task")

@@ -74,7 +74,6 @@ pub fn capture_trusted_ordered_query(
         output,
         live,
         wire_bytes: @execution.row_wire_usage(identity).0,
-        ordered_result: None,
       },
       identity,
     ),

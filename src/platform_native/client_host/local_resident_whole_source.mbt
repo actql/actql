@@ -118,9 +118,6 @@ async fn NativeLocalResidentWholeSource::read(
   guard @local.capture_installed_whole_source_read(read) is Ok(capture) else {
     return result
   }
-  if transport.finish_capture(capture) is Err(_) {
-    return result
-  }
   { ..result, capture: Some(capture), }
 }
 
