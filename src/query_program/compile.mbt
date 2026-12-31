@@ -8406,6 +8406,39 @@ fn capture_source_boundary(
   predicate : @builder.Node?,
   projection~ : SourceProjectionCapture? = None,
 ) -> (@builder.Node, @builder.Node) raise Abort {
+  let capture = capture_source_stage(
+    construction,
+    context,
+    stage_id,
+    input_name,
+    imported,
+    fields,
+    predicate,
+    projection~,
+  )
+  let source_ref = construction.object([
+    (
+      "result",
+      construction.object([
+        ("stage", construction.text(stage_id)),
+        ("result", construction.text("source")),
+      ]),
+    ),
+  ])
+  (capture, source_ref)
+}
+
+///|
+fn capture_source_stage(
+  construction : Construction,
+  context : Context,
+  stage_id : String,
+  input_name : String,
+  imported : @builder.Node,
+  fields : Array[String],
+  predicate : @builder.Node?,
+  projection~ : SourceProjectionCapture? = None,
+) -> @builder.Node raise Abort {
   let predicate = if predicate is None &&
     (context.query_only_source)(input_name) {
     // The Query receipt includes a checked Filter even for a whole read.
@@ -8456,7 +8489,7 @@ fn capture_source_boundary(
       ),
     ),
   ])
-  let capture = construction.object([
+  construction.object([
     ("id", construction.text(stage_id)),
     ("inputs", construction.object([(input_name, imported)])),
     (
@@ -8465,16 +8498,6 @@ fn capture_source_boundary(
     ),
     ("results", construction.object([("source", capture_result)])),
   ])
-  let source_ref = construction.object([
-    (
-      "result",
-      construction.object([
-        ("stage", construction.text(stage_id)),
-        ("result", construction.text("source")),
-      ]),
-    ),
-  ])
-  (capture, source_ref)
 }
 
 ///|
@@ -9425,6 +9448,7 @@ fn compile_set_stages(
   for index in 0..<@query.set_part_count(query) {
     terms.push(@query.set_part_at(query, index).unwrap().right)
   }
+  let capture_stages : Array[@builder.Node] = []
   let stages : Array[@builder.Node] = []
   let sources : Array[String] = []
   let outputs : Array[Array[String]] = []
@@ -9506,12 +9530,6 @@ fn compile_set_stages(
         let capture_stage = match prior {
           Some(name) => name
           None => {
-            // The installed Host currently owns one physical acquisition
-            // for a set query. Multiple distinct sources need separate
-            // checked Host bindings before they can be admitted here.
-            if !captured.is_empty() {
-              raise Abort(UnsupportedSet)
-            }
             let first_filter = match @query.operation_at(term, 0) {
               Some(Where(expression)) => Some(expression)
               _ => None
@@ -9547,7 +9565,8 @@ fn compile_set_stages(
             } else {
               prefix + "aql_set_capture_" + captured.length().to_string()
             }
-            let mut reserved = name == context.stage_id
+            let mut reserved = name == context.stage_id ||
+              captured.any(previous => previous.1 == name)
             for term_index in 0..<terms.length() {
               reserved = reserved ||
                 name == prefix + "aql_set_seed_" + term_index.to_string() ||
@@ -9559,59 +9578,17 @@ fn compile_set_stages(
             if reserved {
               raise Abort(InvalidContext)
             }
-            let imported = match
-              @builder.import_cursor(
-                construction.builder,
-                declaration,
-                construction.generated,
-              ) {
-              Ok(node) => node
-              Err(issue) => raise Abort(Construction(issue))
-            }
-            // The existing captured DAG binds the acquisition at unit zero.
-            // A source-free earlier operand may already have emitted Values
-            // stages; keep those producers and the ordinal append unchanged.
-            stages.insert(
-              0,
-              construction.object([
-                ("id", construction.text(name)),
-                ("inputs", construction.object([(input.name, imported)])),
-                (
-                  "steps",
-                  construction.array([
-                    construction.object([
-                      ("from", construction.text(input.name)),
-                      ("filter", predicate),
-                    ]),
-                    construction.object([
-                      (
-                        "select",
-                        construction.array(
-                          fields.map(field => construction.text(field)),
-                        ),
-                      ),
-                      ("as", construction.text("aql_capture_0")),
-                    ]),
-                  ]),
-                ),
-                (
-                  "results",
-                  construction.object([
-                    (
-                      "source",
-                      construction.object([
-                        ("from", construction.text("aql_capture_0")),
-                        (
-                          "fields",
-                          construction.array(
-                            fields.map(field => construction.text(field)),
-                          ),
-                        ),
-                      ]),
-                    ),
-                  ]),
-                ),
-              ]),
+            let imported = import_query_cursor(construction, declaration)
+            capture_stages.push(
+              capture_source_stage(
+                construction,
+                context,
+                name,
+                input.name,
+                imported,
+                fields,
+                Some(predicate),
+              ),
             )
             captured.push((input.name, name, common))
             name
@@ -9657,7 +9634,7 @@ fn compile_set_stages(
           construction,
           term,
           { ..context, stage_id: term_stage, },
-          stages,
+          capture_stages + stages,
           [
             (
               input.name,
@@ -10170,7 +10147,7 @@ fn compile_set_stages(
     ("results", construction.object([(context.stage_result, result)])),
   ])
   stages.push(stage)
-  (stages, left_fields)
+  (capture_stages + stages, left_fields)
 }
 
 ///|

@@ -215,6 +215,49 @@ test "captured set CTE preserves differing filters after one source capture" {
 }
 
 ///|
+test "SQL sets capture distinct Sources once in first use order" {
+  let base = fixture_context()
+  let labels = {
+    ..base.inputs[0],
+    name: "labels",
+    relation: [{ value: "labels", quoted: false, }],
+  }
+  let context = {
+    ..base,
+    captured_stage: Some("capture"),
+    inputs: [base.inputs[0], labels],
+  }
+  for
+    text in [
+      "SELECT id FROM orders UNION ALL SELECT id FROM labels UNION ALL SELECT id FROM orders",
+      "SELECT id FROM orders WHERE amount > 10 UNION ALL SELECT id FROM labels",
+      "SELECT id FROM orders INTERSECT DISTINCT SELECT id FROM labels", "SELECT id FROM orders EXCEPT DISTINCT SELECT id FROM labels",
+      "SELECT id, status FROM orders INNER UNION ALL BY NAME SELECT id FROM labels",
+    ] {
+    let program = @query_program.compile(
+      @query.parse_query(text, syntax_limits()).unwrap(),
+      context,
+      construction_limits(),
+    ).unwrap()
+    let stages = @program.stages(program)
+    assert_eq(
+      @program.stage_input_declaration_name_at(stages[0], 0),
+      Some("orders"),
+    )
+    assert_eq(
+      @program.stage_input_declaration_name_at(stages[1], 0),
+      Some("labels"),
+    )
+    assert_eq(semantic(program).split("\"carrier\":\"relation\"").count(), 3)
+    assert_true(
+      @check.check_parsed(program, check_environment(), None, check_limits())
+      is Checked(_),
+      msg=text,
+    )
+  }
+}
+
+///|
 test "set composition does not leak source scopes or accept forward dependencies" {
   for
     text in [
