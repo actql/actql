@@ -8,15 +8,11 @@ fn client_task_edge_input(
   guard @strategy.graph_task_owner(graph, edge.consumer) is Some(owner) else {
     return None
   }
-  let prepared = @lower.bound_preparation(owner)
-  match @strategy.data_edge_input_origin(edge) {
-    OperationOperand(step, operand) =>
-      @lower.node_at(prepared, step)
-      .bind(node => @lower.node_input_target(node, operand))
-      .bind(target => @lower.preparation_carrier_at(prepared, target))
-      .map(carrier => (client_task_input_label(edge.input), carrier))
-    DeclaredInput(input) => @pipeline.input_at(@lower.pipeline(prepared), input)
-  }
+  client_task_fragment_input(
+    @lower.bound_preparation(owner),
+    edge.input,
+    @strategy.data_edge_input_origin(edge),
+  )
 }
 
 ///|

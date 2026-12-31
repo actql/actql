@@ -722,6 +722,25 @@ fn client_task_fragment_input_count(
 }
 
 ///|
+/// The physical edge, pipeline sources and fragment contracts use the same
+/// authored port. An operation operand keeps its receiving slot even when
+/// its ordinal within the authored operation is different.
+fn client_task_fragment_input(
+  prepared : @lower.Prepared,
+  slot : Int32,
+  origin : @strategy.TaskInputOrigin,
+) -> (String, @carrier.Carrier)? {
+  match origin {
+    OperationOperand(step, operand) =>
+      @lower.node_at(prepared, step)
+      .bind(node => @lower.node_input_target(node, operand))
+      .bind(target => @lower.preparation_carrier_at(prepared, target))
+      .map(carrier => (client_task_input_label(slot), carrier))
+    DeclaredInput(input) => @pipeline.input_at(@lower.pipeline(prepared), input)
+  }
+}
+
+///|
 fn[P, C] emit_client_task_fragment_body(
   owner : @lower.BoundPrepared,
   selected : Int32?,
@@ -740,7 +759,6 @@ fn[P, C] emit_client_task_fragment_body(
   source_selection~ : Array[Int32]? = None,
 ) -> Result[Unit, ClientTaskFragmentIssue] raise @encode.EncodeFailure {
   let prepared = @lower.bound_preparation(owner)
-  let checked = @lower.pipeline(prepared)
   @encode.begin_object(writer)
   @encode.key(writer, "input_contracts")
   @encode.begin_object(writer)
@@ -751,15 +769,12 @@ fn[P, C] emit_client_task_fragment_body(
       !indices.contains(index) {
       continue
     }
-    let input = if selected is Some(step) {
-      @lower.node_at(prepared, step)
-      .bind(node => @lower.node_input_target(node, index))
-      .bind(target => @lower.preparation_carrier_at(prepared, target))
-      .map(carrier => ("input_" + index.to_string(), carrier))
-    } else {
-      @pipeline.input_at(checked, index)
+    let origin = match selected {
+      Some(step) => @strategy_view.OperationOperand(step, index)
+      None => @strategy_view.DeclaredInput(index)
     }
-    guard input is Some((name, carrier)) &&
+    guard client_task_fragment_input(prepared, index, origin)
+      is Some((name, carrier)) &&
       input_contract(carrier, max_wire_bytes, max_nodes, max_depth)
       is Some(input_contract_cid) else {
       return Err(UnsupportedCarrier)
