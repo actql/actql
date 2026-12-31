@@ -936,8 +936,8 @@ fn checked_source_port(
   work : Ref[Int32],
 ) -> LocalInputSlot? raise CarrierWorkStop {
   let origin = match operation_input {
-    Some((step, operand)) => OperationOperand(step, operand)
-    None => DeclaredInput(source_input)
+    Some((step, operand)) => @execution.OperationOperand(step, operand)
+    None => @execution.DeclaredInput(source_input)
   }
   guard graph_task_input_origin_at(graph, consumer, input) == Some(origin) &&
     @checked.unit_input_completeness(graph.program, subject.stage, source_input)

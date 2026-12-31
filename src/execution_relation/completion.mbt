@@ -1,4 +1,12 @@
 ///|
+/// The authored input position, independently of its slot in the receiver.
+#derive(Eq, Debug)
+pub(all) enum TaskInputOrigin {
+  DeclaredInput(Int32)
+  OperationOperand(Int32, Int32)
+}
+
+///|
 /// Created after local execution succeeds, or after an installed trusted Host
 /// verifier accepts an external realization of the retained final target.
 /// This is component evidence, not whole-Program admission/publication evidence.

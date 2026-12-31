@@ -8,12 +8,7 @@ pub struct TaskInterval {
 }
 
 ///|
-/// The authored input position, independently of its slot in the receiver.
-#derive(Eq, Debug)
-pub(all) enum TaskInputOrigin {
-  DeclaredInput(Int32)
-  OperationOperand(Int32, Int32)
-}
+pub using @execution {type TaskInputOrigin}
 
 ///|
 /// An output used outside its Task. Retain each edge and named occurrence
@@ -47,6 +42,15 @@ pub fn graph_task_output_ports(
 }
 
 ///|
+/// The actual authored ports in Task input slot order.
+pub fn graph_task_input_origins(
+  graph : CheckedDAG,
+  task : Int32,
+) -> ArrayView[TaskInputOrigin]? {
+  graph.task_inputs.get(task).map(inputs => inputs[:])
+}
+
+///|
 /// The authored port at an actual Task input slot, including pending Source
 /// ports before a physical acquisition has been selected.
 pub fn graph_task_input_origin_at(
@@ -54,7 +58,7 @@ pub fn graph_task_input_origin_at(
   task : Int32,
   input : Int32,
 ) -> TaskInputOrigin? {
-  graph.task_inputs.get(task).bind(inputs => inputs.get(input))
+  graph_task_input_origins(graph, task).bind(inputs => inputs.get(input))
 }
 
 ///|
