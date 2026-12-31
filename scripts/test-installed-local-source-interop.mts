@@ -81,8 +81,8 @@ const engineAcceptanceOutput = selection === '--engine-public-acceptance' &&
 const internalResult = selection === '--engine-internal-result' &&
   (extra.length === 2 || (extra.length === 3 && extra[1] === '100' && extra[2] === 'later-source')) &&
   (extra[0] === 'cli' || extra[0] === 'local' || extra[0] === 'https') &&
-  (extra[1] === '100' || extra[1] === '1000')
-  ? {transport: extra[0], rows: extra[1] === '100' ? 100 : 1000,
+  (extra[1] === '1' || extra[1] === '100' || extra[1] === '1000')
+  ? {transport: extra[0], rows: extra[1] === '1' ? 1 : extra[1] === '100' ? 100 : 1000,
     ...(extra[2] === 'later-source' ? {sourceAfterInfer: true as const} : {})} as const : undefined;
 const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
 if (internalResult) assert(engineStoreDefaultsFile && isAbsolute(engineStoreDefaultsFile));
