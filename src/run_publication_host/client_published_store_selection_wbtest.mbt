@@ -181,22 +181,6 @@ test "published STORE binds a prior Result to the original Content operand" {
   let owner = prepare(document)
   let policy = Some(serialization_plan_test_policy())
   let selection = select_client_effect_compiler(owner, None, [], policy).unwrap()
-  guard selection.content is CompilerContent(selected) else {
-    fail("Missing checked Content output")
-  }
-  let receiver = selected.result_receiver.unwrap()
-  let graph = selection.program.graph
-  assert_eq(@strategy.graph_data_count(graph), 1)
-  let input = select_client_task_plan_input(graph, 0, Some(receiver)).unwrap()
-  assert_eq((input.declaration, input.destination_port), ("prior", "input_0"))
-  assert_true(
-    select_client_task_plan_input(
-      client_effect_program_view(prepare(document)).graph,
-      0,
-      Some(receiver),
-    )
-    is Err(InvalidEdge),
-  )
   let manifests = run_materials_manifests()
   let codec = client_standard_pure_compilation_limits()
   let sequence = run_materials_limits().sequence
@@ -229,6 +213,19 @@ test "published STORE binds a prior Result to the original Content operand" {
   let roots = @canonical.object_field(plan, "root_refs").unwrap()
   assert_compilation_geometry_covers(geometry.roots, roots)
   let content = compiled.compiled.serialization.unwrap()
+  let receiver = content.result_receiver.unwrap()
+  let graph = selection.program.graph
+  assert_eq(@strategy.graph_data_count(graph), 1)
+  let input = select_client_task_plan_input(graph, 0, Some(receiver)).unwrap()
+  assert_eq((input.declaration, input.destination_port), ("prior", "input_0"))
+  assert_true(
+    select_client_task_plan_input(
+      client_effect_program_view(prepare(document)).graph,
+      0,
+      Some(receiver),
+    )
+    is Err(InvalidEdge),
+  )
   let node = content.output.node_id
   let port = content.output.output_port
   let edges = @canonical.stringify_value(
@@ -266,7 +263,6 @@ test "published STORE binds a prior Result to the original Content operand" {
   guard ordered.content is CompilerContent(selected) else {
     fail("Missing checked ordered Content output")
   }
-  assert_true(selected.result_receiver is None)
   assert_true(
     issue_client_serialization_effect_component(
       ordered.program,

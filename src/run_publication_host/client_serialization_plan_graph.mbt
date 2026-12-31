@@ -17,6 +17,7 @@ pub struct ClientSerializationPlanGraph {
   // They are not reconstructed from saved wire or a copied Graph holder.
   priv original_graph : ClientTaskPlanGraph
   priv model_producer : ClientInferPlanGraph?
+  priv result_receiver : ClientContentResultReceiver?
   priv direct_sources : ClientSerializationDirectSources?
   priv graph_nodes : Array[@canonical.CanonicalValue]
   priv graph_edges : Array[@canonical.CanonicalValue]
@@ -663,6 +664,24 @@ pub fn client_serialization_original_input(
   task : Int32,
   barrier : @lower.PreparedSerialization,
 ) -> (@pipeline.Target, (Int32, Int32)?)? {
+  checked_client_serialization_input(graph, task, barrier).map(original => {
+    (original.target, original.producer)
+  })
+}
+
+///|
+priv struct CheckedClientSerializationInput {
+  target : @pipeline.Target
+  producer : (Int32, Int32)?
+  receiving_slot : Int32?
+}
+
+///|
+fn checked_client_serialization_input(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  barrier : @lower.PreparedSerialization,
+) -> CheckedClientSerializationInput? {
   let step = @lower.serialization_step(barrier)
   guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
     physical_equal(owner, @lower.serialization_owner(barrier)) &&
@@ -680,25 +699,32 @@ pub fn client_serialization_original_input(
         is Some(producer) else {
         return None
       }
+      let receiving_slot = if client_task_receives_serialization_input(
+          graph, task, step,
+        ) {
+        Some(0)
+      } else {
+        None
+      }
       if producer == task {
-        Some((target, None))
+        Some({ target, producer: None, receiving_slot, })
       } else {
         guard client_serialization_relation_producer(graph, task, barrier)
           is Some(original) &&
           original == (producer, source) else {
           return None
         }
-        Some((target, Some(original)))
+        Some({ target, producer: Some(original), receiving_slot, })
       }
     }
     @pipeline.Input(_) => {
       guard @strategy_view.graph_task_operation_receiving_slot(
           graph, task, owner, step, 0,
         )
-        is Some(_) else {
+        is Some(slot) else {
         return None
       }
-      Some((target, None))
+      Some({ target, producer: None, receiving_slot: Some(slot), })
     }
   }
 }
@@ -895,32 +921,48 @@ pub fn client_compiled_run_terminal_model_content(
 }
 
 ///|
-/// Validate the same input for the measured and emitted graph before either
-/// chooses the original borrowed input or its checked prefix.
-fn client_serialization_graph_borrows_input(
+priv struct ClientContentResultReceiver {
+  graph : @strategy.CheckedDAG
+  task : Int32
+  slot : Int32
+}
+
+///|
+priv enum ClientSerializationGraphInput {
+  ConstructPrefix
+  BorrowedModel
+  BorrowedOperand(ClientContentResultReceiver)
+}
+
+///|
+fn ClientSerializationGraphInput::result_receiver(
+  self : Self,
+) -> ClientContentResultReceiver? {
+  match self {
+    ConstructPrefix | BorrowedModel => None
+    BorrowedOperand(receiver) => Some(receiver)
+  }
+}
+
+///|
+/// Select the checked input and its receiving slot for both construction phases.
+fn select_client_serialization_graph_input(
   graph : @strategy.CheckedDAG,
   task : Int32,
   barrier : @lower.PreparedSerialization,
   from_model : Bool,
-) -> Bool? {
-  guard client_serialization_original_input(graph, task, barrier)
-    is Some((target, _)) else {
+) -> ClientSerializationGraphInput? {
+  guard checked_client_serialization_input(graph, task, barrier) is Some(input) else {
     return None
   }
-  let selected = target is @pipeline.Input(_) ||
-    client_task_receives_serialization_input(
-      graph,
-      task,
-      @lower.serialization_step(barrier),
-    )
-  Some(
-    from_model ||
-    (
-      selected &&
-      @pipeline.serialization_sort(@lower.serialization_checked(barrier))
-      is None
-    ),
-  )
+  if from_model {
+    Some(BorrowedModel)
+  } else if input.receiving_slot is Some(slot) &&
+    @pipeline.serialization_sort(@lower.serialization_checked(barrier)) is None {
+    Some(BorrowedOperand({ graph, task, slot, }))
+  } else {
+    Some(ConstructPrefix)
+  }
 }
 
 ///|
@@ -1449,18 +1491,16 @@ fn issue_client_serialization_plan_graph_with_policy(
     is Some(@pipeline.Step(terminal)) &&
     terminal >= step &&
     (!include_results || terminal == step) &&
-    client_serialization_graph_borrows_input(
+    select_client_serialization_graph_input(
       owner.graph,
       task,
       barrier,
       model_input is Some(_),
     )
-    is Some(borrows_input) else {
+    is Some(input_selection) else {
     return Err(UnsupportedGraph)
   }
-  let input = if borrows_input {
-    None
-  } else {
+  let input = if input_selection is ConstructPrefix {
     Some(
       match
         issue_prepared_client_serialization_prefix_fragment(
@@ -1471,6 +1511,8 @@ fn issue_client_serialization_plan_graph_with_policy(
         Err(issue) => return Err(Input(issue))
       },
     )
+  } else {
+    None
   }
   guard @lower.node_at(preparation, step) is Some(node) &&
     client_task_carrier_contract(
@@ -1667,6 +1709,7 @@ fn issue_client_serialization_plan_graph_with_policy(
       max_bytes: bytes,
       original_graph,
       model_producer: None,
+      result_receiver: input_selection.result_receiver(),
       direct_sources,
       graph_nodes: nodes,
       graph_edges: edges,

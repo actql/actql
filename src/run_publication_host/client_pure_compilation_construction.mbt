@@ -205,6 +205,7 @@ fn measure_prepared_client_compilation_construction_owned(
   let graph_nodes : Array[ClientMeasuredCompilationGeometry] = []
   let graph_edges : Array[ClientMeasuredCompilationGeometry] = []
   let mut terminal_content = None
+  let mut result_receiver = None
   let content_inputs : Array[(String, String, String)]? = if compiler_content
     is CompilerContent(selected) &&
     selected.terminal > selected.step {
@@ -215,12 +216,7 @@ fn measure_prepared_client_compilation_construction_owned(
   for task in 0..<count {
     if compiler_content is CompilerContent(selected) && task == selected.task {
       let step = selected.step
-      let model = if selected.policy is Some(_) {
-        selected.direct_model
-      } else {
-        selected.model
-      }
-      let geometry = match
+      let (geometry, receiver) = match
         measure_client_serialization_graph_construction_owned(
           value,
           task,
@@ -233,11 +229,12 @@ fn measure_prepared_client_compilation_construction_owned(
           max_nodes,
           max_depth,
           false,
-          model_input=model,
+          model_input=selected.direct_model,
         ) {
         Ok(geometry) => geometry
         Err(issue) => return Err(TaskGraph(Serialization(issue)))
       }
+      result_receiver = receiver
       let policy = match
         prepared_client_serialization_policy_construction(value, task) {
         Ok(policy) => policy
@@ -297,7 +294,8 @@ fn measure_prepared_client_compilation_construction_owned(
           ),
         )
       }
-      (None, BorrowedCompilerContent(content)) if task == content.task =>
+      (None, BorrowedCompilerContent(content)) if task == content.task => {
+        result_receiver = content.result_receiver
         Some(
           (
             client_serialization_graph_original_parts(
@@ -307,6 +305,7 @@ fn measure_prepared_client_compilation_construction_owned(
             content.output,
           ),
         )
+      }
       _ => None
     }
     if original is Some((parts, input, output)) {
@@ -518,10 +517,6 @@ fn measure_prepared_client_compilation_construction_owned(
     profiles.push(profile)
   }
   try {
-    let result_receiver = match compiler_content {
-      CompilerContent(selected) => selected.result_receiver
-      _ => None
-    }
     for index in 0..<@strategy.graph_data_count(graph) {
       let input = match
         select_client_task_plan_input(graph, index, result_receiver) {

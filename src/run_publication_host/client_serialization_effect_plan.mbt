@@ -8,7 +8,6 @@ priv struct ClientSerializationTaskComponent {
   output : ClientTaskFragmentNode
   graph : ClientTaskPlanGraph
   external_ports : Array[(String, String, String, String)]
-  result_receiver : ClientContentResultReceiver?
 }
 
 ///|
@@ -36,14 +35,6 @@ priv struct ClientCompilerContentOutput {
   model : ClientInferPlanGraph?
   direct_model : ClientInferPlanGraph?
   policy : @publication.CapturedEffectDependencyBody?
-  result_receiver : ClientContentResultReceiver?
-}
-
-///|
-priv struct ClientContentResultReceiver {
-  graph : @strategy.CheckedDAG
-  task : Int32
-  slot : Int32
 }
 
 ///|
@@ -104,8 +95,6 @@ fn select_client_compiler_content_output(
     Err(issue) => return Err(issue)
   }
   guard @strategy.graph_task_owner(owner.graph, task) is Some(preparation) &&
-    @lower.node_at(@lower.bound_preparation(preparation), step) is Some(node) &&
-    @lower.payload(node) is @lower.Serialize(serialization) &&
     client_task_output_step(
       owner.graph,
       task,
@@ -119,19 +108,6 @@ fn select_client_compiler_content_output(
   let direct_model = model.filter(model => {
     client_serialization_model_output_direct(model.occurrence, task, step)
   })
-  let result_receiver = if direct_model is None &&
-    @pipeline.serialization_sort(serialization) is None &&
-    @lower.node_input_target(node, 0) is Some(@pipeline.Input(_)) {
-    @strategy_view.graph_task_operation_receiving_slot(
-      owner.graph,
-      task,
-      preparation,
-      step,
-      0,
-    ).map(slot => { graph: owner.graph, task, slot, })
-  } else {
-    None
-  }
   Ok(
     CompilerContent({
       task,
@@ -142,7 +118,6 @@ fn select_client_compiler_content_output(
       model,
       direct_model,
       policy,
-      result_receiver,
     }),
   )
 }
@@ -418,7 +393,6 @@ fn issue_client_serialization_effect_component(
         standard_progress_keys: None,
       },
       external_ports,
-      result_receiver: selected.result_receiver,
     })
   } catch {
     _ => Err(Encoding)

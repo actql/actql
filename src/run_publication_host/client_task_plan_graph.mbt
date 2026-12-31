@@ -257,7 +257,6 @@ fn issue_client_terminal_model_content_component(
     output: content.output,
     graph: content.graph,
     external_ports: [],
-    result_receiver: selected.result_receiver,
   })
   .map_err(issue => Serialization(issue))
 }
@@ -272,7 +271,6 @@ fn client_borrowed_serialization_task_component(
     output: original.output,
     graph: original.graph,
     external_ports: [],
-    result_receiver: None,
   }
 }
 
@@ -748,7 +746,7 @@ fn issue_bound_client_task_plan_graph(
   }
   try {
     let result_receiver = serialization.bind(component => {
-      component.result_receiver
+      component.serialization.result_receiver
     })
     let emitted : Result[Unit, ClientTaskPlanGraphIssue] = emit_client_compilation_graph(
       writer,

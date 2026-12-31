@@ -43,7 +43,7 @@ pub fn measure_prepared_client_serialization_graph_construction(
   measure_client_serialization_graph_construction_owned(
     owner, task, step, max_rows, max_bytes, max_preparation_work, sequence_limits,
     max_wire_bytes, max_nodes, max_depth, include_results,
-  )
+  ).map(measured => measured.0)
 }
 
 ///|
@@ -61,7 +61,7 @@ fn measure_client_serialization_graph_construction_owned(
   include_results : Bool,
   model_input~ : ClientInferPlanGraph? = None,
 ) -> Result[
-  ClientSerializationGraphConstruction,
+  (ClientSerializationGraphConstruction, ClientContentResultReceiver?),
   ClientSerializationPlanGraphIssue,
 ] {
   if max_rows < 0 ||
@@ -98,18 +98,16 @@ fn measure_client_serialization_graph_construction_owned(
     terminal >= step &&
     (!include_results || terminal == step) &&
     @lower.node_at(preparation, step) is Some(output) &&
-    client_serialization_graph_borrows_input(
+    select_client_serialization_graph_input(
       owner.graph,
       task,
       barrier,
       model_input is Some(_),
     )
-    is Some(borrows_input) else {
+    is Some(input_selection) else {
     return Err(UnsupportedGraph)
   }
-  let prefix = if borrows_input {
-    None
-  } else {
+  let prefix = if input_selection is ConstructPrefix {
     Some(
       match
         measure_prepared_client_serialization_prefix_construction(
@@ -120,6 +118,8 @@ fn measure_client_serialization_graph_construction_owned(
         Err(issue) => return Err(Input(issue))
       },
     )
+  } else {
+    None
   }
   guard measure_client_task_carrier_contract(
       @lower.node_output_carrier(output),
@@ -270,7 +270,7 @@ fn measure_client_serialization_graph_construction_owned(
     @encode.key(writer, "root_refs")
     client_plan_emit_array(writer, roots, emit_client_task_pipeline_measurement)
     @encode.end_object(writer)
-    Ok({
+    let measured : ClientSerializationGraphConstruction = {
       prefix,
       input_contract,
       output_contract,
@@ -288,7 +288,8 @@ fn measure_client_serialization_graph_construction_owned(
         max_nodes,
         max_depth,
       ),
-    })
+    }
+    Ok((measured, input_selection.result_receiver()))
   } catch {
     _ => Err(Encoding)
   }
