@@ -113,32 +113,13 @@ fn issue_prepared_client_direct_result_root_for_output(
     @results.port_target(port) == target else {
     return Err(RequiresResultTransformation)
   }
-  let order = @results.port_order(port)
-  if @results.publication_strategy(order) != @results.Inherited ||
-    @results.port_order_term_count(port) != 0 {
-    return Err(RequiresResultTransformation)
-  }
   guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
     return Err(RequiresResultTransformation)
   }
   let prepared = @lower.bound_preparation(owner)
-  guard @lower.preparation_schema_at(prepared, target) is Some(task_schema) else {
+  guard @lower.preparation_schema_at(prepared, target) is Some(task_schema) &&
+    client_result_port_preserves_output(port, task_schema) else {
     return Err(RequiresResultTransformation)
-  }
-  let names = @results.fields(@results.port_result(port))
-  if names.length() != @schema.field_count(task_schema) ||
-    names.length() != @results.port_projection_count(port) {
-    return Err(RequiresResultTransformation)
-  }
-  for index in 0..<names.length() {
-    // Port projection indices follow the canonical schema, while Result
-    // `fields` retain authored order. Compare the matching port field.
-    guard @schema.field_at(@results.port_schema(port), index) is Some(output) &&
-      @results.port_projection_input_at(port, index) is Some(input) &&
-      input == output.name &&
-      @schema.lookup(task_schema, input) is Some(_) else {
-      return Err(RequiresResultTransformation)
-    }
   }
   let plan = match
     issue_prepared_client_result_plan(
@@ -168,6 +149,34 @@ fn issue_prepared_client_direct_result_root_for_output(
     row_contract_cid: client_result_plan_row_contract_cid(plan),
     plan,
   })
+}
+
+///|
+/// A direct port preserves the checked producer's complete row and ordering.
+/// Equal field contracts alone do not establish the Result's authored order.
+fn client_result_port_preserves_output(
+  port : @results.ResultPort,
+  input_schema : @schema.Schema,
+) -> Bool {
+  let count = @results.fields(@results.port_result(port)).length()
+  if @results.publication_strategy(@results.port_order(port)) !=
+    @results.Inherited ||
+    @results.port_order_term_count(port) != 0 ||
+    count != @schema.field_count(input_schema) ||
+    count != @results.port_projection_count(port) {
+    return false
+  }
+  for index in 0..<count {
+    // Port projection indices follow the canonical schema, while Result
+    // fields retain authored order. Compare the matching port field.
+    guard @schema.field_at(@results.port_schema(port), index) is Some(output) &&
+      @results.port_projection_input_at(port, index) is Some(input) &&
+      input == output.name &&
+      @schema.lookup(input_schema, input) is Some(_) else {
+      return false
+    }
+  }
+  true
 }
 
 ///|
