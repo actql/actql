@@ -270,7 +270,7 @@ pub fn source_decision_binding_extent(
   let ports = if whole == 0L {
     0L
   } else {
-    graph.input_counts.fold(init=0L, (total, count) => total + count.to_int64())
+    graph.task_inputs.fold(init=0L, (total, inputs) => total + inputs.length().to_int64())
   }
   let links = entries - whole + ports
   let receivers = Int64::min(graph.owners.length().to_int64(), links)
@@ -833,10 +833,22 @@ fn bind_lookup_source_delivery(
     Some(@pipeline.Input(source_input)) else {
     return None
   }
-  let (input, operation_input) = if graph.input_layouts[task] is OperandPorts {
-    (1, Some((step, 1)))
-  } else {
-    (source_input, None)
+  let ports = graph.task_inputs[task]
+  let mut selected = None
+  for slot, origin in ports {
+    carrier_work(work)
+    if origin == OperationOperand(step, 1) ||
+      origin == DeclaredInput(source_input) {
+      if selected is Some(_) {
+        return None
+      }
+      selected = Some((slot, origin))
+    }
+  }
+  guard selected is Some((input, origin)) else { return None }
+  let operation_input = match origin {
+    OperationOperand(step, operand) => Some((step, operand))
+    DeclaredInput(_) => None
   }
   let facts = @acquisition.keyed_rows_facts(
     @acquisition.lookup_bounds_rows(binding.bounds),
@@ -873,50 +885,26 @@ fn checked_whole_source_ports(
     }
     previous = task
     let prepared = @lower.bound_preparation(graph.owners[task])
-    let interval = graph.task_intervals[task]
-    match graph.input_layouts[task] {
-      OperandPorts => {
-        let step = interval.first
-        guard @lower.node_at(prepared, step) is Some(node) else { return None }
-        for input in 0..<@lower.node_input_count(node) {
-          carrier_work(work)
-          if @lower.node_input_target(node, input) ==
-            Some(@pipeline.Input(source_input)) {
-            guard checked_source_port(
-                graph,
-                subject,
-                task,
-                source_input,
-                input,
-                Some((step, input)),
-                work,
-              )
-              is Some(port) else {
-              return None
-            }
-            slots.push(port)
+    for input, origin in graph.task_inputs[task] {
+      carrier_work(work)
+      let operation_input = match origin {
+        DeclaredInput(original) if original == source_input => None
+        OperationOperand(step, operand) => {
+          guard @lower.node_at(prepared, step) is Some(node) else { return None }
+          if @lower.node_input_target(node, operand) != Some(@pipeline.Input(source_input)) {
+            continue
           }
+          Some((step, operand))
         }
+        _ => continue
       }
-      DeclaredPorts => {
-        if !task_interval_is_full_unit(graph, task) &&
-          !prefix_uses_source_input(prepared, interval.end - 1, source_input, work) {
-          continue
-        }
-        guard checked_source_port(
-            graph,
-            subject,
-            task,
-            source_input,
-            source_input,
-            None,
-            work,
-          )
-          is Some(port) else {
-          return None
-        }
-        slots.push(port)
+      guard checked_source_port(
+          graph, subject, task, source_input, input, operation_input, work,
+        )
+        is Some(port) else {
+        return None
       }
+      slots.push(port)
     }
   }
   for slot in graph.supplied_slots {
@@ -938,27 +926,6 @@ fn checked_whole_source_ports(
 }
 
 ///|
-fn prefix_uses_source_input(
-  prepared : @lower.Prepared,
-  last : Int32,
-  source_input : Int32,
-  work : Ref[Int32],
-) -> Bool raise CarrierWorkStop {
-  for step in 0..<=last {
-    carrier_work(work)
-    guard @lower.node_at(prepared, step) is Some(node) else { return false }
-    for input in 0..<@lower.node_input_count(node) {
-      carrier_work(work)
-      if @lower.node_input_target(node, input) ==
-        Some(@pipeline.Input(source_input)) {
-        return true
-      }
-    }
-  }
-  false
-}
-
-///|
 fn checked_source_port(
   graph : CheckedDAG,
   subject : @checked.SourceExecutionSubject,
@@ -968,8 +935,11 @@ fn checked_source_port(
   operation_input : (Int32, Int32)?,
   work : Ref[Int32],
 ) -> LocalInputSlot? raise CarrierWorkStop {
-  guard input >= 0 &&
-    input < graph.input_counts[consumer] &&
+  let origin = match operation_input {
+    Some((step, operand)) => OperationOperand(step, operand)
+    None => DeclaredInput(source_input)
+  }
+  guard graph_task_input_origin_at(graph, consumer, input) == Some(origin) &&
     @checked.unit_input_completeness(graph.program, subject.stage, source_input)
     is Some({ binding: @checked.Source(check), .. }) &&
     physical_equal(subject, @checked.source_execution_subject(check)) else {

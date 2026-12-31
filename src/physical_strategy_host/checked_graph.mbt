@@ -16,6 +16,7 @@ pub using @graph {
   type TaskOutputPort,
   graph_task_interval,
   graph_task_output_ports,
+  graph_task_input_origin_at,
   data_edge_input_origin,
   local_input_slot_origin,
   type CheckedResultOccurrence,

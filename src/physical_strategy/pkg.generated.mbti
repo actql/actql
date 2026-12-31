@@ -125,6 +125,8 @@ pub fn graph_task_count(CheckedDAG) -> Int32
 
 pub fn graph_task_input_count(CheckedDAG, Int32) -> Int32?
 
+pub fn graph_task_input_origin_at(CheckedDAG, Int32, Int32) -> TaskInputOrigin?
+
 pub fn graph_task_interval(CheckedDAG, Int32) -> TaskInterval?
 
 pub fn graph_task_numeric_observation_at(CheckedDAG, Int32, Int32) -> TaskNumericObservation?
@@ -481,6 +483,7 @@ pub enum TaskExtent {
   Step(Int32)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TaskInputOrigin {
   DeclaredInput(Int32)
   OperationOperand(Int32, Int32)

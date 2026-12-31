@@ -27,7 +27,11 @@ fn checked_graph_result_input_port(
     return Err(foreign)
   }
   let prepared = @lower.bound_preparation(owner)
-  let index = match data_edge_input_origin(edge) {
+  let origin = data_edge_input_origin(edge)
+  guard graph_task_input_origin_at(graph, consumer, edge.input) == Some(origin) else {
+    return Err(foreign)
+  }
+  let index = match origin {
     OperationOperand(step, position) => {
       guard graph_task_interval(graph, consumer) is Some(interval) &&
         step >= interval.first &&

@@ -764,6 +764,8 @@ pub fn graph_task_count(@physical_strategy.CheckedDAG) -> Int32
 
 pub fn graph_task_input_count(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
+pub fn graph_task_input_origin_at(@physical_strategy.CheckedDAG, Int32, Int32) -> @physical_strategy.TaskInputOrigin?
+
 pub fn graph_task_interval(@physical_strategy.CheckedDAG, Int32) -> @physical_strategy.TaskInterval?
 
 pub fn graph_task_numeric_observation_at(@physical_strategy.CheckedDAG, Int32, Int32) -> @physical_strategy.TaskNumericObservation?

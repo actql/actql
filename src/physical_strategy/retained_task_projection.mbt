@@ -28,12 +28,12 @@ fn prepare_retained_task_projection_owned(
 ) -> Result[RetainedTaskProjection, RetainedTaskProjectionIssue] {
   if consumer <= 0 ||
     consumer >= original.owners.length() ||
-    original.input_counts[consumer] < 1 ||
+    original.task_inputs[consumer].length() < 1 ||
     original.targets[consumer] is None ||
     !original.supplied_slots.is_empty() {
     return Err(UnsupportedGraph)
   }
-  let incoming = Array::make(original.input_counts[consumer], None)
+  let incoming = Array::make(original.task_inputs[consumer].length(), None)
   for edge in original.data {
     if edge.consumer == consumer {
       if edge.input < 0 ||
@@ -104,7 +104,7 @@ fn prepare_retained_task_projection_owned(
       tasks.filter_map(index => slots.get(index))
     }),
     targets,
-    input_counts: selected.map(index => original.input_counts[index]),
+    task_inputs: selected.map(index => original.task_inputs[index]),
     task_intervals: selected.map(index => original.task_intervals[index]),
     input_layouts: selected.map(index => original.input_layouts[index]),
     source_decisions: source_decisions_for_projection(original),

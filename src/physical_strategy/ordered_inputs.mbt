@@ -1,31 +1,31 @@
 ///|
 fn ordered_data_inputs_complete(
-  input_counts : Array[Int32],
+  input_counts : Iter[Int32],
   data : Array[DataEdge],
   supplied_slots~ : Iter[LocalInputSlot] = Iter::empty(),
   deferred_slot~ : LocalInputSlot? = None,
   captured_prefix~ : Int32 = 1,
   captures~ : CheckedDAG? = None,
 ) -> Bool {
-  if input_counts.is_empty() ||
-    captured_prefix < 0 ||
-    captured_prefix > input_counts.length() {
+  if captured_prefix < 0 {
     return false
   }
-  let seen : Array[Array[Bool]] = Array::makei(input_counts.length(), task => {
-    let count = input_counts[task]
-    if count < 0 {
-      []
-    } else {
-      Array::make(count, false)
-    }
-  })
   let excluded = task => {
     task < captured_prefix ||
     (captures is Some(graph) && graph.is_capture_task(task))
   }
+  let seen : Array[Array[Bool]] = []
+  for count in input_counts {
+    if count < 0 && !excluded(seen.length()) {
+      return false
+    }
+    seen.push(Array::make(Int32::max(count, 0), false))
+  }
+  if seen.is_empty() || captured_prefix > seen.length() {
+    return false
+  }
   for edge in data {
-    if excluded(edge.consumer) || edge.consumer >= input_counts.length() {
+    if excluded(edge.consumer) || edge.consumer >= seen.length() {
       return false
     }
     let inputs = seen[edge.consumer]
@@ -35,7 +35,7 @@ fn ordered_data_inputs_complete(
     inputs[edge.input] = true
   }
   for input in supplied_slots {
-    if excluded(input.consumer) || input.consumer >= input_counts.length() {
+    if excluded(input.consumer) || input.consumer >= seen.length() {
       return false
     }
     let inputs = seen[input.consumer]
@@ -45,7 +45,7 @@ fn ordered_data_inputs_complete(
     inputs[input.input] = true
   }
   if deferred_slot is Some(input) {
-    if excluded(input.consumer) || input.consumer >= input_counts.length() {
+    if excluded(input.consumer) || input.consumer >= seen.length() {
       return false
     }
     let inputs = seen[input.consumer]
@@ -54,12 +54,9 @@ fn ordered_data_inputs_complete(
     }
     inputs[input.input] = true
   }
-  for task in captured_prefix..<input_counts.length() {
+  for task in captured_prefix..<seen.length() {
     if excluded(task) {
       continue
-    }
-    if input_counts[task] < 0 {
-      return false
     }
     for present in seen[task] {
       if !present {
@@ -86,7 +83,7 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
     _ => supplied
   }
   ordered_data_inputs_complete(
-    graph.input_counts,
+    graph.input_counts_iter(),
     graph.data,
     supplied_slots=supplied,
     captured_prefix=graph_captured_prefix(graph),
@@ -176,7 +173,7 @@ fn graph_keyed_source_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
     deferred = Some((slot, step))
   }
   guard ordered_data_inputs_complete(
-    graph.input_counts,
+    graph.input_counts_iter(),
     graph.data,
     supplied_slots=graph.supplied_slots_iter(),
     deferred_slot=deferred.map(value => value.0),
@@ -227,7 +224,7 @@ fn graph_direct_plan_slots(graph : CheckedDAG) -> Array[LocalInputSlot]? {
     }
     guard graph.input_layouts[task] is DeclaredPorts &&
       input >= 0 &&
-      input < graph.input_counts[task] &&
+      input < graph.task_inputs[task].length() &&
       !graph.data.any(edge => edge.consumer == task && edge.input == input) else {
       return None
     }
@@ -257,7 +254,7 @@ fn graph_direct_plan_slots(graph : CheckedDAG) -> Array[LocalInputSlot]? {
 pub fn graph_direct_plan_inputs_complete(graph : CheckedDAG) -> Bool {
   guard graph_direct_plan_slots(graph) is Some(slots) else { return false }
   ordered_data_inputs_complete(
-    graph.input_counts,
+    graph.input_counts_iter(),
     graph.data,
     supplied_slots=slots.iter(),
     captured_prefix=graph_captured_prefix(graph),
@@ -461,7 +458,7 @@ fn graph_keyed_model_plan_input(
     }
   }
   guard ordered_data_inputs_complete(
-    graph.input_counts,
+    graph.input_counts_iter(),
     graph.data,
     supplied_slots=planned_sources.iter(),
     captured_prefix=graph_captured_prefix(graph),

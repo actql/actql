@@ -92,17 +92,17 @@ pub fn CheckedDAG::targets_iter(self : CheckedDAG) -> Iter[@pipeline.Target?] {
 
 ///|
 pub fn CheckedDAG::input_counts_count(self : CheckedDAG) -> Int32 {
-  self.input_counts.length()
+  self.task_inputs.length()
 }
 
 ///|
 pub fn CheckedDAG::input_counts_at(self : CheckedDAG, index : Int32) -> Int32? {
-  self.input_counts.get(index)
+  graph_task_input_count(self, index)
 }
 
 ///|
 pub fn CheckedDAG::input_counts_iter(self : CheckedDAG) -> Iter[Int32] {
-  self.input_counts.iter()
+  self.task_inputs.iter().map(inputs => inputs.length())
 }
 
 ///|
