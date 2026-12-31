@@ -892,26 +892,6 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     .unwrap()
   let path = top + "/" + name
   let authority = "sha256:" + "c".repeat(64)
-  let open_store = (database, existing) => {
-    @publication_store.open_original_local_store_with_custody(
-      @publication_store.CombinedJournal(
-        (
-          database,
-          root,
-          { device: generation.device, inode: generation.inode, },
-          @host.ClientPublicationClockConfirmation::new(),
-        ),
-      ),
-      None,
-      path + "/results",
-      authority,
-      4096L,
-      8L,
-      65536L,
-      existing~,
-      root_ownership=Some(results),
-    ).unwrap()
-  }
   let crypto = @crypto.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
   ).unwrap()
@@ -926,6 +906,111 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
       b"second captured Source",
     ).unwrap(),
   ]
+  let original = "sha256:" + "f".repeat(64)
+  let review_body = Json::object({
+    "version": Json::string("actql-run-review-projection/0.1"),
+    "prepared_invocation_cid": Json::string(original),
+    "execution_context_cid": Json::string(original),
+    "host_policy_cid": Json::string(original),
+    "approval_claims": Json::array([Json::string("invocation_scope_approved")]),
+    "authoring_context_cid": Json::string(original),
+    "redaction_policy_cid": Json::string(original),
+    "sensitivity": Json::string("restricted"),
+    "retention_class": Json::string("approval-evidence"),
+    "encryption_required": Json::boolean(true),
+    "expires_at": Json::string("2026-10-11T00:00:00.000Z"),
+    "displayed_scope": Json::object({
+      "model_invocation_scope_cid": Json::string(original),
+      "model_call_slot_cids": Json::array([Json::string(original)]),
+    }),
+    "displayed_authoring_context": Json::array([]),
+  })
+  let review = @publication.seal_run_evidence_value(
+    "run_review_projection",
+    review_body.stringify(),
+    4096,
+    64,
+    8,
+  ).unwrap()
+  let inherited = captures.map(capture => capture.cid)
+  let review_wire = @utf8.encode(@publication.run_evidence_value_json(review))
+  let continuation = @utf8.encode(
+    Json::object({
+      "version": Json::string("actql-installed-model-checkpoint-storage/0.1"),
+      "run_definition_cid": Json::string(
+        @publication.publication_contract_identity(run),
+      ),
+      "model_invocation_scope_cid": Json::string(original),
+      "review_projection_cid": Json::string(
+        @publication.run_evidence_value_identity(review),
+      ),
+      "review_storage_cid": Json::string("sha256:" + @sha.hex(review_wire)),
+      "continuation_wire": Json::string("{\"state\":\"waiting\"}"),
+      "source_captures": Json::array(inherited.map(Json::string)),
+    }).stringify(),
+  )
+  let template = checkpoint_test_artifact(run).checkpoint
+  let artifact = @checkpoint.seal_checkpoint(
+    {
+      ..template,
+      phase: Preflight,
+      kind: ModelInvocation,
+      requirements: [InvocationScopeApproved],
+      reason_code: "delegated_decision_deferred",
+      human_summary: "Review original Model",
+      required_artifact_cid: original,
+      continuation_state_cid: "sha256:" + @sha.hex(continuation),
+      review_projection_cid: @publication.run_evidence_value_identity(review),
+    },
+    native_checkpoint_limits(),
+  ).unwrap()
+  let next = @checkpoint.seal_checkpoint(
+    {
+      ..artifact.checkpoint,
+      checkpoint_id: artifact.checkpoint.checkpoint_id + "-next",
+    },
+    native_checkpoint_limits(),
+  ).unwrap()
+  let source_bytes = captures[0].extent.to_int64() +
+    captures[1].extent.to_int64()
+  let continuation_bytes = @publication.private_evidence_record_bytes(
+      continuation.length(),
+    )
+    .unwrap()
+    .to_int64()
+  let review_extent = artifact => {
+    let body = @host.client_checkpoint_review_body(artifact, review, 65536, _ => {
+      true
+    }).unwrap()
+    @publication.private_evidence_record_bytes(body.length())
+    .unwrap()
+    .to_int64()
+  }
+  // Both Checkpoints retain their own continuation and Review. The two
+  // custody roles for each Source remain, while its checkpoint copy moves.
+  let payload_capacity = 2L * (source_bytes + continuation_bytes) +
+    review_extent(artifact) +
+    review_extent(next)
+  let open_store = (database, existing) => {
+    @publication_store.open_original_local_store_with_custody(
+      @publication_store.CombinedJournal(
+        (
+          database,
+          root,
+          { device: generation.device, inode: generation.inode, },
+          @host.ClientPublicationClockConfirmation::new(),
+        ),
+      ),
+      None,
+      path + "/results",
+      authority,
+      payload_capacity,
+      8L,
+      65536L,
+      existing~,
+      root_ownership=Some(results),
+    ).unwrap()
+  }
   let database = @local_journal.open_host_journal(
     path + "/" + journal_name,
     true,
@@ -1013,64 +1098,6 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     b"first captured Source",
   )
 
-  let original = "sha256:" + "f".repeat(64)
-  let review_body = Json::object({
-    "version": Json::string("actql-run-review-projection/0.1"),
-    "prepared_invocation_cid": Json::string(original),
-    "execution_context_cid": Json::string(original),
-    "host_policy_cid": Json::string(original),
-    "approval_claims": Json::array([Json::string("invocation_scope_approved")]),
-    "authoring_context_cid": Json::string(original),
-    "redaction_policy_cid": Json::string(original),
-    "sensitivity": Json::string("restricted"),
-    "retention_class": Json::string("approval-evidence"),
-    "encryption_required": Json::boolean(true),
-    "expires_at": Json::string("2026-10-11T00:00:00.000Z"),
-    "displayed_scope": Json::object({
-      "model_invocation_scope_cid": Json::string(original),
-      "model_call_slot_cids": Json::array([Json::string(original)]),
-    }),
-    "displayed_authoring_context": Json::array([]),
-  })
-  let review = @publication.seal_run_evidence_value(
-    "run_review_projection",
-    review_body.stringify(),
-    4096,
-    64,
-    8,
-  ).unwrap()
-  let inherited = captures.map(capture => capture.cid)
-  let review_wire = @utf8.encode(@publication.run_evidence_value_json(review))
-  let continuation = @utf8.encode(
-    Json::object({
-      "version": Json::string("actql-installed-model-checkpoint-storage/0.1"),
-      "run_definition_cid": Json::string(
-        @publication.publication_contract_identity(run),
-      ),
-      "model_invocation_scope_cid": Json::string(original),
-      "review_projection_cid": Json::string(
-        @publication.run_evidence_value_identity(review),
-      ),
-      "review_storage_cid": Json::string("sha256:" + @sha.hex(review_wire)),
-      "continuation_wire": Json::string("{\"state\":\"waiting\"}"),
-      "source_captures": Json::array(inherited.map(Json::string)),
-    }).stringify(),
-  )
-  let template = checkpoint_test_artifact(run).checkpoint
-  let artifact = @checkpoint.seal_checkpoint(
-    {
-      ..template,
-      phase: Preflight,
-      kind: ModelInvocation,
-      requirements: [InvocationScopeApproved],
-      reason_code: "delegated_decision_deferred",
-      human_summary: "Review original Model",
-      required_artifact_cid: original,
-      continuation_state_cid: "sha256:" + @sha.hex(continuation),
-      review_projection_cid: @publication.run_evidence_value_identity(review),
-    },
-    native_checkpoint_limits(),
-  ).unwrap()
   let write = database.enter_store_operation(None).unwrap()
   database.begin_immediate().unwrap()
   let holdings = store
@@ -1107,13 +1134,6 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   assert_true(database.transaction_fenced())
   assert_true(store.observe_journal_plan_commit(database, plan).unwrap())
 
-  let next = @checkpoint.seal_checkpoint(
-    {
-      ..artifact.checkpoint,
-      checkpoint_id: artifact.checkpoint.checkpoint_id + "-next",
-    },
-    native_checkpoint_limits(),
-  ).unwrap()
   let (reference, bodies) = store
     .with_publication_read(read => {
       let (body, _) = read
@@ -1186,7 +1206,18 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   for commit in [false, true] {
     let write = database.enter_store_operation(None).unwrap()
     database.begin_immediate().unwrap()
-    let successors = stage_next(write, restored[:]).unwrap()
+    let successors = match stage_next(write, restored[:]) {
+      Ok(value) => value
+      Err(Database(@sqlite.CapacityExceeded)) =>
+        fail("Model Source transfer: Store capacity exceeded")
+      Err(Database(@sqlite.NotFound)) =>
+        fail("Model Source transfer: original row or reservation missing")
+      Err(StateCollision) => fail("Model Source transfer: conflicting holding")
+      Err(DigestMismatch) => fail("Model Source transfer: different Source CID")
+      Err(InvalidConfiguration) =>
+        fail("Model Source transfer: invalid geometry")
+      Err(_) => fail("Model Source transfer: original write refused")
+    }
     assert_eq(successors.length(), 4)
     for index in 2..<4 {
       assert_eq(successors[index].body, holdings[index].body)
@@ -1244,6 +1275,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
       let added = successors[0].body.length() + successors[1].body.length()
       assert_eq(usage.reserved_objects, before.reserved_objects + 2L)
       assert_eq(usage.reserved_bytes, before.reserved_bytes + added.to_int64())
+      assert_eq(usage.reserved_bytes, payload_capacity)
     } else {
       assert_eq(usage.reserved_objects, before.reserved_objects)
       assert_eq(usage.reserved_bytes, before.reserved_bytes)
