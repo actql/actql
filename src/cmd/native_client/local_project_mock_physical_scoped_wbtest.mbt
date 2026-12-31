@@ -191,7 +191,6 @@ fn native_project_mock_model_backed_read(
   effect_result_source~ : Bool = false,
   effect_recipe~ : Bool = false,
   effect_material_restore~ : Bool = false,
-  effect_prepared_restore~ : Bool = false,
   pure_file_source~ : Bool = false,
   pure_file_plan~ : Bool = false,
   pure_file_control~ : Bool = false,
@@ -291,7 +290,6 @@ fn native_project_mock_model_backed_read(
       effect_result_source~,
       effect_recipe~,
       effect_material_restore~,
-      effect_prepared_restore~,
       static_explain~,
       static_lookup_metadata~,
     )

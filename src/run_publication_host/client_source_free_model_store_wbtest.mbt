@@ -285,46 +285,6 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
     let cid = @publication.publication_contract_identity(
       client_effect_compilation_compiled_plan(compiled),
     )
-    let wire = issue_client_effect_prepared_original(compiled, before_body=(
-      _,
-      _,
-      _,
-      _,
-    ) => true).unwrap()
-    let restore = wire => {
-      admit_client_effect_prepared_original(
-        wire,
-        cid,
-        { text_time: false, veca: false, },
-        {
-          rela: true,
-          sga: false,
-          tea: false,
-          calendar: false,
-          text_rank: false,
-        },
-        manifests,
-        restore_limits,
-        limits,
-        before_body=(_, _, _, _) => true,
-      )
-    }
-    let restored = restore(wire).unwrap()
-    assert_eq(
-      issue_client_effect_prepared_original(restored.compilation, before_body=(
-        _,
-        _,
-        _,
-        _,
-      ) => true).unwrap(),
-      wire,
-    )
-    let policy_removed = target_selection_replace_field(
-      wire,
-      "source_free_result_policy_json",
-      None,
-    )
-    assert_true(restore(policy_removed) is Err(_))
     let scope = "sha256:" + "a".repeat(64)
     let configuration = "sha256:" + "b".repeat(64)
     let at = "2026-12-30T00:00:00.000Z"
