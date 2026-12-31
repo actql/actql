@@ -214,6 +214,7 @@ pub fn reserve_installed_task_continuation_relation(
   require_current : () -> Bool,
 ) -> Result[InstalledRestoredTaskRelation, InstalledTaskContinuationReadIssue] {
   let (step, output_port, carrier) = port
+  let graph = @strategy.captured_dag_graph(captured)
   guard occurrence.start_revision > 0 &&
     occurrence.control_revision >= 2 &&
     occurrence.generation > 0 &&
@@ -222,11 +223,16 @@ pub fn reserve_installed_task_continuation_relation(
     installed_task_continuation_relation_receiver(
       owner, profile, captured, task, step, output_port, carrier,
     )
-    is Some((sequence, target)) else {
+    is Some((sequence, target)) &&
+    @strategy.graph_task_owner(graph, task) is Some(task_owner) &&
+    @strategy.graph_task_input_origins(graph, task) is Some(origins) &&
+    @execution.generated_task_completion_preparation(
+      sequence, task_owner, origins,
+    )
+    is Some(prepared) else {
     return Err(ForeignOriginal)
   }
   let ledger = @strategy.captured_dag_ledger(captured)
-  let prepared = @execution.generated_completion_preparation(sequence)
   let original = @execution.completion_preparation_owner(prepared)
   guard @lower.preparation_schema_at(@lower.bound_preparation(original), target)
     is Some(schema) &&

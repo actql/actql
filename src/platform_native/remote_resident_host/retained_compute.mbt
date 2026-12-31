@@ -223,13 +223,18 @@ fn open_resident_retained_compute_owned(
   // Borrow the same original producer interval as Local dispatch.
   guard @strategy.graph_task_owner(graph, producer) is Some(owner) &&
     @strategy.graph_task_interval(graph, producer) is Some(interval) &&
+    @strategy.graph_task_input_origins(graph, producer) is Some(origins) &&
     @execution.borrow_generated_task_interval(
       generated[producer],
       owner,
       interval.first,
       interval.end,
     )
-    is Some(producer_sequence) else {
+    is Some(producer_sequence) &&
+    @execution.generated_task_completion_preparation(
+      producer_sequence, owner, origins,
+    )
+    is Some(producer_preparation) else {
     return reject(UnsupportedGraph, () => true)
   }
   let ledger = match @resources.create_ledger(source.ledger) {
@@ -267,7 +272,7 @@ fn open_resident_retained_compute_owned(
       material,
       dispatch,
       codec,
-      producer_sequence,
+      producer_preparation,
       @planning.query_requirement_program(requirement),
       input_limits,
       current,
