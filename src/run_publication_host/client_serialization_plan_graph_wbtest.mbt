@@ -12,7 +12,10 @@ test "Serialize Plan keeps checked defaults ceilings policy and original Result 
     detour=true,
     projected=true,
   )
-  assert_eq(prepared_client_serialization_occurrences(owner), [(0, 2)])
+  let occurrences = prepared_client_serialization_occurrences(owner)
+  assert_eq(occurrences.length(), 1)
+  let (task, step) = occurrences[0]
+  assert_eq(step, 2)
   let environment = admit_client_check_environment(
     run_materials_environment_wire,
     run_materials_environment_cid,
@@ -33,8 +36,8 @@ test "Serialize Plan keeps checked defaults ceilings policy and original Result 
   )
   let component = issue_prepared_client_serialization_plan_graph(
     owner,
-    0,
-    2,
+    task,
+    step,
     serialization_plan_test_policy(),
     100,
     1000,
@@ -44,10 +47,36 @@ test "Serialize Plan keeps checked defaults ceilings policy and original Result 
     10000,
     100,
   ).unwrap()
-  assert_eq(client_serialization_plan_graph_coordinates(component), (0, 2))
+  assert_eq(
+    client_serialization_plan_graph_coordinates(component),
+    (task, step),
+  )
   assert_eq((component.max_rows, component.max_bytes), (2, 128))
-  assert_eq(component.input.node_id, "task_0_before_serialize_2")
-  assert_true(component.input.wire.contains("values_1"))
+  let (input, producer) = client_serialization_original_input(
+    owner.graph,
+    task,
+    component.barrier,
+  ).unwrap()
+  assert_eq(input, @pipeline.Step(0))
+  let (producer, producer_step) = producer.unwrap()
+  assert_eq(producer_step, 0)
+  assert_eq(
+    @strategy.graph_stage_operation_task(owner.graph, 0, 0),
+    Some(producer),
+  )
+  assert_true(
+    @strategy.graph_stage_operation_task(owner.graph, 0, 1) != Some(producer),
+  )
+  let original = issue_prepared_client_task_fragment(
+    owner,
+    producer,
+    run_materials_limits().sequence,
+    100000,
+    10000,
+    100,
+  ).unwrap()
+  assert_true(original.wire.contains("values_1"))
+  assert_false(original.wire.contains("values_2"))
   let node = parse_plan_identity_value(
     component.output.wire,
     100000,
@@ -87,12 +116,14 @@ test "Serialize Plan keeps checked defaults ceilings policy and original Result 
   guard @canonical.object_field(graph, "nodes") is Some(@canonical.Array(nodes)) else {
     fail("missing nodes")
   }
-  assert_eq(@canonical.array_values(nodes).length(), 3)
+  assert_eq(@canonical.array_values(nodes).length(), 2)
   guard @canonical.object_field(graph, "root_refs")
     is Some(@canonical.Array(roots)) else {
     fail("missing roots")
   }
   assert_eq(@canonical.array_values(roots).length(), 1)
+  assert_eq(component.graph.result_plans[0].result_name, "file")
+  assert_eq(@strategy.graph_result_task(owner.graph, 0), Some(task))
   assert_eq(component.graph.transformations.length(), 1)
   assert_true(physical_equal(component.graph.transformations[0].owner, owner))
   assert_true(!component.graph.wire.contains("REL.serialize"))
@@ -101,10 +132,11 @@ test "Serialize Plan keeps checked defaults ceilings policy and original Result 
 ///|
 test "Serialize Plan preserves empty type limits and includes the physical internal sort" {
   let owner = serialization_preparation_test_program(empty=true)
+  let (task, step) = prepared_client_serialization_occurrences(owner)[0]
   let zero = issue_prepared_client_serialization_plan_graph(
     owner,
-    0,
-    1,
+    task,
+    step,
     serialization_plan_test_policy(),
     0,
     0,
@@ -118,8 +150,8 @@ test "Serialize Plan preserves empty type limits and includes the physical inter
   assert_true(
     issue_prepared_client_serialization_plan_graph(
       owner,
-      0,
-      1,
+      task,
+      step,
       serialization_plan_test_policy(),
       -1,
       100,
@@ -134,8 +166,8 @@ test "Serialize Plan preserves empty type limits and includes the physical inter
   assert_true(
     issue_prepared_client_serialization_plan_graph(
       owner,
-      1,
-      1,
+      @strategy.graph_task_count(owner.graph),
+      step,
       serialization_plan_test_policy(),
       100,
       100,
@@ -151,7 +183,23 @@ test "Serialize Plan preserves empty type limits and includes the physical inter
     issue_prepared_client_serialization_plan_graph(
       owner,
       0,
-      1,
+      step,
+      serialization_plan_test_policy(),
+      100,
+      100,
+      3,
+      run_materials_limits().sequence,
+      100000,
+      10000,
+      100,
+    )
+    is Err(Preparation(OutsideTask)),
+  )
+  assert_true(
+    issue_prepared_client_serialization_plan_graph(
+      owner,
+      task,
+      step,
       serialization_plan_test_policy(),
       100,
       100,
@@ -163,11 +211,15 @@ test "Serialize Plan preserves empty type limits and includes the physical inter
     )
     is Err(Preparation(Barrier({ kind: BudgetExceeded, .. }))),
   )
+  let ordered = serialization_preparation_test_program(ordered=true)
+  let (ordered_task, ordered_step) = prepared_client_serialization_occurrences(
+      ordered,
+    )[0]
   assert_true(
     issue_prepared_client_serialization_plan_graph(
-      serialization_preparation_test_program(ordered=true),
-      0,
-      1,
+      ordered,
+      ordered_task,
+      ordered_step,
       serialization_plan_test_policy(),
       100,
       100,
@@ -186,10 +238,11 @@ test "Serialize Plan preserves empty type limits and includes the physical inter
 ///|
 test "Serialize compilation binds the Content profile without claiming pure acquisition" {
   let owner = serialization_preparation_test_program(projected=true)
+  let (task, step) = prepared_client_serialization_occurrences(owner)[0]
   let component = issue_prepared_client_serialization_plan_graph(
     owner,
-    0,
-    1,
+    task,
+    step,
     serialization_plan_test_policy(),
     2,
     128,

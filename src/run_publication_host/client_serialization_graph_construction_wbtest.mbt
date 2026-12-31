@@ -26,14 +26,26 @@ test "Content input constructor sizing follows same earlier input sort and empty
       ordered~,
       empty~,
     )
-    let step = if detour { 2 } else { 1 }
+    let (task, step) = prepared_client_serialization_occurrences(owner)[0]
+    assert_eq(step, if detour { 2 } else { 1 })
+    let barrier = prepare_client_serialization(
+      owner,
+      task,
+      step,
+      max_work=10000,
+    ).unwrap()
+    let producer = @strategy.graph_stage_operation_task(owner.graph, 0, 0).unwrap()
+    assert_eq(
+      client_serialization_original_input(owner.graph, task, barrier),
+      Some((@pipeline.Step(0), Some((producer, 0)))),
+    )
     let sequence = run_materials_limits().sequence
     let retained = owner.task_pipeline_inputs.length()
     let measured = measure_prepared_client_serialization_prefix_construction(
-      owner, 0, step, 10000, sequence, 1000000, 100000, 100,
+      owner, task, step, 10000, sequence, 1000000, 100000, 100,
     ).unwrap()
     let original = issue_prepared_client_serialization_prefix_fragment(
-      owner, 0, step, 10000, sequence, 1000000, 100000, 100,
+      owner, task, step, 10000, sequence, 1000000, 100000, 100,
     ).unwrap()
     let actual = content_construction_geometry(original.wire)
     assert_true(actual.0 <= measured.fragment.0)
@@ -62,16 +74,17 @@ test "Content graph sizing uses original emitters and complete possible Result i
       projected~,
       empty~,
     )
-    let step = if detour { 2 } else { 1 }
+    let (task, step) = prepared_client_serialization_occurrences(owner)[0]
+    assert_eq(step, if detour { 2 } else { 1 })
     let sequence = run_materials_limits().sequence
     let measured = measure_prepared_client_serialization_graph_construction(
-      owner, 0, step, 100, 1000, 10000, sequence, 1000000, 100000, 100,
+      owner, task, step, 100, 1000, 10000, sequence, 1000000, 100000, 100,
     ).unwrap()
     // Measuring creates no component/identity. Only this existing issuer
     // selects the real policy/producer/Result branch and constructs its wire.
     let original = issue_prepared_client_serialization_plan_graph(
       owner,
-      0,
+      task,
       step,
       serialization_plan_test_policy(),
       100,
@@ -95,7 +108,15 @@ test "Content graph sizing uses original emitters and complete possible Result i
       @strategy.graph_result_count(owner.graph),
     )
     assert_eq(measured.projections.length(), measured.results.length())
-    assert_true(measured.prefix is Some(_))
+    let (input, producer) = client_serialization_original_input(
+      owner.graph,
+      task,
+      original.barrier,
+    ).unwrap()
+    let original_task = @strategy.graph_stage_operation_task(owner.graph, 0, 0).unwrap()
+    assert_eq((input, producer), (@pipeline.Step(0), Some((original_task, 0))))
+    assert_eq(measured.prefix is Some(_), ordered)
+    assert_eq(measured.input_contract is Some(_), !ordered)
   }
 }
 
@@ -167,19 +188,20 @@ test "first-step Content borrows its checked Result port for empty and populated
 ///|
 test "Content sizing keeps declared codec refusals and intermediate root ownership separate" {
   let owner = serialization_preparation_test_program()
+  let (task, step) = prepared_client_serialization_occurrences(owner)[0]
   let limits = run_materials_limits().sequence
   for (b, n, d) in [(0, 100000, 100), (1000000, 0, 100), (1000000, 100000, 0)] {
     assert_true(
       measure_prepared_client_serialization_graph_construction(
-        owner, 0, 1, 100, 1000, 10000, limits, b, n, d,
+        owner, task, step, 100, 1000, 10000, limits, b, n, d,
       )
       is Err(InvalidLimits),
     )
   }
   let intermediate = measure_prepared_client_serialization_graph_construction(
     owner,
-    0,
-    1,
+    task,
+    step,
     100,
     1000,
     10000,
@@ -198,8 +220,8 @@ test "Content sizing keeps declared codec refusals and intermediate root ownersh
   assert_true(
     issue_prepared_client_serialization_plan_graph(
       owner,
-      0,
-      1,
+      task,
+      step,
       serialization_plan_test_policy(),
       100,
       1000,
