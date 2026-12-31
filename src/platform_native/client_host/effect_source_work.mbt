@@ -82,59 +82,10 @@ pub fn open_native_client_effect_source_work(
   current_authorization : () -> Bool,
   observe? : (@resident.ResidentSourceComputeEvent) -> Bool,
 ) -> Result[NativeClientEffectSourceWork, NativeClientSourceWorkIssue] {
-  open_native_client_effect_source_work_in_original(
-    journal,
-    request,
-    allowed,
-    definition,
-    materials,
-    configuration,
-    occurrence,
-    current_time,
-    current_authorization,
-    None,
-    observe,
-  )
-}
-
-///|
-fn check_native_effect_source_run(
-  allowed : @host.ClientEffectAllowedRun,
-  definition : @publication.PublicationContract,
-) -> Result[@host.PreparedClientEffectRun, NativeClientSourceWorkIssue] {
-  let prepared = @host.client_effect_compilation_owner(allowed.compilation)
-  let checked = match
-    @host.bind_client_effect_compiled_run(prepared, allowed, definition) {
-    Ok(value) => value
-    Err(issue) => return Err(Work(EffectRun(issue)))
-  }
-  if !@resident.resident_effect_source_compute_shape_supported(checked) {
-    return Err(Work(UnsupportedGraph))
-  }
-  Ok(checked)
-}
-
-///|
-fn open_native_client_effect_source_work_in_original(
-  journal : NativeClientRunJournal,
-  request : @host.ClientRequestIdentity,
-  allowed : @host.ClientEffectAllowedRun,
-  definition : @publication.PublicationContract,
-  materials : @host.ClientEffectRunMaterials,
-  configuration : @resident.ResidentSourceComputeConfiguration,
-  occurrence : String,
-  current_time : () -> String,
-  current_authorization : () -> Bool,
-  checked : @host.PreparedClientEffectRun?,
-  observe : ((@resident.ResidentSourceComputeEvent) -> Bool)?,
-) -> Result[NativeClientEffectSourceWork, NativeClientSourceWorkIssue] {
   if !current_authorization() {
     return Err(AuthorizationDenied)
   }
-  let prepared = match checked {
-    Some(original) => @host.prepared_client_effect_run_computation(original)
-    None => @host.client_effect_compilation_owner(allowed.compilation)
-  }
+  let prepared = @host.client_effect_compilation_owner(allowed.compilation)
   // Carry the original admitted material, including absent or retained
   // normalization custody. Never synthesize a replacement material projection.
   if !physical_equal(materials.prepared, prepared) ||
@@ -145,25 +96,20 @@ fn open_native_client_effect_source_work_in_original(
     @publication.publication_contract_identity(definition) {
     return Err(Work(ForeignEffectMaterials))
   }
-  let bound = match checked {
-    Some(value) => value
-    None =>
-      match
-        @host.bind_client_effect_compiled_run(
-          materials.prepared,
-          materials.allowed,
-          materials.run_definition,
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(Work(ForeignEffectMaterials))
-      }
+  let bound = match
+    @host.bind_client_effect_compiled_run(
+      materials.prepared,
+      materials.allowed,
+      materials.run_definition,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(Work(ForeignEffectMaterials))
   }
   if materials.normalization is Some(_) &&
     @host.restore_client_effect_run_normalization(materials) is Err(_) {
     return Err(Work(ForeignEffectMaterials))
   }
-  if checked is None &&
-    !@resident.resident_effect_source_compute_shape_supported(bound) {
+  if !@resident.resident_effect_source_compute_shape_supported(bound) {
     return Err(Work(UnsupportedGraph))
   }
   // Observe time before the final original-claim guard. A clock callback may

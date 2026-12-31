@@ -559,33 +559,6 @@ test "CLI first Effect compilation refuses invalid lifetime before journal accep
 }
 
 ///|
-test "Native Host Source Work retains its actual typed authorization refusal" {
-  // Compile the actual Host open method, not a future uninstalled CLI adapter.
-  // No Host, physical Source or Provider is opened by this definition.
-  let caller = fn(
-    host : @local_host.NativeLocalHostConnection,
-    crypto : @local_crypto.Library,
-    principal : String,
-    connection : String,
-    request : @run_host.ClientRequestIdentity,
-    allowed : @run_host.ClientEffectAllowedRun,
-    definition : @publication.PublicationContract,
-    materials : @run_host.ClientEffectRunMaterials,
-    configuration : @source_owner.ResidentSourceComputeConfiguration,
-    occurrence : String,
-    current_time : () -> String,
-  ) {
-    host.open_effect_source_work(
-      crypto, principal, connection, request, allowed, definition, materials, configuration,
-      occurrence, current_time,
-    )
-  }
-  caller |> ignore
-  let issue = @local_host.NativeClientSourceWorkIssue::AuthorizationDenied
-  assert_true(issue is @local_host.AuthorizationDenied)
-}
-
-///|
 // The update installation preimages were independently hashed with Python
 // hashlib. Neither journal expectation is derived from the tested compiler.
 let local_effect_prefix_update_environment : String =
