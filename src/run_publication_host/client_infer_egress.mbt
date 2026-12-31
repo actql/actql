@@ -71,7 +71,7 @@ pub fn admit_prepared_client_infer_egress(
     return Err(ForeignOwner)
   }
   admit_client_infer_egress_for_occurrence(
-    { owner, task: 0, stage: 0, step, preparation: prefix, },
+    checked_client_infer_occurrence(owner, 0, 0, step, prefix),
     execution,
     observe,
   )

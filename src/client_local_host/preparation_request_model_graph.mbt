@@ -246,20 +246,8 @@ pub fn[I] prepare_request_model_graph(
       // envelope already owned by this Request, with the actual call count.
       // These products coexist until issuance, including a refused current.
       // No codec maximum, JS estimate, second policy or new tariff is used.
-      let calls = match serialization {
-        None =>
-          (if keyed_native_profile is Some(_) { 3L } else { 2L }) +
-          (terminal - step).to_int64()
-        Some(component) => {
-          if component.step >= step {
-            return Err(Preparation(Policy))
-          }
-          // One mapping preparation plus each actual Content consumer and
-          // post-Infer Fragment. The component's own lowering is already held
-          // by this SAME Request and is not constructed or priced again.
-          (terminal - component.step).to_int64()
-        }
-      }
+      let calls = (if keyed_native_profile is Some(_) { 3L } else { 2L }) +
+        (terminal - step).to_int64()
       guard @execution.checked_preparation_add_product(
           storage_bytes, variable_data, calls,
         )
@@ -374,31 +362,16 @@ pub fn[I] prepare_request_model_graph(
         physical_equal(original, geometry) else {
         return Err(Preparation(ForeignOriginal))
       }
-      let issued = match serialization {
-        None =>
-          @publication_host.issue_installed_client_composed_infer_plan_graph(
-            occurrence,
-            execution,
-            client_local_owner_sequence_limits(prepared),
-            100000,
-            10000,
-            100,
-            construction=Some(original),
-            keyed_native_read~,
-          )
-        Some(component) =>
-          @publication_host.issue_prepared_client_serialized_infer_plan_graph(
-            occurrence,
-            component,
-            execution,
-            client_local_owner_sequence_limits(prepared),
-            100000,
-            10000,
-            100,
-            include_results=false,
-            construction=Some(original),
-          )
-      }
+      let issued = @publication_host.issue_installed_client_composed_infer_plan_graph(
+        occurrence,
+        execution,
+        client_local_owner_sequence_limits(prepared),
+        100000,
+        10000,
+        100,
+        construction=Some(original),
+        keyed_native_read~,
+      )
       let graph = match issued {
         Err(issue) => return Err(ModelGraph(issue))
         Ok(value) => value

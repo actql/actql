@@ -49,6 +49,10 @@ pub fn measure_installed_client_composed_infer_graph_construction(
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(UnsupportedProgram)
   }
+  if serialization is Some(content) &&
+    !client_infer_content_original_matches(occurrence, content) {
+    return Err(UnsupportedProgram)
+  }
   let prepared = occurrence.owner
   let bound = occurrence.preparation
   let step = occurrence.step
@@ -117,24 +121,18 @@ pub fn measure_installed_client_composed_infer_graph_construction(
   }
   // The Model's original incoming fragment is independent of the retained
   // Lookup component, which the enclosing graph places at its own Task.
-  let ordinary_prefix = match serialization {
-    None =>
-      Some(
-        match
-          measure_client_infer_fragment_construction(
-            occurrence,
-            step - 1,
-            sequence_limits,
-            max_wire_bytes,
-            max_nodes,
-            max_depth,
-          ) {
-          Err(MissingOutput) if step == 0 => return Err(UnsupportedProgram)
-          Err(issue) => return Err(Input(issue))
-          Ok(value) => value
-        },
-      )
-    Some(_) => None
+  let (prefix, prefix_input) = match
+    measure_client_infer_fragment_construction(
+      occurrence,
+      step - 1,
+      sequence_limits,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Err(MissingOutput) if step == 0 => return Err(UnsupportedProgram)
+    Err(issue) => return Err(Input(issue))
+    Ok(value) => value
   }
   let mappings = match
     @lower.prepare_infer_inputs(
@@ -217,100 +215,12 @@ pub fn measure_installed_client_composed_infer_graph_construction(
       fragments.push(left)
       fragments.push(joined)
     }
-    match serialization {
-      None => {
-        let (prefix, input) = ordinary_prefix.unwrap()
-        fragments.push(prefix)
-        pipeline_inputs.push(input)
-        nodes.push(prefix.fragment)
-        producers.push((step - 1, prefix.node_id, prefix.output_port))
-      }
-      Some(component) => {
-        guard physical_equal(component.owner, prepared) &&
-          physical_equal(@lower.serialization_owner(component.barrier), bound) &&
-          component.task == occurrence.task &&
-          component.step < step &&
-          client_serialization_graph_original_parts(
-            component, prepared, max_wire_bytes, max_nodes, max_depth,
-          )
-          is Some((content_nodes, content_edges, content_roots)) &&
-          content_roots.is_empty() else {
-          return Err(UnsupportedProgram)
-        }
-        // These are original admitted values, not another graph-wire parse.
-        for
-          (originals, measured) in [
-            (content_nodes, nodes),
-            (content_edges, edges),
-          ] {
-          for original in originals {
-            let writer = @encode.measuring_writer(
-              max_wire_bytes, max_nodes, max_depth,
-            )
-            @canonical.emit_value(original, writer)
-            measured.push(@encode.finish_measurement_usage(writer))
-          }
-        }
-        producers.push(
-          (
-            component.step,
-            component.output.node_id,
-            component.output.output_port,
-          ),
-        )
-        for next in (component.step + 1)..<step {
-          let (fragment, input) = match
-            measure_client_serialized_infer_fragment_construction(
-              occurrence, component, next, sequence_limits, max_wire_bytes, max_nodes,
-              max_depth,
-            ) {
-            Err(issue) => return Err(Input(issue))
-            Ok(value) => value
-          }
-          fragments.push(fragment)
-          pipeline_inputs.push(input)
-          nodes.push(fragment.fragment)
-          guard @lower.node_at(@lower.bound_preparation(bound), next)
-            is Some(consumer) else {
-            return Err(UnsupportedProgram)
-          }
-          for port in 0..<@lower.node_input_count(consumer) {
-            guard @lower.node_input_target(consumer, port)
-              is Some(@pipeline.Step(source)) else {
-              return Err(UnsupportedProgram)
-            }
-            let mut producer : (Int32, String, String)? = None
-            for candidate in producers {
-              if candidate.0 == source {
-                producer = Some(candidate)
-              }
-            }
-            guard producer is Some((_, name, output)) else {
-              return Err(UnsupportedProgram)
-            }
-            let writer = @encode.measuring_writer(
-              max_wire_bytes, max_nodes, max_depth,
-            )
-            emit_client_compilation_data_edge(
-              writer,
-              "relation",
-              (),
-              name,
-              output,
-              fragment.node_id,
-              "input_" + port.to_string(),
-              measure_client_fragment_cid,
-            )
-            edges.push(@encode.finish_measurement_usage(writer))
-          }
-          producers.push((next, fragment.node_id, fragment.output_port))
-        }
-      }
-    }
-    let (prefix_step, prefix_id, prefix_port) = producers[producers.length() - 1]
-    if prefix_step != step - 1 {
-      return Err(UnsupportedProgram)
-    }
+    fragments.push(prefix)
+    pipeline_inputs.push(prefix_input)
+    nodes.push(prefix.fragment)
+    let prefix_id = prefix.node_id
+    let prefix_port = prefix.output_port
+    producers.push((step - 1, prefix_id, prefix_port))
     nodes.push(barrier_node)
     producers.push((step, barrier_id, output_port))
     let edge_writer = @encode.measuring_writer(
@@ -330,13 +240,7 @@ pub fn measure_installed_client_composed_infer_graph_construction(
     for next in (step + 1)..<(terminal + 1) {
       let (fragment, prepared_input) = match
         measure_client_infer_fragment_construction(
-          occurrence,
-          next,
-          sequence_limits,
-          max_wire_bytes,
-          max_nodes,
-          max_depth,
-          serialization_boundary=serialization.map(component => component.step),
+          occurrence, next, sequence_limits, max_wire_bytes, max_nodes, max_depth,
         ) {
         Err(issue) => return Err(Input(issue))
         Ok(value) => value

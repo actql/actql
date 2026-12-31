@@ -542,7 +542,6 @@ fn issue_client_infer_compute_fragment(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  serialization_boundary~ : Int32? = None,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   guard step > infer_step &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(output) else {
@@ -561,7 +560,6 @@ fn issue_client_infer_compute_fragment(
       max_nodes,
       max_depth,
       infer_boundary=Some(infer_step),
-      serialization_boundary~,
     ) {
     Ok(original) => original
     Err(issue) => return Err(Pipeline(issue))
@@ -571,32 +569,6 @@ fn issue_client_infer_compute_fragment(
     @pipeline.Step(step),
     "task_" + task.to_string() + "_after_infer_" + step.to_string(),
     construction,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
-/// Issue a pure suffix fragment with an explicit input port for its authentic
-/// Content producer. The producer's byte generation is not in the AoA body.
-fn issue_client_serialized_infer_compute_fragment(
-  component : ClientSerializationPlanGraph,
-  infer_step : Int32,
-  step : Int32,
-  sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
-  if step >= infer_step {
-    return Err(MissingOutput)
-  }
-  issue_client_serialized_compute_fragment(
-    component,
-    infer_step - 1,
-    step,
-    sequence_limits,
     max_wire_bytes,
     max_nodes,
     max_depth,

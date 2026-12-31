@@ -87,6 +87,9 @@ pub fn issue_prepared_client_composed_task_plan_graph(
     false,
     [],
     infer=Some(infer),
+    serialization=infer.serialization.map(
+      client_borrowed_serialization_task_component,
+    ),
   )
 }
 
@@ -145,6 +148,8 @@ fn issue_client_multi_infer_task_plan_graph(
     ) {
     Err(issue) => return Err(issue)
     Ok(NoCompilerContent) => None
+    Ok(BorrowedCompilerContent(original)) =>
+      Some(client_borrowed_serialization_task_component(original))
     Ok(CompilerContent(selected)) =>
       match
         issue_client_terminal_model_content_component(
@@ -177,7 +182,29 @@ fn select_client_terminal_model_content_output(
   components : Array[ClientInferPlanGraph],
   source_free_policy : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientCompilerContentPlan, ClientTaskPlanGraphIssue] {
+  let mut input_content = None
+  for model in components {
+    if model.serialization is Some(content) {
+      guard (match input_content {
+          None => true
+          Some(original) => physical_equal(original, content)
+        }) &&
+        physical_equal(model.owner, value) &&
+        client_infer_content_original_matches(model.occurrence, content) &&
+        (match source_free_policy {
+          Some(policy) => physical_equal(policy, content.policy)
+          None => true
+        }) else {
+        return Err(Serialization(UnsupportedGraph))
+      }
+      input_content = Some(content)
+    }
+  }
+  if input_content is Some(original) {
+    return Ok(BorrowedCompilerContent(original))
+  }
   let selected = match checked_client_content_producer(value.graph) {
+    ModelContentInput => return Err(Serialization(UnsupportedGraph))
     ModelContentOutput(original) => original
     UnsupportedContent => return Err(Serialization(UnsupportedGraph))
     _ => return Ok(NoCompilerContent)
@@ -216,7 +243,6 @@ fn issue_client_terminal_model_content_component(
     value, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
   )
   .map(content => {
-    selected,
     serialization: { ..content, model_producer: selected.model, },
     input: if selected.direct_model is Some(_) {
       content.output
@@ -228,6 +254,19 @@ fn issue_client_terminal_model_content_component(
     external_ports: [],
   })
   .map_err(issue => Serialization(issue))
+}
+
+///|
+fn client_borrowed_serialization_task_component(
+  original : ClientSerializationPlanGraph,
+) -> ClientSerializationTaskComponent {
+  {
+    serialization: original,
+    input: original.input,
+    output: original.output,
+    graph: original.graph,
+    external_ports: [],
+  }
 }
 
 ///|
@@ -326,12 +365,15 @@ fn issue_client_task_plan_graph(
     guard physical_equal(original.owner, value) &&
       original.task >= 0 &&
       original.task < count &&
-      (component.selected.task, component.selected.step) ==
-      (original.task, original.step) &&
-      (match component.selected.model {
-        None => effects && components.is_empty()
+      (match original.model_producer {
         Some(model) =>
-          components.any(original => physical_equal(model, original))
+          components.any(candidate => physical_equal(model, candidate))
+        None =>
+          (effects && components.is_empty()) ||
+          components.any(model => {
+            model.serialization is Some(content) &&
+            physical_equal(original, content)
+          })
       }) else {
       return Err(UnsupportedGraph)
     }
@@ -410,11 +452,7 @@ fn issue_client_task_plan_graph(
         }
     }
     let input = match selected {
-      Some(infer) if task == infer.task =>
-        match infer.serialization {
-          Some(component) => component.input
-          None => infer.input
-        }
+      Some(infer) if task == infer.task => infer.input
       _ if content is Some(component) => component.input
       _ => fragment
     }
