@@ -532,6 +532,52 @@ test "Project contents lends the admitted listing and response profile only to i
     @rows.row_declaration_file_read_physical_source(other.declaration, profile)
     is None,
   )
+  let prepared = relation_snapshot_fixture_program(
+    relation_snapshot_fixture_declaration(),
+  )
+  let request = @host.prepare_client_request_identity(
+    prepared,
+    "sha256:" + "2".repeat(64),
+    "saved-listing-occurrence",
+    @host.source_free_caller_input_intent_cid(),
+  ).unwrap()
+  let origin = origins
+    .content_origin(content.source_ref, content.view_cid)
+    .unwrap()
+  let original_listing : NativeRecoveredSourceView = {
+    reference: listing.source_ref,
+    cid: listing.view_cid,
+    declaration: Some(declaration),
+  }
+  let selected_listing = Ok(Some(original_listing))
+  let unrelated = Ok(
+    Some({
+      ..original_listing,
+      reference: content.source_ref,
+      cid: content.view_cid,
+    }),
+  )
+  let select = (inputs : Array[Result[NativeRecoveredSourceView?, Unit]]) => {
+    origins.select_lookup_listing(
+      origin,
+      inputs.length(),
+      index => inputs[index],
+      request,
+      () => true,
+    )
+  }
+  assert_true(
+    select([Ok(None), unrelated, selected_listing]) is Some((2, _, _)),
+  )
+  assert_true(select([Ok(None), unrelated]) is None)
+  assert_true(select([Err(()), selected_listing]) is None)
+  assert_true(select([selected_listing, selected_listing]) is None)
+  assert_true(
+    select([
+      Ok(Some({ ..original_listing, declaration: Some(other.declaration), })),
+    ])
+    is None,
+  )
   let ambiguous : NativeLocalListingOrigins = {
     project: Some({
       ..selected,
