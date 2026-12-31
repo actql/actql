@@ -621,9 +621,9 @@ fn issue_client_infer_plan_graph_for_occurrence(
             )
           }
           None =>
-            if client_infer_selected_input(occurrence) is Some(_) {
+            if client_infer_selected_input(occurrence) is Some((_, port)) {
               prepare_client_infer_selected_input_pipeline(
-                occurrence, sequence_limits,
+                occurrence, port, sequence_limits,
               ).bind(input => {
                 issue_constructed_client_infer_fragment(
                   occurrence,
