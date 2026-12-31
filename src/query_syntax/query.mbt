@@ -1055,69 +1055,127 @@ fn QueryParser::expression(
 }
 
 ///|
-fn QueryParser::aggregate_expression(
-  self : QueryParser,
-  prefix : String,
-  stop_before_star~ : Bool = false,
-) -> (Expression, Array[(NamePart, AggregateCall)]) raise QueryAbort {
-  let calls : Array[(NamePart, AggregateCall)] = []
-  let serial = [self.synthetic_sources]
-  let syntax_nodes = [0]
-  let limits = {
+priv struct AggregateFragment {
+  mut serial : Int32
+  mut syntax_nodes : Int32
+}
+
+///|
+fn QueryParser::aggregate_fragment_limits(self : Self) -> ExpressionLimits {
+  {
     ..self.limits.expression,
     max_nodes: self.limits.expression.max_nodes - self.expression_nodes,
     max_work: self.limits.expression.max_work.min(
       self.limits.max_work - self.work,
     ),
   }
+}
+
+///|
+fn QueryParser::open_aggregate_fragment(
+  self : Self,
+  fragment : AggregateFragment,
+  index : Int32,
+  limits : ExpressionLimits,
+) -> QueryParser {
+  {
+    source: self.source,
+    limits: {
+      ..self.limits,
+      expression: limits,
+      max_work: limits.max_work,
+      max_syntax_nodes: self.limits.max_syntax_nodes -
+      self.syntax_nodes -
+      fragment.syntax_nodes,
+    },
+    index,
+    work: 0,
+    expression_nodes: 0,
+    syntax_nodes: 0,
+    source_depth: 0,
+    synthetic_sources: fragment.serial,
+    binding_scopes: [],
+  }
+}
+
+///|
+fn AggregateFragment::retain(
+  self : Self,
+  parser : QueryParser,
+  name : NamePart,
+) -> (NamePart, Int32, Int32, Int32) {
+  self.serial = parser.synthetic_sources
+  self.syntax_nodes += parser.syntax_nodes
+  (name, parser.index, parser.work, parser.expression_nodes)
+}
+
+///|
+fn QueryParser::finish_aggregate_fragment(
+  self : Self,
+  fragment : AggregateFragment,
+  expression : Expression,
+  next : Int32,
+  embedded_nodes : Int32,
+) -> Unit raise QueryAbort {
+  self.spend(expression.work)
+  self.expression_nodes += expression.nodes.length() + embedded_nodes
+  self.syntax_nodes += fragment.syntax_nodes
+  self.index = next
+  self.synthetic_sources = fragment.serial
+}
+
+///|
+fn QueryParser::aggregate_fragment_diagnostic(
+  self : Self,
+  failure : QueryAbort,
+) -> Diagnostic {
+  match failure {
+    QueryExpression(error) => error
+    QueryAggregateOrderRequired(at) =>
+      {
+        issue: AggregateOrderRequired,
+        span: Some(
+          @origin.span(@origin.range(self.source.document, at, at).unwrap()),
+        ),
+      }
+    QueryAbort(message, at) =>
+      {
+        issue: Syntax(message),
+        span: Some(
+          @origin.span(@origin.range(self.source.document, at, at).unwrap()),
+        ),
+      }
+  }
+}
+
+///|
+fn QueryParser::aggregate_expression(
+  self : QueryParser,
+  prefix : String,
+  stop_before_star~ : Bool = false,
+) -> (Expression, Array[(NamePart, AggregateCall)]) raise QueryAbort {
+  let calls : Array[(NamePart, AggregateCall)] = []
+  let fragment : AggregateFragment = {
+    serial: self.synthetic_sources,
+    syntax_nodes: 0,
+  }
+  let limits = self.aggregate_fragment_limits()
   let primary = fn(
     index : Int32,
     limits : ExpressionLimits,
   ) -> Result[(NamePart, Int32, Int32, Int32)?, Diagnostic] {
-    let parser : QueryParser = {
-      source: self.source,
-      limits: {
-        ..self.limits,
-        expression: limits,
-        max_work: limits.max_work,
-        max_syntax_nodes: self.limits.max_syntax_nodes -
-        self.syntax_nodes -
-        syntax_nodes[0],
-      },
-      index,
-      work: 0,
-      expression_nodes: 0,
-      syntax_nodes: 0,
-      source_depth: 0,
-      synthetic_sources: serial[0],
-      binding_scopes: [],
-    }
+    let parser = self.open_aggregate_fragment(fragment, index, limits)
     if !parser.aggregate_head() {
       return Ok(None)
     }
     try {
       let call = parser.aggregate()
       let name = parser.fresh_producer(prefix)
-      serial[0] = parser.synthetic_sources
-      syntax_nodes[0] += parser.syntax_nodes
+      let retained = fragment.retain(parser, name)
       calls.push((name, call))
-      Ok(Some((name, parser.index, parser.work, parser.expression_nodes)))
+      Ok(Some(retained))
     } catch {
-      QueryExpression(error) => Err(error)
-      QueryAggregateOrderRequired(at) =>
-        Err({
-          issue: AggregateOrderRequired,
-          span: Some(
-            @origin.span(@origin.range(self.source.document, at, at).unwrap()),
-          ),
-        })
-      QueryAbort(message, at) =>
-        Err({
-          issue: Syntax(message),
-          span: Some(
-            @origin.span(@origin.range(self.source.document, at, at).unwrap()),
-          ),
-        })
+      failure => Err(self.aggregate_fragment_diagnostic(failure))
     }
   }
   match
@@ -1129,11 +1187,7 @@ fn QueryParser::aggregate_expression(
       stop_before_star~,
     ) {
     Ok((expression, next, embedded_nodes)) => {
-      self.spend(expression.work)
-      self.expression_nodes += expression.nodes.length() + embedded_nodes
-      self.syntax_nodes += syntax_nodes[0]
-      self.index = next
-      self.synthetic_sources = serial[0]
+      self.finish_aggregate_fragment(fragment, expression, next, embedded_nodes)
       (expression, calls)
     }
     Err(error) => raise QueryExpression(error)

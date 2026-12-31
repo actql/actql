@@ -80,7 +80,7 @@ pub fn select_group_string_limit(
   max_work : Int32,
   max_candidates : Int32,
 ) -> Result[GroupStringLimit, GroupStringLimitIssue] {
-  select_string_limit(owner, requirement, max_work, max_candidates, false)
+  select_string_limit(owner, requirement, max_work, max_candidates, GroupLimit)
 }
 
 ///|
@@ -91,26 +91,13 @@ pub fn select_analytic_string_limit(
   max_work : Int32,
   max_candidates : Int32,
 ) -> Result[GroupStringLimit, GroupStringLimitIssue] {
-  select_string_limit(owner, requirement, max_work, max_candidates, true)
-}
-
-///|
-fn aggregate_limit_call(
-  operation : @relation.CheckedOperation,
-  index : Int32,
-  analytic : Bool,
-) -> @relation.CheckedAggregate? {
-  if analytic {
-    guard @relation.analytic(operation) is Some(body) &&
-      @relation.analytic_call_for_validation(body, index) is Some(call) &&
-      call.function is @relation.Aggregate(aggregate) else {
-      return None
-    }
-    Some(aggregate)
-  } else {
-    guard @relation.group(operation) is Some(group) else { return None }
-    @relation.aggregate_for_validation(group, index)
-  }
+  select_string_limit(
+    owner,
+    requirement,
+    max_work,
+    max_candidates,
+    AnalyticLimit,
+  )
 }
 
 ///|
@@ -119,93 +106,36 @@ fn select_string_limit(
   requirement : Int32,
   max_work : Int32,
   max_candidates : Int32,
-  analytic : Bool,
+  scope : AggregateLimitScope,
 ) -> Result[GroupStringLimit, GroupStringLimitIssue] {
   if max_work < 0 || max_candidates < 1 {
     return Err(InvalidLimits)
   }
-  let mut work = owner.work
-  let spend = fn() -> Bool {
-    if work >= max_work {
-      return false
-    }
-    work += 1
-    true
-  }
-  guard spend() else { return Err(BudgetExceeded) }
-  guard owner.requirements.entries.get(requirement) is Some(site) &&
-    site.requirement is @pipeline.RelationRequirement(pending) &&
-    pending.kind is @relation.AggregateEnvelope else {
+  guard owner.work < max_work else { return Err(BudgetExceeded) }
+  guard select_aggregate_limit_site(owner, requirement, scope) is Some(selected) &&
+    @relation.aggregate_function(selected.call) is @relation.StringAgg else {
     return Err(InvalidRequirement)
   }
-  guard @pipeline.step_at(site.pipeline, site.step) is Some(step) else {
-    return Err(InvalidRequirement)
-  }
-  let operation = match step.operation {
-    @pipeline.Unary(op) => op
-    @pipeline.WindowGroup(op) if !analytic => op
-    _ => return Err(InvalidRequirement)
-  }
-  guard (if analytic {
-      @relation.analytic(operation) is Some(_)
-    } else {
-      @relation.operation(operation) == @relation.Group
-    }) &&
-    step.input is Some(_) else {
-    return Err(InvalidRequirement)
-  }
-  guard aggregate_limit_call(operation, site.index, analytic) is Some(call) &&
-    @relation.aggregate_function(call) is @relation.StringAgg else {
-    return Err(InvalidRequirement)
-  }
+  let { site, call, .. } = selected
   let stages = owner.requirements.stages
   let closure = stages.contexts[site.stage].context.capacity
   let policy = @capacity.application_closure_policy(closure)
   let host = @policy.ceiling(policy, "max_aggregate_string_bytes")
-  let mut guard_value = None
-  let mut guard_resolution = None
-  match @relation.aggregate_byte_limit(call) {
-    Some(@relation.Literal(value)) => guard_value = Some(value)
-    Some(@relation.Parameter(name)) => {
-      // Use the owned resolution index over this operation's contiguous group.
-      // Unrelated Program scalars do not participate in aggregate guards.
-      let first = requirement - site.index
-      for offset in 0..<@pipeline.operation_obligations_count(site.obligations) {
-        guard spend() else { return Err(BudgetExceeded) }
-        guard owner.states[first + offset] is Resolved(Scalar(resolution)) else {
-          continue
-        }
-        if resolution.site.stage == site.stage &&
-          resolution.site.producer_visit == site.producer_visit &&
-          physical_equal(resolution.site.pipeline, site.pipeline) &&
-          resolution.site.step == site.step &&
-          aggregate_limit_call(operation, resolution.site.index, analytic)
-          is Some(aggregate) &&
-          physical_equal(aggregate, call) {
-          if resolution.site.requirement is @pipeline.RelationRequirement(p) &&
-            p.kind is @relation.BoundInteger(name=bound_name, ..) {
-            let cost = Int32::min(name.length(), bound_name.length()) + 1
-            if cost > max_work - work {
-              return Err(BudgetExceeded)
-            }
-            work += cost
-            if name != bound_name {
-              continue
-            }
-            guard resolution.value is Integer(value) else {
-              return Err(UnresolvedGuard)
-            }
-            guard_value = Some(value)
-            guard_resolution = Some(resolution)
-          }
-        }
-      }
-      if guard_value is None {
-        return Err(UnresolvedGuard)
-      }
-    }
-    None => ()
+  let (guard_value, guard_resolution, guard_work) = match
+    resolve_aggregate_limit_guard(
+      owner,
+      requirement,
+      selected,
+      @relation.aggregate_byte_limit(call),
+      scope,
+      owner.work + 1,
+      max_work,
+    ) {
+    Ok(resolved) => resolved
+    Err(GuardBudgetExceeded) => return Err(BudgetExceeded)
+    Err(GuardUnresolved) => return Err(UnresolvedGuard)
   }
+  let work = guard_work
   let mut maximum = None
   let mut count = 0
   if host is Some(ceiling) {

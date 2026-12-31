@@ -92,6 +92,8 @@ pub fn bind_author_guards(AuthorGuards, @parameter_binding.BoundValues?, max_wor
 
 pub fn bind_contextual_guards(ContextualClosure, Array[@parameter_binding.BoundValues?], max_work~ : Int32, max_text_bytes~ : Int32) -> Result[BoundGuardClosure, ProducerOrderIssue]
 
+pub fn bound_author_guards_match(CheckedPipeline, BoundAuthorGuards?, BoundAuthorGuards) -> Bool
+
 pub fn bound_guard_bindings(BoundAuthorGuards) -> @parameter_binding.BoundValues?
 
 pub fn bound_guard_closure_at(BoundGuardClosure, Int32) -> BoundAuthorGuards?
@@ -419,6 +421,8 @@ pub fn resolve_group_orders(CheckedPipeline, Int32, max_work~ : Int32, max_text_
 pub fn resolve_nest_order(CheckedPipeline, Int32, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[NestOrder, Issue]
 
 pub fn row_count(CheckedPipeline, Target) -> RowCount?
+
+pub fn same_bound_guard_bindings(BoundAuthorGuards, BoundAuthorGuards) -> Bool
 
 pub fn schema_at(CheckedPipeline, Target) -> @relation_schema.Schema?
 

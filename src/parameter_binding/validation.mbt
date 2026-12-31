@@ -22,21 +22,11 @@ fn charge_text(
   text : String,
   cursor : @decode.Cursor,
   budget : Budget,
-  identifier~ : Bool = false,
 ) -> Unit raise Abort {
   match @scalar.admit_utf8_length(text, budget.text) {
     Ok(size) => budget.text -= size
     Err(@scalar.MalformedUtf16(_)) => invalid(cursor, InvalidUnicode)
     Err(_) => invalid(cursor, BudgetExceeded)
-  }
-  if identifier {
-    match @canonical.normalize_nfc_lf(text) {
-      Ok(normalized) =>
-        if normalized != text {
-          invalid(cursor, NonCanonicalText)
-        }
-      Err(_) => invalid(cursor, InvalidUnicode)
-    }
   }
 }
 
@@ -46,7 +36,15 @@ fn charge_key(
   child : @decode.Cursor,
   budget : Budget,
 ) -> Unit raise Abort {
-  charge_text(key, child, budget, identifier=true) catch {
+  let (remaining, result) = @contract.canonical_text_charge(key, budget.text)
+  budget.text = remaining
+  let kind = match result {
+    Ok(_) => return
+    Err(@contract.TextChargeInvalidUnicode) => InvalidUnicode
+    Err(@contract.TextChargeBudgetExceeded) => BudgetExceeded
+    Err(@contract.TextChargeNonCanonical) => NonCanonicalText
+  }
+  invalid(child, kind) catch {
     Abort(ParameterIssue(kind, path~, ..)) =>
       raise Abort(
         ParameterIssue(

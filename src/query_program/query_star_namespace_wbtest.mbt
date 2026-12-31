@@ -263,7 +263,11 @@ test "shared namespace DAG does not retain one field join per expanded visit" {
     namespace_member(
       columns[0].name_view,
       { value: "f0_", quoted: false, },
-      _ => (),
+      {
+        remaining: 512,
+        expression: Some(expression),
+        node: @query.expression_root(expression),
+      },
       expression,
       @query.expression_root(expression),
     )

@@ -34,64 +34,12 @@ pub fn read_model_execution_contract(
   limits : Limits,
   max_work : Int32,
 ) -> Result[ModelExecutionContract, ModelTaskIssue] {
-  if limits.max_bytes < 0 ||
-    limits.max_nodes < 0 ||
-    limits.max_depth < 0 ||
-    max_work < 0 {
-    return Err({ kind: InvalidLimits, source: None, })
-  }
-  if bytes.length() > limits.max_bytes {
-    return Err({ kind: BodyLimit, source: None, })
-  }
-  // Byte work bounds parsing and both canonical hash passes, independently of
-  // later semantic inspection. Reserve each pass before entering it.
-  if bytes.length() > max_work {
-    return Err({ kind: WorkLimit, source: None, })
-  }
-  let tree = match
-    @source.parse_json_bytes(bytes, {
-      max_input_bytes: limits.max_bytes,
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-    }) {
-    Ok(v) => v
-    Err(e) =>
-      return Err({
-        kind: match e.issue {
-          InputLimit | NodeLimit | DepthLimit => BodyLimit
-          _ => InvalidBody
-        },
-        source: None,
-      })
-  }
-  let root = match
-    @decode.admit(tree, {
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-      max_string_bytes: limits.max_bytes,
-      max_total_string_bytes: limits.max_bytes,
-    }) {
-    Ok(v) => v
-    Err(_) => return Err({ kind: BodyLimit, source: None, })
-  }
-  let b : ModelTaskBudget = {
-    limits: {
-      bodies: limits,
-      contracts: { max_nodes: 0, max_depth: 0, max_text_bytes: 0, },
-      max_work,
-    },
-    work: bytes.length(),
-    contract_nodes: 0,
-    contract_text: 0,
+  let (root, b, (_, size, nodes)) = match
+    read_canonical_model_body(bytes, limits, max_work) {
+    Ok(body) => body
+    Err(issue) => return Err(issue)
   }
   try {
-    model_task_charge(b, bytes.length(), root)
-    let (full, size, nodes) = hash(root, limits, false) catch {
-      _ => model_task_fail(InvalidBody, root)
-    }
-    if full != "sha256:" + @sha.hex(bytes) {
-      model_task_fail(InvalidBody, root)
-    }
     let o = model_task_object(
       root,
       [

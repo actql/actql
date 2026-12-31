@@ -182,47 +182,8 @@ fn flatten(
         } else {
           children.push((body, Form))
         }
-      "negate"
-      | "not"
-      | "is_null"
-      | "not_null"
-      | "is_true"
-      | "is_false"
-      | "is_unknown"
-      | "len"
-      | "array_length"
-      | "unix_seconds"
-      | "byte_length"
-      | "farm_fingerprint"
-      | "sha256"
-      | "unicode"
-      | "chr"
-      | "reverse"
-      | "sqrt"
-      | "cbrt"
-      | "sin"
-      | "cos"
-      | "tan"
-      | "asin"
-      | "acos"
-      | "atan"
-      | "sinh"
-      | "cosh"
-      | "tanh"
-      | "asinh"
-      | "acosh"
-      | "atanh"
-      | "exp"
-      | "ln"
-      | "log10"
-      | "abs"
-      | "sign"
-      | "safe_negate"
-      | "floor"
-      | "lower"
-      | "upper"
-      | "nfkc"
-      | "case_fold" => children.push((body, Form))
+      tag if @syntax.has_direct_unary_operand(tag) =>
+        children.push((body, Form))
       _ =>
         for child in decoded(@decode.elements(body), body) {
           children.push((child, Form))

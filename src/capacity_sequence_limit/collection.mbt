@@ -68,7 +68,8 @@ pub fn check_applications(
       return Err(ForeignPolicy(i))
     }
     if app.guards is Some(bound) {
-      if guards is Some(previous) && !same_guard_bindings(previous, bound) {
+      if guards is Some(previous) &&
+        !@pipeline.same_bound_guard_bindings(previous, bound) {
         return Err(ForeignGuardBindings(i))
       }
       guards = Some(bound)

@@ -31,6 +31,8 @@ pub fn cancel_checked_emission(CheckedEmission) -> Unit
 
 pub fn cancel_type_equality(TypeEquality) -> Unit
 
+pub fn canonical_text_charge(String, Int32) -> (Int32, Result[Unit, CanonicalTextChargeIssue])
+
 pub fn checked_emission_construction_extent(Int32) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn checked_emission_geometry(Contract, max_depth? : Int32) -> CheckedEmissionGeometry?
@@ -144,6 +146,12 @@ pub(all) enum AdmissionError {
   InvalidLimits
   Decode(@decode_core.Issue)
   ContractIssue(ContractIssue, path~ : Array[@source_value.PathSegment], span~ : @source_span.Span)
+}
+
+pub enum CanonicalTextChargeIssue {
+  TextChargeInvalidUnicode
+  TextChargeBudgetExceeded
+  TextChargeNonCanonical
 }
 
 type CheckedEmission

@@ -47,22 +47,45 @@ fn field_invalid(
 }
 
 ///|
+pub enum CanonicalTextChargeIssue {
+  TextChargeInvalidUnicode
+  TextChargeBudgetExceeded
+  TextChargeNonCanonical
+}
+
+///|
+/// Charge the original UTF-8 bytes before checking canonical identifier text.
+pub fn canonical_text_charge(
+  text : String,
+  remaining : Int32,
+) -> (Int32, Result[Unit, CanonicalTextChargeIssue]) {
+  let size = match @scalar.admit_utf8_length(text, remaining) {
+    Ok(size) => size
+    Err(@scalar.MalformedUtf16(_)) =>
+      return (remaining, Err(TextChargeInvalidUnicode))
+    Err(_) => return (remaining, Err(TextChargeBudgetExceeded))
+  }
+  let canonical = match @canonical.normalize_nfc_lf(text) {
+    Ok(normalized) if normalized == text => Ok(())
+    Ok(_) => Err(TextChargeNonCanonical)
+    Err(_) => Err(TextChargeInvalidUnicode)
+  }
+  (remaining - size, canonical)
+}
+
+///|
 fn charge_text(
   text : String,
   cursor : @decode.Cursor,
   budget : Budget,
 ) -> Unit raise Abort {
-  match @scalar.admit_utf8_length(text, budget.text) {
-    Ok(size) => budget.text -= size
-    Err(@scalar.MalformedUtf16(_)) => invalid(cursor, InvalidUnicode)
-    Err(_) => invalid(cursor, BudgetExceeded)
-  }
-  match @canonical.normalize_nfc_lf(text) {
-    Ok(normalized) =>
-      if normalized != text {
-        invalid(cursor, NonCanonicalText)
-      }
-    Err(_) => invalid(cursor, InvalidUnicode)
+  let (remaining, result) = canonical_text_charge(text, budget.text)
+  budget.text = remaining
+  match result {
+    Ok(_) => ()
+    Err(TextChargeInvalidUnicode) => invalid(cursor, InvalidUnicode)
+    Err(TextChargeBudgetExceeded) => invalid(cursor, BudgetExceeded)
+    Err(TextChargeNonCanonical) => invalid(cursor, NonCanonicalText)
   }
 }
 

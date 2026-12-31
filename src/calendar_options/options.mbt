@@ -91,29 +91,21 @@ fn endpoint(
   params : Map[String, @contract.ParameterType],
 ) -> Endpoint raise Stop {
   spend(b, c, 1)
-  if @decode.view(c) is TextValue(text) {
-    if @value.admit(@contract.primitive(TimestampType, nullable=false), c, {
-        max_nodes: 1,
-        max_depth: 0,
-        max_text_bytes: 30,
-      })
-      is Err(_) ||
-      text.has_prefix("0000-") {
-      fail(c, InvalidTimestamp)
+  match @value.admit_timestamp_endpoint(c, params) {
+    Ok(@value.EndpointLiteral(text)) => {
+      if text.has_prefix("0000-") {
+        fail(c, InvalidTimestamp)
+      }
+      Literal(text)
     }
-    return Literal(text)
+    Ok(@value.EndpointParameter(name)) => Parameter(name)
+    Err(@value.EndpointDecode(issue)) => decoded(Err(issue))
+    Err(@value.EndpointInvalidTimestamp) => fail(c, InvalidTimestamp)
+    Err(@value.EndpointUnknownParameter(name, cursor)) =>
+      fail(cursor, UnknownParameter(name))
+    Err(@value.EndpointIncompatibleParameter(name, cursor)) =>
+      fail(cursor, IncompatibleParameter(name))
   }
-  let o = decoded(@decode.closed_object(c, ["$param"]))
-  let s = decoded(@decode.required(o, "$param"))
-  let name = decoded(@decode.text(s))
-  let ty = match params.get(name) {
-    Some(t) => t
-    None => fail(s, UnknownParameter(name))
-  }
-  if ty.contract.nullable || !(ty.contract.shape is @contract.Timestamp) {
-    fail(s, IncompatibleParameter(name))
-  }
-  Parameter(name)
 }
 
 ///|

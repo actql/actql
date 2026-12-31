@@ -99,7 +99,7 @@ pub fn select_group_array_limit(
   max_work : Int32,
   max_candidates : Int32,
 ) -> Result[GroupArrayLimit, GroupArrayLimitIssue] {
-  select_array_limit(owner, requirement, max_work, max_candidates, false)
+  select_array_limit(owner, requirement, max_work, max_candidates, GroupLimit)
 }
 
 ///|
@@ -109,7 +109,13 @@ pub fn select_analytic_array_limit(
   max_work : Int32,
   max_candidates : Int32,
 ) -> Result[GroupArrayLimit, GroupArrayLimitIssue] {
-  select_array_limit(owner, requirement, max_work, max_candidates, true)
+  select_array_limit(
+    owner,
+    requirement,
+    max_work,
+    max_candidates,
+    AnalyticLimit,
+  )
 }
 
 ///|
@@ -118,96 +124,38 @@ fn select_array_limit(
   requirement : Int32,
   max_work : Int32,
   max_candidates : Int32,
-  analytic : Bool,
+  scope : AggregateLimitScope,
 ) -> Result[GroupArrayLimit, GroupArrayLimitIssue] {
   if max_work < 0 || max_candidates < 1 {
     return Err(InvalidLimits)
   }
-  let mut work = owner.work
-  let spend = fn() -> Bool {
-    if work >= max_work {
-      return false
-    }
-    work += 1
-    true
-  }
-  guard spend() else { return Err(BudgetExceeded) }
-  guard owner.requirements.entries.get(requirement) is Some(site) &&
-    site.requirement is @pipeline.RelationRequirement(pending) &&
-    pending.kind is @relation.AggregateEnvelope else {
+  guard owner.work < max_work else { return Err(BudgetExceeded) }
+  guard select_aggregate_limit_site(owner, requirement, scope) is Some(selected) &&
+    @relation.aggregate_function(selected.call) is @relation.ArrayAgg else {
     return Err(InvalidRequirement)
   }
-  guard @pipeline.step_at(site.pipeline, site.step) is Some(step) else {
-    return Err(InvalidRequirement)
-  }
-  let operation = match step.operation {
-    @pipeline.Unary(op) => op
-    @pipeline.WindowGroup(op) if !analytic => op
-    _ => return Err(InvalidRequirement)
-  }
-  guard (if analytic {
-      @relation.analytic(operation) is Some(_)
-    } else {
-      @relation.operation(operation) == @relation.Group
-    }) &&
-    step.input is Some(input) else {
-    return Err(InvalidRequirement)
-  }
-  guard aggregate_limit_call(operation, site.index, analytic) is Some(call) &&
-    @relation.aggregate_function(call) is @relation.ArrayAgg else {
-    return Err(InvalidRequirement)
-  }
+  let { site, input, call, .. } = selected
   let stages = owner.requirements.stages
   let closure = stages.contexts[site.stage].context.capacity
   let policy = @capacity.application_closure_policy(closure)
   guard @policy.ceiling(policy, "max_aggregate_array_items") is Some(host) else {
     return Err(MissingHostCeiling)
   }
-  let mut guard_value = None
-  let mut guard_resolution = None
-  match @relation.aggregate_item_limit(call) {
-    Some(@relation.Literal(value)) => guard_value = Some(value)
-    Some(@relation.Parameter(name)) => {
-      // Requirement sites are contiguous within this operation's obligation
-      // group. Read the retained resolutions for that group, not every scalar
-      // prepared elsewhere in the Program.
-      let first = requirement - site.index
-      for offset in 0..<@pipeline.operation_obligations_count(site.obligations) {
-        guard spend() else { return Err(BudgetExceeded) }
-        guard owner.states[first + offset] is Resolved(Scalar(resolution)) else {
-          continue
-        }
-        if resolution.site.stage == site.stage &&
-          resolution.site.producer_visit == site.producer_visit &&
-          physical_equal(resolution.site.pipeline, site.pipeline) &&
-          resolution.site.step == site.step &&
-          aggregate_limit_call(operation, resolution.site.index, analytic)
-          is Some(aggregate) &&
-          physical_equal(aggregate, call) {
-          if resolution.site.requirement is @pipeline.RelationRequirement(p) &&
-            p.kind is @relation.BoundInteger(name=bound_name, ..) {
-            let cost = Int32::min(name.length(), bound_name.length()) + 1
-            if cost > max_work - work {
-              return Err(BudgetExceeded)
-            }
-            work += cost
-            if name != bound_name {
-              continue
-            }
-            guard resolution.value is Integer(value) else {
-              return Err(UnresolvedGuard)
-            }
-            guard_value = Some(value)
-            guard_resolution = Some(resolution)
-          }
-        }
-      }
-      if guard_value is None {
-        return Err(UnresolvedGuard)
-      }
-    }
-    None => ()
+  let (guard_value, guard_resolution, guard_work) = match
+    resolve_aggregate_limit_guard(
+      owner,
+      requirement,
+      selected,
+      @relation.aggregate_item_limit(call),
+      scope,
+      owner.work + 1,
+      max_work,
+    ) {
+    Ok(resolved) => resolved
+    Err(GuardBudgetExceeded) => return Err(BudgetExceeded)
+    Err(GuardUnresolved) => return Err(UnresolvedGuard)
   }
+  let mut work = guard_work
   let mut maximum = @policy.ceiling_value(host)
   let mut count = 1
   if guard_value is Some(value) {
@@ -240,7 +188,7 @@ fn select_array_limit(
     )
   }
   Ok({
-    input_law: if analytic {
+    input_law: if scope is AnalyticLimit {
       "actql.bound.analytic-array-input"
     } else {
       "actql.bound.array-aggregate-input"

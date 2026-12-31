@@ -19,6 +19,8 @@ pub fn emit_source(Expression, @encode_core.Writer) -> Unit raise @encode_core.E
 
 pub fn field_references(Expression) -> Array[FieldReference]
 
+pub fn has_direct_unary_operand(String) -> Bool
+
 pub fn location_path(Location) -> Array[@source_value.PathSegment]
 
 pub fn location_span(Location) -> @source_span.Span

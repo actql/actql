@@ -79,7 +79,7 @@ pub fn check_traversal_applications(
     }
     if app.guards is Some(bound) {
       if guards is Some(previous) &&
-        !same_capacity_guard_bindings(previous, bound) {
+        !@pipeline.same_bound_guard_bindings(previous, bound) {
         return Err(ForeignGuardBindings(i))
       }
       guards = Some(bound)
@@ -195,38 +195,9 @@ pub fn traversal_application_work(v : TraversalApplications) -> Int32 {
 }
 
 ///|
-fn same_capacity_guard_bindings(
-  a : @pipeline.BoundAuthorGuards,
-  b : @pipeline.BoundAuthorGuards,
-) -> Bool {
-  if !physical_equal(
-      @pipeline.author_guards_pipeline(@pipeline.bound_guard_occurrences(a)),
-      @pipeline.author_guards_pipeline(@pipeline.bound_guard_occurrences(b)),
-    ) {
-    return false
-  }
-  match (@pipeline.bound_guard_bindings(a), @pipeline.bound_guard_bindings(b)) {
-    (None, None) => true
-    (Some(a), Some(b)) => physical_equal(a, b)
-    _ => false
-  }
-}
-
-///|
 pub fn traversal_application_guard_bindings_match(
   v : TraversalApplications,
   expected : @pipeline.BoundAuthorGuards,
 ) -> Bool {
-  if !physical_equal(
-      v.pipeline,
-      @pipeline.author_guards_pipeline(
-        @pipeline.bound_guard_occurrences(expected),
-      ),
-    ) {
-    return false
-  }
-  match v.guards {
-    None => true
-    Some(bound) => same_capacity_guard_bindings(bound, expected)
-  }
+  @pipeline.bound_author_guards_match(v.pipeline, v.guards, expected)
 }

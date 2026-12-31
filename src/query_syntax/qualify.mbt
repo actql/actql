@@ -18,37 +18,16 @@ fn QueryParser::window_expression(
 ) -> (Expression, Array[Projection], Array[(NamePart, AggregateCall)]) raise QueryAbort {
   let windows : Array[Projection] = []
   let calls : Array[(NamePart, AggregateCall)] = []
-  let serial = [self.synthetic_sources]
-  let syntax_nodes = [0]
-  let limits = {
-    ..self.limits.expression,
-    max_nodes: self.limits.expression.max_nodes - self.expression_nodes,
-    max_work: self.limits.expression.max_work.min(
-      self.limits.max_work - self.work,
-    ),
+  let fragment : AggregateFragment = {
+    serial: self.synthetic_sources,
+    syntax_nodes: 0,
   }
+  let limits = self.aggregate_fragment_limits()
   let primary = fn(
     index : Int32,
     limits : ExpressionLimits,
   ) -> Result[(NamePart, Int32, Int32, Int32)?, Diagnostic] {
-    let parser : QueryParser = {
-      source: self.source,
-      limits: {
-        ..self.limits,
-        expression: limits,
-        max_work: limits.max_work,
-        max_syntax_nodes: self.limits.max_syntax_nodes -
-        self.syntax_nodes -
-        syntax_nodes[0],
-      },
-      index,
-      work: 0,
-      expression_nodes: 0,
-      syntax_nodes: 0,
-      source_depth: 0,
-      synthetic_sources: serial[0],
-      binding_scopes: [],
-    }
+    let parser = self.open_aggregate_fragment(fragment, index, limits)
     let window_head = match parser.peek().value {
       Word(name) | QuotedName(name) =>
         [
@@ -127,25 +106,9 @@ fn QueryParser::window_expression(
       } else {
         raise QueryAbort("Window call requires OVER", parser.peek().start)
       }
-      serial[0] = parser.synthetic_sources
-      syntax_nodes[0] += parser.syntax_nodes
-      Ok(Some((name, parser.index, parser.work, parser.expression_nodes)))
+      Ok(Some(fragment.retain(parser, name)))
     } catch {
-      QueryExpression(error) => Err(error)
-      QueryAggregateOrderRequired(at) =>
-        Err({
-          issue: AggregateOrderRequired,
-          span: Some(
-            @origin.span(@origin.range(self.source.document, at, at).unwrap()),
-          ),
-        })
-      QueryAbort(message, at) =>
-        Err({
-          issue: Syntax(message),
-          span: Some(
-            @origin.span(@origin.range(self.source.document, at, at).unwrap()),
-          ),
-        })
+      failure => Err(self.aggregate_fragment_diagnostic(failure))
     }
   }
   match
@@ -157,11 +120,7 @@ fn QueryParser::window_expression(
       stop_before_star~,
     ) {
     Ok((expression, next, embedded_nodes)) => {
-      self.spend(expression.work)
-      self.expression_nodes += expression.nodes.length() + embedded_nodes
-      self.syntax_nodes += syntax_nodes[0]
-      self.index = next
-      self.synthetic_sources = serial[0]
+      self.finish_aggregate_fragment(fragment, expression, next, embedded_nodes)
       (expression, windows, calls)
     }
     Err(error) => raise QueryExpression(error)

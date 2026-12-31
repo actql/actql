@@ -36,18 +36,10 @@ fn field_name(name : String) -> Bool {
 }
 
 ///|
-fn expression_role(
-  tag : String,
-  cursor : @decode.Cursor,
-  origin : Origin,
-) -> Role raise Stop {
+/// Whether the admitted syntax stores a single expression directly as its body.
+pub fn has_direct_unary_operand(tag : String) -> Bool {
   match tag {
-    "field" | "$param" | "literal" | "date_literal" | "template" => Data
-    "to_number"
-    | "to_string"
-    | "to_boolean"
-    | "to_timestamp"
-    | "negate"
+    "negate"
     | "not"
     | "is_null"
     | "not_null"
@@ -87,7 +79,21 @@ fn expression_role(
     | "lower"
     | "upper"
     | "nfkc"
-    | "case_fold" => Expr
+    | "case_fold" => true
+    _ => false
+  }
+}
+
+///|
+fn expression_role(
+  tag : String,
+  cursor : @decode.Cursor,
+  origin : Origin,
+) -> Role raise Stop {
+  match tag {
+    "field" | "$param" | "literal" | "date_literal" | "template" => Data
+    "to_number" | "to_string" | "to_boolean" | "to_timestamp" => Expr
+    tag if has_direct_unary_operand(tag) => Expr
     "trim" | "ltrim" | "rtrim" | "round" | "trunc" => {
       let body = decoded(
         @decode.required(decoded(@decode.open_object(cursor), origin), tag),

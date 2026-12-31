@@ -75,6 +75,82 @@ priv enum NamespaceVisit {
 }
 
 ///|
+priv struct NamespaceBudget {
+  mut remaining : Int32
+  expression : @query.Expression?
+  mut node : Int32
+}
+
+///|
+fn NamespaceBudget::spend(self : Self, amount : Int32) -> Unit raise Abort {
+  if amount < 0 || amount > self.remaining {
+    raise Abort(
+      Expression({
+        issue: @expression.WorkLimit,
+        origin: self.expression.bind(expression => {
+          @query.expression_origin(expression, self.node)
+        }),
+      }),
+    )
+  }
+  self.remaining -= amount
+}
+
+///|
+priv struct NamespaceWalk {
+  path : Array[NamespaceAccess]
+  undo : Array[NamespaceUndo]
+  pending : Array[NamespaceVisit]
+}
+
+///|
+// Keep the original DFS and rollback order. Consumers decide how Array and
+// row leaves are handled once their original namespace path is available.
+fn NamespaceWalk::next(
+  self : Self,
+  budget : NamespaceBudget,
+) -> NamespaceView? raise Abort {
+  while self.pending.pop() is Some(visit) {
+    budget.spend(1)
+    match visit {
+      Restore(mark) =>
+        while self.undo.length() > mark {
+          budget.spend(1)
+          match self.undo.pop().unwrap() {
+            Pop => ignore(self.path.pop())
+            Push(original) => self.path.push(original)
+          }
+        }
+      Enter(view) => {
+        budget.spend(1)
+        self.pending.push(Restore(self.undo.length()))
+        match view {
+          Joined(left, right) => {
+            budget.spend(2)
+            self.pending.push(Enter(right))
+            self.pending.push(Enter(left))
+          }
+          Member(receiver, name) => {
+            budget.spend(2)
+            self.path.push(Field(name))
+            self.undo.push(Pop)
+            self.pending.push(Enter(receiver))
+          }
+          Element(receiver) => {
+            budget.spend(2)
+            self.path.push(Item)
+            self.undo.push(Pop)
+            self.pending.push(Enter(receiver))
+          }
+          _ => return Some(view)
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
 // Walk shared original links with one mutable path and rollback log. Branches
 // save indices, never a copied path or a retained validation result. The live
 // path/log/DFS stack are bounded by the original namespace graph depth even
@@ -82,121 +158,91 @@ priv enum NamespaceVisit {
 fn namespace_validate_access(
   view : NamespaceView,
   access : NamespaceAccess,
-  spend : (Int32) -> Unit raise Abort,
+  budget : NamespaceBudget,
   expression : @query.Expression,
   node : Int32,
 ) -> Unit raise Abort {
   let path = [access]
   let undo : Array[NamespaceUndo] = []
   let pending : Array[NamespaceVisit] = [Enter(view)]
-  while pending.pop() is Some(visit) {
-    spend(1)
-    match visit {
-      Restore(mark) =>
-        while undo.length() > mark {
-          spend(1)
-          match undo.pop().unwrap() {
-            Pop => ignore(path.pop())
-            Push(original) => path.push(original)
+  let walk : NamespaceWalk = { path, undo, pending, }
+  while walk.next(budget) is Some(view) {
+    match view {
+      Array(item) =>
+        if path.last() is Some(Item) {
+          budget.spend(2)
+          ignore(path.pop())
+          undo.push(Push(Item))
+          if !path.is_empty() {
+            pending.push(Enter(item))
           }
         }
-      Enter(view) => {
-        spend(1)
-        pending.push(Restore(undo.length()))
-        match view {
-          Joined(left, right) => {
-            spend(2)
-            pending.push(Enter(right))
-            pending.push(Enter(left))
-          }
-          Member(receiver, name) => {
-            spend(2)
-            path.push(Field(name))
-            undo.push(Pop)
-            pending.push(Enter(receiver))
-          }
-          Element(receiver) => {
-            spend(2)
-            path.push(Item)
-            undo.push(Pop)
-            pending.push(Enter(receiver))
-          }
-          Array(item) =>
-            if path.last() is Some(Item) {
-              spend(2)
-              ignore(path.pop())
-              undo.push(Push(Item))
-              if !path.is_empty() {
-                pending.push(Enter(item))
+      Row(fields) =>
+        if path.last() is Some(Field(name)) {
+          let mut found = false
+          for field in fields {
+            budget.spend(1)
+            if field.name is Some(original) {
+              budget.spend(original.value.length())
+              budget.spend(name.value.length())
+              if same_name(original, name) {
+                found = true
+                budget.spend(2)
+                ignore(path.pop())
+                undo.push(Push(Field(name)))
+                if field.name_view is Some(child) && !path.is_empty() {
+                  pending.push(Enter(child))
+                }
+                break
               }
             }
-          Row(fields) =>
-            if path.last() is Some(Field(name)) {
-              let mut found = false
-              for field in fields {
-                spend(1)
-                if field.name is Some(original) {
-                  spend(original.value.length())
-                  spend(name.value.length())
-                  if same_name(original, name) {
-                    found = true
-                    spend(2)
-                    ignore(path.pop())
-                    undo.push(Push(Field(name)))
-                    if field.name_view is Some(child) && !path.is_empty() {
-                      pending.push(Enter(child))
-                    }
-                    break
-                  }
-                }
-              }
-              if !found {
-                raise Abort(
-                  Expression({
-                    issue: @expression.UnknownReference,
-                    origin: @query.expression_origin(expression, node),
-                  }),
-                )
-              }
-            }
-          Captured(fields, profiles) =>
-            if path.last() is Some(Field(name)) {
-              let mut found = false
-              for field in fields {
-                spend(1)
-                spend(profiles.map(columns => columns.length()).unwrap_or(0))
-                let original = result_column_profile(profiles, field.0, field.1)
-                let public_name = match original {
-                  Some(column) => column.name
-                  None => Some({ value: field.0, quoted: false, })
-                }
-                if public_name is Some(public_name) {
-                  spend(public_name.value.length())
-                  spend(name.value.length())
-                  if same_name(public_name, name) {
-                    found = true
-                    spend(2)
-                    ignore(path.pop())
-                    undo.push(Push(Field(name)))
-                    if original.bind(column => column.name_view) is Some(child) &&
-                      !path.is_empty() {
-                      pending.push(Enter(child))
-                    }
-                    break
-                  }
-                }
-              }
-              if !found {
-                raise Abort(
-                  Expression({
-                    issue: @expression.UnknownReference,
-                    origin: @query.expression_origin(expression, node),
-                  }),
-                )
-              }
-            }
+          }
+          if !found {
+            raise Abort(
+              Expression({
+                issue: @expression.UnknownReference,
+                origin: @query.expression_origin(expression, node),
+              }),
+            )
+          }
         }
-      }
+      Captured(fields, profiles) =>
+        if path.last() is Some(Field(name)) {
+          let mut found = false
+          for field in fields {
+            budget.spend(1)
+            budget.spend(profiles.map(columns => columns.length()).unwrap_or(0))
+            let original = result_column_profile(profiles, field.0, field.1)
+            let public_name = match original {
+              Some(column) => column.name
+              None => Some({ value: field.0, quoted: false, })
+            }
+            if public_name is Some(public_name) {
+              budget.spend(public_name.value.length())
+              budget.spend(name.value.length())
+              if same_name(public_name, name) {
+                found = true
+                budget.spend(2)
+                ignore(path.pop())
+                undo.push(Push(Field(name)))
+                if original.bind(column => column.name_view) is Some(child) &&
+                  !path.is_empty() {
+                  pending.push(Enter(child))
+                }
+                break
+              }
+            }
+          }
+          if !found {
+            raise Abort(
+              Expression({
+                issue: @expression.UnknownReference,
+                origin: @query.expression_origin(expression, node),
+              }),
+            )
+          }
+        }
+      _ => raise Abort(InvalidContext)
     }
   }
 }
@@ -205,12 +251,12 @@ fn namespace_validate_access(
 fn namespace_member(
   view : NamespaceView?,
   name : @query.NamePart,
-  spend : (Int32) -> Unit raise Abort,
+  budget : NamespaceBudget,
   expression : @query.Expression,
   node : Int32,
 ) -> NamespaceView? raise Abort {
   guard view is Some(view) else { return None }
-  namespace_validate_access(view, Field(name), spend, expression, node)
+  namespace_validate_access(view, Field(name), budget, expression, node)
   Some(Member(view, name))
 }
 
@@ -281,25 +327,18 @@ fn expression_namespace(
   if columns is None {
     return { root: None, rows: [], remaining: max_work, }
   }
-  let mut remaining = max_work
-  let mut current = @query.expression_root(expression)
-  let spend = fn(amount : Int32) -> Unit raise Abort {
-    if amount < 0 || amount > remaining {
-      raise Abort(
-        Expression({
-          issue: @expression.WorkLimit,
-          origin: @query.expression_origin(expression, current),
-        }),
-      )
-    }
-    remaining -= amount
+  let budget : NamespaceBudget = {
+    remaining: max_work,
+    expression: Some(expression),
+    node: @query.expression_root(expression),
   }
+  let spend = amount => budget.spend(amount)
   let count = @query.expression_node_count(expression)
   spend(count)
   let views : Array[NamespaceView?] = []
   let rows : Array[(Array[@query.NamePart], Array[(String, String)])] = []
   for node in 0..<count {
-    current = node
+    budget.node = node
     spend(1)
     let view = match @query.expression_node(expression, node).unwrap().kind {
       Reference(path) => {
@@ -314,7 +353,7 @@ fn expression_namespace(
           spend(columns.unwrap().length())
           let mut view = slot_namespace(columns, slot)
           for part in path[length:] {
-            view = namespace_member(view, part, spend, expression, current)
+            view = namespace_member(view, part, budget, expression, node)
           }
           view
         } else if resolve_row(path) is Some(fields) {
@@ -326,7 +365,7 @@ fn expression_namespace(
         }
       }
       Property(child, name) =>
-        namespace_member(views[child], name, spend, expression, current)
+        namespace_member(views[child], name, budget, expression, node)
       Parenthesized(child) => views[child]
       ArrayOffset(child, _, _) => namespace_array_item(views[child], spend)
       StructConstructor(fields) => {
@@ -388,7 +427,11 @@ fn expression_namespace(
     }
     views.push(view)
   }
-  { root: views[@query.expression_root(expression)], rows, remaining, }
+  {
+    root: views[@query.expression_root(expression)],
+    rows,
+    remaining: budget.remaining,
+  }
 }
 
 ///|
@@ -401,149 +444,118 @@ fn namespace_object_columns(
   max_work : Int32,
 ) -> (Array[ResultColumn]?, Int32) raise Abort {
   guard view is Some(view) else { return (None, max_work) }
-  let mut remaining = max_work
-  let spend = fn(amount : Int32) -> Unit raise Abort {
-    if amount < 0 || amount > remaining {
-      raise Abort(Expression({ issue: @expression.WorkLimit, origin: None, }))
-    }
-    remaining -= amount
+  let budget : NamespaceBudget = {
+    remaining: max_work,
+    expression: None,
+    node: 0,
   }
+  let spend = amount => budget.spend(amount)
   let path : Array[NamespaceAccess] = []
   let undo : Array[NamespaceUndo] = []
   let pending : Array[NamespaceVisit] = [Enter(view)]
   let mut selected : Array[ResultColumn]? = None
-  while pending.pop() is Some(visit) {
-    spend(1)
-    match visit {
-      Restore(mark) =>
-        while undo.length() > mark {
-          spend(1)
-          match undo.pop().unwrap() {
-            Pop => ignore(path.pop())
-            Push(original) => path.push(original)
-          }
+  let walk : NamespaceWalk = { path, undo, pending, }
+  while walk.next(budget) is Some(view) {
+    match view {
+      Array(item) =>
+        if path.last() is Some(Item) {
+          spend(2)
+          ignore(path.pop())
+          undo.push(Push(Item))
+          pending.push(Enter(item))
         }
-      Enter(view) => {
-        spend(1)
-        pending.push(Restore(undo.length()))
-        match view {
-          Joined(left, right) => {
-            spend(2)
-            pending.push(Enter(right))
-            pending.push(Enter(left))
+      Row(_) | Captured(_, _) => {
+        let columns : Array[ResultColumn] = match view {
+          Row(fields) => {
+            spend(fields.length())
+            fields.map(field => {
+              label: "",
+              slot: "",
+              name: field.name,
+              name_view: field.name_view,
+            })
           }
-          Member(receiver, name) => {
-            spend(2)
-            path.push(Field(name))
-            undo.push(Pop)
-            pending.push(Enter(receiver))
+          Captured(fields, profiles) => {
+            spend(fields.length())
+            fields.map(field => {
+              spend(profiles.map(columns => columns.length()).unwrap_or(0))
+              result_column_profile(profiles, field.0, field.1).unwrap_or({
+                label: field.0,
+                slot: field.1,
+                name: Some({ value: field.0, quoted: false, }),
+                name_view: None,
+              })
+            })
           }
-          Element(receiver) => {
-            spend(2)
-            path.push(Item)
-            undo.push(Pop)
-            pending.push(Enter(receiver))
-          }
-          Array(item) =>
-            if path.last() is Some(Item) {
-              spend(2)
-              ignore(path.pop())
-              undo.push(Push(Item))
-              pending.push(Enter(item))
-            }
-          Row(_) | Captured(_, _) => {
-            let columns : Array[ResultColumn] = match view {
-              Row(fields) => {
-                spend(fields.length())
-                fields.map(field => {
-                  label: "",
-                  slot: "",
-                  name: field.name,
-                  name_view: field.name_view,
-                })
+          _ => raise Abort(InvalidContext)
+        }
+        if path.last() is Some(Field(name)) {
+          for column in columns {
+            spend(1)
+            if column.name is Some(original) {
+              spend(original.value.length())
+              spend(name.value.length())
+              if same_name(original, name) {
+                spend(2)
+                ignore(path.pop())
+                undo.push(Push(Field(name)))
+                if column.name_view is Some(child) {
+                  pending.push(Enter(child))
+                }
+                break
               }
-              Captured(fields, profiles) => {
-                spend(fields.length())
-                fields.map(field => {
-                  spend(profiles.map(columns => columns.length()).unwrap_or(0))
-                  result_column_profile(profiles, field.0, field.1).unwrap_or({
-                    label: field.0,
-                    slot: field.1,
-                    name: Some({ value: field.0, quoted: false, }),
-                    name_view: None,
-                  })
-                })
-              }
-              _ => raise Abort(InvalidContext)
             }
-            if path.last() is Some(Field(name)) {
-              for column in columns {
-                spend(1)
-                if column.name is Some(original) {
-                  spend(original.value.length())
-                  spend(name.value.length())
-                  if same_name(original, name) {
-                    spend(2)
-                    ignore(path.pop())
-                    undo.push(Push(Field(name)))
-                    if column.name_view is Some(child) {
-                      pending.push(Enter(child))
-                    }
+          }
+        } else if path.is_empty() {
+          let (names, after_names) = match
+            result_column_display_names_work(columns, budget.remaining) {
+            Ok(result) => result
+            Err(issue) => raise Abort(Expression({ issue, origin: None, }))
+          }
+          budget.remaining = after_names
+          spend(columns.length())
+          let incoming = columns.mapi((index, column) => {
+            ..column,
+            label: names[index],
+            slot: names[index],
+          })
+          match selected {
+            None => selected = Some(incoming)
+            Some(original) => {
+              if original.length() != incoming.length() {
+                raise Abort(InvalidContext)
+              }
+              for index, column in original {
+                spend(incoming.length())
+                let mut matched : ResultColumn? = None
+                for candidate in incoming {
+                  if candidate.label == column.label {
+                    matched = Some(candidate)
                     break
                   }
                 }
-              }
-            } else if path.is_empty() {
-              let (names, after_names) = match
-                result_column_display_names_work(columns, remaining) {
-                Ok(result) => result
-                Err(issue) => raise Abort(Expression({ issue, origin: None, }))
-              }
-              remaining = after_names
-              spend(columns.length())
-              let incoming = columns.mapi((index, column) => {
-                ..column,
-                label: names[index],
-                slot: names[index],
-              })
-              match selected {
-                None => selected = Some(incoming)
-                Some(original) => {
-                  if original.length() != incoming.length() {
-                    raise Abort(InvalidContext)
-                  }
-                  for index, column in original {
-                    spend(incoming.length())
-                    let mut matched : ResultColumn? = None
-                    for candidate in incoming {
-                      if candidate.label == column.label {
-                        matched = Some(candidate)
-                        break
-                      }
-                    }
-                    guard matched is Some(matched) else {
-                      raise Abort(InvalidContext)
-                    }
-                    original[index] = {
-                      ..column,
-                      name: if matched.name is None {
-                        None
-                      } else {
-                        column.name
-                      },
-                      name_view: merge_namespace_views(
-                        column.name_view,
-                        matched.name_view,
-                        spend,
-                      ),
-                    }
-                  }
+                guard matched is Some(matched) else {
+                  raise Abort(InvalidContext)
+                }
+                original[index] = {
+                  ..column,
+                  name: if matched.name is None {
+                    None
+                  } else {
+                    column.name
+                  },
+                  name_view: merge_namespace_views(
+                    column.name_view,
+                    matched.name_view,
+                    spend,
+                  ),
                 }
               }
             }
           }
         }
       }
+      _ => raise Abort(InvalidContext)
     }
   }
   if selected is Some(columns) {
@@ -557,7 +569,7 @@ fn namespace_object_columns(
       }
     }
   }
-  (selected, remaining)
+  (selected, budget.remaining)
 }
 
 ///|

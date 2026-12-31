@@ -103,3 +103,41 @@ pub fn bind_author_guards(
     Stop(issue) => Err(issue)
   }
 }
+
+///|
+pub fn same_bound_guard_bindings(
+  a : BoundAuthorGuards,
+  b : BoundAuthorGuards,
+) -> Bool {
+  if !physical_equal(
+      author_guards_pipeline(bound_guard_occurrences(a)),
+      author_guards_pipeline(bound_guard_occurrences(b)),
+    ) {
+    return false
+  }
+  match (bound_guard_bindings(a), bound_guard_bindings(b)) {
+    (None, None) => true
+    (Some(a), Some(b)) => physical_equal(a, b)
+    _ => false
+  }
+}
+
+///|
+/// Check guard ownership using the original pipeline and effective Parameter
+/// binding. An absent attached guard leaves only the pipeline check.
+pub fn bound_author_guards_match(
+  pipeline : CheckedPipeline,
+  attached : BoundAuthorGuards?,
+  expected : BoundAuthorGuards,
+) -> Bool {
+  guard physical_equal(
+    pipeline,
+    author_guards_pipeline(bound_guard_occurrences(expected)),
+  ) else {
+    return false
+  }
+  match attached {
+    None => true
+    Some(bound) => same_bound_guard_bindings(bound, expected)
+  }
+}
