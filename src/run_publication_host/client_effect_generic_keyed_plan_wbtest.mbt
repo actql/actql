@@ -348,6 +348,53 @@ fn keyed_listing_read_fixture() -> (
 }
 
 ///|
+fn open_pending_keyed_listing_union(
+  prepared : PreparedClientProgram,
+) -> @strategy.CapturedDAG raise {
+  let graph = prepared_client_graph(prepared)
+  let identity = @checked.source_identity(@strategy.graph_program(graph))
+  let originals = []
+  for stage in 0..<2 {
+    let requests = @context.program_identity_stage_requests(identity, stage).unwrap()
+    guard @acquisition.select_source_acquisition_route(requests, 0, 1000000)
+      is Ok(WholeInputRoute(value)) else {
+      fail("each checked listing uses its Whole source input")
+    }
+    originals.push(value)
+  }
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let sequence = client_standard_values_sequence_limits()
+  let reads = Array::makei(client_direct_acquisition_occurrence_count(direct), index => {
+    let (stage, _, task) = client_direct_acquisition_occurrence_at(
+      direct, index,
+    ).unwrap()
+    let original = originals[stage]
+    let assessment = @planning.assess_checked_source_pushdown(
+      WholeInputRoute(original),
+      @strategy.graph_task_owner(graph, task).unwrap(),
+      None,
+      {
+        work: 1000000,
+        bindings: sequence.max_bindings,
+        name_bytes: sequence.max_name_bytes,
+        expression: sequence.expressions,
+      },
+    ).unwrap()
+    @strategy_view.OriginalRead(original, assessment)
+  })
+  let (physical, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let ledger = @resources.create_ledger({
+    planning_work: 1000000,
+    attempts: 128,
+    holdings: 128,
+    transfer_bytes: 4000000L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  @strategy.open_pending_source_inputs_dag(physical, ledger).unwrap()
+}
+
+///|
 test "read-only listing UNION with a content key retains the original deferred compiler input" {
   let (fields, _, _, environment) = keyed_listing_read_fixture()
   let prepared = prepare_effect_free_client_program(
@@ -451,46 +498,7 @@ test "read-only listing UNION with a content key retains the original deferred c
     bind_client_task_run(prepared, compilation, run.admission, definition)
     is Ok(_),
   )
-  let identity = @checked.source_identity(@strategy.graph_program(graph))
-  let originals = []
-  for stage in 0..<2 {
-    let requests = @context.program_identity_stage_requests(identity, stage).unwrap()
-    guard @acquisition.select_source_acquisition_route(requests, 0, 1000000)
-      is Ok(WholeInputRoute(value)) else {
-      fail("each checked listing uses its Whole source input")
-    }
-    originals.push(value)
-  }
-  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
-  let sequence = client_standard_values_sequence_limits()
-  let reads = Array::makei(client_direct_acquisition_occurrence_count(direct), index => {
-    let (stage, _, task) = client_direct_acquisition_occurrence_at(
-      direct, index,
-    ).unwrap()
-    let original = originals[stage]
-    let assessment = @planning.assess_checked_source_pushdown(
-      WholeInputRoute(original),
-      @strategy.graph_task_owner(graph, task).unwrap(),
-      None,
-      {
-        work: 1000000,
-        bindings: sequence.max_bindings,
-        name_bytes: sequence.max_name_bytes,
-        expression: sequence.expressions,
-      },
-    ).unwrap()
-    @strategy_view.OriginalRead(original, assessment)
-  })
-  let (physical, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
-  let ledger = @resources.create_ledger({
-    planning_work: 1000000,
-    attempts: 128,
-    holdings: 128,
-    transfer_bytes: 4000000L,
-    retained_bytes: 536870912L,
-    execution_bytes: 536870912L,
-  }).unwrap()
-  let pending = @strategy.open_pending_source_inputs_dag(physical, ledger).unwrap()
+  let pending = open_pending_keyed_listing_union(prepared)
   assert_eq(@strategy.next_captured_task(pending), Some(0))
   assert_false(@strategy.captured_task_completed(pending, consumer))
   @strategy.stop_captured_dag(pending)
@@ -498,7 +506,7 @@ test "read-only listing UNION with a content key retains the original deferred c
 }
 
 ///|
-test "terminal SERIALIZE refuses an undelivered listing UNION content input before Run" {
+test "terminal SERIALIZE cannot receive or complete with an undelivered listing UNION input" {
   let (fields, results, steps, environment) = keyed_listing_read_fixture()
   steps.push(
     @json.parse(
@@ -537,20 +545,76 @@ test "terminal SERIALIZE refuses an undelivered listing UNION content input befo
     fail("the original terminal Content occurrence")
   }
   let limits = client_standard_pure_compilation_limits()
+  // A checked Plan describes the required inputs. The runtime still needs
+  // the original receipt at the Lookup port and the completed producer at
+  // the terminal Serialize port.
+  let plan = issue_prepared_client_acquired_serialization_plan_graph(
+    prepared,
+    task,
+    step,
+    2,
+    128,
+    10000,
+    prepared_client_values_sequence_limits(prepared),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  assert_eq(client_serialization_plan_graph_coordinates(plan), (task, step))
+
+  let pending = open_pending_keyed_listing_union(prepared)
+  let ledger = @strategy.captured_dag_ledger(pending)
+  let before = @resources.ledger_usage(ledger)
+  let graph = @strategy.captured_dag_graph(pending)
+  let lookup = @strategy_view.graph_keyed_source_plan_input(graph).unwrap()
+  let decisions = graph.bound_source_decisions().unwrap()
+  guard @strategy_view.graph_bound_source_lookup_ports(graph, lookup.consumer).collect()
+    is [(acquisition, slot)] &&
+    slot.input == lookup.input else {
+    fail("expected the original bound Lookup input")
+  }
+  assert_eq(
+    decisions.lookup_left_acquisitions(acquisition).unwrap().length(),
+    2,
+  )
   assert_true(
-    issue_prepared_client_acquired_serialization_plan_graph(
-      prepared,
-      task,
-      step,
-      2,
-      128,
-      10000,
-      prepared_client_values_sequence_limits(prepared),
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
+    @strategy.borrow_bound_keyed_left_input(
+      pending,
+      acquisition,
+      _ => None,
+      1000,
+      1000,
+      borrow_managed=None,
     )
-    is Err(UnsupportedGraph),
+    is Err(NotReady),
+  )
+  assert_true(
+    @strategy.captured_supplied_task_input(
+      pending,
+      lookup.consumer,
+      input_index=lookup.input,
+    )
+    is Err(NotReady),
+  )
+  let owner = @strategy.graph_task_owner(graph, task).unwrap()
+  let input = @strategy_view.graph_task_operation_receiving_slot(
+    graph, task, owner, step, 0,
+  ).unwrap()
+  assert_true(
+    @strategy.captured_task_input(pending, task, 1000, 1000, input_index=input)
+    is Err(NotReady),
+  )
+  assert_false(@strategy.captured_task_completed(pending, task))
+  let target = @strategy.captured_task_target(pending, task).unwrap()
+  assert_true(@strategy.captured_task_output(pending, task, target) is None)
+  assert_eq(@resources.ledger_usage(ledger), before)
+  assert_eq(before.attempts, 0)
+  @strategy.stop_captured_dag(pending)
+  assert_true(@strategy.retire_captured_task_consumers(pending))
+  assert_false(
+    @resources.ledger_usage_has_pending_resources(
+      @resources.ledger_usage(ledger),
+    ),
   )
 }
 
