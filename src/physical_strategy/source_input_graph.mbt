@@ -102,7 +102,7 @@ pub fn prepare_source_inputs_dag(
         @acquisition.source_acquisition_pipeline(acquisition),
         @lower.pipeline(@lower.bound_preparation(original.owners[task])),
       ) &&
-      !(original.task_extents[task] is Step(_)) &&
+      original.input_layouts[task] is DeclaredPorts &&
       !supplied_slots.any(slot => slot.consumer == task && slot.input == input) &&
       !original.data.any(edge => edge.consumer == task && edge.input == input) else {
       return Err(UnsupportedIncoming(stage))
@@ -191,7 +191,9 @@ pub fn graph_has_original_task_bindings(
   physical_equal(graph.owners, original.owners) &&
   physical_equal(graph.original_tasks, original.original_tasks) &&
   physical_equal(graph.stage_tasks, original.stage_tasks) &&
-  physical_equal(graph.task_extents, original.task_extents) &&
+  physical_equal(graph.task_intervals, original.task_intervals) &&
+  physical_equal(graph.input_layouts, original.input_layouts) &&
+  physical_equal(graph.task_outputs, original.task_outputs) &&
   physical_equal(graph.data, original.data) &&
   physical_equal(graph.control, original.control) &&
   physical_equal(graph.input_counts, original.input_counts) &&

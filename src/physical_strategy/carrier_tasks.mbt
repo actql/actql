@@ -733,7 +733,7 @@ fn carrier_segment_prefix_end(
   if stage < 0 || stage >= graph.owners.length() {
     return None
   }
-  if !(graph.task_extents[stage] is Stage) {
+  if !task_interval_is_full_unit(graph, stage) {
     return None
   }
   // Keep the original direct Model-to-Content boundary available even
@@ -1422,7 +1422,8 @@ fn expand_internal_carrier_tasks_with_work(
   let owners = []
   let targets = []
   let input_counts = []
-  let task_extents : Array[TaskExtent] = []
+  let task_intervals : Array[TaskInterval] = []
+  let input_layouts : Array[TaskInputLayout] = []
   let operations : Array[Array[TaskOperationRequirement]] = []
   let numeric : Array[Array[TaskNumericObservation]] = []
 
@@ -1472,15 +1473,18 @@ fn expand_internal_carrier_tasks_with_work(
         targets.push(Some(@pipeline.Step(step)))
         if prefix_end >= 0 && position == 0 {
           input_counts.push(graph.input_counts[stage])
-          task_extents.push(Prefix(prefix_end))
+          task_intervals.push({ unit: stage, first: 0, end: prefix_end + 1, })
+          input_layouts.push(DeclaredPorts)
         } else {
           input_counts.push(@lower.node_input_count(node))
-          task_extents.push(Step(step))
+          task_intervals.push({ unit: stage, first: step, end: step + 1, })
+          input_layouts.push(OperandPorts)
         }
       } else {
         targets.push(graph.targets[stage])
         input_counts.push(graph.input_counts[stage])
-        task_extents.push(Stage)
+        task_intervals.push(graph.task_intervals[stage])
+        input_layouts.push(DeclaredPorts)
       }
     }
   }
@@ -1645,7 +1649,8 @@ fn expand_internal_carrier_tasks_with_work(
     serialization_models: graph.serialization_models,
     targets,
     input_counts,
-    task_extents,
+    task_intervals,
+    input_layouts,
     task_outputs: index_checked_task_outputs(owners.length(), data, results, work),
     data,
     supplied_slots,

@@ -833,7 +833,7 @@ fn bind_lookup_source_delivery(
     Some(@pipeline.Input(source_input)) else {
     return None
   }
-  let (input, operation_input) = if graph.task_extents[task] is Step(_) {
+  let (input, operation_input) = if graph.input_layouts[task] is OperandPorts {
     (1, Some((step, 1)))
   } else {
     (source_input, None)
@@ -873,8 +873,10 @@ fn checked_whole_source_ports(
     }
     previous = task
     let prepared = @lower.bound_preparation(graph.owners[task])
-    match graph.task_extents[task] {
-      Step(step) => {
+    let interval = graph.task_intervals[task]
+    match graph.input_layouts[task] {
+      OperandPorts => {
+        let step = interval.first
         guard @lower.node_at(prepared, step) is Some(node) else { return None }
         for input in 0..<@lower.node_input_count(node) {
           carrier_work(work)
@@ -896,9 +898,9 @@ fn checked_whole_source_ports(
           }
         }
       }
-      Stage | Prefix(_) => {
-        if graph.task_extents[task] is Prefix(last) &&
-          !prefix_uses_source_input(prepared, last, source_input, work) {
+      DeclaredPorts => {
+        if !task_interval_is_full_unit(graph, task) &&
+          !prefix_uses_source_input(prepared, interval.end - 1, source_input, work) {
           continue
         }
         guard checked_source_port(
