@@ -28,7 +28,7 @@ import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.f
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
 import {countSourceCredentialJournalEntries} from './fixtures/local-file-credential-journal.fixture.mjs';
-import {committedEffectApprovalExit, readModelApprovalSourceReservations}
+import {committedEffectApprovalExit, observeEffectRetirement, readModelApprovalSourceReservations}
   from './fixtures/committed-effect-approval.fixture.mjs';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest, expectedDirectModelResult}
   from './fixtures/direct-model-physical.fixture.mjs';
@@ -6251,6 +6251,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const runtime = await realpath(runtimeArguments[0] ?? join(localNode, '_build/local-runtime'));
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
           sources, runtime, csv && !filteredCsv ? '--eight-row-source' : '--match-model-policy', policyInput], {cwd: consumer, env, timeout: 30000});
+        const observeStoreReview = acceptance?.outcome === 'success' && signedStore ? observeEffectRetirement(project) : undefined;
         if (twoRowSource) assert.deepEqual((await readdir(join(project, 'data'))).sort(), ['events.csv', 'first']);
         if (filteredCsv) {
           const csvWire = await readFile(join(project, 'data/events.csv'), 'utf8');
@@ -6410,6 +6411,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         let checkpointCid: string | undefined;
         let runDefinitionCid: string | undefined;
         let modelApprovalPid: number | undefined;
+        let verifyStoreReviewRetired: ReturnType<ReturnType<typeof observeEffectRetirement>> | undefined;
+        const readWaitingStoreReview = (runId: string) => {
+          if (observeStoreReview === undefined) return;
+          const review = retainedCheckpoint(runId);
+          assert.equal(review.runDefinitionCid, runDefinitionCid);
+          verifyStoreReviewRetired = observeStoreReview(review.runDefinitionCid, runId, review.checkpointCid);
+        };
         const checkNext = async (pid: number, original: string, next: string) => {
           advancePid = pid;
           assert(next);
@@ -6516,6 +6524,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               assert(effect && effect !== checkpoint);
               assert.equal(modelSends - before, expectedModelSends);
               await checkUnwritten();
+              readWaitingStoreReview(runId);
               modelApprovalPid = resolved.pid;
               approved = await native('approve', effect, '--wait', '--json');
             } else {
@@ -6575,6 +6584,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert(waiting.value.checkpoint);
             assert.equal(modelSends - before, expectedModelSends);
             await checkUnwritten();
+            readWaitingStoreReview(runId);
             modelApprovalPid = waiting.pid;
             approved = await sdk('approve-effect', reference, waiting.value.checkpoint);
           } else {
@@ -6770,10 +6780,15 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         if (acceptance) {
           assert(publishedReceipt && runDefinitionCid);
           assert.deepEqual(readEnginePublicationReceipt(journal, runDefinitionCid), publishedReceipt);
+          if (store) {
+            assert(verifyStoreReviewRetired);
+            verifyStoreReviewRetired('succeeded');
+          }
           const evidence = {enginePublicAcceptance: engineAcceptanceLabel(acceptance, store),
             sourceSha, status: 'passed', ...verified, tasks: engineTasks,
             contentCid: expectedContentCid, rows: acceptance.rows, replacedFiles: store ? 1 : 0,
             generationEvidenceCid: publishedReceipt.generationCid, runReceiptCid: publishedReceipt.receiptCid,
+            ...(store ? {effectReviewRetired: true} : {}),
             physicalGenerationCount: 'requires-common-dag-evidence'};
           report.push(evidence);
           console.log(JSON.stringify(evidence));
