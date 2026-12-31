@@ -2806,6 +2806,1472 @@ test "same Unit captured Model consumes its original generated prefix without re
 }
 
 ///|
+fn csv_model_query_document() -> String {
+  let csv =
+    #|{"csv":{"connector":"csv-fixture","resource":"records","view":"records"}}
+  let query =
+    #|{"from":"csv","filter":"id <> 'skip'"},{"select":["id"],"as":"kept"}
+  let infer =
+    #|{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"id"}}},"as":"classified"}
+  let serialized =
+    #|{"serialize":{"format":"jsonl","fields":["id","outcome"],"name":"kept.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}
+  let results =
+    #|{"rows":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}
+  let source =
+    $|{"id":"source","inputs":\{csv},"steps":[\{query}],"results":{"selected":{"from":"kept","fields":["id"]}}}
+  let main =
+    $|{"id":"main","inputs":{"kept":{"result":{"stage":"source","result":"selected"}}},"from":"kept","steps":[\{infer},\{serialized}],"results":\{results}}
+  (
+    $|{"version":"actql/0.1","id":"csv-query-model","stages":[\{source},\{main}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
+  )
+}
+
+///|
+fn capture_model_csv_query(
+  selected : ClientInstalledOriginalSourceRead,
+  declaration : @row_source_host.RowDeclaration,
+  table : @row_source_host.LocalCsvTable,
+  ledger : @resources.Ledger,
+  bytes : Bytes,
+  quote : @row_source_host.LocalCsvPageTransport,
+) -> (
+  @row_source_host.RowRun,
+  @row_source_host.RowSourceCapture,
+  @query.CapturedInputSource,
+) raise {
+  let transfer = bytes.length().to_int64()
+  let run = match
+    start_installed_original_source_rows(
+      selected,
+      ledger,
+      "original-csv-model",
+      _ => true,
+      transfer,
+      quote.execution_bytes,
+    ) {
+    Ok(run) => run
+    Err(Acquisition(Physical(InvalidLimits))) =>
+      fail("installed CSV Read rejected its provider capacity")
+    Err(Acquisition(Physical(TransferLimit))) =>
+      fail("installed CSV Read exhausted its transfer capacity")
+    Err(Acquisition(Physical(ExecutionLimit))) =>
+      fail("installed CSV Read exhausted its execution capacity")
+    Err(Acquisition(Physical(RetentionLimit))) =>
+      fail("installed CSV Read exhausted its retention capacity")
+    Err(ForeignOriginal) => fail("installed CSV Read rejected its owner")
+    Err(_) => fail("installed CSV Read did not start")
+  }
+  @row_source_host.begin_row_run(run, 4096, 16, 16).unwrap()
+  let borrow = borrow_installed_original_source_rows(selected, run).unwrap()
+  let returned = Ref(false)
+  @row_source_host.bind_row_run_response_borrow_cleanup(borrow, () => {
+    returned.val
+  }).unwrap()
+  let receiver = @row_source_host.prepare_local_csv_whole_response(
+    borrow, declaration, table, quote, 4096,
+  ).unwrap()
+  let response = @row_source_host.new_file_row_response(borrow, bytes.length())
+  @row_source_host.begin_file_row_response(response).unwrap()
+  let charge = @row_source_host.accept_file_row_response(response, bytes).unwrap()
+  assert_eq(
+    @row_source_host.admit_charged_local_csv_rows(receiver, charge, bytes).unwrap(),
+    2,
+  )
+  let (capture, _, _, _, _) = retire_query_file_capture(
+    run, borrow, ledger, returned,
+  )
+  let source = @row_source_host.row_capture_source(capture).unwrap()
+  assert_eq(@query.captured_source_row_count(source), Some(1))
+  (run, capture, source)
+}
+
+///|
+fn csv_model_query_sources(
+  f : RequestSerializedModelFixture,
+  run : @strategy.CapturedDAG,
+  acquisition : @row_source_host.RowAcquisition,
+  capture : @row_source_host.RowSourceCapture,
+  source : @query.CapturedInputSource,
+  requirement : @planning.QueryRequirement,
+) -> @publication_host.ClientInferComposedSources {
+  let wire : @execution.RowWireLimits = {
+    max_columns: 4,
+    max_order_work: 10000,
+    max_bytes: 16384,
+    max_nodes: 1000,
+    max_depth: 16,
+  }
+  let identity = @query.identify_captured_source_relation(
+    source,
+    1,
+    { max_nodes: 1000, max_text_bytes: 8192, max_depth: 16, max_work: 10000, },
+    wire,
+    wire,
+    { max_fields: 4, max_bytes: 4096, max_nodes: 1000, max_depth: 16, },
+    16384,
+  ).unwrap()
+  let logical = @publication_host.issue_captured_source_input_logical(
+    @strategy.captured_dag_graph(run),
+    source,
+    identity,
+    requirement,
+  ).unwrap()
+  let facts = @planning.query_requirement_source_evidence_facts(requirement).unwrap()
+  let data_policy = @planning.query_source_evidence_fact_values(facts)[3]
+  let authority = @publication_host.client_request_authority_scope_cid(
+    f.request,
+  )
+  let started = "2026-11-12T00:00:00.000Z"
+  let completed = "2026-11-12T00:00:02.000Z"
+  let evidence = @row_source_host.issue_row_source_evidence(
+    acquisition, capture, identity, logical, authority, data_policy, completed,
+  ).unwrap()
+  @publication_host.admit_client_infer_composed_sources(
+    f.occurrence,
+    [source],
+    [identity],
+    [requirement],
+    [logical],
+    [evidence],
+    authority,
+    started,
+    completed,
+  ).unwrap()
+}
+
+///|
+fn csv_model_query_predecessor(
+  f : RequestSerializedModelFixture,
+  run : @strategy.CapturedDAG,
+  pins : @strategy.CapturedCompletedUnitResults,
+  handoff : @strategy.CapturedCompletedUnitResultHandoff,
+  scope : @publication_host.ClientModelReadScope,
+  sources : @publication_host.ClientInferComposedSources,
+) -> (
+  @publication_host.ClientWholeLocalResultArtifact,
+  @publication_host.ClientWholeLocalResultManifest,
+  @publication_host.ClientInferWholeResultReaderOriginal,
+) {
+  let (port, _) = @strategy.captured_completed_unit_result_export_original(
+    handoff, pins, 0,
+  ).unwrap()
+  let edge = @publication_host.client_infer_whole_result_input_edge(
+    f.occurrence,
+    0,
+    run,
+    port,
+  ).unwrap()
+  let (_, read) = @strategy.retain_captured_completed_unit_result_input(
+    handoff, edge, 128, 65536,
+  ).unwrap()
+  let invocation = @publication_host.prepare_client_whole_local_unit_invocation(
+    scope,
+    f.definition,
+    f.request,
+    run,
+    pins,
+    sources,
+    0,
+    65536,
+    8192,
+    64,
+    _ => true,
+    (_, _) => true,
+    imports=[],
+  ).unwrap()
+  let retention = @publication.seal_publication_contract(
+    "result_retention_policy",
+    (
+      #|{"version":"actql-result-retention-policy/0.1","retention_contract_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","effective_data_policy_cid":"sha256:7777777777777777777777777777777777777777777777777777777777777777","available_until":"2099-01-01T00:00:00.000Z","delete_by":"2099-01-02T00:00:00.000Z","extension_ceiling_at":"2099-01-03T00:00:00.000Z","metadata_retention_policy_cid":"sha256:9999999999999999999999999999999999999999999999999999999999999999","metadata_delete_by":"2099-01-04T00:00:00.000Z","clock_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+    ),
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let unit = @publication_host.prepare_client_whole_local_unit_publication(
+    invocation,
+    retention,
+    65536,
+    8192,
+    64,
+    _ => true,
+    (_, _) => true,
+  ).unwrap()
+  let artifact = @publication_host.issue_client_whole_local_result_artifact(
+    unit,
+    0,
+    handoff,
+    100000,
+    65536,
+    8192,
+    64,
+    () => true,
+    (_, _) => true,
+  ).unwrap()
+  let manifest = @publication_host.issue_client_whole_local_result_manifest(
+    unit,
+    [artifact],
+    65536,
+    8192,
+    64,
+    _ => true,
+    _ => true,
+  ).unwrap()
+  let reader = @publication_host.prepare_client_infer_whole_result_reader(
+    f.occurrence,
+    0,
+    artifact,
+    manifest,
+    read,
+  ).unwrap()
+  (artifact, manifest, reader)
+}
+
+///|
+fn settle_csv_model_serialization(
+  fixture : RequestSerializedModelFixture,
+  run : @strategy.CapturedDAG,
+  original_model : @infer_host.OutputUse,
+  content : ClientLocalContentStep,
+  limits : ClientSerializationWorkspaceLimits,
+  store : @vertical_store.Store,
+  store_authority : String,
+) -> (
+  @publication_host.ClientSerializationGeneration,
+  @vertical_store.CapturedContentCustody,
+  String,
+) raise {
+  let (input, receipt, encoder) = client_local_content_generation_input(content).unwrap()
+  let backing = client_local_content_generated_backing(content).unwrap()
+  let evidence = @infer_host.bind_original_model_serialization_input(
+    original_model,
+    fixture.compiled,
+    fixture.definition,
+    fixture.graph,
+    input,
+    receipt,
+    run,
+    limits.contract_bytes,
+    limits.contract_nodes,
+    limits.contract_depth,
+  ).unwrap()
+  let reference_limits : @admitted.ReferenceLimits = {
+    max_bytes: limits.reference_bytes,
+    max_nodes: limits.reference_nodes,
+    max_depth: limits.reference_depth,
+    max_text_units: limits.reference_bytes,
+  }
+  let authority = @publication_host.client_request_authority_scope_cid(
+    fixture.request,
+  )
+  let policy = @publication_host.client_compiled_run_serialization_policy_body(
+    fixture.compiled,
+  ).unwrap()
+  let candidate = @publication.prepare_generated_content_reference(
+    encoder,
+    {
+      content_store_id: "original-memory-fixture",
+      content_store_cid: store_authority,
+      workspace_scope_cid: authority,
+      storage_scope: "workspace",
+      retention_class: "fixture",
+      expires_at: None,
+      availability_evidence_cid: "sha256:" + "3".repeat(64),
+      effective_data_policy_cid: @publication.captured_effect_dependency_body_cid(
+        policy,
+      ),
+      data_classification: "unknown",
+      issuer_contract_cid: "sha256:" + "5".repeat(64),
+      capture_authority_cid: authority,
+    },
+    reference_limits,
+  ).unwrap()
+  let (wire, written) = backing
+    .with_generated_bytes(candidate, (bytes, len) => {
+      (@utf8.decode_lossy(bytes[:len]), len)
+    })
+    .unwrap()
+  assert_eq(wire, "{\"id\":\"keep\",\"outcome\":\"ok\"}\n")
+  let counter = client_local_content_byte_completion(content).unwrap()
+  assert_eq((counter.row_count, counter.size_bytes), (1, written))
+  let custody = store
+    .prepare_generated_content_custody(
+      candidate,
+      "sha256:" + @sha.hex(@utf8.encode(authority + "/kept.jsonl")),
+    )
+    .unwrap()
+  custody.persist_generated_backing(backing).unwrap()
+  custody.confirm(8).unwrap()
+  let current = () => custody.matches_generated_confirmed(candidate)
+  let issuer = @admitted.bind_reference_issuer(
+    (_, wire) => {
+      current() &&
+      wire == @publication.generated_content_reference_wire(candidate)
+    },
+    _ => current(),
+  )
+  let reference = @publication.issue_generated_content_reference(
+    candidate, issuer, reference_limits,
+  ).unwrap()
+  let generation = complete_client_local_content_step(
+    content,
+    fixture.compiled,
+    fixture.definition,
+    evidence,
+    candidate,
+    reference,
+    current,
+    limits.export_limits.values,
+    256,
+  ).unwrap()
+  (
+    generation,
+    custody,
+    @publication.generated_content_reference_wire(candidate),
+  )
+}
+
+///|
+fn bind_csv_model_fixture_dispatch(
+  fixture : RequestSerializedModelFixture,
+  model : @infer_host.Execution,
+  account : @authorization.AdmittedAccountConfiguration,
+  at : String,
+  entered : Ref[Int32],
+) -> Unit raise {
+  let prepared = @infer_host.prepared_call_set(model).unwrap()
+  let count = @model.prepared_model_call_count(prepared).unwrap()
+  assert_eq(count, 1)
+  let artifact = @model.prepared_model_input_artifact(prepared).unwrap()
+  let observation = @infer_host.call_scope(model).unwrap()
+  let provider = @publication_host.issue_client_model_provider_binding(
+    "models/fixture", "{}", "{}", "{}",
+  ).unwrap()
+  let (revision, contract, configuration) = @publication.model_provider_binding_configuration_cids(
+    provider,
+  ).unwrap()
+  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    fixture.occurrence,
+  )
+  let model_task = @environment.model_execution_task(
+    @publication_host.client_infer_plan_graph_execution_contract(fixture.graph),
+  )
+  let boundary : @publication.ModelInvocationBoundary = {
+    unit_id: @publication_host.client_infer_call_scope_unit_id(observation).unwrap(),
+    task_index: task.to_int64(),
+    strategy_revision: 0L,
+    inference_barrier_cid: @publication_host.client_infer_plan_graph_barrier_cid(
+      fixture.graph,
+    ),
+    account_id: account.account_id(),
+    configuration_cid: account.configuration_cid(),
+    entry_id: "model-policy",
+    principal: "fixture-principal",
+    connection: @environment.model_task_connector(model_task),
+    resource: @environment.model_task_identity(model_task).2,
+    context_cid: @publication.run_publication_execution_context(
+      @publication_host.client_compiled_run_admission(fixture.compiled),
+    ),
+    installation_revision_cid: revision,
+    configuration_contract_cid: contract,
+    provider_configuration_cid: configuration,
+  }
+  let strings = (fields : Array[(String, String)]) => {
+    fields.map(pair => (pair.0, Json::string(pair.1)))
+  }
+  let authority = Json::object(
+    Map::from_array(
+      strings([
+        ("account_id", boundary.account_id),
+        ("configuration_cid", boundary.configuration_cid),
+        ("entry_id", boundary.entry_id),
+        ("principal", boundary.principal),
+        ("connection", boundary.connection),
+        ("resource", boundary.resource),
+        ("operation", "infer"),
+        ("boundary", "activation"),
+        ("context_cid", boundary.context_cid),
+      ]),
+    ),
+  )
+  let fields = strings([
+    ("version", "actql-model-invocation-scope/0.1"),
+    (
+      "run_definition_cid",
+      @publication.publication_contract_identity(fixture.definition),
+    ),
+    ("inference_barrier_cid", boundary.inference_barrier_cid),
+    ("input_artifact_cid", @publication.run_evidence_value_identity(artifact)),
+    ("provider_binding_cid", @publication.run_evidence_value_identity(provider)),
+  ])
+  fields.push(("task_index", Json::number(boundary.task_index.to_double())))
+  fields.push(("strategy_revision", Json::number(0)))
+  fields.push(
+    (
+      "model_call_slot_cids",
+      Json::array(
+        Array::makei(count, i => {
+          Json::string(
+            @publication.run_evidence_value_identity(
+              @model.prepared_model_call_at(prepared, i).unwrap(),
+            ),
+          )
+        }),
+      ),
+    ),
+  )
+  fields.push(("authorization_context", authority))
+  let scope = @publication.seal_run_evidence_value(
+    "model_invocation_scope",
+    Json::object(Map::from_array(fields)).stringify(),
+    16384,
+    1024,
+    20,
+  ).unwrap()
+  let bound = @infer_host.bind_model_scope(
+    model, prepared, scope, provider, boundary,
+  ).unwrap()
+  let dispatch = @publication_host.issue_client_infer_dispatch_admission(
+    fixture.compiled,
+    fixture.definition,
+    account,
+    boundary.principal,
+    at,
+    model_scope=Some(bound),
+    observe_clock=() => at,
+    observe_current=() => Ok((account, at)),
+  ).unwrap()
+  @infer_host.bind_model_dispatch(model, prepared, dispatch, entry => {
+    // The fixture owns this synchronous acknowledgement port. It does not
+    // stand in for retained Store bytes or a recoverable Entry.
+    guard entered.val == 0 &&
+      @model.acknowledge_model_call_entry(entry, prepared) is Some(_) else {
+      return false
+    }
+    entered.val += 1
+    true
+  }).unwrap()
+}
+
+///|
+extern "js" fn csv_model_test_directory() -> String =
+  #| () => {
+  #|   const fs = process.getBuiltinModule('node:fs');
+  #|   const path = process.getBuiltinModule('node:path');
+  #|   const os = process.getBuiltinModule('node:os');
+  #|   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'actql-csv-model-'));
+  #|   process.once('exit', () => fs.rmSync(directory, { recursive: true }));
+  #|   return directory;
+  #| }
+
+///|
+priv struct CsvModelTestStore {
+  publisher : @vertical_store.Store
+  database : @vertical_sqlite.Database
+  operation : @vertical_sqlite.NativeStoreOperationOriginal
+  journal_write : Ref[Bool]
+  installation : @publication_host.ClientLocalJournalInstallationOriginal
+  root_identity : (UInt64, UInt64)
+  account : @authorization.AdmittedAccountConfiguration
+}
+
+///|
+async fn[T] with_csv_model_test_store(
+  path : String,
+  authority : String,
+  create : Bool,
+  use_store : async (CsvModelTestStore) -> T,
+) -> T {
+  let primitives = @vertical_node.node_local_filesystem()
+  let root = @vertical_fs.open_root_in_current_read_context_with_custody(
+    path,
+    256,
+    private_root=true,
+    primitives~,
+  ).unwrap()
+  defer root.close().unwrap()
+  let account_wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"infer-fixture","entries":[{"entry_id":"model-policy","outcome":"allow","principal":{"any_of":["fixture-principal"]},"connection":{"any_of":["models/fixture"]},"resource":{"all":true},"operation":{"any_of":["infer"]},"exclusions":[]}]}
+  let account = @authorization.admit_account_configuration_json(account_wire).unwrap()
+  let account_bytes = @utf8.encode(account_wire)
+  let state_name = @publication_host.client_local_journal_state_directory()
+  let filename = @publication_host.client_local_journal_database_filename()
+  if create {
+    root.create_directory(state_name).unwrap() |> ignore
+    root.create_directory("results").unwrap() |> ignore
+    let account_file = root
+      .create_writer("account-stage", account_bytes.length().to_int64())
+      .unwrap()
+    account_file.append(account_bytes).unwrap()
+    account_file.seal("account.json").unwrap() |> ignore
+  }
+  let account_file = root.inspect_generation("account.json").unwrap().unwrap()
+  let results = root.inspect_directory("results").unwrap().unwrap()
+  let state = root.open_child(state_name).unwrap()
+  defer state.close().unwrap()
+  if create {
+    state.create_writer("journal-stage", 0L).unwrap().seal(filename).unwrap()
+    |> ignore
+  }
+  let state_ownership = state.private_ownership().unwrap()
+  let root_ownership = root.private_ownership().unwrap()
+  let root_identity = (root_ownership.device, root_ownership.inode)
+  let installation = @publication_host.prepare_client_local_journal_installation(
+    account,
+    account_bytes,
+    b"{\"files\":[],\"managed_root\":null,\"version\":\"actql-native-local-configuration-selection/0.1\"}",
+    {
+      nonce: @sha.hex(@utf8.encode(path)),
+      parent: root_identity,
+      root: (state_ownership.device, state_ownership.inode),
+      source_root: root_identity,
+      source_file: "account.json",
+      source_path: path + "/account.json",
+      source_generation: (
+        account_file.device,
+        account_file.inode,
+        account_file.size,
+      ),
+      state_name,
+    },
+  ).unwrap()
+  let journal = state.inspect_generation(filename).unwrap().unwrap()
+  let database = @vertical_journal.open_host_journal(
+    path + "/" + state_name + "/" + filename,
+    create,
+    65536L,
+  ).unwrap()
+  defer database.close_checked().unwrap()
+  if create {
+    database.begin_immediate().unwrap()
+    database.initialize_local_journal_catalog().unwrap()
+    database.commit().unwrap()
+  }
+  let pending = Ref(false)
+  let operation = database
+    .managed_store_operation({
+      route: tag => {
+        match tag {
+          0 | 4 if !pending.val => pending.val = true
+          3 if pending.val => pending.val = false
+          -1 => ()
+          _ => return -1
+        }
+        0
+      },
+      read_current: () => pending.val,
+      pending: () => pending.val,
+      cleanup_only: () => false,
+      prepare_publication: (_, _, _, _) => 0,
+      prepare_delivery: _ => 0,
+      prepare_workspace: (_, _, _, _) => 0,
+    })
+    .unwrap()
+  defer database.return_pinned_store_operation(operation).unwrap()
+  let store = @vertical_store.open_original_local_store_with_custody(
+    CombinedJournal(
+      (
+        database,
+        state,
+        { device: journal.device, inode: journal.inode, },
+        @publication_host.ClientPublicationClockConfirmation::new(),
+      ),
+    ),
+    Some(operation),
+    path + "/results",
+    authority,
+    65536L,
+    16L,
+    65536L,
+    existing=true,
+    root_ownership=Some(results),
+    root_primitives=primitives,
+  ).unwrap()
+  let result = use_store({
+    publisher: store,
+    database,
+    operation,
+    journal_write: Ref(false),
+    installation,
+    root_identity,
+    account,
+  })
+  assert_true(store.close().unwrap())
+  result
+}
+
+///|
+fn publish_csv_model_result(
+  fixture : RequestSerializedModelFixture,
+  owner : ClientInstalledManagedRun,
+  run : @strategy.CapturedDAG,
+  execution : LocalValuesExecution,
+  storage : CsvModelTestStore,
+  observation : @publication.RunEvidenceValue,
+  invocation : @publication.PublicationContract,
+  source_evidence : Array[@publication.RunEvidenceValue],
+  model_evidence : Array[@publication.RunEvidenceValue],
+  generations : Array[@publication.BoundContentGeneration],
+  at : String,
+) -> @vertical_publication.NativeRunPublicationResult raise {
+  let definition = fixture.definition
+  let run_cid = @publication.publication_contract_identity(definition)
+  let authority_scope = @publication_host.client_request_authority_scope_cid(
+    fixture.request,
+  )
+  let generation = generations[0]
+  let (authority, _) = @publication.bound_content_generation_location(
+    generation,
+  ).unwrap()
+  let input = @publication.bound_content_generation_input_relation_cid(
+    generation,
+  ).unwrap()
+  let policy = @publication_host.client_compiled_run_serialization_policy_body(
+    fixture.compiled,
+  ).unwrap()
+  let policy_cid = @publication.captured_effect_dependency_body_cid(policy)
+  let namespace_id = @publication.publication_contract_run_definition_scope(
+    definition,
+  ).unwrap()
+  let original_store = storage.publisher
+    .select_committed_publication_store(
+      storage.installation,
+      storage.root_identity,
+      namespace_id,
+    )
+    .unwrap()
+  let intent : @vertical_publication.NativeRunPublicationIntent = {
+    namespace_id: namespace_id,
+    authority_scope_cid: authority_scope,
+    publication_policy_cid: policy_cid,
+    publication_target_cid: authority,
+    requested_at: at,
+  }
+  let service = @vertical_publication.install_native_run_publication_service(
+    storage.publisher,
+    @vertical_publication.install_native_run_publication_authority(authorization => {
+      authorization.namespace_id == intent.namespace_id &&
+      authorization.authority_scope_cid == authority_scope &&
+      authorization.run_definition_cid == run_cid
+    }),
+    65536,
+    4096,
+    32,
+    client_request=Some(fixture.request),
+    store_current=Some(() => {
+      if storage.journal_write.val {
+        storage.publisher.journal_publication_current(storage.database)
+      } else {
+        storage.publisher.retained_data_current()
+      }
+    }),
+    commit_guard=work => {
+      let database = storage.database
+      let store_issue = issue => {
+        @vertical_publication.NativeRunPublicationIssue::Store(
+          @vertical_store.Database(issue),
+        )
+      }
+      database
+      .enter_store_operation(Some(storage.operation))
+      .map_err(store_issue)
+      .bind(rows => {
+        defer storage.operation.leave_store().unwrap()
+        database
+        .begin_immediate()
+        .map_err(store_issue)
+        .bind(_ => {
+          storage.journal_write.val = true
+          defer {
+            storage.journal_write.val = false
+          }
+
+          let access = @vertical_publication.native_run_publication_journal_commit_access(
+            storage.publisher,
+            rows,
+            request => {
+              @publication_host.bind_client_committed_run_write_context(
+                original_store,
+                fixture.request,
+                definition,
+                request_graph_policy_wire,
+                Some(
+                  @publication_host.client_local_publication_store_binding(
+                    original_store,
+                  ),
+                ),
+                request,
+                { wire_bytes: 65536, nodes: 4096, depth: 32, },
+              ).map_err(_ => @vertical_publication.AccessDenied)
+            },
+          )
+          match work(access) {
+            Ok(result) =>
+              database.commit().map_err(store_issue).map(_ => result)
+            Err(issue) => {
+              database.rollback().unwrap()
+              Err(issue)
+            }
+          }
+        })
+      })
+    },
+  ).unwrap()
+  let published = reserve_program_publication(
+    owner,
+    fixture.prepared,
+    sealed_replay=service.uses_sealed_result_replay(),
+  ).unwrap()
+  let wire : @execution.RowWireLimits = {
+    max_columns: 10,
+    max_order_work: 10000,
+    max_bytes: 16384,
+    max_nodes: 1000,
+    max_depth: 32,
+  }
+  let exported = execution
+    .prepare_result_export(
+      0,
+      {
+        max_bytes: 16384,
+        max_nodes: 1000,
+        max_depth: 32,
+        max_text_bytes: 16384,
+      },
+      256,
+      256,
+      {
+        max_result_fields: 10,
+        max_result_mapping_work: 10000,
+        max_result_order_work: 10000,
+        max_result_workspace_entries: 1024,
+        max_rows: 1,
+        values: {
+          max_nodes: 1000,
+          max_text_bytes: 16384,
+          max_depth: 32,
+          max_work: 10000,
+        },
+        payload_wire: wire,
+        logical_wire: wire,
+        schema: {
+          max_fields: 10,
+          max_bytes: 16384,
+          max_nodes: 1000,
+          max_depth: 32,
+        },
+        max_batch_bytes: 16384,
+      },
+      publication=Some(published),
+      borrow_original=true,
+    )
+    .unwrap()
+  defer exported.close()
+  let original_normalization = @publication_host.issue_prepared_client_local_normalization(
+    fixture.prepared,
+  ).unwrap()
+  let normalization_journal = @publication_host.prepared_client_local_normalization_evidence(
+    fixture.prepared,
+    original_normalization,
+  ).unwrap()
+  let authoring = @publication_host.issue_prepared_client_authoring_context(
+    fixture.prepared,
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let retention = @publication.issue_initial_result_retention(
+    "sha256:" + "8".repeat(64),
+    policy_cid,
+    "2026-12-15T00:00:00.000Z",
+    "2026-12-16T00:00:00.000Z",
+    "2026-12-17T00:00:00.000Z",
+    "sha256:" + "9".repeat(64),
+    "2026-12-18T00:00:00.000Z",
+    "sha256:" + "a".repeat(64),
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let preparation = @vertical_publication.prepare_exported_effect_free_run_publication_native(
+    service,
+    run,
+    {
+      admission: @publication_host.client_compiled_run_admission(
+        fixture.compiled,
+      ),
+      run_definition: definition,
+      invocation,
+      observation,
+      normalization_journal,
+      binding_names: [],
+      binding_digests: [],
+      source_evidence,
+      model_evidence,
+      barrier_attempt_receipt_cids: [],
+      source_advances: [],
+      authoring,
+    },
+    [exported.output_export()],
+    [
+      {
+        retention,
+        computation_contract_cid: @publication.publication_contract_identity(
+          @publication_host.client_compiled_run_plan(fixture.compiled),
+        ),
+        input_relation_cids: [input],
+        scope_cid: run_cid,
+        effective_data_policy_cid: policy_cid,
+        store_authority_cid: authority,
+        material_generation_cid: "sha256:" +
+        @sha.hex(@utf8.encode(run_cid + "/rows")),
+        max_payload_bytes: 16384L,
+      },
+    ],
+    intent,
+    {
+      attempt_id: "csv-model-publication",
+      fence_cid: "sha256:" + @sha.hex(@utf8.encode(run_cid + "/publication")),
+      external_idempotency_key: None,
+      started_at: at,
+      committed_at: at,
+    },
+    publication=Some(published),
+    content=generations,
+  ).unwrap()
+  let result = preparation.commit().unwrap()
+  assert_true(result.committed)
+  result
+}
+
+///|
+async test "CSV Query lends its exact Result to Model and terminal Content" {
+  let path = csv_model_test_directory()
+  let store_authority = "sha256:" + @sha.hex(@utf8.encode(path))
+  let source_starts = Ref(0)
+  let calls = Ref(0)
+  let (request, definition, public_index, reference) = with_csv_model_test_store(
+    path,
+    store_authority,
+    true,
+    store => {
+      run_csv_model_publication(store, store_authority, source_starts, calls)
+    },
+  )
+  let scope = @publication_host.client_request_authority_scope_cid(request)
+  let run = @publication.publication_contract_identity(definition)
+  let namespace_id = @publication.publication_contract_run_definition_scope(
+    definition,
+  ).unwrap()
+  with_csv_model_test_store(path, store_authority, false, storage => {
+    let store = storage.publisher
+    let result = store
+      .with_publication_read(read => {
+        read.resolve_committed_result(
+          namespace_id, scope, run, "rows", 65536, 4096, 32,
+        )
+      })
+      .unwrap()
+      .unwrap()
+    assert_eq(
+      @publication.publication_contract_identity(result.public_index_entry),
+      public_index,
+    )
+    assert_eq(result.read.row_count, 1L)
+    let seal = store
+      .inspect_payload(result.read.material_generation_cid)
+      .unwrap()
+    let reader = store
+      .open_payload_reader(
+        result.read.material_generation_cid,
+        expected_seal=seal,
+      )
+      .unwrap()
+    let payload = StringBuilder()
+    for _ in 0..<32 {
+      let piece = reader.next(4096).unwrap()
+      payload.write_string(@utf8.decode(piece.bytes))
+      if piece.eof {
+        break
+      }
+    }
+    reader.finish().unwrap()
+    reader.close().unwrap()
+    guard @json.parse(payload.to_string()) is Array([Object(row)]) else {
+      fail("the saved original Result is not one Content row")
+    }
+    assert_eq(row["name"], Json::string("kept.jsonl"))
+    assert_eq(row["media_type"], Json::string("application/x-ndjson"))
+    assert_eq(row["row_count"], Json::number(1))
+    assert_eq(row["size_bytes"], Json::number(29))
+    assert_eq(row["content"], @json.parse(reference))
+  })
+  assert_eq((source_starts.val, calls.val), (1, 1))
+}
+
+///|
+async fn run_csv_model_publication(
+  storage : CsvModelTestStore,
+  store_authority : String,
+  source_starts : Ref[Int32],
+  calls : Ref[Int32],
+) -> (
+  @publication_host.ClientRequestIdentity,
+  @publication.PublicationContract,
+  String,
+  String,
+) {
+  let view = @row_source_host.project_local_csv_relation_view(
+    "records",
+    ["id"],
+    [false],
+    [],
+  ).unwrap()
+  let table : @row_source_host.LocalCsvTable = {
+    path: "records.csv",
+    column_names: ["id"],
+    integer_columns: [false],
+    keys: [],
+    view,
+  }
+  let declaration = @row_source_host.generate_relation_row_declaration(
+    "csv-fixture",
+    "fixture",
+    "fixture/0.1",
+    [view],
+    {
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_depth: 32,
+      max_views: 1,
+      max_fields: 1,
+    },
+  ).unwrap()
+  let bytes = b"id\nkeep\nskip\n"
+  let transfer = bytes.length().to_int64()
+  let quote = table.page_transport(transfer, 4096L, 16L).unwrap()
+  let provider_capacity = @execution.execution_capacity(0L, 0L)
+  let f = request_serialized_model_fixture(
+    single_capture=true,
+    serialized=false,
+    authored=Some(csv_model_query_document()),
+    source_declaration=Some(declaration),
+    model_content_policy_wire=Some(request_graph_policy_wire),
+  )
+  let ledger = f.parent.ledger
+  let standard = @infer_host.prepared_composed_bounds(f.occurrence, f.graph).unwrap()
+  let contract = @publication_host.client_infer_plan_graph_execution_contract(
+    f.graph,
+  )
+  // The synchronous transport fixture must fit the same admitted Model
+  // contract. Standard request and reply maxima describe a larger fixture.
+  let total = @environment.model_execution_ceiling(
+    contract,
+    @environment.TotalWireBytes,
+  )
+  let limits = {
+    ..standard,
+    model: {
+      ..standard.model,
+      max_request_bytes: total / 2L,
+      max_response_bytes: total - total / 2L,
+    },
+  }
+  let sources : Ref[@publication_host.ClientInferComposedSources?] = Ref(None)
+  let imports : Ref[
+    (
+      @publication_host.ClientWholeLocalResultArtifact,
+      @publication_host.ClientWholeLocalResultManifest,
+      @publication_host.ClientInferWholeResultReaderOriginal,
+    )?,
+  ] = Ref(None)
+  let account = storage.account
+  let observed_at = "2026-11-12T00:00:03.000Z"
+  let entered = Ref(0)
+  let settlements = Ref(0)
+  // One prepared slot may reserve the selected fixture's full quantities.
+  let quantities : @resources.QuantityAmounts = {
+    tokens: @environment.model_execution_ceiling(
+      contract,
+      @environment.TotalTokenReservation,
+    ),
+    cost_units: @environment.model_execution_ceiling(
+      contract,
+      @environment.TotalCostUnits,
+    ),
+    duration_ms: @environment.model_execution_ceiling(
+      contract,
+      @environment.TotalDurationMs,
+    ),
+  }
+  let model_capacity : @model.ModelQuantityCapacity = {
+    limits: quantities,
+    per_attempt: quantities,
+  }
+  let read_retention = limits.mapping.logical.max_live_value_bytes
+  let read_execution = limits.identity.wire.max_bytes.to_int64()
+  let original_scope = Ref(None)
+  let original_read = Ref(None)
+  let original_model = Ref(None)
+  let input_values = []
+  let response = @model.install_model_provider("models/fixture", request => {
+    calls.val += 1
+    input_values.push(request.inputs)
+
+    Ok({
+      value: @admitted.object_value([
+        ("reason", @admitted.null_value()),
+        ("risk", @admitted.text_value("low", 100).unwrap()),
+      ]).unwrap(),
+      provider_model: "fixture-risk-model",
+      provider_request_id: "csv-model-1",
+      input_tokens: 1L,
+      output_tokens: 2L,
+      observed_at: "2026-11-12T00:00:03.000Z",
+    })
+  }).unwrap()
+  let captured_calls = Ref(None)
+  let model_issue = Ref(None)
+  let model_output = Ref(None)
+  let content_step = Ref(None)
+  let content_generation = Ref(None)
+  let content_ports : ClientTerminalModelContentPorts = {
+    physical: {
+      cancel: () => true,
+      stopped: () => true,
+      cleanup: () => Ok(true),
+    },
+    retain: (step, demand) => {
+      guard content_step.val is None else { return false }
+      content_step.val = Some((step, demand.limits))
+      true
+    },
+  }
+  let terminal_task = @publication_host.client_task_compilation_terminal_model_content(
+      f.compilation,
+    ).unwrap().task
+  let original = prepare_request_model_capture_module(
+    f.parent,
+    f.input,
+    f.request,
+    f.compiled,
+    f.definition,
+    f.compilation,
+    [declaration],
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
+    [transfer],
+    [quote.execution_bytes],
+    f.contracts,
+    true,
+    0,
+    _ => [],
+    providers=Some([provider_capacity]),
+    terminal_content=Some(content_ports),
+    components_factory=(index, _, prefix, _) => {
+      guard index == 0 else { abort("expected the original Model component") }
+      @infer_host.composed_local_provider(
+        f.occurrence,
+        limits,
+        (task_sequence, inputs) => {
+          guard original_scope.val is Some(scope) &&
+            @execution.borrow_generated_component_workspace(
+              task_sequence, prefix,
+            )
+            is Some(input_prefix) &&
+            @publication_host.prepare_claimed_client_model_read(
+              scope,
+              f.compiled,
+              f.definition,
+              f.graph,
+              read_retention,
+              read_execution,
+              read => original_read.val = Some(read),
+            )
+            is Ok((read, consumer)) else {
+            return Err(@infer_host.InvalidAdvance)
+          }
+          @infer_host.start_original_composed(
+            f.occurrence,
+            f.graph,
+            input_prefix,
+            inputs,
+            response,
+            limits,
+            f.compiled,
+            f.definition,
+            consumer,
+            read_retention,
+            read_execution,
+            read_retention,
+            read_execution,
+            sources=sources.val,
+            input_body_read=Some(read),
+          ).bind(execution => {
+            guard @infer_host.require_model_call_entry(execution) is Ok(_) &&
+              @infer_host.bind_quantity_capacity(execution, model_capacity)
+              is Ok(_) else {
+              return Err(@infer_host.InvalidAdvance)
+            }
+            original_model.val = Some(execution)
+            if imports.val is Some((artifact, manifest, reader)) {
+              guard @infer_host.bind_whole_result_artifact_input(
+                  execution,
+                  0,
+                  artifact,
+                  manifest,
+                  reader=Some(reader),
+                )
+                is Ok(_) else {
+                return Err(@infer_host.InvalidAdvance)
+              }
+            }
+            Ok(execution)
+          })
+        },
+        issue => {
+          model_issue.val = Some(issue)
+          @connector.ComputeUnsupported
+        },
+        OriginalRunModel(_ => Ok(()), (_, _) => Ok(())),
+        retain_completed=execution => {
+          captured_calls.val = @infer_host.capture(execution)
+          model_output.val = @infer_host.acquire_output(execution)
+          captured_calls.val is Some(_) && model_output.val is Some(_)
+        },
+        input_prefix=Some(prefix),
+      )
+    },
+  )
+  let plan = prepare_installed_mock_model_capture_plan_binding(
+    original,
+    f.compiled,
+    f.definition,
+    f.occurrence,
+    f.graph,
+    limits.model.ledger,
+    read_retention,
+    read_execution,
+    20,
+    20,
+    20,
+  ).unwrap()
+  let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
+  original_scope.val = Some(scope)
+  complete_request_model_preparation(f.parent, f.input, plan).unwrap()
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  let owner = begin_request_model_managed_run(f.parent, f.request, scope).unwrap()
+  let (setup, run, _) = open_installed_managed_pending_capture_host(
+    owner,
+    f.prepared,
+    f.request,
+    keyed=None,
+  )
+  let read_child = Ref(None)
+  let source_receipts = Ref(0)
+  let (model_task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    f.occurrence,
+  )
+  let exported = Ref(None)
+  let pins = Ref(None)
+  let funding = Ref(None)
+  let execution = prepare_installed_pending_source_scope(
+    owner,
+    f.prepared,
+    f.request,
+    setup,
+    16,
+    100000,
+    () => true,
+    fn(slot, original, requested_ledger) {
+      guard physical_equal(original, owner) &&
+        physical_equal(requested_ledger, ledger) &&
+        slot.occurrence == 0 &&
+        read_child.val is None else {
+        return Err(MissingOutput)
+      }
+      guard begin_installed_original_source_read(
+          original,
+          f.prepared,
+          f.request,
+          declaration,
+          slot.occurrence,
+        )
+        is Ok(read) &&
+        read is OriginalQueryRead(read_owner, requirement, acquisition, _) else {
+        return Err(MissingOutput)
+      }
+      source_starts.val += 1
+      let (rows, capture, captured) = try! capture_model_csv_query(
+        read, declaration, table, ledger, bytes, quote,
+      )
+      read_child.val = Some((read_owner, rows, capture))
+      sources.val = Some(
+        csv_model_query_sources(
+          f, run, acquisition, capture, captured, requirement,
+        ),
+      )
+      Ok(OriginalRows(capture))
+    },
+    _ => MissingOutput,
+    capture_received=Some(() => {
+      source_receipts.val += 1
+      Ok(())
+    }),
+    keyed=None,
+    scheduled_model=Some((task, operations) => {
+      guard task == terminal_task || task == model_task else { return None }
+      Some(quantum => {
+        (operations.advance)(quantum)
+        .map_err(issue => Driver(issue))
+        .bind(progress => {
+          if progress.complete {
+            return Ok(ModelComplete)
+          }
+          if task == model_task {
+            if progress.waiting {
+              return Ok(
+                ModelAwaitPhysical(() => {
+                  guard original_model.val is Some(active) && entered.val == 0 else {
+                    return Err(MissingOutput)
+                  }
+                  try! bind_csv_model_fixture_dispatch(
+                    f, active, account, observed_at, entered,
+                  )
+                  Ok(())
+                }),
+              )
+            }
+            if progress.settlement is Some(_) {
+              return Ok(
+                ModelAwaitPhysical(() => {
+                  guard original_model.val is Some(active) &&
+                    @infer_host.call_settlement(active) is Some(settlement) &&
+                    settlements.val == 0 &&
+                    @model.acknowledge_model_call_settlement(settlement) else {
+                    return Err(MissingOutput)
+                  }
+                  settlements.val += 1
+                  Ok(())
+                }),
+              )
+            }
+          }
+          if progress.settlement is Some(1) {
+            return Ok(
+              ModelAwaitPhysical(() => {
+                guard model_output.val is Some(original_model) &&
+                  content_step.val is Some((content, limits)) &&
+                  content_generation.val is None else {
+                  return Err(MissingOutput)
+                }
+                content_generation.val = Some(
+                  try! settle_csv_model_serialization(
+                    f,
+                    run,
+                    original_model,
+                    content,
+                    limits,
+                    storage.publisher,
+                    store_authority,
+                  ),
+                )
+                Ok(())
+              }),
+            )
+          }
+          if progress.waiting ||
+            progress.await_io ||
+            progress.settlement is Some(_) {
+            return Err(UnsupportedGraph)
+          }
+          Ok(ModelYield)
+        })
+      })
+    }),
+    prepare_task=Some((task, selected) => {
+      if task != model_task {
+        return Ok(())
+      }
+      guard @strategy.pin_captured_completed_unit_results(run, 0, 1, 1000)
+        is Ok(original_pins) else {
+        return Err(MissingOutput)
+      }
+      pins.val = Some(original_pins)
+      let original_export = prepare_local_unit_result_export(
+        selected,
+        owner,
+        f.prepared,
+        f.request,
+        0,
+        original_pins,
+        0,
+        16,
+        100000,
+        demand => {
+          guard @resources.reserve_capacity(
+              ledger,
+              @execution.execution_capacity_retained_bytes(demand),
+              @execution.execution_capacity_execution_bytes(demand),
+            )
+            is Ok(reservation) else {
+            return false
+          }
+          funding.val = Some(reservation)
+          true
+        },
+      )
+      guard original_export is Ok(value) &&
+        value.handoff() is Some(handoff) &&
+        sources.val is Some(original_sources) else {
+        return Err(MissingOutput)
+      }
+      exported.val = Some(value)
+      imports.val = Some(
+        csv_model_query_predecessor(
+          f, run, original_pins, handoff, scope, original_sources,
+        ),
+      )
+      Ok(())
+    }),
+  ).unwrap()
+  let completed = match
+    drive_scheduled_local_tasks(
+      execution,
+      fn(_) -> Result[Unit, Unit] { Ok(()) },
+      () => 0.0,
+      () => true,
+    ) {
+    Ok((output, _)) => output
+    Err((failure, _)) => {
+      assert_false(local_values_execution_failure_cleanup_pending(failure))
+      match model_issue.val {
+        Some(Model(@model.Ledger(@resources.TransferLimit))) =>
+          fail("Model exceeded the original contract transfer allowance")
+        Some(InvalidAdvance) => fail("Model rejected the original Run or input")
+        _ => fail("The original CSV or Model task failed")
+      }
+    }
+  }
+  assert_eq(source_starts.val, 1)
+  assert_eq(source_receipts.val, 1)
+  assert_eq((entered.val, calls.val, settlements.val), (1, 1, 1))
+  assert_eq(captured_calls.val.unwrap().captures.length(), 1)
+  guard input_values is [[("text", argument)]] &&
+    argument.value is @admitted.Text("keep") else {
+    fail("Model did not receive the original retained WHERE result")
+  }
+  let (generated, content_custody, reference) = content_generation.val.unwrap()
+  let active = original_model.val.unwrap()
+  let (issuance_limits, bytes) = @infer_host.original_model_observation_requirements(
+    [active],
+    [f.graph],
+    generations=[generated],
+  ).unwrap()
+  let publication_capacity = @infer_host.reserve_original_infer_publication_capacity(
+    active, bytes, bytes,
+  ).unwrap()
+  let issuance = @infer_host.start_complete_original_observation_issuance(
+    [active],
+    publication_capacity,
+    issuance_limits,
+    generations=[generated],
+  ).unwrap()
+  for _ in 0..<issuance_limits.max_work {
+    if @infer_host.advance_observation_issuance(issuance, 1).unwrap().0 {
+      break
+    }
+  }
+  let (observation, invocation, generations) = @infer_host.observation_issuance_value_with_content(
+    issuance,
+  ).unwrap()
+  let (inputs, model_evidence) = @infer_host.original_model_publication_inputs(
+    issuance,
+    f.compiled,
+    f.definition,
+  ).unwrap()
+  let policy = @publication_host.client_compiled_run_infer_observation_policy(
+    f.compiled,
+  ).unwrap()
+  let captured_sources = @infer_host.observation_issuance_source_originals(
+    issuance,
+  ).unwrap()
+  let (read_owner, rows, capture) = read_child.val.unwrap()
+  bind_program_model_publication_invocation(
+    owner,
+    f.prepared,
+    f.compiled,
+    f.definition,
+    run,
+    observation,
+    invocation,
+    inputs,
+    policy,
+    source_inputs=Some({
+      captures: [@row_source_host.row_capture_source(capture).unwrap()],
+      evidence: captured_sources,
+      started_at: "2026-11-12T00:00:00.000Z",
+      completed_at: "2026-11-12T00:00:02.000Z",
+    }),
+    terminal_content=Some(generated),
+  ).unwrap()
+  let public = publish_csv_model_result(
+    f, owner, run, completed, storage, observation, invocation, captured_sources,
+    model_evidence, generations, observed_at,
+  )
+  assert_true(content_custody.finish_published_generated().unwrap())
+  assert_true(content_custody.retry_cleanup().unwrap())
+  assert_true(retire_program_model_publication_invocation(owner, invocation))
+  assert_true(@infer_host.cleanup_observation_issuance(issuance).unwrap())
+  assert_true(
+    @infer_host.release_original_infer_publication_capacity(
+      publication_capacity,
+    ).unwrap(),
+  )
+  assert_true(
+    @publication_host.client_serialization_generation_capture_for(
+      generated,
+      f.compiled,
+      f.definition,
+    )
+    is Some(_),
+  )
+  assert_true(@infer_host.release_output(model_output.val.unwrap()))
+  assert_true(completed.close())
+  assert_true(@infer_host.cleanup(original_model.val.unwrap()).unwrap())
+  @publication_host.settle_client_model_read(original_read.val.unwrap(), true).unwrap()
+  if exported.val is Some(value) {
+    value.close()
+  }
+  if pins.val is Some(original_pins) {
+    assert_true(
+      @strategy.release_captured_completed_unit_results(original_pins),
+    )
+  }
+  if funding.val is Some(reservation) {
+    @resources.settle_capacity(ledger, reservation).unwrap() |> ignore
+  }
+  @row_source_host.close_accounted_row_run(rows).unwrap()
+  retire_installed_source_read(read_owner).unwrap()
+  quiesce_installed_managed_run(owner).unwrap()
+  read_child.val = None
+  sources.val = None
+  imports.val = None
+  assert_true(
+    @publication_host.finish_client_model_read_scope(
+      scope,
+      f.compiled,
+      f.definition,
+      f.graph,
+      true,
+    ).unwrap(),
+  )
+  retire_installed_managed_run(owner).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  (f.request, f.definition, public.public_index_entry_cid, reference)
+}
+
+///|
 fn whole_model_filter_document() -> String {
   (
     #|{"version":"actql/0.1","id":"whole-model-filter","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id = 1"},{"select":["id","amount"],"as":"selected"},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}

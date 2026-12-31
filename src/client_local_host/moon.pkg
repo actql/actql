@@ -88,6 +88,12 @@ import {
   "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
   "actql/actql/execution_site" @test_site,
   "actql/actql/connectors/mock/model" @mock_model,
+  "actql/actql/platform_local/journal_sqlite" @vertical_journal,
+  "actql/actql/platform_native/filesystem" @vertical_fs,
+  "actql/actql/platform_native/publication_store" @vertical_store,
+  "actql/actql/platform_native/run_publication" @vertical_publication,
+  "actql/actql/platform_native/sqlite" @vertical_sqlite,
+  "actql/actql/platform_node/local_filesystem" @vertical_node,
 } for "wbtest"
 
 options(
