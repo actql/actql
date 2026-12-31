@@ -1096,19 +1096,11 @@ test "independent Model stages retain just their own checked lookup ports in eit
 ///|
 test "Effect Model source plan refuses a later Lookup behind a Model before Run admission" {
   let positive = single_keyed_effect_original_fixture()
-  let original_models = client_effect_compilation_infer_originals(positive)
-    .unwrap()
-    .map(pair => pair.0)
-  let grants = Ref(0)
+  let original_models = client_effect_compilation_infer_originals(positive).unwrap()
   @local_query_time.check_effect_model_approval_source_plan(
     positive.owner,
-    original_models[:],
-    bytes => {
-      grants.val += 1
-      bytes > 0L
-    },
+    original_models.iter().map(pair => pair.0),
   )
-  assert_eq(grants.val, 1)
   let (first, _, profile) = client_keyed_plan_test_inputs(
     plural=true, independent=Some((true, true)),
   )
@@ -1140,11 +1132,14 @@ test "Effect Model source plan refuses a later Lookup behind a Model before Run 
   }))
   try {
     @local_query_time.check_effect_model_approval_source_plan(
-      prepared, graphs[:], _ => true,
+      prepared,
+      graphs.iter(),
     )
     fail("the later Lookup has no receipt at the earlier Model approval")
   } catch {
-    @local_query_time.ClientRequestProgramPlanIssue::ModelGraph(UnsupportedProgram) => ()
+    @local_query_time.ClientRequestProgramPlanIssue::ModelGraph(
+      UnsupportedProgram,
+    ) => ()
     _ => fail("the original graph preparation refusal")
   }
 }
@@ -1243,9 +1238,18 @@ test "independent same-Unit Lookup is still pending at the earlier Model approva
   // reaches the Model approval with only the first Lookup completed.
   assert_true(completed[first_lookup])
   assert_false(completed[later_lookup])
-  @local_query_time.check_effect_model_approval_source_plan(
-    prepared,
-    models[:],
-    _ => true,
-  )
+  try {
+    @local_query_time.check_effect_model_approval_source_plan(
+      prepared,
+      models.iter(),
+    )
+    fail(
+      "an independent Lookup after the first Model must fail before Run admission",
+    )
+  } catch {
+    @local_query_time.ClientRequestProgramPlanIssue::ModelGraph(
+      UnsupportedProgram,
+    ) => ()
+    _ => fail("the original graph preparation refusal")
+  }
 }

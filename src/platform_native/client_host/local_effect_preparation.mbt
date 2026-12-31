@@ -196,17 +196,14 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
     Err(issue) => return Err(refuse_effect(Compilation(issue)))
   }
   if model_route is Ok(Some(model_route)) {
-    try {
-      // The first Model reservation already funds its selected Graph vector.
-      // The dependency scratch returns on this original Read before adoption.
-      let graphs = models.map(model => model.graph)
-      @local.check_effect_model_approval_source_plan(
-        prepared,
-        graphs[:],
-        bytes => self.fund_saved_result_read_metadata(bytes, bytes, retain_output=false),
-      )
-    } catch {
-      issue => return Err(refuse(EffectModelPlanPreparation(model_route, Graph(issue))))
+    @local.check_effect_model_approval_source_plan(
+      prepared,
+      models.iter().map(model => model.graph),
+    ) catch {
+      issue =>
+        return Err(
+          refuse(EffectModelPlanPreparation(model_route, Graph(issue))),
+        )
     }
   }
   in_preparation(() => {
