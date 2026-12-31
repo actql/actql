@@ -56,6 +56,18 @@ fn NativeRelationFileWholeSource::matches_original(
 }
 
 ///|
+fn NativeRelationFileWholeSource::matches_plan_slot(
+  self : Self,
+  plan : @local.ClientInstalledManagedCapturePlan,
+  occurrence : Int32,
+) -> Bool {
+  @local.prepared_installed_managed_whole_source_capacity(plan, occurrence)
+  is Some(original) &&
+  physical_equal(original, self.capacity) &&
+  self.matches_original(@local.installed_whole_source_acquisition(original))
+}
+
+///|
 fn NativeLocalWorkSourceOriginal::managed_file_owner(
   self : Self,
 ) -> @local.ClientInstalledManagedRun? {
@@ -116,15 +128,8 @@ fn managed_whole_relation_file_sources_match(
     is Some(_) {
     return false
   }
-  for index in 0..<sources.length() {
-    let input = sources[index]
-    let acquisition = @local.installed_whole_source_acquisition(input.capacity)
-    guard @local.prepared_installed_managed_whole_source_capacity(plan, index)
-      is Some(stored) &&
-      physical_equal(stored, input.capacity) &&
-      input.matches_original(acquisition) else {
-      return false
-    }
+  for index, input in sources {
+    guard input.matches_plan_slot(plan, index) else { return false }
   }
   @local.installed_managed_preparation_admission_original(
     managed, prepared, request,
