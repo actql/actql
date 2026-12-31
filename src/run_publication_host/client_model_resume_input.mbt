@@ -46,7 +46,7 @@ pub fn read_client_model_resume_input(
     original
     .read_fixed_input(
       () => review,
-      limits.max_wire_bytes,
+      review.length(),
       fund,
       at,
       current,

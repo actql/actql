@@ -27,7 +27,8 @@ pub fn prepare_client_model_waiting_material(
 ] {
   guard !continuation_wire.is_empty() &&
     max_evidence_bytes > 0 &&
-    max_evidence_bytes <= 1048576 &&
+    max_evidence_bytes <=
+    @checkpoint.installed_checkpoint_wire_limits().max_wire_bytes &&
     source_captures.all(valid_client_request_cid) &&
     @publication.check_model_invocation_review(scope, review) is Ok(_) else {
     return Err(ForeignOriginal)

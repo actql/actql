@@ -463,6 +463,175 @@ test "Model waiting requires the exact original Run and commits the scoped index
   let intent = @publication_host.prepare_client_submitted_intent(
     intent_wire, 65536, 4096, 64,
   ).unwrap()
+  // A Review can exceed the Checkpoint envelope while keeping the same
+  // invocation scope. Exercise the saved Review reader with that envelope
+  // unchanged, and use the authenticated original fixed input.
+  let fixed = prepare_deferred_model_input(active, prepared, intent, (_, _, _) => {
+    true
+  }).unwrap()
+  let large_review = @publication.seal_run_evidence_value(
+    "run_review_projection",
+    review_body.replace(
+      old="\"displayed_authoring_context\":[]",
+      new="\"displayed_authoring_context\":[{\"note\":\"" +
+        "x".repeat(66000) +
+        "\"}]",
+    ),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let large_bytes = @utf8.encode(
+    @publication.run_evidence_value_json(large_review),
+  )
+  let checkpoint_limits : @checkpoint.WireLimits = {
+    max_wire_bytes: 65536,
+    max_nodes: 4096,
+    max_depth: 64,
+  }
+  assert_true(large_bytes.length() > checkpoint_limits.max_wire_bytes)
+  let exact = large_bytes.length()
+  fn prepare_large_review(maximum : Int32) {
+    @publication_host.prepare_client_model_waiting_material(
+      scope,
+      large_review,
+      fixed.continuation_wire,
+      at,
+      expires_at,
+      maximum,
+      (_, _, _) => true,
+    )
+  }
+  assert_true(prepare_large_review(exact - 1) is Err(_))
+  let large = prepare_large_review(exact).unwrap()
+  let selected_large = @publication_host.admit_client_model_review_continuation(
+    large.artifact,
+    large.continuation,
+    checkpoint_limits.max_wire_bytes,
+    (_, _, _) => true,
+    written_at,
+    () => true,
+  ).unwrap()
+  let same_review = @publication.run_evidence_value_identity(large_review)
+  let current_large_review = Ref(true)
+  let measured = Ref((0, 0))
+  fn fund_large_review(bytes : Int32, nodes : Int32, depth : Int32) -> Bool {
+    if bytes == exact && nodes > 1 {
+      measured.val = (nodes, depth)
+    }
+    true
+  }
+  fn read_input(
+    receipt : @publication_host.ClientModelCapturedInputReceipt,
+    aad : Bytes,
+  ) -> Result[Bytes, @publication_host.ClientCheckpointJournalIssue] {
+    guard receipt.cid == fixed.receipt.cid &&
+      receipt.owner_id == fixed.receipt.owner_id &&
+      Some(aad) == fixed.receipt.aad() else {
+      return Err(@publication_host.InvalidMaterial)
+    }
+    Ok(fixed.body)
+  }
+  fn read_waiting_review(body : Bytes, maximum : Int32) {
+    @publication_host.read_client_model_resume_input(
+      large.artifact,
+      large.continuation,
+      body,
+      checkpoint_limits,
+      written_at,
+      () => current_large_review.val,
+      (bytes, nodes, depth) => {
+        (bytes != exact || bytes <= maximum) &&
+        fund_large_review(bytes, nodes, depth)
+      },
+      read_input,
+    )
+  }
+  assert_true(read_waiting_review(large_bytes, exact) is Ok(_))
+  let (nodes, depth) = measured.val
+  assert_true(nodes > 1 && nodes < 10000 && depth > 1 && depth < 64)
+  assert_true(read_waiting_review(large_bytes, exact - 1) is Err(_))
+  assert_true(
+    selected_large.confirm_public_review(
+      large_bytes,
+      exact,
+      fund_large_review,
+      written_at,
+      () => true,
+    )
+    is Ok(cid) &&
+    cid == same_review,
+  )
+  assert_true(
+    selected_large.confirm_public_review(
+      large_bytes,
+      exact - 1,
+      fund_large_review,
+      written_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  let large_plan = prepare_selected(
+    before,
+    () => true,
+    scope,
+    large.artifact,
+    large_review,
+  ).unwrap()
+  let (_, large_mutations) = @publication_host.client_model_waiting_checkpoint_storage(
+    large_plan,
+  )
+  let (large_run, _, _) = @publication_host.decode_client_run_journal_row_with_retained_identity(
+    large_mutations[0].body,
+    request,
+    run.definition,
+    require_retained_identity=true,
+  ).unwrap()
+  let large_checkpoint = @publication_host.decode_client_checkpoint_journal_row(
+    large_run.checkpoint.unwrap(),
+    run.definition,
+    limits,
+  ).unwrap()
+  fn retire_large_review(body : Bytes, maximum : Int32, time : String) {
+    @publication_host.confirm_expired_client_model_review_original(
+      large_checkpoint,
+      large.continuation,
+      body,
+      checkpoint_limits,
+      time,
+      (bytes, nodes, depth) => {
+        (bytes != exact || bytes <= maximum) &&
+        fund_large_review(bytes, nodes, depth)
+      },
+      () => current_large_review.val,
+    )
+  }
+  assert_true(retire_large_review(large_bytes, exact, written_at) is Err(_))
+  assert_true(retire_large_review(large_bytes, exact, expires_at) is Ok(_))
+  assert_true(retire_large_review(large_bytes, exact - 1, expires_at) is Err(_))
+  assert_true(
+    @publication_host.read_expired_client_model_answer_binding(
+      large_checkpoint,
+      large.continuation,
+      large_bytes,
+      checkpoint_limits,
+      expires_at,
+      () => current_large_review.val,
+      fund_large_review,
+      read_input,
+    )
+    is Ok(_),
+  )
+  let altered = @utf8.encode(
+    @utf8.decode(large_bytes).replace(old="xxxx", new="yxxx"),
+  )
+  assert_eq(altered.length(), exact)
+  assert_true(read_waiting_review(altered, exact) is Err(_))
+  assert_true(retire_large_review(altered, exact, expires_at) is Err(_))
+  current_large_review.val = false
+  assert_true(read_waiting_review(large_bytes, exact) is Err(_))
+  assert_true(retire_large_review(large_bytes, exact, expires_at) is Err(_))
   let submission_body = @publication_host.client_submitted_intent_journal_row_body(
     @publication_host.client_submission_reference_record_wire(reference),
     intent,

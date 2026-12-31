@@ -928,18 +928,38 @@ fn ClientModelSavedReviewReference::admit_saved_review_original(
 ) -> Result[@publication.RunEvidenceValue, ClientCheckpointJournalIssue] {
   let artifact = self.artifact
   let extent = bytes.length()
+  let installed = @checkpoint.installed_checkpoint_wire_limits()
+  let max_nodes = 10000
+  let max_depth = 64
+  // The privately held Review is authenticated by the continuation. Use the
+  // same envelope as issuance, with any narrower disclosure bound supplied
+  // by the public reader. Checkpoint and Resolution wire limits stay separate.
   guard max_bytes > 0 &&
-    max_bytes <= 1048576 &&
+    max_bytes <= installed.max_wire_bytes &&
     extent > 0 &&
     extent <= max_bytes &&
-    fund(extent, 10000, 64) &&
+    fund(extent, 1, max_depth) &&
     current() &&
     "sha256:" + @sha.hex(bytes) == self.review_storage_cid else {
     return Err(InvalidMaterial)
   }
   let wire = @utf8.decode(bytes) catch { _ => return Err(InvalidMaterial) }
+  guard @source.preflight_json_source_with_width(
+      wire,
+      { max_input_bytes: extent, max_nodes, max_depth, },
+      data_keys=true,
+    )
+    is Some((shape, _)) &&
+    fund(
+      extent,
+      shape.node_upper.min(max_nodes).max(1),
+      shape.depth_upper.min(max_depth).max(1),
+    ) &&
+    current() else {
+    return Err(InvalidMaterial)
+  }
   guard @publication.admit_run_evidence_value(
-      "run_review_projection", wire, max_bytes, 10000, 64,
+      "run_review_projection", wire, max_bytes, max_nodes, max_depth,
     )
     is Ok(review) &&
     @publication.run_evidence_value_json(review) == wire &&
@@ -1017,7 +1037,7 @@ fn read_expired_client_model_review_original(
     current,
   ).bind(original => {
     original
-    .admit_saved_review_original(review, limits.max_wire_bytes, fund, current)
+    .admit_saved_review_original(review, review.length(), fund, current)
     .map(value => (original, value))
   })
 }
