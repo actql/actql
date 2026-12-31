@@ -2250,9 +2250,10 @@ fn[Output] build_captured_next_managed_producers(
       producers[input.input] = -1
     }
   }
-  if @graph.graph_bound_source_lookup_slot(run.graph, task) is Some(slot) &&
-    producers[slot.input] == -2 {
-    producers[slot.input] = -1
+  for (_, slot) in @graph.graph_bound_source_lookup_ports(run.graph, task) {
+    if producers[slot.input] == -2 {
+      producers[slot.input] = -1
+    }
   }
   for index in 0..<producers.length() {
     if producers[index] < -1 {
@@ -3213,9 +3214,9 @@ pub fn open_source_inputs_effect_run_dag(
   let original_ports = graph
     .supplied_slots_iter()
     .filter(slot => {
-      !(@graph.graph_bound_source_lookup_slot(graph, slot.consumer)
-      is Some(lookup) &&
-      lookup.input == slot.input)
+      !@graph.graph_bound_source_lookup_ports(graph, slot.consumer).any(port => {
+        port.1.input == slot.input
+      })
     })
   if reads.length() != original_ports.count() {
     return Err(ForeignCapture)
@@ -3335,8 +3336,10 @@ fn checked_supplied_slot(
   task : Int32,
   port : Int32,
 ) -> LocalInputSlot? {
-  if @graph.graph_bound_source_lookup_slot(graph, task) is Some(slot) &&
-    slot.input == port {
+  if @graph.graph_bound_source_lookup_ports(graph, task).find_first(value => {
+      value.1.input == port
+    })
+    is Some((_, slot)) {
     return Some(slot)
   }
   graph

@@ -202,21 +202,58 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       100000,
       current,
       acquire_input=(task, borrow_managed) => {
-        guard capture_keyed is Some(capture) else { return None }
-        for offset, item in self.model_lookups {
-          if item.at.1 == task {
-            return Some(async fn() noraise {
-              capture(captured, offset, item, borrow_managed) catch {
-                issue => {
-                  report(issue)
-                  return Err(@local.Compute(issue))
-                }
-              }
-              Ok(())
-            })
-          }
+        let receiving = @strategy.captured_effect_run_dag(captured)
+        let graph = @strategy.captured_dag_graph(receiving)
+        let supplied = port => {
+          @strategy.captured_task_has_prepared_supplied_input(
+            receiving, task, port,
+          )
         }
-        None
+        let pending = () => {
+          @strategy_view.graph_bound_source_lookup_ports(graph, task).filter(value => {
+            !supplied(value.1.input)
+          })
+        }
+        let count = pending().count()
+        if count == 0 {
+          return None
+        }
+        let selected = (item : NativeModelLookupOccurrence) => {
+          guard item.at.1 == task else { return None }
+          @host.bound_client_keyed_source_port(item.keyed, graph)
+        }
+        Some(async fn() noraise {
+          // Acquisitions append to one physical receipt array. Every missing
+          // slot here must belong to its next original ordinal before any Read.
+          let prefix = self.model_lookups
+            .iter()
+            .filter(item => item.lookup is None)
+            .take(count)
+            .filter(item => {
+              selected(item) is Some((_, slot, _)) && !supplied(slot.input)
+            })
+            .count()
+          guard capture_keyed is Some(capture) && prefix == count else {
+            return Err(@local.UnsupportedGraph)
+          }
+          for offset, item in self.model_lookups {
+            guard item.lookup is None &&
+              selected(item) is Some((_, slot, _)) && !supplied(slot.input) else {
+              continue
+            }
+            capture(captured, offset, item, borrow_managed) catch {
+              issue => {
+                report(issue)
+                return Err(@local.Compute(issue))
+              }
+            }
+          }
+          if pending().next() is None {
+            Ok(())
+          } else {
+            Err(@local.UnsupportedGraph)
+          }
+        })
       },
       scheduled_model=Some(driver),
       carrier_storage=snapshots.map(ports => ports.0),

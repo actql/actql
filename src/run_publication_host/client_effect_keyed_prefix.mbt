@@ -4,15 +4,13 @@ pub fn bound_client_keyed_source_port(
   graph : @strategy_view.CheckedDAG,
 ) -> (Int32, @strategy_view.LocalInputSlot, @strategy_view.BoundSourceDecisions)? {
   guard client_keyed_acquisition_coordinates(keyed) is Some((_, task, _)) &&
-    graph.bound_source_decisions() is Ok(decisions) &&
-    graph.task_source_decisions(task) is Ok(receiving) else {
+    graph.bound_source_decisions() is Ok(decisions) else {
     return None
   }
-  for index in receiving {
+  for
+    (index, slot) in @strategy_view.graph_bound_source_lookup_ports(graph, task) {
     if decisions.at(index) is Some(decision) &&
-      physical_equal(decision.original, keyed.check) &&
-      decision.delivery is @strategy_view.Lookup(slot, _, _) &&
-      slot.consumer == task {
+      physical_equal(decision.original, keyed.check) {
       return Some((index, slot, decisions))
     }
   }

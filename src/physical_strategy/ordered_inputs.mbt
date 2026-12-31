@@ -95,24 +95,27 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
 }
 
 ///|
-/// Borrow the one Lookup input of this receiving Task from its binding.
-pub fn graph_bound_source_lookup_slot(
+/// Borrow all Lookup slots of this task from the bound Source inventory.
+/// The index and slot belong to the original full graph, even in a view.
+pub fn graph_bound_source_lookup_ports(
   graph : CheckedDAG,
   task : Int32,
-) -> LocalInputSlot? {
+) -> Iter[(Int32, LocalInputSlot)] {
   guard graph.bound_source_decisions() is Ok(decisions) &&
+    graph_task_original_index(graph, task) is Some(original) &&
     graph.task_source_decisions(task) is Ok(receiving) else {
-    return None
+    return Iter::empty()
   }
-  let mut lookup = None
-  for index in receiving {
+  receiving
+  .iter()
+  .filter_map(index => {
     if decisions.at(index) is Some({ delivery: Lookup(slot, _, _), .. }) &&
-      slot.consumer == task {
-      guard lookup is None else { return None }
-      lookup = Some(slot)
+      slot.consumer == original {
+      Some((index, slot))
+    } else {
+      None
     }
-  }
-  lookup
+  })
 }
 
 ///|

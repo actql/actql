@@ -294,7 +294,10 @@ pub async fn drive_effect_sources_before_keyed(
   with_turn : (Int32, () -> Unit) -> Bool,
 ) -> Result[Unit, LocalValuesExecutionFailure] noraise {
   let run = scope.run
-  guard @graph.graph_bound_source_lookup_slot(@strategy.captured_dag_graph(run), task)
+  guard @graph.graph_bound_source_lookup_ports(
+      @strategy.captured_dag_graph(run),
+      task,
+    ).next()
     is Some(_) else {
     return Err((scope.refuse_original)(UnsupportedGraph))
   }

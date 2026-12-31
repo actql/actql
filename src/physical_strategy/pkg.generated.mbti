@@ -79,7 +79,7 @@ pub fn data_edge_target(DataEdge) -> @pipeline_typing.Target
 
 pub fn expand_internal_carrier_tasks(CheckedDAG, Int32, Int32) -> Result[CheckedDAG, GraphIssue]
 
-pub fn graph_bound_source_lookup_slot(CheckedDAG, Int32) -> LocalInputSlot?
+pub fn graph_bound_source_lookup_ports(CheckedDAG, Int32) -> Iter[(Int32, LocalInputSlot)]
 
 pub fn graph_captured_prefix(CheckedDAG) -> Int32
 
