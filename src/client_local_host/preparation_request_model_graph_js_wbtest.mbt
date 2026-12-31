@@ -654,37 +654,41 @@ fn request_serialized_model_fixture(
   let compilation_limits = @publication_host.client_standard_pure_compilation_limits()
   let component = if !serialized {
     None
-  } else if single_capture {
-    Some(
-      prepare_request_acquired_serialization_graph(
-        parent,
-        input,
-        1,
-        2,
-        1,
-        128,
-        false,
-        contracts,
-        manifests~,
-        compilation_limits~,
-      ),
-    )
   } else {
+    guard @publication_host.prepared_client_serialization_occurrences(prepared)
+      is [(task, step)] else {
+      fail("one checked serialization in the Model fixture")
+    }
     Some(
-      prepare_request_serialization_graph(
-        parent,
-        input,
-        0,
-        2,
-        request_graph_policy_cid,
-        request_graph_policy_wire,
-        1,
-        128,
-        false,
-        contracts,
-        manifests~,
-        compilation_limits~,
-      ),
+      if single_capture {
+        prepare_request_acquired_serialization_graph(
+          parent,
+          input,
+          task,
+          step,
+          1,
+          128,
+          false,
+          contracts,
+          manifests~,
+          compilation_limits~,
+        )
+      } else {
+        prepare_request_serialization_graph(
+          parent,
+          input,
+          task,
+          step,
+          request_graph_policy_cid,
+          request_graph_policy_wire,
+          1,
+          128,
+          false,
+          contracts,
+          manifests~,
+          compilation_limits~,
+        )
+      },
     )
   }
   let (occurrence, execution) = request_model_graph_inputs(prepared)
@@ -819,7 +823,12 @@ test "one acquired serialized Model retains its original Query module and prefix
   let (content_task, content_step) = @publication_host.client_infer_input_content_coordinates(
     f.occurrence,
   ).unwrap()
-  assert_true(content_task != content_step)
+  let checked = @publication_host.prepared_client_graph(f.prepared)
+  assert_eq(
+    @strategy.graph_stage_operation_task(checked, 1, content_step),
+    Some(content_task),
+  )
+  assert_true(content_task != 1)
   assert_eq(
     (content_task, content_step),
     (f.graph.serialization.unwrap().task, f.graph.serialization.unwrap().step),
