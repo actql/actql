@@ -118,34 +118,6 @@ pub fn restore_effect_result_artifact_input(
 /// for the inputs retained by this completed prefix's original provider.
 /// The bounded borrowed wrapper uses existing Common preparation overhead;
 /// variable Artifact bodies and retained inventories keep their original owner.
-pub fn prepare_client_infer_result_artifact_input(
-  occurrence : ClientInferOccurrence,
-  plan : ClientInferPlanGraph,
-  import_index : Int32,
-  input : @execution.CompletedOutput,
-  sequence : @execution.GeneratedSequence,
-  bindings : Array[(Int32, Int32, @execution.ProducerRead)],
-  completed : @execution.CompletedSegmentInputs,
-  artifact : ClientEffectLocalResultArtifact,
-  manifest : ClientEffectLocalManifest,
-) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
-  prepare_client_infer_result_artifact_input_original(
-    occurrence,
-    plan,
-    import_index,
-    input,
-    sequence,
-    completed,
-    artifact,
-    manifest,
-    () => {
-      @execution.completed_segment_inputs_output(completed, sequence, bindings)
-    },
-  )
-}
-
-///|
-/// The same Artifact admission consumes the complete mixed prefix proof.
 pub fn prepare_client_infer_fixed_result_artifact_input(
   occurrence : ClientInferOccurrence,
   plan : ClientInferPlanGraph,
@@ -156,35 +128,6 @@ pub fn prepare_client_infer_fixed_result_artifact_input(
   completed : @execution.CompletedSegmentInputs,
   artifact : ClientEffectLocalResultArtifact,
   manifest : ClientEffectLocalManifest,
-) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
-  prepare_client_infer_result_artifact_input_original(
-    occurrence,
-    plan,
-    import_index,
-    input,
-    sequence,
-    completed,
-    artifact,
-    manifest,
-    () => {
-      @execution.completed_fixed_segment_inputs_output(
-        completed, sequence, bindings,
-      )
-    },
-  )
-}
-
-///|
-fn prepare_client_infer_result_artifact_input_original(
-  occurrence : ClientInferOccurrence,
-  plan : ClientInferPlanGraph,
-  import_index : Int32,
-  input : @execution.CompletedOutput,
-  sequence : @execution.GeneratedSequence,
-  completed : @execution.CompletedSegmentInputs,
-  artifact : ClientEffectLocalResultArtifact,
-  manifest : ClientEffectLocalManifest,
-  original_output : () -> @execution.CompletedOutput?,
 ) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
   let owner = artifact.invocation.owner
   if !client_infer_occurrence_matches_plan(occurrence, plan) ||
@@ -224,7 +167,10 @@ fn prepare_client_infer_result_artifact_input_original(
     )
     is Some(original) &&
     client_infer_result_input_slot(occurrence, interface) is Some(slot) &&
-    original_output() is Some(actual) &&
+    @execution.completed_fixed_segment_inputs_output(
+      completed, sequence, bindings,
+    )
+    is Some(actual) &&
     physical_equal(actual, input) &&
     @execution.completed_segment_inputs_has_original_pipeline_input(
       completed,

@@ -1181,8 +1181,11 @@ async fn original_composed_keyed_consumer(
         _ => fail("original joined producer")
       }
     }
-    let bindings = [(0, 0, reads[0]), (0, 1, reads[1])]
-    let proof = @execution.retain_completed_segment_inputs(
+    let bindings = [
+      (0, 0, @execution.fixed_completed_relation_read(reads[0])),
+      (0, 1, @execution.fixed_completed_relation_read(reads[1])),
+    ]
+    let proof = @execution.retain_completed_fixed_segment_inputs(
       output.unwrap(),
       source_sequence,
       bindings,
@@ -1517,7 +1520,7 @@ async fn original_composed_keyed_consumer(
     ).unwrap()
     let slots = @strategy.host_task_steps(task_scope.first, task_scope.count)
     guard advance_original_keyed_fixture(task_scope, slots, NextTask, task)
-      is AwaitSourceInputs(waiting, receive) else {
+      is AwaitSourceInputs(_, receive) else {
       fail("the joined producer must reach its checked Lookup receiver")
     }
     let keyed_observation = @publication_host.issue_client_keyed_lookup_observation(
@@ -1590,37 +1593,18 @@ async fn original_composed_keyed_consumer(
     assert_true(@execution.producer_read_available(read))
     assert_false(@execution.producer_read_available(rebound))
 
-    let (model_task, _, _) = @publication_host.client_infer_occurrence_coordinates(
-      model._occurrence,
-    )
-    guard advance_original_keyed_fixture(
-        task_scope,
-        slots,
-        StartAfterInputs(waiting),
-        model_task,
-      )
-      is AwaitAuthorization(_) else {
-      fail("the original joined Result must reach its Model receiver")
-    }
-    let model_owner = @publication_host.client_infer_occurrence_preparation(
-      model._occurrence,
-    )
-    let model_slot = @graph.graph_task_operation_receiving_slot(
-      selected, model_task, model_owner, step, 0,
-    ).unwrap()
-    let model_read = @strategy.captured_task_input(
-      captured_run,
-      model_task,
-      10000,
-      10000,
-      input_index=model_slot,
-      borrow_managed=task_scope.borrow_original_predecessors(captured_run),
-    ).unwrap()
-    let model_input = @execution.producer_read_original_output(model_read).unwrap()
-    let input = start_client_composed_infer_input(
-      model._occurrence,
-      original_plan.sequences[model_task],
-      [@local.managed_provider_relation_input(model_read)],
+    // The fixed Artifact proof borrows both exact execution reads while the
+    // receiver still owns them. Committing the Task revokes that read cache.
+    // Exercise the admitted checked interval once, before the caller retires
+    // its input scope. The ordinary Model tests below cover the committed
+    // result handoff to the subsequent scheduled Model Task.
+    let input = start_client_infer_input_sequence(
+      original_plan.sequences[task],
+      step,
+      [
+        @local.managed_provider_relation_input(read),
+        @local.managed_provider_supplied_relation_input(supplied),
+      ],
       execution,
       measurement,
       mapping,
@@ -1637,14 +1621,10 @@ async fn original_composed_keyed_consumer(
       }
     }
     assert_eq(@execution.prepared_infer_rows_count(mapped.unwrap()), 1)
-    let model_sequence = original_plan.sequences[task]
-    let model_bindings = [
-      (join, 0, @execution.fixed_completed_relation_read(read)),
-      (join, 1, @execution.fixed_supplied_relation_read(right)),
-    ]
-    let mixed_proof = @execution.retain_completed_fixed_segment_inputs(
-      model_input, model_sequence, model_bindings, 10000,
+    let (model_input, model_sequence, model_bindings, mixed_proof) = client_infer_completed_input_provenance(
+      input,
     ).unwrap()
+    assert_eq(model_bindings.length(), 2)
     assert_true(
       @execution.completed_fixed_segment_inputs_output(
         mixed_proof, model_sequence, model_bindings,
@@ -1907,26 +1887,28 @@ async fn original_composed_keyed_consumer(
       shared_plan.unwrap(),
       slot,
     ).unwrap()
-    let reads = @publication_host.prepare_client_composed_keyed_producer_inputs(
-      scope,
-      model.compiled,
-      model.definition,
-      model.graph,
-      keyed,
-      sources,
-      row_inputs,
-      slot,
-      sequence,
+    let owner = @execution.generated_sequence_owner(sequence)
+    let step = @execution.generated_sequence_step_index_at(sequence, 0).unwrap()
+    let bound = @query.bind_captured_source_operation(
+      sources[slot],
+      owner,
+      step,
+      0,
+    ).unwrap()
+    let read = @execution.prepare_producer_read(
+      owner,
+      bound,
       10000,
       measurement.max_bytes,
     ).unwrap()
+    let bindings = [(step, 0, @execution.fixed_completed_relation_read(read))]
     let provider = @local.local_bounded_relation_provider(
       execution, measurement, sequence,
     ).unwrap()
     let child = @local.start_managed_provider_with_inputs_and_execution(
       provider,
       sequence,
-      reads.map(input => @local.managed_provider_relation_input(input.2)),
+      [@local.managed_provider_relation_input(read)],
       2,
       measurement.max_bytes,
       execution,
@@ -1943,10 +1925,10 @@ async fn original_composed_keyed_consumer(
         _ => fail("named Source Result did not complete")
       }
     }
-    let proof = @execution.retain_completed_segment_inputs(
+    let proof = @execution.retain_completed_fixed_segment_inputs(
       output.unwrap(),
       sequence,
-      reads,
+      bindings,
       100000,
     ).unwrap()
     assert_true(
@@ -1955,7 +1937,7 @@ async fn original_composed_keyed_consumer(
         source_capacity.original,
       ),
     )
-    source_results.push((task, sequence, reads, proof))
+    source_results.push((task, sequence, bindings, proof))
   }
   let selected_plan = if installed is Some(_) { installed } else { shared_plan }
   let selected = match selected_plan {
@@ -2094,7 +2076,7 @@ async fn original_composed_keyed_consumer(
       @lower.bound_preparation(owner),
     ).unwrap()
     let imported = @strategy.captured_task_output(dag, producer, target).unwrap()
-    let original = @execution.completed_segment_inputs_output(
+    let original = @execution.completed_fixed_segment_inputs_output(
       proof, sequence, bindings,
     ).unwrap()
     assert_true(@execution.completed_output_same_occurrence(original, imported))

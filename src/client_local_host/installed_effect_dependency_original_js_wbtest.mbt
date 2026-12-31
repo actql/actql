@@ -26,9 +26,16 @@ fn dependency_original_fixture(
     )
     .unwrap()
     .unwrap()
-  let execution = execute_retained_effect_local_tasks_guarded(
-    host, captured, 1, 100000, request_current,
-  ).unwrap()
+  let execution = open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      1,
+      100000,
+      request_current,
+      acquire_input=(_, _) => None,
+    )
+    .bind(drive_local_task_execution_scope)
+    .unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":1}", "{\"id\":2}"])
   (prepared, request, plan, owner, ledger, captured, execution)
 }

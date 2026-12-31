@@ -447,13 +447,16 @@ test "CLI first Effect binding remains the nominal owner through Local Values Co
     fragment,
     None,
   ).unwrap()
-  let execution = @local_values.execute_retained_effect_local_tasks_guarded(
-    setup,
-    captured,
-    64,
-    1000,
-    () => true,
-  ).unwrap()
+  let execution = @local_values.open_retained_effect_local_tasks_guarded(
+      setup,
+      captured,
+      64,
+      1000,
+      () => true,
+      acquire_input=(_, _) => None,
+    )
+    .bind(@local_values.drive_local_task_execution_scope)
+    .unwrap()
   defer execution.close() |> ignore
   assert_eq(execution.rows().unwrap(), ["{\"value\":\"é\\r\\n\"}"])
   assert_true(@strategy.captured_task_completed(dag, 0))

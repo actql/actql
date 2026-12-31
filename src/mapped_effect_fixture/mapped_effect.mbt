@@ -191,13 +191,16 @@ pub fn execute(
     fragment,
     None,
   ).unwrap()
-  let execution = @client_local_host.execute_retained_effect_local_tasks_guarded(
-    configured,
-    captured,
-    64,
-    1000,
-    () => true,
-  ).unwrap()
+  let execution = @client_local_host.open_retained_effect_local_tasks_guarded(
+      configured,
+      captured,
+      64,
+      1000,
+      () => true,
+      acquire_input=(_, _) => None,
+    )
+    .bind(@client_local_host.drive_local_task_execution_scope)
+    .unwrap()
   let inputs = @strategy.pin_captured_effect_sources(captured, 2).unwrap()
   (captured, inputs, execution)
 }

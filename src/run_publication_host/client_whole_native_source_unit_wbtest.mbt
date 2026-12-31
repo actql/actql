@@ -151,8 +151,10 @@ test "whole Source Unit evidence keeps original producer and refuses foreign or 
   assert_true(
     @execution.bind_completed_input(receiver, 0, owner, output) is Ok(_),
   )
-  let root_bindings = [(0, 0, producer_input)]
-  let proof = @execution.retain_completed_segment_inputs(
+  let root_bindings = [
+    (0, 0, @execution.fixed_completed_relation_read(producer_input)),
+  ]
+  let proof = @execution.retain_completed_fixed_segment_inputs(
     output, root_sequence, root_bindings, 100000,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(

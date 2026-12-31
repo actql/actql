@@ -844,7 +844,7 @@ pub fn open_source_input_dag(@physical_strategy.CheckedDAG, @execution_query.Cap
 
 pub fn open_source_inputs_dag(@physical_strategy.CheckedDAG, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger) -> Result[CapturedDAG, RunIssue]
 
-pub fn open_source_inputs_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @physical_strategy.CheckedDAG, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger, keyed? : (Int32, @execution_relation.SuppliedRelationRead)?, source_results? : Array[(Int32, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedSegmentInputs)]) -> Result[CapturedEffectRunDAG, RunIssue]
+pub fn open_source_inputs_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @physical_strategy.CheckedDAG, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger, keyed? : (Int32, @execution_relation.SuppliedRelationRead)?, source_results? : Array[(Int32, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.FixedRelationRead)], @execution_relation.CompletedSegmentInputs)]) -> Result[CapturedEffectRunDAG, RunIssue]
 
 pub fn operational_candidate_positions(PolicyCandidateSet) -> Result[Array[Int32], SearchIssue]
 

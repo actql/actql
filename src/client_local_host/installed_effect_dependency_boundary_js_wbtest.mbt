@@ -476,9 +476,14 @@ fn dependency_boundary_execute_static(
     None
   }
   let execution = match
-    execute_retained_effect_local_tasks_guarded(host, captured, 256, 100000, () => {
-      true
-    }) {
+    open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      256,
+      100000,
+      () => true,
+      acquire_input=(_, _) => None,
+    ).bind(drive_local_task_execution_scope) {
     Ok(value) => value
     Err(failure) => {
       let codes = dependency_boundary_failure_codes(

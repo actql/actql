@@ -3482,7 +3482,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   let direct = state.direct_sources.unwrap()
   let source_live = () => direct.captures.all(@query.captured_source_available)
   let outcome = match
-    @local_values.execute_retained_effect_local_tasks_guarded(
+    @local_values.open_retained_effect_local_tasks_guarded(
       state.effect_host.unwrap(),
       state.effect_capture.unwrap(),
       256,
@@ -3501,7 +3501,8 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
           local_utc_now(),
         )
       },
-    ) {
+      acquire_input=(_, _) => None,
+    ).bind(@local_values.drive_local_task_execution_scope) {
     Err(failure) => {
       let issue = @local_values.local_values_execution_failure_issue(failure)
       let label = command_preparation_cleanup_cause(
@@ -3991,13 +3992,16 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
   )
   .unwrap()
   |> ignore
-  let executed = @local_values.execute_retained_effect_local_tasks_guarded(
-    state.effect_host.unwrap(),
-    captured,
-    256,
-    100000,
-    () => true,
-  ).unwrap()
+  let executed = @local_values.open_retained_effect_local_tasks_guarded(
+      state.effect_host.unwrap(),
+      captured,
+      256,
+      100000,
+      () => true,
+      acquire_input=(_, _) => None,
+    )
+    .bind(@local_values.drive_local_task_execution_scope)
+    .unwrap()
   state.suffix = Some(executed)
   let primary : Ref[LocalNativeMockEffectProposalIssue?] = Ref(None)
   state.prepare_direct_mock_effect_proposals(

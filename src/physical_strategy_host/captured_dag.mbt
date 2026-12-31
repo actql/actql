@@ -3185,7 +3185,7 @@ pub fn open_source_inputs_effect_run_dag(
     (
       Int32,
       @execution.GeneratedSequence,
-      Array[(Int32, Int32, @execution.ProducerRead)],
+      Array[(Int32, Int32, @execution.FixedRelationRead)],
       @execution.CompletedSegmentInputs,
     ),
   ] = [],
@@ -3226,16 +3226,19 @@ pub fn open_source_inputs_effect_run_dag(
       physical_equal(@execution.generated_sequence_owner(sequence), owner) &&
       !inputs.is_empty() &&
       inputs.all(input => {
+        guard @execution.fixed_relation_read_completed(input.2) is Some(read) else {
+          return false
+        }
         sources.any(source => {
           @query.captured_source_matches(
             source,
             @checked.source_identity(graph.program_value()),
             owner,
           ) &&
-          @query.captured_source_matches_segment_input(source, input.2)
+          @query.captured_source_matches_segment_input(source, read)
         })
       }) &&
-      @execution.completed_segment_inputs_output(proof, sequence, inputs)
+      @execution.completed_fixed_segment_inputs_output(proof, sequence, inputs)
       is Some(output) else {
       return Err(ForeignCapture)
     }

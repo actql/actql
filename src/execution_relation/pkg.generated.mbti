@@ -721,8 +721,6 @@ pub fn completed_segment_inputs_has_exact_pipeline_reader(CompletedSegmentInputs
 
 pub fn completed_segment_inputs_has_original_pipeline_input(CompletedSegmentInputs, @lowering_relation.BoundPrepared, Int32, CompletedOutput) -> Bool
 
-pub fn completed_segment_inputs_output(CompletedSegmentInputs, GeneratedSequence, Array[(Int32, Int32, ProducerRead)]) -> CompletedOutput?
-
 pub fn completed_serialization_geometry_usage(CompletedSerializationGeometry, CompletedOutput) -> (ValueUsage, Int64)?
 
 pub fn completed_source_input_matches_read(CompletedOutput, SuppliedRelationRead) -> Bool
@@ -1664,8 +1662,6 @@ pub fn[T] retain_admitted_output_stream(AdmittedOutputStreamReceipt, T, () -> Bo
 pub fn retain_completed_fixed_segment_inputs(CompletedOutput, GeneratedSequence, Array[(Int32, Int32, FixedRelationRead)], Int32) -> CompletedSegmentInputs?
 
 pub fn retain_completed_segment_input(CompletedOutput, ProducerRead) -> CompletedOutput?
-
-pub fn retain_completed_segment_inputs(CompletedOutput, GeneratedSequence, Array[(Int32, Int32, ProducerRead)], Int32) -> CompletedSegmentInputs?
 
 pub fn retain_completion_evidence(CompletedOutput, Int32, Int32) -> Result[RetainedCompletionEvidence, RetainedCompletionEvidenceIssue]
 

@@ -824,13 +824,16 @@ test "registered proposals and Preview reuse the pinned Run control around the o
     )
     .unwrap()
     .unwrap()
-  let execution = execute_retained_effect_local_tasks_guarded(
-    host,
-    captured,
-    1,
-    100000,
-    () => true,
-  ).unwrap()
+  let execution = open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      1,
+      100000,
+      () => true,
+      acquire_input=(_, _) => None,
+    )
+    .bind(drive_local_task_execution_scope)
+    .unwrap()
   let inputs = pin_installed_effect_sources(
     owner, prepared, request, plan, captured, 64,
   ).unwrap()

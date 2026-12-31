@@ -629,7 +629,7 @@ fn exercise_installed_effect_debug_map(restored : Bool) -> Unit raise {
     )
   }
   let observation = Ref(None)
-  let generated = execute_retained_effect_local_tasks_guarded(
+  let generated = open_retained_effect_local_tasks_guarded(
     host,
     captured_run,
     64,
@@ -660,7 +660,8 @@ fn exercise_installed_effect_debug_map(restored : Bool) -> Unit raise {
       }
       true
     },
-  )
+    acquire_input=(_, _) => None,
+  ).bind(drive_local_task_execution_scope)
   guard observation.val
     is Some(
       (

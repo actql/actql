@@ -288,68 +288,6 @@ pub fn prepare_installed_whole_source_values_scope(
 }
 
 ///|
-/// Continue only the original checked Effect computation. Completed Source
-/// and Model tasks stay on this same captured DAG; they are not dispatched
-/// again. The caller keeps their original output uses until this execution's
-/// cleanup returns, including when a later task cannot be started.
-pub fn execute_retained_effect_local_tasks_guarded(
-  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  captured : @strategy.CapturedEffectRunDAG,
-  finalization_quantum : Int32,
-  max_finalization_rounds : Int32,
-  require_current : () -> Bool,
-) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
-  let run = @host_driver.dispatch_driver_run(
-    @builtin.configured_host_driver(setup),
-  )
-  let graph = @strategy.captured_dag_graph(run)
-  if !physical_equal(run, @strategy.captured_effect_run_dag(captured)) ||
-    !@strategy.graph_program_has_effects(graph) {
-    return Err(failed_local_values_execution(UnsupportedGraph))
-  }
-  let first = @strategy.graph_captured_prefix(graph)
-  if first > 0 && first == @strategy.graph_task_count(graph) {
-    if finalization_quantum <= 0 || max_finalization_rounds <= 0 {
-      return Err(failed_local_values_execution(InvalidLimits))
-    }
-    let cleanup = () => close_local_values_tasks(run, [])
-    for task in 0..<first {
-      if !@strategy.captured_task_completed(run, task) {
-        return Err({
-          issue: UnsupportedGraph,
-          task: Some(task),
-          cleanup,
-          cleaned: cleanup(),
-        })
-      }
-    }
-    if !@strategy.bind_captured_effect_input_current(run, require_current) {
-      return Err(failed_local_values_execution(Fenced))
-    }
-    if !require_current() {
-      return Err({ issue: Fenced, task: None, cleanup, cleaned: cleanup(), })
-    }
-    // The Effect exports the existing Source pins from this same DAG.
-    // No Local Compute task or managed row reader owns those outputs.
-    return Ok({
-      run,
-      primary: None,
-      available: Ref(true),
-      require_current,
-      tasks: (_ => None, cleanup),
-    })
-  }
-  open_retained_effect_local_tasks_guarded(
-    setup,
-    captured,
-    finalization_quantum,
-    max_finalization_rounds,
-    require_current,
-    acquire_input=(_, _) => None,
-  ).bind(drive_local_task_execution_scope)
-}
-
-///|
 /// Keep the same Effect Task continuation across an installed Model wait.
 /// The configured Host, captured DAG and task completion remain the same.
 pub fn open_retained_effect_local_tasks_guarded(
@@ -383,7 +321,13 @@ pub fn open_retained_effect_local_tasks_guarded(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
-    finish_local_values_execution,
+    (run, available, current, tasks, result) => {
+      if first > 0 && first == @strategy.graph_task_count(graph) {
+        Ok({ run, primary: None, available, require_current: current, tasks, })
+      } else {
+        finish_local_values_execution(run, available, current, tasks, result)
+      }
+    },
     scheduled_model~,
     carrier_storage~,
     cleanup_ready~,
@@ -1241,15 +1185,35 @@ fn[Output] prepare_local_tasks_guarded(
   let first_pending = @strategy.next_captured_task(run)
     .map(task => Int32::min(first, task))
     .unwrap_or(first)
+  let continuation = retained_effect is Some(original) &&
+    physical_equal(@strategy.captured_effect_run_dag(original), run) &&
+    @strategy.graph_program_has_effects(graph)
+  let captured_complete = continuation && first > 0 && count == first
+  let unfinished = if captured_complete {
+    for task in 0..<first {
+      if !@strategy.captured_task_completed(run, task) {
+        break Some(task)
+      }
+    } nobreak {
+      None
+    }
+  } else {
+    None
+  }
   if count < first ||
-    (count == first && (compute is None || first_pending == first)) {
+    unfinished is Some(_) ||
+    (
+      !captured_complete &&
+      count == first &&
+      (compute is None || first_pending == first)
+    ) {
     let cleanup = () => {
       cleanup_ready.map(ready => ready()).unwrap_or(true) &&
       close_local_values_tasks(run, [])
     }
     return Err({
       issue: UnsupportedGraph,
-      task: None,
+      task: unfinished,
       cleanup,
       cleaned: cleanup(),
     })
@@ -1258,7 +1222,11 @@ fn[Output] prepare_local_tasks_guarded(
     !@strategy.bind_captured_effect_input_current(run, require_current) {
     return Err(failed_local_values_execution(Fenced))
   }
-  let tasks : Array[LocalValuesTaskExecution?] = Array::make(count, None)
+  let tasks : Array[LocalValuesTaskExecution?] = if captured_complete {
+    []
+  } else {
+    Array::make(count, None)
+  }
   let placed : Map[Int32, PlacedValuesTaskOwner]? = select_placed.map(_ => {
     Map([])
   })
@@ -1287,9 +1255,6 @@ fn[Output] prepare_local_tasks_guarded(
   if !current() {
     return Err(reject(Fenced))
   }
-  let continuation = retained_effect is Some(original) &&
-    physical_equal(@strategy.captured_effect_run_dag(original), run) &&
-    @strategy.graph_program_has_effects(graph)
   // A captured plan may start with Compute before a later Query receipt.
   // The source-free entry still requires a graph with no external inputs.
   let supplied_whole = whole_source is Some(_)

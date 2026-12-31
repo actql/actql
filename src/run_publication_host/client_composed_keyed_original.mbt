@@ -16,84 +16,6 @@ priv struct ClientComposedKeyedOriginal {
 }
 
 ///|
-// Select the original Source's enclosing Root, not its downstream consumer.
-// This does not issue an output or replace any pending Compute completion.
-pub fn prepare_client_composed_keyed_producer_inputs(
-  scope : ClientModelReadScope,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : ClientInferPlanGraph,
-  keyed : ClientKeyedAcquisition,
-  sources : Array[@query.CapturedInputSource],
-  captures : @row_host.RowCapturedInputs,
-  slot : Int32,
-  sequence : @execution.GeneratedSequence,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[
-  Array[(Int32, Int32, @execution.ProducerRead)],
-  ClientKeyedRequestIssue,
-] {
-  guard borrow_client_original_composed_keyed_ledger(
-      scope, compiled, definition, plan, keyed, sources, captures,
-    )
-    is Ok(_) &&
-    sources.get(slot) is Some(source) &&
-    @row_host.row_captured_inputs_source_original_at(captures, slot) is Some(_) &&
-    plan.direct_sources() is Some(direct) &&
-    client_direct_acquisition_occurrence_at(direct, slot) is Some((_, _, task)) &&
-    task != plan.task &&
-    @strategy.graph_task_owner(plan.owner.graph, task) is Some(owner) &&
-    physical_equal(owner, @execution.generated_sequence_owner(sequence)) &&
-    @execution.generated_sequence_step_count(sequence) > 0 &&
-    @execution.generated_sequence_step_index_at(
-      sequence,
-      @execution.generated_sequence_step_count(sequence) - 1,
-    ).map(step => @pipeline.Step(step)) ==
-    @lower.preparation_output_target(@lower.bound_preparation(owner)) else {
-    return Err(ForeignLeft)
-  }
-  let inputs = []
-  for position in 0..<@execution.generated_sequence_step_count(sequence) {
-    let step = @execution.generated_sequence_step_index_at(sequence, position).unwrap()
-    let node = @lower.node_at(@lower.bound_preparation(owner), step).unwrap()
-    for port in 0..<@lower.node_input_count(node) {
-      let target = @lower.node_input_target(node, port).unwrap()
-      if target is @pipeline.Step(previous) {
-        let mut internal = false
-        for index in 0..<position {
-          if @execution.generated_sequence_step_index_at(sequence, index) ==
-            Some(previous) {
-            internal = true
-            break
-          }
-        }
-        if internal {
-          continue
-        }
-      }
-      let bound = match
-        @query.bind_captured_source_operation(source, owner, step, port) {
-        Ok(value) => value
-        Err(issue) => return Err(Capture(issue))
-      }
-      let read = match
-        @execution.prepare_producer_read(
-          owner, bound, max_entries, max_name_bytes,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Read(issue))
-      }
-      inputs.push((step, port, read))
-    }
-  }
-  if inputs.is_empty() {
-    return Err(ForeignLeft)
-  }
-  Ok(inputs)
-}
-
-///|
 pub fn select_client_effect_composed_model_keyed_acquisition(
   prepared : PreparedClientEffectComputation,
   plan : ClientInferPlanGraph,
@@ -171,7 +93,9 @@ fn checked_keyed_source_original(
     // An imported Model Result carries the already admitted Lookup evidence.
     // It cannot become a fresh Source request for its downstream Model.
     return checked_keyed_source_at_operation(
-      owner, Some((original.task, original.step)), max_work,
+      owner,
+      Some((original.task, original.step)),
+      max_work,
     ).bind(prior => {
       if prior is Some((original_check, _)) &&
         physical_equal(original_check, check) {
@@ -202,7 +126,8 @@ fn checked_keyed_source_at_operation(
   let mut lineage = None
   for index in 0..<count {
     let check = @checked.source_execution_at(checked, index).unwrap()
-    guard @checked.source_execution_kind(check) is @checked.KeyedRequest(binding) else {
+    guard @checked.source_execution_kind(check)
+      is @checked.KeyedRequest(binding) else {
       continue
     }
     if receiving is Some((task, step)) {
@@ -211,7 +136,10 @@ fn checked_keyed_source_at_operation(
         None =>
           match
             client_keyed_operation_lineage(
-              owner.graph, task, step, max_work - count,
+              owner.graph,
+              task,
+              step,
+              max_work - count,
             ) {
             Ok(Some(value)) => {
               lineage = Some(value)
@@ -224,7 +152,8 @@ fn checked_keyed_source_at_operation(
       }
       let subject = @checked.source_execution_subject(check)
       if !original.reaches_step(
-          subject.stage, @acquisition.keyed_join_step(binding.join),
+          subject.stage,
+          @acquisition.keyed_join_step(binding.join),
         ) {
         continue
       }
@@ -354,7 +283,11 @@ pub fn client_model_sources_fit_direct_capture(
 pub fn client_infer_occurrence_keyed_source_identity(
   occurrence : ClientInferOccurrence,
 ) -> (String, String)? {
-  guard checked_keyed_source_original(occurrence.owner, Some(occurrence), 1000000)
+  guard checked_keyed_source_original(
+      occurrence.owner,
+      Some(occurrence),
+      1000000,
+    )
     is Ok(Some((original, _))) else {
     return None
   }
@@ -362,10 +295,12 @@ pub fn client_infer_occurrence_keyed_source_identity(
   let policy = @environment.source_view_data_policy(
     subject.response_policy.authoritative,
   )
-  Some((
-    @environment.data_policy_source(policy),
-    @acquisition.selected_cid(subject.source),
-  ))
+  Some(
+    (
+      @environment.data_policy_source(policy),
+      @acquisition.selected_cid(subject.source),
+    ),
+  )
 }
 
 ///|

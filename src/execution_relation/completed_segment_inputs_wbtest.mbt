@@ -29,9 +29,14 @@ test "completed segment inventory keeps both original JOIN ports and rejects sub
     finish_bounded_join_test(execution).unwrap(),
     () => live.val,
   )
-  let inputs = [(0, 0, reads[0]), (0, 1, reads[1])]
-  let value = retain_completed_segment_inputs(output, sequence, inputs, 100).unwrap()
-  let borrowed = completed_segment_inputs_output(value, sequence, inputs).unwrap()
+  let inputs = [
+    (0, 0, fixed_completed_relation_read(reads[0])),
+    (0, 1, fixed_completed_relation_read(reads[1])),
+  ]
+  let value = retain_completed_fixed_segment_inputs(
+    output, sequence, inputs, 100,
+  ).unwrap()
+  let borrowed = completed_fixed_segment_inputs_output(value, sequence, inputs).unwrap()
   assert_true(physical_equal(borrowed, output))
   let original = producer_read_original_output(reads[0]).unwrap()
   let exact = completed_segment_inputs_has_exact_pipeline_input
@@ -44,14 +49,6 @@ test "completed segment inventory keeps both original JOIN ports and rejects sub
     ),
   )
   assert_false(exact(value, owner, 0, different_borrow))
-  let fixed_inputs = inputs.map(entry => {
-    (entry.0, entry.1, fixed_completed_relation_read(entry.2))
-  })
-  let fixed = retain_completed_fixed_segment_inputs(
-    output, sequence, fixed_inputs, 100,
-  ).unwrap()
-  assert_true(exact(fixed, owner, 0, original))
-  assert_false(exact(fixed, owner, 0, different_borrow))
   assert_eq(completed_row_count(borrowed), 1)
   assert_true(completed_cell(borrowed, 0, 0) is Some(Number(1)))
   assert_true(completed_cell(borrowed, 0, 1) is Some(Number(10)))
@@ -63,20 +60,27 @@ test "completed segment inventory keeps both original JOIN ports and rejects sub
       [inputs[1]],
       [inputs[1], inputs[0]],
       [inputs[0], inputs[0]],
-      [(0, 0, reads[0]), (0, 1, reads[0])],
-      [(1, 0, reads[0]), (1, 1, reads[1])],
+      [
+        (0, 0, fixed_completed_relation_read(reads[0])),
+        (0, 1, fixed_completed_relation_read(reads[0])),
+      ],
+      [
+        (1, 0, fixed_completed_relation_read(reads[0])),
+        (1, 1, fixed_completed_relation_read(reads[1])),
+      ],
     ] {
     assert_true(
-      retain_completed_segment_inputs(output, sequence, invalid, 100) is None,
+      retain_completed_fixed_segment_inputs(output, sequence, invalid, 100)
+      is None,
     )
     assert_true(
-      completed_segment_inputs_output(value, sequence, invalid) is None,
+      completed_fixed_segment_inputs_output(value, sequence, invalid) is None,
     )
   }
   let rebound = prepare_producer_read(owner, reads[0].bound, 100, 10000).unwrap()
   assert_true(
-    completed_segment_inputs_output(value, sequence, [
-      (0, 0, rebound),
+    completed_fixed_segment_inputs_output(value, sequence, [
+      (0, 0, fixed_completed_relation_read(rebound)),
       inputs[1],
     ])
     is None,
@@ -93,25 +97,28 @@ test "completed segment inventory keeps both original JOIN ports and rejects sub
   cancel_completed_relation_export_receipt(original_receipt)
   cancel_completed_relation_export_receipt(foreign_receipt)
   assert_true(
-    retain_completed_segment_inputs(
+    retain_completed_fixed_segment_inputs(
       output,
       sequence,
-      [(0, 0, foreign_reads[0]), (0, 1, foreign_reads[1])],
+      [
+        (0, 0, fixed_completed_relation_read(foreign_reads[0])),
+        (0, 1, fixed_completed_relation_read(foreign_reads[1])),
+      ],
       100,
     )
     is None,
   )
   assert_true(
-    retain_completed_segment_inputs(output, sequence, inputs, 0) is None,
+    retain_completed_fixed_segment_inputs(output, sequence, inputs, 0) is None,
   )
   assert_true(
-    retain_completed_segment_inputs(output, sequence, inputs, 1) is None,
+    retain_completed_fixed_segment_inputs(output, sequence, inputs, 1) is None,
   )
   inputs.clear()
   assert_true(
-    completed_segment_inputs_output(value, sequence, [
-      (0, 0, reads[0]),
-      (0, 1, reads[1]),
+    completed_fixed_segment_inputs_output(value, sequence, [
+      (0, 0, fixed_completed_relation_read(reads[0])),
+      (0, 1, fixed_completed_relation_read(reads[1])),
     ])
     is Some(_),
   )
@@ -120,9 +127,9 @@ test "completed segment inventory keeps both original JOIN ports and rejects sub
   // determines its borrowed lifetime.
   live.val = false
   assert_true(
-    completed_segment_inputs_output(value, sequence, [
-      (0, 0, reads[0]),
-      (0, 1, reads[1]),
+    completed_fixed_segment_inputs_output(value, sequence, [
+      (0, 0, fixed_completed_relation_read(reads[0])),
+      (0, 1, fixed_completed_relation_read(reads[1])),
     ])
     is None,
   )
@@ -152,9 +159,14 @@ test "completed segment view preserves readmission and the exact terminal repres
     ..output,
     completion: { ..output.completion, readmitted: true, },
   }
-  let inputs = [(0, 0, reads[0]), (0, 1, reads[1])]
-  let value = retain_completed_segment_inputs(readmitted, sequence, inputs, 100).unwrap()
-  let borrowed = completed_segment_inputs_output(value, sequence, inputs).unwrap()
+  let inputs = [
+    (0, 0, fixed_completed_relation_read(reads[0])),
+    (0, 1, fixed_completed_relation_read(reads[1])),
+  ]
+  let value = retain_completed_fixed_segment_inputs(
+    readmitted, sequence, inputs, 100,
+  ).unwrap()
+  let borrowed = completed_fixed_segment_inputs_output(value, sequence, inputs).unwrap()
   assert_true(borrowed.completion.readmitted)
   assert_true(
     physical_equal(
@@ -171,7 +183,9 @@ test "completed segment view preserves readmission and the exact terminal repres
   assert_true(physical_equal(borrowed.table, output.table))
   assert_true(cleanup_bounded_join(execution).unwrap())
   live.val = false
-  assert_true(completed_segment_inputs_output(value, sequence, inputs) is None)
+  assert_true(
+    completed_fixed_segment_inputs_output(value, sequence, inputs) is None,
+  )
   assert_true(completed_segment_inputs_construction_inventory(-1) is None)
   assert_eq(
     completed_segment_inputs_construction_inventory(2).unwrap().reference_slots,

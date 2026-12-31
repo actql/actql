@@ -1092,13 +1092,16 @@ fn retained_effect_whole_source_export_control(
   for capture in rows {
     @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()
   }
-  let execution = execute_retained_effect_local_tasks_guarded(
-    host,
-    captured,
-    256,
-    10000,
-    () => true,
-  ).unwrap()
+  let execution = open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      256,
+      10000,
+      () => true,
+      acquire_input=(_, _) => None,
+    )
+    .bind(drive_local_task_execution_scope)
+    .unwrap()
   assert_true(@strategy.captured_task_completed(dag, 0))
   assert_true(@strategy.captured_task_completed(dag, 1))
   assert_true(@strategy.next_captured_task(dag) is None)

@@ -998,8 +998,10 @@ fn combined_source_unit_completed_fixture(
       @execution.completed_cell(output, 0, if model_columns { 1 } else { 0 })
       is Some(Number(1.0)),
     )
-    let bindings = reads.mapi((index, read) => (0, index, read))
-    let proof = @execution.retain_completed_segment_inputs(
+    let bindings = reads.mapi((index, read) => {
+      (0, index, @execution.fixed_completed_relation_read(read))
+    })
+    let proof = @execution.retain_completed_fixed_segment_inputs(
       output, sequence, bindings, 100000,
     ).unwrap()
     (Some(child), [(0, sequence, bindings, proof)])
@@ -1454,14 +1456,16 @@ fn combined_source_unit_completed_fixture(
         }
       }
       let input = input.unwrap()
-      let bindings = [(0, 0, read)]
+      let bindings = [(0, 0, @execution.fixed_completed_relation_read(read))]
       if other_read is Some(original) {
-        bindings.push((0, 1, original))
+        bindings.push(
+          (0, 1, @execution.fixed_completed_relation_read(original)),
+        )
       }
-      let proof = @execution.retain_completed_segment_inputs(
+      let proof = @execution.retain_completed_fixed_segment_inputs(
         input, prefix, bindings, 100000,
       ).unwrap()
-      let imported = prepare_client_infer_result_artifact_input(
+      let imported = prepare_client_infer_fixed_result_artifact_input(
         occurrence,
         infers[0],
         0,
@@ -1771,7 +1775,7 @@ fn combined_source_unit_completed_fixture(
           is Err(_),
         )
         scope.result_inputs.push(second)
-        let replacement = prepare_client_infer_result_artifact_input(
+        let replacement = prepare_client_infer_fixed_result_artifact_input(
           occurrence,
           infers[0],
           1,
@@ -2531,13 +2535,13 @@ fn combined_source_unit_completed_fixture(
         20000,
       ).unwrap()
       assert_true(
-        prepare_client_infer_result_artifact_input(
+        prepare_client_infer_fixed_result_artifact_input(
           occurrence,
           infers[0],
           0,
           input,
           prefix,
-          [(0, 0, foreign_read)],
+          [(0, 0, @execution.fixed_completed_relation_read(foreign_read))],
           proof,
           artifact,
           manifest.unwrap(),

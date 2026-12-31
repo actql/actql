@@ -566,13 +566,16 @@ test "planned Effect Compute executes retained sequence on the original managed 
   assert_true(
     open_installed_effect_managed_host(owner, bound, []) is Err(AlreadyBound),
   )
-  let execution = execute_retained_effect_local_tasks_guarded(
-    host,
-    captured,
-    64,
-    10000,
-    () => true,
-  ).unwrap()
+  let execution = open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      64,
+      10000,
+      () => true,
+      acquire_input=(_, _) => None,
+    )
+    .bind(drive_local_task_execution_scope)
+    .unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":1}"])
   assert_eq(@resources.ledger_usage(ledger).attempts, 1)
   assert_true(execution.close())
@@ -706,13 +709,16 @@ fn assert_mapped_create_values_unit_with_earlier_result(
     .unwrap()
     .unwrap()
   assert_eq(sequences.length(), 2)
-  let execution = execute_retained_effect_local_tasks_guarded(
-    host,
-    captured,
-    64,
-    10000,
-    () => true,
-  ).unwrap()
+  let execution = open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      64,
+      10000,
+      () => true,
+      acquire_input=(_, _) => None,
+    )
+    .bind(drive_local_task_execution_scope)
+    .unwrap()
   let row = if imported { "{\"id\":9}" } else { "{\"id\":1}" }
   assert_eq(execution.rows().unwrap(), [row])
   let pins = pin_installed_effect_sources(
@@ -944,7 +950,7 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
   let effect_task = @strategy.checked_effect_source_task(effect_input)
   assert_eq(effect_task, 1)
   let later_pause = Ref(None)
-  let executed = execute_retained_effect_local_tasks_guarded(
+  let executed = open_retained_effect_local_tasks_guarded(
     host,
     captured,
     64,
@@ -971,7 +977,8 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
       }
       true
     },
-  )
+    acquire_input=(_, _) => None,
+  ).bind(drive_local_task_execution_scope)
   guard later_pause.val
     is Some(
       (
@@ -1749,13 +1756,16 @@ test "planned Effect Compute rejects foreign bound Run and fences same-parent ca
       @strategy.captured_effect_run_dag(captured),
     ),
   )
-  let execution = execute_retained_effect_local_tasks_guarded(
-    host,
-    captured,
-    64,
-    10000,
-    () => true,
-  ).unwrap()
+  let execution = open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      64,
+      10000,
+      () => true,
+      acquire_input=(_, _) => None,
+    )
+    .bind(drive_local_task_execution_scope)
+    .unwrap()
   assert_true(execution.close())
   retire_installed_managed_run(owner).unwrap()
 }
@@ -1926,13 +1936,16 @@ test "temporal planned Effect executes the original sampled timestamp on the sam
     ),
   )
   assert_eq(plan.sequences.length(), 1)
-  let execution = execute_retained_effect_local_tasks_guarded(
-    host,
-    captured,
-    64,
-    10000,
-    () => true,
-  ).unwrap()
+  let execution = open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      64,
+      10000,
+      () => true,
+      acquire_input=(_, _) => None,
+    )
+    .bind(drive_local_task_execution_scope)
+    .unwrap()
   assert_eq(execution.rows().unwrap(), [
     "{\"id\":1,\"stamp\":\"2026-10-25T01:02:03.123Z\"}",
   ])

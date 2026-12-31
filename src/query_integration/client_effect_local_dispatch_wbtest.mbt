@@ -136,13 +136,16 @@ test "source-free Effect retains its exact Run while the normal Local dispatcher
       ),
     )
     assert_false(@strategy.captured_task_completed(original, 0))
-    let execution = @client_local_host.execute_retained_effect_local_tasks_guarded(
-      setup,
-      captured,
-      64,
-      1000,
-      () => true,
-    ).unwrap()
+    let execution = @client_local_host.open_retained_effect_local_tasks_guarded(
+        setup,
+        captured,
+        64,
+        1000,
+        () => true,
+        acquire_input=(_, _) => None,
+      )
+      .bind(@client_local_host.drive_local_task_execution_scope)
+      .unwrap()
     // This independent row literal is not derived from the dispatcher output.
     assert_eq(
       execution.rows().unwrap(),
@@ -508,13 +511,14 @@ test "source-free Effect configurations share one Run and honor its original man
   assert_eq(@resources.ledger_usage(ledger), before)
   // This controlled fixture denies physical execution; it is not an authority
   // supplier and cannot authorize Compute/Effect/Provider work.
-  let failed = @client_local_host.execute_retained_effect_local_tasks_guarded(
+  let failed = @client_local_host.open_retained_effect_local_tasks_guarded(
     setup,
     captured,
     64,
     1000,
     () => false,
-  )
+    acquire_input=(_, _) => None,
+  ).bind(@client_local_host.drive_local_task_execution_scope)
   guard failed is Err(failure) else { fail("current fence was ignored") }
   assert_true(
     @client_local_host.local_values_execution_failure_issue(failure)
@@ -524,13 +528,14 @@ test "source-free Effect configurations share one Run and honor its original man
     @client_local_host.retry_local_values_execution_failure_cleanup(failure),
   )
   // Fencing the original Run through one wrapper also fences the other.
-  let replay = @client_local_host.execute_retained_effect_local_tasks_guarded(
+  let replay = @client_local_host.open_retained_effect_local_tasks_guarded(
     second,
     captured,
     64,
     1000,
     () => true,
-  )
+    acquire_input=(_, _) => None,
+  ).bind(@client_local_host.drive_local_task_execution_scope)
   guard replay is Err(refused) else { fail("stopped Run was replayed") }
   assert_true(
     @client_local_host.retry_local_values_execution_failure_cleanup(refused),

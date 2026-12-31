@@ -430,7 +430,7 @@ pub fn open_installed_effect_managed_host(
     (
       Int32,
       @execution.GeneratedSequence,
-      Array[(Int32, Int32, @execution.ProducerRead)],
+      Array[(Int32, Int32, @execution.FixedRelationRead)],
       @execution.CompletedSegmentInputs,
     ),
   ] = [],
@@ -467,7 +467,7 @@ fn select_installed_effect_managed_host(
     (
       Int32,
       @execution.GeneratedSequence,
-      Array[(Int32, Int32, @execution.ProducerRead)],
+      Array[(Int32, Int32, @execution.FixedRelationRead)],
       @execution.CompletedSegmentInputs,
     ),
   ] = [],
@@ -575,7 +575,7 @@ fn open_installed_effect_managed_host_original(
     (
       Int32,
       @execution.GeneratedSequence,
-      Array[(Int32, Int32, @execution.ProducerRead)],
+      Array[(Int32, Int32, @execution.FixedRelationRead)],
       @execution.CompletedSegmentInputs,
     ),
   ] = [],

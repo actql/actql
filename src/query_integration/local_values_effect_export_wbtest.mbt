@@ -20,9 +20,16 @@ fn values_effect_export_fixture(
     fragment,
     None,
   ).unwrap()
-  let execution = @client_local_host.execute_retained_effect_local_tasks_guarded(
-    setup, captured, 64, 1000, require_current,
-  ).unwrap()
+  let execution = @client_local_host.open_retained_effect_local_tasks_guarded(
+      setup,
+      captured,
+      64,
+      1000,
+      require_current,
+      acquire_input=(_, _) => None,
+    )
+    .bind(@client_local_host.drive_local_task_execution_scope)
+    .unwrap()
   let inputs = @strategy.pin_captured_effect_sources(captured, 2).unwrap()
   (captured, inputs, execution)
 }
