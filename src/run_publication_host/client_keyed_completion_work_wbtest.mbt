@@ -39,20 +39,27 @@ fn exercise_generic_keyed_dependency_collection(
   quantum~ : Int32 = 31,
   work_limit~ : Int32 = 1000000,
   borrowed_responses~ : Bool = false,
+  versions? : Array[Int32],
 ) -> (String, Int64)? raise {
+  let rows = versions.unwrap_or_else(() => Array::makei(count, index => index))
+  assert_eq(rows.length(), count)
+  let expected_responses = if versions is Some(_) { 2 } else { count }
   let resources = Array::makei(count, index => {
+    if versions is Some(_) {
+      return keyed_work_resource()
+    }
     let cid = "sha256:" +
       @sha.text_hex("component-file:" + index.to_string()).unwrap()
     keyed_work_resource().replace(old="sha256:" + "d".repeat(64), new=cid)
   })
   let listing = "[" +
-    Array::makei(count, row => {
+    rows.mapi((row, version) => {
       "{\"path\":\"file-" +
-      row.to_string() +
+      version.to_string() +
       ".txt\",\"resource\":" +
       resources[row] +
       ",\"version\":\"v" +
-      row.to_string() +
+      version.to_string() +
       "\"}"
     }).join(",") +
     "]"
@@ -113,9 +120,16 @@ fn exercise_generic_keyed_dependency_collection(
       max_depth: 32,
     },
   }
-  for row in 0..<count {
+  for row, version in rows {
     let request = keyed_work_request(lookup, row)
-    assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
+    let existing = find_client_keyed_lookup_response(lookup, request).unwrap()
+    if existing >= 0 {
+      let usage = client_keyed_lookup_usage(lookup.left)
+      reuse_client_keyed_lookup_response(lookup, request, existing).unwrap()
+      assert_eq(request.attempts, 0L)
+      assert_eq(client_keyed_lookup_usage(lookup.left), usage)
+      continue
+    }
     let selected = @row_host.prepare_keyed_row_acquisition(
       client_keyed_acquisition_owner(keyed),
       client_keyed_acquisition_facts(keyed),
@@ -147,12 +161,12 @@ fn exercise_generic_keyed_dependency_collection(
     let prefix = "[{\"content\":" +
       content +
       ",\"media_type\":\"application/pdf\",\"path\":\"file-" +
-      row.to_string() +
+      version.to_string() +
       ".txt"
     let suffix = "\",\"resource\":" +
       resources[row] +
       ",\"version\":\"v" +
-      row.to_string() +
+      version.to_string() +
       "\"}]"
     let padding = if lookup_decoded_bytes is Some(_) {
       "x".repeat(4096 - @utf8.encode(prefix + suffix).length())
@@ -339,7 +353,14 @@ fn exercise_generic_keyed_dependency_collection(
   println(
     "KEYED_COMPLETION work_before=\{before} work_after=\{client_keyed_lookup_input_work(lookup)} input_work=\{input_work} identity_work=\{lookup.identity_work} input_bound=1000000 stage=\{stage}",
   )
-  assert_eq(@execution.supplied_relation_read_row_count(result.unwrap()), count)
+  assert_eq(lookup.rows, count)
+  assert_eq(lookup.accepted, count)
+  assert_eq(children.length(), expected_responses)
+  assert_eq(lookup.left.attempts, expected_responses.to_int64())
+  assert_eq(
+    @execution.supplied_relation_read_row_count(result.unwrap()),
+    expected_responses,
+  )
   let completion = (
     client_keyed_lookup_input_identity(lookup).unwrap(),
     client_keyed_lookup_input_work(lookup),
@@ -401,6 +422,13 @@ test "generic captured 101 Ref lookup completes dependency closure within the or
 ///|
 test "generic captured single Ref lookup settles its genuine unmeasured collection" {
   exercise_generic_keyed_dependency_collection(1) |> ignore
+}
+
+///|
+test "generic captured lookup borrows a repeated exact Resource version without another physical child" {
+  // The first and third left occurrences must share one right input.
+  exercise_generic_keyed_dependency_collection(3, versions=[0, 1, 0]).unwrap()
+  |> ignore
 }
 
 ///|
