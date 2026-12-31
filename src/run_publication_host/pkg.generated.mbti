@@ -3894,8 +3894,6 @@ pub fn resolve_client_project_model_task_defaults(ClientProjectModelTaskSelectio
 
 pub fn resolve_client_project_path(String, String, ordinary_file? : Bool, ordinary_directory? : Bool) -> String?
 
-pub fn restore_client_effect_query_evaluation_time(PreparedClientEffectComputation, ClientEffectAllowedRun, @run_publication.PublicationContract, ClientRequestIdentity) -> Result[@run_publication.QueryEvaluationTime, ClientQueryTimeIssue]
-
 pub fn restore_client_effect_query_time_preparation(PreparedClientEffectComputation, ClientEffectAllowedRun, @run_publication.PublicationContract, ClientRequestIdentity) -> Result[ClientQueryTimePreparation, ClientQueryTimeIssue]
 
 pub fn restore_client_effect_run_normalization(ClientEffectRunMaterials) -> Result[@run_publication.RunEvidenceValue, ClientEffectNormalizationIssue]

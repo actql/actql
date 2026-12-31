@@ -89,10 +89,19 @@ pub fn prepared_client_effect_requires_query_time(
 ///|
 fn prepare_client_query_time_sample(
   owner : ClientQueryTimeOwner,
-  identity : ClientProgramIdentity,
   request : ClientRequestIdentity,
   created_at : String,
 ) -> Result[ClientQueryTimePreparation, ClientQueryTimeIssue] {
+  let identity = match owner {
+    Query(original) => prepared_client_identity(original)
+    Effect(original) => {
+      if request.caller_input_intent_cid !=
+        client_effect_original_input_intent_cid(original) {
+        return Err(ForeignRequest)
+      }
+      prepared_client_effect_identity(original)
+    }
+  }
   if identity.program_definition_cid != request.program_definition_cid ||
     identity.parameter_values_cid != request.parameter_values_cid {
     return Err(ForeignRequest)
@@ -121,12 +130,7 @@ pub fn prepare_client_query_time(
   request : ClientRequestIdentity,
   created_at : String,
 ) -> Result[ClientQueryTimePreparation, ClientQueryTimeIssue] {
-  prepare_client_query_time_sample(
-    Query(owner),
-    prepared_client_identity(owner),
-    request,
-    created_at,
-  )
+  prepare_client_query_time_sample(Query(owner), request, created_at)
 }
 
 ///|
@@ -135,16 +139,7 @@ pub fn prepare_client_effect_query_time(
   request : ClientRequestIdentity,
   created_at : String,
 ) -> Result[ClientQueryTimePreparation, ClientQueryTimeIssue] {
-  if request.caller_input_intent_cid !=
-    client_effect_original_input_intent_cid(owner) {
-    return Err(ForeignRequest)
-  }
-  prepare_client_query_time_sample(
-    Effect(owner),
-    prepared_client_effect_identity(owner),
-    request,
-    created_at,
-  )
+  prepare_client_query_time_sample(Effect(owner), request, created_at)
 }
 
 ///|
@@ -243,6 +238,51 @@ fn check_client_query_time_request(
 }
 
 ///|
+/// Once the caller has checked its admitted original, both paths use that
+/// admission and saved Definition to bind the same kind of clock context.
+fn bind_client_query_time_context(
+  preparation : ClientQueryTimePreparation,
+  admission : @publication.RunPublicationAdmission,
+  definition : @publication.PublicationContract,
+) -> Result[@publication.QueryEvaluationTime, ClientQueryTimeIssue] {
+  if preparation.context is Some(original) {
+    if @publication.query_evaluation_time_matches(
+        original, admission, definition,
+      ) {
+      return Ok(original)
+    }
+    return Err(ForeignRun)
+  }
+  let (identity, semantics, environment) = match preparation.owner {
+    Query(owner) =>
+      (
+        prepared_client_identity(owner),
+        prepared_client_program_semantics_cid(owner),
+        prepared_client_check_environment_cid(owner),
+      )
+    Effect(owner) =>
+      (
+        prepared_client_effect_identity(owner),
+        prepared_client_effect_computation_semantics_cid(owner),
+        prepared_client_effect_computation_environment_cid(owner),
+      )
+  }
+  @publication.bind_query_evaluation_time(
+    admission,
+    definition,
+    identity.program_definition_cid,
+    semantics,
+    environment,
+  )
+  .map_err(issue => ClientQueryTimeIssue::RunBinding(issue))
+  .map(time => {
+    preparation.definition = Some(definition)
+    preparation.context = Some(time)
+    time
+  })
+}
+
+///|
 pub fn bind_client_query_evaluation_time(
   preparation : ClientQueryTimePreparation,
   owner : PreparedClientProgram,
@@ -262,31 +302,13 @@ pub fn bind_client_query_evaluation_time(
   if check_client_compiled_run_definition(compilation, definition) is Err(_) {
     return Err(ForeignRun)
   }
-  if preparation.context is Some(original) {
-    if @publication.query_evaluation_time_matches(
-        original,
-        compilation.admission,
-        definition,
-      ) {
-      return Ok(original)
-    }
-    return Err(ForeignRun)
-  }
-  let time = match
-    @publication.bind_query_evaluation_time(
-      compilation.admission,
-      definition,
-      prepared_client_identity(owner).program_definition_cid,
-      prepared_client_program_semantics_cid(owner),
-      prepared_client_check_environment_cid(owner),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(RunBinding(issue))
-  }
-  preparation.definition = Some(definition)
-  preparation._observed_query_compilation = Some(compilation)
-  preparation.context = Some(time)
-  Ok(time)
+  bind_client_query_time_context(preparation, compilation.admission, definition).map(time => {
+      if preparation._observed_query_compilation is None {
+        preparation._observed_query_compilation = Some(compilation)
+      }
+      time
+    },
+  )
 }
 
 ///|
@@ -307,54 +329,27 @@ pub fn bind_client_effect_query_evaluation_time(
   if bind_client_effect_compiled_run(owner, allowed, definition) is Err(_) {
     return Err(ForeignRun)
   }
-  if preparation.context is Some(original) {
-    if @publication.query_evaluation_time_matches(
-        original,
-        allowed.admission,
-        definition,
-      ) {
-      return Ok(original)
-    }
-    return Err(ForeignRun)
-  }
-  let time = match
-    @publication.bind_query_evaluation_time(
-      allowed.admission,
-      definition,
-      prepared_client_effect_identity(owner).program_definition_cid,
-      prepared_client_effect_computation_semantics_cid(owner),
-      prepared_client_effect_computation_environment_cid(owner),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(RunBinding(issue))
-  }
-  preparation.definition = Some(definition)
-  preparation.context = Some(time)
-  Ok(time)
+  bind_client_query_time_context(preparation, allowed.admission, definition)
 }
 
 ///|
 /// Reopening uses the saved admitted definition, never a replacement sample.
-pub fn restore_client_effect_query_evaluation_time(
-  owner : PreparedClientEffectComputation,
-  allowed : ClientEffectAllowedRun,
+fn restore_client_query_time_context(
+  owner : ClientQueryTimeOwner,
+  admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
-) -> Result[@publication.QueryEvaluationTime, ClientQueryTimeIssue] {
-  if bind_client_effect_compiled_run(owner, allowed, definition) is Err(_) {
-    return Err(ForeignRun)
-  }
+) -> Result[ClientQueryTimePreparation, ClientQueryTimeIssue] {
   guard @publication.run_definition_lifetime(definition) is Some((created, _)) else {
     return Err(ForeignRun)
   }
   let preparation = match
-    prepare_client_effect_query_time(owner, request, created) {
+    prepare_client_query_time_sample(owner, request, created) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  bind_client_effect_query_evaluation_time(
-    preparation, owner, allowed, definition, request,
-  )
+  bind_client_query_time_context(preparation, admission, definition).map(_ =>
+    preparation)
 }
 
 ///|
@@ -367,21 +362,12 @@ pub fn restore_client_effect_query_time_preparation(
   if bind_client_effect_compiled_run(owner, allowed, definition) is Err(_) {
     return Err(ForeignRun)
   }
-  guard @publication.run_definition_lifetime(definition) is Some((created, _)) else {
-    return Err(ForeignRun)
-  }
-  let preparation = match
-    prepare_client_effect_query_time(owner, request, created) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  match
-    bind_client_effect_query_evaluation_time(
-      preparation, owner, allowed, definition, request,
-    ) {
-    Ok(_) => Ok(preparation)
-    Err(issue) => Err(issue)
-  }
+  restore_client_query_time_context(
+    Effect(owner),
+    allowed.admission,
+    definition,
+    request,
+  )
 }
 
 ///|
@@ -395,20 +381,15 @@ pub fn restore_client_query_time_preparation(
     check_client_compiled_run_definition(compilation, definition) is Err(_) {
     return Err(ForeignRun)
   }
-  guard @publication.run_definition_lifetime(definition) is Some((created, _)) else {
-    return Err(ForeignRun)
-  }
-  let preparation = match prepare_client_query_time(owner, request, created) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  match
-    bind_client_query_evaluation_time(
-      preparation, owner, compilation, definition, request,
-    ) {
-    Ok(_) => Ok(preparation)
-    Err(issue) => Err(issue)
-  }
+  restore_client_query_time_context(
+    Query(owner),
+    compilation.admission,
+    definition,
+    request,
+  ).map(preparation => {
+    preparation._observed_query_compilation = Some(compilation)
+    preparation
+  })
 }
 
 ///|

@@ -44,9 +44,11 @@ test "query time preparation binds the original Effect owner request and saved R
       definition,
     ),
   )
-  let restored = restore_client_effect_query_evaluation_time(
+  let reopened = restore_client_effect_query_time_preparation(
     owner, allowed, definition, request,
   ).unwrap()
+  assert_true(client_effect_run_query_time_matches(run, reopened, request))
+  let restored = client_query_time_preparation_context(reopened).unwrap()
   assert_true(
     @publication.query_evaluation_time_matches(
       restored,
@@ -215,6 +217,12 @@ test "query time acquisition retains its dependency until the same original Run 
   assert_true(
     prepare_client_effect_query_time(
       owner, wrong_source, "2026-10-09T00:00:00.000Z",
+    )
+    is Err(ForeignRequest),
+  )
+  assert_true(
+    restore_client_effect_query_time_preparation(
+      owner, allowed, definition, wrong_source,
     )
     is Err(ForeignRequest),
   )
@@ -425,9 +433,10 @@ test "query time acquisition retains its dependency until the same original Run 
       is @execution.Captured(@values.Timestamp("2026-10-09T00:00:00.000Z")),
     )
   }
-  let restored = restore_client_effect_query_evaluation_time(
+  let reopened = restore_client_effect_query_time_preparation(
     owner, allowed, definition, request,
   ).unwrap()
+  let restored = client_query_time_preparation_context(reopened).unwrap()
   assert_true(
     client_query_time_expression_value(expression, restored)
     is @execution.Captured(@values.Timestamp("2026-10-09T00:00:00.000Z")),
