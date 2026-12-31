@@ -647,6 +647,7 @@ test "Direct input routes keep each receiving port distinct from query completio
     #|{"as":"filtered","filter":"id >= 0"},
   let parts = multi_source_program.split(filter).to_array()
   assert_eq(parts.length(), 3)
+  let mut other_original = None
   for query in 0..<2 {
     let document = parts[0].to_owned() +
       (if query == 0 { filter } else { "" }) +
@@ -668,6 +669,15 @@ test "Direct input routes keep each receiving port distinct from query completio
     )
     assert_true(graph.is_capture_task(query))
     assert_false(graph.is_capture_task(whole))
+    assert_true(
+      graph.bound_source_decisions()
+      is Err(@strategy_view.SourceProjectionCannotBind),
+    )
+    assert_eq(@strategy_view.graph_task_target(graph, query), None)
+    assert_eq(
+      @strategy_view.graph_task_original_output_target(graph, query),
+      None,
+    )
     assert_eq(@strategy.graph_captured_prefix(graph), whole)
     let checked = @strategy.graph_program(graph)
     let pushdown : @planning.SourcePushdownLimits = {
@@ -794,6 +804,23 @@ test "Direct input routes keep each receiving port distinct from query completio
         @strategy_view.graph_task_original_output_target(bound, whole),
         @strategy_view.graph_task_target(bound, whole),
       )
+      if query == 0 {
+        guard bound.data_iter().find_first(edge => edge.producer == whole)
+          is Some(other) else {
+          fail("the Whole receiver must also publish its checked Result edge")
+        }
+        other_original = Some((bound, other))
+      } else {
+        let (foreign_graph, foreign_edge) = other_original.unwrap()
+        assert_eq(foreign_edge.producer, edge.producer)
+        assert_eq(foreign_edge.target, @pipeline.Step(0))
+        assert_false(
+          @strategy_view.graph_has_original_task_bindings(bound, foreign_graph),
+        )
+        assert_false(
+          @strategy_view.graph_data_producer_target_matches(bound, foreign_edge),
+        )
+      }
       guard whole_plan.delivery is @strategy_view.Supply(slots) else {
         fail("whole input must retain original receiving slots")
       }
@@ -817,7 +844,11 @@ test "Direct input routes keep each receiving port distinct from query completio
       )
       is Err(@strategy_view.MissingSourceDecision(_)),
     )
-    let duplicates = [selections[0], selections[0]]
+    let query_selection = selections
+      .iter()
+      .find_first(entry => entry.read_plan is QueryRead(_, _))
+      .unwrap()
+    let duplicates = [query_selection, query_selection]
     assert_true(
       @strategy_view.bind_source_decisions(
         prepared.graph,
@@ -886,6 +917,16 @@ test "Direct input routes keep each receiving port distinct from query completio
         assert_true(projection.is_capture_task(0))
         assert_eq(projection.supplied_slots_count(), 0)
         assert_eq(projection.targets_at(0), original_projection.targets_at(0))
+        assert_eq(
+          @strategy_view.graph_task_original_output_target(projection, 0),
+          Some(@pipeline.Step(1)),
+        )
+        assert_eq(
+          @strategy_view.graph_task_original_output_target(
+            original_projection, 0,
+          ),
+          None,
+        )
         assert_true(
           physical_equal(
             projection.bound_source_decisions().unwrap(),
