@@ -1143,15 +1143,33 @@ fn serialized_infer_fixture_material(
   @publication_host.ClientSerializationGeneration?,
 ) raise {
   let limits = standard_limits()
-  let sequence = @input.prepare_client_serialization_prefix(
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let serialization_step = 1
+  let serialization_task = @strategy.graph_stage_operation_task(
+    graph, 0, serialization_step,
+  ).unwrap()
+  let barrier = @publication_host.prepare_client_serialization(
     prepared,
-    0,
-    1,
+    serialization_task,
+    serialization_step,
+    max_work=3,
+  ).unwrap()
+  let (producer_task, producer_step) = @publication_host.client_serialization_relation_producer(
+    graph, serialization_task, barrier,
+  ).unwrap()
+  let sequences = @input.prepare_client_local_sequences(
+    prepared,
     infer_fixture_installed_contracts(),
     infer_fixture_values,
     None,
     None,
+    task_count=Some(producer_task + 1),
   ).unwrap()
+  let sequence = sequences[producer_task]
+  assert_eq(
+    @relation.generated_sequence_step_index_at(sequence, 0),
+    Some(producer_step),
+  )
   let active = @relation.start_bounded_values(
     @bounded.control(),
     sequence,
@@ -1174,12 +1192,6 @@ fn serialized_infer_fixture_material(
       _ => abort("actual generated input failed")
     }
   }
-  let barrier = @publication_host.prepare_client_serialization(
-    prepared,
-    0,
-    1,
-    max_work=3,
-  ).unwrap()
   let encoder = @publication_host.start_client_serialization_encoder(
     barrier,
     max_rows=2,
