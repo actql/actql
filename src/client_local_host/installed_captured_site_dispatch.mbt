@@ -288,16 +288,21 @@ pub fn installed_placed_completion(
     owner.captured_preparation is Some(plan) &&
     plan.configuration is Some(configuration) &&
     @strategy.captured_task_target(run, task) is Some(target) &&
+    @strategy.graph_task_owner(graph, task) is Some(task_owner) &&
+    @strategy.graph_task_input_origins(graph, task) is Some(origins) &&
     @local_driver.local_dispatch_preparation_selected_sequence(
       configuration.dispatch,
       graph,
       task,
     )
-    is Some(sequence) else {
+    is Some(sequence) &&
+    @execution.generated_task_completion_preparation(
+      sequence, task_owner, origins,
+    )
+    is Some(preparation) else {
     return None
   }
   let limits = plan.capacity_plan
-  let preparation = @execution.generated_completion_preparation(sequence)
   guard @execution.trusted_output_metadata_demand(preparation, target)
     is Some((entries, name_bytes)) &&
     entries <= limits.metadata.completion_entries &&

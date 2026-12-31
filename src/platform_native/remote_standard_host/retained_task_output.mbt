@@ -39,7 +39,7 @@ pub fn acquire_native_remote_retained_task_output(
   material : @transfer_client.NativeRemoteDestinationMaterialUse,
   dispatch : @remote.DispatchRequest,
   codec : NativeRemoteStandardRowCodec,
-  generated : @execution.GeneratedSequence,
+  preparation : @execution.CompletionPreparation,
   program : @context.ProgramSourceIdentity,
   limits : NativeRemoteStandardTransferSourceLimits,
   current : NativeRemoteRetainedInputCurrent,
@@ -49,7 +49,6 @@ pub fn acquire_native_remote_retained_task_output(
     is Some(edge) else {
     return Err(ForeignConsumer)
   }
-  let preparation = @execution.generated_completion_preparation(generated)
   if !@publication_host.client_retained_input_output_owner_matches(
       edge, preparation, program,
     ) {
