@@ -2872,6 +2872,55 @@ async test "the pending DAG refuses a capture outside its selected Read on the s
 }
 
 ///|
+test "a bound Query refuses a same-coordinate requirement issued from another acquisition" {
+  let value = installed_query_tasks_fixture(pending=true)
+  let plan = value.plan
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let subject = @publication_host.client_direct_acquisition_occurrence_subject(
+    plan.direct_occurrences.unwrap(),
+    0,
+  ).unwrap()
+  let capture = (value.acquire)(
+    0,
+    Some(({ task: 0, occurrence: 0, subject, }, value.owner, value.ledger)),
+  )
+  let read = value.owner.reads[0].unwrap()
+  let original = read.requirement.unwrap()
+  let foreign = prepare_local_query_requirement(
+    plan.prepared,
+    subject.stage,
+    subject.input,
+    plan.installed_contracts,
+    plan.values_body,
+    plan.fragment_body,
+    plan.ordered_body,
+  ).unwrap()
+  assert_eq(
+    @planning.query_requirement_cid(foreign),
+    @planning.query_requirement_cid(original),
+  )
+  assert_false(physical_equal(original, foreign))
+  let before = @resources.ledger_usage(value.ledger)
+  read.requirement = Some(foreign)
+  assert_true(
+    complete_installed_pending_source_capture(
+      value.owner,
+      run,
+      0,
+      0,
+      OriginalRows(capture),
+    )
+    is Err(PendingCaptureRead),
+  )
+  assert_false(@strategy.captured_task_completed(run, 0))
+  assert_eq(@resources.ledger_usage(value.ledger), before)
+  read.requirement = Some(original)
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
 async test "the pending driver publishes a selected task's returned Relation once" {
   check_pending_query_sources(refuse_right=false, placed=Some(false))
 }

@@ -906,6 +906,23 @@ pub fn prepared_installed_catalog_query_capacity(
 }
 
 ///|
+/// The selected capacity and the bound delivery must name the same Query.
+/// Equal coordinates or a new acquisition from the same Program are foreign.
+fn installed_pending_query_original(
+  decision : @graph.SourceDecision,
+  requirement : @planning.QueryRequirement,
+) -> @query.QuerySequence? {
+  let sequence = @planning.query_material_owner(
+    @planning.query_requirement_material(requirement),
+  )
+  if decision.matches_query_read(@query.query_sequence_requirement(sequence)) {
+    Some(sequence)
+  } else {
+    None
+  }
+}
+
+///|
 fn complete_installed_pending_source_capture(
   owner : ClientInstalledManagedRun,
   run : @strategy.CapturedDAG,
@@ -929,6 +946,8 @@ fn complete_installed_pending_source_capture(
         prepared_installed_catalog_query_capacity(plan, occurrence)
         is Some(capacity) &&
         physical_equal(capacity.requirement, requirement) &&
+        installed_pending_query_original(decision, requirement) is Some(query) &&
+        @query.captured_source_matches_query(input, query) &&
         @resources.holding_available(
           @strategy.captured_dag_ledger(run),
           holding,
@@ -950,7 +969,11 @@ fn complete_installed_pending_source_capture(
   }
   let received = match decision.delivery {
     @graph.Completed(port, _) if port.task == task => {
-      guard @row_source_host.check_row_query_capture_run(capture, original) else {
+      guard installed_plan_query_capacity(plan, occurrence) is Some(capacity) &&
+        read.requirement is Some(requirement) &&
+        physical_equal(capacity.requirement, requirement) &&
+        installed_pending_query_original(decision, requirement) is Some(_) &&
+        @row_source_host.check_row_query_capture_run(capture, original) else {
         return Err(PendingCaptureRead)
       }
       @row_source_host.complete_row_capture_task(capture, run, task).map_err(issue => {
@@ -961,7 +984,8 @@ fn complete_installed_pending_source_capture(
       guard @row_source_host.check_row_input_capture_run(capture, original)
         is Ok(_) &&
         prepared_installed_managed_whole_source_capacity(plan, occurrence)
-        is Some(input) else {
+        is Some(input) &&
+        decision.matches_whole_read(input.original) else {
         return Err(PendingCaptureRead)
       }
       @row_source_host.row_capture_source(capture)
