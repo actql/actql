@@ -57,28 +57,30 @@ pub fn select_installed_source_input(
   source_index : Int32,
   requirement~ : ModelSourceRequirement = CheckedRoute,
 ) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
-  let identity = @publication_host.prepared_client_identity(prepared)
-  if identity.program_definition_cid !=
-    @publication_host.client_request_program_cid(request) ||
-    identity.parameter_values_cid !=
-    @publication_host.client_request_parameters_cid(request) {
+  guard installed_source_request_matches(prepared, request) else {
     return Err(ForeignOriginal)
   }
-  if requirement is CompleteInput {
-    guard @publication_host.prepared_client_composed_infer_count(prepared)
-      is Some(count) &&
-      count > 0 else {
-      return Err(ForeignOriginal)
-    }
-    return installed_complete_source_input(
-      @publication_host.prepared_client_graph(prepared),
-      stage,
-      source_index,
-      1000000,
-      ForeignOriginal,
-    )
+  if requirement is CompleteInput &&
+    !(@publication_host.prepared_client_composed_infer_count(prepared)
+    is Some(count) &&
+    count > 0) {
+    return Err(ForeignOriginal)
   }
-  select_checked_installed_source_input(prepared, stage, source_index, 1000000)
+  select_installed_source_acquisition(
+    prepared, stage, source_index, requirement, 1000000,
+  )
+}
+
+///|
+fn installed_source_request_matches(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+) -> Bool {
+  let identity = @publication_host.prepared_client_identity(prepared)
+  identity.program_definition_cid ==
+  @publication_host.client_request_program_cid(request) &&
+  identity.parameter_values_cid ==
+  @publication_host.client_request_parameters_cid(request)
 }
 
 ///|
@@ -89,26 +91,45 @@ pub fn select_checked_installed_source_input(
   source_index : Int32,
   max_work : Int32,
 ) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
+  select_installed_source_acquisition(
+    prepared,
+    stage,
+    source_index,
+    CheckedRoute,
+    max_work,
+  )
+}
+
+///|
+fn select_installed_source_acquisition(
+  prepared : @publication_host.PreparedClientProgram,
+  stage : Int32,
+  source_index : Int32,
+  requirement : ModelSourceRequirement,
+  max_work : Int32,
+) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
   let graph = @publication_host.prepared_client_graph(prepared)
-  if installed_terminal_serialization_whole_source(
-      prepared, graph, stage, source_index,
-    ) ||
-    (
-      stage == 0 &&
-      source_index == 0 &&
-      @strategy.graph_captured_prefix(graph) == 1 &&
-      installed_managed_run_purpose_supported(prepared) &&
-      @strategy.graph_requires_acquisition_result_publication(graph)
-    ) {
-    // Both terminal ordinary Content and a checked root with acquisition
-    // results keep the original complete input before Query lowering. This
-    // is not fallback from a failed Query or a caller purpose flag.
+  // Keep the existing single-root publication capability on its owning
+  // capture task. Other roots and downstream tasks consume their own ports.
+  let publishes_input = requirement is CheckedRoute &&
+    stage == 0 &&
+    source_index == 0 &&
+    @strategy.graph_captured_prefix(graph) == 1 &&
+    @strategy.graph_stage_operation_task(graph, stage, 0) is Some(task) &&
+    graph.is_capture_task(task) &&
+    graph.results_iter().any(result => result.task == task) &&
+    installed_managed_run_purpose_supported(prepared)
+  if requirement is CompleteInput || publishes_input {
     return installed_complete_source_input(
       graph,
       stage,
       source_index,
       max_work,
-      SourceAcquisition(@publication_host.MissingRequests),
+      if requirement is CompleteInput {
+        ForeignOriginal
+      } else {
+        SourceAcquisition(@publication_host.MissingRequests)
+      },
     )
   }
   select_installed_source_input_graph(graph, stage, source_index, max_work~)
@@ -137,61 +158,42 @@ fn installed_complete_source_input(
 }
 
 ///|
-// Pre-Graph route selection only. The capacity constructor separately
-// requires proof from the exact checked terminal serialization component.
-fn installed_terminal_serialization_whole_source(
+/// The held ordinary Content component already proves coverage of every
+/// Direct occurrence. An independent Query-completed capture can lend its
+/// output instead; separate whole inputs retain the component's actual ports.
+fn installed_serialization_source_requirement(
   prepared : @publication_host.PreparedClientProgram,
-  graph : @strategy.CheckedDAG,
-  stage : Int32,
-  source_index : Int32,
-) -> Bool {
-  guard @publication_host.prepared_client_serialization_occurrences(prepared)
-    is [(task, _)] &&
-    @publication_host.prepared_client_composed_infer_occurrences(prepared)
-    is Some(infers) &&
-    infers.is_empty() &&
-    @publication_host.select_client_single_keyed_acquisition(prepared)
-    is Ok(None) &&
-    @publication_host.select_client_direct_acquisition_occurrences(
-      prepared, 1000000,
-    )
-    is Ok(direct) else {
-    return false
-  }
+  component : @publication_host.ClientSerializationPlanGraph,
+  occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
+) -> ModelSourceRequirement {
+  let graph = @publication_host.prepared_client_graph(prepared)
   let count = @publication_host.client_direct_acquisition_occurrence_count(
-    direct,
+    occurrences,
   )
-  let upstream_inputs = @publication_host.prepared_client_serialization_upstream_inputs(
-    prepared,
-    task,
-    @strategy.graph_data_count(graph),
-    1000000,
-  )
-  let mut found = false
   for index in 0..<count {
     guard @publication_host.client_direct_acquisition_occurrence_at(
-        direct, index,
+        occurrences, index,
       )
-      is Some((original_stage, original_source, upstream)) else {
-      return false
+      is Some((stage, _, producer)) else {
+      return CheckedRoute
     }
-    if @strategy.graph_task_unit_index(graph, task) != Some(original_stage) &&
-      !(upstream_inputs.bind(bindings => bindings.get(upstream)) is Some(_) &&
+    if @strategy.graph_task_unit_index(graph, component.task) != Some(stage) &&
+      !(@publication_host.client_serialization_plan_upstream_input(
+        component, prepared, producer,
+      )
+      is Some((_, _, Some(original))) &&
+      original == index &&
       (
         count > 1 ||
-        @publication_host.client_direct_acquisition_binding_at(direct, index)
-        is Some(SupplyPort(_, _)) ||
-        select_installed_source_input_graph(
-          graph, original_stage, original_source,
+        @publication_host.client_direct_acquisition_binding_at(
+          occurrences, index,
         )
-        is Ok(@sourceviews.WholeInputRoute(_))
+        is Some(SupplyPort(_, _))
       )) {
-      return false
+      return CheckedRoute
     }
-    found = found ||
-      (original_stage == stage && original_source == source_index)
   }
-  found
+  CompleteInput
 }
 
 ///|

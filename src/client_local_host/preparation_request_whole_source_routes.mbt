@@ -12,9 +12,9 @@ pub(all) enum ModelSourceRequirement {
 /// occurrence inventory belongs to this exact prepared program.
 fn select_request_source_input_at(
   prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
   position : Int32,
+  demand : ModelSourceRequirement,
   requirement_for : ((
     @checked.SourceExecutionSubject,
     @planning.QuerySourceEvidenceFacts,
@@ -41,16 +41,12 @@ fn select_request_source_input_at(
     }
     requirement
   } else {
-    CheckedRoute
+    demand
   }
   before_selection(requirement)
   match
-    select_installed_source_input(
-      prepared,
-      request,
-      stage,
-      source_index,
-      requirement~,
+    select_installed_source_acquisition(
+      prepared, stage, source_index, requirement, 1000000,
     ) {
     Ok(route) => route
     Err(issue) => raise Installed(issue)
@@ -111,11 +107,7 @@ fn[I, Route] reserve_request_source_routes(
     !owner.program_body_attempted else {
     raise Preparation(WrongPhase)
   }
-  let identity = @publication_host.prepared_client_identity(prepared)
-  if identity.program_definition_cid !=
-    @publication_host.client_request_program_cid(request) ||
-    identity.parameter_values_cid !=
-    @publication_host.client_request_parameters_cid(request) {
+  guard installed_source_request_matches(prepared, request) else {
     raise Preparation(ForeignOriginal)
   }
   let graph = @publication_host.prepared_client_graph(prepared)
@@ -143,14 +135,35 @@ fn[I, Route] reserve_request_source_routes(
   }
   owner.phase = Selecting
   reserve_request_domain_graph_construction(owner, input, prepared, additional)
-  let direct = match
-    (if phase == ModelPlanReserved {
-      request_model_direct_occurrences_owned(owner, input)
-    } else {
-      installed_direct_occurrences_owned(Pure(prepared))
-    }) {
-    Err(issue) => raise Installed(issue)
-    Ok(value) => value
+  let (direct, demand) = match phase {
+    ContentPlanReserved => {
+      let component = match owner.program_domain_compilation_inputs {
+        Some(RequestSerializationGraph(_, _, _, component))
+        | Some(RequestSerializationCompilation(_, _, _, component)) => component
+        _ => raise Preparation(ForeignOriginal)
+      }
+      guard @publication_host.client_serialization_plan_direct_occurrences(
+          component, prepared,
+        )
+        is Some(direct) else {
+        raise Installed(ForeignOriginal)
+      }
+      (
+        direct,
+        installed_serialization_source_requirement(prepared, component, direct),
+      )
+    }
+    _ => {
+      let selected = if phase == ModelPlanReserved {
+        request_model_direct_occurrences_owned(owner, input)
+      } else {
+        installed_direct_occurrences_owned(Pure(prepared))
+      }
+      match selected {
+        Err(issue) => raise Installed(issue)
+        Ok(value) => (value, CheckedRoute)
+      }
+    }
   }
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     direct,
@@ -187,7 +200,7 @@ fn[I, Route] reserve_request_source_routes(
     }
   }
   let sources = collect_request_source_routes(
-    prepared, request, direct, requirement_for, fund_selection, retain,
+    prepared, direct, demand, requirement_for, fund_selection, retain,
   )
   (direct, sources)
 }
@@ -197,8 +210,8 @@ fn[I, Route] reserve_request_source_routes(
 /// supply ports. The owner funds construction before each checked selection.
 fn[Route] collect_request_source_routes(
   prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  demand : ModelSourceRequirement,
   requirement_for : ((
     @checked.SourceExecutionSubject,
     @planning.QuerySourceEvidenceFacts,
@@ -212,7 +225,7 @@ fn[Route] collect_request_source_routes(
   let sources = []
   for index in 0..<count {
     let route = select_request_source_input_at(
-      prepared, request, direct, index, requirement_for, before_selection,
+      prepared, direct, index, demand, requirement_for, before_selection,
     )
     if retain(route) is Some(original) {
       sources.push(original)

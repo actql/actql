@@ -4741,9 +4741,9 @@ fn request_captured_models_original_case(
       (Ok(
         select_request_source_input_at(
           prepared,
-          request,
           direct,
           position,
+          CheckedRoute,
           None,
           _ => (),
         ),
@@ -5061,9 +5061,9 @@ fn request_captured_models_original_case(
       }
       guard select_request_source_input_at(
           prepared,
-          request,
           direct,
           index,
+          CheckedRoute,
           None,
           _ => (),
         )

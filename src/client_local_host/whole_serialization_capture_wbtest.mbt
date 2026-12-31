@@ -74,7 +74,13 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
   ).unwrap()
   if !split {
     assert_true(
-      select_installed_source_input(prepared, request, stage, ordinal).unwrap()
+      select_installed_source_acquisition(
+        prepared,
+        stage,
+        ordinal,
+        installed_serialization_source_requirement(prepared, component, direct),
+        1000000,
+      ).unwrap()
       is @sourceviews.WholeInputRoute(_),
     )
     let plan = prepare_installed_managed_whole_serialization_sources_plan(
@@ -335,7 +341,13 @@ test "terminal Content uses the installed original Query occurrence" {
     Some(CaptureTask(task)),
   )
   assert_true(
-    select_installed_source_input(prepared, request, stage, ordinal).unwrap()
+    select_installed_source_acquisition(
+      prepared,
+      stage,
+      ordinal,
+      installed_serialization_source_requirement(prepared, component, direct),
+      1000000,
+    ).unwrap()
     is @sourceviews.QueryRoute(_),
   )
   let contracts = prepare_installed_sequence_contracts(

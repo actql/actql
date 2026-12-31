@@ -1652,7 +1652,6 @@ fn[I] NativeLocalFileRun::prepare_terminal_source_request(
       input,
       request,
       None,
-      serialization=true,
     ) {
     Err(issue) => return Err(FileInputs(issue))
     Ok(WholeSourceInputs(direct, originals)) => (direct, originals)

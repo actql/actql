@@ -850,14 +850,13 @@ pub fn[I] prepare_request_native_file_source_inputs(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   bodies : (String, String)?,
-  serialization~ : Bool = false,
 ) -> Result[
   ClientRequestNativeFileSourceInputs,
   ClientRequestNativeFileSourceIssue,
 ] {
   preparation_module_call(
     () => {
-      let phase = if serialization {
+      let phase = if owner.phase == ContentPlanReserved {
         ContentPlanReserved
       } else {
         ProgramPlanReserved
@@ -866,7 +865,7 @@ pub fn[I] prepare_request_native_file_source_inputs(
         owner,
         input,
         request,
-        !serialization,
+        phase == ProgramPlanReserved,
         None,
         phase,
         retain=route => Some(route),
