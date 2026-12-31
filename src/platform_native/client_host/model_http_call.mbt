@@ -1352,11 +1352,11 @@ pub fn NativeModelHttpInstallation::start_model_http_preflight(
           projection,
           full_evaluation~,
         ) {
-        Ok(None) => Ok(None)
+        Ok(None) => Ok(@model.PreflightContinue)
         Ok(Some(original)) =>
           prepare_native_model_http_plan(request, original, self, quantities).map(pair => {
               retain(pair.1)
-              Some(pair.0)
+              @model.PreflightPrepared(pair.0)
             },
           )
         Err(issue) => Err(native_model_http_projection_issue(issue))

@@ -30,7 +30,7 @@ test "fixed input Evidence quotes the original physical call set before any send
                 rendered_input: "é\r\n" + request.slot.to_string(),
                 context_manifest: "{\"known\":[]}",
               },
-            ).map(plan => Some(plan))
+            ).map(plan => @model.PreflightPrepared(plan))
           },
           cleanup: () => true,
         })

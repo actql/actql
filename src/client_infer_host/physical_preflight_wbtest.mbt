@@ -18,7 +18,7 @@ fn physical_preflight_fixture(
         events.push("prepare:" + request.slot.to_string())
         steps.val += 1
         if steps.val < 3 {
-          return Ok(None)
+          return Ok(@model.PreflightContinue)
         }
         if request.slot == fail_slot {
           return Err(@model.InvalidProvider)
@@ -36,7 +36,7 @@ fn physical_preflight_fixture(
             events.push("invoke:" + request.slot.to_string())
             @model.model_provider_synchronous_invoke(provider).unwrap()(request)
           },
-        ).map(value => Some(value))
+        ).map(value => @model.PreflightPrepared(value))
       },
       cleanup: () => {
         events.push("cleanup:" + request.slot.to_string())
@@ -95,7 +95,7 @@ test "physical byte work respects quantum and the independent exact Model budget
           advance: () => {
             if bytes.val < 3 {
               bytes.val += 1
-              return Ok(None)
+              return Ok(@model.PreflightContinue)
             }
             let result = @model.model_physical_request_plan(
               request,
@@ -115,7 +115,7 @@ test "physical byte work respects quantum and the independent exact Model budget
                   observed_at: "2026-10-01T00:00:00.000Z",
                 })
               },
-            ).map(value => Some(value))
+            ).map(value => @model.PreflightPrepared(value))
             result
           },
           cleanup: () => !blocked.val,
@@ -182,7 +182,7 @@ test "typed physical failure keeps consumed work through failed cleanup and retr
       advance: () => {
         steps.val += 1
         if steps.val < 3 {
-          return Ok(None)
+          return Ok(@model.PreflightContinue)
         }
         Err(@model.Content(@model.ContentIdentity))
       },
@@ -236,7 +236,7 @@ test "evaluation retains the invoked physical originals only while the adopted o
             @model.model_provider_synchronous_invoke(provider).unwrap()(request)
           },
           evidence={ rendered_input: rendered, context_manifest: context, },
-        ).map(value => Some(value))
+        ).map(value => @model.PreflightPrepared(value))
       },
       cleanup: () => true,
     })
@@ -281,7 +281,7 @@ test "prepared physical originals can be retained without invoking or granting a
             rendered_input: "é\r\n" + request.slot.to_string(),
             context_manifest: "{\"unknown\":true}",
           },
-        ).map(value => Some(value))
+        ).map(value => @model.PreflightPrepared(value))
       },
       cleanup: () => true,
     })
@@ -333,7 +333,7 @@ test "optional physical Evidence overflow stays missing without changing ordinar
             @model.model_provider_synchronous_invoke(provider).unwrap()(request)
           },
           evidence={ rendered_input: "é", context_manifest: "{}", },
-        ).map(value => Some(value))
+        ).map(value => @model.PreflightPrepared(value))
       },
       cleanup: () => true,
     })

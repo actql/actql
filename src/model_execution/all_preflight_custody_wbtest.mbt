@@ -39,7 +39,7 @@ test "original Model holds all eligible preflight plans until every cleanup succ
       Ok({
         advance: () => {
           advances[slot] += 1
-          Ok(Some(plan))
+          Ok(PreflightPrepared(plan))
         },
         cleanup: () => {
           cleanups[slot] += 1
@@ -142,6 +142,78 @@ test "original Model holds all eligible preflight plans until every cleanup succ
     assert_true(cleanup_model_execution(active).unwrap())
     assert_eq(cleanups, completed)
     assert_eq(sends.val, 0)
+    original.return_read()
+  }
+}
+
+///|
+test "Model preparation spends its work quantum and returns before waiting or dispatch" {
+  let mut single_step_turns = 0
+  let mut single_step_work = 0L
+  for quantum in [1, @bounded.current_work_interval()] {
+    let quantities : ModelQuantityCapacity = {
+      limits: { tokens: 64L, cost_units: 0L, duration_ms: 2L, },
+      per_attempt: { tokens: 32L, cost_units: 0L, duration_ms: 1L, },
+    }
+    let original = original_preflight_fixture(2, quantities)
+    let sends = Ref(0)
+    let polls = [0, 0]
+    let ready = [false, false]
+    let provider = install_model_provider("models/fixture", _ => {
+      sends.val += 1
+      Err(ProviderError)
+    }).unwrap()
+    let active = original.start(provider, [true, true], quantities, request => {
+      let slot = request.slot
+      Ok({
+        advance: () => {
+          polls[slot] += 1
+          if !ready[slot] {
+            return Ok(PreflightWait)
+          }
+          model_physical_request_plan(request, 1L, quantities.per_attempt, () => {
+            sends.val += 1
+            Err(ProviderError)
+          }).map(plan => PreflightPrepared(plan))
+        },
+        cleanup: () => true,
+      })
+    })
+    let mut turns = 0
+    let mut work = 0L
+    while !(active.state.progress.phase is DispatchSlot) &&
+          turns < original.limits.max_work {
+      guard advance_model_execution(active, quantum).unwrap()
+        is Continue(_, next_work) else {
+        abort("Expected bounded preparation")
+      }
+      assert_true(next_work > work && next_work - work <= quantum.to_int64())
+      turns += 1
+      work = next_work
+      if active.state.progress.phase is AwaitPhysicalPreparation {
+        let slot = active.state.physical_next_slot
+        assert_eq(polls[slot], 1)
+        ready[slot] = true
+      }
+    }
+    assert_true(active.state.progress.phase is DispatchSlot)
+    assert_eq(polls, [2, 2])
+    assert_eq(sends.val, 0)
+    if quantum == 1 {
+      single_step_turns = turns
+      single_step_work = work
+    } else {
+      assert_true(turns < single_step_turns)
+      assert_eq(work, single_step_work)
+    }
+    assert_true(request_model_cancel(active))
+    assert_true(
+      advance_model_execution(active, quantum).unwrap() is Stopped(_, _, _),
+    )
+    assert_eq(sends.val, 0)
+    assert_true(cleanup_model_execution(active).unwrap())
+    assert_false(@resources.capacity_reservation_open(original.grant.capacity))
+    assert_true(@relation.cleanup_prepared_infer_rows(original.rows))
     original.return_read()
   }
 }

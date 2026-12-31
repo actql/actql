@@ -4,8 +4,16 @@
 /// owner charges transitions and observes cancellation between these units.
 /// A cursor retains its buffers until cleanup succeeds, including on refusal.
 pub(all) struct ModelRequestPreflight {
-  advance : () -> Result[ModelPhysicalRequestPlan?, ModelExecutionIssue]
+  advance : () -> Result[ModelPreflightStep, ModelExecutionIssue]
   cleanup : () -> Bool
+}
+
+///|
+/// A synchronous cursor may keep working. A pending adapter needs a Host turn.
+pub(all) enum ModelPreflightStep {
+  PreflightContinue
+  PreflightWait
+  PreflightPrepared(ModelPhysicalRequestPlan)
 }
 
 ///|
@@ -436,6 +444,7 @@ fn advance_model_physical_preflight(
     return @bounded.Failed(InvalidProvider, 1, 1)
   }
   let index = state.physical_next_slot
+  state.progress.phase = PreparePhysicalRequests
   if index == state.requests.length() {
     state.progress.phase = DispatchSlot
     return @bounded.Continue(1, 1)
@@ -457,8 +466,12 @@ fn advance_model_physical_preflight(
   }
   match (state.physical_pending.unwrap().advance)() {
     Err(issue) => @bounded.Failed(issue, 1, 1)
-    Ok(None) => @bounded.Continue(1, 1)
-    Ok(Some(plan)) => {
+    Ok(PreflightContinue) => @bounded.Continue(1, 1)
+    Ok(PreflightWait) => {
+      state.progress.phase = AwaitPhysicalPreparation
+      @bounded.Continue(1, 1)
+    }
+    Ok(PreflightPrepared(plan)) => {
       guard state.source is Provider(provider) else {
         return @bounded.Failed(InvalidProvider, 1, 1)
       }

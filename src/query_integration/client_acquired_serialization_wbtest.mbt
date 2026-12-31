@@ -1119,7 +1119,7 @@ fn acquired_serialization_model_scope_fixture(
         if physical_work.val > 2 {
           Err(@model.InvalidProvider)
         } else {
-          Ok(None)
+          Ok(@model.PreflightWait)
         }
       },
       cleanup: () => true,

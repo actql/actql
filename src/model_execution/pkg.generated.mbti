@@ -1033,6 +1033,12 @@ pub(all) struct ModelPhysicalUsage {
   output_tokens : Int64?
 }
 
+pub(all) enum ModelPreflightStep {
+  PreflightContinue
+  PreflightWait
+  PreflightPrepared(ModelPhysicalRequestPlan)
+}
+
 pub struct ModelPreparedCallSet {
   owner : ModelExecution
   mut scope : @run_publication.BoundModelInvocationScope?
@@ -1098,7 +1104,7 @@ pub(all) struct ModelRequest {
 }
 
 pub(all) struct ModelRequestPreflight {
-  advance : () -> Result[ModelPhysicalRequestPlan?, ModelExecutionIssue]
+  advance : () -> Result[ModelPreflightStep, ModelExecutionIssue]
   cleanup : () -> Bool
 }
 

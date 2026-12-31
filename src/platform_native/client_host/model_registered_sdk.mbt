@@ -222,7 +222,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
         if child.val is Some(physical) {
           return (physical.advance)().bind(result => {
             match result {
-              None => Ok(None)
+              None => Ok(@model.PreflightWait)
               Some(prepared) => {
                 let handoff : NativeClientModelHttpPlan = {
                   request,
@@ -247,7 +247,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
                   evidence?=evidence.val,
                 ).map(plan => {
                   retain(handoff)
-                  Some(plan)
+                  @model.PreflightPrepared(plan)
                 })
               }
             }
@@ -257,7 +257,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
         .map_err(native_model_http_projection_issue)
         .bind(result => {
           match result {
-            None => Ok(None)
+            None => Ok(@model.PreflightContinue)
             Some(input) => {
               guard @environment.model_task_generation_config(request.task)
                 is Some(generation) else {
@@ -276,7 +276,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
                 }
                 child.val = Some(physical)
                 @model.retire_chat_projection(projection)
-                None
+                @model.PreflightWait
               })
             }
           }

@@ -181,6 +181,7 @@ priv enum ModelPhase {
   ReserveSlots
   PrepareRequests
   PreparePhysicalRequests
+  AwaitPhysicalPreparation
   DispatchSlot
   FailAfterSettlement
   AwaitPhysicalResponse
@@ -375,9 +376,8 @@ fn advance_model(
   quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
-  // The admitted response is already owned by Core. Spend this quantum on
-  // its bounded cursors without a Host Read and scheduler yield per unit.
-  // Entry, physical polling, and settlement still return to their owners.
+  // Spend the same Read and work quantum on bounded preparation and response
+  // cursors. Entry, physical waits, and settlement still return to their owners.
   let mut used = 0
   while true {
     let step = advance_model_step(state, quantum - used, reader)
@@ -387,7 +387,10 @@ fn advance_model(
         if used == quantum ||
           state.progress.settlement is Some(_) ||
           !(state.progress.phase
-          is (DecodePhysicalResponse(_, _, _)
+          is (ReserveSlots
+          | PrepareRequests
+          | PreparePhysicalRequests
+          | DecodePhysicalResponse(_, _, _)
           | CheckPhysicalMetadata(_, _, _, _)
           | CheckResponse(_, _, _, _)
           | RestoreResponse(_, _, _)
@@ -517,7 +520,8 @@ fn advance_model_step(
   if state.progress.phase is PrepareRequests {
     return advance_model_request_preparation(state)
   }
-  if state.progress.phase is PreparePhysicalRequests {
+  if state.progress.phase
+    is (PreparePhysicalRequests | AwaitPhysicalPreparation) {
     return advance_model_physical_preflight(state)
   }
   if state.progress.phase is AwaitPhysicalResponse {
@@ -1467,10 +1471,8 @@ pub fn model_execution_quantity_usage(
 pub fn model_execution_preflighting(execution : ModelExecution) -> Bool {
   !execution.state.reclaimed &&
   !@bounded.session_stopped(execution.session) &&
-  (
-    execution.state.progress.phase is PrepareRequests ||
-    execution.state.progress.phase is PreparePhysicalRequests
-  )
+  execution.state.progress.phase
+  is (PrepareRequests | PreparePhysicalRequests | AwaitPhysicalPreparation)
 }
 
 ///|

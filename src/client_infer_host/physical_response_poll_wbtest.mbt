@@ -186,7 +186,7 @@ fn async_response_fixture(
                   start,
                 )
             }
-            plan.map(value => Some(value))
+            plan.map(value => @model.PreflightPrepared(value))
           },
           cleanup: () => true,
         })
