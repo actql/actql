@@ -985,11 +985,40 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
     keyed_native_read=Some((keyed, profile)),
   ).unwrap()
   assert_eq(model.keyed.unwrap().original.fragments.task, source_task)
+  assert_eq(model.input.output_port, "received")
+  let issued = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    execution,
+    limits,
+    1000000,
+    100000,
+    100,
+    keyed_native_read=Some((keyed, profile)),
+  ).unwrap()
+  assert_eq(issued.input.wire, model.input.wire)
+  assert_eq(issued.graph.wire, model.graph.wire)
+  let plan = issue_prepared_client_multi_infer_task_plan_graph(
+    prepared,
+    [model],
+    limits,
+    1000000,
+    100000,
+    100,
+    source_free_policy=None,
+  ).unwrap()
+  guard @json.parse(plan.wire) is Object(fields) &&
+    fields["data_edges"] is Array(edges) else {
+    fail("issued Plan data edges")
+  }
   assert_true(
-    issue_prepared_client_multi_infer_task_plan_graph(
-      prepared, [model], limits, 1000000, 100000, 100, source_free_policy=None,
-    )
-    is Ok(_),
+    edges
+    .iter()
+    .any(edge => {
+      edge is Object(fields) &&
+      fields.get("to") is Some(Object(destination)) &&
+      destination.get("node_id") == Some(Json::string(model.input.node_id)) &&
+      destination.get("port") == Some(Json::string("received"))
+    }),
   )
 }
 

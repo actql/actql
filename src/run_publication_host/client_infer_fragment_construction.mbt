@@ -1,9 +1,36 @@
 ///|
 fn client_infer_selected_input(
   occurrence : ClientInferOccurrence,
-) -> @pipeline.Target? {
-  guard client_infer_occurrence_is_selected(occurrence) else { return None }
-  client_infer_original_input_target(occurrence)
+) -> (@pipeline.Target, String)? {
+  let graph = occurrence.owner.graph
+  let task = occurrence.task
+  let owner = occurrence.preparation
+  let step = occurrence.step
+  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+    @strategy_view.graph_task_interval(graph, task) is Some(interval) &&
+    interval.first == step &&
+    @strategy.graph_task_input_count(graph, task) == Some(1) &&
+    @strategy_view.graph_task_operation_receiving_slot(
+      graph, task, owner, step, 0,
+    )
+    is Some(slot) &&
+    @strategy.graph_task_input_origin_at(graph, task, slot) is Some(origin) &&
+    client_infer_original_input_target(occurrence) is Some(target) &&
+    client_task_fragment_input(@lower.bound_preparation(owner), slot, origin)
+    is Some((port, _)) else {
+    return None
+  }
+  if origin is @execution.DeclaredInput(source) &&
+    !graph
+    .data_iter()
+    .any(edge => {
+      edge.consumer == task &&
+      edge.input == slot &&
+      edge.source_input == Some(source)
+    }) {
+    return None
+  }
+  Some((target, port))
 }
 
 ///|
@@ -44,6 +71,7 @@ fn client_infer_original_input_matches_output(
 ///|
 fn prepare_client_infer_selected_input_pipeline(
   occurrence : ClientInferOccurrence,
+  port : String,
   sequence_limits : @lower.SequenceLimits,
 ) -> Result[ClientTaskPipelineInput, ClientTaskFragmentIssue] {
   let owner = occurrence.preparation
@@ -64,10 +92,10 @@ fn prepare_client_infer_selected_input_pipeline(
     owner,
     sequence,
     end_step: step,
-    output: "input_0",
+    output: port,
     selected: Some(step),
     prefix_end: None,
-    ports: Operand(step),
+    ports: CheckedTask(occurrence.owner.graph, occurrence.task),
     first_sequence_step: step,
     sequence_end: step,
     emission: None,
@@ -92,9 +120,9 @@ fn measure_client_infer_fragment_construction(
 ] {
   let owner = occurrence.preparation
   if step == occurrence.step - 1 &&
-    client_infer_selected_input(occurrence) is Some(target) {
+    client_infer_selected_input(occurrence) is Some((target, port)) {
     return prepare_client_infer_selected_input_pipeline(
-      occurrence, sequence_limits,
+      occurrence, port, sequence_limits,
     ).bind(input => {
       measure_client_task_fragment_construction(
         owner,
@@ -170,12 +198,12 @@ fn issue_constructed_client_infer_fragment(
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   let owner = occurrence.preparation
   if step == occurrence.step - 1 &&
-    client_infer_selected_input(occurrence) is Some(target) {
+    client_infer_selected_input(occurrence) is Some((target, port)) {
     guard physical_equal(input.owner, owner) &&
       input.end_step == occurrence.step &&
       input.selected == Some(occurrence.step) &&
       client_task_pipeline_forwards_input(input) &&
-      input.output == "input_0" else {
+      input.output == port else {
       return Err(MissingOutput)
     }
     return construct_client_task_pipeline(

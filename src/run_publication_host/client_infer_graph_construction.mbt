@@ -53,7 +53,6 @@ pub fn measure_installed_client_composed_infer_graph_construction(
   let bound = occurrence.preparation
   let step = occurrence.step
   guard client_infer_occurrence_matches(occurrence, prepared) &&
-    step > 0 &&
     client_infer_occurrence_output_step(occurrence) is Some(terminal) &&
     terminal >= step &&
     @lower.node_at(@lower.bound_preparation(bound), step) is Some(node) &&
@@ -130,6 +129,7 @@ pub fn measure_installed_client_composed_infer_graph_construction(
             max_nodes,
             max_depth,
           ) {
+          Err(MissingOutput) if step == 0 => return Err(UnsupportedProgram)
           Err(issue) => return Err(Input(issue))
           Ok(value) => value
         },
