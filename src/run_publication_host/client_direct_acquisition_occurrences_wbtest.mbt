@@ -717,7 +717,12 @@ test "Direct input routes keep each receiving port distinct from query completio
         fail("whole input must retain original receiving slots")
       }
       assert_eq(slots.length(), 1)
-      assert_true(physical_equal(slots[0], graph.supplied_slots_at(0).unwrap()))
+      assert_true(physical_equal(slots[0], bound.supplied_slots_at(0).unwrap()))
+      let previous = graph.supplied_slots_at(0).unwrap()
+      assert_eq(slots[0].consumer, previous.consumer)
+      assert_eq(slots[0].input, previous.input)
+      assert_eq(slots[0].source_input, previous.source_input)
+      assert_eq(slots[0].operation_input, previous.operation_input)
       assert_eq(slots[0].consumer, whole)
       assert_eq(query_plan.residual_unary_steps().to_owned(), [])
       assert_eq(whole_plan.residual_unary_steps().to_owned(), [0])
