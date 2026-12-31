@@ -2126,6 +2126,41 @@ test "installed Query port-only cleanup preserves original Source custody until 
 }
 
 ///|
+test "installed Query capture ports finish only after their original Source return" {
+  let value = installed_query_tasks_fixture()
+  let dag = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  for index, capture in value.captures {
+    @row_source_host.retain_row_capture_task(capture, dag, index).unwrap()
+  }
+  let before = @resources.ledger_usage(value.ledger)
+  assert_true(@strategy.retire_captured_task_consumers(dag))
+  assert_true(@strategy.captured_task_retirement_pending(dag))
+  assert_false(
+    retire_installed_query_capture_ports(
+      value.owner,
+      value.plan.prepared,
+      value.plan.request,
+    ),
+  )
+  assert_eq(@resources.ledger_usage(value.ledger).held_bytes, before.held_bytes)
+  for read in value.owner.reads {
+    @row_source_host.close_accounted_row_run(read.unwrap().run.unwrap()).unwrap()
+  }
+  assert_true(
+    retire_installed_query_capture_ports(
+      value.owner,
+      value.plan.prepared,
+      value.plan.request,
+    ),
+  )
+  assert_false(@strategy.captured_task_retirement_pending(dag))
+  assert_eq(@resources.ledger_usage(value.ledger).attempts, before.attempts)
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
 test "installed Query retains admitted protocol trees after returning parser capacity" {
   let (parent, input, prepared, _) = request_whole_source_fixture(
     text=installed_query_tasks_document,

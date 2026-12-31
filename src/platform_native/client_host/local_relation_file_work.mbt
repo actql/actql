@@ -282,36 +282,28 @@ fn NativeClientRelationFileWork::close_physical_children(self : Self) -> Bool {
   if self.physical_children_closed {
     return true
   }
-  let ports_closed = match self.execution {
+  let consumers_closed = match self.execution {
     Some(execution) => execution.close()
     None =>
-      match self.access.source {
-        ManagedRelationFiles(owner, _, _) =>
-          @local.retire_installed_query_capture_ports(
-            owner,
-            self.prepared,
-            self.start.request(),
-          )
-        ManagedWholeRelationFiles(owner, _, _) =>
-          @local.retire_installed_whole_source_ports(
-            owner,
-            self.prepared,
-            self.start.request(),
-          )
-        _ => false
-      }
+      // The File Source can still own a capture allocation after its
+      // consumers close. Its physical return supplies the DAG's ACK.
+      self.run is Some(run) && @strategy.retire_captured_task_consumers(run)
   }
-  self.physical_children_closed = ports_closed &&
-    self.close_placed_file_producers() &&
-    (match self.source {
-      RestoredWhole(sources, _) => close_recovered_whole_file_captures(sources)
-      Managed(_, _, close_sources) =>
-        close_sources() &&
-        (match self.access.source {
-          ManagedRelationFiles(_, _, _) =>
-            retire_managed_relation_file_ports(self.access, self.prepared)
-          _ => true
-        })
-    })
+  if !consumers_closed || !self.close_placed_file_producers() {
+    return false
+  }
+  let sources_closed = match self.source {
+    RestoredWhole(sources, _) => close_recovered_whole_file_captures(sources)
+    Managed(_, _, close_sources) => close_sources()
+  }
+  if !sources_closed {
+    return false
+  }
+  self.physical_children_closed = match
+    (self.execution, self.source, self.access.source) {
+    (None, _, _) | (_, Managed(_, _, _), ManagedRelationFiles(_, _, _)) =>
+      retire_managed_relation_file_ports(self.access, self.prepared)
+    _ => true
+  }
   self.physical_children_closed
 }

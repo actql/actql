@@ -1095,13 +1095,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           model_start=model_results.map(_ => start),
           cleanup=Some(() => {
             @local.retry_local_values_execution_failure_cleanup(failure) &&
-            (if pre_captured is Some(_) {
-              owner.close_children()
-            } else {
-              owner.close_placed_file_producers() &&
-              close_sources() &&
-              retire_managed_relation_file_ports(access, prepared)
-            })
+            owner.close_children()
           }),
         ),
       )
