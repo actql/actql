@@ -211,24 +211,37 @@ fn[T : IndexedRows] hash_row_wire(
 }
 
 ///|
-fn measure_captured_row_wire(
+fn captured_row_wire_columns(
   rows : CapturedRows,
   limits : RowWireLimits,
-) -> Result[Int32, RowWireIssue] {
-  let width = @schema.field_count(rows.schema)
+) -> Result[(Array[String], RowWireLimits), RowWireIssue] {
   if !row_wire_valid_limits(limits) {
     return Err(InvalidLimits)
   }
+  let width = @schema.field_count(rows.schema)
+  // Bound and charge the name list before allocating it.
   if width > limits.max_columns || width > limits.max_order_work {
     return Err(OrderLimit)
   }
   let names = Array::makei(width, i => {
     @schema.reference_name(@schema.field_at(rows.schema, i).unwrap().name)
   })
+  Ok((names, { ..limits, max_order_work: limits.max_order_work - width, }))
+}
+
+///|
+fn measure_captured_row_wire(
+  rows : CapturedRows,
+  limits : RowWireLimits,
+) -> Result[Int32, RowWireIssue] {
+  let (names, remaining) = match captured_row_wire_columns(rows, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   traverse_row_wire(
     CapturedWireRows::{ rows, },
     names,
-    { ..limits, max_order_work: limits.max_order_work - width, },
+    remaining,
     () => {
       @encode.measuring_writer(
         limits.max_bytes,
@@ -245,21 +258,11 @@ pub fn identify_captured_rows(
   rows : CapturedRows,
   limits : RowWireLimits,
 ) -> Result[RowWireIdentity, RowWireIssue] {
-  if !row_wire_valid_limits(limits) {
-    return Err(InvalidLimits)
+  let (names, remaining) = match captured_row_wire_columns(rows, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  let width = @schema.field_count(rows.schema)
-  // The captured input adapter's name list also has a pre-allocation bound.
-  if width > limits.max_columns || width > limits.max_order_work {
-    return Err(OrderLimit)
-  }
-  let names = Array::makei(width, i => {
-    @schema.reference_name(@schema.field_at(rows.schema, i).unwrap().name)
-  })
-  hash_row_wire(CapturedWireRows::{ rows, }, names, {
-    ..limits,
-    max_order_work: limits.max_order_work - width,
-  }).map(value => {
+  hash_row_wire(CapturedWireRows::{ rows, }, names, remaining).map(value => {
     owner: CapturedSource(rows),
     cid: value.0,
     bytes: value.1,
@@ -276,27 +279,17 @@ pub fn identify_captured_relation(
   rows : CapturedRows,
   limits : RowWireLimits,
 ) -> Result[LogicalRelationIdentity, RowWireIssue] {
-  if !row_wire_valid_limits(limits) {
-    return Err(InvalidLimits)
+  let (names, remaining) = match captured_row_wire_columns(rows, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  let width = @schema.field_count(rows.schema)
-  if width > limits.max_columns || width > limits.max_order_work {
-    return Err(OrderLimit)
-  }
-  let names = Array::makei(width, i => {
-    @schema.reference_name(@schema.field_at(rows.schema, i).unwrap().name)
-  })
-  hash_row_wire(
-    CapturedWireRows::{ rows, },
-    names,
-    { ..limits, max_order_work: limits.max_order_work - width, },
-    logical=true,
-  ).map(value => {
-    cid: value.0,
-    bytes: value.1,
-    nodes: value.2,
-    rows: captured_row_count(rows),
-  })
+  hash_row_wire(CapturedWireRows::{ rows, }, names, remaining, logical=true).map(value => {
+      cid: value.0,
+      bytes: value.1,
+      nodes: value.2,
+      rows: captured_row_count(rows),
+    },
+  )
 }
 
 ///|
