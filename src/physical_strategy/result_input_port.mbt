@@ -9,10 +9,21 @@ pub fn graph_result_input_port(
   guard graph_data_at(graph, edge_index) is Some(edge) else {
     return Err(ForeignPort(-1, edge_index))
   }
+  guard graph_task_unit_index(graph, edge.consumer) is Some(unit) else {
+    return Err(ForeignPort(edge.consumer, edge.input))
+  }
+  checked_graph_result_input_port(graph, edge, unit)
+}
+
+///|
+fn checked_graph_result_input_port(
+  graph : CheckedDAG,
+  edge : DataEdge,
+  unit : Int32,
+) -> Result[@ports.ResultPort?, GraphIssue] {
   let consumer = data_edge_consumer(edge)
   let foreign = ForeignPort(consumer, data_edge_input(edge))
-  guard graph_task_owner(graph, consumer) is Some(owner) &&
-    graph_task_unit_index(graph, consumer) is Some(unit) else {
+  guard graph_task_owner(graph, consumer) is Some(owner) else {
     return Err(foreign)
   }
   let prepared = @lower.bound_preparation(owner)

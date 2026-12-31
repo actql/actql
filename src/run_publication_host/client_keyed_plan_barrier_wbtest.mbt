@@ -168,6 +168,7 @@ fn client_keyed_plan_test_inputs(
   joined_producer~ : Bool = false,
   inline_listing~ : Bool = false,
   independent~ : (Bool, Bool)? = None,
+  lookup_dependency_fixture~ : Bool = false,
 ) -> (
   ClientInferOccurrence,
   ClientKeyedAcquisition,
@@ -257,6 +258,41 @@ fn client_keyed_plan_test_inputs(
       (
         #|{"answer":{"from":{"stage":"confirm","result":"rows"}}}
       ),
+    )
+    Json::object(fields).stringify()
+  } else {
+    document
+  }
+  let document = if lookup_dependency_fixture {
+    guard @json.parse(document) is Object(fields) &&
+      fields["stages"] is Array(stages) &&
+      stages[1] is Object(main) &&
+      main["inputs"] is Object(inputs) &&
+      main["steps"] is Array(steps) &&
+      steps[0] is Object(keyed) &&
+      fields["results"] is Object(results) else {
+      fail("original keyed document")
+    }
+    // Two separate input ports borrow the same Result of the same producer.
+    inputs["left_again"] = inputs["left_rows"]
+    keyed["from"] = Json::string("left_twice")
+    steps.insert(
+      0,
+      @json.parse(
+        (
+          #|{"from":"left_rows","join":{"with":"left_again","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"left.text","mime":"left.mime","version":"left.version"}},"as":"left_twice"}
+        ),
+      ),
+    )
+    stages.push(
+      @json.parse(
+        (
+          #|{"id":"late","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}}
+        ),
+      ),
+    )
+    results["late_rows"] = @json.parse(
+      "{\"from\":{\"stage\":\"late\",\"result\":\"rows\"}}",
     )
     Json::object(fields).stringify()
   } else {

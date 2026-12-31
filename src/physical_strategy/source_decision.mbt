@@ -24,6 +24,7 @@ pub struct SourceDecision {
   original : @checked.SourceExecution
   delivery : SourceDelivery
   priv source_chain : ArrayView[Int32]
+  priv direct_read : Int32?
   prefilter : Int32?
   stopped_by : @planning.SourceDecisionStop
 }
@@ -52,16 +53,21 @@ pub(all) enum SourceDecisionIssue {
   SourceDecisionWorkLimit
   SourceDecisionsNotBound
   SourceDecisionsAlreadyBound
+  SourceProjectionCannotBind
   ForeignSourceDecision(Int32)
+  ForeignDirectSourceReads
   DuplicateSourceDecision(Int32)
   MissingSourceDecision(Int32)
   ForeignSourcePort(Int32)
+  ForeignLookupLeft(Int32)
+  ForeignLookupResultEdge
 }
 
 ///|
 priv enum SourceDecisionState {
   SourceDecisionsPending
   SourceDecisionsReady(BoundSourceDecisions)
+  SourceDecisionsUnboundProjection
 }
 
 ///|
@@ -70,6 +76,7 @@ priv enum SourceDecisionState {
 struct BoundSourceDecisions {
   entries : Array[SourceDecision]
   by_task : Map[Int32, Array[Int32]]
+  lookup_left : Map[Int32, Array[Int32]]
 }
 
 ///|
@@ -81,6 +88,7 @@ pub fn CheckedDAG::bound_source_decisions(
   match self.source_decisions {
     SourceDecisionsPending => Err(SourceDecisionsNotBound)
     SourceDecisionsReady(decisions) => Ok(decisions)
+    SourceDecisionsUnboundProjection => Err(SourceProjectionCannotBind)
   }
 }
 
@@ -92,9 +100,53 @@ pub fn BoundSourceDecisions::at(self : Self, index : Int32) -> SourceDecision? {
 ///|
 pub fn BoundSourceDecisions::receiving(
   self : Self,
-  task : Int32,
+  original_task : Int32,
 ) -> ArrayView[Int32]? {
-  self.by_task.get(task).map(entries => entries[:])
+  self.by_task.get(original_task).map(entries => entries[:])
+}
+
+///|
+/// Use the original task index from the full DAG even inside a retained view.
+pub fn CheckedDAG::task_source_decisions(
+  self : Self,
+  task : Int32,
+) -> Result[ArrayView[Int32], SourceDecisionIssue] {
+  let decisions = match self.bound_source_decisions() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match self.original_tasks.get(task) {
+    Some(original) => Ok(decisions.receiving(original).unwrap_or([]))
+    None => Err(ForeignSourcePort(task))
+  }
+}
+
+///|
+/// Only original acquisitions on this Lookup's left data lineage. An empty
+/// view means the left depends on local computation or an admitted input.
+pub fn BoundSourceDecisions::lookup_left_acquisitions(
+  self : Self,
+  acquisition : Int32,
+) -> ArrayView[Int32]? {
+  self.lookup_left.get(acquisition).map(entries => entries[:])
+}
+
+///|
+/// This dense slot belongs to the original Direct read inventory validated
+/// at binding. A Lookup has no location in that inventory.
+pub fn SourceDecision::direct_read_index(self : Self) -> Int32? {
+  self.direct_read
+}
+
+///|
+fn source_decisions_for_projection(
+  original : CheckedDAG,
+) -> SourceDecisionState {
+  match original.source_decisions {
+    SourceDecisionsReady(_) as decided => decided
+    SourceDecisionsPending | SourceDecisionsUnboundProjection =>
+      SourceDecisionsUnboundProjection
+  }
 }
 
 ///|
@@ -109,13 +161,14 @@ pub fn source_decision_binding_extent(
   let mut whole = 0L
   let mut chains = 0L
   let mut chain_steps = 0L
+  let mut lookups = 0L
   for input in inputs {
     match input.read_plan {
       QueryRead(_, assessment) | OriginalRead(_, assessment) => {
         chains += 1L
         chain_steps += assessment.original_unary_steps().length().to_int64()
       }
-      KeyedRead => ()
+      KeyedRead => lookups += 1L
     }
     if input.read_plan is OriginalRead(_, assessment) {
       if @planning.checked_ordered_source_take(assessment) is None {
@@ -126,35 +179,53 @@ pub fn source_decision_binding_extent(
   let ports = if whole == 0L {
     0L
   } else {
-    graph.supplied_slots.length().to_int64()
+    graph.input_counts.fold(init=0L, (total, count) => total + count.to_int64())
   }
   let links = entries - whole + ports
   let receivers = Int64::min(graph.owners.length().to_int64(), links)
-  let arrays = 1L + whole + receivers + chains
-  let items = entries + ports + links + chain_steps
+  let arrays = 1L + whole + receivers + chains + lookups
+  guard @execution.checked_preparation_add_product(
+      entries + ports + links + chain_steps,
+      lookups,
+      entries,
+    )
+    is Some(items) else {
+    return None
+  }
+  let (sites, edges) = source_lookup_trace_extent(graph, lookups)
+  let (tasks, result_edges) = if lookups == 0L {
+    (0L, 0L)
+  } else {
+    (graph.owners.length().to_int64(), graph.data.length().to_int64())
+  }
   guard @shape.reference_array_retained_extent(arrays, 8L * arrays + 2L * items)
     is Some(array) &&
-    @shape.map_retained_extent(1L, 8L + 4L * receivers, receivers) is Some(map) &&
+    @shape.map_retained_extent(
+      2L,
+      16L + 4L * (receivers + lookups),
+      receivers + lookups,
+    )
+    is Some(map) &&
     @shape.add_collection_construction_extents(array, map) is Some(retained) &&
     @shape.collection_construction_extent({
-      records: 0L,
+      records: entries + 1L + sites + edges + 2L * result_edges,
       record_references: 0L,
-      record_words: 0L,
-      reference_arrays: arrays,
-      reference_items: items,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 2L,
-      map_entries: receivers + entries,
+      record_words: 2L * (entries + 1L + sites + edges + 2L * result_edges),
+      reference_arrays: arrays + 1L,
+      reference_items: items + edges + 1L,
+      scalar_arrays: 1L,
+      scalar_items: tasks,
+      maps: 7L,
+      map_entries: receivers + 3L * entries + lookups + sites + result_edges,
     })
     is Some(construction) else {
     return None
   }
   // The graph copy, Ready case and table; each decision, its delivery,
   // checked output/target or borrowed-view wrapper, prefix, stop and prefilter.
-  let headers = 3L + 8L * entries
-  let references = 18L + 13L * entries
-  let words = 3L + 8L * entries
+  let headers = 3L + 9L * entries
+  let references = 18L + 14L * entries
+  let words = 3L + 9L * entries
   guard @execution.preparation_representation_cost({
       record_headers: retained.record_headers + headers,
       reference_slots: retained.reference_slots + references,
@@ -199,19 +270,36 @@ pub fn SourceDecision::residual_unary_steps(self : Self) -> ArrayView[Int32] {
 pub fn bind_source_decisions(
   graph : CheckedDAG,
   inputs : ArrayView[SourceDecisionInput],
+  direct_reads : ArrayView[@checked.SourceExecution],
   max_work : Int32,
 ) -> Result[CheckedDAG, SourceDecisionIssue] {
   if max_work < 0 {
     return Err(SourceDecisionInvalidLimits)
   }
-  if graph.source_decisions is SourceDecisionsReady(_) {
-    return Err(SourceDecisionsAlreadyBound)
+  match graph.source_decisions {
+    SourceDecisionsPending => ()
+    SourceDecisionsReady(_) => return Err(SourceDecisionsAlreadyBound)
+    SourceDecisionsUnboundProjection => return Err(SourceProjectionCannotBind)
   }
   let work = Ref(max_work)
   let by_occurrence : Map[Int32, SourceDecisionInput] = Map([])
+  let by_read : Map[(Int32, Int32), Int32] = Map([])
   let entries : Array[SourceDecision] = []
   let by_task : Map[Int32, Array[Int32]] = Map([])
+  let mut direct_count = 0
   try {
+    guard direct_reads.length() <= inputs.length() else {
+      return Err(ForeignDirectSourceReads)
+    }
+    for index, read in direct_reads {
+      carrier_work(work)
+      let subject = @checked.source_execution_subject(read)
+      let site = (subject.stage, subject.input)
+      if by_read.contains(site) {
+        return Err(ForeignDirectSourceReads)
+      }
+      by_read[site] = index
+    }
     for input in inputs {
       carrier_work(work)
       guard @checked.source_execution_at(graph.program, input.occurrence)
@@ -249,7 +337,26 @@ pub fn bind_source_decisions(
         KeyedRead => (None, @planning.LookupBoundary, [])
       }
       let entry = entries.length()
-      entries.push({ original, delivery, source_chain, prefilter, stopped_by, })
+      let direct_read = match delivery {
+        Lookup(_, _, _) => None
+        Completed(_, _) | Supply(_) => {
+          let subject = @checked.source_execution_subject(original)
+          guard by_read.get((subject.stage, subject.input)) is Some(read) &&
+            physical_equal(direct_reads[read], original) else {
+            return Err(ForeignDirectSourceReads)
+          }
+          direct_count += 1
+          Some(read)
+        }
+      }
+      entries.push({
+        original,
+        delivery,
+        source_chain,
+        direct_read,
+        prefilter,
+        stopped_by,
+      })
       match delivery {
         Completed(port, _) => index_source_receiver(by_task, port.task, entry)
         Supply(slots) =>
@@ -261,9 +368,20 @@ pub fn bind_source_decisions(
           index_source_receiver(by_task, port.consumer, entry)
       }
     }
+    guard direct_count == direct_reads.length() else {
+      return Err(ForeignDirectSourceReads)
+    }
+    let lookup_left = if direct_count == entries.length() {
+      Map([])
+    } else {
+      match bind_source_lookup_dependencies(graph, entries, work) {
+        Ok(dependencies) => dependencies
+        Err(issue) => return Err(issue)
+      }
+    }
     Ok({
       ..graph,
-      source_decisions: SourceDecisionsReady({ entries, by_task, }),
+      source_decisions: SourceDecisionsReady({ entries, by_task, lookup_left, }),
     })
   } catch {
     CarrierWorkStop => Err(SourceDecisionWorkLimit)
@@ -340,7 +458,7 @@ fn bind_source_delivery(
       }
       guard @acquisition.source_acquisition_input(source)
         is @pipeline.Input(input) &&
-        checked_whole_source_ports(graph, stage, input, work) is Some(ports) else {
+        checked_whole_source_ports(graph, subject, input, work) is Some(ports) else {
         return None
       }
       Some(Supply(ports[:]))
@@ -407,8 +525,8 @@ fn bind_lookup_source_delivery(
   )
   guard @acquisition.keyed_facts_at(facts, binding.index) is Some(facts) &&
     physical_equal(@acquisition.keyed_source_join(facts), binding.join) &&
-    checked_whole_source_port(
-      graph, task, source_input, input, operation_input, work,
+    checked_source_port(
+      graph, subject, task, source_input, input, operation_input, work,
     )
     is Some(port) else {
     return None
@@ -421,10 +539,11 @@ fn bind_lookup_source_delivery(
 /// its pipeline input once; an individual Step consumes each original operand.
 fn checked_whole_source_ports(
   graph : CheckedDAG,
-  stage : Int32,
+  subject : @checked.SourceExecutionSubject,
   source_input : Int32,
   work : Ref[Int32],
 ) -> Array[LocalInputSlot]? raise CarrierWorkStop {
+  let stage = subject.stage
   guard graph.stage_tasks.get(stage) is Some(tasks) else { return None }
   let slots = []
   let mut previous = -1
@@ -443,8 +562,9 @@ fn checked_whole_source_ports(
           carrier_work(work)
           if @lower.node_input_target(node, input) ==
             Some(@pipeline.Input(source_input)) {
-            guard checked_whole_source_port(
+            guard checked_source_port(
                 graph,
+                subject,
                 task,
                 source_input,
                 input,
@@ -463,8 +583,9 @@ fn checked_whole_source_ports(
           !prefix_uses_source_input(prepared, last, source_input, work) {
           continue
         }
-        guard checked_whole_source_port(
+        guard checked_source_port(
             graph,
+            subject,
             task,
             source_input,
             source_input,
@@ -518,15 +639,22 @@ fn prefix_uses_source_input(
 }
 
 ///|
-fn checked_whole_source_port(
+fn checked_source_port(
   graph : CheckedDAG,
+  subject : @checked.SourceExecutionSubject,
   consumer : Int32,
   source_input : Int32,
   input : Int32,
   operation_input : (Int32, Int32)?,
   work : Ref[Int32],
 ) -> LocalInputSlot? raise CarrierWorkStop {
-  guard input >= 0 && input < graph.input_counts[consumer] else { return None }
+  guard input >= 0 &&
+    input < graph.input_counts[consumer] &&
+    @checked.unit_input_completeness(graph.program, subject.stage, source_input)
+    is Some({ binding: @checked.Source(check), .. }) &&
+    physical_equal(subject, @checked.source_execution_subject(check)) else {
+    return None
+  }
   for edge in graph.data {
     carrier_work(work)
     if edge.consumer == consumer && edge.input == input {
@@ -545,5 +673,10 @@ fn checked_whole_source_port(
       selected = Some(slot)
     }
   }
-  selected
+  match selected {
+    Some(_) => selected
+    // The logical graph owns this input even when the physical reader has
+    // not supplied any data. Binding records a port and no live ownership.
+    None => Some({ consumer, input, source_input, operation_input, })
+  }
 }

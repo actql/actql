@@ -1111,7 +1111,7 @@ pub fn prepare_source_acquisition_task_projection(
     task_extents: [graph.task_extents[task]],
     data: [],
     supplied_slots: [],
-    source_decisions: SourceDecisionsPending,
+    source_decisions: source_decisions_for_projection(graph),
     control: [],
     operations: [graph.operations[task]],
     numeric: [graph.numeric[task]],

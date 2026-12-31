@@ -249,6 +249,26 @@ pub fn client_direct_acquisition_occurrence_count(
 }
 
 ///|
+/// Bind delivery and the original Direct read order to the same checked
+/// Program. The occurrence inventory does not choose a delivery here.
+pub fn bind_client_source_decisions(
+  direct : ClientDirectAcquisitionOccurrences,
+  inputs : ArrayView[@strategy_view.SourceDecisionInput],
+  max_work : Int32,
+) -> Result[@strategy_view.CheckedDAG, @strategy_view.SourceDecisionIssue] {
+  let graph = match direct.program {
+    DirectPure(prepared) => prepared.graph
+    DirectEffect(prepared) => client_effect_program_view(prepared).graph
+  }
+  @strategy_view.bind_source_decisions(
+    graph,
+    inputs,
+    direct.checks[:],
+    max_work,
+  )
+}
+
+///|
 /// Retain the checked coordinates when a Model needs an original Query
 /// occurrence as a complete input. The receiving port belongs to the selected
 /// Whole acquisition. It is independent of the declaration ordinal.

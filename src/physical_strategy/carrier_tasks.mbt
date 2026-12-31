@@ -1387,6 +1387,9 @@ fn expand_internal_carrier_tasks_with_work(
   work : Ref[Int32],
   split_override~ : Array[Int32?]? = None,
 ) -> Result[CheckedDAG, GraphIssue] raise CarrierWorkStop {
+  guard graph.source_decisions is SourceDecisionsPending else {
+    return Err(UnsupportedIncoming(0))
+  }
   let stages = graph.owners.length()
   let mut any_segmentable = false
   let split_boundaries : Array[Int32?] = []

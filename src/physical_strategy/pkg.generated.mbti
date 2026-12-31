@@ -18,7 +18,7 @@ import {
 // Values
 pub fn bind_checked_effect_run_dag(CheckedEffectComputationDAG, @effect_program_binding.EffectProgramRunCandidate) -> Result[CheckedEffectRunDAG, CheckedEffectRunIssue]
 
-pub fn bind_source_decisions(CheckedDAG, ArrayView[SourceDecisionInput], Int32) -> Result[CheckedDAG, SourceDecisionIssue]
+pub fn bind_source_decisions(CheckedDAG, ArrayView[SourceDecisionInput], ArrayView[@program_check.SourceExecution], Int32) -> Result[CheckedDAG, SourceDecisionIssue]
 
 pub fn checked_effect_computation_graph(CheckedEffectComputationDAG) -> CheckedDAG
 
@@ -201,6 +201,7 @@ pub fn visit_graph_task_units(CheckedDAG, (Int32, Int32) -> Unit) -> Unit
 // Types and methods
 type BoundSourceDecisions
 pub fn BoundSourceDecisions::at(Self, Int32) -> SourceDecision?
+pub fn BoundSourceDecisions::lookup_left_acquisitions(Self, Int32) -> ArrayView[Int32]?
 pub fn BoundSourceDecisions::receiving(Self, Int32) -> ArrayView[Int32]?
 
 type CheckedDAG
@@ -243,6 +244,7 @@ pub fn CheckedDAG::targets_at(Self, Int32) -> @pipeline_typing.Target??
 pub fn CheckedDAG::targets_count(Self) -> Int32
 pub fn CheckedDAG::targets_iter(Self) -> Iter[@pipeline_typing.Target?]
 pub fn CheckedDAG::task_extent_at(Self, Int32) -> TaskExtent?
+pub fn CheckedDAG::task_source_decisions(Self, Int32) -> Result[ArrayView[Int32], SourceDecisionIssue]
 
 type CheckedEffectComputationDAG
 pub fn CheckedEffectComputationDAG::candidate_value(Self) -> @program_check.EffectProgramStaticCandidate
@@ -414,6 +416,7 @@ pub struct SourceDecision {
   stopped_by : @query_planning.SourceDecisionStop
   // private fields
 }
+pub fn SourceDecision::direct_read_index(Self) -> Int32?
 pub fn SourceDecision::reader(Self) -> @sourceview_resolution.ResolvedInput
 pub fn SourceDecision::residual_unary_steps(Self) -> ArrayView[Int32]
 
@@ -428,10 +431,14 @@ pub(all) enum SourceDecisionIssue {
   SourceDecisionWorkLimit
   SourceDecisionsNotBound
   SourceDecisionsAlreadyBound
+  SourceProjectionCannotBind
   ForeignSourceDecision(Int32)
+  ForeignDirectSourceReads
   DuplicateSourceDecision(Int32)
   MissingSourceDecision(Int32)
   ForeignSourcePort(Int32)
+  ForeignLookupLeft(Int32)
+  ForeignLookupResultEdge
 }
 
 pub enum SourceDelivery {
