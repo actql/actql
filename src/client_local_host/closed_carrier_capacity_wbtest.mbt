@@ -120,6 +120,43 @@ let captured_events_schema_budget_program : String =
   #|{"id":"captured-events-schema-budget","results":{"windowed":{"from":{"stage":"events","result":"r"}},"consumed":{"from":{"stage":"consumer","result":"r"}}},"stages":[{"id":"acquire","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"r":{"fields":["id"],"from":"captured"}},"steps":[{"as":"filtered","filter":"id > 0"},{"as":"captured","select":["id"]}]},{"id":"events","inputs":{"rows":{"result":{"stage":"acquire","result":"r"}}},"steps":[{"from":"rows","derive":{"clock_ms":{"field":"id"},"label":{"literal":"event"}},"as":"clocked"},{"from":"clocked","to_events":{"id":"id","time":"clock_ms"},"as":"source"},{"from":"source","window_events":{"kind":"fixed","size":2},"as":"windowed"},{"from":"windowed","events":true,"as":"bridged"},{"from":"bridged","select":["id","label","window_start_ms","window_end_ms"],"as":"out"}],"results":{"r":{"from":"out","fields":["id","label","window_start_ms","window_end_ms"]}}},{"id":"consumer","inputs":{"x":{"result":{"stage":"events","result":"r"}}},"steps":[{"select":["id","window_start_ms"],"as":"out"}],"results":{"r":{"from":"out","fields":["id","window_start_ms"]}}}],"version":"actql/0.1"}
 
 ///|
+// Each bound Query owns one decision. The receiving Task index borrows that
+// same decision, even when later Tasks consume the completed rows again.
+fn check_captured_event_query_decisions(
+  graph : @strategy.CheckedDAG,
+  sources : Array[ClientInstalledCaptureCapacity],
+) -> Unit raise {
+  let decisions = graph.bound_source_decisions().unwrap()
+  let direct = decisions.direct_acquisitions().to_array()
+  assert_eq(direct.length(), sources.length())
+  assert_true(decisions.at(sources.length()) is None)
+  for index, source in sources {
+    let original = @query.query_sequence_requirement(
+      @planning.query_material_owner(
+        @planning.query_requirement_material(source.requirement),
+      ),
+    )
+    let decision = graph.direct_source_decision(index).unwrap()
+    assert_true(decision.matches_query_read(original))
+    assert_eq(decision.direct_read_index(), Some(index))
+    guard decision.delivery is @graph.Completed(port, _) else {
+      fail("the original Query must deliver a completed output")
+    }
+    assert_eq(port.task, index)
+    let receivers = graph.task_source_decisions(port.task).unwrap()
+    assert_eq(receivers.length(), 1)
+    assert_eq(receivers[0], direct[index])
+    assert_true(physical_equal(decisions.at(receivers[0]).unwrap(), decision))
+    let steps = decision.pushdown_steps()
+    assert_eq(steps.length(), 2)
+    assert_true(steps[0].step == 0 && steps[0].operation is @environment.Filter)
+    assert_true(
+      steps[1].step == 1 && steps[1].operation is @environment.Projection,
+    )
+  }
+}
+
+///|
 test "captured Event suffix uses original record schemas without a closed Source cardinality" {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
@@ -198,11 +235,15 @@ test "captured Event suffix uses original record schemas without a closed Source
     retained_output=true,
     provider_factory=_ => [],
   ).unwrap()
-  // This legacy quote includes each configured future Task maximum plus
-  // the separately coheld Source and occurrence selector. It reserves none
-  // of those maxima; operational callers use their existing admitted Ledger.
+  check_captured_event_query_decisions(capture.graph, [capacity])
+  // Each configured future Task contributes its envelope. The Source
+  // capture and occurrence selector remain separate from the bound decision.
   // One coordinate:4H/6R/5W; two retained Array backings:4H/22R/4W.
   let selector = 16L * 8L + 8L * 28L + 8L * 9L
+  // One Filter/Select decision with four retained arrays and two indexes:
+  // 32H/117R/48W retained; 122H/327R/289W during binding.
+  let source_retained = 16L * 32L + 8L * (117L + 48L)
+  let source_execution = 16L * 122L + 8L * (327L + 289L)
   let mut task_retained = 0L
   let mut task_execution = 0L
   for task in 1..<@strategy.graph_task_count(capture.graph) {
@@ -213,10 +254,13 @@ test "captured Event suffix uses original record schemas without a closed Source
     task_retained += envelope.retained_bytes
     task_execution += envelope.execution_bytes
   }
-  assert_eq(capture.limits.execution_bytes, task_execution + selector)
+  assert_eq(
+    capture.limits.execution_bytes,
+    task_execution + selector + source_execution,
+  )
   assert_eq(
     capture.limits.retained_bytes,
-    task_retained + capacity.retained_bytes + selector,
+    task_retained + capacity.retained_bytes + selector + source_retained,
   )
   assert_eq(capture.captures.length(), 1)
   assert_eq(@strategy.graph_result_count(graph), 2)
@@ -414,9 +458,16 @@ test "two captured Sources retain every Event task under the original execution 
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
-  // The ordinary runtime admits each actual Task on the same finite parent;
-  // the full future provider maxima are not all reserved during preparation.
-  assert_eq(capture.limits.execution_bytes, all_tasks + selector)
+  check_captured_event_query_decisions(capture.graph, capacities)
+  // Two Filter/Select decisions with seven retained arrays and the same two
+  // indexes: 54H/186R/78W retained; 162H/449R/370W during binding.
+  let source_retained = 16L * 54L + 8L * (186L + 78L)
+  let source_execution = 16L * 162L + 8L * (449L + 370L)
+  // The quote includes the shared inventory once across all future envelopes.
+  assert_eq(
+    capture.limits.execution_bytes,
+    all_tasks + selector + source_execution,
+  )
   assert_true(all_tasks > largest_task)
   assert_eq(
     plan.measurement.max_nodes,
@@ -469,6 +520,7 @@ test "two captured Sources retain every Event task under the original execution 
     all_retained +
     capacities[0].retained_bytes +
     capacities[1].retained_bytes +
-    selector,
+    selector +
+    source_retained,
   )
 }
