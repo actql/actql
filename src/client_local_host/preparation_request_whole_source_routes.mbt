@@ -27,7 +27,11 @@ fn select_request_source_input_at(
     @publication_host.client_direct_acquisition_occurrence_at(
       occurrences, position,
     )
-    is Some((stage, source_index, _)) else {
+    is Some((stage, source_index, _)) &&
+    @publication_host.client_direct_acquisition_binding_at(
+      occurrences, position,
+    )
+    is Some(binding) else {
     raise Preparation(ForeignOriginal)
   }
   let requirement = if requirement_for is Some(select) {
@@ -44,11 +48,40 @@ fn select_request_source_input_at(
     demand
   }
   before_selection(requirement)
-  match
-    select_installed_source_acquisition(
-      prepared, stage, source_index, requirement, 1000000,
-    ) {
-    Ok(route) => route
+  // The Direct inventory has already selected its checked Query or supply
+  // port. Materialize that choice, unless the same receiver requires the
+  // raw Source. A failed Query constructor cannot replace the choice.
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let complete = installed_source_complete_input_required(
+    prepared, stage, source_index, requirement,
+  )
+  let missing = SourceAcquisition(@publication_host.MissingRequests)
+  let route = match (complete, binding) {
+    (Some(reason), _) =>
+      installed_complete_source_input(
+        graph, stage, source_index, 1000000, reason,
+      )
+    (None, @publication_host.SupplyPort(_, _)) =>
+      installed_complete_source_input(
+        graph, stage, source_index, 1000000, missing,
+      )
+    (None, @publication_host.CaptureTask(_)) => {
+      guard @context.program_identity_stage_requests(
+          @checked.source_identity(@strategy.graph_program(graph)),
+          stage,
+        )
+        is Some(requests) else {
+        raise Installed(missing)
+      }
+      @sourceviews.derive_query_acquisition_shape(
+        requests, source_index, 1000000,
+      )
+      .map(value => @sourceviews.QueryRoute(value))
+      .map_err(issue => SourceRoute(@sourceviews.QueryShape(issue)))
+    }
+  }
+  match route {
+    Ok(value) => value
     Err(issue) => raise Installed(issue)
   }
 }

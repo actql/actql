@@ -109,30 +109,43 @@ fn select_installed_source_acquisition(
   max_work : Int32,
 ) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
   let graph = @publication_host.prepared_client_graph(prepared)
+  match
+    installed_source_complete_input_required(
+      prepared, stage, source_index, requirement,
+    ) {
+    Some(missing) =>
+      installed_complete_source_input(
+        graph, stage, source_index, max_work, missing,
+      )
+    None =>
+      select_installed_source_input_graph(graph, stage, source_index, max_work~)
+  }
+}
+
+///|
+fn installed_source_complete_input_required(
+  prepared : @publication_host.PreparedClientProgram,
+  stage : Int32,
+  source_index : Int32,
+  requirement : ModelSourceRequirement,
+) -> ClientInstalledManagedRunIssue? {
+  if requirement is CompleteInput {
+    return Some(ForeignOriginal)
+  }
+  let graph = @publication_host.prepared_client_graph(prepared)
   // Keep the existing single-root publication capability on its owning
   // capture task. Other roots and downstream tasks consume their own ports.
-  let publishes_input = requirement is CheckedRoute &&
-    stage == 0 &&
+  if stage == 0 &&
     source_index == 0 &&
     @strategy.graph_captured_prefix(graph) == 1 &&
     @strategy.graph_stage_operation_task(graph, stage, 0) is Some(task) &&
     graph.is_capture_task(task) &&
     graph.results_iter().any(result => result.task == task) &&
-    installed_managed_run_purpose_supported(prepared)
-  if requirement is CompleteInput || publishes_input {
-    return installed_complete_source_input(
-      graph,
-      stage,
-      source_index,
-      max_work,
-      if requirement is CompleteInput {
-        ForeignOriginal
-      } else {
-        SourceAcquisition(@publication_host.MissingRequests)
-      },
-    )
+    installed_managed_run_purpose_supported(prepared) {
+    Some(SourceAcquisition(@publication_host.MissingRequests))
+  } else {
+    None
   }
-  select_installed_source_input_graph(graph, stage, source_index, max_work~)
 }
 
 ///|
