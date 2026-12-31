@@ -3,7 +3,20 @@ fn client_model_read_test_run(
   run_id : String,
 ) -> (ClientCompiledRun, @publication.PublicationContract, ClientInferPlanGraph) {
   let prepared = client_infer_prefix_test_program()
-  let plan = client_infer_material_test_graph(prepared)
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let execution = client_infer_graph_test_execution(
+    prepared,
+    occurrence=Some(occurrence),
+  )
+  let bounds = run_materials_limits()
+  let plan = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    execution,
+    bounds.sequence,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+  ).unwrap()
   let compilation = issue_prepared_client_multi_infer_compilation(
     prepared,
     [plan],

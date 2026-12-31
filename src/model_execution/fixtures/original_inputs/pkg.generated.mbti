@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/model_execution/fixtures/original_inputs"
+
+// Values
+pub let infer_fixture_environment : String
+
+pub let infer_fixture_environment_cid : String
+
+pub let infer_fixture_program : String
+
+pub let infer_fixture_registry : String
+
+pub let infer_fixture_values : String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
