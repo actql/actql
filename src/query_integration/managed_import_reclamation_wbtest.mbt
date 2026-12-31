@@ -78,7 +78,7 @@ test "managed unfinished input keeps reservation across buffer reclamation polls
   )
   assert_true((operations.request_cancel)())
   assert_true((operations.execution_stopped)())
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   assert_eq(
     @resources.ledger_usage(@strategy.captured_dag_ledger(run)).reserved_execution_bytes,
     admitted.reserved_execution_bytes,

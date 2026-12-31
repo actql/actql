@@ -77,7 +77,7 @@ fn check_local_admission_retirement(partial_receipt : Bool) -> Unit raise {
   let work = (operations.cumulative_provider_work)().unwrap()
   assert_true((operations.request_cancel)())
   assert_true((operations.execution_stopped)())
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   if partial_receipt {
     // The unfinished copy still owns its admission buffer and reservation.
     assert_false((operations.cleanup_refresh)())

@@ -60,7 +60,7 @@ test "Local managed execution admits checked zero-input values without a dummy p
       break
     }
   }
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   let completed = (operations.complete)(7, operations.storage_bytes, fn() {
     available.val
   }).unwrap()
@@ -158,7 +158,7 @@ test "Local managed zero-input values stop after bounded cell work" {
   assert_true(
     (operations.complete)(7, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   assert_true((operations.cleanup_refresh)())
   assert_false(@strategy.captured_task_completed(run, 2))
   assert_true(@strategy.captured_dag_failure(run) is None)
@@ -1031,7 +1031,7 @@ test "standard Host cancels a nested supplied projection after work begins" {
   assert_true((operations.advance)(1) is Err(_))
   assert_true((operations.execution_stopped)())
   assert_true((operations.output_row)(0) is Err(_))
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   assert_true((operations.cleanup_refresh)())
   @strategy.stop_captured_dag(run)
   let task_count = @strategy.graph_task_count(@strategy.captured_dag_graph(run))
@@ -1104,7 +1104,7 @@ test "standard Host stops supplied Relation evaluation after work begins" {
   assert_true(
     (operations.complete)(1, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   (operations.cleanup_refresh)() |> ignore
   assert_false(@strategy.captured_task_completed(run, 1))
   @strategy.stop_captured_dag(run)

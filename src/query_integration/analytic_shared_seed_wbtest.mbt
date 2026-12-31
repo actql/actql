@@ -248,7 +248,7 @@ fn run_analytic_shared_seed(
         (operation.complete)(task, operation.storage_bytes, fn() { true })
         is Err(_),
       )
-      (operation.settle)().unwrap()
+      assert_true((operation.settle)().unwrap() is InputsRetained)
       assert_true((operation.cleanup_refresh)())
       assert_false(@strategy.captured_task_completed(run, 6))
       assert_false(@strategy.captured_task_completed(run, 7))

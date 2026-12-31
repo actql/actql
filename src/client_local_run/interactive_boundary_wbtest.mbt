@@ -40,7 +40,7 @@ fn boundary_test_finish(
     }
   }
   assert_true(finished)
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   (operations.complete)(0, operations.storage_bytes, () => available.val).unwrap()
   |> ignore
   assert_eq((operations.output_rows)(), 1)
@@ -62,7 +62,7 @@ fn boundary_test_close(
     // Close requests stop; only the original execution's observed stop permits
     // settlement. Polling cleanup is not a substitute for that acknowledgement.
     assert_true((operations.execution_stopped)())
-    (operations.settle)().unwrap()
+    assert_true((operations.settle)().unwrap() is InputsReturned)
   }
   @strategy.close_captured_task_output(run, 0)
   let mut closed = false

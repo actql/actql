@@ -355,7 +355,7 @@ fn cancel_local_managed_append_case(variant : String) -> Unit raise {
   assert_true(
     (operations.complete)(3, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   assert_true((operations.cleanup_refresh)())
   assert_false(@strategy.captured_task_completed(run, 3))
   assert_true(@execution.managed_completed_output_available(left))
@@ -522,7 +522,12 @@ fn verify_append_filter_resources(
     }
     assert_true(finalized)
   }
-  (operations.settle)().unwrap()
+  let input_custody = (operations.settle)().unwrap()
+  if should_complete {
+    assert_true(input_custody is InputsReturned)
+  } else {
+    assert_true(input_custody is InputsRetained)
+  }
   if should_complete {
     let output = (operations.complete)(3, operations.storage_bytes, fn() {
       live.val

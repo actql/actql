@@ -362,7 +362,7 @@ test "standard driver retains exhausted chain work through failure and cleanup" 
   )
   assert_true((operations.execution_stopped)())
   assert_false(@strategy.captured_task_completed(run, 1))
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   (operations.close)()
   for _ in 0..<3 {
     (operations.cleanup_refresh)() |> ignore

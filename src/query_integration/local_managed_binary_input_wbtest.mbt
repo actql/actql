@@ -140,7 +140,7 @@ fn run_binary_receiver_input_boundary(
   assert_true(
     (operations.complete)(3, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   (operations.close)()
   assert_true((operations.cleanup_refresh)())
   assert_false(@strategy.captured_task_completed(run, 3))

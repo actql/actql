@@ -561,7 +561,7 @@ fn run_local_managed_test_task(
       break
     }
   }
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   let completed = match
     (operations.complete)(payload, operations.storage_bytes, fn() {
       available.val
@@ -636,7 +636,7 @@ fn run_local_managed_carrier_test_task(
     (transfer.finish)().unwrap()
   }
   (operations.execute)().unwrap()
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   let completed = (operations.complete_carrier)().unwrap()
   let material = (operations.carrier_material)().unwrap()
   if !@execution.carrier_managed_completed_output_available(completed) {
@@ -1606,7 +1606,7 @@ fn assert_standard_host_cancels_bounded_count(
   assert_true(
     (operations.complete)(2, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   assert_true((operations.cleanup_refresh)())
   assert_false(@strategy.captured_task_completed(run, 2))
   assert_true(@execution.managed_completed_output_available(values))

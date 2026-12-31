@@ -134,7 +134,7 @@ fn run_same_stage_join_budget(
     while !(join.advance_finalization)(1).unwrap().complete {
 
     }
-    (join.settle)().unwrap()
+    assert_true((join.settle)().unwrap() is InputsReturned)
     let output = (join.complete)(5, join.storage_bytes, fn() { live.val }).unwrap()
     assert_true(@execution.managed_completed_output_available(output))
     assert_true(@strategy.captured_task_completed(run, 5))
@@ -146,7 +146,7 @@ fn run_same_stage_join_budget(
     assert_eq((join.output_rows)(), 0)
     assert_true((join.output_row)(0) is Err(_))
     assert_false(@strategy.captured_task_completed(run, 5))
-    (join.settle)().unwrap()
+    assert_true((join.settle)().unwrap() is InputsRetained)
     (join.close)()
     assert_true((join.cleanup_refresh)())
   }

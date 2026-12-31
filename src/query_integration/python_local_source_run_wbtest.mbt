@@ -423,7 +423,7 @@ test "Local captured Run keeps its original pre-Source start and checked produce
     }
   }
   assert_true(finalized)
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   let first_output = (operations.complete)(1, operations.storage_bytes, () => {
     available.val
   }).unwrap()
@@ -461,7 +461,7 @@ test "Local captured Run keeps its original pre-Source start and checked produce
     }
   }
   assert_true(second_finalized)
-  (second.settle)().unwrap()
+  assert_true((second.settle)().unwrap() is InputsReturned)
   let second_output = (second.complete)(2, second.storage_bytes, () => {
     second_available.val
   }).unwrap()

@@ -186,7 +186,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
       break
     }
   }
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   let completed = (operations.complete)(0, operations.storage_bytes, () => {
     producer_available.val
   }).unwrap()

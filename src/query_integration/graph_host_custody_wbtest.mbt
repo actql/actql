@@ -421,7 +421,7 @@ fn run_current_host_graph_relation_path(
     assert_true((cancelled_ops.advance)(1) is Err(_))
     assert_true((cancelled_ops.execution_stopped)())
     assert_true((cancelled_ops.material)() is None)
-    (cancelled_ops.settle)().unwrap()
+    assert_true((cancelled_ops.settle)().unwrap() is InputsRetained)
     @strategy.close_captured_task_output(run, 4)
     (cancelled_ops.close)()
     (cancelled_ops.cleanup_refresh)() |> ignore
@@ -622,7 +622,7 @@ fn run_current_host_graph_relation_path(
       ready = (operations.advance_finalization)(1).unwrap().complete
     }
     assert_true(ready)
-    (operations.settle)().unwrap()
+    assert_true((operations.settle)().unwrap() is InputsReturned)
     let completion = (operations.complete)(6, operations.storage_bytes, fn() {
       second_live.val
     })

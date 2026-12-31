@@ -739,7 +739,7 @@ fn run_local_managed_nested_input_cancel(
   assert_true(
     (operations.complete)(2, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   assert_true((operations.cleanup_refresh)())
   assert_false(@strategy.captured_task_completed(run, 2))
   assert_true(@execution.managed_completed_output_available(values))
@@ -861,7 +861,7 @@ test "ordinary captured Relation chains feed two bounded consumers" {
         break
       }
     }
-    (operations.settle)().unwrap()
+    assert_true((operations.settle)().unwrap() is InputsReturned)
     let completed = (operations.complete)(1, operations.storage_bytes, fn() {
       live.val
     }).unwrap()
@@ -1082,7 +1082,7 @@ fn run_captured_keyed_count_chain_budget(
         break
       }
     }
-    (operations.settle)().unwrap()
+    assert_true((operations.settle)().unwrap() is InputsReturned)
     let output = (operations.complete)(1, operations.storage_bytes, fn() {
       live.val
     }).unwrap()
@@ -1153,7 +1153,7 @@ fn run_captured_keyed_count_chain_budget(
       @resources.settle_capacity(ledger, token).unwrap()
       workspace_blocker.val = None
     }
-    (operations.settle)().unwrap()
+    assert_true((operations.settle)().unwrap() is InputsRetained)
     (operations.close)()
     assert_true((operations.cleanup_refresh)())
   }
@@ -1356,7 +1356,7 @@ fn run_ordinary_captured_relation_chain_cancel(kind : String) -> Unit raise {
   assert_true(
     (operations.complete)(1, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   assert_true((operations.cleanup_refresh)())
   assert_false(@strategy.captured_task_completed(run, 1))
   @strategy.stop_captured_dag(run)
@@ -1554,7 +1554,7 @@ fn run_local_managed_unary_failure_case(kind : String) -> Unit raise {
   )
   assert_false(@strategy.captured_task_completed(run, 2))
   assert_true(@execution.managed_completed_output_available(values))
-  (failed.settle)().unwrap()
+  assert_true((failed.settle)().unwrap() is InputsRetained)
   (failed.close)()
   (failed.cleanup_refresh)() |> ignore
 
@@ -1957,7 +1957,7 @@ test "Local identity frame exact growth and one-short refusal keep original cust
         growth,
       )
       assert_true(complete && failure is None)
-      (operations.settle)().unwrap()
+      assert_true((operations.settle)().unwrap() is InputsReturned)
       let output = (operations.complete)(task, operations.storage_bytes, () => {
         live.val
       }).unwrap()
@@ -1974,7 +1974,7 @@ test "Local identity frame exact growth and one-short refusal keep original cust
     if refused {
       assert_true((operations.request_cancel)())
       assert_true((operations.execution_stopped)())
-      (operations.settle)().unwrap()
+      assert_true((operations.settle)().unwrap() is InputsRetained)
     }
     (operations.close)()
     if prefix is Some((operations, _, _, available)) {

@@ -105,7 +105,7 @@ fn run_window_group_chain_budget(
     while !(operations.advance_finalization)(1).unwrap().complete {
 
     }
-    (operations.settle)().unwrap()
+    assert_true((operations.settle)().unwrap() is InputsReturned)
     let output = (operations.complete)(1, operations.storage_bytes, fn() {
       live.val
     }).unwrap()
@@ -117,7 +117,7 @@ fn run_window_group_chain_budget(
   } else {
     assert_true((operations.output_row)(0) is Err(_))
     assert_false(@strategy.captured_task_completed(run, 1))
-    (operations.settle)().unwrap()
+    assert_true((operations.settle)().unwrap() is InputsRetained)
     (operations.close)()
     assert_true((operations.cleanup_refresh)())
   }

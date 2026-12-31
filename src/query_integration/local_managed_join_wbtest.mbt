@@ -308,7 +308,7 @@ fn run_local_full_join_branches(cancel : Bool) -> Unit raise {
         (operations.complete)(5, operations.storage_bytes, fn() { true })
         is Err(_),
       )
-      (operations.settle)().unwrap()
+      assert_true((operations.settle)().unwrap() is InputsRetained)
       assert_true((operations.cleanup_refresh)())
       assert_false(@strategy.captured_task_completed(run, 5))
       for output in upstream_outputs {

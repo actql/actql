@@ -80,7 +80,12 @@ test "managed finished imports release owned roots while operation handles survi
       @resources.ledger_usage(@strategy.captured_dag_ledger(run)).reserved_execution_bytes,
       admitted.reserved_execution_bytes,
     )
-    (operations.settle)().unwrap()
+    let input_custody = (operations.settle)().unwrap()
+    if phase == 0 {
+      assert_true(input_custody is InputsReturned)
+    } else {
+      assert_true(input_custody is InputsRetained)
+    }
     if phase != 0 {
       // The provider still owns scratch until the explicit cleanup call.
       assert_eq(
@@ -185,7 +190,7 @@ test "managed success releases import and admission scratch while retained outpu
   while !(operations.advance_finalization)(16).unwrap().complete {
     ()
   }
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   let completed = (operations.complete)(2, operations.storage_bytes, fn() {
     output_live.val
   }).unwrap()

@@ -756,14 +756,14 @@ fn exercise_packaged_compute(
       (operations.close)()
       // The memory provider has no external stop owner. Settle this same
       // attempt before asking its cleanup handle for the final observation.
-      (operations.settle)().unwrap()
+      assert_true((operations.settle)().unwrap() is InputsRetained)
       assert_true((operations.cleanup_refresh)())
       break
     }
     assert_true(executed)
     outputs[task] = if (operations.carrier_material)() is Some(_) {
       round_trip_packaged_carrier_in_memory(operations)
-      (operations.settle)().unwrap()
+      assert_true((operations.settle)().unwrap() is InputsReturned)
       assert_true((operations.completed_carrier_input)() is None)
       (operations.complete_carrier)().unwrap() |> ignore
       (operations.completed_carrier_input)().unwrap()
@@ -779,7 +779,7 @@ fn exercise_packaged_compute(
         }
       }
       assert_true(finalized)
-      (operations.settle)().unwrap()
+      assert_true((operations.settle)().unwrap() is InputsReturned)
       let output = (operations.complete)(task, operations.storage_bytes, () => {
         available.val
       }).unwrap()

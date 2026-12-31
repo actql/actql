@@ -256,7 +256,7 @@ test "Local lag chain pre-execution values cancellation reclaims" {
   assert_true(
     (operations.complete)(1, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   (operations.cleanup_refresh)() |> ignore
   assert_false(@strategy.captured_task_completed(run, 1))
   @strategy.stop_captured_dag(run)

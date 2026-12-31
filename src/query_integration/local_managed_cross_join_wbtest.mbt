@@ -613,7 +613,7 @@ fn run_standard_host_cross_join_cancel_after_pair_work(
   assert_true(
     (operations.complete)(3, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   assert_true((operations.cleanup_refresh)())
   assert_false(@strategy.captured_task_completed(run, 3))
   assert_true(@execution.managed_completed_output_available(left))
@@ -697,7 +697,7 @@ test "same-stage values pre-execution cancel publishes nothing" {
   assert_true(
     (operations.complete)(1, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   (operations.cleanup_refresh)() |> ignore
   assert_false(@strategy.captured_task_completed(run, 1))
   @strategy.stop_captured_dag(run)
@@ -760,7 +760,7 @@ test "same-stage values stop after execution has started" {
   assert_true(
     (operations.complete)(1, operations.storage_bytes, fn() { true }) is Err(_),
   )
-  (operations.settle)().unwrap()
+  assert_true((operations.settle)().unwrap() is InputsRetained)
   assert_true((operations.cleanup_refresh)())
   assert_false(@strategy.captured_task_completed(run, 1))
   @strategy.stop_captured_dag(run)

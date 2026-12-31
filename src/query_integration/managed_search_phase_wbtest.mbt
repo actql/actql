@@ -124,7 +124,7 @@ test "managed candidates distinguish configured limits from pending and selected
       assert_true((operations.request_cancel)())
       assert_true((operations.advance)(1) is Err(_))
       assert_true((operations.execution_stopped)())
-      (operations.settle)().unwrap()
+      assert_true((operations.settle)().unwrap() is InputsReturned)
       (operations.close)()
       (operations.cleanup_refresh)() |> ignore
       assert_true(
