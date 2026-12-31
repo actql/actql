@@ -1,45 +1,42 @@
 ///|
-fn client_keyed_source_captures_match(
+fn bound_client_keyed_source_port(
+  keyed : ClientKeyedAcquisition,
   run : @strategy.CapturedDAG,
-  graph : @strategy.CheckedDAG,
-  sources : Array[@query.CapturedInputSource],
-) -> Bool {
-  guard sources.length() > 1 &&
-    sources.length() == @strategy.graph_captured_prefix(graph) else {
-    return false
+) -> (Int32, @strategy_view.LocalInputSlot, @strategy_view.BoundSourceDecisions)? {
+  let graph = @strategy.captured_dag_graph(run)
+  guard client_keyed_acquisition_coordinates(keyed) is Some((_, task, _)) &&
+    graph.bound_source_decisions() is Ok(decisions) &&
+    graph.task_source_decisions(task) is Ok(receiving) else {
+    return None
   }
-  for task, source in sources {
-    if @query.captured_source_original_input_read(source) is Some(read) {
-      guard @strategy.source_input_dag_retains_completed_read_at(
-        run, read, task,
-      ) else {
-        return false
-      }
-    } else if !@strategy.captured_task_source_original_matches(
-        run, task, source,
-      ) {
-      return false
+  for index in receiving {
+    if decisions.at(index) is Some(decision) &&
+      physical_equal(decision.original, keyed.check) &&
+      decision.delivery is @strategy_view.Lookup(slot, _, _) &&
+      slot.consumer == task {
+      return Some((index, slot, decisions))
     }
   }
-  true
+  None
 }
 
 ///|
 fn client_source_keyed_composed_prefix_current(
   original : ClientComposedKeyedOriginal,
   run : @strategy.CapturedDAG,
-  lookup_index : Int32,
 ) -> Bool {
-  let graph = @strategy.captured_dag_graph(run)
-  guard graph.bound_source_decisions() is Ok(decisions) &&
-    decisions.at(lookup_index) is Some(lookup) &&
-    physical_equal(lookup.original, client_keyed_acquisition_check(original.keyed)) &&
+  guard bound_client_keyed_source_port(original.keyed, run)
+    is Some((lookup_index, _, decisions)) &&
     decisions.lookup_left_acquisitions(lookup_index) is Some(left) &&
     left.length() == original.sources.length() &&
     physical_equal(
       @strategy.captured_dag_ledger(run),
       client_composed_keyed_original_ledger(original),
     ) else {
+    return false
+  }
+  if original.origin is SourceReadOrigin(_, saved_run, saved_index) &&
+    (!physical_equal(saved_run, run) || saved_index != lookup_index) {
     return false
   }
   for index, acquisition in left {
@@ -95,15 +92,10 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
 ] {
   let run = @strategy.captured_effect_run_dag(host)
   let graph = client_effect_program_view(parent.prepared).graph
-  let physical = @strategy.captured_dag_graph(run)
   guard client_effect_keyed_original_available(parent) &&
     !parent.started &&
     @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
-    (
-      physical_equal(physical, graph) ||
-      @strategy.source_inputs_dag_matches_original(physical, graph)
-    ) &&
-    @strategy_view.graph_keyed_source_plan_input(physical) is Some(slot) &&
+    bound_client_keyed_source_port(parent.keyed, run) is Some((_, slot, _)) &&
     physical_equal(@strategy.captured_dag_ledger(run), parent.ledger) else {
     return Err(ForeignLeft)
   }
@@ -140,10 +132,8 @@ pub fn prepare_client_source_keyed_prefix_inputs(
   let graph = @strategy.captured_dag_graph(run)
   guard keyed.program is KeyedPure(prepared) &&
     @strategy_view.graph_has_original_task_bindings(graph, prepared.graph) &&
-    graph.bound_source_decisions() is Ok(decisions) &&
-    decisions.at(lookup) is Some(decision) &&
-    physical_equal(decision.original, keyed.check) &&
-    decision.delivery is @strategy_view.Lookup(slot, _, _) else {
+    bound_client_keyed_source_port(keyed, run) is Some((selected, slot, _)) &&
+    selected == lookup else {
     return Err(ForeignLeft)
   }
   prepare_keyed_prefix_inputs(

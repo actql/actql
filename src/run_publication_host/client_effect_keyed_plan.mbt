@@ -284,12 +284,7 @@ fn client_effect_keyed_composed_original_current(
     let run = @strategy.captured_effect_run_dag(host)
     let graph = client_effect_program_view(bound.prepared).graph
     return @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
-      physical_equal(
-        @strategy.captured_dag_ledger(run),
-        client_composed_keyed_original_ledger(value),
-      ) &&
-      client_keyed_source_captures_match(run, graph, value.sources) &&
-      client_keyed_composed_prefix_available(value, run) &&
+      client_source_keyed_composed_prefix_current(value, run) &&
       @resources.original_ledger_inventory_available(bound.identity)
   }
   guard value.prefix is None &&

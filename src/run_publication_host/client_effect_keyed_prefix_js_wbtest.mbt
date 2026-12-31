@@ -1170,7 +1170,44 @@ async fn check_split_whole_keyed_predecessors(
     captured_inputs.push(@row_host.row_capture_input(capture).unwrap())
     runs.push(run)
   }
-  let physical = @strategy.prepare_source_inputs_dag(graph, originals).unwrap()
+  let direct = select_client_effect_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  let program = @strategy.graph_program(graph)
+  let selections : Array[@strategy_view.SourceDecisionInput] = []
+  for occurrence in 0..<@checked.source_execution_count(program) {
+    let check = @checked.source_execution_at(program, occurrence).unwrap()
+    let subject = @checked.source_execution_subject(check)
+    let read_plan : @strategy_view.PlannedSourceRead = match
+      @checked.source_execution_kind(check) {
+      @checked.KeyedRequest(_) => KeyedRead
+      @checked.CarrierResponse if subject.request is @acquisition.Direct(_, _) => {
+        let original = originals[subject.stage]
+        let owner = @strategy.graph_stage_operation_task(
+            graph,
+            subject.stage,
+            0,
+          )
+          .bind(task => @strategy.graph_task_owner(graph, task))
+          .unwrap()
+        let assessment = @planning.assess_checked_source_pushdown(
+          WholeInputRoute(original),
+          owner,
+          None,
+          {
+            work: 1000000,
+            bindings: 100,
+            name_bytes: 20000,
+            expression: limits.sequence.expressions,
+          },
+        ).unwrap()
+        OriginalRead(original, assessment)
+      }
+      _ => continue
+    }
+    selections.push({ occurrence, original: check, read_plan, })
+  }
+  let physical = bind_client_source_decisions(direct, selections[:], 1000000).unwrap()
   let (_, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
   assert_true(
     @strategy.open_source_inputs_effect_run_dag(
