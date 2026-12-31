@@ -1123,31 +1123,62 @@ pub fn client_keyed_lookup_acquisition(
 }
 
 ///|
+/// The same pending Lookup inventory is used by every Task receiver.
+pub fn client_pending_bound_lookup_ports(
+  run : @strategy.CapturedDAG,
+  task : Int32,
+) -> Iter[(Int32, @strategy_view.LocalInputSlot)] {
+  @strategy_view.graph_bound_source_lookup_ports(
+    @strategy.captured_dag_graph(run),
+    task,
+  ).filter(value => client_bound_lookup_port_pending(run, task, value.1))
+}
+
+///|
+pub fn client_bound_lookup_port_pending(
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  port : @strategy_view.LocalInputSlot,
+) -> Bool {
+  @strategy_view.graph_task_original_index(
+    @strategy.captured_dag_graph(run),
+    task,
+  ) ==
+  Some(port.consumer) &&
+  !@strategy.captured_task_has_prepared_supplied_input(run, task, port.input)
+}
+
+///|
 /// Give the sealed lookup to the right input already bound by the original Plan.
 pub fn complete_client_keyed_lookup_dag_input(
   lookup : ClientKeyedLookupInput,
   run : @strategy.CapturedDAG,
   lookup_index : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
-  let acquisition = client_keyed_lookup_acquisition(lookup)
   let graph = @strategy.captured_dag_graph(run)
   guard physical_equal(@strategy.captured_dag_ledger(run), lookup.ledger) &&
-    acquisition.program is KeyedPure(prepared) &&
+    lookup.left.composed is Some(original) &&
+    physical_equal(original.keyed, lookup.left.acquisition) &&
     graph.bound_source_decisions() is Ok(decisions) &&
     decisions.at(lookup_index) is Some(planned) &&
-    physical_equal(planned.original, acquisition.check) &&
-    planned.delivery is @strategy_view.Lookup(_, _, _) &&
-    @strategy_view.graph_has_original_task_bindings(graph, prepared.graph) else {
+    physical_equal(planned.original, original.keyed.check) &&
+    planned.delivery is @strategy_view.Lookup(_, _, _) else {
     return Err(ForeignLeft)
   }
-  guard lookup.left.composed is Some(original) &&
-    original.origin is SourceReadOrigin(owner, same, selected, _) &&
-    physical_equal(owner, prepared) &&
-    physical_equal(same, run) &&
-    selected == lookup_index &&
-    client_composed_keyed_original_current(original) else {
-    return Err(ForeignLeft)
+  let owns_run = match original.origin {
+    SourceReadOrigin(owner, same, selected, _) =>
+      original.keyed.program is KeyedPure(prepared) &&
+      physical_equal(owner, prepared) &&
+      physical_equal(same, run) &&
+      selected == lookup_index &&
+      @strategy_view.graph_has_original_task_bindings(graph, prepared.graph) &&
+      client_composed_keyed_original_current(original)
+    ModelOrigin(_, _) | SourceEffectOrigin(_) =>
+      original.keyed.program is KeyedEffect(_) &&
+      original.host is Some(host) &&
+      physical_equal(@strategy.captured_effect_run_dag(host), run)
   }
+  guard owns_run else { return Err(ForeignLeft) }
   finish_client_keyed_lookup_input(lookup).bind(read => {
     @strategy.complete_captured_supplied_input(run, lookup_index, read).map_err(_ => {
         Assembly("ForeignCapturedGraph")

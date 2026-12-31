@@ -204,15 +204,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       acquire_input=(task, borrow_managed) => {
         let receiving = @strategy.captured_effect_run_dag(captured)
         let graph = @strategy.captured_dag_graph(receiving)
-        let supplied = port => {
-          @strategy.captured_task_has_prepared_supplied_input(
-            receiving, task, port,
-          )
-        }
         let pending = () => {
-          @strategy_view.graph_bound_source_lookup_ports(graph, task).filter(value => {
-            !supplied(value.1.input)
-          })
+          @host.client_pending_bound_lookup_ports(receiving, task)
         }
         if pending().next() is None {
           return None
@@ -235,7 +228,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
           }
           for offset, item in self.model_lookups {
             guard item.holding.val is None &&
-              selected(item) is Some((_, slot, _)) && !supplied(slot.input) else {
+              selected(item) is Some((_, slot, _)) &&
+              @host.client_bound_lookup_port_pending(receiving, task, slot) else {
               continue
             }
             capture(captured, offset, item, borrow_managed) catch {

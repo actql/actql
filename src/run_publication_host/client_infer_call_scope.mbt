@@ -125,6 +125,25 @@ fn client_infer_input_custody(
 }
 
 ///|
+/// Restore the original Relation producer selected for a split Model Task.
+/// The checked producer supplies the nominal owner and its input slot order.
+pub fn prepare_client_infer_retained_producer_completion(
+  occurrence : ClientInferOccurrence,
+  sequence : @execution.GeneratedSequence,
+) -> (@execution.GeneratedSequence, @execution.CompletionPreparation)? {
+  let graph = occurrence.owner.graph
+  guard client_infer_relation_producer(occurrence) is Some((task, step)) &&
+    @strategy.graph_task_owner(graph, task) is Some(owner) &&
+    @strategy.graph_task_input_origins(graph, task) is Some(origins) &&
+    @execution.select_generated_sequence_step(sequence, step) is Some(selected) &&
+    @execution.generated_task_completion_preparation(selected, owner, origins)
+    is Some(prepared) else {
+    return None
+  }
+  Some((selected, prepared))
+}
+
+///|
 /// The same original scope's admitted execution contract. This DATA view is
 /// not a new call scope, authority, resource admission or dispatch receipt.
 pub fn client_infer_call_scope_model_execution(
@@ -821,7 +840,10 @@ fn infer_scope_expected_sources(
       return Ok(expected)
     }
     guard select_client_serialization_keyed_source(
-        owner, component.task, component.step, 1000000,
+        owner,
+        component.task,
+        component.step,
+        1000000,
       )
       is Ok(Some(keyed)) &&
       @planning.keyed_source_evidence_facts(keyed.facts) is Some(right) &&

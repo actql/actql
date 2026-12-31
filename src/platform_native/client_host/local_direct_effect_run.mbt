@@ -1745,19 +1745,24 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     .unwrap_or(true)
   }
   let receive_lookup = (task, borrow_managed) => {
-    guard self.keyed_file is Some(selected) &&
-      source_access is Some(access) &&
-      @host.bound_client_keyed_source_port(
-        selected.site.acquisition,
-        @strategy.captured_dag_graph(
-          @strategy.captured_effect_run_dag(captured),
-        ),
-      )
-      is Some((_, slot, _)) &&
-      slot.consumer == task else {
-      return None
-    }
+    let receiving = @strategy.captured_effect_run_dag(captured)
+    let pending = @host.client_pending_bound_lookup_ports(receiving, task)
+    guard pending.next() is Some((index, slot)) else { return None }
     Some(async fn() {
+      guard self.keyed_file is Some(selected) &&
+        source_access is Some(access) &&
+        @host.bound_client_keyed_source_port(
+          selected.site.acquisition,
+          @strategy.captured_dag_graph(receiving),
+        )
+        is Some((actual, expected, _)) &&
+        actual == index &&
+        physical_equal(expected, slot) &&
+        pending.next() is None else {
+        raise NativeLocalDirectFileEffectIssue::Execution(
+          @local.UnsupportedGraph,
+        )
+      }
       guard sources_current() else {
         raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
       }

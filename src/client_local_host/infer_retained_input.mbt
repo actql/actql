@@ -580,6 +580,7 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_infer_input_rows(
   }
   start_client_restored_infer_input_sequence(
     sequence,
+    @execution.generated_completion_preparation(sequence),
     step,
     expected_binding,
     saved_binding,
@@ -648,17 +649,17 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_r
     ) {
     return Err(UnsupportedProgram)
   }
-  let input_sequence = if @publication_host.client_infer_occurrence_is_selected(
+  let (input_sequence, completion) = if @publication_host.client_infer_occurrence_is_selected(
       occurrence,
     ) {
     guard client_selected_model_sequence_matches(occurrence, sequence) &&
-      @publication_host.client_infer_relation_producer(occurrence)
-      is Some((_, producer_step)) &&
-      @execution.select_generated_sequence_step(sequence, producer_step)
-      is Some(input_sequence) else {
+      @publication_host.prepare_client_infer_retained_producer_completion(
+        occurrence, sequence,
+      )
+      is Some(prepared) else {
       return Err(UnsupportedProgram)
     }
-    input_sequence
+    prepared
   } else {
     if @execution.generated_sequence_step_count(sequence) != step {
       return Err(UnsupportedProgram)
@@ -669,10 +670,12 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_r
         return Err(UnsupportedProgram)
       }
     }
-    sequence
+    // This is a checked fragment of the Model's own Task, before its INFER.
+    (sequence, @execution.generated_completion_preparation(sequence))
   }
   start_client_restored_infer_input_sequence(
     input_sequence,
+    completion,
     step,
     expected_binding,
     saved_binding,
@@ -688,6 +691,7 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_r
 ///|
 fn[R : ClientInferRetainedRows] start_client_restored_infer_input_sequence(
   sequence : @execution.GeneratedSequence,
+  completion : @execution.CompletionPreparation,
   step : Int32,
   expected_binding : String,
   saved_binding : String,
@@ -718,7 +722,7 @@ fn[R : ClientInferRetainedRows] start_client_restored_infer_input_sequence(
   }
   let retained = match
     restore_client_retained_completion(
-      @execution.generated_completion_preparation(sequence),
+      completion,
       input_step,
       expected_binding,
       saved_binding,
@@ -866,8 +870,11 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_serialized_infer_input
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
+  // Generation owns the retained output of this logical prefix. It does
+  // not supply a completed physical Relation producer Task.
   start_client_restored_infer_input_sequence(
     sequence,
+    @execution.generated_completion_preparation(sequence),
     step,
     expected_binding,
     saved_binding,

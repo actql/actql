@@ -898,7 +898,8 @@ pub fn prepare_installed_pending_source_scope(
           needs_model_receipt(decision)
         @graph.Supply(ports) | @graph.OrderedCandidate({ supply: ports, .. }) =>
           ports.iter().any(unfilled) || needs_model_receipt(decision)
-        @graph.Lookup(port, _, _) => unfilled(port)
+        @graph.Lookup(port, _, _) =>
+          @publication_host.client_bound_lookup_port_pending(run, task, port)
       }
     }
     let lookup_receipt = acquisition => {

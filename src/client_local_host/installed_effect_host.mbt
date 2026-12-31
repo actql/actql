@@ -660,18 +660,10 @@ pub fn bind_installed_effect_managed_keyed_source_host(
       lookup, original, ledger,
     ) &&
     @publication_host.client_keyed_lookup_dag_matches(lookup, run) &&
-    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
-    @publication_host.bound_client_keyed_source_port(
-      @publication_host.client_keyed_lookup_acquisition(lookup),
-      plan.graph,
-    )
-    is Some((acquisition, _, _)) &&
-    @publication_host.finish_client_keyed_lookup_input(lookup) is Ok(read) else {
+    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) else {
     return Err(ForeignOriginal)
   }
-  @strategy.complete_captured_supplied_input(run, acquisition, read).map_err(_ => {
-    ForeignOriginal
-  })
+  complete_installed_effect_lookup(plan.graph, run, lookup)
 }
 
 ///|
@@ -696,16 +688,26 @@ pub fn bind_installed_effect_managed_keyed_host(
       graph,
       ledger,
     ) &&
-    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
-    @publication_host.bound_client_keyed_source_port(
-      @publication_host.client_keyed_lookup_acquisition(lookup),
-      plan.graph,
-    )
-    is Some((acquisition, _, _)) &&
-    @publication_host.finish_client_keyed_lookup_input(lookup) is Ok(read) else {
+    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) else {
     return Err(ForeignOriginal)
   }
-  @strategy.complete_captured_supplied_input(run, acquisition, read).map_err(_ => {
-    ForeignOriginal
-  })
+  complete_installed_effect_lookup(plan.graph, run, lookup)
+}
+
+///|
+fn complete_installed_effect_lookup(
+  graph : @graph.CheckedDAG,
+  run : @strategy.CapturedDAG,
+  lookup : @publication_host.ClientKeyedLookupInput,
+) -> Result[Unit, ClientInstalledManagedRunIssue] {
+  guard @publication_host.bound_client_keyed_source_port(
+      @publication_host.client_keyed_lookup_acquisition(lookup),
+      graph,
+    )
+    is Some((acquisition, _, _)) else {
+    return Err(ForeignOriginal)
+  }
+  @publication_host.complete_client_keyed_lookup_dag_input(
+    lookup, run, acquisition,
+  ).map_err(_ => ForeignOriginal)
 }
