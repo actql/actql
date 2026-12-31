@@ -196,10 +196,8 @@ fn restore_effect_source_capture(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match saved_source {
-    WholeModelFileSnapshot(_, _, None) => return Err(BindingMismatch)
-    QueryModelFileSnapshot(_) if !current() => return Err(BindingMismatch)
-    _ => ()
+  if saved_source is WholeModelFileSnapshot(_, _, None) {
+    return Err(BindingMismatch)
   }
   let original = saved_source.original()
   let (evidence, logical, started, completed) = saved_source.wires()

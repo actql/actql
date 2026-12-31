@@ -434,6 +434,17 @@ test "restored mixed Effect inputs return their own holdings in either physical 
     )
     assert_eq(read_current.val, 1)
     assert_returned(1)
+    read_current.val = 0
+    assert_true(
+      restore_accounted_client_whole_source_capture(
+        selected, "whole", "whole", identity, schema, cid, rows, refused_ledger,
+        current,
+      )
+      is Err(CustodyUnavailable),
+    )
+    assert_eq(read_current.val, 1)
+    // Whole restores refuse before creating a receiving reservation.
+    assert_returned(1)
     retire_installed_managed_run(refused_owner).unwrap()
     assert_eq(@resources.ledger_usage(refused_ledger).live_reservations, 0)
     let (receiver, ledger) = open()
