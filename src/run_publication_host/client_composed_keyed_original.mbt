@@ -331,51 +331,91 @@ fn checked_keyed_source_original(
   (@checked.SourceExecution, @checked.KeyedExecution)?,
   ClientKeyedAcquisitionIssue,
 ] {
+  let receiving = match consumer {
+    None => None
+    Some(model) => {
+      guard client_infer_occurrence_matches(model, owner) else {
+        return Err(ForeignPipeline)
+      }
+      Some((model.task, model.step))
+    }
+  }
+  let selected = checked_keyed_source_at_operation(owner, receiving, max_work)
+  if consumer is Some(model) &&
+    selected is Ok(Some((check, binding))) &&
+    binding.stage != model.stage &&
+    client_infer_composed_source_origin(model) is Some(original) &&
+    client_infer_occurrence_coordinates(original) !=
+    client_infer_occurrence_coordinates(model) {
+    // An imported Model Result carries the already admitted Lookup evidence.
+    // It cannot become a fresh Source request for its downstream Model.
+    return checked_keyed_source_at_operation(
+      owner, Some((original.task, original.step)), max_work,
+    ).bind(prior => {
+      if prior is Some((original_check, _)) &&
+        physical_equal(original_check, check) {
+        Ok(None)
+      } else {
+        selected
+      }
+    })
+  }
+  selected
+}
+
+///|
+fn checked_keyed_source_at_operation(
+  owner : PreparedClientProgram,
+  receiving : (Int32, Int32)?,
+  max_work : Int32,
+) -> Result[
+  (@checked.SourceExecution, @checked.KeyedExecution)?,
+  ClientKeyedAcquisitionIssue,
+] {
   let checked = @strategy.graph_program(owner.graph)
   let mut selected = None
   let count = @checked.source_execution_count(checked)
   if count > max_work {
     return Err(WorkLimit)
   }
-  if consumer is Some(model) && !client_infer_occurrence_matches(model, owner) {
-    return Err(ForeignPipeline)
-  }
   let mut lineage = None
   for index in 0..<count {
     let check = @checked.source_execution_at(checked, index).unwrap()
-    if @checked.source_execution_kind(check) is @checked.KeyedRequest(binding) {
-      let subject = @checked.source_execution_subject(check)
-      let step = @acquisition.keyed_join_step(binding.join)
-      if consumer is Some(model) {
-        if subject.stage != model.stage {
-          continue
-        }
-        let path = match lineage {
-          Some(value) => value
-          None =>
-            match
-              owner.graph.checked_source_lineage(
-                model.stage,
-                @pipeline.Step(model.step),
-                max_work - count,
-              ) {
-              Ok(value) => {
-                lineage = Some(value)
-                value
-              }
-              Err(@strategy.GraphIssue::WorkLimit) => return Err(WorkLimit)
-              Err(_) => return Err(ForeignPipeline)
-            }
-        }
-        if !path.reaches_step(subject.stage, step) {
-          continue
-        }
-      }
-      if selected is Some(_) {
-        return Err(AmbiguousKeyedJoin)
-      }
-      selected = Some((check, binding))
+    guard @checked.source_execution_kind(check) is @checked.KeyedRequest(binding) else {
+      continue
     }
+    if receiving is Some((task, step)) {
+      let original = match lineage {
+        Some(value) => value
+        None =>
+          match
+            client_keyed_operation_lineage(
+              owner.graph, task, step, max_work - count,
+            ) {
+            Ok(Some(value)) => {
+              lineage = Some(value)
+              value
+            }
+            Ok(None) => return Ok(None)
+            Err(@strategy.GraphIssue::WorkLimit) => return Err(WorkLimit)
+            Err(_) => return Err(ForeignPipeline)
+          }
+      }
+      let subject = @checked.source_execution_subject(check)
+      if !original.reaches_step(
+          subject.stage, @acquisition.keyed_join_step(binding.join),
+        ) {
+        continue
+      }
+      guard @strategy_view.graph_checked_source_lookup_port(owner.graph, check)
+        is Some(_) else {
+        return Err(ForeignPipeline)
+      }
+    }
+    if selected is Some(_) {
+      return Err(AmbiguousKeyedJoin)
+    }
+    selected = Some((check, binding))
   }
   Ok(selected)
 }
@@ -493,33 +533,18 @@ pub fn client_model_sources_fit_direct_capture(
 pub fn client_infer_occurrence_keyed_source_identity(
   occurrence : ClientInferOccurrence,
 ) -> (String, String)? {
-  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-    checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
-    is Ok(Some((stage, input, step))) &&
-    stage == occurrence.stage &&
-    step < occurrence.step else {
+  guard checked_keyed_source_original(occurrence.owner, Some(occurrence), 1000000)
+    is Ok(Some((original, _))) else {
     return None
   }
-  let program = @strategy.graph_program(occurrence.owner.graph)
-  for index in 0..<@checked.source_execution_count(program) {
-    let original = @checked.source_execution_at(program, index).unwrap()
-    let subject = @checked.source_execution_subject(original)
-    if subject.stage == stage &&
-      subject.input == input &&
-      @checked.source_execution_kind(original) is @checked.KeyedRequest(binding) &&
-      @acquisition.keyed_join_step(binding.join) == step {
-      let policy = @environment.source_view_data_policy(
-        subject.response_policy.authoritative,
-      )
-      return Some(
-        (
-          @environment.data_policy_source(policy),
-          @acquisition.selected_cid(subject.source),
-        ),
-      )
-    }
-  }
-  None
+  let subject = @checked.source_execution_subject(original)
+  let policy = @environment.source_view_data_policy(
+    subject.response_policy.authoritative,
+  )
+  Some((
+    @environment.data_policy_source(policy),
+    @acquisition.selected_cid(subject.source),
+  ))
 }
 
 ///|
@@ -583,10 +608,7 @@ pub fn borrow_client_original_composed_keyed_ledger(
     keyed.program is KeyedEffect(effect) &&
     compiled.compilation is Effects(allowed) &&
     physical_equal(allowed.compilation.owner, effect) &&
-    physical_equal(keyed.owner, plan.occurrence.preparation) &&
-    checked_keyed_source_original(owner, Some(plan.occurrence), 1000000)
-    is Ok(Some((check, _))) &&
-    physical_equal(keyed.check, check) &&
+    client_infer_occurrence_matches_keyed_source(plan.occurrence, keyed) &&
     @strategy.graph_keyed_model_plan_inputs_complete(
       owner.graph,
       plan.task,

@@ -365,9 +365,12 @@ test "independent Model tasks share the same checked Lookup occurrence" {
     .checked_source_lineage(second.stage, @pipeline.Step(second.step), 1000000)
     .unwrap()
   assert_false(path.reaches_step(first.stage, first.step))
-  let shared = select_client_single_keyed_acquisition(prepared)
+  let (check, binding) = checked_keyed_source_original(prepared, Some(first), 1000000)
     .unwrap()
     .unwrap()
+  let shared = bind_client_keyed_acquisition_original(
+    KeyedPure(prepared), prepared, check, binding,
+  ).unwrap()
   assert_true(client_infer_occurrence_matches_keyed_source(first, shared))
   assert_true(client_infer_occurrence_matches_keyed_source(second, shared))
   let (elsewhere, first_lookup, _) = client_keyed_plan_test_inputs(
@@ -713,7 +716,8 @@ test "keyed Model construction retains original imported Result as its direct le
   assert_true(@pipeline.input_at(pipeline, 0) is Some(("left_rows", _)))
   assert_true(@pipeline.input_at(pipeline, 1) is Some(("remote", _)))
   assert_true(
-    client_keyed_plan_metadata_storage(occurrence) is Some(_),
+    prepared_client_infer_graph_measurement_storage(occurrence, native_keyed=true)
+    is Some(_),
     msg="original imported Result left metadata must remain measurable",
   )
   match
@@ -912,6 +916,66 @@ test "Check and waiting Plan match listing and LOOKUP originals across result im
       ),
     )
   }
+}
+
+///|
+test "an imported Lookup Result supplies the Model on its original checked edge" {
+  let (environment, profile) = client_keyed_plan_test_environment()
+  let document =
+    #|{"version":"actql/0.1","id":"keyed-model-result","stages":[{"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},{"id":"joined","inputs":{"left":{"result":{"stage":"capture","result":"rows"}},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"matched"}],"results":{"rows":{"from":"matched","fields":["id","text"]}}},{"id":"main","inputs":{"received":{"result":{"stage":"joined","result":"rows"}}},"steps":[{"from":"received","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let prepared = prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let (check, binding) = checked_keyed_source_original(
+    prepared, Some(occurrence), 1000000,
+  ).unwrap().unwrap()
+  let keyed = bind_client_keyed_acquisition_original(
+    KeyedPure(prepared), prepared, check, binding,
+  ).unwrap()
+  let (source_stage, source_task, join_step) = client_keyed_acquisition_coordinates(
+    keyed,
+  ).unwrap()
+  assert_true(source_stage < occurrence.stage && source_task < occurrence.task)
+  assert_true(
+    prepared.graph.data_iter().any(edge => {
+      edge.producer == source_task &&
+      edge.target == @pipeline.Step(join_step) &&
+      @strategy.graph_task_unit_index(prepared.graph, edge.consumer) ==
+      Some(occurrence.stage)
+    }),
+  )
+  assert_true(client_infer_occurrence_matches_keyed_source(occurrence, keyed))
+  let (_, foreign, _) = client_keyed_plan_test_inputs()
+  assert_false(client_infer_occurrence_matches_keyed_source(occurrence, foreign))
+  assert_true(
+    prepared_client_infer_graph_measurement_storage(occurrence, native_keyed=true)
+    is Some(_),
+  )
+  let limits = client_standard_values_sequence_limits()
+  let execution = client_infer_graph_test_execution(
+    prepared, occurrence=Some(occurrence),
+  )
+  let construction = measure_installed_client_composed_infer_graph_construction(
+    occurrence, execution, limits, 1000000, 100000, 100,
+    keyed_native_read=Some((keyed, profile)),
+  ).unwrap()
+  let model = issue_installed_client_composed_infer_plan_graph(
+    occurrence, execution, limits, 1000000, 100000, 100,
+    construction=Some(construction),
+    keyed_native_read=Some((keyed, profile)),
+  ).unwrap()
+  assert_eq(model.keyed.unwrap().original.fragments.task, source_task)
+  assert_true(
+    issue_prepared_client_multi_infer_task_plan_graph(
+      prepared, [model], limits, 1000000, 100000, 100, source_free_policy=None,
+    )
+    is Ok(_),
+  )
 }
 
 ///|
