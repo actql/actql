@@ -1004,9 +1004,9 @@ fn read_saved_infer_scope_result_inputs(
     }
     Some(_) => return Err(ForeignInput)
   }
-  // A prior scope may have proved an inherited input through its original
-  // Source observations. The caller still verifies the entire effective
-  // artifact map and the original Run's authenticated snapshot.
+  // The ordinary Values scheduler can consume an inherited Result in a
+  // completed Compute task without issuing a separate Artifact and Manifest.
+  // The caller verifies the exact completed input and authenticated snapshot.
   if direct.iter().any(name => !result_names.contains(name)) {
     return Err(ForeignInput)
   }

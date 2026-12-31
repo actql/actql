@@ -318,6 +318,12 @@ test "saved Model Scope keeps the checked Result through an intervening Compute 
   let original = provenance.result_imports()[0]
   assert_true(original.receiver.consumer < occurrence.task)
   assert_eq(original.interface.input_name, "incoming")
+  let (ordinary_values, names) = read_saved_infer_scope_result_inputs(
+    occurrence,
+    None,
+  ).unwrap()
+  assert_true(ordinary_values.is_empty())
+  assert_true(names.is_empty())
   let artifact = "sha256:" + "a".repeat(64)
   let manifest = "sha256:" + "b".repeat(64)
   let entry =
