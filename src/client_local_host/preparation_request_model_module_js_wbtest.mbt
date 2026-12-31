@@ -189,6 +189,7 @@ test "Model module constructor reserves before factory and retains same module t
             true,
             0,
             factory,
+            components_factory=None,
           ),
         ) catch {
           issue => Err(issue)
@@ -232,6 +233,7 @@ test "Model module constructor reserves before factory and retains same module t
         0,
         factory,
         terminal_content=None,
+        components_factory=None,
       )
       assert_true(
         parent.program_source_free is Some(same) &&
@@ -293,9 +295,10 @@ test "source-free Model component enters its one module after original input and
     compilation,
     contracts,
     true,
-    1,
+    0,
     _ => [],
-    component_factory=Some((extent, prefix, _) => {
+    components_factory=Some((index, extent, prefix, _) => {
+      guard index == 0 else { abort("expected the first checked Model component") }
       calls.val += 1
       input_prefix.val = Some(prefix)
       let during = @resources.preparation_capacity_working_extents(
@@ -356,6 +359,7 @@ test "Model module current refusal enters no factory and preserves original fail
           []
         },
         terminal_content=None,
+        components_factory=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -412,6 +416,7 @@ test "Model captured module retains original protocol refusal without factory or
           calls.val += 1
           []
         },
+        components_factory=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -651,9 +656,10 @@ test "original source-free Model Host preserves the guard-distinct graph and off
     compilation,
     contracts,
     true,
-    1,
+    0,
     _ => [],
-    component_factory=Some((_, prefix, _) => {
+    components_factory=Some((index, _, prefix, _) => {
+      guard index == 0 else { abort("expected the first checked Model component") }
       original_prefix.val = Some(prefix)
       let provider = @infer_host.composed_local_provider(
         occurrence,

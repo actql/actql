@@ -578,12 +578,7 @@ pub fn[I] prepare_request_recovered_model_managed_run(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  component_factory : (
-    Int32,
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local.ManagedProvider,
+  components_factory : InstalledModelComponentFactory,
   terminal_content~ : ClientTerminalModelContentPorts?,
 ) -> (ClientInstalledManagedRun, ClientLocalRequirements) raise ClientRequestProgramPlanIssue {
   let (managed, selected) = prepare_request_recovered_model_plan(
@@ -597,7 +592,7 @@ pub fn[I] prepare_request_recovered_model_managed_run(
     scopes,
     installed_providers,
     provider_factory,
-    component_factory,
+    components_factory,
     None,
     terminal_content~,
   )
@@ -636,12 +631,7 @@ pub fn[I] prepare_request_recovered_file_model_managed_run(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  component_factory : (
-    Int32,
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local.ManagedProvider,
+  components_factory : InstalledModelComponentFactory,
   whole : ClientRecoveredModelInputs,
   terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> ClientInstalledManagedRun raise ClientRequestProgramPlanIssue {
@@ -656,7 +646,7 @@ pub fn[I] prepare_request_recovered_file_model_managed_run(
     scopes,
     installed_providers,
     provider_factory,
-    component_factory,
+    components_factory,
     Some(whole),
     terminal_content~,
   )
@@ -683,12 +673,7 @@ fn[I] prepare_request_recovered_model_plan(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  component_factory : (
-    Int32,
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local.ManagedProvider,
+  components_factory : InstalledModelComponentFactory,
   whole : ClientRecoveredModelInputs?,
   terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> (ClientInstalledManagedRun, ClientRecoveredModelPlan) raise ClientRequestProgramPlanIssue {
@@ -882,9 +867,9 @@ fn[I] prepare_request_recovered_model_plan(
     }
   }
   let installed = sequences => {
-    installed_model_component_providers(
-      graphs, sequences, provider_factory, component_factory,
-    )
+    installed_model_components(graphs, sequences).map(components => {
+      installed_model_component_providers(provider_factory, components_factory, components)
+    })
   }
   let terminal_content = match content {
     None => None

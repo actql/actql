@@ -38,7 +38,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   @local_host.NativeLocalModelModule,
   @local_host.NativeLocalRunAdoptionIssue[ClientStop],
 ] raise ClientStop {
-  let (providers, component_factory, components_factory) = model.plan.managed_provider_factories(
+  let components_factory = model.plan.managed_components_factory(
     () => business.model_work,
     () => business.model_run.map(model => model.owner),
     issue => self.original.retain_primary(CommandBusinessModel(issue)),
@@ -57,8 +57,6 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         model.plan.compilation,
         sources,
         self.installed_contracts,
-        providers,
-        component_factory,
         components_factory,
         readers~,
         query_contracts~,
@@ -72,8 +70,6 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         definition,
         model.plan.compilation,
         self.installed_contracts,
-        providers,
-        component_factory,
         components_factory,
       ) catch {
         issue => {

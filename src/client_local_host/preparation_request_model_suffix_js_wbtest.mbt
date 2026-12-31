@@ -41,6 +41,7 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
     0,
     _ => [],
     whole_sources=[source],
+    components_factory=Some(model_input_fixture_component),
   )
   let prefix = prepared_request_model_input_prefix(plan).unwrap()
   let suffix = prepared_request_model_input_suffix(plan).unwrap()
@@ -153,6 +154,7 @@ test "Query Model suffix keeps the admitted Compute domain and the original Sour
         ..registration,
         rows: { ..registration.rows, max_rows: bound, },
       }),
+      components_factory=Some(model_input_fixture_component),
     )
     guard original.captures is [capture] else {
       fail("expected the original Query capture")

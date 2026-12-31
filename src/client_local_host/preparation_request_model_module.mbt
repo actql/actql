@@ -16,6 +16,8 @@ fn request_model_module_container_bytes(
 ) -> Int64? {
   // A captured Stage can also own the serialized Model continuation. Its
   // Compute tail is then empty, but the module's fixed containers still exist.
+  let component_arrays = if model_components > 0 { 1L } else { 0L }
+  let model_components = model_components.to_int64()
   guard tasks > 0 &&
     (whole_inputs || tasks >= captures) &&
     captures >= 0 &&
@@ -25,7 +27,7 @@ fn request_model_module_container_bytes(
     input_segments >= 0 &&
     suffix_steps >= 0L &&
     model_components >= 0 &&
-    model_components <= tasks &&
+    model_components <= tasks.to_int64() &&
     input_segments.to_int64() <= 2L * tasks.to_int64() &&
     @local.local_module_container_inventory(
       if whole_inputs {
@@ -38,32 +40,11 @@ fn request_model_module_container_bytes(
     is Some(containers) &&
     @execution.compose_preparation_representation([
       containers,
-      // Only the plural constructor owns this extra ordered Array and its
-      // original prefix/suffix pair records. Singles keep their old fields.
-      closed_values_program_arrays(
-        if model_components > 1 {
-          1L
-        } else {
-          0L
-        },
-        if model_components > 1 {
-          model_components.to_int64()
-        } else {
-          0L
-        },
-        true,
-      ),
+      // Model providers retain the ordered list of checked sequence views.
+      closed_values_program_arrays(component_arrays, model_components, true),
       {
-        record_headers: if model_components > 1 {
-          model_components.to_int64() + 1L
-        } else {
-          0L
-        },
-        reference_slots: if model_components > 1 {
-          2L * model_components.to_int64() + 1L
-        } else {
-          0L
-        },
+        record_headers: model_components + component_arrays,
+        reference_slots: 2L * model_components + component_arrays,
         scalar_words: 0L,
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
@@ -121,7 +102,7 @@ fn[I] begin_request_model_module(
   installed_providers : Int32,
   query_time : @publication_host.ClientQueryTimePreparation?,
   provider_captures~ : Int32 = 0,
-  component_inputs~ : Bool = false,
+  components_factory~ : InstalledModelComponentFactory?,
   whole_inputs~ : Bool = false,
 ) -> @publication_host.PreparedClientProgram raise ClientRequestProgramPlanIssue {
   let retained_graphs = match owner.program_domain_compilation_inputs {
@@ -204,16 +185,20 @@ fn[I] begin_request_model_module(
   let dag = @publication_host.prepared_client_graph(prepared)
   let mut input_segments = 0L
   let mut suffix_steps = 0L
-  if component_inputs {
-    for original in retained_graphs {
-      if original.serialization is None {
-        input_segments += model_component_sequence_count(original)
-        suffix_steps += model_component_suffix_steps(original)
-      }
+  let components = if components_factory is Some(_) {
+    retained_graphs[:]
+  } else {
+    []
+  }
+  for original in components {
+    if original.serialization is None {
+      input_segments += model_component_sequence_count(original)
+      suffix_steps += model_component_suffix_steps(original)
     }
-  } else if captures == 1 && graph.serialization is None {
-    input_segments = model_component_sequence_count(graph)
-    suffix_steps = model_component_suffix_steps(graph)
+  }
+  guard request_model_provider_count(installed_providers, components.length())
+    is Some(provider_count) else {
+    raise Installed(InsufficientCapacity)
   }
   if input_segments > 2147483647L {
     raise Preparation(Policy)
@@ -237,16 +222,12 @@ fn[I] begin_request_model_module(
     request_model_module_container_bytes(
       @strategy.graph_task_count(dag),
       captures,
-      installed_providers,
+      provider_count,
       provider_captures~,
       whole_inputs~,
       input_segments=input_segments.to_int(),
       suffix_steps~,
-      model_components=if component_inputs {
-        retained_graphs.length()
-      } else {
-        0
-      },
+      model_components=components.length(),
     )
     is Some(bytes) else {
     raise Installed(Unsupported)
@@ -417,17 +398,21 @@ fn installed_model_components_for_graph(
 }
 
 ///|
-fn installed_model_component_providers(
+pub type InstalledModelComponentFactory = (
+  Int32,
+  @execution.ExecutionCapacity,
+  @execution.GeneratedSequence,
+  @execution.GeneratedSequence?,
+) -> @local.ManagedProvider
+
+///|
+fn installed_model_components(
   graphs : Array[@publication_host.ClientInferPlanGraph],
   sequences : Array[@execution.GeneratedSequence],
-  base : InstalledTaskProviderFactory,
-  component : (
-    Int32,
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local.ManagedProvider,
-) -> Result[InstalledTaskProviderFactory, ClientInstalledManagedRunIssue] {
+) -> Result[
+  Array[(@execution.GeneratedSequence, @execution.GeneratedSequence?)],
+  ClientInstalledManagedRunIssue,
+] {
   let components = Array(capacity=graphs.length())
   for graph in graphs {
     guard installed_model_components_for_graph(graph, sequences)
@@ -436,13 +421,22 @@ fn installed_model_component_providers(
     }
     components.push(selected)
   }
-  Ok(capacity => {
+  Ok(components)
+}
+
+///|
+fn installed_model_component_providers(
+  base : InstalledTaskProviderFactory,
+  component : InstalledModelComponentFactory,
+  components : Array[(@execution.GeneratedSequence, @execution.GeneratedSequence?)],
+) -> InstalledTaskProviderFactory {
+  capacity => {
     let providers = base(capacity)
     for index, (prefix, suffix) in components {
       providers.push(component(index, capacity, prefix, suffix))
     }
     providers
-  })
+  }
 }
 
 ///|
@@ -505,40 +499,8 @@ pub fn[I] prepare_request_model_source_free_module(
   ],
   terminal_content~ : ClientTerminalModelContentPorts?,
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
-  component_factory~ : ((
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local.ManagedProvider)? = None,
-  components_factory~ : ((
-    Int32,
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local.ManagedProvider)? = None,
+  components_factory~ : InstalledModelComponentFactory?,
 ) -> ClientInstalledManagedSourceFreePreparation raise ClientRequestProgramPlanIssue {
-  if (
-      component_factory is Some(_) &&
-      (compilation.infers.length() != 1 || components_factory is Some(_))
-    ) ||
-    (components_factory is Some(_) && compilation.infers.length() < 2) {
-    raise Preparation(ForeignOriginal)
-  }
-  // The plural callback contributes one actual provider per compiler member.
-  // Add that inventory HERE, once, beside its checked module construction;
-  // the higher bridge supplies only its existing fixed family provider count.
-  let installed_providers = if components_factory is Some(_) {
-    guard request_model_provider_count(
-        installed_providers,
-        compilation.infers.length(),
-      )
-      is Some(total) else {
-      raise Installed(InsufficientCapacity)
-    }
-    total
-  } else {
-    installed_providers
-  }
   let content = prepare_request_model_terminal_content_demand(
     owner, input, compiled, compilation, terminal_content,
   )
@@ -562,8 +524,7 @@ pub fn[I] prepare_request_model_source_free_module(
         0,
         installed_providers,
         query_time,
-        component_inputs=component_factory is Some(_) ||
-          components_factory is Some(_),
+        components_factory~,
       ) catch {
         issue => return Err(issue)
       }
@@ -590,20 +551,12 @@ pub fn[I] prepare_request_model_source_free_module(
           retained_output~,
           terminal_content=provider,
           prepare_providers=sequences => {
-            match (component_factory, components_factory) {
-              (Some(single), None) =>
-                installed_model_component_providers(
-                  compilation.infers,
-                  sequences,
-                  provider_factory,
-                  (_, capacity, prefix, suffix) => single(capacity, prefix, suffix),
-                )
-              (None, Some(multiple)) =>
-                installed_model_component_providers(
-                  compilation.infers, sequences, provider_factory, multiple,
-                )
-              (None, None) => Ok(provider_factory)
-              _ => Err(Unsupported)
+            match components_factory {
+              Some(construct) =>
+                installed_model_components(compilation.infers, sequences).map(components => {
+                  installed_model_component_providers(provider_factory, construct, components)
+                })
+              None => Ok(provider_factory)
             }
           },
           query_time=query_time.map(value => (value, request)),
@@ -780,17 +733,7 @@ pub fn[I] prepare_request_model_capture_module(
   registered_source~ : ClientRegisteredQuerySource? = None,
   native_sources~ : ClientInstalledCapturePlanSources? = None,
   require_keyed_row~ : Bool = false,
-  component_factory~ : ((
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local.ManagedProvider)? = None,
-  components_factory~ : ((
-    Int32,
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local.ManagedProvider)? = None,
+  components_factory~ : InstalledModelComponentFactory?,
   terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue {
   let registered = registered_source is Some(_)
@@ -826,25 +769,6 @@ pub fn[I] prepare_request_model_capture_module(
     ) {
     raise Installed(Unsupported)
   }
-  if (
-      component_factory is Some(_) &&
-      (compilation.infers.length() != 1 || components_factory is Some(_))
-    ) ||
-    (components_factory is Some(_) && compilation.infers.length() < 2) {
-    raise Preparation(ForeignOriginal)
-  }
-  let installed_providers = if components_factory is Some(_) {
-    guard request_model_provider_count(
-        installed_providers,
-        compilation.infers.length(),
-      )
-      is Some(total) else {
-      raise Installed(InsufficientCapacity)
-    }
-    total
-  } else {
-    installed_providers
-  }
   let content = prepare_request_model_terminal_content_demand(
     owner, input, compiled, compilation, terminal_content,
   )
@@ -869,8 +793,7 @@ pub fn[I] prepare_request_model_capture_module(
         installed_providers,
         query_time,
         provider_captures=if providers is Some(_) { count } else { 0 },
-        component_inputs=component_factory is Some(_) ||
-          components_factory is Some(_),
+        components_factory~,
         whole_inputs=whole,
       ) catch {
         issue => return Err(issue)
@@ -940,14 +863,6 @@ pub fn[I] prepare_request_model_capture_module(
           return Err(Preparation(Policy))
         }
         bytes
-      }
-      let model = compilation.infers[0]
-      let input_calls = if components_factory is None &&
-        (count == 1 || component_factory is Some(_)) &&
-        model.serialization is None {
-        model_component_sequence_count(model)
-      } else {
-        0L
       }
       let bytes = if content is None {
         bytes
@@ -1157,27 +1072,13 @@ pub fn[I] prepare_request_model_capture_module(
           contracts.original.ordered_body,
           retained_output~,
           prepare_providers=sequences => {
-            if components_factory is Some(multiple) {
-              return installed_model_component_providers(
-                compilation.infers, sequences, provider_factory, multiple,
-              )
-            }
-            if input_calls == 0L {
-              return Ok(provider_factory)
-            }
-            guard installed_model_components_for_graph(model, sequences)
-              is Some((prefix, suffix)) else {
-              return Err(Unsupported)
-            }
-            model_input.val = Some((prefix, suffix))
-            match component_factory {
-              None => Ok(provider_factory)
-              Some(single) =>
-                Ok(capacity => {
-                  let providers = provider_factory(capacity)
-                  providers.push(single(capacity, prefix, suffix))
-                  providers
+            match components_factory {
+              Some(construct) =>
+                installed_model_components(compilation.infers, sequences).map(components => {
+                  model_input.val = components.get(0)
+                  installed_model_component_providers(provider_factory, construct, components)
                 })
+              None => Ok(provider_factory)
             }
           },
           query_time~,

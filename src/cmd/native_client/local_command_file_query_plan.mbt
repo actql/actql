@@ -12,18 +12,7 @@ fn[I] prepare_local_native_model_file_request_module(
   compilation : @run_host.ClientTaskCompilation,
   source : @local_host.NativeLocalModelSource,
   contracts : @local_values.ClientInstalledSequenceContracts,
-  providers : Int32,
-  component_factory : ((
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local_compute.ManagedProvider)?,
-  components_factory : ((
-    Int32,
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @local_compute.ManagedProvider)?,
+  components_factory : @local_values.InstalledModelComponentFactory,
   readers~ : @local_host.NativeLocalRequestSourceReaders?,
   query_contracts~ : (String, String)?,
 ) -> Result[
@@ -41,8 +30,6 @@ fn[I] prepare_local_native_model_file_request_module(
       compilation,
       source,
       contracts,
-      providers,
-      component_factory,
       components_factory,
       readers~,
       query_contracts~,

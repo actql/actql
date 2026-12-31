@@ -13,7 +13,7 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
   InstalledLocalSubmissionIssue,
 ] {
   let plan = original.plan
-  let (providers, component_factory, components_factory) = plan.managed_provider_factories(
+  let components_factory = plan.managed_components_factory(
     () => self.model.work,
     () => self.model.reads,
     issue => if self.model.issue is None { self.model.issue = Some(issue) },
@@ -30,8 +30,6 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       plan.compilation,
       source,
       contracts,
-      providers,
-      component_factory,
       components_factory,
       readers=original.readers,
       query_contracts=original.query_contracts,
@@ -71,8 +69,6 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       run.definition,
       plan.compilation,
       contracts,
-      providers,
-      component_factory,
       components_factory,
     ) catch {
       issue => {

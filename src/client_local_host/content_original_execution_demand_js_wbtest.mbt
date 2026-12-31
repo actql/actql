@@ -158,6 +158,7 @@ test "same checked Content input shape selects original row and column demand be
     true,
     0,
     _ => [],
+    components_factory=None,
   )
   let model = prepare_installed_mock_model_capture_plan_binding(
     selected_module,

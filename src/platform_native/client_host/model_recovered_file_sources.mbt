@@ -736,7 +736,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     prepared.compiled,
     contracts,
     scopes,
-    1,
+    0,
     native_local_request_provider_factory(),
     (index, _, prefix, suffix) => component(index, prefix, suffix),
     { occurrences, sources: receiving, },

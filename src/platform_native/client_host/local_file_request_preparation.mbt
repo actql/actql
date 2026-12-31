@@ -1456,18 +1456,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   compilation : @host.ClientTaskCompilation,
   source : NativeLocalModelSource,
   contracts : @local.ClientInstalledSequenceContracts,
-  providers : Int32,
-  component_factory : ((
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @compute_local.ManagedProvider)?,
-  components_factory : ((
-    Int32,
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @compute_local.ManagedProvider)?,
+  components_factory : @local.InstalledModelComponentFactory,
   readers~ : NativeLocalRequestSourceReaders?,
   query_contracts~ : (String, String)?,
 ) -> Result[
@@ -1566,11 +1555,10 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
         executing,
         contracts,
         true,
-        providers,
+        0,
         native_local_request_provider_factory(),
         native_sources=Some(capacities),
-        component_factory~,
-        components_factory~,
+        components_factory=Some(components_factory),
         terminal_content=content.map(run => run.model_ports()),
       )
       self.sources = Some(sources)
@@ -1594,18 +1582,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_values_model_module(
   definition : @publication.PublicationContract,
   compilation : @host.ClientTaskCompilation,
   contracts : @local.ClientInstalledSequenceContracts,
-  providers : Int32,
-  component_factory : ((
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @compute_local.ManagedProvider)?,
-  components_factory : ((
-    Int32,
-    @execution.ExecutionCapacity,
-    @execution.GeneratedSequence,
-    @execution.GeneratedSequence?,
-  ) -> @compute_local.ManagedProvider)?,
+  components_factory : @local.InstalledModelComponentFactory,
 ) -> @local.ClientInstalledManagedSourceFreePreparation raise @local.ClientRequestProgramPlanIssue {
   let content = native_scheduled_model_content(compiled, compilation)
   let selected = @local.prepare_request_model_source_free_module(
@@ -1617,10 +1594,9 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_values_model_module(
     compilation,
     contracts,
     true,
-    providers,
+    0,
     native_local_request_provider_factory(),
-    component_factory~,
-    components_factory~,
+    components_factory=Some(components_factory),
     terminal_content=content.map(run => run.model_ports()),
   )
   self.model_content = content

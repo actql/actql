@@ -772,6 +772,7 @@ test "source-free Model and terminal Content admit the same Request and reject m
         0,
         _ => [],
         terminal_content~,
+        components_factory=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -865,6 +866,7 @@ test "one acquired serialized Model retains its original Query module and prefix
       calls.val += 1
       []
     },
+    components_factory=None,
   )
   assert_eq(calls.val, 1)
   assert_eq(original.captures.length(), 1)
@@ -959,6 +961,7 @@ test "a supplied Values stage keeps its original Model and terminal Content thro
     0,
     _ => [],
     terminal_content=Some(ports),
+    components_factory=None,
   )
   assert_true(selected.model_local_requirements(f.prepared) is Some(_))
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
@@ -1074,6 +1077,7 @@ fn assert_join_selected_model_input(nonadjacent : Bool) -> Unit raise {
     0,
     _ => [],
     terminal_content=None,
+    components_factory=None,
   )
   assert_true(selected.model_local_requirements(f.prepared) is Some(_))
   let (sequence, _) = select_installed_model_component(
@@ -1271,6 +1275,7 @@ test "acquired Model and terminal Content adopt the same Request and configured 
         _ => [],
         whole_sources=[source],
         terminal_content~,
+        components_factory=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -1363,6 +1368,7 @@ test "single generic acquired Model binds original Request module and Scope with
     0,
     _ => [],
     providers=Some([Some(provider)]),
+    components_factory=None,
   )
   let before = @resources.ledger_usage(f.parent.ledger)
   assert_true(
@@ -1458,6 +1464,7 @@ test "single native Model retains original Request Query capacity without a Row 
         capture_parent_contract(loader, "actql-query-process-evidence.json"),
       ),
     ),
+    components_factory=None,
   )
   let after = @resources.preparation_capacity_working_extents(capacity, f.input).unwrap()
   let legacy = request_model_material_body_bytes(2, index => {
@@ -1581,6 +1588,7 @@ fn request_acquired_model_capture_fixture(
     0,
     _ => [],
     providers=provider.map(value => [Some(value)]),
+    components_factory=None,
   )
   let plan = prepare_installed_mock_model_capture_plan_binding(
     module_plan,
@@ -1862,6 +1870,7 @@ test "serialized Model adopts the same Request Content prefix and retains both o
           []
         },
         terminal_content=None,
+        components_factory=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -1895,6 +1904,7 @@ test "serialized Model adopts the same Request Content prefix and retains both o
       []
     },
     terminal_content=None,
+    components_factory=None,
   )
   assert_eq(calls.val, 1)
   // An old module-only Plan cannot discard the still-live Content component.
@@ -2125,6 +2135,7 @@ fn request_node_model_plan_inputs() -> (
     0,
     _ => [],
     terminal_content=None,
+    components_factory=None,
   )
   (f, selected_module, prefix)
 }
@@ -2392,6 +2403,7 @@ test "Request acquired Node Model binds original provider and physical Plan on t
           []
         },
         providers=Some([None]),
+        components_factory=None,
       ),
     ) catch {
       issue => Err(issue)
@@ -2420,6 +2432,7 @@ test "Request acquired Node Model binds original provider and physical Plan on t
       []
     },
     providers=Some([Some(provider)]),
+    components_factory=None,
   )
   assert_eq(calls.val, 1)
   let capture = original.captures[0]
@@ -2499,6 +2512,19 @@ test "Request acquired Node Model binds original provider and physical Plan on t
 }
 
 ///|
+fn model_input_fixture_component(
+  index : Int32,
+  capacity : @execution.ExecutionCapacity,
+  _prefix : @execution.GeneratedSequence,
+  _suffix : @execution.GeneratedSequence?,
+) -> @local.ManagedProvider {
+  guard index == 0 else { abort("expected the first checked Model component") }
+  @local.managed_provider(_ => false, _ => Some(capacity), (_, _, _, _, _) => {
+    Err(@connector.ComputeUnsupported)
+  })
+}
+
+///|
 // Real checked one-Source occurrence, compiler, provider capacity and shared
 // Scope. Resource admission/physical transport are explicit component ports;
 // no normal Account, Model send, Store operation or ACK is issued here.
@@ -2538,6 +2564,7 @@ fn request_plain_captured_model_case(
     0,
     _ => [],
     providers=Some([Some(provider)]),
+    components_factory=Some(model_input_fixture_component),
   )
   let after = @resources.preparation_capacity_working_extents(
     f.parent.program_capacity.unwrap(),
@@ -2814,6 +2841,7 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
     0,
     _ => [],
     whole_sources=[source],
+    components_factory=Some(model_input_fixture_component),
   )
   let prefix = prepared_request_model_input_prefix(plan).unwrap()
   let requirements = @execution.generated_sequence_requirements(prefix, 100).unwrap()
@@ -2972,6 +3000,7 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
       0,
       _ => [],
       whole_sources=[source],
+      components_factory=None,
     )
     let layout = request_node_model_layout_declaration(f.graph)
     let plan = prepare_request_node_model_capture_plan(
@@ -3309,10 +3338,11 @@ test "plain Node Model input lowering is backed on the same Request before modul
       @publication_host.prepared_client_graph(f.prepared),
     ),
     1,
-    0,
+    1,
     provider_captures=1,
     input_segments=1,
     suffix_steps=0L,
+    model_components=1,
   ).unwrap()
   let protocols = request_model_material_body_bytes(2, index => {
     if index == 0 {
@@ -3350,6 +3380,7 @@ test "plain Node Model input lowering is backed on the same Request before modul
       []
     },
     providers=Some([Some(provider)]),
+    components_factory=Some(model_input_fixture_component),
   )
   |> ignore
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
@@ -3389,6 +3420,7 @@ test "plain Model module retains its original input segments without getters pre
       0,
       _ => [],
       providers=Some([Some(provider)]),
+      components_factory=Some(model_input_fixture_component),
     )
     let before = @resources.preparation_capacity_working_extents(
       f.parent.program_capacity.unwrap(),
@@ -3459,10 +3491,11 @@ test "plain Model refused input construction keeps the same parent and enters no
       @publication_host.prepared_client_graph(f.prepared),
     ),
     1,
-    0,
+    1,
     provider_captures=1,
     input_segments=1,
     suffix_steps=0L,
+    model_components=1,
   ).unwrap()
   threshold.val = before.0 + controls
   let factories = Ref(0)
@@ -3489,6 +3522,7 @@ test "plain Model refused input construction keeps the same parent and enters no
           []
         },
         providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
+        components_factory=Some(model_input_fixture_component),
       ),
     ) catch {
       issue => Err(issue)
@@ -3529,10 +3563,11 @@ test "plain Model component factory receives the already backed original input b
     [2048L],
     f.contracts,
     true,
-    1,
+    0,
     _ => [],
     providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
-    component_factory=Some((capacity, prefix, suffix) => {
+    components_factory=Some((index, capacity, prefix, suffix) => {
+      guard index == 0 else { abort("expected the first checked Model component") }
       calls.val += 1
       captured.val = Some(prefix)
       // No physical execution can be started by this fixture component.
@@ -3608,9 +3643,10 @@ test "two Source singleton Model component keeps its backed original prefix and 
       [2048L, 2048L],
       f.contracts,
       true,
-      1,
+      0,
       _ => [],
-      component_factory=Some((capacity, original_prefix, original_suffix) => {
+      components_factory=Some((index, capacity, original_prefix, original_suffix) => {
+        guard index == 0 else { abort("expected the first checked Model component") }
         let current = @resources.preparation_capacity_working_extents(
           f.parent.program_capacity.unwrap(),
           f.input,
@@ -3674,9 +3710,10 @@ test "two Source singleton Model component refuses original current loss before 
         [2048L, 2048L],
         f.contracts,
         true,
-        1,
+        0,
         _ => [],
-        component_factory=Some((capacity, _, _) => {
+        components_factory=Some((index, capacity, _, _) => {
+          guard index == 0 else { abort("expected the first checked Model component") }
           calls.val += 1
           @local.managed_provider(_ => false, _ => Some(capacity), (
             _,
@@ -5817,9 +5854,10 @@ test "captured reusable inputs retain one owner and fund only missing import cop
     [2048L, 2048L],
     f.contracts,
     false,
-    1,
+    0,
     _ => [],
-    component_factory=Some((capacity, _, _) => {
+    components_factory=Some((index, capacity, _, _) => {
+      guard index == 0 else { abort("expected the first checked Model component") }
       @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
         starts.val += 1
         Err(@connector.ComputeUnsupported)
@@ -6014,9 +6052,10 @@ test "captured unavailable originals receive no missing-copy credit or provider 
     [2048L, 2048L],
     f.contracts,
     false,
-    1,
+    0,
     _ => [],
-    component_factory=Some((capacity, _, _) => {
+    components_factory=Some((index, capacity, _, _) => {
+      guard index == 0 else { abort("expected the first checked Model component") }
       @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
         starts.val += 1
         Err(@connector.ComputeUnsupported)
@@ -6172,6 +6211,7 @@ test "adopted captured Model reads only its retained original prefix before payl
     0,
     _ => [],
     providers=Some([Some(provider)]),
+    components_factory=Some(model_input_fixture_component),
   )
   let expected = prepared_request_model_input_prefix(original).unwrap()
   let plan = prepare_installed_mock_model_capture_plan_binding(
@@ -6335,6 +6375,7 @@ test "Request wide Query shape quote funds its same admitted Source before modul
       []
     },
     providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
+    components_factory=None,
   )
   let query = @query.query_sequence_requirement(
     @planning.query_material_owner(

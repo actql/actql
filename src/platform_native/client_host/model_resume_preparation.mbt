@@ -1488,7 +1488,7 @@ pub fn[Input, Providers] admit_original_recovered_model_work(
         prepared.compiled,
         contracts,
         scopes,
-        1,
+        0,
         native_local_request_provider_factory(),
         (index, _, prefix, suffix) => component(index, prefix, suffix),
         terminal_content=reads.terminal_content.map(value => value.model_ports()),
