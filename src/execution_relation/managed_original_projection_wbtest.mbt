@@ -571,6 +571,10 @@ test "managed completed projection preserves an exact empty original without row
   let original = managed_projection_original(owner)
   assert_eq(completed_row_count(original), 0)
   let values = managed_projection_stream(owner, original)
+  let live = Ref(true)
+  let retention = prepare_managed_output_retention_port(values, (
+    receipt : ManagedOutputValueReceipt,
+  ) => Some((receipt, 7, 128L, () => live.val))).unwrap()
   let receipt = finish_managed_output_values(values).unwrap()
   guard receipt.completed_projection is Some((identity, target)) else {
     abort("the exact completed empty copy has no missing rows")
@@ -578,6 +582,55 @@ test "managed completed projection preserves an exact empty original without row
   assert_eq(receipt.rows, 0)
   assert_true(physical_equal(identity, original.completion.result_identity))
   assert_eq(target, original.target)
+  let material = retain_managed_output(retention, receipt).unwrap()
+  let generated = prepare_completion(
+    registered_relation_contracts(),
+    prepared_sequence(owner),
+    ["values_0"],
+    10000,
+    1000,
+  ).unwrap()
+  let port = prepare_managed_completion_port(
+    selected_managed_execution_profile(),
+    generated,
+    target,
+    1000,
+    10000,
+    (_ : Unit) => Some(material),
+  ).unwrap()
+  let output = complete_managed_output(port, ()).unwrap()
+  let geometry = managed_publication_bridge_import_geometry(
+    output, material, 2, 3,
+  ).unwrap()
+  assert_eq(geometry.max_rows, 0)
+  assert_eq(geometry.row.max_bytes, 3)
+  // "values_0" is verified twice and both original schema names once.
+  assert_eq(geometry.name_bytes, 18)
+  assert_true(
+    prepare_managed_publication_bridge(
+      output,
+      material,
+      geometry.max_rows,
+      geometry.values,
+      geometry.entries,
+      geometry.name_bytes - 1,
+    )
+    is Err(Completion(Limit)),
+  )
+  let bridge = prepare_managed_publication_bridge(
+    output,
+    material,
+    geometry.max_rows,
+    geometry.values,
+    geometry.entries,
+    geometry.name_bytes,
+  ).unwrap()
+  let converted = finish_managed_publication_bridge(bridge).unwrap()
+  assert_eq(completed_row_count(converted), 0)
+  assert_true(completed_output_same_occurrence(original, converted))
+  live.val = false
+  assert_false(completed_output_available(converted))
+  close_managed_publication_bridge(bridge)
 }
 
 ///|
