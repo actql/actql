@@ -300,21 +300,20 @@ pub fn admit_client_effect_run_materials(
               return Err(Normalization(ForeignCatalog))
             }
           None =>
-            if !(inventory is MappedCreate(_) &&
-              issued.original.inventory is MappedCreate(_)) {
+            if !(inventory.kind is MappedCreate(_) &&
+              issued.original.inventory.kind is MappedCreate(_)) {
               return Err(Normalization(ForeignCatalog))
             }
         }
       }
-      if !client_effect_material_read_funded(
-          "normalization_read", wire, 32, 8, before_body,
-        ) {
-        return Err(Input(MaterialsConstructionRefused("normalization_read")))
-      }
       let journal = match
-        admit_effect_normalization_material_journal(wire, inventory) {
+        admit_effect_normalization_material_journal(
+          wire,
+          inventory,
+          before_body,
+        ) {
         Ok(value) => value
-        Err(issue) => return Err(Normalization(issue))
+        Err(issue) => return Err(issue)
       }
       // Preserve original nominal mapped-create custody on a legacy Template.
       // Generic wire cannot acquire this exception, and update never uses it.

@@ -253,22 +253,21 @@ pub fn restore_client_effect_run_normalization(
   // The retained original checker inventory, not wire shape or execution
   // success, supplies the applicability proof. Missing/unsupported proof
   // remains a refusal even if the supplied journal has the fixed empty CID.
-  let inventory = match materials.compilation.normalization_profile {
+  match materials.compilation.normalization_profile {
     Some(inventory) => {
       if !client_effect_normalization_inventory_matches(inventory, prepared) {
         return Err(ForeignPreparation)
       }
-      inventory
     }
     None => {
       guard custody.issued is Some(issued) &&
         issued.normalization_profile is None &&
-        issued.original.inventory is MappedCreate(_) else {
+        issued.original.inventory.kind is MappedCreate(_) else {
         return Err(UnverifiedOriginalMaterials)
       }
       // Existing nominal create material custody on the legacy Template is
       // retained. It does not authorize update or unverified wire restoration.
-      if !(custody.inventory is MappedCreate(_)) {
+      if !(custody.inventory.kind is MappedCreate(_)) {
         return Err(ForeignCatalog)
       }
       if !client_effect_normalization_inventory_matches(
@@ -277,18 +276,10 @@ pub fn restore_client_effect_run_normalization(
         ) {
         return Err(ForeignPreparation)
       }
-      custody.inventory
     }
   }
   let journal = custody.journal
   if custody.journal_wire != @publication.run_evidence_value_json(journal) {
-    return Err(SubstitutedJournal)
-  }
-  // Saved Source journal correspondence was checked at original material
-  // admission. Empty profiles also retain their independently frozen digest.
-  if client_effect_normalization_inventory_journal_cid(inventory)
-    is Some(expected) &&
-    @publication.run_evidence_value_identity(journal) != expected {
     return Err(SubstitutedJournal)
   }
   Ok(journal)
@@ -314,47 +305,20 @@ pub fn client_effect_normalization_materials_cid(
 fn admit_effect_normalization_material_journal(
   wire : String,
   inventory : ClientEffectNormalizationInventory,
-) -> Result[@publication.RunEvidenceValue, ClientEffectNormalizationIssue] {
-  let journal = match
-    @publication.admit_run_evidence_value(
-      "normalization_journal", wire, 1024, 32, 8,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Evidence(issue))
+  before_body : ((String, Int32, Int32, Int32) -> Bool)?,
+) -> Result[@publication.RunEvidenceValue, ClientEffectRunMaterialsIssue] {
+  let original = inventory.journal
+  let measured = inventory.construction
+  let shape = measured.complete
+  if before_body is Some(fund) &&
+    !fund("normalization_read", shape.bytes, shape.nodes, shape.depth) {
+    return Err(Input(MaterialsConstructionRefused("normalization_read")))
   }
-  if wire != @publication.run_evidence_value_json(journal) {
-    return Err(SubstitutedJournal)
-  }
-  if client_effect_normalization_inventory_journal_cid(inventory)
-    is Some(expected) &&
-    @publication.run_evidence_value_identity(journal) != expected {
-    return Err(SubstitutedJournal)
-  }
-  if client_effect_normalization_journal_inventory(inventory)
-    is Some((computation, catalog)) {
-    // The admitted journal owns its verified digest. Compare the complete
-    // canonical wire to the actual checked completion occurrences without making
-    // a second journal or reissuing a digest from the saved input.
-    let matches = try {
-      let comparison = @encode.comparing_writer(wire, 1024, 32, 8)
-      match
-        emit_local_common_normalization_journal(
-          computation,
-          comparison,
-          identity=Some(@publication.run_evidence_value_identity(journal)),
-          rule_catalog_cid=Some(catalog),
-        ) {
-        Err(_) => return Err(ForeignPreparation)
-        Ok(_) => ()
-      }
-      let (matches, _, _, _) = @encode.finish_comparison_usage(comparison)
-      matches
-    } catch {
-      _ => false
-    }
-    if !matches {
-      return Err(SubstitutedJournal)
-    }
-  }
-  Ok(journal)
+  admit_measured_common_normalization_journal(
+    original, wire, measured,
+  ).map_err(issue => {
+    ClientEffectRunMaterialsIssue::Normalization(
+      effect_common_normalization_issue(issue),
+    )
+  })
 }

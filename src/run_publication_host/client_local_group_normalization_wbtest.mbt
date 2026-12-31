@@ -22,7 +22,7 @@ fn local_group_normalization(
     @checked.local_completion_free_inventory_uses_groups(
       match issued.audit {
         CompletionFree(value) => value
-        SortCompletion(_) | Common(_) =>
+        SortCompletion(_) | Common(_, _) =>
           fail("completion-free legacy original expected")
       },
     ),

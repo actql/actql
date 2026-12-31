@@ -15,7 +15,15 @@ pub(all) struct ClientLocalNormalizationLimits {
 struct ClientLocalNormalizationPreparation {
   owner : PreparedClientProgram
   inventory : @checked.LocalCommonNormalizationInventory
+  journal : ClientNormalizationJournalOriginal
   limits : ClientLocalNormalizationLimits
+}
+
+///|
+/// The checked records and its catalogue are selected together once.
+priv struct ClientNormalizationJournalOriginal {
+  computation : @checked.LocalCommonNormalizationInventory?
+  catalog : String
 }
 
 ///|
@@ -80,48 +88,21 @@ pub fn admit_measured_prepared_client_local_normalization(
       local_normalization_catalog_cid(cached.audit),
     ).map(_ => cached)
   }
-  let limits = original.limits
-  let shape = construction.complete
-  if shape.bytes > limits.max_wire_bytes ||
-    shape.nodes > limits.max_nodes ||
-    shape.depth > limits.max_depth {
+  if !normalization_construction_fits(construction, original.limits) {
     return Err(Evidence(@publication.RunEvidenceInvalidLimits))
   }
   let evidence = match
-    @publication.admit_run_evidence_value(
-      "normalization_journal",
+    admit_measured_common_normalization_journal(
+      original.journal,
       wire,
-      shape.bytes,
-      shape.nodes,
-      shape.depth,
+      construction,
     ) {
-    Err(issue) => return Err(Evidence(issue))
+    Err(issue) => return Err(issue)
     Ok(value) => value
-  }
-  // The saved identity is checked by its existing evidence Owner. Re-emitting
-  // only the audited fields with that identity compares the complete saved
-  // catalogue, paths, rules and authored/canonical pairs. No CID is reissued.
-  let expected = try {
-    let writer = @encode.writer(shape.bytes, shape.nodes, shape.depth)
-    match
-      emit_local_common_normalization_journal(
-        original.inventory,
-        writer,
-        identity=Some(@publication.run_evidence_value_identity(evidence)),
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    @encode.finish(writer)
-  } catch {
-    _ => return Err(Evidence(@publication.RunEvidenceEncoding))
-  }
-  if expected != wire {
-    return Err(SubstitutedJournal)
   }
   let restored : ClientLocalNormalization = {
     preparation: owner,
-    audit: Common(original.inventory),
+    audit: Common(original.inventory, original.journal.catalog),
     evidence,
   }
   owner.local_normalization = NormalizationReady(restored)
@@ -153,7 +134,10 @@ pub fn observe_prepare_client_local_normalization(
   )
   (
     result
-    .map(inventory => { owner, inventory, limits, })
+    .map(inventory => {
+      let catalog = common_normalization_catalog_cid(inventory)
+      { owner, inventory, journal: { computation: Some(inventory), catalog, }, limits, }
+    })
     .map_err(issue => CommonInventory(issue)),
     work,
   )
@@ -180,35 +164,127 @@ pub fn measure_client_local_normalization_construction(
     return Err(ForeignPreparation)
   }
   let limits = original.limits
+  measure_common_normalization_construction(
+    original.journal,
+    {
+      bytes: limits.max_wire_bytes,
+      nodes: limits.max_nodes,
+      depth: limits.max_depth,
+    },
+  )
+}
+
+///|
+fn normalization_construction_fits(
+  construction : ClientLocalNormalizationConstruction,
+  limits : ClientLocalNormalizationLimits,
+) -> Bool {
+  let { body, complete, } = construction
+  body.bytes > 0 &&
+  body.bytes <= complete.bytes &&
+  body.nodes > 0 &&
+  body.nodes <= complete.nodes &&
+  body.depth > 0 &&
+  body.depth <= complete.depth &&
+  complete.bytes <= limits.max_wire_bytes &&
+  complete.nodes <= limits.max_nodes &&
+  complete.depth <= limits.max_depth
+}
+
+///|
+fn measure_common_normalization_construction(
+  original : ClientNormalizationJournalOriginal,
+  limits : @checked.CompileArtifactLimits,
+) -> Result[ClientLocalNormalizationConstruction, ClientLocalNormalizationIssue] {
   try {
     let body = @encode.construction_measuring_writer(
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      Int32::min(4, limits.max_depth),
+      limits.bytes,
+      limits.nodes,
+      limits.depth,
     )
-    match emit_local_common_normalization_journal(original.inventory, body) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    emit_local_common_normalization_journal(original, body)
     let body = @encode.finish_construction_measurement(body)
     let complete = @encode.construction_measuring_writer(
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      Int32::min(4, limits.max_depth),
+      limits.bytes,
+      limits.nodes,
+      limits.depth,
     )
-    match
-      emit_local_common_normalization_journal(
-        original.inventory,
-        complete,
-        identity=Some("sha256:" + "a".repeat(64)),
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    emit_local_common_normalization_journal(
+      original, complete, identity=Some("sha256:" + "a".repeat(64)),
+    )
     let complete = @encode.finish_construction_measurement(complete)
     Ok({ body, complete, })
   } catch {
     _ => Err(Evidence(@publication.RunEvidenceEncoding))
+  }
+}
+
+///|
+fn seal_measured_common_normalization_journal(
+  original : ClientNormalizationJournalOriginal,
+  construction : ClientLocalNormalizationConstruction,
+) -> Result[@publication.RunEvidenceValue, ClientLocalNormalizationIssue] {
+  let { body, complete, } = construction
+  let wire = try {
+    let writer = @encode.writer(body.bytes, body.nodes, body.depth)
+    emit_local_common_normalization_journal(original, writer)
+    @encode.finish(writer)
+  } catch {
+    _ => return Err(Evidence(@publication.RunEvidenceEncoding))
+  }
+  @publication.seal_run_evidence_value(
+    "normalization_journal",
+    wire,
+    complete.bytes,
+    complete.nodes,
+    complete.depth,
+  ).map_err(issue => ClientLocalNormalizationIssue::Evidence(issue))
+}
+
+///|
+fn admit_measured_common_normalization_journal(
+  original : ClientNormalizationJournalOriginal,
+  wire : String,
+  construction : ClientLocalNormalizationConstruction,
+) -> Result[@publication.RunEvidenceValue, ClientLocalNormalizationIssue] {
+  let shape = construction.complete
+  guard @scalar.utf8_length_within(wire, shape.bytes) is Some(bytes) &&
+    bytes == shape.bytes else {
+    return Err(SubstitutedJournal)
+  }
+  let evidence = match
+    @publication.admit_run_evidence_value(
+      "normalization_journal",
+      wire,
+      shape.bytes,
+      shape.nodes,
+      shape.depth,
+    ) {
+    Err(issue) => return Err(Evidence(issue))
+    Ok(value) => value
+  }
+  // Only compare the original audited fields and the admitted identity. The
+  // comparison allocates no second journal and never substitutes a new CID.
+  let matches = try {
+    let writer = @encode.comparing_writer(
+      wire,
+      shape.bytes,
+      shape.nodes,
+      shape.depth,
+    )
+    emit_local_common_normalization_journal(
+      original, writer,
+      identity=Some(@publication.run_evidence_value_identity(evidence)),
+    )
+    let (matches, _, _, _) = @encode.finish_comparison_usage(writer)
+    matches
+  } catch {
+    _ => false
+  }
+  if matches {
+    Ok(evidence)
+  } else {
+    Err(SubstitutedJournal)
   }
 }
 
@@ -218,6 +294,22 @@ pub fn measure_client_local_normalization_construction(
 /// algorithm occurs. A cached original is returned only with its exact owner.
 pub fn finish_prepared_client_local_normalization(
   original : ClientLocalNormalizationPreparation,
+) -> Result[ClientLocalNormalization, ClientLocalNormalizationIssue] {
+  if original.owner.local_normalization is NormalizationReady(cached) {
+    return prepared_client_local_normalization_evidence(original.owner, cached).map(_ =>
+        cached,
+    )
+  }
+  measure_client_local_normalization_construction(original).bind(geometry => {
+    finish_measured_prepared_client_local_normalization(original, geometry)
+  })
+}
+
+///|
+/// Use the exact construction already reserved by the original Request.
+pub fn finish_measured_prepared_client_local_normalization(
+  original : ClientLocalNormalizationPreparation,
+  construction : ClientLocalNormalizationConstruction,
 ) -> Result[ClientLocalNormalization, ClientLocalNormalizationIssue] {
   let owner = original.owner
   if owner.local_normalization is NormalizationRetired {
@@ -236,39 +328,20 @@ pub fn finish_prepared_client_local_normalization(
     return Err(ForeignPreparation)
   }
   let limits = original.limits
-  let remaining = (
-      limits.max_work - client_local_normalization_preparation_work(original)
-    ) /
-    4
-  let bytes = Int32::min(limits.max_wire_bytes, remaining)
-  let wire = local_common_normalization_journal_body(
-    original.inventory,
-    bytes,
-    max_nodes=limits.max_nodes,
-    max_depth=limits.max_depth,
-    selected_wire_ceiling=limits.max_wire_bytes,
-  )
-  let wire = match wire {
-    Err(issue) => return Err(issue)
-    Ok(wire) => wire
-  }
-  if @utf8.encode(wire).length() > remaining {
-    return Err(CommonInventory(BudgetExceeded))
+  if !normalization_construction_fits(construction, limits) {
+    return Err(Evidence(@publication.RunEvidenceInvalidLimits))
   }
   let evidence = match
-    @publication.seal_run_evidence_value(
-      "normalization_journal",
-      wire,
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
+    seal_measured_common_normalization_journal(
+      original.journal,
+      construction,
     ) {
-    Err(issue) => return Err(Evidence(issue))
+    Err(issue) => return Err(issue)
     Ok(value) => value
   }
   let issued : ClientLocalNormalization = {
     preparation: owner,
-    audit: Common(original.inventory),
+    audit: Common(original.inventory, original.journal.catalog),
     evidence,
   }
   owner.local_normalization = NormalizationReady(issued)

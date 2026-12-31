@@ -426,6 +426,9 @@ fn audit_common_mapped_write_normalization_inventory(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  if local_common_normalization_uses_relation_completion(computation) {
+    return Err(CompletionObserved)
+  }
   let audited_work = match
     audit_local_mapped_write(
       candidate.computation,
@@ -441,8 +444,8 @@ fn audit_common_mapped_write_normalization_inventory(
 }
 
 ///|
-/// Each installed write profile uses the original computation inventory and
-/// pays once for checking that only Source completions were observed.
+/// Reuse the checked CASE and relation completions. Only Source completion
+/// requires the original profile's separate permission to select a view.
 fn audit_common_effect_source_inventory(
   candidate : EffectProgramStaticCandidate,
   allow_source_completion : Bool,
@@ -459,22 +462,11 @@ fn audit_common_effect_source_inventory(
     Err(CompletionObserved) => return Err(CompletionObserved)
     Err(_) => return Err(ProfileNotInstalled)
   }
-  let count = local_common_normalization_entry_count(computation)
   if local_common_normalization_uses_source_completion(computation) &&
     !allow_source_completion {
     return Err(CompletionObserved)
   }
-  let work = local_common_normalization_inventory_work(computation)
-  if count > 10000 - work {
-    return Err(ProfileNotInstalled)
-  }
-  for entry in computation.entries {
-    match entry.original {
-      Source(_) | CaseElse(_, _) => ()
-      Relation(_) => return Err(CompletionObserved)
-    }
-  }
-  Ok((computation, work + count))
+  Ok((computation, local_common_normalization_inventory_work(computation)))
 }
 
 ///|

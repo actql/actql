@@ -33,7 +33,7 @@ pub fn local_common_normalization_retained_extent(
       }
       CaseElse(_, _) => {
         cases += 1L
-        [entry.path, entry.canonical]
+        [entry.path, entry.authored, entry.canonical]
       }
     }
     for text in texts {
@@ -48,8 +48,9 @@ pub fn local_common_normalization_retained_extent(
       units = next
     }
   }
-  // Inventory 1H/4R/1W. Relation adds its original entry plus the common
-  // record (1H/4R) and tagged original (1H/1R/1W). Source owns only its
+  // Inventory and audited rule set: 2H/5R/4W. Relation adds its original
+  // entry plus the common record (1H/5R) and tagged original (1H/1R/1W).
+  // The additional rule reference borrows a static string. Source owns only its
   // pointer String beside that common record/tag; resolver/name are borrowed.
   // CASE borrows the checked expression and retains its path and typed NULL.
   // SortOrder/strategy/Some and spare array slots retain their existing cost.
@@ -57,26 +58,26 @@ pub fn local_common_normalization_retained_extent(
     (
       {
         record_headers: array.record_headers +
-        1L +
+        2L +
         relations * 6L +
         sources * 3L +
-        cases * 4L +
+        cases * 5L +
         orders * 3L,
         reference_slots: array.reference_slots +
-        4L +
-        relations * 10L +
-        sources * 5L +
-        cases * 7L +
+        5L +
+        relations * 11L +
+        sources * 6L +
+        cases * 9L +
         orders * 5L,
         scalar_words: array.scalar_words +
-        1L +
+        4L +
         relations * 4L +
         sources * 2L +
-        cases * 4L +
+        cases * 5L +
         orders,
       },
       units,
-      1L + relations * 4L + sources * 2L + cases * 3L,
+      1L + relations * 4L + sources * 2L + cases * 4L,
     ),
   )
 }

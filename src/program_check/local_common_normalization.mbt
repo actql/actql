@@ -16,7 +16,15 @@ struct LocalCommonNormalizationInventory {
   requirements : @context.StageRequirementClosure
   parameters : @parameters.BoundValues
   entries : Array[LocalCommonNormalizationEntry]
+  rules : LocalCommonNormalizationRules
   audited_work : Int32
+}
+
+///|
+priv struct LocalCommonNormalizationRules {
+  case_else : Bool
+  source : Bool
+  relation : Bool
 }
 
 ///|
@@ -29,6 +37,7 @@ priv enum LocalCommonNormalizationOriginal {
 ///|
 priv struct LocalCommonNormalizationEntry {
   original : LocalCommonNormalizationOriginal
+  rule : String
   path : String
   authored : String
   canonical : String
@@ -56,6 +65,17 @@ fn local_common_charge(
 }
 
 ///|
+fn local_common_path_prefix(left : String, right : String) -> Int32 {
+  let limit = left.length().min(right.length())
+  for index in 0..<limit {
+    if left[index] != right[index] {
+      return index
+    }
+  }
+  limit
+}
+
+///|
 fn local_common_entry(
   entries : Array[LocalCommonNormalizationEntry],
   entry : LocalCommonNormalizationEntry,
@@ -63,15 +83,19 @@ fn local_common_entry(
 ) -> Unit raise LocalCommonAuditFailure {
   for prior in entries {
     local_common_charge(budget, 1)
-    budget.remaining = local_sort_text_work(prior.path, budget.remaining).unwrap_or_else(() => {
-        raise LocalCommonAuditFailure(BudgetExceeded)
-      },
-    )
-    budget.remaining = local_sort_text_work(entry.path, budget.remaining).unwrap_or_else(() => {
-        raise LocalCommonAuditFailure(BudgetExceeded)
-      },
-    )
-    if prior.path == entry.path {
+    // The comparison stops at the first unequal code unit. Charge the
+    // examined prefix, including its boundary, rather than both full paths.
+    let shared = local_common_path_prefix(prior.path, entry.path)
+    local_common_charge(budget, shared)
+    if shared == prior.path.length() && shared == entry.path.length() {
+      // Several CASE expressions may occur in one authored text slot. Their
+      // checked text ranges supply the within-slot original occurrence.
+      if prior.authored != entry.authored &&
+        prior.original is CaseElse(left, _) &&
+        entry.original is CaseElse(right, _) &&
+        physical_equal(left, right) {
+        continue
+      }
       let same = match (prior.original, entry.original) {
         (Relation(left), Relation(right)) =>
           physical_equal(left.operation, right.operation)
@@ -250,6 +274,7 @@ fn audit_local_common_normalization_inventory(
                       entries,
                       {
                         original: Relation(entry),
+                      rule: local_sort_entry_rule(entry).unwrap(),
                         path: entry.path,
                         authored: entry.authored,
                         canonical: entry.canonical,
@@ -272,6 +297,7 @@ fn audit_local_common_normalization_inventory(
                     entries,
                     {
                       original: Relation(entry),
+                      rule: local_sort_entry_rule(entry).unwrap(),
                       path: entry.path,
                       authored: entry.authored,
                       canonical: entry.canonical,
@@ -345,11 +371,23 @@ fn audit_local_common_normalization_inventory(
       return Err(BudgetExceeded)
     }
     budget.remaining = left
+    let mut case_else = false
+    let mut source = false
+    let mut relation = false
+    for entry in entries {
+      local_common_charge(budget, 1)
+      match entry.original {
+        CaseElse(_, _) => case_else = true
+        Source(_) => source = true
+        Relation(_) => relation = true
+      }
+    }
     Ok({
       owner,
       requirements: owner.requirements,
       parameters,
       entries,
+      rules: { case_else, source, relation, },
       audited_work: max_work - budget.remaining,
     })
   } catch {
@@ -399,41 +437,30 @@ pub fn local_common_normalization_entry_at(
   inventory : LocalCommonNormalizationInventory,
   index : Int32,
 ) -> (String, String, String, String)? {
-  guard inventory.entries.get(index) is Some(entry) &&
-    local_common_entry_rule(entry) is Some(rule) else {
-    return None
-  }
-  Some((entry.path, rule, entry.authored, entry.canonical))
+  inventory.entries.get(index).map(entry => {
+    (entry.path, entry.rule, entry.authored, entry.canonical)
+  })
 }
 
 ///|
 pub fn local_common_normalization_uses_source_completion(
   inventory : LocalCommonNormalizationInventory,
 ) -> Bool {
-  inventory.entries.any(entry => entry.original is Source(_))
+  inventory.rules.source
 }
 
 ///|
 pub fn local_common_normalization_uses_case_completion(
   inventory : LocalCommonNormalizationInventory,
 ) -> Bool {
-  inventory.entries.any(entry => entry.original is CaseElse(_, _))
+  inventory.rules.case_else
 }
 
 ///|
-pub fn local_common_normalization_has_other_completion(
+pub fn local_common_normalization_uses_relation_completion(
   inventory : LocalCommonNormalizationInventory,
 ) -> Bool {
-  inventory.entries.any(entry => !(entry.original is CaseElse(_, _)))
-}
-
-///|
-fn local_common_entry_rule(entry : LocalCommonNormalizationEntry) -> String? {
-  match entry.original {
-    Relation(original) => local_sort_entry_rule(original)
-    Source(original) => @sourceviews.completion_rule(original)
-    CaseElse(_, _) => Some("expression.case_implicit_else")
-  }
+  inventory.rules.relation
 }
 
 ///|
@@ -450,18 +477,28 @@ fn canonical_local_common_entries(
         return None
       }
       remaining = left
-      let comparison = @canonical.compare_utf16(
-        entries[at - 1].path,
-        entries[at].path,
-      )
+      let previous = entries[at - 1]
+      let current = entries[at]
+      let mut comparison = @canonical.compare_utf16(previous.path, current.path)
+      if comparison == 0 {
+        // local_common_entry has already rejected foreign same-path records.
+        guard local_sort_text_work(previous.authored, remaining) is Some(left) &&
+          local_sort_text_work(current.authored, left) is Some(left) else {
+          return None
+        }
+        remaining = left
+        comparison = @canonical.compare_utf16(
+          previous.authored,
+          current.authored,
+        )
+      }
       if comparison == 0 {
         return None
       }
       if comparison < 0 {
         break
       }
-      let previous = entries[at - 1]
-      entries[at - 1] = entries[at]
+      entries[at - 1] = current
       entries[at] = previous
       at -= 1
     }

@@ -117,7 +117,7 @@ fn request_effect_material_purpose(purpose : String) -> (Int32, Bool)? {
     "prepared_invocation_read" => Some((7, true))
     "run_authorization_read" => Some((8, true))
     "request_read" => Some((9, true))
-    "normalization_read" => Some((10, true))
+    "normalization" | "normalization_read" => Some((10, true))
     "run_definition_read" => Some((11, true))
     "model_execution" => Some((12, false))
     "model_inventory" => Some((13, false))
@@ -156,7 +156,7 @@ fn request_effect_material_body_layout(
     let evidence = match purpose {
       "prepared_invocation_read" => Some("prepared_invocation")
       "run_authorization_read" => Some("run_authorization")
-      "normalization_read" => Some("normalization_journal")
+      "normalization" | "normalization_read" => Some("normalization_journal")
       _ => None
     }
     if evidence is Some(name) {
@@ -193,6 +193,35 @@ fn request_effect_material_body_layout(
       // Existing evidence admission parses and validates the actual generated
       // schema, copies the identity-free root, hashes it, then stringifies the
       // complete evidence. The shared complete codec owns these constructors.
+      let scratch = if purpose == "normalization" {
+        // The measured body writer finishes before sealing. Its returned
+        // body String stays live through the shared evidence codec.
+        guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
+          is Some(writer) &&
+          @execution.preparation_representation_cost({
+            record_headers: writer.record_headers,
+            reference_slots: writer.reference_slots,
+            scalar_words: writer.scalar_words,
+            owned_utf16_units: writer.owned_utf16_units,
+            owned_wire_bytes: 0L,
+          })
+          is Some(write) &&
+          @execution.preparation_representation_cost({
+            record_headers: 1L,
+            reference_slots: 0L,
+            scalar_words: 0L,
+            owned_utf16_units: bytes.to_int64(),
+            owned_wire_bytes: 0L,
+          })
+          is Some(body) &&
+          @execution.checked_preparation_add_product(scratch, body, 1L)
+          is Some(seal) else {
+          return None
+        }
+        Int64::max(write, seal)
+      } else {
+        scratch
+      }
       return Some((retained, scratch))
     }
     if purpose == "source_free_policy_read" {

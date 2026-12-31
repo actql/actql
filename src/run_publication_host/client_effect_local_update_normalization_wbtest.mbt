@@ -155,7 +155,7 @@ test "original mapped update has a distinct completion-free normalization proof"
     @publication.run_evidence_value_identity(evidence),
     "sha256:e9f69915b6368e0c8e1669b010e57e65f633bd5a8d589d3b3575c2b043f4b44d",
   )
-  guard proof.inventory is LocalUpdate(inventory) else {
+  guard proof.inventory.kind is LocalUpdate(inventory) else {
     fail("update profile")
   }
   assert_true(
@@ -196,7 +196,7 @@ test "scalar-key UPSERT selects and restores its own checked completion-free nor
     limits,
   ).unwrap()
   let original = issue_prepared_client_effect_selected_normalization(owner).unwrap()
-  assert_true(original.inventory is ScalarUpsert(_))
+  assert_true(original.inventory.kind is ScalarUpsert(_))
   assert_true(
     issue_prepared_client_effect_local_update_normalization(owner)
     is Err(Inventory(ProfileNotInstalled)),
@@ -208,6 +208,9 @@ test "scalar-key UPSERT selects and restores its own checked completion-free nor
     "sha256:ad46a56b18341ec26887633817704ff6f95506f6b7c8f7eedb888fb7915699f3",
   )
   let wire = @publication.run_evidence_value_json(evidence)
+  let original_wire =
+    #|{"entries":[],"journal_cid":"sha256:ad46a56b18341ec26887633817704ff6f95506f6b7c8f7eedb888fb7915699f3","rule_catalog_cid":"sha256:42c3c3cc795a5d9cb1ef016c559fb9d020bcea0e7a026577cba8db7a16dd9bc8","version":"actql-normalization-journal/0.1"}
+  assert_eq(wire, original_wire)
   let restored = restore_prepared_client_effect_normalization(
     owner, original, wire, catalog,
   ).unwrap()
@@ -295,7 +298,7 @@ test "one completion-free proof covers the full ordered mapped UPDATE set" {
     )
   }
   let proof = issue_prepared_client_effect_selected_normalization(owner).unwrap()
-  guard proof.inventory is LocalUpdate(inventory) else {
+  guard proof.inventory.kind is LocalUpdate(inventory) else {
     fail("update profile")
   }
   assert_true(
@@ -342,7 +345,7 @@ test "the Common ordered UPDATE profile binds one original compilation" {
     is Err(Inventory(ProfileNotInstalled)),
   )
   let proof = issue_prepared_client_effect_selected_normalization(owner).unwrap()
-  assert_true(proof.inventory is CommonUpdate(_))
+  assert_true(proof.inventory.kind is CommonUpdate(_))
   let limits = run_materials_limits()
   let compiled = issue_prepared_client_effect_compilation(
     owner,
@@ -357,7 +360,7 @@ test "the Common ordered UPDATE profile binds one original compilation" {
     source_free_policy=None,
   ).unwrap()
   assert_true(physical_equal(compiled.owner, owner))
-  assert_true(compiled.normalization_profile is Some(CommonUpdate(_)))
+  assert_true(compiled.normalization_profile is Some({ kind: CommonUpdate(_), .. }))
 }
 
 ///|
@@ -480,7 +483,7 @@ test "update journal selects its own typed compiler profile instead of mapped-cr
     source_free_policy=None,
   )
   let compiled = compiled.unwrap()
-  assert_true(compiled.normalization_profile is Some(LocalUpdate(_)))
+  assert_true(compiled.normalization_profile is Some({ kind: LocalUpdate(_), .. }))
   let template = @publication.run_evidence_value_json(
     client_effect_compilation_template(compiled),
   )

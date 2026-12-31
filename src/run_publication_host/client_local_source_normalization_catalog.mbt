@@ -22,5 +22,5 @@ fn common_normalization_catalog_cid(
 
 ///|
 fn local_case_else_normalization_catalog_cid() -> String {
-  "sha256:2096296977f699f1719ae33a79b7b6f74396325cef75eed060556924c5bc686f"
+  "sha256:95a703da6876a377da3eaca94780f5d1e56bba0f6cbd0e21d647f96214bf24d4"
 }

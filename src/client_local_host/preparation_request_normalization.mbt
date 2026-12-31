@@ -83,8 +83,8 @@ fn[I, O] request_program_normalization_state(
 
 ///|
 /// Same original compiler policy; a maximum is not work consumed, an
-/// allocation, a permission or an output row allowance. Explicit standalone
-/// normalization retains its separate 10000/1024/32/8 contract unchanged.
+/// allocation, a permission or an output row allowance. The shared journal
+/// codec consumes the same measured shape on issuance and saved admission.
 pub fn[I] prepare_request_program_normalization(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -442,7 +442,10 @@ fn[I, O] prepare_request_program_normalization_owned(
     Ok(_) => selected.charged_work += emitted
   }
   let original_result = match restored_wire {
-    None => @publication_host.finish_prepared_client_local_normalization(audit)
+    None =>
+      @publication_host.finish_measured_prepared_client_local_normalization(
+        audit, construction,
+      )
     Some(wire) =>
       @publication_host.admit_measured_prepared_client_local_normalization(
         audit, wire, construction,

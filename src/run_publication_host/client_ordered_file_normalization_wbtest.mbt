@@ -220,7 +220,7 @@ test "ordered File mutations use their original tuple journal and require File p
       owner,
       allow_file_mutation=true,
     ).unwrap()
-    guard proof.inventory is FileMutation(inventory) else {
+    guard proof.inventory.kind is FileMutation(inventory) else {
       fail("missing checked File inventory")
     }
     assert_true(
@@ -293,7 +293,7 @@ test "ordered File mutations use their original tuple journal and require File p
       @publication.run_evidence_value_json(proof.journal),
     )
     guard restored.compilation.normalization_profile
-      is Some(FileMutation(recovered)) else {
+      is Some({ kind: FileMutation(recovered), .. }) else {
       fail("missing restored File inventory")
     }
     assert_true(

@@ -46,13 +46,11 @@ fn local_case_else_normalization_entry(
         }
       }
     }
-    if origin.range is Some(range) {
-      path.write_string("@")
-      path.write_string(range.start.to_string())
-      path.write_string(":")
-      path.write_string(range.end.to_string())
-    }
-    let writer = @encode.writer(1024, 32, 8)
+    let writer = @encode.writer(
+      budget.remaining,
+      budget.remaining,
+      budget.remaining,
+    )
     @encode.begin_object(writer)
     @encode.key(writer, "contract")
     @contract.emit_checked(annotation.contract, writer)
@@ -64,10 +62,20 @@ fn local_case_else_normalization_entry(
     _ => raise LocalCommonAuditFailure(BudgetExceeded)
   }
   let path = path.to_string()
+  let authored = match origin.range {
+    None => "null"
+    Some(range) =>
+      "{\"else\":null,\"range\":[" +
+      range.start.to_string() +
+      "," +
+      range.end.to_string() +
+      "]}"
+  }
   guard local_sort_text_work(path, budget.remaining) is Some(left) &&
+    local_sort_text_work(authored, left) is Some(left) &&
     local_sort_text_work(canonical, left) is Some(left) else {
     raise LocalCommonAuditFailure(BudgetExceeded)
   }
   budget.remaining = left
-  { original: CaseElse(expression, node), path, authored: "null", canonical, }
+  { original: CaseElse(expression, node), rule: "expression.case_implicit_else", path, authored, canonical, }
 }

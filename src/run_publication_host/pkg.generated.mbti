@@ -2721,6 +2721,8 @@ pub fn finish_client_node_model_read_state(ClientNodeModelStateWriter, ClientCom
 
 pub async fn[Cause] finish_client_saved_result_read(Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]]) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
 
+pub fn finish_measured_prepared_client_local_normalization(ClientLocalNormalizationPreparation, ClientLocalNormalizationConstruction) -> Result[ClientLocalNormalization, ClientLocalNormalizationIssue]
+
 pub fn finish_prepared_client_authoring_context(ClientAuthoringContextPreparation) -> Result[@run_publication.RunEvidenceValue, ClientAuthoringContextIssue]
 
 pub fn finish_prepared_client_local_normalization(ClientLocalNormalizationPreparation) -> Result[ClientLocalNormalization, ClientLocalNormalizationIssue]
@@ -2958,6 +2960,8 @@ pub fn issue_prepared_client_effect_compilation(PreparedClientEffectComputation,
 pub fn issue_prepared_client_effect_local_update_normalization(PreparedClientEffectComputation) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue]
 
 pub fn issue_prepared_client_effect_normalization(PreparedClientEffectComputation) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue]
+
+pub fn issue_prepared_client_effect_normalization_in_material_frame(PreparedClientEffectComputation, (String, Int32, Int32, Int32) -> Bool, allow_source_completion~ : Bool, allow_file_mutation~ : Bool, allow_registered_command~ : Bool) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue]
 
 pub fn issue_prepared_client_effect_normalization_materials(ClientEffectAllowedRun, @run_publication.PublicationContract, ClientEffectNormalization, request? : ClientRequestIdentity?, before_body~ : (String, Int32, Int32, Int32) -> Bool) -> Result[ClientEffectIssuedNormalizationMaterials, ClientEffectRunMaterialsIssue]
 

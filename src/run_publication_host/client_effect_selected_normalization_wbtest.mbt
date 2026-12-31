@@ -6,7 +6,7 @@ test "selected normalization supplier reuses each original kind proof" {
     created,
   ).unwrap()
   assert_true(physical_equal(original_create, selected_create))
-  assert_true(selected_create.inventory is MappedCreate(_))
+  assert_true(selected_create.inventory.kind is MappedCreate(_))
   assert_eq(
     client_effect_normalization_catalog_cid(selected_create),
     client_effect_completion_free_catalog_cid(),
@@ -29,7 +29,7 @@ test "selected normalization supplier reuses each original kind proof" {
       issue_prepared_client_effect_selected_normalization(updated).unwrap(),
     ),
   )
-  assert_true(selected_update.inventory is LocalUpdate(_))
+  assert_true(selected_update.inventory.kind is LocalUpdate(_))
   assert_eq(
     client_effect_normalization_catalog_cid(selected_update),
     client_effect_local_update_completion_free_catalog_cid(),
@@ -52,7 +52,7 @@ test "selected normalization records the original implicit Source completion" {
     completed,
     allow_source_completion=true,
   ).unwrap()
-  guard proof.inventory is SourceCompletedUpdate(inventory) else {
+  guard proof.inventory.kind is SourceCompletedUpdate(inventory) else {
     fail("expected the original Source completion")
   }
   // Both authored stages visit the original Source obligations. The audit
@@ -159,7 +159,7 @@ test "common update normalization retains actual zero-completion closure and dis
     is Err(UnsupportedRequirement),
   )
   let proof = issue_prepared_client_effect_selected_normalization(owner).unwrap()
-  assert_true(proof.inventory is CommonUpdate(_))
+  assert_true(proof.inventory.kind is CommonUpdate(_))
   assert_eq(
     client_effect_normalization_catalog_cid(proof),
     "sha256:1263116a02d125a0c66f2445a175075d4ec333e56f3d003d35e9d51065fecf8f",
@@ -170,6 +170,12 @@ test "common update normalization retains actual zero-completion closure and dis
     ),
     "sha256:8b5172ca35db5cd4f35b8e6bbde52243d92b9e9027c2fc4568b8d66a5334ffb1",
   )
+  let wire =
+    #|{"entries":[],"journal_cid":"sha256:8b5172ca35db5cd4f35b8e6bbde52243d92b9e9027c2fc4568b8d66a5334ffb1","rule_catalog_cid":"sha256:1263116a02d125a0c66f2445a175075d4ec333e56f3d003d35e9d51065fecf8f","version":"actql-normalization-journal/0.1"}
+  assert_eq(@publication.run_evidence_value_json(proof.journal), wire)
+  let cold = common_update_normalization_fixture()
+  let cold_inventory = checked_client_effect_normalization_inventory(cold).unwrap()
+  assert_true(admit_effect_normalization_material_journal(wire, cold_inventory, None) is Ok(_))
   assert_true(
     physical_equal(
       proof,
@@ -207,7 +213,7 @@ test "common update normalization retains actual zero-completion closure and dis
     normalization=Some(proof),
     source_free_policy=None,
   ).unwrap()
-  assert_true(compilation.normalization_profile is Some(CommonUpdate(_)))
+  assert_true(compilation.normalization_profile is Some({ kind: CommonUpdate(_), .. }))
 }
 
 ///|
@@ -280,7 +286,7 @@ test "a single common mapped CREATE restores only its original catalog" {
     [],
     source_free_policy=None,
   ).unwrap()
-  guard proof.inventory is CommonMappedCreate(candidate, _) else {
+  guard proof.inventory.kind is CommonMappedCreate(candidate, _) else {
     fail("single common mapped CREATE inventory")
   }
   assert_true(physical_equal(candidate, owner.candidate))
@@ -332,7 +338,7 @@ test "ordered mapped CREATE uses its own original catalog and journal across com
     [],
     source_free_policy=None,
   ).unwrap()
-  guard proof.inventory is CommonMappedCreate(candidate, _) else {
+  guard proof.inventory.kind is CommonMappedCreate(candidate, _) else {
     fail("ordered mapped CREATE inventory")
   }
   assert_true(physical_equal(candidate, owner.candidate))

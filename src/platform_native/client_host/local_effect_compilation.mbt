@@ -367,8 +367,9 @@ pub fn compile_native_local_effect(
     NoEffectWriters => None
   }
   let normalization = match
-    @host.issue_prepared_client_effect_selected_normalization(
+    @host.issue_prepared_client_effect_normalization_in_material_frame(
       prepared,
+      before_body,
       allow_source_completion=true,
       allow_file_mutation=admitted is Some(_) && matching_models,
       allow_registered_command=admitted is Some(RegisteredEffectWriters(_)) &&

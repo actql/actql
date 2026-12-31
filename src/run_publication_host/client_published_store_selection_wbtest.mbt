@@ -160,6 +160,83 @@ fn published_selection_prepare(
 }
 
 ///|
+test "published STORE journals a completed candidate-key Sort and Drop with or without CASE" {
+  let environment = published_selection_environment()
+  let limits = client_standard_effect_computation_limits()
+  let store_targets = Some(
+    published_selection_store_targets(environment, limits),
+  )
+  let prefix =
+    #|{"version":"actql/0.1","id":"store-normalization","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"value":{"type":"string","nullable":false},"spare":{"type":"string","nullable":false}},"rows":[{"id":"one","value":"original","spare":"discarded"}]}},
+  let suffix =
+    #|{"drop":["spare"]},{"assert_rows":{"unique_by":["id"]}},{"sort":[{"dir":"asc","field":"value","nulls":"last"}],"as":"sorted"}],"results":{"out":{"from":"sorted","fields":["id","value"]}},"effects":{"save":{"command":{"contract":"command:fixture.upload.v1","from":{"result":"out"},"input":{"id":{"field":"id"},"value":{"field":"value"}},"target":{"published_store":{"mapping_ref":"mapping:fixture.archive.v1","target_ref":"connector://storage/archive"}}}}}}],"results":{"answer":{"from":{"stage":"source","result":"out"}}}}
+  let mut prior = None
+  for with_case in [false, true] {
+    let case_step =
+      #|{"derive":{"checked_value":"CASE WHEN TRUE THEN value END"}},
+    let document = prefix + (if with_case { case_step } else { "" }) + suffix
+    let prepare = () => {
+      prepare_client_effect_computation(
+        Unsubmitted,
+        document,
+        Json,
+        environment,
+        None,
+        [],
+        limits,
+        store_targets~,
+      ).unwrap()
+    }
+    let owner = prepare()
+    let measured = Ref(None)
+    let result = issue_prepared_client_effect_normalization_in_material_frame(
+      owner,
+      (purpose, bytes, nodes, depth) => {
+        assert_eq(purpose, "normalization") catch {
+          _ => abort("journal purpose")
+        }
+        measured.val = Some((bytes, nodes, depth))
+        true
+      },
+      allow_source_completion=true,
+      allow_file_mutation=false,
+      allow_registered_command=true,
+    ).unwrap()
+    let wire = @publication.run_evidence_value_json(result.journal)
+    assert_true(wire.contains("relation.drop_projection"))
+    assert_true(wire.contains("sort.candidate_key_completion"))
+    assert_eq(wire.contains("expression.case_implicit_else"), with_case)
+    assert_eq(
+      measured.val,
+      @publication.run_evidence_value_wire_usage(result.journal),
+    )
+    let cold = checked_client_effect_normalization_inventory(
+      prepare(),
+      allow_registered_command=true,
+    ).unwrap()
+    let read = Ref(None)
+    assert_true(
+      admit_effect_normalization_material_journal(
+        wire,
+        cold,
+        Some((_, bytes, nodes, depth) => {
+          read.val = Some((bytes, nodes, depth))
+          true
+        }),
+      )
+      is Ok(_),
+    )
+    assert_eq(read.val, measured.val)
+    if prior is Some(other) {
+      assert_true(
+        admit_effect_normalization_material_journal(other, cold, None) is Err(_),
+      )
+    }
+    prior = Some(wire)
+  }
+}
+
+///|
 test "published STORE binds a prior Result to the original Content operand" {
   let document =
     #|{"version":"actql/0.1","id":"store-prior-result","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}},{"id":"source","inputs":{"prior":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"prior","serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":32}},"as":"attachment"}],"results":{"content":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save":{"command":{"contract":"command:fixture.upload.v1","from":{"result":"content"},"input":{"id":{"field":"name"},"value":{"field":"name"}},"target":{"published_store":{"mapping_ref":"mapping:fixture.archive.v1","target_ref":"connector://storage/archive"}}}}}}],"results":{"answer":{"from":{"stage":"source","result":"content"}}}}

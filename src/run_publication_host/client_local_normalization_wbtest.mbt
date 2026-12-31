@@ -51,7 +51,7 @@ test "Local three-stage typed Derive has independent journal bytes and exact ori
     @checked.local_completion_free_inventory_work(
       match issued.audit {
         CompletionFree(value) => value
-        SortCompletion(_) | Common(_) =>
+        SortCompletion(_) | Common(_, _) =>
           fail("completion-free legacy original expected")
       },
     ) >
@@ -288,7 +288,7 @@ fn _issue_prepared_client_legacy_local_normalization(
   }
   let catalog_cid = local_normalization_catalog_cid(inventory)
   let wire = match inventory {
-    Common(_) => return Err(ForeignPreparation)
+    Common(_, _) => return Err(ForeignPreparation)
     CompletionFree(_) =>
       "{\"entries\":[],\"rule_catalog_cid\":\"" +
       catalog_cid +

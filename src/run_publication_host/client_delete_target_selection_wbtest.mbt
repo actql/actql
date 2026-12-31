@@ -388,7 +388,7 @@ test "file mutation normalization retains the checked mixed mapping set and rest
     owner,
     allow_file_mutation=true,
   ).unwrap()
-  assert_true(proof.inventory is FileMutation(_))
+  assert_true(proof.inventory.kind is FileMutation(_))
   assert_true(
     issue_prepared_client_effect_selected_normalization(owner)
     is Err(Inventory(ProfileNotInstalled)),
@@ -434,7 +434,7 @@ test "file mutation normalization retains the checked mixed mapping set and rest
   let restored = delete_selection_admit(wire, definition, request).unwrap()
   assert_true(restored.prepared.normalization is None)
   assert_true(
-    restored.compilation.normalization_profile is Some(FileMutation(_)),
+    restored.compilation.normalization_profile is Some({ kind: FileMutation(_), .. }),
   )
   assert_eq(restored.request, Some(request))
   let journal = restore_client_effect_run_normalization(restored).unwrap()

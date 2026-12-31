@@ -14,7 +14,7 @@ pub(all) enum ClientEffectNormalizationIssue {
 /// Original preparation owns the completion inventory and its issued bytes.
 /// The normative journal preimage has no additional Program binding fields;
 /// this opaque projection and the original materials chain own those links.
-enum ClientEffectNormalizationInventory {
+priv enum ClientEffectNormalizationKind {
   MappedCreate(@checked.CompletionFreeInventory)
   CommonMappedCreate(
     @checked.EffectProgramStaticCandidate,
@@ -29,6 +29,14 @@ enum ClientEffectNormalizationInventory {
   ScalarUpsert(@checked.LocalCommonUpdateCompletionFreeInventory)
   SourceCompletedUpdate(@checked.LocalCommonUpdateSourceNormalizationInventory)
   FileMutation(@checked.LocalCommonFileMutationNormalizationInventory)
+}
+
+///|
+struct ClientEffectNormalizationInventory {
+  kind : ClientEffectNormalizationKind
+  profile : String
+  journal : ClientNormalizationJournalOriginal
+  construction : ClientLocalNormalizationConstruction
 }
 
 ///|
@@ -110,14 +118,22 @@ fn client_effect_file_mutation_profile(
 pub fn client_effect_normalization_catalog_cid(
   value : ClientEffectNormalization,
 ) -> String {
-  client_effect_normalization_inventory_profile(value.inventory).1
+  value.inventory.journal.catalog
 }
 
 ///|
 fn client_effect_normalization_inventory_profile(
   inventory : ClientEffectNormalizationInventory,
 ) -> (String, String) {
-  let profile = match inventory {
+  (inventory.profile, inventory.journal.catalog)
+}
+
+///|
+fn audited_client_effect_normalization(
+  kind : ClientEffectNormalizationKind,
+  limits : @checked.CompileArtifactLimits,
+) -> Result[ClientEffectNormalizationInventory, ClientEffectNormalizationIssue] {
+  let (profile, base_catalog) = match kind {
     MappedCreate(_) =>
       (
         "actql-resident-effect-completion-free/0.1",
@@ -151,43 +167,18 @@ fn client_effect_normalization_inventory_profile(
       )
     FileMutation(value) => client_effect_file_mutation_profile(value)
   }
-  if client_effect_normalization_computation(inventory) is Some(computation) &&
-    @checked.local_common_normalization_uses_case_completion(computation) {
-    (profile.0, local_case_else_normalization_catalog_cid())
-  } else {
-    profile
+  let computation = client_effect_normalization_computation(kind)
+  let catalog = match computation {
+    Some(original) if @checked.local_common_normalization_uses_case_completion(original) =>
+      local_case_else_normalization_catalog_cid()
+    Some(original) if @checked.local_common_normalization_uses_relation_completion(original) =>
+      common_normalization_catalog_cid(original)
+    _ => base_catalog
   }
-}
-
-///|
-fn client_effect_normalization_inventory_journal_cid(
-  inventory : ClientEffectNormalizationInventory,
-) -> String? {
-  match inventory {
-    MappedCreate(_) =>
-      Some(
-        "sha256:849788c9eede8ad674223eb06775c2dba2cf0ed1d02ceb0a5de6ccfeec2cb087",
-      )
-    LocalUpdate(_) =>
-      Some(
-        "sha256:e9f69915b6368e0c8e1669b010e57e65f633bd5a8d589d3b3575c2b043f4b44d",
-      )
-    CommonUpdate(_) if client_effect_normalization_computation(inventory)
-      is None =>
-      Some(
-        "sha256:8b5172ca35db5cd4f35b8e6bbde52243d92b9e9027c2fc4568b8d66a5334ffb1",
-      )
-    ScalarUpsert(_) if client_effect_normalization_computation(inventory)
-      is None =>
-      Some(
-        "sha256:ad46a56b18341ec26887633817704ff6f95506f6b7c8f7eedb888fb7915699f3",
-      )
-    CommonUpdate(_) | ScalarUpsert(_) => None
-    CommonMappedCreate(_, _)
-    | RegisteredCommand(_, _)
-    | SourceCompletedUpdate(_)
-    | FileMutation(_) => None
-  }
+  let journal = { computation, catalog, }
+  measure_common_normalization_construction(journal, limits)
+  .map_err(effect_common_normalization_issue)
+  .map(construction => { kind, profile, journal, construction, })
 }
 
 ///|
@@ -198,19 +189,10 @@ fn same_client_effect_normalization_profile(
   // Profile equality is not inventory custody. Physical Owner checks are
   // required separately before compilation, issuance and material readback.
   match (left, right) {
-    (None, None)
-    | (Some(MappedCreate(_)), Some(MappedCreate(_)))
-    | (Some(RegisteredCommand(_, _)), Some(RegisteredCommand(_, _)))
-    | (Some(LocalUpdate(_)), Some(LocalUpdate(_)))
-    | (Some(CommonUpdate(_)), Some(CommonUpdate(_)))
-    | (Some(ScalarUpsert(_)), Some(ScalarUpsert(_)))
-    | (Some(SourceCompletedUpdate(_)), Some(SourceCompletedUpdate(_))) => true
-    (Some(CommonMappedCreate(a, _)), Some(CommonMappedCreate(b, _))) =>
-      client_effect_common_mapped_create_profile(a).1 ==
-      client_effect_common_mapped_create_profile(b).1
-    (Some(FileMutation(left)), Some(FileMutation(right))) =>
-      @checked.local_common_file_mutation_normalization_ordered(left) ==
-      @checked.local_common_file_mutation_normalization_ordered(right)
+    (None, None) => true
+    (Some(left), Some(right)) =>
+      client_effect_normalization_inventory_profile(left) ==
+      client_effect_normalization_inventory_profile(right)
     _ => false
   }
 }
@@ -224,9 +206,9 @@ fn checked_client_effect_normalization_inventory(
   if owner.normalization is Some(original) &&
     physical_equal(original.owner, owner) &&
     client_effect_normalization_inventory_matches(original.inventory, owner) {
-    if (original.inventory is FileMutation(_) && !allow_file_mutation) ||
+    if (original.inventory.kind is FileMutation(_) && !allow_file_mutation) ||
       (
-        original.inventory is RegisteredCommand(_, _) &&
+        original.inventory.kind is RegisteredCommand(_, _) &&
         !allow_registered_command
       ) {
       return Err(Inventory(ProfileNotInstalled))
@@ -238,7 +220,7 @@ fn checked_client_effect_normalization_inventory(
     published_store=prepared_client_effect_published_store_selected(owner),
     allow_file_mutation~,
     allow_registered_command~,
-  )
+  ).bind(kind => audited_client_effect_normalization(kind, owner.compiler.artifacts))
 }
 
 ///|
@@ -266,7 +248,7 @@ fn select_client_effect_normalization_inventory(
   published_store~ : Bool,
   allow_file_mutation~ : Bool,
   allow_registered_command~ : Bool,
-) -> Result[ClientEffectNormalizationInventory, ClientEffectNormalizationIssue] {
+) -> Result[ClientEffectNormalizationKind, ClientEffectNormalizationIssue] {
   let headers = @checked.effect_program_static_headers(candidate)
   guard @syntax.effect_header_at(headers, 0) is Some(header) else {
     return Err(Inventory(ProfileNotInstalled))
@@ -324,7 +306,7 @@ fn select_client_effect_normalization_inventory(
 fn checked_client_effect_common_update_inventory(
   candidate : @checked.EffectProgramStaticCandidate,
   narrow_issue : @checked.CompletionFreeInventoryIssue,
-) -> Result[ClientEffectNormalizationInventory, ClientEffectNormalizationIssue] {
+) -> Result[ClientEffectNormalizationKind, ClientEffectNormalizationIssue] {
   match
     @checked.effect_program_common_update_normalization_inventory(candidate) {
     Ok(CompletionFree(value)) =>
@@ -379,7 +361,7 @@ fn client_effect_normalization_inventory_matches(
   inventory : ClientEffectNormalizationInventory,
   owner : PreparedClientEffectComputation,
 ) -> Bool {
-  match inventory {
+  match inventory.kind {
     MappedCreate(inventory) =>
       @checked.completion_free_inventory_matches(inventory, owner.candidate)
     CommonMappedCreate(candidate, inventory)
@@ -419,35 +401,18 @@ pub fn issue_prepared_client_effect_normalization(
   owner : PreparedClientEffectComputation,
 ) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
   if owner.normalization is Some(original) {
-    return match original.inventory {
-      MappedCreate(_) => Ok(original)
-      CommonMappedCreate(_, _)
-      | LocalUpdate(_)
-      | CommonUpdate(_)
-      | ScalarUpsert(_)
-      | SourceCompletedUpdate(_)
-      | RegisteredCommand(_, _)
-      | FileMutation(_) => Err(Inventory(ProfileNotInstalled))
+    return if original.inventory.kind is MappedCreate(_) {
+      Ok(original)
+    } else {
+      Err(Inventory(ProfileNotInstalled))
     }
   }
-  let inventory = match
-    @checked.effect_program_completion_free_inventory(owner.candidate) {
-    Ok(value) => value
-    Err(issue) => return Err(Inventory(issue))
-  }
-  let wire = "{\"entries\":[],\"rule_catalog_cid\":\"" +
-    client_effect_completion_free_catalog_cid() +
-    "\",\"version\":\"actql-normalization-journal/0.1\"}"
-  let journal = match
-    @publication.seal_run_evidence_value(
-      "normalization_journal", wire, 1024, 32, 8,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Evidence(issue))
-  }
-  let issued = { owner, inventory: MappedCreate(inventory), journal, }
-  owner.normalization = Some(issued)
-  Ok(issued)
+  @checked.effect_program_completion_free_inventory(owner.candidate)
+  .map_err(issue => ClientEffectNormalizationIssue::Inventory(issue))
+  .bind(value => {
+    audited_client_effect_normalization(MappedCreate(value), owner.compiler.artifacts)
+    .bind(selected => issue_effect_common_normalization(owner, selected))
+  })
 }
 
 ///|
@@ -458,37 +423,18 @@ pub fn issue_prepared_client_effect_local_update_normalization(
   owner : PreparedClientEffectComputation,
 ) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
   if owner.normalization is Some(original) {
-    return match original.inventory {
-      LocalUpdate(_) => Ok(original)
-      MappedCreate(_)
-      | CommonMappedCreate(_, _)
-      | CommonUpdate(_)
-      | ScalarUpsert(_)
-      | SourceCompletedUpdate(_)
-      | RegisteredCommand(_, _)
-      | FileMutation(_) => Err(Inventory(ProfileNotInstalled))
+    return if original.inventory.kind is LocalUpdate(_) {
+      Ok(original)
+    } else {
+      Err(Inventory(ProfileNotInstalled))
     }
   }
-  let inventory = match
-    @checked.effect_program_local_update_completion_free_inventory(
-      owner.candidate,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Inventory(issue))
-  }
-  let wire = "{\"entries\":[],\"rule_catalog_cid\":\"" +
-    client_effect_local_update_completion_free_catalog_cid() +
-    "\",\"version\":\"actql-normalization-journal/0.1\"}"
-  let journal = match
-    @publication.seal_run_evidence_value(
-      "normalization_journal", wire, 1024, 32, 8,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Evidence(issue))
-  }
-  let issued = { owner, inventory: LocalUpdate(inventory), journal, }
-  owner.normalization = Some(issued)
-  Ok(issued)
+  @checked.effect_program_local_update_completion_free_inventory(owner.candidate)
+  .map_err(issue => ClientEffectNormalizationIssue::Inventory(issue))
+  .bind(value => {
+    audited_client_effect_normalization(LocalUpdate(value), owner.compiler.artifacts)
+    .bind(selected => issue_effect_common_normalization(owner, selected))
+  })
 }
 
 ///|
@@ -501,6 +447,22 @@ pub fn issue_prepared_client_effect_selected_normalization(
   allow_file_mutation~ : Bool = false,
   allow_registered_command~ : Bool = false,
 ) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
+  issue_prepared_client_effect_normalization_in_material_frame(
+    owner, (_, _, _, _) => true, allow_source_completion~,
+    allow_file_mutation~, allow_registered_command~,
+  )
+}
+
+///|
+/// The installed original already owns the material reservation. Charge
+/// the measured writer before constructing the journal on that reservation.
+pub fn issue_prepared_client_effect_normalization_in_material_frame(
+  owner : PreparedClientEffectComputation,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
+  allow_source_completion~ : Bool,
+  allow_file_mutation~ : Bool,
+  allow_registered_command~ : Bool,
+) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
   let selected = match
     checked_client_effect_normalization_inventory(
       owner,
@@ -510,38 +472,18 @@ pub fn issue_prepared_client_effect_selected_normalization(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let original = match selected {
-    MappedCreate(_) => issue_prepared_client_effect_normalization(owner)
-    LocalUpdate(_) =>
-      issue_prepared_client_effect_local_update_normalization(owner)
-    CommonUpdate(_) | ScalarUpsert(_) =>
-      if client_effect_normalization_computation(selected) is Some(_) {
-        issue_effect_common_normalization(owner, selected)
-      } else {
-        issue_common_completion_free_normalization(owner, selected)
-      }
-    CommonMappedCreate(_, inventory) | RegisteredCommand(_, inventory) =>
-      if allow_source_completion ||
-        !@checked.local_common_normalization_has_other_completion(inventory) {
-        issue_effect_common_normalization(owner, selected)
-      } else {
-        Err(Inventory(CompletionObserved))
-      }
-    SourceCompletedUpdate(_) if allow_source_completion =>
-      issue_effect_common_normalization(owner, selected)
-    SourceCompletedUpdate(_) => Err(Inventory(CompletionObserved))
-    FileMutation(inventory) => {
-      let computation = @checked.local_common_file_mutation_normalization_computation(
-        inventory,
-      )
-      if !allow_source_completion &&
-        @checked.local_common_normalization_has_other_completion(computation) {
-        Err(Inventory(CompletionObserved))
-      } else {
-        issue_effect_common_normalization(owner, selected)
-      }
+  if !allow_source_completion &&
+    selected.journal.computation is Some(computation) &&
+    @checked.local_common_normalization_uses_source_completion(computation) {
+    return Err(Inventory(CompletionObserved))
+  }
+  if owner.normalization is None {
+    let shape = selected.construction.complete
+    if !before_body("normalization", shape.bytes, shape.nodes, shape.depth) {
+      return Err(Evidence(@publication.RunEvidenceInvalidLimits))
     }
   }
+  let original = issue_effect_common_normalization(owner, selected)
   match original {
     Err(issue) => Err(issue)
     Ok(proof) =>
@@ -592,83 +534,24 @@ pub fn restore_prepared_client_effect_normalization(
   if wire != @publication.run_evidence_value_json(expected) {
     return Err(SubstitutedJournal)
   }
-  match
-    @publication.admit_run_evidence_value(
-      "normalization_journal", wire, 1024, 32, 8,
-    ) {
-    Ok(value) => Ok(value)
-    Err(issue) => Err(Evidence(issue))
-  }
-}
-
-///|
-fn issue_common_completion_free_normalization(
-  owner : PreparedClientEffectComputation,
-  inventory : ClientEffectNormalizationInventory,
-) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
-  guard client_effect_normalization_inventory_matches(inventory, owner) else {
-    return Err(ForeignPreparation)
-  }
-  if owner.normalization is Some(original) {
-    guard same_client_effect_normalization_profile(
-      Some(original.inventory),
-      Some(inventory),
-    ) else {
-      return Err(Inventory(ProfileNotInstalled))
-    }
-    return Ok(original)
-  }
-  let wire = "{\"entries\":[],\"rule_catalog_cid\":\"" +
-    client_effect_normalization_inventory_profile(inventory).1 +
-    "\",\"version\":\"actql-normalization-journal/0.1\"}"
-  let journal = match
-    @publication.seal_run_evidence_value(
-      "normalization_journal", wire, 1024, 32, 8,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Evidence(issue))
-  }
-  let original = { owner, inventory, journal, }
-  owner.normalization = Some(original)
-  Ok(original)
+  Ok(expected)
 }
 
 ///|
 fn client_effect_normalization_computation(
-  selected : ClientEffectNormalizationInventory,
+  kind : ClientEffectNormalizationKind,
 ) -> @checked.LocalCommonNormalizationInventory? {
-  match selected {
+  match kind {
     RegisteredCommand(_, inventory) | CommonMappedCreate(_, inventory) =>
       Some(inventory)
-    CommonUpdate(inventory) | ScalarUpsert(inventory) => {
-      let computation = @checked.local_common_update_normalization_computation(
-        inventory,
-      )
-      if @checked.local_common_normalization_uses_case_completion(computation) {
-        Some(computation)
-      } else {
-        None
-      }
-    }
+    CommonUpdate(inventory) | ScalarUpsert(inventory) =>
+      Some(@checked.local_common_update_normalization_computation(inventory))
     SourceCompletedUpdate(inventory) =>
-      Some(
-        @checked.local_common_update_source_normalization_computation(inventory),
-      )
+      Some(@checked.local_common_update_source_normalization_computation(inventory))
     FileMutation(inventory) =>
-      Some(
-        @checked.local_common_file_mutation_normalization_computation(inventory),
-      )
+      Some(@checked.local_common_file_mutation_normalization_computation(inventory))
     MappedCreate(_) | LocalUpdate(_) => None
   }
-}
-
-///|
-fn client_effect_normalization_journal_inventory(
-  selected : ClientEffectNormalizationInventory,
-) -> (@checked.LocalCommonNormalizationInventory, String)? {
-  client_effect_normalization_computation(selected).map(computation => {
-    (computation, client_effect_normalization_inventory_profile(selected).1)
-  })
 }
 
 ///|
@@ -685,27 +568,30 @@ fn issue_effect_common_normalization(
     }
     return Ok(original)
   }
-  guard client_effect_normalization_journal_inventory(selected)
-    is Some((computation, catalog)) else {
-    return Err(Inventory(ProfileNotInstalled))
+  guard client_effect_normalization_inventory_matches(selected, owner) else {
+    return Err(ForeignPreparation)
   }
-  let wire = match
-    local_common_normalization_journal_body(
-      computation,
-      1024,
-      rule_catalog_cid=Some(catalog),
-    ) {
+  let journal = match seal_measured_common_normalization_journal(
+    selected.journal, selected.construction,
+  ) {
+    Err(issue) => return Err(effect_common_normalization_issue(issue))
     Ok(value) => value
-    Err(_) => return Err(Evidence(@publication.RunEvidenceEncoding))
-  }
-  let journal = match
-    @publication.seal_run_evidence_value(
-      "normalization_journal", wire, 1024, 32, 8,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Evidence(issue))
   }
   let original = { owner, inventory: selected, journal, }
   owner.normalization = Some(original)
   Ok(original)
+}
+
+///|
+fn effect_common_normalization_issue(
+  issue : ClientLocalNormalizationIssue,
+) -> ClientEffectNormalizationIssue {
+  match issue {
+    ForeignPreparation => ForeignPreparation
+    ForeignCatalog => ForeignCatalog
+    SubstitutedJournal => SubstitutedJournal
+    Evidence(value) => Evidence(value)
+    CommonInventory(_) | Inventory(_) =>
+      Evidence(@publication.RunEvidenceEncoding)
+  }
 }

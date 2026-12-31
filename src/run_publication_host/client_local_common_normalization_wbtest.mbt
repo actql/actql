@@ -86,22 +86,43 @@ test "SQL searched and simple CASE journal the omitted ELSE at the checked occur
 }
 
 ///|
-test "common journal encoding cannot exceed its reserved remaining work" {
-  let owner = local_explicit_cast_original(text="SELECT ABS(-3) AS value")
-  let inventory = @checked.local_program_common_normalization_inventory(
-    @strategy.graph_program(owner.graph),
-    10000,
-  ).unwrap()
-  let wire = local_common_normalization_journal_body(inventory, 1024).unwrap()
-  let bytes = @utf8.encode(wire).length()
-  assert_true(
-    local_common_normalization_journal_body(inventory, bytes) is Ok(_),
+test "eight CASE entries share exact journal geometry for issuance and saved comparison" {
+  let text = "SELECT " +
+    [1, 2, 3, 4, 5, 6, 7, 8].map(index => {
+      "CASE WHEN " + index.to_string() + " > 0 THEN " + index.to_string() +
+      " END AS c" + index.to_string()
+    }).join(", ")
+  let limits : ClientLocalNormalizationLimits = {
+    max_work: 10000, max_wire_bytes: 10000, max_nodes: 1000, max_depth: 32,
+  }
+  let (prepared, work) = observe_prepare_client_local_normalization(
+    local_explicit_cast_original(text~), limits,
   )
-  assert_true(
-    local_common_normalization_journal_body(inventory, bytes - 1)
-    is Err(CommonInventory(BudgetExceeded)),
+  let prepared = prepared.unwrap()
+  assert_true(work > 0 && work <= limits.max_work)
+  assert_eq(@checked.local_common_normalization_entry_count(prepared.inventory), 8)
+  let construction = measure_client_local_normalization_construction(prepared).unwrap()
+  assert_true(construction.complete.bytes > 1024)
+  assert_true(construction.complete.nodes > 32)
+  let value = finish_measured_prepared_client_local_normalization(prepared, construction).unwrap()
+  let wire = @publication.run_evidence_value_json(value.evidence)
+  assert_eq(@utf8.encode(wire).length(), construction.complete.bytes)
+  let (cold, _) = observe_prepare_client_local_normalization(
+    local_explicit_cast_original(text~), limits,
   )
-  assert_true(owner.local_normalization is NormalizationNotIssued)
+  let cold = cold.unwrap()
+  assert_eq(measure_client_local_normalization_construction(cold).unwrap().complete.bytes, construction.complete.bytes)
+  assert_true(admit_prepared_client_local_normalization(cold, wire) is Ok(_))
+  assert_true(admit_prepared_client_local_normalization(cold, wire + " ") is Err(SubstitutedJournal))
+  for smaller in [
+    { ..limits, max_wire_bytes: construction.complete.bytes - 1 },
+    { ..limits, max_nodes: construction.complete.nodes - 1 },
+  ] {
+    let (refused, _) = observe_prepare_client_local_normalization(
+      local_explicit_cast_original(text~), smaller,
+    )
+    assert_true(measure_client_local_normalization_construction(refused.unwrap()) is Err(_))
+  }
 }
 
 ///|
@@ -192,7 +213,7 @@ let common_local_sort_journal : String = "{\"entries\":[{\"authored\":\"[{\\\"di
 test "common audit emits the real Sort completion and never substitutes empty evidence" {
   let original = local_completed_sort_original()
   let proof = issue_prepared_client_local_normalization(original).unwrap()
-  guard proof.audit is Common(inventory) else {
+  guard proof.audit is Common(inventory, _) else {
     fail("same common audit expected")
   }
   assert_eq(@checked.local_common_normalization_entry_count(inventory), 1)
@@ -271,7 +292,7 @@ test "one original public Join Group Sort and scalar Parameter combination has o
       text~,
     )
     let proof = issue_prepared_client_local_normalization(owner).unwrap()
-    guard proof.audit is Common(inventory) else {
+    guard proof.audit is Common(inventory, _) else {
       fail("one common original expected")
     }
     assert_eq(

@@ -62,9 +62,17 @@ test('CASE omission keeps the prior rules and adds one bounded, typed normalizat
   assert.deepEqual(existing, prior.rules);
   assert.equal(catalog.version, prior.version);
   assert.equal(catalog.applicability.audit_work_limit, prior.applicability.audit_work_limit);
-  assert.deepEqual(catalog.applicability.normalization_journal_limits, prior.applicability.normalization_journal_limits);
-  assert.equal((entry as {id: string}).id, 'expression.case_implicit_else');
+  assert.deepEqual(catalog.applicability.normalization_journal_limits, {
+    geometry: 'same canonical entries and catalogue measured as body and complete journal before emission, readback and comparison',
+    ceiling: 'original checked compiler artifact byte, node and depth limits',
+  });
+  const rule = entry as {id: string; path: string; authored: string};
+  assert.equal(rule.id, 'expression.case_implicit_else');
+  assert.match(rule.path, /RFC 9535-compatible JSONPath.*original authored/);
+  assert.match(rule.authored, /"range":\[start,end\]/);
   const pin = 'sha256:' + sha(canonical(catalog));
   const host = readFileSync('src/run_publication_host/client_local_source_normalization_catalog.mbt', 'utf8');
   assert(host.includes(JSON.stringify(pin)));
+  assert(readFileSync('docs/spec/language.md', 'utf8').includes(
+    'actql-local-common-case-else-normalization-catalog.json# ' + pin));
 });

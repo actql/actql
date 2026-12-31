@@ -10027,6 +10027,23 @@ bytes rather than switching to a current default.
 ../../spec/contracts/actql-effect-free-local-source-normalization-catalog.json# sha256:6ce13b0a83618ec8ccadb33c3ee5bf4ae12214a0ac16c1e0394b75e1eea78153
 ```
 
+An omitted CASE ELSE selects the following successor catalogue, which retains
+the original Source, Sort, Rename, and Drop rules. Its `expression.case_implicit_else`
+entry records the checked nullable result contract and NULL value. For a
+structured CASE, `path` identifies the original CASE body and `authored` is
+the canonical JSON text `null`. For CASE in a text expression, `path` identifies
+that expression's original text slot, and `authored` is the canonical JSON
+text `{"else":null,"range":[start,end]}` with the CASE's half-open range in
+decoded Unicode scalar offsets. Multiple CASE expressions in one slot have
+separate ranges. Explicit ELSE, including explicit ELSE NULL, creates no
+entry under this rule. The same measured original journal shape bounds its
+emission, saved read, and comparison within the original compiler limits.
+
+<!-- normative-code: law -->
+```text
+../../spec/contracts/actql-local-common-case-else-normalization-catalog.json# sha256:95a703da6876a377da3eaca94780f5d1e56bba0f6cbd0e21d647f96214bf24d4
+```
+
 <!-- requirement-block: normalization-journal.two-implementations-claiming-the-same-normalization-rule-catalog-and-check-evidence -->
 Compiler-specific notes or prose may accompany a journal only as non-semantic
 presentation and are excluded from its CID. Two implementations claiming the

@@ -16,17 +16,16 @@
     "actual_completions": "only-original-occurrence-rule-path-authored-and-canonical-values; unconnected-completion-refuses",
     "source_selection": "actual-original-resolver-sole-view-completion-only; same-source-declaration-selected-view-and-complete-requirements; no-Source-authority",
     "normalization_journal_limits": {
-      "max_depth": 8,
-      "max_nodes": 32,
-      "max_wire_bytes": 1024
+      "geometry": "same canonical entries and catalogue measured as body and complete journal before emission, readback and comparison",
+      "ceiling": "original checked compiler artifact byte, node and depth limits"
     },
     "compatibility": "old-catalogue-schema-journal-and-saved-recipe-bytes-remain-original; fresh-catalogue-never-selected-for-saved-Run"
   },
   "rules": [
     {
       "id": "expression.case_implicit_else",
-      "path": "original decoded CASE body with JSON-quoted keys and original array indices; inline text adds @start:end using the checked decoded scalar range",
-      "authored": "null marker for the absent ELSE member",
+      "path": "RFC 9535-compatible JSONPath to the original authored structured CASE body or text expression slot, using quoted keys and original array indices",
+      "authored": "canonical JSON null for the omitted ELSE in a structured expression; canonical JSON {\"else\":null,\"range\":[start,end]} for a text expression, using half-open decoded Unicode scalar offsets",
       "canonical": "canonical JSON containing the checked nullable contract and the null value",
       "requires": "same original typed expression and its ImplicitElse annotation; explicit ELSE is not a completion"
     },

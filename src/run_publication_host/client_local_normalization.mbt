@@ -16,7 +16,7 @@ pub(all) enum ClientLocalNormalizationIssue {
 // legacy issuer moved out of production. Common is the production issuer.
 #warnings("-unused_constructor")
 priv enum ClientLocalNormalizationInventory {
-  Common(@checked.LocalCommonNormalizationInventory)
+  Common(@checked.LocalCommonNormalizationInventory, String)
   CompletionFree(@checked.LocalCompletionFreeInventory)
   SortCompletion(@checked.LocalSortNormalizationInventory)
 }
@@ -139,7 +139,7 @@ fn local_normalization_catalog_cid(
   inventory : ClientLocalNormalizationInventory,
 ) -> String {
   match inventory {
-    Common(inventory) => common_normalization_catalog_cid(inventory)
+    Common(_, catalog) => catalog
     CompletionFree(value) => local_completion_free_catalog_cid(value)
     SortCompletion(value) =>
       if @checked.local_sort_normalization_inventory_uses_unary_timestamp(value) {
@@ -184,7 +184,7 @@ fn local_normalization_inventory_matches(
   owner : @checked.CheckedProgram,
 ) -> Bool {
   match inventory {
-    Common(value) =>
+    Common(value, _) =>
       @checked.local_common_normalization_inventory_matches(value, owner)
     CompletionFree(value) =>
       @checked.local_completion_free_inventory_matches(value, owner)
@@ -196,37 +196,6 @@ fn local_normalization_inventory_matches(
 ///|
 fn local_common_normalization_catalog_cid() -> String {
   "sha256:f93d91b468d850cbc63a8c8350578af8431a2256eb2b1ef3f60586fdc640561d"
-}
-
-///|
-fn local_common_normalization_journal_body(
-  inventory : @checked.LocalCommonNormalizationInventory,
-  max_wire_bytes : Int32,
-  max_nodes~ : Int32 = 32,
-  max_depth~ : Int32 = 8,
-  selected_wire_ceiling~ : Int32 = 1024,
-  rule_catalog_cid~ : String? = None,
-) -> Result[String, ClientLocalNormalizationIssue] {
-  try {
-    let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
-    match
-      emit_local_common_normalization_journal(
-        inventory,
-        writer,
-        rule_catalog_cid~,
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    Ok(@encode.finish(writer))
-  } catch {
-    _ =>
-      if max_wire_bytes < selected_wire_ceiling {
-        Err(CommonInventory(BudgetExceeded))
-      } else {
-        Err(Evidence(@publication.RunEvidenceEncoding))
-      }
-  }
 }
 
 ///|
@@ -246,11 +215,12 @@ pub fn issue_prepared_client_local_normalization(
       Err(issue) => return Err(issue)
     }
   }
+  let limits = client_standard_program_preparation_limits().checking.compilation
   let (prepared, _) = observe_prepare_client_local_normalization(owner, {
-    max_work: 10000,
-    max_wire_bytes: 1024,
-    max_nodes: 32,
-    max_depth: 8,
+    max_work: limits.work,
+    max_wire_bytes: limits.artifacts.bytes,
+    max_nodes: limits.artifacts.nodes,
+    max_depth: limits.artifacts.depth,
   })
   match prepared {
     Err(issue) => Err(issue)
@@ -330,29 +300,28 @@ fn local_unary_timestamp_catalog_cid() -> String {
 
 ///|
 fn emit_local_common_normalization_journal(
-  inventory : @checked.LocalCommonNormalizationInventory,
+  original : ClientNormalizationJournalOriginal,
   writer : @encode.Writer,
   identity~ : String? = None,
-  rule_catalog_cid~ : String? = None,
-) -> Result[Unit, ClientLocalNormalizationIssue] raise @encode.EncodeFailure {
+) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   @encode.key(writer, "entries")
   @encode.begin_array(writer)
-  for index in 0..<@checked.local_common_normalization_entry_count(inventory) {
-    guard @checked.local_common_normalization_entry_at(inventory, index)
-      is Some((path, rule, authored, canonical)) else {
-      return Err(ForeignPreparation)
+  if original.computation is Some(inventory) {
+    for index in 0..<@checked.local_common_normalization_entry_count(inventory) {
+      let (path, rule, authored, canonical) =
+        @checked.local_common_normalization_entry_at(inventory, index).unwrap()
+      @encode.begin_object(writer)
+      @encode.key(writer, "authored")
+      @encode.string_value(writer, authored)
+      @encode.key(writer, "canonical")
+      @encode.string_value(writer, canonical)
+      @encode.key(writer, "path")
+      @encode.string_value(writer, path)
+      @encode.key(writer, "rule")
+      @encode.string_value(writer, rule)
+      @encode.end_object(writer)
     }
-    @encode.begin_object(writer)
-    @encode.key(writer, "authored")
-    @encode.string_value(writer, authored)
-    @encode.key(writer, "canonical")
-    @encode.string_value(writer, canonical)
-    @encode.key(writer, "path")
-    @encode.string_value(writer, path)
-    @encode.key(writer, "rule")
-    @encode.string_value(writer, rule)
-    @encode.end_object(writer)
   }
   @encode.end_array(writer)
   if identity is Some(cid) {
@@ -360,14 +329,8 @@ fn emit_local_common_normalization_journal(
     @encode.string_value(writer, cid)
   }
   @encode.key(writer, "rule_catalog_cid")
-  @encode.string_value(
-    writer,
-    rule_catalog_cid.unwrap_or_else(() => {
-      common_normalization_catalog_cid(inventory)
-    }),
-  )
+  @encode.string_value(writer, original.catalog)
   @encode.key(writer, "version")
   @encode.string_value(writer, "actql-normalization-journal/0.1")
   @encode.end_object(writer)
-  Ok(())
 }

@@ -66,16 +66,17 @@ test "common normalization records the original implicit CASE ELSE and its check
     let owner = checked[0]
     let inventory = local_program_common_normalization_inventory(owner, 10000).unwrap()
     assert_eq(local_common_normalization_entry_count(inventory), count)
+    let authored_ranges = []
     for index in 0..<count {
       guard local_common_normalization_entry_at(inventory, index)
-        is Some((path, "expression.case_implicit_else", "null", wire)) else {
+        is Some((path, "expression.case_implicit_else", authored, wire)) else {
         fail("expected the original omitted ELSE")
       }
-      assert_true(
-        path.has_prefix(
-          "$[\"stages\"][0][\"steps\"][1][\"derive\"][\"value\"]@",
-        ),
-      )
+      assert_eq(path, "$[\"stages\"][0][\"steps\"][1][\"derive\"][\"value\"]")
+      assert_true(authored.has_prefix("{\"else\":null,\"range\":["))
+      assert_true(authored.has_suffix("]}"))
+      assert_false(authored_ranges.contains(authored))
+      authored_ranges.push(authored)
       assert_eq(
         wire, "{\"contract\":{\"nullable\":true,\"type\":\"number\"},\"value\":null}",
       )
