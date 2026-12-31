@@ -8,6 +8,10 @@ pub struct ClientInferOccurrence {
   stage : Int32
   step : Int32
   preparation : @lower.BoundPrepared
+  priv provenance : Result[
+    @strategy_view.CheckedOperandProvenance,
+    @strategy_view.GraphIssue,
+  ]
 }
 
 ///|

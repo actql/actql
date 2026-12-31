@@ -759,7 +759,19 @@ fn checked_client_infer_occurrence(
   step : Int32,
   preparation : @lower.BoundPrepared,
 ) -> ClientInferOccurrence {
-  { owner, task, stage, step, preparation, }
+  {
+    owner,
+    task,
+    stage,
+    step,
+    preparation,
+    provenance: @strategy_view.checked_operand_provenance(
+      owner.graph,
+      task,
+      step,
+      0,
+    ),
+  }
 }
 
 ///|

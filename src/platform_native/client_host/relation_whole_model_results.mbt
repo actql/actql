@@ -75,15 +75,7 @@ pub(all) struct NativeWholeModelResults {
 }
 
 ///|
-pub type NativeWholeModelResultInputs = Array[
-  (
-    Int32,
-    @host.ClientWholeLocalResultArtifact,
-    @host.ClientWholeLocalResultManifest,
-    Int32,
-    @execution.ProducerRead,
-  ),
-]
+pub type NativeWholeModelResultInputs = Array[@host.ClientWholeUnitResultInput]
 
 ///|
 priv struct NativeModelPredecessorUnits {
@@ -848,19 +840,19 @@ fn NativeClientRelationFileWork::stage_model_result_dependencies(
       @strategy.retain_captured_completed_unit_result_input(
         handoff, edge, max_entries, 65536,
       )
-      is Ok((position, read)) else {
+      is Ok((_, read)) else {
       return Err(native_whole_model_binding_issue(ReceiverReader))
     }
     let artifact = artifacts[result_index]
+    guard @host.prepare_client_whole_unit_result_input(
+        task, index, artifact, manifest, read,
+      )
+      is Some(input) else {
+      return Err(native_whole_model_binding_issue(ReceiverReader))
+    }
     if model_task {
-      selected_results.push((index, artifact, manifest, position, read))
+      selected_results.push(input)
     } else {
-      guard @host.prepare_client_whole_unit_result_input(
-          task, index, artifact, manifest, read,
-        )
-        is Some(input) else {
-        return Err(native_whole_model_binding_issue(ReceiverReader))
-      }
       let inputs = match staged_imports[stage] {
         Some(values) => values
         None => {
@@ -871,6 +863,15 @@ fn NativeClientRelationFileWork::stage_model_result_dependencies(
       }
       inputs.push(input)
     }
+  }
+  if model_task {
+    for input in staged_imports[stage].unwrap_or([]) {
+      if @host.client_infer_occurrence_uses_result_input(occurrence, input) &&
+        !selected_results.any(selected => selected.index == input.index) {
+        selected_results.push(input)
+      }
+    }
+    @host.order_client_whole_unit_result_inputs(selected_results)
   }
   self
   .require_current()

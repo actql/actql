@@ -1328,6 +1328,8 @@ pub fn client_infer_occurrence_output_step(ClientInferOccurrence) -> Int32?
 
 pub fn client_infer_occurrence_preparation(ClientInferOccurrence) -> @lowering_relation.BoundPrepared
 
+pub fn client_infer_occurrence_reached_result_import_at(ClientInferOccurrence, Int32) -> (Int32, String)?
+
 pub fn client_infer_occurrence_result_import_at(ClientInferOccurrence, Int32) -> (Int32, String)?
 
 pub fn client_infer_occurrence_result_import_bound(ClientInferOccurrence) -> Int32
@@ -1337,6 +1339,8 @@ pub fn client_infer_occurrence_result_import_count(ClientInferOccurrence) -> Int
 pub fn client_infer_occurrence_target_name(ClientInferOccurrence) -> String?
 
 pub fn client_infer_occurrence_terminal(ClientInferOccurrence) -> Bool
+
+pub fn client_infer_occurrence_uses_result_input(ClientInferOccurrence, ClientWholeUnitResultInput) -> Bool
 
 pub fn client_infer_occurrences_share_model_execution(ClientInferOccurrence, ClientInferOccurrence, @check_environment.ModelExecutionContract) -> Bool
 
@@ -3302,6 +3306,8 @@ pub fn prepare_client_infer_occurrence_egress(ClientInferOccurrence, @check_envi
 
 pub fn prepare_client_infer_retained_producer_completion(ClientInferOccurrence, @execution_relation.GeneratedSequence) -> (@execution_relation.GeneratedSequence, @execution_relation.CompletionPreparation)?
 
+pub fn prepare_client_infer_retained_whole_result_artifact_input(ClientInferOccurrence, ClientInferPlanGraph, Int32, @execution_relation.CompletedOutput, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, ClientInferWholeResultReaderOriginal) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
+
 pub fn prepare_client_infer_whole_result_artifact_input(ClientInferOccurrence, ClientInferPlanGraph, Int32, @execution_relation.CompletedOutput, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.FixedRelationRead)], @execution_relation.CompletedSegmentInputs, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, reader? : ClientInferWholeResultReaderOriginal?) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
 
 pub fn prepare_client_infer_whole_result_reader(ClientInferOccurrence, Int32, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, @execution_relation.ProducerRead) -> ClientInferWholeResultReaderOriginal?
@@ -3907,6 +3913,8 @@ pub fn restore_prepared_client_effect_normalization(PreparedClientEffectComputat
 pub fn restore_prepared_client_local_normalization(PreparedClientProgram, ClientLocalNormalization, String, String) -> Result[@run_publication.RunEvidenceValue, ClientLocalNormalizationIssue]
 
 pub fn restore_whole_result_artifact_input(ClientInferSavedCallScope, @execution_relation.CompletedOutput, Int32, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, ClientInferWholeResultReaderOriginal?) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
+
+pub fn retain_client_infer_whole_result_reader(ClientInferOccurrence, ClientWholeUnitResultInput) -> ClientInferWholeResultReaderOriginal?
 
 pub fn[E] retain_client_journal_point_fact(ClientJournalOriginalDataStamp, ClientJournalPhysicalReadTarget, Result[ClientJournalPhysicalRow?, E]) -> ClientJournalPointFact?
 
@@ -6257,6 +6265,7 @@ pub struct ClientInferOccurrence {
   stage : Int32
   step : Int32
   preparation : @lowering_relation.BoundPrepared
+  // private fields
 }
 
 type ClientInferPendingEgress
@@ -10073,7 +10082,15 @@ type ClientWholeModelOutcomeRecorder
 
 type ClientWholeModelTerminalRecorder
 
-type ClientWholeUnitResultInput
+pub struct ClientWholeUnitResultInput {
+  task : Int32
+  index : Int32
+  edge : Int32
+  interface : @program_check.BuiltResultInterface
+  artifact : ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff]
+  manifest : ClientWholeLocalResultManifest
+  read : @execution_relation.ProducerRead
+}
 
 pub struct ClientWorkerdRuntime {
   wire : String

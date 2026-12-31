@@ -673,6 +673,13 @@ pub fn bind_result_artifact_input(
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   manifest : @publication_host.ClientEffectLocalManifest,
 ) -> Result[Unit, Issue] {
+  guard @publication_host.client_infer_occurrence_result_import_at(
+      active.occurrence,
+      import_index,
+    )
+    is Some(_) else {
+    return Err(InvalidAdvance)
+  }
   bind_original_result_artifact_input(
     active,
     EffectResult(import_index, artifact, manifest),
@@ -690,6 +697,11 @@ pub fn bind_whole_result_artifact_input(
   reader~ : @publication_host.ClientInferWholeResultReaderOriginal? = None,
 ) -> Result[Unit, Issue] {
   guard active.composed_sources is Some(sources) &&
+    @publication_host.client_infer_occurrence_reached_result_import_at(
+      active.occurrence,
+      import_index,
+    )
+    is Some(_) &&
     @publication_host.client_infer_composed_unkeyed_sources_original(
       sources,
       active.occurrence,
@@ -784,11 +796,6 @@ fn bind_original_result_artifact_input(
     !active.cancelled &&
     active.phase is Input &&
     execution_input_unadvanced(active) &&
-    @publication_host.client_infer_occurrence_result_import_at(
-      active.occurrence,
-      import_index,
-    )
-    is Some(_) &&
     !active.result_artifacts.any(value => {
       result_artifact_selection_index(value) == import_index
     }) else {

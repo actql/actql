@@ -161,11 +161,12 @@ fn NativeLocalModelReadOwnership::open(
   let count = @host.client_infer_occurrence_result_import_count(
     graph.occurrence,
   )
-  let bindings = if sources is Some(_) && count > 0 {
+  let bindings = if sources is Some(_) &&
+    (count > 0 || self.whole_inputs.bind(input => input.pending) is Some(_)) {
     guard self.whole_inputs is Some(original) &&
       original.pending is Some((selected, bindings)) &&
       selected == task &&
-      bindings.length() == count else {
+      original.file_work.run is Some(dag) else {
       return Err(ForeignOriginal)
     }
     match
@@ -181,19 +182,30 @@ fn NativeLocalModelReadOwnership::open(
     // Refuse a different Read before opening the Model child, even when it
     // was made from the same Result. The completed prefix will still prove
     // which original input it actually consumed before issuing CallScope.
-    let mut prior = -1
-    for (slot, _, _, position, read) in bindings {
-      guard slot > prior &&
-        @host.client_infer_occurrence_result_import_at(graph.occurrence, slot)
-        is Some(_) &&
-        inputs.get(position) is Some(@compute_local.RelationInput(actual)) &&
-        physical_equal(actual, read) &&
-        @execution.producer_read_available(actual) else {
+    let mut direct = 0
+    for binding in bindings {
+      guard @host.client_infer_occurrence_uses_result_input(
+        graph.occurrence,
+        binding,
+      ) else {
         return Err(ForeignOriginal)
       }
-      prior = slot
+      if binding.task == task {
+        let position = @strategy.graph_data_at(
+          @strategy.captured_dag_graph(dag),
+          binding.edge,
+        ).map(@strategy.data_edge_input)
+        guard position is Some(position) &&
+          inputs.get(position) is Some(@compute_local.RelationInput(actual)) &&
+          physical_equal(actual, binding.read) &&
+          @execution.producer_read_available(actual) else {
+          return Err(ForeignOriginal)
+        }
+        direct += 1
+      }
     }
-    if !self.whole_result_inputs_current(original, task, bindings) {
+    if direct != count ||
+      !self.whole_result_inputs_current(original, task, bindings) {
       return Err(ForeignOriginal)
     }
     Some((original, bindings))
@@ -232,14 +244,23 @@ fn NativeLocalModelReadOwnership::open(
   )
   .bind(active => {
     if bindings is Some((original, bindings)) {
-      for (slot, artifact, manifest, _, _) in bindings {
+      for binding in bindings {
+        let reader = match work.model_output_dependency_reader(binding.index) {
+          Some(reader) => Some(reader)
+          None =>
+            @host.retain_client_infer_whole_result_reader(
+              graph.occurrence,
+              binding,
+            )
+        }
+        guard reader is Some(_) else { return Err(ForeignOriginal) }
         match
           @infer.bind_whole_result_artifact_input(
             active,
-            slot,
-            artifact,
-            manifest,
-            reader=work.model_output_dependency_reader(slot),
+            binding.index,
+            binding.artifact,
+            binding.manifest,
+            reader~,
           ) {
           Err(issue) => return Err(Model(issue))
           Ok(_) => ()

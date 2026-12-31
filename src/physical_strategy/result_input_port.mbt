@@ -21,6 +21,17 @@ fn checked_graph_result_input_port(
   edge : DataEdge,
   unit : Int32,
 ) -> Result[@ports.ResultPort?, GraphIssue] {
+  checked_graph_result_input_binding(graph, edge, unit).map(binding => {
+    binding.map(value => value.1)
+  })
+}
+
+///|
+fn checked_graph_result_input_binding(
+  graph : CheckedDAG,
+  edge : DataEdge,
+  unit : Int32,
+) -> Result[(@checked.BuiltResultInterface, @ports.ResultPort)?, GraphIssue] {
   let consumer = data_edge_consumer(edge)
   let foreign = ForeignPort(consumer, data_edge_input(edge))
   guard graph_task_owner(graph, consumer) is Some(owner) else {
@@ -81,5 +92,149 @@ fn checked_graph_result_input_port(
     !physical_equal(@ports.port_input(port), producer) {
     return Err(foreign)
   }
-  Ok(Some(port))
+  Ok(Some((interface, port)))
+}
+
+///|
+/// A Unit import and its actual receiving edge on the original operand
+/// path. It identifies the producer and receiver without lending any Read.
+pub struct CheckedOperandResultImport {
+  ordinal : Int32
+  interface : @checked.BuiltResultInterface
+  edge_index : Int32
+  receiver : DataEdge
+  port : @ports.ResultPort
+}
+
+///|
+pub struct CheckedOperandProvenance {
+  priv graph : CheckedDAG
+  priv task : Int32
+  priv imports : Array[CheckedOperandResultImport]
+  priv ordinals : Array[Int32]
+  priv non_result_input_count : Int32
+  priv receiving_edges : Array[Int32]
+}
+
+///|
+pub fn CheckedOperandProvenance::result_import_ordinals(
+  self : Self,
+) -> ArrayView[Int32] {
+  self.ordinals[:]
+}
+
+///|
+pub fn CheckedOperandProvenance::non_result_inputs(self : Self) -> Int32 {
+  self.non_result_input_count
+}
+
+///|
+pub fn CheckedOperandProvenance::result_imports(
+  self : Self,
+) -> ArrayView[CheckedOperandResultImport] {
+  self.imports[:]
+}
+
+///|
+pub fn CheckedOperandProvenance::receiving_edges(
+  self : Self,
+  graph : CheckedDAG,
+  consumer : Int32,
+) -> ArrayView[Int32]? {
+  if self.task == consumer &&
+    graph_has_original_task_bindings(graph, self.graph) {
+    Some(self.receiving_edges[:])
+  } else {
+    None
+  }
+}
+
+///|
+/// Resolve the consumed operand, so sibling operations in the same Unit do
+/// not add imports. For an unsplit Task, its declared edge is shared by all
+/// uses of the same authored input. A split Task has one edge per use.
+pub fn checked_operand_provenance(
+  graph : CheckedDAG,
+  task : Int32,
+  step : Int32,
+  operand : Int32,
+) -> Result[CheckedOperandProvenance, GraphIssue] {
+  let foreign = ForeignPort(task, operand)
+  guard graph_task_interval(graph, task) is Some(interval) &&
+    graph_stage_operation_task(graph, interval.unit, step) == Some(task) &&
+    graph_task_owner(graph, task) is Some(owner) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
+    @lower.node_input_target(node, operand) is Some(target) else {
+    return Err(foreign)
+  }
+  let unit = interval.unit
+  let lineage = match checked_plan_source_lineage(graph, unit, target) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let count = @checked.unit_result_import_count(graph.program, unit).unwrap()
+  let by_name : Map[String, (Int32, @checked.BuiltResultInterface)] = Map([])
+  for ordinal in 0..<count {
+    let interface = @checked.unit_result_import_at(graph.program, unit, ordinal).unwrap()
+    guard !by_name.contains(interface.input_name) else { return Err(foreign) }
+    by_name[interface.input_name] = (ordinal, interface)
+  }
+  let imports = []
+  let reached = Set([])
+  let receiving_edges = []
+  for edge_index, receiver in graph.data {
+    guard receiver.consumer <= task &&
+      graph_task_unit_index(graph, receiver.consumer) == Some(unit) &&
+      (match receiver.operation_input {
+        Some((receiving_step, receiving_operand)) =>
+          if receiving_step == step {
+            receiving_operand == operand
+          } else {
+            lineage.reaches_step(unit, receiving_step)
+          }
+        None =>
+          receiver.source_input is Some(input) && lineage.receives(unit, input)
+      }) else {
+      continue
+    }
+    if receiver.consumer == task {
+      receiving_edges.push(edge_index)
+    }
+    guard receiver.source_input is Some(_) else { continue }
+    match checked_graph_result_input_binding(graph, receiver, unit) {
+      Ok(None) => ()
+      Err(issue) => return Err(issue)
+      Ok(Some((interface, port))) => {
+        guard by_name.get(interface.input_name) is Some((ordinal, original)) &&
+          physical_equal(interface, original) else {
+          return Err(foreign)
+        }
+        imports.push({ ordinal, interface, edge_index, receiver, port, })
+        reached.insert(ordinal)
+      }
+    }
+  }
+  let ordinals = []
+  for ordinal in 0..<count {
+    if reached.contains(ordinal) {
+      ordinals.push(ordinal)
+    }
+  }
+  let pipeline = @lower.pipeline(@lower.bound_preparation(owner))
+  let mut non_result_input_count = 0
+  for input in 0..<@pipeline.input_count(pipeline) {
+    if lineage.receives(unit, input) &&
+      !(@checked.unit_input_completeness(graph.program, unit, input)
+      is Some({ binding: @checked.Imported(_, _), .. })) {
+      non_result_input_count += 1
+    }
+  }
+  Ok({
+    graph,
+    task,
+    imports,
+    ordinals,
+    non_result_input_count,
+    receiving_edges,
+  })
 }

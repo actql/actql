@@ -14,6 +14,18 @@ pub fn captured_task_completion_history_count(graph : CheckedDAG) -> Int32 {
     return graph_task_count(graph)
   }
   for edge in graph.data_iter() {
+    if edge.operation_input is Some((consumer, 0)) &&
+      graph_task_owner(graph, edge.consumer) is Some(owner) &&
+      @lower.node_at(@lower.bound_preparation(owner), consumer) is Some(node) &&
+      @lower.payload(node) is @lower.Infer(_) &&
+      @graph.checked_operand_provenance(graph, edge.consumer, consumer, 0)
+      is Ok(provenance) &&
+      provenance
+      .result_imports()
+      .iter()
+      .any(imported => imported.receiver.consumer != edge.consumer) {
+      return graph_task_count(graph)
+    }
     guard edge.target is @pipeline.Step(step) &&
       graph_task_owner(graph, edge.producer) is Some(owner) &&
       @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) else {
@@ -281,7 +293,12 @@ fn captured_completion_derives_from(
   max_work : Int32,
 ) -> Bool {
   captured_completion_reaches_task(
-    run, task, original, last, max_depth, max_work,
+    run,
+    Map([(task, max_depth)]),
+    original,
+    last,
+    Set([]),
+    Ref(max_work),
   ) &&
   captured_recorded_output_matches(run, original, output)
 }
@@ -289,19 +306,20 @@ fn captured_completion_derives_from(
 ///|
 fn captured_completion_reaches_task(
   run : CapturedDAG,
-  task : Int32,
+  reached : Map[Int32, Int32],
   original : Int32,
   last : Int32,
-  max_depth : Int32,
-  max_work : Int32,
+  examined : Set[Int32],
+  work : Ref[Int32],
 ) -> Bool {
-  if task == original {
+  if reached.contains(original) {
     return true
   }
-  let reached : Map[Int32, Int32] = Map([(task, max_depth)])
-  let mut work = max_work
-  for index = last; index >= 0 && work > 0; index = index - 1 {
-    work -= 1
+  for index = last; index >= 0 && work.val > 0; index = index - 1 {
+    if examined.contains(index) {
+      continue
+    }
+    work.val -= 1
     let edge = @graph.graph_data_at(run.graph, index).unwrap()
     guard reached.get(edge.consumer) is Some(remaining) &&
       remaining > 0 &&
@@ -318,6 +336,66 @@ fn captured_completion_reaches_task(
     }
   }
   false
+}
+
+///|
+/// The predecessor has already committed this Result input. The consuming
+/// task either owns its checked staged input or has committed it in turn.
+/// The caller must still verify the exact Artifact and committed Reader.
+pub fn captured_result_input_reaches_task(
+  run : CapturedDAG,
+  original : @graph.CheckedOperandProvenance,
+  import_edge : Int32,
+  consumer : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Bool {
+  guard !run.stopped &&
+    run.failure is None &&
+    max_depth > 0 &&
+    max_work > 0 &&
+    original.receiving_edges(run.graph, consumer) is Some(receiving) &&
+    original.result_imports().iter().any(port => port.edge_index == import_edge) &&
+    captured_completed_edge_matches(run, import_edge) is Some(edge) &&
+    edge.consumer < consumer &&
+    run.done[edge.consumer] else {
+    return false
+  }
+  let pending = run.running is None && next_captured_task(run) == Some(consumer)
+  let work = Ref(max_work)
+  let reached = Map([])
+  let examined = Set([])
+  let mut last = -1
+  for position = receiving.length() - 1; position >= 0; position = position - 1 {
+    let index = receiving[position]
+    guard work.val > 0 else { return false }
+    work.val -= 1
+    examined.insert(index)
+    let original_edge = if pending {
+      captured_original_dependency_edge(run, index).filter(next => {
+        run.inputs[consumer].get(next.input) is Some(Some(read)) &&
+        captured_recorded_occurrence_matches(
+          run,
+          next.producer,
+          @execution.producer_read_source_occurrence(read),
+        )
+      })
+    } else {
+      captured_completed_edge_matches(run, index)
+    }
+    if original_edge is Some(next) && next.producer >= edge.consumer {
+      reached[next.producer] = max_depth - 1
+      last = Int32::max(last, index - 1)
+    }
+  }
+  captured_completion_reaches_task(
+    run,
+    reached,
+    edge.consumer,
+    last,
+    examined,
+    work,
+  )
 }
 
 ///|
@@ -351,11 +429,11 @@ fn captured_model_output_consumed_result_import(
   }
   captured_completion_reaches_task(
     run,
-    model_task,
+    Map([(model_task, max_depth)]),
     edge.consumer,
     @graph.graph_data_count(run.graph) - 1,
-    max_depth,
-    max_work,
+    Set([]),
+    Ref(max_work),
   )
 }
 

@@ -555,6 +555,15 @@ pub fn client_infer_completed_whole_result_artifact_input(
   @publication_host.ClientInferResultArtifactInput,
   @publication_host.ClientInferCallScopeIssue,
 ] {
+  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
+    guard reader is Some(original) &&
+      client_infer_completed_input(active) is Some(output) else {
+      return Err(@publication_host.ForeignInput)
+    }
+    return @publication_host.prepare_client_infer_retained_whole_result_artifact_input(
+      occurrence, plan, import_index, output, artifact, manifest, original,
+    )
+  }
   guard client_infer_completed_input_provenance(active)
     is Some((output, sequence, bindings, proof)) else {
     return Err(@publication_host.ForeignInput)

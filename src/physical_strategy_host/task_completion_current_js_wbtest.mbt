@@ -537,6 +537,85 @@ let task_completion_same_unit_join_program =
   #|{"version":"actql/0.1","id":"boundary.ready-operation-lineage","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"a"},{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"b"},{"from":"a","join":{"kind":"inner","with":"b","on":[{"left":"n","right":"n"}],"select":{"n":"left.n"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
 
 ///|
+test "a pending operand proves its original Result import despite a staged sibling" {
+  let program =
+    #|{"version":"actql/0.1","id":"boundary.pending-import","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"rows"}],"results":{"rows":{"from":"rows","fields":["n"]}}},{"id":"main","inputs":{"original":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"original","select":["n"],"as":"received"},{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"sibling"},{"from":"received","join":{"kind":"inner","with":"sibling","on":[{"left":"n","right":"n"}],"select":{"n":"left.n"}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let graph = task_completion_fixture_graph(program~, stages=2, tasks=Some(4))
+  let load = task_completion_fixture_require(task_completion_fixture_url())
+  let ledger = @resources.create_ledger({
+    planning_work: 10000,
+    attempts: 4,
+    holdings: 4,
+    transfer_bytes: 4096L,
+    retained_bytes: 262144L,
+    execution_bytes: 262144L,
+  }).unwrap()
+  let run = open_source_free_dag(graph, ledger).unwrap()
+  retain_completion_receipts_for_fixture(run)
+  let commit = (task, output) => {
+    let reservation = @resources.reserve_attempt(ledger, 0L, 64L, 32L).unwrap()
+    let holding = @resources.retain_allocation(ledger, reservation, 64L).unwrap()
+    @resources.consume_reserved_attempt(ledger, reservation).unwrap()
+    commit_materialized_task_output(
+      run,
+      task,
+      output,
+      holding,
+      ForeignCandidate,
+      reservation,
+      64L,
+      0L,
+    ).unwrap()
+  }
+  commit(0, task_completion_fixture_output(load, graph))
+  let supplied = captured_task_input(run, 1, 16, 4096).unwrap()
+  let receive_target = @pipeline.Step(0)
+  let sibling_target = @pipeline.Step(1)
+  let completed = task_completion_fixture_sequence(load, graph, 1, [supplied], [
+    receive_target, sibling_target,
+  ])
+  let receive = @execution.anchor_completed_output_task_inputs(
+    @execution.completed_output(completed, receive_target).unwrap(),
+    graph_task_owner(graph, 1).unwrap(),
+    receive_target,
+    graph_task_input_origins(graph, 1).unwrap(),
+    [@execution.fixed_completed_relation_read(supplied)],
+  ).unwrap()
+  let sibling = @execution.anchor_completed_output_task_inputs(
+    @execution.completed_output(completed, sibling_target).unwrap(),
+    graph_task_owner(graph, 2).unwrap(),
+    sibling_target,
+    graph_task_input_origins(graph, 2).unwrap(),
+    [],
+  ).unwrap()
+  commit(1, receive)
+  commit(2, sibling)
+  let original = @graph.checked_operand_provenance(graph, 3, 2, 0).unwrap()
+  let foreign = @graph.checked_operand_provenance(graph, 3, 2, 1).unwrap()
+  assert_eq(original.result_imports().length(), 1)
+  assert_true(foreign.result_imports().is_empty())
+  let edge = original.result_imports()[0].edge_index
+  let work = graph_data_count(graph)
+  let right = foreign.receiving_edges(graph, 3).unwrap()[0]
+  let left = original.receiving_edges(graph, 3).unwrap()[0]
+  ignore(
+    captured_task_input(run, 3, 16, 4096, input_index=1, data_index=right).unwrap(),
+  )
+  assert_false(
+    captured_result_input_reaches_task(run, original, edge, 3, 4, work),
+  )
+  ignore(captured_task_input(run, 3, 16, 4096, data_index=left).unwrap())
+  assert_true(
+    captured_result_input_reaches_task(run, original, edge, 3, 4, work),
+  )
+  assert_false(
+    captured_result_input_reaches_task(run, foreign, edge, 3, 4, work),
+  )
+  assert_true(retire_captured_task_outputs(run))
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}
+
+///|
 test "a Model Unit's upstream import requires the committed receiving edge of its original output" {
   let program =
     #|{"version":"actql/0.1","id":"boundary.upstream-import","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"rows"}],"results":{"rows":{"from":"rows","fields":["n"]},"sibling":{"from":"rows","fields":["n"]}}},{"id":"main","inputs":{"original":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"original","select":["n"],"as":"received"},{"from":"received","select":["n"],"as":"answer"}],"results":{"rows":{"from":"answer","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}},"sibling":{"from":{"stage":"seed","result":"sibling"}}}}

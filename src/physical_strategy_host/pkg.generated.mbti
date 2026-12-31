@@ -456,6 +456,8 @@ pub fn captured_result_borrow_occurrence(CapturedResultBorrow) -> @execution_rel
 
 pub fn captured_result_borrow_output(CapturedResultBorrow) -> @execution_relation.CompletedOutput
 
+pub fn captured_result_input_reaches_task(CapturedDAG, @physical_strategy.CheckedOperandProvenance, Int32, Int32, Int32, Int32) -> Bool
+
 pub fn captured_result_output_set_borrow_at(CapturedResultOutputSet, Int32) -> CapturedResultBorrow?
 
 pub fn captured_result_output_set_pin_at(CapturedResultOutputSet, Int32) -> CapturedOutputPin?

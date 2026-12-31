@@ -452,8 +452,10 @@ pub fn client_infer_call_scope_matches_whole_result_reader(
 ) -> Bool {
   guard client_infer_occurrence_matches_plan(reader.occurrence, scope.plan) &&
     physical_equal(reader.occurrence.owner, scope.owner) &&
-    scope.result_inputs.get(reader.import_index) is Some(input) &&
-    scope.original_result_inputs.get(reader.import_index) is Some(original) &&
+    client_infer_scope_result_position(scope, reader.import_index)
+    is Some(position) &&
+    scope.result_inputs.get(position) is Some(input) &&
+    scope.original_result_inputs.get(position) is Some(original) &&
     physical_equal(input, original) &&
     input.original is Whole(artifact, manifest, Some(consumed)) &&
     physical_equal(consumed, reader) &&
@@ -957,7 +959,8 @@ fn infer_scope_expected_direct_sources(
 }
 
 ///|
-// Read only names addressed directly to the original INFER Task.
+// Decode the original operand's Result bindings. Raw Source observations
+// remain separate even when they all contributed to one upstream Result.
 fn read_saved_infer_scope_result_inputs(
   occurrence : ClientInferOccurrence,
   wire : @canonical.CanonicalValue?,
@@ -968,17 +971,19 @@ fn read_saved_infer_scope_result_inputs(
   let result_inputs : Array[(String, String, String)] = []
   let result_names : Set[String] = Set([])
   let ports : Set[String] = Set([])
-  for index in 0..<client_infer_occurrence_result_import_bound(occurrence) {
-    if client_infer_direct_result_interface(occurrence, index) is Some(port) {
-      guard !ports.contains(port.input_name) else { return Err(ForeignInput) }
-      ports.insert(port.input_name)
+  let direct : Set[String] = Set([])
+  guard occurrence.provenance is Ok(original) else { return Err(ForeignInput) }
+  for port in original.result_imports() {
+    ports.insert(port.interface.input_name)
+    if port.receiver.consumer == occurrence.task {
+      direct.insert(port.interface.input_name)
     }
   }
   match wire {
-    None => if !ports.is_empty() { return Err(ForeignInput) }
+    None => ()
     Some(@canonical.Array(values)) => {
       let entries = @canonical.array_values(values)
-      guard !entries.is_empty() && entries.length() == ports.length() else {
+      guard !entries.is_empty() && entries.length() <= ports.length() else {
         return Err(ForeignInput)
       }
       for entry in entries {
@@ -998,6 +1003,12 @@ fn read_saved_infer_scope_result_inputs(
       }
     }
     Some(_) => return Err(ForeignInput)
+  }
+  // A prior scope may have proved an inherited input through its original
+  // Source observations. The caller still verifies the entire effective
+  // artifact map and the original Run's authenticated snapshot.
+  if direct.iter().any(name => !result_names.contains(name)) {
+    return Err(ForeignInput)
   }
   Ok((result_inputs, result_names))
 }
@@ -1405,28 +1416,31 @@ pub fn restore_client_infer_call_scope(
     return Err(ForeignInput)
   }
   let result_inputs = result_inputs.copy()
-  for index, port in result_inputs {
+  let restored_names = Set([])
+  guard occurrence.provenance is Ok(provenance) else {
+    return Err(ForeignInput)
+  }
+  for port in result_inputs {
     guard physical_equal(port.input, input) &&
       physical_equal(port.occurrence, occurrence) &&
       port.restored_from is Some(original) &&
       physical_equal(original, value) &&
       client_infer_result_artifact_original_current(port) &&
-      @checked.unit_result_import_at(
-        @strategy.graph_program(occurrence.owner.graph),
-        occurrence.stage,
-        index,
-      )
-      is Some(interface) &&
-      physical_equal(interface, port.interface) else {
+      provenance
+      .result_imports()
+      .iter()
+      .any(original => physical_equal(original.interface, port.interface)) &&
+      !restored_names.contains(port.interface.input_name) else {
       return Err(ForeignInput)
     }
     guard port.matches_producer_sources(sources) else {
       return Err(ForeignInput)
     }
     let (cid, manifest) = client_infer_result_artifact_original_cids(port)
-    if !value.result_inputs.contains((interface.input_name, cid, manifest)) {
+    if !value.result_inputs.contains((port.interface.input_name, cid, manifest)) {
       return Err(ForeignInput)
     }
+    restored_names.insert(port.interface.input_name)
   }
   guard client_infer_input_custody(occurrence, sources) is Ok(custody) else {
     return Err(ForeignInput)
@@ -1496,13 +1510,7 @@ fn infer_all_result_ports(
   count : Int32,
 ) -> Bool {
   count > 0 &&
-  @checked.unit_result_import_count(
-    @strategy.graph_program(occurrence.owner.graph),
-    occurrence.stage,
-  ) ==
-  Some(count) &&
-  count ==
-  @pipeline.input_count(
-    @lower.pipeline(@lower.bound_preparation(occurrence.preparation)),
-  )
+  occurrence.provenance is Ok(original) &&
+  original.result_import_ordinals().length() == count &&
+  original.non_result_inputs() == 0
 }

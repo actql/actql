@@ -55,6 +55,8 @@ pub fn checked_effect_table_input_stage(CheckedEffectTableInputPort) -> Int32
 
 pub fn checked_effect_table_input_task(CheckedEffectTableInputPort) -> Int32
 
+pub fn checked_operand_provenance(CheckedDAG, Int32, Int32, Int32) -> Result[CheckedOperandProvenance, GraphIssue]
+
 pub fn checked_task_identity(CheckedTaskReference) -> CheckedTaskIdentity
 
 pub fn checked_task_identity_snapshot(CheckedTaskReference) -> CheckedTaskIdentitySnapshot
@@ -303,6 +305,20 @@ pub struct CheckedEffectTableInputPort {
 pub struct CheckedModelContentInput {
   receiver : DataEdge
   content : DataEdge
+}
+
+pub struct CheckedOperandProvenance {
+  // private fields
+}
+pub fn CheckedOperandProvenance::reaches_step(Self, Int32, Int32) -> Bool
+pub fn CheckedOperandProvenance::result_imports(Self) -> ArrayView[CheckedOperandResultImport]
+
+pub struct CheckedOperandResultImport {
+  ordinal : Int32
+  interface : @program_check.BuiltResultInterface
+  edge_index : Int32
+  receiver : DataEdge
+  port : @relation_results.ResultPort
 }
 
 pub struct CheckedResultOccurrence {

@@ -21,7 +21,7 @@ pub type ClientWholeLocalUnitInvocation = ClientLocalUnitInvocation[
 
 ///|
 /// The original import staged before its checked consumer starts.
-struct ClientWholeUnitResultInput {
+pub struct ClientWholeUnitResultInput {
   task : Int32
   index : Int32
   edge : Int32

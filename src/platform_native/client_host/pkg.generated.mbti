@@ -1143,7 +1143,7 @@ pub async fn NativeClientMockModelWork::await_cooperative_file_effect_http(Self,
 pub fn NativeClientMockModelWork::awaiting_model_approval(Self) -> Bool
 pub fn NativeClientMockModelWork::begin_evaluation_usage(Self, Int32) -> (@client_infer_host.OriginalInferUsagePublication, @model_execution.VerifiedModelCapture)?
 pub fn NativeClientMockModelWork::borrow_opened_original_model(Self) -> Result[@client_infer_host.Execution, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::check_model_output_dependency_ports(Self, Array[Self], Array[@client_infer_host.OutputUse?], Array[(Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, Int32, @execution_relation.ProducerRead)]) -> Result[Unit, NativeClientMockModelIssue]
+pub fn NativeClientMockModelWork::check_model_output_dependency_ports(Self, Array[Self], Array[@client_infer_host.OutputUse?], Array[@run_publication_host.ClientWholeUnitResultInput]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::close(Self) -> Result[Bool, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::commit_settlement_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::completed_observation_originals(Self, Int32) -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue])?
@@ -3776,7 +3776,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(Self, Arr
 pub fn NativeLocalModelReadOwnership::release_completions(Self) -> Unit
 pub fn NativeLocalModelReadOwnership::retain_completed(Self, Int32, @client_infer_host.Execution) -> Bool
 pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(Self, NativeLocalStoreOperation, NativeLocalPublisherBinding, NativeClientSubmissionReference, NativeClientValuesWorkFailure, Array[NativeClientMockModelWork], () -> String, (NativeLocalValuesPublicationStage) -> Unit) -> Result[NativeModelInputRefusal, NativeLocalStoreOperationIssue] noraise
-pub fn NativeLocalModelReadOwnership::retain_whole_result_inputs(Self, Int32, Array[(Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, Int32, @execution_relation.ProducerRead)], () -> Bool) -> Bool
+pub fn NativeLocalModelReadOwnership::retain_whole_result_inputs(Self, Int32, Array[@run_publication_host.ClientWholeUnitResultInput], () -> Bool) -> Bool
 pub fn NativeLocalModelReadOwnership::retain_whole_sources(Self, Array[@run_publication_host.ClientInferComposedSources], NativeClientRelationFileWork) -> Bool
 pub fn NativeLocalModelReadOwnership::retire_whole_sources(Self) -> Unit
 pub fn NativeLocalModelReadOwnership::scheduled_driver(Self, (Int32) -> ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?) -> (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?
@@ -5858,7 +5858,7 @@ pub(all) struct NativeWholeModelResults {
   completed : (Int32) -> @client_infer_host.OutputUse?
   retention : @actql/actql/run_publication.PublicationContract
   requires_dependencies : (Int32) -> Bool
-  retain : (Int32, Array[(Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, Int32, @execution_relation.ProducerRead)], @physical_strategy_host.CapturedDAG, ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?, @physical_resources.PreparationDependencyFunding[@run_publication_host.PreparedClientProgram]) -> Bool
+  retain : (Int32, Array[@run_publication_host.ClientWholeUnitResultInput], @physical_strategy_host.CapturedDAG, ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?, @physical_resources.PreparationDependencyFunding[@run_publication_host.PreparedClientProgram]) -> Bool
 }
 
 pub(all) struct RegisteredSdkBudgetOptions {
@@ -5965,6 +5965,6 @@ pub type NativeRegisteredSdkPort = (@model_execution.AdmittedStructuredModelProv
 
 pub type NativeSavedResultReadReply = @run_publication_host.ClientJournalReadReply[@run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp]
 
-pub type NativeWholeModelResultInputs = Array[(Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, Int32, @execution_relation.ProducerRead)]
+pub type NativeWholeModelResultInputs = Array[@run_publication_host.ClientWholeUnitResultInput]
 
 // Traits

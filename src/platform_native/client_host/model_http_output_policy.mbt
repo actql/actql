@@ -155,12 +155,7 @@ priv struct NativeEffectModelDependencyInput {
 
 ///|
 priv enum NativeModelDependencyInput {
-  WholeModelInput(
-    @host.ClientWholeLocalResultArtifact,
-    @host.ClientWholeLocalResultManifest,
-    Int32,
-    @execution.ProducerRead,
-  )
+  WholeModelInput(@host.ClientWholeUnitResultInput)
   EffectModelInput(NativeEffectModelDependencyInput)
   InternalModelInput(Int32, @strategy_view.DataEdge, @execution.ProducerRead)
 }
@@ -172,11 +167,8 @@ fn native_whole_model_dependency_input(
 ) -> NativeModelDependencyInput? {
   inputs
   .iter()
-  .find_first(value => value.0 == index)
-  .map(value => {
-    let (_, artifact, manifest, position, read) = value
-    WholeModelInput(artifact, manifest, position, read)
-  })
+  .find_first(value => value.index == index)
+  .map(value => WholeModelInput(value))
 }
 
 ///|
@@ -258,11 +250,11 @@ fn NativeRetainedModelDependencyPort::entry_evidence(
   self : Self,
 ) -> NativeModelEntryDependencyEvidence? {
   match (self.input, self.reader) {
-    (WholeModelInput(artifact, manifest, _, _), Some(WholeModelReader(_))) =>
+    (WholeModelInput(original), Some(WholeModelReader(_))) =>
       Some(
         DeclaredResult(
-          @host.client_whole_local_result_artifact_cid(artifact),
-          @host.client_whole_local_result_manifest_cid(manifest),
+          @host.client_whole_local_result_artifact_cid(original.artifact),
+          @host.client_whole_local_result_manifest_cid(original.manifest),
         ),
       )
     (EffectModelInput(original), Some(EffectModelReader(_))) =>
@@ -667,10 +659,10 @@ fn[P] NativeClientMockModelWork::resolve_model_output_dependency(
   let input = port.declaration.input
   let declared = port.declaration.classification
   match port.input {
-    WholeModelInput(artifact, manifest, _, read) => {
-      guard @host.prepare_client_infer_whole_result_reader(
-          occurrence, input, artifact, manifest, read,
-        )
+    WholeModelInput(original) => {
+      let { artifact, manifest, .. } = original
+      guard original.index == input &&
+        @host.retain_client_infer_whole_result_reader(occurrence, original)
         is Some(reader) else {
         return Err(Egress(ForeignOwner))
       }
@@ -1101,15 +1093,9 @@ pub fn NativeClientMockModelWork::check_model_output_dependency_ports(
     ) &&
     staged.ports.all(port => {
       match port.input {
-        WholeModelInput(artifact, manifest, position, read) =>
-          inputs.any(value => {
-            let (ordinal, a, m, p, r) = value
-            ordinal == port.declaration.input &&
-            p == position &&
-            physical_equal(a, artifact) &&
-            physical_equal(m, manifest) &&
-            physical_equal(r, read)
-          })
+        WholeModelInput(original) =>
+          original.index == port.declaration.input &&
+          inputs.any(value => physical_equal(original, value))
         _ => true
       }
     }) else {

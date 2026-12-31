@@ -307,6 +307,38 @@ test "saved Model Scope reads only the direct Result name from two Unit imports"
 }
 
 ///|
+test "saved Model Scope keeps the checked Result through an intervening Compute task" {
+  let document =
+    #|{"version":"actql/0.1","id":"saved-inherited-result","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"hello"}]},"as":"seed_rows"},{"from":"seed_rows","assert_rows":{"unique_by":["id"]},"as":"checked"}],"results":{"rows":{"from":"checked","fields":["id","text"]}}},{"id":"classify","inputs":{"incoming":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"incoming","select":["id","text"],"as":"filtered"},{"from":"filtered","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"}],"results":{"rows":{"from":"inferred","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"classify","result":"rows"}}}}
+  let prepared = client_composed_infer_test_program(authored=Some(document))
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  assert_eq(client_infer_occurrence_result_import_count(occurrence), 0)
+  let provenance = occurrence.provenance.unwrap()
+  assert_eq(provenance.result_import_ordinals().to_owned(), [0])
+  let original = provenance.result_imports()[0]
+  assert_true(original.receiver.consumer < occurrence.task)
+  assert_eq(original.interface.input_name, "incoming")
+  let artifact = "sha256:" + "a".repeat(64)
+  let manifest = "sha256:" + "b".repeat(64)
+  let entry =
+    $|{"name":"incoming","result_artifact_cid":"\{artifact}","producer_local_manifest_cid":"\{manifest}"}
+  let read = body => {
+    read_saved_infer_scope_result_inputs(
+      occurrence,
+      parse_plan_identity_value(body, 10000, 1000, 20),
+    )
+  }
+  assert_eq(read("[" + entry + "]").unwrap().0, [
+    ("incoming", artifact, manifest),
+  ])
+  assert_true(
+    read("[" + entry.replace(old="incoming", new="rows") + "]")
+    is Err(ForeignInput),
+  )
+  assert_true(read("[" + entry + "," + entry + "]") is Err(ForeignInput))
+}
+
+///|
 // Both producers retain the same checked rows and manifest across a second
 // decode. Each restored port belongs only to the Read that issued it.
 fn check_restored_result_port_owner(

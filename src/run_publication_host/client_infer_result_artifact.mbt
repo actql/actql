@@ -122,8 +122,11 @@ fn checked_result_import(
 ) -> @checked.BuiltResultInterface? {
   let program = @strategy.graph_program(occurrence.owner.graph)
   guard producer_unit < occurrence.stage &&
-    @checked.unit_result_import_at(program, occurrence.stage, import_index)
+    client_infer_reached_result_interface(occurrence, import_index)
     is Some(interface) &&
+    client_unit_result_import_at(program, occurrence.stage, import_index)
+    is Some((original_unit, _)) &&
+    original_unit == producer_unit &&
     interface.producer_unit_definition_cid == unit_definition_cid &&
     interface.result_name == result_name else {
     return None
@@ -469,6 +472,39 @@ fn client_infer_direct_result_interface(
 }
 
 ///|
+fn client_infer_reached_result_interface(
+  occurrence : ClientInferOccurrence,
+  ordinal : Int32,
+) -> @checked.BuiltResultInterface? {
+  guard occurrence.provenance is Ok(original) else { return None }
+  for entry in original.result_imports() {
+    if entry.ordinal == ordinal {
+      return Some(entry.interface)
+    }
+  }
+  None
+}
+
+///|
+fn client_infer_scope_result_position(
+  scope : ClientInferCallScope,
+  ordinal : Int32,
+) -> Int32? {
+  guard client_infer_reached_result_interface(scope.plan.occurrence, ordinal)
+    is Some(interface) else {
+    return None
+  }
+  let mut position = None
+  for index, input in scope.original_result_inputs {
+    if physical_equal(input.interface, interface) {
+      guard position is None else { return None }
+      position = Some(index)
+    }
+  }
+  position
+}
+
+///|
 /// Checked import cardinality only; this grants no Artifact or input borrow.
 pub fn client_infer_occurrence_result_import_count(
   occurrence : ClientInferOccurrence,
@@ -493,6 +529,38 @@ pub fn client_infer_occurrence_result_import_bound(
     @strategy.graph_program(occurrence.owner.graph),
     occurrence.stage,
   ).unwrap_or(0)
+}
+
+///|
+pub fn client_infer_occurrence_reached_result_import_at(
+  occurrence : ClientInferOccurrence,
+  ordinal : Int32,
+) -> (Int32, String)? {
+  guard client_infer_reached_result_interface(occurrence, ordinal) is Some(_) else {
+    return None
+  }
+  client_unit_result_import_at(
+    @strategy.graph_program(occurrence.owner.graph),
+    occurrence.stage,
+    ordinal,
+  )
+}
+
+///|
+pub fn client_infer_occurrence_uses_result_input(
+  occurrence : ClientInferOccurrence,
+  input : ClientWholeUnitResultInput,
+) -> Bool {
+  occurrence.provenance is Ok(original) &&
+  original
+  .result_imports()
+  .iter()
+  .any(port => {
+    port.ordinal == input.index &&
+    port.receiver.consumer == input.task &&
+    port.edge_index == input.edge &&
+    physical_equal(port.interface, input.interface)
+  })
 }
 
 ///|
@@ -693,9 +761,99 @@ pub fn prepare_client_infer_whole_result_reader(
 pub fn client_infer_whole_result_reader_retained(
   original : ClientInferWholeResultReaderOriginal,
 ) -> Bool {
+  let owner = original.artifact.invocation.owner
+  let occurrence = original.occurrence
   @strategy.captured_completed_unit_result_input_retained(
     original.artifact.custody,
     original.edge,
     original.read,
-  )
+  ) &&
+  occurrence.provenance is Ok(provenance) &&
+  provenance
+  .result_imports()
+  .iter()
+  .any(port => {
+    port.ordinal == original.import_index &&
+    port.edge_index == original.edge &&
+    (
+      port.receiver.consumer == occurrence.task ||
+      @strategy.captured_result_input_reaches_task(
+        owner.run,
+        provenance,
+        original.edge,
+        occurrence.task,
+        64,
+        @strategy.graph_data_count(occurrence.owner.graph),
+      )
+    )
+  })
+}
+
+///|
+/// Keep the installed original Result binding. Inherited evidence contains
+/// the earlier Reader's committed identity and never supplies it to INFER.
+pub fn retain_client_infer_whole_result_reader(
+  occurrence : ClientInferOccurrence,
+  input : ClientWholeUnitResultInput,
+) -> ClientInferWholeResultReaderOriginal? {
+  let owner = input.artifact.invocation.owner
+  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+    @strategy.source_inputs_dag_matches_original(
+      @strategy.captured_dag_graph(owner.run),
+      occurrence.owner.graph,
+    ) &&
+    client_infer_reached_result_interface(occurrence, input.index)
+    is Some(interface) &&
+    physical_equal(interface, input.interface) &&
+    client_whole_local_result_manifest_member(input.manifest, input.artifact)
+    is Some(_) else {
+    return None
+  }
+  let original = {
+    occurrence,
+    import_index: input.index,
+    artifact: input.artifact,
+    manifest: input.manifest,
+    edge: input.edge,
+    read: input.read,
+  }
+  if client_infer_whole_result_reader_retained(original) {
+    Some(original)
+  } else {
+    None
+  }
+}
+
+///|
+/// A split Model receives the checked operation's completed input. The same
+/// edge proof handles preceding Compute and an installed direct Result port.
+pub fn prepare_client_infer_retained_whole_result_artifact_input(
+  occurrence : ClientInferOccurrence,
+  plan : ClientInferPlanGraph,
+  import_index : Int32,
+  input : @execution.CompletedOutput,
+  artifact : ClientWholeLocalResultArtifact,
+  manifest : ClientWholeLocalResultManifest,
+  original : ClientInferWholeResultReaderOriginal,
+) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
+  guard physical_equal(original.occurrence, occurrence) &&
+    original.import_index == import_index &&
+    physical_equal(original.artifact, artifact) &&
+    physical_equal(original.manifest, manifest) &&
+    client_infer_occurrence_is_selected(occurrence) &&
+    client_infer_original_input_matches_output(occurrence, input) &&
+    whole_result_import_interface(
+      occurrence, plan, import_index, artifact, manifest,
+    )
+    is Some(interface) &&
+    client_infer_whole_result_reader_retained(original) else {
+    return Err(ForeignInput)
+  }
+  Ok({
+    occurrence,
+    input,
+    original: Whole(artifact, manifest, Some(original)),
+    interface,
+    restored_from: None,
+  })
 }
