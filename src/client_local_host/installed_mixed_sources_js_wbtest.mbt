@@ -393,24 +393,50 @@ test "restored mixed Effect inputs return their own holdings in either physical 
     }
     retire_installed_managed_run(owner).unwrap()
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
-    let (receiver, ledger) = open()
-    let before_restore = @resources.ledger_usage(ledger)
-    let denied = restore_accounted_client_source_capture(
-      requirement,
-      saved.requirement_cid,
-      "query",
-      saved.binding,
-      saved.descriptor_wire,
-      saved.rows,
-      ledger,
-      capacity,
-      () => false,
+    let (refused_owner, refused_ledger) = open()
+    let before_restore = @resources.ledger_usage(refused_ledger)
+    let assert_returned = (local_attempts : Int32) => {
+      let after = @resources.ledger_usage(refused_ledger)
+      // A valid descriptor may use a local readmission attempt. A physical
+      // Source read would acquire a managed read slot and a transport debit.
+      assert_true(refused_owner.reads.all(read => read is None))
+      assert_eq(
+        { ..after, peak_retention_bytes: before_restore.peak_retention_bytes, },
+        {
+          ..before_restore,
+          attempts: before_restore.attempts + local_attempts,
+        },
+      )
+    }
+    let refused = (descriptor, current) => {
+      restore_accounted_client_source_capture(
+        requirement,
+        saved.requirement_cid,
+        "query",
+        saved.binding,
+        descriptor,
+        saved.rows,
+        refused_ledger,
+        capacity,
+        current,
+      )
+    }
+    let read_current = Ref(0)
+    let current = () => {
+      read_current.val += 1
+      false
+    }
+    assert_true(refused("{}", current) is Err(InvalidDescriptor))
+    assert_eq(read_current.val, 0)
+    assert_returned(0)
+    assert_true(
+      refused(saved.descriptor_wire, current) is Err(CustodyUnavailable),
     )
-    assert_true(denied is Err(CustodyUnavailable))
-    let after_refusal = @resources.ledger_usage(ledger)
-    assert_eq(after_refusal.held_bytes, before_restore.held_bytes)
-    assert_eq(after_refusal.attempts, before_restore.attempts)
-    assert_eq(after_refusal.live_reservations, before_restore.live_reservations)
+    assert_eq(read_current.val, 1)
+    assert_returned(1)
+    retire_installed_managed_run(refused_owner).unwrap()
+    assert_eq(@resources.ledger_usage(refused_ledger).live_reservations, 0)
+    let (receiver, ledger) = open()
     let task = restore_accounted_client_source_capture(
       capacity.requirement,
       saved.requirement_cid,
