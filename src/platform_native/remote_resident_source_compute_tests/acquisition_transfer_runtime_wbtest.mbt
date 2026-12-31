@@ -883,7 +883,6 @@ fn acquisition_runtime_transfer_consumer(
     cleanup,
     bytes,
     retained_site_usage=producer_usage,
-    through_resident=true,
     expire_at_start=consumer_start_expiry,
     effect_materials=effect_pair.map(pair => pair.0),
     restore_effect_input=(rebuilt, saved) => {

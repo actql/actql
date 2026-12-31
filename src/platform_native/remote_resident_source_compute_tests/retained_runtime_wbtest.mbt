@@ -28,7 +28,6 @@ fn retained_compute_through_runtime(
   cleanup_owner : @transfer_client.NativeRemoteDestinationMaterialUse,
   destination_bytes : Int64,
   retained_site_usage~ : Array[Int64] = Array::make(9, 0L),
-  through_resident~ : Bool = false,
   expire_at_start~ : Bool = false,
   effect_materials~ : @host.ClientEffectRunMaterials? = None,
   restore_effect_input? : (
@@ -61,7 +60,7 @@ fn retained_compute_through_runtime(
   }
   let entries = Ref(0)
   let binding = @output.native_remote_retained_task_input_binding(input)
-  let (runtime, completion) = if through_resident {
+  let (runtime, completion) = {
     let environment = @host.admit_client_check_environment(
       resident_effect_source_environment,
       resident_effect_source_bundle_cid,
@@ -160,11 +159,12 @@ fn retained_compute_through_runtime(
       },
     }
     let observe = Some(identity => {
-      if identity != @remote.remote_dispatch_attempt_key(dispatch) {
-        return false
+      if identity == @remote.remote_dispatch_attempt_key(dispatch) {
+        entries.val += 1
+        true
+      } else {
+        identity == @remote.remote_dispatch_attempt_key(another_attempt)
       }
-      entries.val += 1
-      true
     })
     let execute = (selected_current, at, attempt) => {
       match effect_materials {
@@ -388,86 +388,41 @@ fn retained_compute_through_runtime(
       assert_true(executed.result_definition_cid is Some(_))
     }
     (executed.runtime, executed.completion)
-  } else {
-    let executor = match effect_materials {
-      Some(effect) =>
-        @resident.install_resident_effect_retained_compute_executor(
-          effect,
-          configuration,
-          input,
-          material,
-          dispatch,
-          codec,
-          retained_compute_input_limits(),
-          current,
-          limits,
-        ).unwrap()
-      None =>
-        @resident.install_resident_retained_compute_executor(
-          materials,
-          configuration,
-          input,
-          material,
-          dispatch,
-          codec,
-          retained_compute_input_limits(),
-          current,
-          limits,
-        ).unwrap()
-    }
-    assert_true(@transfer_client.destination_material_use_available(material))
-    assert_eq(
-      destination_journal.destination_capacity_usage().unwrap().reserved_bytes,
-      destination_bytes,
-    )
-    let scope = @remote.dispatch_request_execution_scope(dispatch)
-    let runtime = @output.open_native_remote_standard_site_runtime(
-      site,
-      active,
-      scope[6],
-      scope[7],
-      [executor],
-      journal,
-      bundles,
-      [@remote.prepare_remote_dispatch_budget(1048576L, 1048576L).unwrap()],
-    ).unwrap()
-    runtime.guard_executor_start(() => true).unwrap()
-    runtime.claim_starts_as("retained-consumer-holder").unwrap()
-    runtime
-    .observe_executor_entry(identity => {
-      if identity != @remote.remote_dispatch_attempt_key(dispatch) {
-        return true
-      }
-      entries.val += 1
-      true
-    })
-    .unwrap()
-    let binding = @output.native_remote_retained_task_input_binding(input)
-    assert_true(
-      runtime.start(another_attempt, binding)
-      is Err(@runtime.Physical("foreign-input-binding")),
-    )
-    assert_eq(entries.val, 0)
-    // Runtime owns the rejected occurrence's stop/cleanup acknowledgement too.
-    // Its cleanup must not return the original consumer's independently pinned
-    // input borrow or hide that borrow behind an empty resource count.
-    assert_true(runtime.cleanup_pending())
-    assert_true(runtime.cleanup(another_attempt).unwrap())
-    assert_false(runtime.cleanup(another_attempt).unwrap())
-    assert_false(runtime.cleanup_pending())
-    assert_true(@transfer_client.destination_material_use_available(material))
-    assert_eq(
-      destination_journal.destination_capacity_usage().unwrap().reserved_bytes,
-      destination_bytes,
-    )
-    let completion = match runtime.start(dispatch, binding) {
-      Ok(value) => value
-      Err(@runtime.Physical(code)) => abort("Consumer Runtime refused: " + code)
-      Err(_) => abort("Consumer Runtime refused outside physical Owner")
-    }
-    (runtime, completion)
   }
+  let original_revision = @remote.dispatch_record_revision(
+    journal.require(dispatch).unwrap(),
+  )
   assert_eq(entries.val, 1)
+  assert_false(runtime.cleanup_pending())
+  assert_true(@transfer_client.destination_material_use_available(material))
+  let site_before_refusal = @site.site_status(site)
+  // The live Resident Runtime has installed the factory for the accepted
+  // original. A different attempt can never open that factory's receiver.
+  assert_true(
+    runtime.start(another_attempt, binding)
+    is Err(@runtime.Physical("foreign-input-binding")),
+  )
+  assert_eq(entries.val, 1)
+  assert_true(runtime.cleanup_pending())
+  assert_true(runtime.cleanup(another_attempt).unwrap())
+  assert_false(runtime.cleanup(another_attempt).unwrap())
+  assert_false(runtime.cleanup_pending())
+  let rejected = journal.require(another_attempt).unwrap()
+  let (_, _, cleanup, _, _) = @remote.dispatch_record_state(rejected)
+  assert_true(cleanup is @remote.CleanupReleased)
+  assert_eq(
+    @remote.dispatch_record_revision(journal.require(dispatch).unwrap()),
+    original_revision,
+  )
+  assert_true(@transfer_client.destination_material_use_available(material))
+  assert_eq(
+    destination_journal.destination_capacity_usage().unwrap().reserved_bytes,
+    destination_bytes,
+  )
+  let site_after_cleanup = @site.site_status(site)
+  for index in [2, 4, 6, 7, 8] {
+    assert_eq(site_after_cleanup[index], site_before_refusal[index])
+  }
   assert_true(runtime.retains_dispatch_resources())
   assert_eq(
     runtime.start(dispatch, binding).unwrap().evidence_cid,

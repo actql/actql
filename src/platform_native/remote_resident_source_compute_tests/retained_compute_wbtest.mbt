@@ -345,7 +345,6 @@ fn retained_compute_case(
   cancel_before_start : Bool,
   through_runtime~ : Bool = false,
   effect~ : Bool = false,
-  through_saved_effect~ : Bool = false,
   expire_at_start~ : Bool = false,
   probe_proposals~ : Bool = false,
   provider~ : Bool = false,
@@ -738,6 +737,34 @@ fn retained_compute_case(
   assert_true(@transfer_client.destination_material_use_available(material))
   assert_eq(journal.destination_capacity_usage().unwrap().reserved_bytes, bytes)
   if through_runtime {
+    let restore_receiver : (
+      @host.ClientRetainedInputEdge,
+      @remote.RemoteInputBinding,
+    ) -> Result[
+      @output.NativeRemoteRetainedTaskInput,
+      @output.NativeRemoteRetainedTaskInputIssue,
+    ] = (rebuilt_edge, saved) => {
+      if @host.client_retained_input_edge_projection(rebuilt_edge) !=
+        @host.client_retained_input_edge_projection(edge) ||
+        @host.client_retained_input_edge_schema_cid(rebuilt_edge) !=
+        @host.client_retained_input_edge_schema_cid(edge) {
+        return Err(@output.InvalidBinding)
+      }
+      let restored_producer = match
+        @host.prepare_client_retained_input_producer(
+          rebuilt_edge,
+          producer_record,
+          @host.client_retained_input_producer_evidence(producer),
+          @host.client_retained_input_producer_subject(producer),
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(@output.ProducerUnavailable)
+      }
+      @output.admit_native_remote_retained_task_input(
+        saved, restored_producer, committed, destination, "direct-destination", current,
+        262144,
+      )
+    }
     retained_compute_through_runtime(
       { prepared, compilation, admission, run_definition: definition, },
       configuration,
@@ -772,7 +799,6 @@ fn retained_compute_case(
       cleanup_owner,
       bytes,
       effect_materials=effect_materials.map(pair => pair.0),
-      through_resident=through_saved_effect,
       expire_at_start~,
       restore_effect_input=(rebuilt, saved) => {
         let rebuilt_edge = match
@@ -783,26 +809,22 @@ fn retained_compute_case(
           Ok(value) => value
           Err(_) => return Err(@output.InvalidBinding)
         }
-        if @host.client_retained_input_edge_projection(rebuilt_edge) !=
-          @host.client_retained_input_edge_projection(edge) ||
-          @host.client_retained_input_edge_schema_cid(rebuilt_edge) !=
-          @host.client_retained_input_edge_schema_cid(edge) {
-          return Err(@output.InvalidBinding)
-        }
-        let restored_producer = match
-          @host.prepare_client_retained_input_producer(
-            rebuilt_edge,
-            producer_record,
-            @host.client_retained_input_producer_evidence(producer),
-            @host.client_retained_input_producer_subject(producer),
+        restore_receiver(rebuilt_edge, saved)
+      },
+      restore_input=(rebuilt, saved) => {
+        let rebuilt_edge = match
+          @host.prepare_client_retained_input_edge(
+            rebuilt.prepared,
+            rebuilt.compilation,
+            rebuilt.admission,
+            rebuilt.run_definition,
+            1,
+            0,
           ) {
           Ok(value) => value
-          Err(_) => return Err(@output.ProducerUnavailable)
+          Err(_) => return Err(@output.InvalidBinding)
         }
-        @output.admit_native_remote_retained_task_input(
-          saved, restored_producer, committed, destination, "direct-destination",
-          current, 262144,
-        )
+        restore_receiver(rebuilt_edge, saved)
       },
     )
     @execution.cancel_completed_relation_export_receipt(receipt)
@@ -1278,22 +1300,11 @@ test "Effect retained consumer completes through Runtime claim evidence readers 
 }
 
 ///|
-test "Effect saved consumer envelope rebuilds original Run through journal and Runtime" {
-  retained_compute_case(
-    false,
-    through_runtime=true,
-    effect=true,
-    through_saved_effect=true,
-  )
-}
-
-///|
 test "Effect saved consumer envelope rechecks original deadline at exclusive start" {
   retained_compute_case(
     false,
     through_runtime=true,
     effect=true,
-    through_saved_effect=true,
     expire_at_start=true,
   )
 }

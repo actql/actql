@@ -1,43 +1,4 @@
 ///|
-/// Install the original checked consumer in the existing remote Runtime.
-/// Registration performs no acquisition, capture or physical input read. The
-/// fixed factory opens its owned borrow only after Runtime admission, current
-/// authorization and the exclusive start claim. Output release returns the
-/// consumer borrow. After a durable independent file handoff, the optional
-/// retained-input cleanup callback reclaims the existing receiver Owner.
-pub fn install_resident_retained_compute_executor(
-  materials : @host.ClientRunMaterials,
-  configuration : ResidentSourceComputeConfiguration,
-  input : @output.NativeRemoteRetainedTaskInput,
-  material : @transfer_client.NativeRemoteDestinationMaterialUse,
-  dispatch : @remote.DispatchRequest,
-  codec : @output.NativeRemoteStandardRowCodec,
-  input_limits : @output.NativeRemoteStandardTransferSourceLimits,
-  current : @output.NativeRemoteRetainedInputCurrent,
-  output_limits : @output.NativeRemoteStandardTaskLimits,
-  observe_failure? : (ResidentSourceComputeIssue) -> Unit,
-  release_retired_input~ : (() -> Bool)? = None,
-) -> Result[
-  @output.NativeRemoteStandardTaskExecutor,
-  ResidentSourceComputeIssue,
-] {
-  install_resident_retained_consumer(
-    materials,
-    configuration,
-    input,
-    material,
-    dispatch,
-    codec,
-    input_limits,
-    current,
-    output_limits,
-    observe_failure,
-    release_retired_input,
-    None,
-  ).map(pair => pair.0)
-}
-
-///|
 fn install_resident_retained_consumer(
   materials : @host.ClientRunMaterials,
   configuration : ResidentSourceComputeConfiguration,
