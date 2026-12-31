@@ -803,10 +803,14 @@ test "Native terminal Content retains the original serialized Plan across reopen
   let policy = @host.admit_source_free_result_policy_body(
     policy_cid, policy_wire, 65536, 8192, 64,
   ).unwrap()
+  guard @host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("terminal Content must have one checked serialization occurrence")
+  }
   let component = @host.issue_prepared_client_serialization_plan_graph(
     prepared,
-    0,
-    1,
+    task,
+    step,
     policy,
     2,
     128,

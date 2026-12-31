@@ -168,13 +168,16 @@ fn acquired_serialization_generation_fixture(
   revoke_issuer~ : Bool = false,
 ) -> Unit raise {
   let prepared = acquired_serialization_prepared(infer~)
-  assert_eq(
-    @publication_host.prepared_client_serialization_occurrences(prepared),
-    [(0, 3)],
-  )
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("expected one checked Content occurrence")
+  }
+  assert_eq(step, 3)
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_interval(graph, 0).unwrap().first, 0)
-  let query = @publication_host.prepare_client_query_acquisition(prepared, 0, 0).unwrap()
+  let unit = @strategy.graph_task_unit_index(graph, task).unwrap()
+  let query = @publication_host.prepare_client_query_acquisition(
+    prepared, unit, 0,
+  ).unwrap()
   assert_eq(@acquisition.query_acquisition_capture(query), @pipeline.Step(1))
   let (registry, values, fragment, ordered) = acquired_serialization_contracts()
   let limits = compute_test_limits()
@@ -187,22 +190,22 @@ fn acquired_serialization_generation_fixture(
   // The old empty-input route remains unavailable for an acquired Program.
   assert_true(
     @client_local_host.prepare_client_serialization_prefix(
-      prepared, 0, 3, registry, values, fragment, ordered,
+      prepared, task, step, registry, values, fragment, ordered,
     )
     is None,
   )
   let sequence = @client_local_host.prepare_client_acquired_serialization_prefix(
-    prepared, 0, 3, registry, values, fragment, ordered,
+    prepared, task, step, registry, values, fragment, ordered,
   ).unwrap()
   assert_eq(@execution.generated_sequence_step_index_at(sequence, 0), Some(2))
   assert_eq(@execution.generated_sequence_step_index_at(sequence, 1), Some(3))
   let capacity = @client_local_host.client_acquired_serialization_prefix_capacity(
-    prepared, 0, 3, registry, values, fragment, ordered, limits, measurement,
+    prepared, task, step, registry, values, fragment, ordered, limits, measurement,
   ).unwrap()
   let ledger = acquired_serialization_ledger(capacity)
   let (source, acquisition) = acquired_serialization_capture(prepared)
   let prefix = @client_local_host.start_client_acquired_serialization_prefix(
-    prepared, 0, 3, source, registry, values, fragment, ordered, limits, measurement,
+    prepared, task, step, source, registry, values, fragment, ordered, limits, measurement,
     ledger,
   ).unwrap()
   let mut completion : @execution.CompletedOutput? = None
@@ -227,8 +230,8 @@ fn acquired_serialization_generation_fixture(
   }
   let barrier = @publication_host.prepare_client_serialization(
     prepared,
-    0,
-    3,
+    task,
+    step,
     max_work=10000,
   ).unwrap()
   let encoder = @publication_host.start_client_serialization_encoder(
@@ -248,8 +251,8 @@ fn acquired_serialization_generation_fixture(
     @publication_host.issue_prepared_client_acquired_serialization_plan_graph
   })(
     prepared,
-    0,
-    3,
+    task,
+    step,
     3,
     27,
     10000,

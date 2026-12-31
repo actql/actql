@@ -14,6 +14,28 @@ fn invocation_fixture_compiled(
   run_id~ : String = "infer-run",
   prepare_expires_at~ : String = "2099-01-01T00:00:00.000Z",
 ) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
+  let prepared = active.prepared.unwrap()
+  let plan = if alternate_plan {
+    call_identity_plan(prepared)
+  } else {
+    active.plan.unwrap()
+  }
+  let (compiled, definition) = invocation_fixture_compile_original(
+    prepared, plan, run_id, prepare_expires_at,
+  )
+  if !alternate_plan && active.phase is Input && active.work == 0L {
+    bind_run(active, compiled, definition).unwrap()
+  }
+  (compiled, definition)
+}
+
+///|
+fn invocation_fixture_compile_original(
+  prepared : @publication_host.PreparedClientProgram,
+  plan : @publication_host.ClientInferPlanGraph,
+  run_id : String,
+  prepare_expires_at : String,
+) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
   let manifests = @publication_host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),
     @environment.compiler_barrier_contract_manifest_wire(),
@@ -21,13 +43,8 @@ fn invocation_fixture_compiled(
     10000,
     100,
   ).unwrap()
-  let plan = if alternate_plan {
-    call_identity_plan(active.prepared.unwrap())
-  } else {
-    active.plan.unwrap()
-  }
   let compilation = @publication_host.issue_prepared_client_multi_infer_compilation(
-    active.prepared.unwrap(),
+    prepared,
     [plan],
     manifests,
     @publication_host.client_standard_values_sequence_limits(),
@@ -39,7 +56,7 @@ fn invocation_fixture_compiled(
     source_free_policy=None,
   ).unwrap()
   let compiled = @publication_host.issue_client_task_compiled_run(
-    active.prepared.unwrap(),
+    prepared,
     compilation,
     "sha256:" + "a".repeat(64),
     "sha256:" + "b".repeat(64),
@@ -58,9 +75,6 @@ fn invocation_fixture_compiled(
   let definition = @publication_host.issue_client_compiled_run_definition(
     compiled, "infer-scope", run_id, "2026-10-02T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  if !alternate_plan && active.phase is Input && active.work == 0L {
-    bind_run(active, compiled, definition).unwrap()
-  }
   (compiled, definition)
 }
 

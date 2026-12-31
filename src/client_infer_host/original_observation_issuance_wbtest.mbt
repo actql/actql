@@ -190,7 +190,8 @@ fn original_observation_test_attempt(
   @publication_host.ClientModelReadConsumer,
 ) {
   let prepared = fixture_prepared(source~)
-  let plan = call_identity_plan(prepared)
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let (compiled, _) = original_input_capacity_run(prepared, plan)
   // Select the original Result policy before issuing the checked read origin.
@@ -208,7 +209,6 @@ fn original_observation_test_attempt(
     compiled, "original-observation", run_id, "2026-10-12T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let restored = if restored_input {
-    let (occurrence, prefix) = original_composed_test_input(prepared)
     let (saved, exported) = original_restored_composed_test_saved(
       prepared, compiled, definition, occurrence, plan, restored_custody,
     ) catch {
@@ -304,13 +304,12 @@ fn original_observation_test_attempt(
       5L,
       input_body_read=if input_body { Some(read) } else { None },
     )
-  } else if input_body {
-    let (occurrence, prefix) = original_composed_test_input(prepared)
+  } else {
     start_original_composed(
       occurrence,
       plan,
       prefix,
-      [],
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
@@ -320,24 +319,7 @@ fn original_observation_test_attempt(
       5L,
       100L,
       5L,
-      input_body_read=Some(read),
-    )
-  } else {
-    start_original_model_preparation(
-      prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      provider,
-      limits,
-      compiled,
-      definition,
-      plan,
-      consumer,
-      7L,
-      5L,
-      100L,
-      5L,
+      input_body_read=if input_body { Some(read) } else { None },
     )
   }
   let active = match attempted {

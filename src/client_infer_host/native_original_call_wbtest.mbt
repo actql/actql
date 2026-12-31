@@ -80,33 +80,36 @@ fn native_original_call_start_with(
     None,
     @publication_host.client_standard_program_preparation_limits(),
   ).unwrap()
+  let (occurrence, sequence) = original_composed_test_input(prepared)
   let execution = @publication_host.read_client_infer_occurrence_model_execution(
-    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
+    occurrence,
     @utf8.encode(native_call_execution),
     native_call_execution_cid,
     { max_bytes: 10000, max_nodes: 1000, max_depth: 30, max_members: 1000, },
     100000,
   ).unwrap()
-  let plan = @publication_host.issue_prepared_client_composed_infer_plan_graph(
-    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
+  let plan = @publication_host.issue_installed_client_composed_infer_plan_graph(
+    occurrence,
     execution,
-    "sha256:" + "b".repeat(64),
-    "sha256:" + "c".repeat(64),
     @publication_host.client_standard_values_sequence_limits(),
     100000,
     10000,
     100,
   ).unwrap()
-  start(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
+  let limits = standard_limits()
+  let active = start_composed(
+    occurrence,
+    plan,
+    sequence,
+    fixture_checked_model_input(prepared, occurrence, limits),
     provider,
-    @publication_host.client_infer_plan_graph_request_cid(plan),
-    standard_limits(),
-    plan=Some(plan),
+    limits,
   ).unwrap()
+  let (compiled, definition) = invocation_fixture_compile_original(
+    prepared, plan, "infer-run", "2099-01-01T00:00:00.000Z",
+  )
+  bind_run(active, compiled, definition).unwrap()
+  active
 }
 
 ///|
@@ -601,13 +604,11 @@ test "native original synchronous fixture rejects and async missing prerequisite
       Err(@model.Timeout)
     }).unwrap(),
   )
-  invocation_fixture_compiled(sync) |> ignore
   assert_true(fixture_finish(sync) is Failed(Model(@model.InvalidProvider), ..))
   assert_true(sync.model is None)
   assert_true(cleanup(sync).unwrap())
   for missing in 0..<3 {
     let active = native_original_call_start()
-    invocation_fixture_compiled(active) |> ignore
     if missing != 0 {
       require_model_call_entry(active).unwrap()
     }

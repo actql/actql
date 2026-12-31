@@ -174,10 +174,8 @@ test "shared provider starts with the same effective quantity configuration and 
   ]
   for installed_limits in declarations {
     let prepared = fixture_prepared()
-    let plan = call_identity_plan(prepared)
-    let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-      prepared,
-    ).unwrap()
+    let (occurrence, prefix) = original_composed_test_input(prepared)
+    let plan = fixture_checked_model_plan(occurrence)
     let (compiled, definition) = original_input_capacity_run(prepared, plan)
     let limits = standard_limits()
     let installed : @model.ModelQuantityCapacity = {
@@ -205,13 +203,12 @@ test "shared provider starts with the same effective quantity configuration and 
     let consumer = @publication_host.claim_client_model_read_preparation(
       read, compiled, definition, plan, 7L, 5L,
     ).unwrap()
-    let prefix = fixture_model_segments(prepared, occurrence).0
     let calls = Ref(0)
     let active = start_original_composed(
       occurrence,
       plan,
       prefix,
-      [],
+      fixture_checked_model_input(prepared, occurrence, limits),
       original_funded_start_provider(calls),
       limits,
       compiled,

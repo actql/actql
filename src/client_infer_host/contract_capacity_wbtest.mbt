@@ -24,8 +24,9 @@ fn contract_capacity_start(
     source
   }
   let prepared = fixture_prepared(source~, environment_wire~)
-  let plan = call_identity_plan(
-    prepared,
+  let (occurrence, sequence) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(
+    occurrence,
     attempts~,
     wire_bytes~,
     token_reservation~,
@@ -49,15 +50,13 @@ fn contract_capacity_start(
       })
     }).unwrap()
   }
-  start(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
+  start_composed(
+    occurrence,
+    plan,
+    sequence,
+    fixture_checked_model_input(prepared, occurrence, limits),
     provider,
-    @publication_host.client_infer_plan_graph_request_cid(plan),
     limits,
-    plan=Some(plan),
   ).unwrap()
 }
 
