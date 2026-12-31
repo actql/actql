@@ -287,12 +287,10 @@ pub fn NativeScopedExecutorHolder::spawn_duplex(
   if status != 0 {
     return Err(duplex_issue(status))
   }
-  let input = duplex_descriptor_ffi(transport.resource, 0)
-  let output = duplex_descriptor_ffi(transport.resource, 2)
-  if input < 0 || output < 0 {
-    return Err(Closed)
+  let (input, output) = match self.begin_duplex_spawn(transport) {
+    Ok(descriptors) => descriptors
+    Err(issue) => return Err(issue)
   }
-  self.attempted = true
   let spawned = self.original.spawn_holder_reading(
     executable,
     arguments,
@@ -300,13 +298,42 @@ pub fn NativeScopedExecutorHolder::spawn_duplex(
     scoped=Some(self),
     output~,
   )
-  // A returned synchronous call is distinct from an unresolved attempt. The
-  // actual child is retained by spawn_holder_reading before this observation.
-  self.duplex_spawn_returned = true
-  match spawned {
+  match self.observe_duplex_spawn(spawned) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  self.close_spawned_duplex_child_endpoints(transport)
+}
+
+///|
+fn NativeScopedExecutorHolder::begin_duplex_spawn(
+  self : NativeScopedExecutorHolder,
+  transport : NativeScopedDuplexTransport,
+) -> Result[(Int32, Int32), NativeExecutorSlotIssue] {
+  let input = duplex_descriptor_ffi(transport.resource, 0)
+  let output = duplex_descriptor_ffi(transport.resource, 2)
+  if input < 0 || output < 0 {
+    return Err(Closed)
+  }
+  self.attempted = true
+  Ok((input, output))
+}
+
+///|
+/// The physical spawn records any actual child before reporting its return.
+fn NativeScopedExecutorHolder::observe_duplex_spawn(
+  self : NativeScopedExecutorHolder,
+  spawned : Result[NativeExecutorSlotChild, NativeExecutorSlotIssue],
+) -> Result[Unit, NativeExecutorSlotIssue] {
+  self.duplex_spawn_returned = true
+  spawned.map(_ => ())
+}
+
+///|
+fn NativeScopedExecutorHolder::close_spawned_duplex_child_endpoints(
+  self : NativeScopedExecutorHolder,
+  transport : NativeScopedDuplexTransport,
+) -> Result[Unit, NativeExecutorSlotIssue] {
   if duplex_close_child_ffi(transport.resource) != 0 ||
     self.parent_close_unknown {
     Err(LockFailed)

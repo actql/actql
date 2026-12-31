@@ -114,24 +114,6 @@ fn valid_cid(value : String) -> Bool {
 }
 
 ///|
-fn valid_signature(value : String) -> Bool {
-  if value.length() != credential_signature_units {
-    return false
-  }
-  for character in value.iter() {
-    if !((character >= 'a' && character <= 'z') ||
-      (character >= 'A' && character <= 'Z') ||
-      (character >= '0' && character <= '9') ||
-      character == '-' ||
-      character == '_') {
-      return false
-    }
-  }
-  let terminal = value[value.length() - 1]
-  terminal == 'A' || terminal == 'Q' || terminal == 'g' || terminal == 'w'
-}
-
-///|
 fn bounded_text(value : String, maximum : Int32) -> Bool {
   !value.is_empty() && value.length() <= maximum
 }
@@ -484,7 +466,8 @@ pub fn prepare_credential_signature_envelope(
   key_id : String,
   signature : String,
 ) -> Result[RemoteCredentialSignatureEnvelope, RemoteCredentialIssue] {
-  if !bounded_text(key_id, 512) || !valid_signature(signature) {
+  if !bounded_text(key_id, 512) ||
+    !@decode.canonical_base64url_64_bytes(signature) {
     return Err(InvalidCredentialSignature)
   }
   match credential_grant_signature_preimage(grant) {
@@ -581,12 +564,14 @@ pub fn prepare_credential_use(
 ) -> Result[RemoteCredentialUse, RemoteCredentialIssue] {
   if !valid_grant_fields(grant) ||
     credential_grant_json(grant) is Err(_) ||
-    !bounded_text(use_id, 256) ||
-    trusted_now_ms < 0L ||
-    trusted_now_ms >= grant.expires_unix_ms ||
-    used_count < 0 ||
-    used_count >= grant.max_uses ||
-    revoked ||
+    !credential_use_issuance_current(
+      use_id,
+      trusted_now_ms,
+      grant.expires_unix_ms,
+      used_count,
+      grant.max_uses,
+      revoked,
+    ) ||
     principal != grant.principal ||
     namespace_id != grant.namespace_id ||
     environment != grant.environment ||
@@ -651,19 +636,7 @@ pub fn admit_credential_use_json(
       Ok(value) => value
       Err(_) => raise RemoteCredentialDecodeStop
     }
-    let cursor = credential_decoded(
-      @decode.admit(node, {
-        max_nodes: 12,
-        max_depth: 2,
-        max_string_bytes: 4096,
-        max_total_string_bytes: 4096,
-      }),
-    )
-    let object = credential_decoded(
-      @decode.closed_object(cursor, [
-        "grant_cid", "use_id", "use_ordinal", "version",
-      ]),
-    )
+    let object = credential_use_record_object(node)
     if credential_text(object, "version") != "actql-remote-credential-use/0.1" ||
       credential_text(object, "grant_cid") != grant.grant_cid {
       return Err(CredentialUseCollision)

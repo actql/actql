@@ -123,20 +123,16 @@ fn local_preparation_credential_grant_body(
   }
   try {
     @encode.begin_object(writer)
-    @encode.key(writer, "account_configuration_cid")
-    @encode.string_value(writer, grant.scope.account_configuration_cid)
-    @encode.key(writer, "account_id")
-    @encode.string_value(writer, grant.scope.account_id)
-    @encode.key(writer, "attempt_id")
-    @encode.string_value(writer, grant.scope.attempt_id)
-    @encode.key(writer, "authority_scope_cid")
-    @encode.string_value(writer, grant.scope.authority_scope_cid)
-    @encode.key(writer, "connector_registration")
-    @encode.string_value(writer, grant.scope.connector_registration)
-    @encode.key(writer, "connector_revision")
-    @encode.string_value(writer, grant.scope.connector_revision)
-    @encode.key(writer, "expires_unix_ms")
-    @encode.string_value(writer, grant.expires_unix_ms.to_string())
+    emit_local_credential_grant_account(
+      writer,
+      grant.scope.account_configuration_cid,
+      grant.scope.account_id,
+      grant.scope.attempt_id,
+      grant.scope.authority_scope_cid,
+      grant.scope.connector_registration,
+      grant.scope.connector_revision,
+      grant.expires_unix_ms,
+    )
     @encode.key(writer, "host_adoption_cid")
     @encode.string_value(writer, grant.scope.host_adoption_cid)
     @encode.key(writer, "issuer_authority")
@@ -152,24 +148,18 @@ fn local_preparation_credential_grant_body(
       writer,
       local_preparation_fence_cid(grant.scope.preparation_fence),
     )
-    @encode.key(writer, "principal")
-    @encode.string_value(writer, grant.scope.principal)
-    @encode.key(writer, "request_body_cid")
-    @encode.string_value(writer, grant.scope.request_body_cid)
-    @encode.key(writer, "request_cid")
-    @encode.string_value(writer, grant.scope.request_cid)
-    @encode.key(writer, "request_method")
-    @encode.string_value(writer, grant.scope.request_method)
-    @encode.key(writer, "request_path")
-    @encode.string_value(writer, grant.scope.request_path)
-    @encode.key(writer, "resource_origin")
-    @encode.string_value(writer, grant.scope.resource_origin)
-    @encode.key(writer, "run_invocation_cid")
-    @encode.string_value(writer, grant.scope.run_invocation_cid)
-    @encode.key(writer, "submission_scope_cid")
-    @encode.string_value(writer, grant.scope.submission_scope_cid)
-    @encode.key(writer, "unit_definition_cid")
-    @encode.string_value(writer, grant.scope.unit_definition_cid)
+    emit_local_credential_grant_request(
+      writer,
+      grant.scope.principal,
+      grant.scope.request_body_cid,
+      grant.scope.request_cid,
+      grant.scope.request_method,
+      grant.scope.request_path,
+      grant.scope.resource_origin,
+      grant.scope.run_invocation_cid,
+      grant.scope.submission_scope_cid,
+      grant.scope.unit_definition_cid,
+    )
     @encode.key(writer, "version")
     @encode.string_value(writer, "actql-local-preparation-credential-grant/0.1")
     @encode.end_object(writer)

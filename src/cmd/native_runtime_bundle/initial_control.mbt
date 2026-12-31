@@ -64,10 +64,7 @@ struct BundleInitialControl {
   mut sqlite_heap_bytes : Int64
   mut crypto_heap_bytes : Int64
   mut diagnostic_bytes : Int32
-  mut sqlite : @sqlite.Library?
-  mut failed_sqlite : @sqlite.NativeSqliteLibraryLoadFailure?
-  mut crypto_component : @signature.OriginalCryptoComponent?
-  mut crypto : @signature.Library?
+  components : @initial_components.NativeInitialComponents
   mut store : @runtime_bundle.NativeRuntimeBundleStore?
   mut failed_store : @runtime_bundle.NativeRuntimeBundleStoreOpenFailure?
   mut retired : Bool
@@ -86,10 +83,7 @@ fn capture_bundle_initial_control() -> BundleInitialControl {
     sqlite_heap_bytes: 0L,
     crypto_heap_bytes: 0L,
     diagnostic_bytes: 0,
-    sqlite: None,
-    failed_sqlite: None,
-    crypto_component: None,
-    crypto: None,
+    components: @initial_components.NativeInitialComponents::new(),
     store: None,
     failed_store: None,
     retired: false,
@@ -240,10 +234,7 @@ fn BundleInitialControl::close(self : BundleInitialControl) -> Bool {
   // Never leave its parent domain merely because command execution returned.
   if self.store is Some(_) ||
     self.failed_store is Some(_) ||
-    self.sqlite is Some(_) ||
-    self.failed_sqlite is Some(_) ||
-    self.crypto is Some(_) ||
-    self.crypto_component is Some(_) {
+    !self.components.is_empty() {
     return false
   }
   if self.host is Some(host) {
@@ -327,31 +318,7 @@ fn BundleInitialControl::close_children(self : BundleInitialControl) -> Bool {
     }
     self.store = None
   }
-  if self.crypto is Some(original) {
-    if original.close_checked() is Err(_) {
-      return false
-    }
-    self.crypto = None
-  }
-  if self.crypto_component is Some(original) {
-    if original.close_checked() is Err(_) {
-      return false
-    }
-    self.crypto_component = None
-  }
-  if self.failed_sqlite is Some(original) {
-    if original.retry_cleanup() is Err(_) {
-      return false
-    }
-    self.failed_sqlite = None
-  }
-  if self.sqlite is Some(original) {
-    if original.close_checked() is Err(_) {
-      return false
-    }
-    self.sqlite = None
-  }
-  true
+  self.components.close()
 }
 
 ///|
@@ -359,26 +326,11 @@ fn BundleInitialControl::load_sqlite(
   self : BundleInitialControl,
   path : String,
 ) -> Result[@sqlite.Library, String] {
-  if self.sqlite is Some(_) || self.failed_sqlite is Some(_) {
-    return Err("original SQLite acquisition already attempted")
-  }
-  match
-    @sqlite.load_current_component_with_custody(
-      path,
-      self.sqlite_heap_bytes,
-      self.diagnostic_bytes,
-    ) {
-    Ok(original) => {
-      self.sqlite = Some(original)
-      Ok(original)
-    }
-    Err(RefusedBeforeAcquisition(_)) =>
-      Err("SQLite component acquisition refused")
-    Err(CleanupRequired(original)) => {
-      self.failed_sqlite = Some(original)
-      Err("SQLite component acquisition cleanup pending")
-    }
-  }
+  self.components.load_sqlite(
+    path,
+    self.sqlite_heap_bytes,
+    self.diagnostic_bytes,
+  )
 }
 
 ///|
@@ -386,34 +338,9 @@ fn BundleInitialControl::load_crypto(
   self : BundleInitialControl,
   path : String,
 ) -> Result[@signature.Library, String] {
-  if self.crypto is Some(_) || self.crypto_component is Some(_) {
-    return Err("original Crypto acquisition already attempted")
-  }
-  let component = match
-    @signature.load_current_crypto_component(
-      path,
-      self.crypto_heap_bytes,
-      self.diagnostic_bytes,
-    ) {
-    Ok(ReadyCryptoComponent(original)) => {
-      self.crypto_component = Some(original)
-      original
-    }
-    Ok(PendingCryptoComponent(original, _)) => {
-      self.crypto_component = Some(original)
-      return Err("Crypto component acquisition cleanup pending")
-    }
-    Err(_) => return Err("Crypto component acquisition refused")
-  }
-  match component.new_library() {
-    Ok(ReadyCryptoLibrary(original)) => {
-      self.crypto = Some(original)
-      Ok(original)
-    }
-    Ok(PendingCryptoLibrary(original, _)) => {
-      self.crypto = Some(original)
-      Err("Crypto Library acquisition cleanup pending")
-    }
-    Err(_) => Err("Crypto Library acquisition refused")
-  }
+  self.components.load_crypto(
+    path,
+    self.crypto_heap_bytes,
+    self.diagnostic_bytes,
+  )
 }

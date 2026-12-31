@@ -38,12 +38,14 @@ pub fn prepare_local_preparation_credential_use(
   current_scope : LocalPreparationCredentialScope,
 ) -> Result[LocalPreparationCredentialUse, RemoteCredentialIssue] {
   if local_preparation_credential_grant_json(grant) is Err(_) ||
-    !bounded_text(use_id, 256) ||
-    trusted_now_ms < 0L ||
-    trusted_now_ms >= grant.expires_unix_ms ||
-    used_count < 0 ||
-    used_count >= grant.max_uses ||
-    revoked ||
+    !credential_use_issuance_current(
+      use_id,
+      trusted_now_ms,
+      grant.expires_unix_ms,
+      used_count,
+      grant.max_uses,
+      revoked,
+    ) ||
     current_scope != grant.scope {
     return Err(CredentialGrantInactive)
   }
@@ -126,19 +128,7 @@ pub fn admit_local_preparation_credential_use_json(
       Ok(value) => value
       Err(_) => raise RemoteCredentialDecodeStop
     }
-    let cursor = credential_decoded(
-      @decode.admit(source, {
-        max_nodes: 12,
-        max_depth: 2,
-        max_string_bytes: 4096,
-        max_total_string_bytes: 4096,
-      }),
-    )
-    let object = credential_decoded(
-      @decode.closed_object(cursor, [
-        "grant_cid", "use_id", "use_ordinal", "version",
-      ]),
-    )
+    let object = credential_use_record_object(source)
     if local_preparation_credential_grant_json(grant) is Err(_) ||
       credential_text(object, "version") != "actql-local-credential-use/0.1" ||
       credential_text(object, "grant_cid") != grant.grant_cid {

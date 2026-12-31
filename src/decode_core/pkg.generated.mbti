@@ -30,6 +30,8 @@ pub fn boolean(Cursor) -> Result[Bool, Issue]
 
 pub fn cancel_admission(Admission) -> Unit
 
+pub fn canonical_base64url_64_bytes(String) -> Bool
+
 pub fn closed_object(Cursor, Array[String]) -> Result[ObjectView, Issue]
 
 pub fn closed_object_construction_extent(Cursor, Int32, Int32) -> @decode_shape.CollectionConstructionExtent?

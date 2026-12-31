@@ -33,7 +33,8 @@ pub fn prepare_installation_preparation_credential_signature_envelope(
   InstallationPreparationCredentialSignatureEnvelope,
   RemoteCredentialIssue,
 ] {
-  if !installation_preparation_text(key_id, 512) || !valid_signature(signature) {
+  if !installation_preparation_text(key_id, 512) ||
+    !@decode.canonical_base64url_64_bytes(signature) {
     Err(InvalidCredentialSignature)
   } else {
     Ok({ grant, key_id, signature, })

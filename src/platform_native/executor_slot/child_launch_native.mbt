@@ -196,12 +196,10 @@ pub fn NativeScopedExecutorHolder::spawn_prepared_duplex(
   if status != 0 {
     return Err(selected_child_issue(status))
   }
-  let input = duplex_descriptor_ffi(transport.resource, 0)
-  let output = duplex_descriptor_ffi(transport.resource, 2)
-  if input < 0 || output < 0 {
-    return Err(Closed)
+  let (input, output) = match self.begin_duplex_spawn(transport) {
+    Ok(descriptors) => descriptors
+    Err(issue) => return Err(issue)
   }
-  self.attempted = true
   let pid = spawn_selected_duplex_ffi(
     launch.executable,
     launch.executable.length(),
@@ -216,18 +214,16 @@ pub fn NativeScopedExecutorHolder::spawn_prepared_duplex(
     launch.environment.length(),
   )
   let spawned = self.original.record_spawn_result(pid, Some(self))
-  self.duplex_spawn_returned = true
-  match spawned {
+  match self.observe_duplex_spawn(spawned) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   // Both known parent copies retire even if one close becomes Unknown. The
   // same retained carrier and actual child then remain for composite cleanup.
   let child_closed = selected_child_close_ffi(launch.resource) == 0
-  let transport_closed = duplex_close_child_ffi(transport.resource) == 0
-  if !child_closed || !transport_closed || self.parent_close_unknown {
-    Err(LockFailed)
-  } else {
-    Ok(())
+  let transport_closed = self.close_spawned_duplex_child_endpoints(transport)
+  if !child_closed {
+    return Err(LockFailed)
   }
+  transport_closed
 }

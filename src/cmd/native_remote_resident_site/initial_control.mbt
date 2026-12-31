@@ -95,12 +95,9 @@ struct ResidentInitialControl {
   mut sqlite_heap_bytes : Int64
   mut crypto_heap_bytes : Int64
   mut diagnostic_bytes : Int32
+  components : @initial_components.NativeInitialComponents
   mut sqlite_path : String?
-  mut sqlite : @sqlite.Library?
-  mut failed_sqlite : @sqlite.NativeSqliteLibraryLoadFailure?
   mut crypto_path : String?
-  mut crypto_component : @signature.OriginalCryptoComponent?
-  mut crypto : @signature.Library?
   mut http_path : String?
   mut http_library : @http.Library?
   mut failed_http_library : @http.NativeHttpLibraryLoadFailure?
@@ -128,12 +125,9 @@ fn capture_resident_initial_control() -> ResidentInitialControl {
     sqlite_heap_bytes: 0L,
     crypto_heap_bytes: 0L,
     diagnostic_bytes: 0,
+    components: @initial_components.NativeInitialComponents::new(),
     sqlite_path: None,
-    sqlite: None,
-    failed_sqlite: None,
     crypto_path: None,
-    crypto_component: None,
-    crypto: None,
     http_path: None,
     http_library: None,
     failed_http_library: None,
@@ -278,10 +272,7 @@ fn ResidentInitialControl::close(self : ResidentInitialControl) -> Bool {
   if self.retired {
     return true
   }
-  if self.sqlite is Some(_) ||
-    self.failed_sqlite is Some(_) ||
-    self.crypto is Some(_) ||
-    self.crypto_component is Some(_) ||
+  if !self.components.is_empty() ||
     self.http_library is Some(_) ||
     self.failed_http_library is Some(_) ||
     self.http_client is Some(_) ||
@@ -397,29 +388,8 @@ fn ResidentInitialControl::close_libraries(
     }
     self.http_library = None
   }
-  if self.crypto is Some(original) {
-    if original.close_checked() is Err(_) {
-      return false
-    }
-    self.crypto = None
-  }
-  if self.crypto_component is Some(original) {
-    if original.close_checked() is Err(_) {
-      return false
-    }
-    self.crypto_component = None
-  }
-  if self.failed_sqlite is Some(original) {
-    if original.retry_cleanup() is Err(_) {
-      return false
-    }
-    self.failed_sqlite = None
-  }
-  if self.sqlite is Some(original) {
-    if original.close_checked() is Err(_) {
-      return false
-    }
-    self.sqlite = None
+  if !self.components.close() {
+    return false
   }
   // These original selections were parsed inside the SAME managed Read.
   // Keep them through every pending child/Library close, then drop their
@@ -443,7 +413,8 @@ fn ResidentInitialControl::load_sqlite(
     return Err("original installed command Read unavailable")
   }
   if self.sqlite_path is Some(original_path) {
-    return if original_path == path && self.sqlite is Some(original) {
+    return if original_path == path &&
+      self.components.sqlite() is Some(original) {
       Ok(original)
     } else {
       Err("original SQLite acquisition unavailable")
@@ -453,23 +424,11 @@ fn ResidentInitialControl::load_sqlite(
   // Refusal never authorizes a second load; same-path reuse returns only the
   // actual retained Library while the current command Read remains alive.
   self.sqlite_path = Some(path)
-  match
-    @sqlite.load_current_component_with_custody(
-      path,
-      self.sqlite_heap_bytes,
-      self.diagnostic_bytes,
-    ) {
-    Ok(original) => {
-      self.sqlite = Some(original)
-      Ok(original)
-    }
-    Err(RefusedBeforeAcquisition(_)) =>
-      Err("SQLite component acquisition refused")
-    Err(CleanupRequired(original)) => {
-      self.failed_sqlite = Some(original)
-      Err("SQLite component acquisition cleanup pending")
-    }
-  }
+  self.components.load_sqlite(
+    path,
+    self.sqlite_heap_bytes,
+    self.diagnostic_bytes,
+  )
 }
 
 ///|
@@ -484,40 +443,19 @@ fn ResidentInitialControl::load_crypto(
     return Err("original installed command Read unavailable")
   }
   if self.crypto_path is Some(original_path) {
-    return if original_path == path && self.crypto is Some(original) {
+    return if original_path == path &&
+      self.components.crypto() is Some(original) {
       Ok(original)
     } else {
       Err("original Crypto acquisition unavailable")
     }
   }
   self.crypto_path = Some(path)
-  let component = match
-    @signature.load_current_crypto_component(
-      path,
-      self.crypto_heap_bytes,
-      self.diagnostic_bytes,
-    ) {
-    Ok(ReadyCryptoComponent(original)) => {
-      self.crypto_component = Some(original)
-      original
-    }
-    Ok(PendingCryptoComponent(original, _)) => {
-      self.crypto_component = Some(original)
-      return Err("Crypto component acquisition cleanup pending")
-    }
-    Err(_) => return Err("Crypto component acquisition refused")
-  }
-  match component.new_library() {
-    Ok(ReadyCryptoLibrary(original)) => {
-      self.crypto = Some(original)
-      Ok(original)
-    }
-    Ok(PendingCryptoLibrary(original, _)) => {
-      self.crypto = Some(original)
-      Err("Crypto Library acquisition cleanup pending")
-    }
-    Err(_) => Err("Crypto Library acquisition refused")
-  }
+  self.components.load_crypto(
+    path,
+    self.crypto_heap_bytes,
+    self.diagnostic_bytes,
+  )
 }
 
 ///|

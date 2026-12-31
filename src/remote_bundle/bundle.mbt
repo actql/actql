@@ -551,24 +551,6 @@ pub fn bundle_manifest_components_projection_fixed(
 }
 
 ///|
-fn valid_signature(value : String) -> Bool {
-  if value.length() != 86 {
-    return false
-  }
-  for character in value.iter() {
-    if !((character >= 'a' && character <= 'z') ||
-      (character >= 'A' && character <= 'Z') ||
-      (character >= '0' && character <= '9') ||
-      character == '-' ||
-      character == '_') {
-      return false
-    }
-  }
-  let terminal = value[value.length() - 1]
-  terminal == 'A' || terminal == 'Q' || terminal == 'g' || terminal == 'w'
-}
-
-///|
 pub fn bundle_signature_preimage(
   manifest : RemoteBundleManifest,
 ) -> Result[Bytes, RemoteBundleIssue] {
@@ -592,7 +574,7 @@ pub fn prepare_bundle_signature_envelope(
   key_id : String,
   signature : String,
 ) -> Result[RemoteBundleSignatureEnvelope, RemoteBundleIssue] {
-  if !bounded(key_id, 512) || !valid_signature(signature) {
+  if !bounded(key_id, 512) || !@decode.canonical_base64url_64_bytes(signature) {
     return Err(InvalidBundleSignature)
   }
   match bundle_signature_preimage(manifest) {

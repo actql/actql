@@ -31,6 +31,53 @@ priv struct ModelResponseDecode {
 }
 
 ///|
+fn begin_physical_model_response_decode(
+  state : ModelState,
+  prepared : PreparedModelRequest,
+  raw : ModelPhysicalChatResponse,
+  profile : @environment.ModelResponseProfile,
+  limits : @environment.ModelResponseProfileLimits,
+  phase : ModelResponseDecodePhase,
+) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
+  let observation : @publication.ModelCaptureObservation = {
+    origin: @publication.Reported,
+    provider_model: None,
+    provider_revision: None,
+    provider_request_id: None,
+    gateway_request_id: None,
+    input_tokens: None,
+    output_tokens: None,
+    provider_finish_reason: None,
+    historical_finish_reason: None,
+    response_profile_cid: Some(
+      @environment.model_response_profile_identity(profile),
+    ),
+    response_complete: None,
+    raw_response_artifact_cid: Some(raw.raw_response_artifact_cid),
+    provider_metadata: raw.provider_metadata,
+    observed_at: raw.observed_at,
+  }
+  state.progress.phase = DecodePhysicalResponse(
+    prepared,
+    {
+      body: raw.body,
+      observation,
+      transport_eof: raw.transport_eof,
+      endpoint_complete: false,
+      answer_complete: false,
+    },
+    {
+      phase,
+      limits,
+      remaining: limits.parse_work,
+      raw_chat: Some(raw),
+      observation: None,
+    },
+  )
+  @bounded.Continue(1, 1)
+}
+
+///|
 fn cancel_model_response_decode(
   cursor : ModelResponseDecode,
   preserve_observation~ : Bool = false,
