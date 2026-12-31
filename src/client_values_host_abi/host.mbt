@@ -107,6 +107,20 @@ pub fn client_values_host_prepare(
 }
 
 ///|
+fn client_values_host_compilation_manifests() -> Result[
+  @host.ClientCompilationManifests,
+  @host.ClientCompilationManifestIssue,
+] {
+  @host.admit_client_compilation_manifests(
+    @environment.compiler_grammar_manifest_wire(),
+    @environment.compiler_barrier_contract_manifest_wire(),
+    100000,
+    10000,
+    100,
+  )
+}
+
+///|
 pub(all) enum ClientValuesHostTaskCompilationIssue {
   Manifests(@host.ClientCompilationManifestIssue)
   Compilation(@host.ClientTaskCompilationIssue)
@@ -118,13 +132,7 @@ pub fn client_values_host_compile_tasks(
   prepared : @host.PreparedClientProgram,
 ) -> Result[@host.ClientTaskCompilation, ClientValuesHostTaskCompilationIssue] {
   let manifests = match
-    @host.admit_client_compilation_manifests(
-      @environment.compiler_grammar_manifest_wire(),
-      @environment.compiler_barrier_contract_manifest_wire(),
-      100000,
-      10000,
-      100,
-    ) {
+    client_values_host_compilation_manifests() {
     Ok(manifests) => manifests
     Err(issue) => return Err(Manifests(issue))
   }
