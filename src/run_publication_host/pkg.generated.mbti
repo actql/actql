@@ -592,6 +592,8 @@ pub fn client_authored_query_refusal_code(String) -> String
 
 pub let client_authored_source_free_star_problem : String
 
+pub fn client_bound_lookup_port_pending(@physical_strategy_host.CapturedDAG, Int32, @physical_strategy.LocalInputSlot) -> Bool
+
 pub fn client_cancel_paused_checkpoint_record(ClientCheckpointJournalRecord, () -> String, () -> String, () -> Bool) -> Result[ClientCheckpointJournalRecord?, ClientJournalEncodingIssue]
 
 pub fn[R] client_cancellation_append_accepted_head(ClientCancellationJournalAppend[R]) -> ClientAcceptedCancellationHead?
@@ -1954,6 +1956,8 @@ pub fn client_owner_observation_snapshot_cid(String) -> String
 
 pub fn client_owner_observation_snapshot_problem(FixedArray[String], () -> Double, Int32, () -> Double) -> String
 
+pub fn client_pending_bound_lookup_ports(@physical_strategy_host.CapturedDAG, Int32) -> Iter[(Int32, @physical_strategy.LocalInputSlot)]
+
 pub fn client_pending_checkpoint_locator_key(Bytes) -> String?
 
 pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJournalRecord, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, () -> Bool, progress? : ClientEffectLedgerProgress?, before_append? : (Int32) -> Bool) -> Result[ClientEffectRowDispatch[Array[@effect_application.EffectLedgerEntry]], ClientEffectRowDispatchIssue]
@@ -3289,6 +3293,8 @@ pub fn prepare_client_infer_fixed_result_artifact_input(ClientInferOccurrence, C
 pub fn prepare_client_infer_item_limit(PreparedClientProgram, Int32, Int32, Int32, Int32, Int32) -> Result[@program_check.InferItemLimit, ClientInferItemLimitIssue]
 
 pub fn prepare_client_infer_occurrence_egress(ClientInferOccurrence, @check_environment.ModelExecutionContract, () -> ClientInferEgressObservation?) -> Result[ClientInferEgressSelection, ClientInferEgressIssue]
+
+pub fn prepare_client_infer_retained_producer_completion(ClientInferOccurrence, @execution_relation.GeneratedSequence) -> (@execution_relation.GeneratedSequence, @execution_relation.CompletionPreparation)?
 
 pub fn prepare_client_infer_whole_result_artifact_input(ClientInferOccurrence, ClientInferPlanGraph, Int32, @execution_relation.CompletedOutput, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.FixedRelationRead)], @execution_relation.CompletedSegmentInputs, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, reader? : ClientInferWholeResultReaderOriginal?) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
 
