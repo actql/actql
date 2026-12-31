@@ -97,6 +97,9 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
         domain + "/" + (count + offset).to_string(),
         completed,
         held.completed_at,
+        (retained, execution) => {
+          journal.fund_saved_result_read_metadata(retained, execution)
+        },
       ) {
       Ok(capture) => captures.push(capture)
       Err(issue) => return Err(issue)
@@ -532,6 +535,7 @@ fn NativeClientMockModelWork::prepare_waiting_lookup_capture(
   binding : String,
   direct_completed : String,
   model_completed : String,
+  fund : (Int64, Int64) -> Bool,
 ) -> Result[
   @publication_store.NativeModelWaitingSourceCapture,
   NativeClientMockModelIssue,
@@ -571,11 +575,7 @@ fn NativeClientMockModelWork::prepare_waiting_lookup_capture(
       return Err(ForeignOriginal)
     }
     let bytes = @encode.finish_measurement(meter)
-    guard self.capture.fund_saved_result_read_metadata(
-      bytes.to_int64(),
-      6L * bytes.to_int64(),
-      retain_output=true,
-    ) else {
+    guard fund(bytes.to_int64(), 6L * bytes.to_int64()) else {
       return Err(Start(FileWorkControlQuote))
     }
     let writer = @encode.writer(limit, limit, 3)

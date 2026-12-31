@@ -138,6 +138,17 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
   }
   let domain = @publication.publication_contract_identity(self.definition)
   let mut retained = 0L
+  let keep = (additional, working) => {
+    guard @execution.checked_preparation_add_product(retained, additional, 1L)
+      is Some(total) &&
+      @execution.checked_preparation_add_product(retained, working, 1L)
+      is Some(peak) &&
+      fund(total, peak) else {
+      return false
+    }
+    retained = total
+    true
+  }
   for index, original in evidence.originals {
     guard evidence.evidences.get(index) is Some(observation) &&
       evidence.logicals.get(index) is Some(logical) else {
@@ -149,17 +160,6 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
       Err(issue) => return Err(Start(issue))
     }
     let binding = domain + "/" + index.to_string()
-    let keep = (additional, working) => {
-      guard @execution.checked_preparation_add_product(retained, additional, 1L)
-        is Some(total) &&
-        @execution.checked_preparation_add_product(retained, working, 1L)
-        is Some(peak) &&
-        fund(total, peak) else {
-        return false
-      }
-      retained = total
-      true
-    }
     let saved = match original {
       @host.Whole(expected) => {
         guard @local.prepared_installed_managed_whole_source_capacity(
@@ -219,6 +219,7 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
         domain + "/" + count.to_string(),
         evidence.completed,
         completed,
+        keep,
       ) {
       Err(issue) => return Err(issue)
       Ok(capture) => captures.push(capture)
