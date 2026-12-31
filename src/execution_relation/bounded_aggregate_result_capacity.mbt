@@ -16,8 +16,8 @@ priv struct BoundedAggregateResultCapacity {
 fn BoundedAggregateResultCapacity::add(
   self : Self,
   aggregate : @lower.PreparedAggregate,
-  occurrences : Int64,
-  released_contributor_nodes : Int64,
+  occurrences : Int32,
+  released_contributor_nodes : Int32,
   work : Int64,
 ) -> Self? {
   let kind = @lower.group_aggregate_function(aggregate)
@@ -43,7 +43,7 @@ fn BoundedAggregateResultCapacity::add(
     | @relation.Last
     | @relation.PercentileDisc =>
       if shape is @contract.Signed64 {
-        (released_contributor_nodes, 0L, 0L)
+        (released_contributor_nodes.to_int64(), 0L, 0L)
       } else {
         (0L, 0L, 0L)
       }
@@ -57,12 +57,15 @@ fn BoundedAggregateResultCapacity::add(
     | @relation.StddevPop
     | @relation.StddevSamp => (0L, 0L, 0L)
   }
-  guard checked_preparation_add_product(self.nodes, occurrences, nodes)
+  // An Int32 row count times one value or its declared precision fits
+  // Int64. Compose those element counts with the common positive unit tariff.
+  let count = occurrences.to_int64()
+  guard checked_preparation_add_product(self.nodes, count * nodes, 1L)
     is Some(total_nodes) &&
     checked_preparation_add_product(
       self.coefficient_bytes,
-      occurrences,
-      coefficient,
+      count * coefficient,
+      1L,
     )
     is Some(coefficient_bytes) else {
     return None
@@ -70,8 +73,8 @@ fn BoundedAggregateResultCapacity::add(
   // StringAgg pays one unit per completed byte on the same nonrefilling
   // counter across all rows and calls. Coefficients use a separate extent.
   let remaining = work - self.string_bytes
-  let string_bytes = if string == 0L || occurrences <= remaining / string {
-    self.string_bytes + occurrences * string
+  let string_bytes = if string == 0L || count <= remaining / string {
+    self.string_bytes + count * string
   } else {
     work
   }

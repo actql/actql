@@ -5,7 +5,7 @@
 // Escaping argument Text must be the original immutable payload; unknown
 // constructed/recursive/optional values retain the full generic recipe.
 pub fn bounded_analytic_borrows_input(kernel : @lower.PreparedKernel) -> Bool {
-  bounded_analytic_staged_layout(kernel, 0L, 0L) is Some(_)
+  bounded_analytic_staged_layout(kernel, 0, 0L) is Some(_)
 }
 
 ///|
@@ -25,7 +25,7 @@ fn bounded_expression_staged_nodes(expression : @lower.Expression?) -> Int64? {
 ///|
 fn bounded_analytic_staged_layout(
   kernel : @lower.PreparedKernel,
-  rows : Int64,
+  rows : Int32,
   work : Int64,
 ) -> BoundedAggregateResultCapacity? {
   guard @lower.kernel_analytic(kernel) is Some(analytic) &&
@@ -54,7 +54,7 @@ fn bounded_analytic_staged_layout(
       @lower.PreparedFrameAggregate(aggregate) => {
         // The argument column outlives the frame. A selected argument
         // remains covered by its own staged node geometry.
-        guard results.add(aggregate, rows, 0L, work) is Some(next) else {
+        guard results.add(aggregate, rows, 0, work) is Some(next) else {
           return None
         }
         results = next
@@ -71,8 +71,8 @@ fn bounded_analytic_staged_layout(
     }
     guard checked_preparation_add_product(
         results.nodes,
-        rows,
-        argument_nodes + default_nodes,
+        rows.to_int64() * (argument_nodes + default_nodes),
+        1L,
       )
       is Some(nodes) else {
       return None
@@ -93,9 +93,8 @@ fn bounded_analytic_staged_result_capacity(
   let ceiling = limits.rows.max_rows
   let rows = Int32::min(ceiling, received_rows.unwrap_or(ceiling))
   guard rows >= 0 && limits.max_work >= 0 else { return None }
-  bounded_analytic_staged_layout(
-    kernel,
-    rows.to_int64(),
-    limits.max_work.to_int64(),
-  ).bind(capacity => capacity.bytes())
+  bounded_analytic_staged_layout(kernel, rows, limits.max_work.to_int64()).bind(capacity => {
+      capacity.bytes()
+    },
+  )
 }

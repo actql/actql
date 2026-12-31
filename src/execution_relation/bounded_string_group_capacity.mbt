@@ -262,11 +262,11 @@ fn bounded_group_staged_capacity(
     peak = Int64::max(peak, contributor_bytes)
     guard results.add(
         aggregate,
-        1L,
+        1,
         if contributor is ScalarContributor {
-          1L
+          1
         } else {
-          0L
+          0
         },
         limits.max_work.to_int64(),
       )
