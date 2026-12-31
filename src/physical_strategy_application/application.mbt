@@ -126,23 +126,13 @@ fn prepare_application_internal(
   let task_generated = Array::makei(@strategy.graph_task_count(graph) - 1, index => {
     let task = index + 1
     let owner = @strategy.graph_task_owner(graph, task).unwrap()
-    let mut source = None
-    for stage in 1..<owners.length() {
-      if physical_equal(owner, owners[stage]) {
-        source = Some(generated[stage])
-      }
-    }
-    let sequence = source.unwrap()
-    match @strategy.graph_task_selected_step(graph, task) {
-      Some(step) =>
-        @execution.select_generated_sequence_step(sequence, step).unwrap()
-      None =>
-        match @strategy.graph_task_prefix_end(graph, task) {
-          Some(last) =>
-            @execution.select_generated_sequence_prefix(sequence, last).unwrap()
-          None => sequence
-        }
-    }
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    @execution.borrow_generated_task_interval(
+      generated[interval.unit],
+      owner,
+      interval.first,
+      interval.end,
+    ).unwrap()
   })
   let sequence = @query.prepare_query_sequence(acquisition, generated[0], 10000).unwrap()
   let material : @planning.QueryMaterialLimits = {

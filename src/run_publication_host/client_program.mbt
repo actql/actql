@@ -1212,7 +1212,7 @@ fn prepare_client_task_pipeline_input(
         terminal=Some(end_step),
       )
     } else {
-      @lower.prepare_sequence_for_selected_operation(owner, operation, limits)
+      @lower.prepare_sequence_for_task_interval(owner, operation, operation + 1, limits)
     }
   } else if acquisition_prefix {
     @lower.prepare_sequence_prefix(owner, end_step, limits, original_input~)

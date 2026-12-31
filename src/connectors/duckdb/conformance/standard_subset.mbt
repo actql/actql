@@ -49,18 +49,16 @@ fn fixture_task_sequences(
   generated : Array[@execution.GeneratedSequence],
   first_task~ : Int32 = 1,
 ) -> Array[@execution.GeneratedSequence] {
-  Array::makei(generated.length(), index => {
+  generated.mapi((index, sequence) => {
     let task = index + first_task
-    match @strategy.graph_task_prefix_end(graph, task) {
-      Some(end) =>
-        @execution.select_generated_sequence_prefix(generated[index], end).unwrap()
-      None =>
-        match @strategy.graph_task_selected_step(graph, task) {
-          Some(step) =>
-            @execution.select_generated_sequence_step(generated[index], step).unwrap()
-          None => generated[index]
-        }
-    }
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    @execution.borrow_generated_task_interval(
+      sequence,
+      owner,
+      interval.first,
+      interval.end,
+    ).unwrap()
   })
 }
 
@@ -167,18 +165,8 @@ pub fn strategy_fixture_configured_task_step_count(
   let graph = @strategy.captured_dag_graph(
     @physical_host.dispatch_driver_run(@builtin.configured_host_driver(setup)),
   )
-  @strategy.graph_task_owner(graph, task).map(owner => {
-    match @strategy.graph_task_selected_step(graph, task) {
-      Some(_) => 1
-      None =>
-        match @strategy.graph_task_prefix_end(graph, task) {
-          Some(end) => end + 1
-          None =>
-            @pipeline.step_count(
-              @lower.pipeline(@lower.bound_preparation(owner)),
-            )
-        }
-    }
+  @strategy.graph_task_interval(graph, task).map(interval => {
+    interval.end - interval.first
   })
 }
 
@@ -417,18 +405,8 @@ pub fn strategy_fixture_task_step_count(
   f : StrategyFixture,
   task : Int32,
 ) -> Int32? {
-  @strategy.graph_task_owner(f.graph, task).map(owner => {
-    match @strategy.graph_task_selected_step(f.graph, task) {
-      Some(_) => 1
-      None =>
-        match @strategy.graph_task_prefix_end(f.graph, task) {
-          Some(end) => end + 1
-          None =>
-            @pipeline.step_count(
-              @lower.pipeline(@lower.bound_preparation(owner)),
-            )
-        }
-    }
+  @strategy.graph_task_interval(f.graph, task).map(interval => {
+    interval.end - interval.first
   })
 }
 

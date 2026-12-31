@@ -49,7 +49,12 @@ fn prepare_client_infer_selected_input_pipeline(
   let owner = occurrence.preparation
   let step = occurrence.step
   let sequence = match
-    @lower.prepare_sequence_for_selected_operation(owner, step, sequence_limits) {
+    @lower.prepare_sequence_for_task_interval(
+      owner,
+      step,
+      step + 1,
+      sequence_limits,
+    ) {
     Ok(sequence) => sequence
     Err(issue) => return Err(Pipeline(Sequence(issue)))
   }

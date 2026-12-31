@@ -163,28 +163,32 @@ pub fn prepare_sequence_prefix(
 }
 
 ///|
-/// Prepare a selected operation using its checked input ports. Earlier steps
-/// retain their positions as non-executable markers. Their actual outputs
-/// must be supplied through the receiving operation's bindings.
-pub fn prepare_sequence_for_selected_operation(
+/// Lower the planned half-open interval in the original checked owner.
+/// Earlier coordinates remain non-executable markers. A Model or Content
+/// barrier can occupy its own interval; it has no Relation evaluator.
+pub fn prepare_sequence_for_task_interval(
   owner : BoundPrepared,
-  step : Int32,
+  first : Int32,
+  end : Int32,
   limits : SequenceLimits,
 ) -> Result[PreparedSequence, SequenceIssue] {
-  guard owner.prepared.nodes.get(step) is Some(node) else {
-    return Err(KernelFailure(step, MissingKernelNode))
+  let count = owner.prepared.nodes.length()
+  guard first >= 0 && end <= count &&
+    (first < end || (count == 0 && first == 0 && end == 0)) else {
+    return Err(SequenceLimit)
+  }
+  let barrier = if end - first == 1 {
+    owner.prepared.nodes.get(first).map(node => node.payload)
+  } else {
+    None
   }
   prepare_sequence_count(
     owner,
-    step + 1,
+    end,
     limits,
-    completed_producer=Some(step - 1),
-    infer_boundary=if node.payload is Infer(_) { Some(step) } else { None },
-    serialization_boundary=if node.payload is Serialize(_) {
-      Some(step)
-    } else {
-      None
-    },
+    completed_producer=Some(first - 1),
+    infer_boundary=if barrier is Some(Infer(_)) { Some(first) } else { None },
+    serialization_boundary=if barrier is Some(Serialize(_)) { Some(first) } else { None },
   )
 }
 
