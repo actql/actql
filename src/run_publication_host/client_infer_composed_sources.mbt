@@ -181,15 +181,6 @@ pub fn admit_client_infer_composed_sources_owned(
     count == 1 &&
     occurrence.task == 0 &&
     @strategy.graph_task_count(graph) == 1
-  // The existing acquired-prefix owner also admits Source and INFER in one
-  // Unit. It has no inter-task edge; its original Query tuple and evidence
-  // below still bind the same checked input before any Model operation.
-  let direct_unit = count == 1 &&
-    occurrence.task == 0 &&
-    @strategy.graph_task_count(graph) == 1 &&
-    client_infer_prefix_owner_for_input(owner, 0, occurrence.step, true)
-    is Some(_)
-  let same_unit = keyed_unit || direct_unit
   if !client_infer_occurrence_matches(occurrence, owner) ||
     count < 1 ||
     captures.length() != count ||
@@ -212,7 +203,7 @@ pub fn admit_client_infer_composed_sources_owned(
   for (slot, _) in ports {
     if direct.bindings[slot] is CaptureTask(task) &&
       task >= occurrence.task &&
-      !same_unit {
+      !keyed_unit {
       return Err(ForeignInput)
     }
   }
@@ -805,36 +796,6 @@ pub fn client_infer_composed_keyed_lookup(
     return None
   }
   value.keyed.map(entry => entry.1.lookup)
-}
-
-///|
-/// Borrow the admitted same-Unit Query prefix with its original Program.
-/// Whole captures enter Model through their checked task producer ports.
-/// The input kernel selects the retained prefix after that capture; this does
-/// not issue reads, regenerate the prefix or transfer Source custody. This
-/// immutable projection invokes no Source-current callback; the existing
-/// composed admission and captured producer binding own those boundaries.
-pub fn client_infer_composed_direct_source(
-  value : ClientInferComposedSources,
-  occurrence : ClientInferOccurrence,
-) -> (PreparedClientProgram, @query.CapturedInputSource)? {
-  guard value.keyed is None &&
-    value.inputs is [{ original: Query(_), .. }] &&
-    occurrence.task == 0 &&
-    @strategy.graph_task_count(occurrence.owner.graph) == 1 &&
-    @strategy.graph_captured_prefix(occurrence.owner.graph) == 1 &&
-    client_infer_occurrence_matches(value.occurrence, occurrence.owner) &&
-    client_infer_occurrence_coordinates(value.occurrence) ==
-    client_infer_occurrence_coordinates(occurrence) &&
-    client_captured_infer_prefix(
-      occurrence,
-      occurrence.owner,
-      value.inputs[0].source,
-    )
-    is Some(_) else {
-    return None
-  }
-  Some((occurrence.owner, value.inputs[0].source))
 }
 
 ///|

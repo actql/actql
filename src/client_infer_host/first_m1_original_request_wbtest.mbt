@@ -119,7 +119,6 @@ fn first_m1_original_request_check(
         @input.Mapping(_) => "Mapping"
         @input.ProducerRead(_) => "ProducerRead"
         @input.ProducerBinding(_) => "ProducerBinding"
-        @input.Capture(_) => "Capture"
         @input.RetainedInput(_) => "RetainedInput"
       }
       println("M1_START_REFUSAL Input: " + label)
