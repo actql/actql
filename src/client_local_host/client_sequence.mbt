@@ -617,7 +617,7 @@ fn prepare_client_local_sequences_owned(
   selected_acquisition~ : ((Int32) -> @sourceviews.QueryAcquisition?)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
   compute_rows~ : InstalledComputeRows? = None,
-  complete_input_rows~ : ((Int32) -> Int32?)?,
+  complete_input_rows~ : ((Int32, ClientQueryRowBound?) -> Int32?)?,
   retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
   serialization_input~ : (Int32, @lower.PreparedSerialization, Int32?)? = None,
   serialization_restore~ : (Int32, Int32, Int32)? = None,
@@ -759,7 +759,7 @@ fn prepare_client_local_sequences_owned(
     let acquisition = selected_acquisition.bind(original => original(task))
     // A complete Source lends its input domain before filtering. Query and
     // retained-task ceilings remain independent, even when they are lower.
-    let complete_rows = complete_input_rows.bind(bound => bound(task))
+    let complete_rows = complete_input_rows.bind(bound => bound(task, registered_rows))
     let retained_rows = retained_consumer_rows.bind(pair => {
       if pair.0 == task {
         Some(pair.1)

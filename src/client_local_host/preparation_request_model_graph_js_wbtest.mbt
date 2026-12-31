@@ -1077,7 +1077,8 @@ fn assert_join_selected_model_input(nonadjacent : Bool) -> Unit raise {
   )
   assert_true(selected.model_local_requirements(f.prepared) is Some(_))
   let (sequence, _) = select_installed_model_component(
-    selected.sequences[model_task], f.occurrence,
+    selected.sequences[model_task],
+    f.occurrence,
   ).unwrap()
   let model_owner = @execution.generated_sequence_owner(sequence)
   // Export the real completed Assert, under the same owner and step that
@@ -2834,19 +2835,24 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
       f.contracts.original.ordered_body,
       selected_task=Some(task),
       registered_rows=Some({ source_ref: facts.source_ref, max_rows: 32, }),
-      complete_input_rows=Some(task => {
+      complete_input_rows=Some((task, registered_rows) => {
         installed_whole_input_rows_for_task(
           @publication_host.prepared_client_graph(f.prepared),
           task,
           [source],
+          registered_rows,
         )
       }),
     ).unwrap()[0]
   let (constrained, _) = select_installed_model_component(
-    narrowed_task, f.occurrence,
+    narrowed_task,
+    f.occurrence,
   ).unwrap()
   let funded_task = @execution.bind_generated_workspace_growth(
-    narrowed_task, plan.capacity_plan.execution, 536870912L, _ => Ok(()),
+    narrowed_task,
+    plan.capacity_plan.execution,
+    536870912L,
+    _ => Ok(()),
   ).unwrap()
   let constrained = @execution.borrow_generated_component_workspace(
     funded_task, constrained,
@@ -3197,15 +3203,17 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
     assert_eq(filter.logical.max_input_rows, bound.to_int64())
     if bound == 256 {
       let without_original = select_installed_model_component(
-        prepare_client_local_sequences(
-          materials.prepared,
-          f.contracts,
-          f.contracts.original.values_body,
-          f.contracts.original.fragment_body,
-          f.contracts.original.ordered_body,
-        ).unwrap()[@publication_host.client_infer_occurrence_coordinates(graph_set[0].occurrence).0],
-        graph_set[0].occurrence,
-      ).unwrap().0
+          prepare_client_local_sequences(
+            materials.prepared,
+            f.contracts,
+            f.contracts.original.values_body,
+            f.contracts.original.fragment_body,
+            f.contracts.original.ordered_body,
+          ).unwrap()[@publication_host.client_infer_occurrence_coordinates(
+            graph_set[0].occurrence,
+          ).0],
+          graph_set[0].occurrence,
+        ).unwrap().0
       let previous = @execution.generated_sequence_requirements(
         without_original, 100,
       ).unwrap()

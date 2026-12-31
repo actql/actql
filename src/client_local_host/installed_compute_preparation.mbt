@@ -41,6 +41,7 @@ fn installed_complete_input_rows_for_task(
   graph : @strategy.CheckedDAG,
   task : Int32,
   inputs : Iter[(@sourceviews.SourceAcquisition, Int32)],
+  registered_rows : ClientQueryRowBound?,
 ) -> Int32? {
   let mut rows = None
   for (source, maximum) in inputs {
@@ -48,7 +49,13 @@ fn installed_complete_input_rows_for_task(
         @sourceviews.mode_input(@sourceviews.source_acquisition_mode(source)),
       ).stage_index
     if @strategy.graph_stage_operation_task(graph, stage, 0) == Some(task) {
-      rows = Some(Int32::max(rows.unwrap_or(0), maximum))
+      let admitted = registered_rows.bind(bound => {
+        @planning.source_acquisition_evidence_facts(source).bind(facts => {
+          installed_registered_source_rows(bound, facts.source_ref)
+        })
+      })
+      let ceiling = Int32::min(maximum, admitted.unwrap_or(maximum))
+      rows = Some(Int32::max(rows.unwrap_or(0), ceiling))
     }
   }
   rows
@@ -59,6 +66,7 @@ fn installed_whole_input_rows_for_task(
   graph : @strategy.CheckedDAG,
   task : Int32,
   sources : Array[ClientInstalledWholeSourceCapacity],
+  registered_rows : ClientQueryRowBound?,
 ) -> Int32? {
   installed_complete_input_rows_for_task(
     graph,
@@ -71,6 +79,7 @@ fn installed_whole_input_rows_for_task(
         @row_source_host.row_input_acquisition_max_rows(source.acquisition),
       )
     }),
+    registered_rows,
   )
 }
 

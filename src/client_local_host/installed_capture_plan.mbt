@@ -343,8 +343,8 @@ fn prepare_installed_managed_capture_plan_owned(
       query_time=query_time.map(original => (original, request)),
       compute_rows=Some(rows),
       selected_acquisition=Some(task => installed_bound_task_query(physical_graph, task)),
-      complete_input_rows=Some(task => {
-        installed_whole_input_rows_for_task(graph, task, whole_sources)
+      complete_input_rows=Some((task, registered_rows) => {
+        installed_whole_input_rows_for_task(graph, task, whole_sources, registered_rows)
       }),
     ) {
     Ok(value) => value

@@ -803,7 +803,7 @@ pub fn prepare_installed_effect_managed_source_plan(
           ordered_body,
           compute_rows=Some(rows),
           selected_acquisition=Some(task => installed_bound_task_query(graph, task)),
-          complete_input_rows=Some(task => {
+          complete_input_rows=Some((task, registered_rows) => {
             installed_complete_input_rows_for_task(
               graph,
               task,
@@ -816,6 +816,7 @@ pub fn prepare_installed_effect_managed_source_plan(
                   EffectQueryInput(_) => None
                 }
               }),
+              registered_rows,
             )
           }),
           query_time=invocation,

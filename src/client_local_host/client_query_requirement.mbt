@@ -307,6 +307,19 @@ fn prepare_local_query_requirement_from_prefix(
 }
 
 ///|
+/// A reader ceiling applies only to the admitted Source that supplied it.
+fn installed_registered_source_rows(
+  registered : ClientQueryRowBound,
+  source_ref : String,
+) -> Int32? {
+  if registered.source_ref == source_ref && registered.max_rows >= 0 {
+    Some(registered.max_rows)
+  } else {
+    None
+  }
+}
+
+///|
 // Select before QueryRequirement wire/CID construction from the SAME checked
 // Direct request's original installed reader. This is a finite rejection bound,
 // not observed DATA, capacity or permission. Other Sources keep their selection.
@@ -334,9 +347,8 @@ fn installed_local_query_guard_rows(
       None => Some(fallback_rows)
       Some(bound) =>
         match @planning.query_acquisition_source_evidence_facts(query) {
-          Some(facts) if facts.source_ref == bound.source_ref &&
-            bound.max_rows >= 0 => Some(bound.max_rows)
-          _ => None
+          Some(facts) => installed_registered_source_rows(bound, facts.source_ref)
+          None => None
         }
     }
   }
