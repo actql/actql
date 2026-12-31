@@ -34,11 +34,11 @@ fn capacity_evidence_family(
   capacity : @execution.ExecutionCapacity,
 ) -> @local_connector.ManagedProvider {
   let actual = chain_evidence_family(sequence, chain_evidence_probe())
-  @local_connector.managed_provider(
+  @local_connector.managed_provider_with_inputs(
     s => @local_connector.managed_provider_accepts(actual, s),
     _ => Some(capacity),
     fn(s, inputs, rows, bytes, limits) {
-      @local_connector.start_managed_provider_with_execution(
+      @local_connector.start_managed_provider_with_inputs_and_execution(
         actual, s, inputs, rows, bytes, limits,
       )
     },

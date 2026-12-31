@@ -34,8 +34,8 @@ priv enum BoundedNestPhase {
 
 ///|
 priv struct BoundedNestState {
-  parent : ProducerRead
-  child : ProducerRead
+  parent : FixedRelationRead
+  child : FixedRelationRead
   kernel : @lower.PreparedNestKernel
   output_schema : @schema.Schema
   item_limit : Int64
@@ -198,7 +198,13 @@ fn bounded_nest_metadata_column(
 ) -> Result[Int32?, RowIssue] {
   if state.metadata_lookup is None {
     guard start_charged_row_metadata_lookup(
-        producer_read_schema(if parent { state.parent } else { state.child }),
+        fixed_relation_read_schema(
+          if parent {
+            state.parent
+          } else {
+            state.child
+          },
+        ),
         field,
         state.workspace,
         true,
@@ -235,12 +241,12 @@ fn bounded_nest_cell(
 ) -> Value? {
   if term < state.keys.length() {
     if row >= 0 {
-      producer_read_cell(state.parent, row, state.keys[term].0)
+      fixed_relation_read_cell(state.parent, row, state.keys[term].0)
     } else {
-      producer_read_cell(state.child, -1 - row, state.keys[term].1)
+      fixed_relation_read_cell(state.child, -1 - row, state.keys[term].1)
     }
   } else if row < 0 {
-    producer_read_cell(state.child, -1 - row, state.term_columns[term])
+    fixed_relation_read_cell(state.child, -1 - row, state.term_columns[term])
   } else {
     None
   }
@@ -368,8 +374,8 @@ fn bounded_nest_step(
   let field_count = @lower.nest_kernel_field_count(kernel)
   let output_width = @schema.field_count(state.output_schema)
   let into = @lower.nest_kernel_into(kernel)
-  let child_count = producer_read_row_count(state.child)
-  let parent_count = producer_read_row_count(state.parent)
+  let child_count = fixed_relation_read_row_count(state.child)
+  let parent_count = fixed_relation_read_row_count(state.parent)
   let row_limit = fn(used : Int32) {
     bounded_nest_failure(Rows(RowLimit), progress, used + 1)
   }
@@ -377,8 +383,8 @@ fn bounded_nest_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !producer_read_available(state.parent) ||
-      !producer_read_available(state.child) {
+    if !fixed_relation_read_available(state.parent) ||
+      !fixed_relation_read_available(state.child) {
       return bounded_nest_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -695,7 +701,7 @@ fn bounded_nest_step(
           state.phase = SearchChild
           continue
         }
-        guard producer_read_cell(
+        guard fixed_relation_read_cell(
             state.parent,
             state.parent_row,
             state.keys[state.index].0,
@@ -821,7 +827,7 @@ fn bounded_nest_step(
         }
         if state.item_column < state.projection.length() {
           let (name, column) = state.projection[state.item_column]
-          guard producer_read_cell(
+          guard fixed_relation_read_cell(
               state.child,
               state.matches[state.item],
               column,
@@ -897,7 +903,11 @@ fn bounded_nest_step(
         let bytes = match state.output_columns[column] {
           None => state.nested_bytes
           Some(source) => {
-            guard producer_read_cell(state.parent, state.parent_row, source)
+            guard fixed_relation_read_cell(
+                state.parent,
+                state.parent_row,
+                source,
+              )
               is Some(value) else {
               return bounded_nest_failure(InvalidExecution, progress, used)
             }
@@ -1021,7 +1031,8 @@ fn bounded_nest_step(
         let value = match state.output_columns[state.column] {
           None => state.nested
           Some(source) =>
-            match producer_read_cell(state.parent, state.parent_row, source) {
+            match
+              fixed_relation_read_cell(state.parent, state.parent_row, source) {
               Some(value) => value
               None =>
                 return bounded_nest_failure(InvalidExecution, progress, used)
@@ -1148,8 +1159,8 @@ fn bounded_nest_step(
 pub fn start_bounded_nest(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  parent : ProducerRead,
-  child : ProducerRead,
+  parent : TrustedOutputInput,
+  child : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -1165,15 +1176,19 @@ pub fn start_bounded_nest(
     max_name_bytes < 0 {
     return Err(InvalidExecution)
   }
+  guard fixed_relation_read_from_trusted(parent) is Some(parent) &&
+    fixed_relation_read_from_trusted(child) is Some(child) else {
+    return Err(InvalidExecution)
+  }
   let owner = @lower.sequence_owner(generated.sequence)
   guard generated_sequence_step_index_at(generated, 0) is Some(step) &&
     generated_sequence_step_index_at(generated, 1) is None &&
     @lower.sequence_step(generated.sequence, step)
     is Some(@lower.NestStep(kernel)) &&
-    producer_read_matches_operation_input(parent, owner, step, 0) &&
-    producer_read_matches_operation_input(child, owner, step, 1) &&
-    producer_read_has_cell_access(parent) &&
-    producer_read_has_cell_access(child) &&
+    fixed_relation_read_matches_operation_input(parent, owner, step, 0) &&
+    fixed_relation_read_matches_operation_input(child, owner, step, 1) &&
+    fixed_relation_read_has_cell_access(parent) &&
+    fixed_relation_read_has_cell_access(child) &&
     @lower.preparation_schema_at(
       @lower.bound_preparation(owner),
       @pipeline.Step(step),
@@ -1181,8 +1196,8 @@ pub fn start_bounded_nest(
     is Some(output_schema) else {
     return Err(InvalidExecution)
   }
-  if producer_read_row_count(parent) > max_rows ||
-    producer_read_row_count(child) > max_rows {
+  if fixed_relation_read_row_count(parent) > max_rows ||
+    fixed_relation_read_row_count(child) > max_rows {
     return Err(Rows(RowLimit))
   }
   let item_limit = match
@@ -1209,7 +1224,9 @@ pub fn start_bounded_nest(
   }
   let workspace = row_workspace(max_entries)
   let control : ControlBudget = { remaining: max_work, max_frames, }
-  guard binary_input_scan(parent, child, input_values, control, workspace)
+  guard binary_binding_input_scan(
+      parent, child, input_values, control, workspace,
+    )
     is Some(input_scan) else {
     return Err(InvalidExecution)
   }
@@ -1233,8 +1250,8 @@ pub fn start_bounded_nest(
       max_entries,
       max_name_bytes,
       Some([
-        trusted_output_relation_input(parent),
-        trusted_output_relation_input(child),
+        trusted_output_fixed_relation_input(parent),
+        trusted_output_fixed_relation_input(child),
       ]),
     ) {
     Ok(value) => value

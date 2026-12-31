@@ -9,7 +9,12 @@ fn bounded_values_issue(
       @connector.Execution(@execution.Rows(step, row_issue))
     @execution.Capture(capture_issue) =>
       @connector.Execution(@execution.Capture(step, capture_issue))
-    _ => @connector.Execution(@execution.InputSet)
+    @execution.InvalidExecution =>
+      managed_bounded_provider_failure(step, InvalidExecution)
+    @execution.Completion(cause) =>
+      managed_bounded_provider_failure(step, Completion(cause))
+    @execution.Execution(cause) =>
+      managed_bounded_provider_failure(step, Execution(cause))
   }
 }
 
@@ -18,7 +23,7 @@ fn values_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> ManagedProvider {
-  managed_provider(
+  managed_provider_with_inputs(
     sequence => {
       @execution.generated_sequence_step_index_at(sequence, 0) is Some(_) &&
       @execution.generated_sequence_step_index_at(sequence, 1) is None &&

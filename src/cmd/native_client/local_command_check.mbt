@@ -2023,6 +2023,9 @@ fn local_file_sequence_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-sequence-mixed-configuration"
     UnsupportedRowComparison(_, _) =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-sequence-row-comparison-unsupported"
+    BoundedProvider(_, original) =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-" +
+      original.diagnostic_name()
     Rows(_, original) => local_file_row_failure_message(original)
   }
 }

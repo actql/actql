@@ -124,7 +124,13 @@ test "original LENGTH and mixed Number group chain select the same metered const
   // Constructor credit belongs to this same built-in. An injected provider
   // keeps the original full quote and cannot execute during quote selection.
   let starts = Ref(0)
-  let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
+  let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => {
     starts.val += 1
     Err(@connector.InvalidLimits)
   })

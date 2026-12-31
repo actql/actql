@@ -142,8 +142,8 @@ fn bounded_interval_fixture_result(
     start_bounded_interval_join(
       control,
       generated,
-      left,
-      right,
+      trusted_output_relation_input(left),
+      trusted_output_relation_input(right),
       10,
       run_limits().output_values,
       max_work,

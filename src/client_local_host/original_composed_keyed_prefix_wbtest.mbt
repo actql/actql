@@ -4787,7 +4787,7 @@ fn original_composed_keyed_installed_plan(
     model=Some(model),
     provider_factory=capacity => {
       [
-        @local.managed_provider(
+        @local.managed_provider_with_inputs(
           sequence => {
             @execution.generated_sequence_step_at(sequence, 0)
             is Some(@lower.InferBoundary(_))

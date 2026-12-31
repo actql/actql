@@ -116,8 +116,8 @@ fn keyed_repeat_selector_output(
   let run = @execution.start_bounded_append(
     @bounded.control(),
     task_test_generated(owner),
-    reads[0],
-    reads[1],
+    @execution.trusted_output_relation_input(reads[0]),
+    @execution.trusted_output_relation_input(reads[1]),
     10,
     limits,
     limits,

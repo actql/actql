@@ -9,7 +9,12 @@ fn selected_join_issue(
       @connector.Execution(@execution.Rows(step, row_issue))
     @execution.Capture(capture_issue) =>
       @connector.Execution(@execution.Capture(step, capture_issue))
-    _ => @connector.Execution(@execution.InputSet)
+    @execution.InvalidExecution =>
+      managed_bounded_provider_failure(step, InvalidExecution)
+    @execution.Completion(cause) =>
+      managed_bounded_provider_failure(step, Completion(cause))
+    @execution.Execution(cause) =>
+      managed_bounded_provider_failure(step, Execution(cause))
   }
 }
 

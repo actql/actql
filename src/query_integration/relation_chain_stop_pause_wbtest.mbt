@@ -13,7 +13,7 @@ fn chain_stop_pause_audit(budget_exhausted : Bool) -> Unit raise {
   let cleanup_calls = Ref(0)
   let holding = Ref(true)
   let child_work : Array[Int64] = []
-  let family = @local_connector.managed_provider(
+  let family = @local_connector.managed_provider_with_inputs(
     s => @local_connector.managed_provider_accepts(actual, s),
     s => @local_connector.managed_provider_capacity(actual, s),
     fn(_, _, _, _, _) {

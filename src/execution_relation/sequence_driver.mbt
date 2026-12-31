@@ -27,14 +27,21 @@ pub(all) enum SequenceRunIssue {
   MissingFragmentContext(Int32)
   MixedExecutionConfiguration
   UnsupportedRowComparison(Int32, @schema.FieldName)
+  BoundedProvider(Int32, BoundedProviderFailure)
+}
+
+///|
+/// Preserve the existing terminal classification for provider refusals
+/// previously projected as InputSet, while retaining their original cause.
+pub fn SequenceRunIssue::is_unclassified_provider_refusal(self : Self) -> Bool {
+  self is InputSet || self is BoundedProvider(_, _)
 }
 
 ///|
 pub fn SequenceRunIssue::is_data_rejection(self : Self) -> Bool {
   match self {
-    InputSet => true
     Rows(_, issue) => row_failure_is_data_rejection(issue)
-    _ => false
+    _ => self.is_unclassified_provider_refusal()
   }
 }
 

@@ -9,7 +9,12 @@ fn bounded_group_issue(
       @connector.Execution(@execution.Rows(step, row_issue))
     @execution.Capture(capture_issue) =>
       @connector.Execution(@execution.Capture(step, capture_issue))
-    _ => @connector.Execution(@execution.InputSet)
+    @execution.InvalidExecution =>
+      managed_bounded_provider_failure(step, InvalidExecution)
+    @execution.Completion(cause) =>
+      managed_bounded_provider_failure(step, Completion(cause))
+    @execution.Execution(cause) =>
+      managed_bounded_provider_failure(step, Execution(cause))
   }
 }
 
@@ -45,39 +50,23 @@ fn group_provider(
         return Err(@connector.Execution(@execution.InputSet))
       }
       let control = @bounded.control()
-      let started = match input {
-        RelationInput(read) =>
-          @execution.start_bounded_group_execution(
-            control,
-            sequence,
-            read,
-            execution.rows.max_rows,
-            execution.rows.input_values,
-            execution.rows.output_values,
-            execution.rows.input_values,
-            execution.max_work,
-            execution.max_frames,
-            execution.rows.operation_entries,
-            max_value_bytes,
-            numeric~,
-          )
-        SuppliedRelationInput(read) =>
-          @execution.start_bounded_group_execution_supplied(
-            control,
-            sequence,
-            read,
-            execution.rows.max_rows,
-            execution.rows.input_values,
-            execution.rows.output_values,
-            execution.rows.input_values,
-            execution.max_work,
-            execution.max_frames,
-            execution.rows.operation_entries,
-            max_value_bytes,
-            numeric~,
-          )
-        CarrierInput(_) => return Err(@connector.Execution(@execution.InputSet))
+      guard managed_provider_trusted_relation(input) is Some(input) else {
+        return Err(@connector.Execution(@execution.InputSet))
       }
+      let started = @execution.start_bounded_group_execution(
+        control,
+        sequence,
+        input,
+        execution.rows.max_rows,
+        execution.rows.input_values,
+        execution.rows.output_values,
+        execution.rows.input_values,
+        execution.max_work,
+        execution.max_frames,
+        execution.rows.operation_entries,
+        max_value_bytes,
+        numeric~,
+      )
       let active = match started {
         Ok(value) => value
         Err(issue) => return Err(bounded_group_issue(issue, step))

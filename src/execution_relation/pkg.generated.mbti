@@ -1787,7 +1787,7 @@ pub fn start_admitted_presence_input_row(AdmittedInput, Int32, (Int32) -> Relati
 
 pub fn start_admitted_presence_output_row(AdmittedOutput, Int32, (Int32) -> RelationCell?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
 
-pub fn start_bounded_append(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedAppendExecution, BoundedAppendIssue]
+pub fn start_bounded_append(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedAppendExecution, BoundedAppendIssue]
 
 pub fn start_bounded_asof_join(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedAsOfJoinExecution, BoundedAsOfJoinIssue]
 
@@ -1803,17 +1803,15 @@ pub fn start_bounded_global_count(@bounded_execution.Control, GeneratedSequence,
 
 pub fn start_bounded_global_count_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue]
 
-pub fn start_bounded_group_execution(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32, numeric? : NumericAggregateExecution?) -> Result[BoundedGroupExecution, BoundedGroupIssue]
-
-pub fn start_bounded_group_execution_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32, numeric? : NumericAggregateExecution?) -> Result[BoundedGroupExecution, BoundedGroupIssue]
+pub fn start_bounded_group_execution(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, Int32, ValueLimits, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32, numeric? : NumericAggregateExecution?) -> Result[BoundedGroupExecution, BoundedGroupIssue]
 
 pub fn start_bounded_independent_row_copy(@bounded_execution.Control, CompletedOutput, Int32, Int32, Int32) -> Result[BoundedIndependentRowCopy, ManagedIndependentOutputIssue]
 
-pub fn start_bounded_interval_join(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedIntervalJoinExecution, BoundedIntervalJoinIssue]
+pub fn start_bounded_interval_join(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedIntervalJoinExecution, BoundedIntervalJoinIssue]
 
 pub fn start_bounded_join(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedJoinExecution, BoundedJoinIssue]
 
-pub fn start_bounded_nest(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedNestExecution, BoundedNestIssue]
+pub fn start_bounded_nest(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedNestExecution, BoundedNestIssue]
 
 pub fn start_bounded_row_window(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue]
 
@@ -1823,7 +1821,7 @@ pub fn start_bounded_sequence_match(@bounded_execution.Control, GeneratedSequenc
 
 pub fn start_bounded_sequence_match_events(@bounded_execution.Control, GeneratedSequence, @managed_carrier_runtime.ProducerView, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue]
 
-pub fn start_bounded_set(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedSetExecution, BoundedSetIssue]
+pub fn start_bounded_set(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedSetExecution, BoundedSetIssue]
 
 pub fn start_bounded_unnest(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnnestExecution, BoundedUnnestIssue]
 
@@ -2180,6 +2178,13 @@ pub enum BoundedNestPoll {
   BoundedNestFailed(BoundedNestIssue, progress~ : Int64, work~ : Int64)
   BoundedNestStopped(@bounded_execution.StopReason, progress~ : Int64, work~ : Int64)
 }
+
+pub(all) enum BoundedProviderFailure {
+  InvalidExecution
+  Completion(TrustedOutputIssue)
+  Execution(@bounded_execution.Issue)
+}
+pub fn BoundedProviderFailure::diagnostic_name(Self) -> String
 
 type BoundedRowWindowExecution
 
@@ -3389,6 +3394,7 @@ pub(all) enum SequenceFailureKind {
   MissingFragmentContext(Int32)
   MixedExecutionConfiguration
   UnsupportedRowComparison(Int32)
+  BoundedProvider(Int32)
 }
 
 pub(all) enum SequenceFragmentIssue {
@@ -3425,8 +3431,10 @@ pub(all) enum SequenceRunIssue {
   MissingFragmentContext(Int32)
   MixedExecutionConfiguration
   UnsupportedRowComparison(Int32, @relation_schema.FieldName)
+  BoundedProvider(Int32, BoundedProviderFailure)
 }
 pub fn SequenceRunIssue::is_data_rejection(Self) -> Bool
+pub fn SequenceRunIssue::is_unclassified_provider_refusal(Self) -> Bool
 
 pub(all) struct SequenceRunLimits {
   max_rows : Int32

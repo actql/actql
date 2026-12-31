@@ -12,8 +12,8 @@ priv enum BoundedAppendPhase {
 
 ///|
 priv struct BoundedAppendState {
-  left : ProducerRead
-  right : ProducerRead
+  left : FixedRelationRead
+  right : FixedRelationRead
   kernel : @lower.PreparedAppendKernel
   output_schema : @schema.Schema
   control : ControlBudget
@@ -130,8 +130,8 @@ fn bounded_append_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !producer_read_available(state.left) ||
-      !producer_read_available(state.right) {
+    if !fixed_relation_read_available(state.left) ||
+      !fixed_relation_read_available(state.right) {
       return bounded_append_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -199,9 +199,12 @@ fn bounded_append_step(
         }
         guard @lower.append_kernel_field_at(state.kernel, state.field)
           is Some((field, left_column, right_column)) &&
-          @schema.field_at(producer_read_schema(state.left), left_column)
+          @schema.field_at(fixed_relation_read_schema(state.left), left_column)
           is Some(left_field) &&
-          @schema.field_at(producer_read_schema(state.right), right_column)
+          @schema.field_at(
+            fixed_relation_read_schema(state.right),
+            right_column,
+          )
           is Some(right_field) else {
           return bounded_append_failure(Rows(InputMismatch), progress, used)
         }
@@ -222,9 +225,9 @@ fn bounded_append_step(
         used += 1
       }
       BeginRow => {
-        if state.left_row < producer_read_row_count(state.left) {
+        if state.left_row < fixed_relation_read_row_count(state.left) {
           state.on_left = true
-        } else if state.right_row < producer_read_row_count(state.right) {
+        } else if state.right_row < fixed_relation_read_row_count(state.right) {
           state.on_left = false
         } else {
           state.phase = FinishOutput
@@ -269,7 +272,7 @@ fn bounded_append_step(
         } else {
           state.right_columns[state.column]
         }
-        guard producer_read_cell(input, row, source) is Some(value) &&
+        guard fixed_relation_read_cell(input, row, source) is Some(value) &&
           @schema.field_at(state.output_schema, state.column) is Some(field) else {
           return bounded_append_failure(InvalidExecution, progress, used)
         }
@@ -395,8 +398,8 @@ fn bounded_append_step(
 pub fn start_bounded_append(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  left : ProducerRead,
-  right : ProducerRead,
+  left : TrustedOutputInput,
+  right : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -412,15 +415,19 @@ pub fn start_bounded_append(
     max_name_bytes < 0 {
     return Err(InvalidExecution)
   }
+  guard fixed_relation_read_from_trusted(left) is Some(left) &&
+    fixed_relation_read_from_trusted(right) is Some(right) else {
+    return Err(InvalidExecution)
+  }
   let owner = @lower.sequence_owner(generated.sequence)
   guard generated_sequence_step_index_at(generated, 0) is Some(step) &&
     generated_sequence_step_index_at(generated, 1) is None &&
     @lower.sequence_step(generated.sequence, step)
     is Some(@lower.AppendStep(kernel)) &&
-    producer_read_matches_operation_input(left, owner, step, 0) &&
-    producer_read_matches_operation_input(right, owner, step, 1) &&
-    producer_read_has_cell_access(left) &&
-    producer_read_has_cell_access(right) &&
+    fixed_relation_read_matches_operation_input(left, owner, step, 0) &&
+    fixed_relation_read_matches_operation_input(right, owner, step, 1) &&
+    fixed_relation_read_has_cell_access(left) &&
+    fixed_relation_read_has_cell_access(right) &&
     @lower.preparation_schema_at(
       @lower.bound_preparation(owner),
       @pipeline.Step(step),
@@ -433,21 +440,21 @@ pub fn start_bounded_append(
     step,
     max_rows,
   )
-  let left_count = producer_read_row_count(left)
-  let right_count = producer_read_row_count(right)
+  let left_count = fixed_relation_read_row_count(left)
+  let right_count = fixed_relation_read_row_count(right)
   if left_count > max_rows || right_count > max_rows - left_count {
     return Err(Rows(RowLimit))
   }
   let width = @lower.append_kernel_field_count(kernel)
   if width != @schema.field_count(output_schema) ||
-    width > @schema.field_count(producer_read_schema(left)) ||
-    width > @schema.field_count(producer_read_schema(right)) ||
+    width > @schema.field_count(fixed_relation_read_schema(left)) ||
+    width > @schema.field_count(fixed_relation_read_schema(right)) ||
     width > max_entries / 3 {
     return Err(Rows(RowLimit))
   }
   let workspace = row_workspace(max_entries)
   let control : ControlBudget = { remaining: max_work, max_frames, }
-  guard binary_input_scan(left, right, input_values, control, workspace)
+  guard binary_binding_input_scan(left, right, input_values, control, workspace)
     is Some(input_scan) else {
     return Err(InvalidExecution)
   }
@@ -471,8 +478,8 @@ pub fn start_bounded_append(
       max_entries,
       max_name_bytes,
       Some([
-        trusted_output_relation_input(left),
-        trusted_output_relation_input(right),
+        trusted_output_fixed_relation_input(left),
+        trusted_output_fixed_relation_input(right),
       ]),
     ) {
     Ok(value) => value

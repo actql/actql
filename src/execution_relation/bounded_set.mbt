@@ -33,8 +33,8 @@ priv struct BoundedSetRowComparison {
 
 ///|
 priv struct BoundedSetState {
-  left : ProducerRead
-  right : ProducerRead
+  left : FixedRelationRead
+  right : FixedRelationRead
   kernel : @lower.PreparedSetKernel
   output_schema : @schema.Schema
   max_rows : Int32
@@ -159,10 +159,10 @@ fn cleanup_bounded_set_state(state : BoundedSetState) -> Bool {
 /// Compare two complete rows, one column comparison step per advance.
 fn bounded_set_compare_step(
   state : BoundedSetState,
-  left : ProducerRead,
+  left : FixedRelationRead,
   left_row : Int32,
   left_columns : Array[Int32],
-  right : ProducerRead,
+  right : FixedRelationRead,
   right_row : Int32,
   right_columns : Array[Int32],
 ) -> Result[Int32?, RowIssue] {
@@ -171,9 +171,9 @@ fn bounded_set_compare_step(
     cursor.column = 0
     return Ok(Some(0))
   }
-  guard producer_read_cell(left, left_row, left_columns[cursor.column])
+  guard fixed_relation_read_cell(left, left_row, left_columns[cursor.column])
     is Some(a) &&
-    producer_read_cell(right, right_row, right_columns[cursor.column])
+    fixed_relation_read_cell(right, right_row, right_columns[cursor.column])
     is Some(b) else {
     return Err(InvalidRows)
   }
@@ -226,7 +226,7 @@ fn bounded_set_compare_step(
 /// seed holds every row. Source, target and seed coordinates stay reserved.
 fn bounded_set_begin_seed(state : BoundedSetState, left : Bool) -> Bool {
   let read = if left { state.left } else { state.right }
-  let count = producer_read_row_count(read)
+  let count = fixed_relation_read_row_count(read)
   if !reserve_slots(state.workspace, count) ||
     !reserve_slots(state.workspace, count) ||
     !reserve_slots(state.workspace, count) {
@@ -446,8 +446,8 @@ fn bounded_set_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !producer_read_available(state.left) ||
-      !producer_read_available(state.right) {
+    if !fixed_relation_read_available(state.left) ||
+      !fixed_relation_read_available(state.right) {
       return bounded_set_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -514,9 +514,12 @@ fn bounded_set_step(
         }
         guard @lower.set_kernel_field_at(state.kernel, state.field)
           is Some((field, left_column, right_column)) &&
-          @schema.field_at(producer_read_schema(state.left), left_column)
+          @schema.field_at(fixed_relation_read_schema(state.left), left_column)
           is Some(left_field) &&
-          @schema.field_at(producer_read_schema(state.right), right_column)
+          @schema.field_at(
+            fixed_relation_read_schema(state.right),
+            right_column,
+          )
           is Some(right_field) else {
           return bounded_set_failure(Rows(InputMismatch), progress, used)
         }
@@ -550,7 +553,7 @@ fn bounded_set_step(
       }
       Seed => {
         let read = if state.seed_left { state.left } else { state.right }
-        if state.seed.length() < producer_read_row_count(read) {
+        if state.seed.length() < fixed_relation_read_row_count(read) {
           if !spend_control(state.control, 1) {
             return bounded_set_failure(Rows(RowLimit), progress, used + 1)
           }
@@ -657,7 +660,7 @@ fn bounded_set_step(
           state.phase = CommitRow
           continue
         }
-        guard producer_read_cell(
+        guard fixed_relation_read_cell(
             state.left,
             state.output_row,
             state.left_columns[state.column],
@@ -762,8 +765,8 @@ fn bounded_set_step(
 pub fn start_bounded_set(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  left : ProducerRead,
-  right : ProducerRead,
+  left : TrustedOutputInput,
+  right : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -779,15 +782,19 @@ pub fn start_bounded_set(
     max_name_bytes < 0 {
     return Err(InvalidExecution)
   }
+  guard fixed_relation_read_from_trusted(left) is Some(left) &&
+    fixed_relation_read_from_trusted(right) is Some(right) else {
+    return Err(InvalidExecution)
+  }
   let owner = @lower.sequence_owner(generated.sequence)
   guard generated_sequence_step_index_at(generated, 0) is Some(step) &&
     generated_sequence_step_index_at(generated, 1) is None &&
     @lower.sequence_step(generated.sequence, step)
     is Some(@lower.SetStep(kernel)) &&
-    producer_read_matches_operation_input(left, owner, step, 0) &&
-    producer_read_matches_operation_input(right, owner, step, 1) &&
-    producer_read_has_cell_access(left) &&
-    producer_read_has_cell_access(right) &&
+    fixed_relation_read_matches_operation_input(left, owner, step, 0) &&
+    fixed_relation_read_matches_operation_input(right, owner, step, 1) &&
+    fixed_relation_read_has_cell_access(left) &&
+    fixed_relation_read_has_cell_access(right) &&
     @lower.preparation_schema_at(
       @lower.bound_preparation(owner),
       @pipeline.Step(step),
@@ -795,19 +802,19 @@ pub fn start_bounded_set(
     is Some(output_schema) else {
     return Err(InvalidExecution)
   }
-  if producer_read_row_count(left) > max_rows ||
-    producer_read_row_count(right) > max_rows {
+  if fixed_relation_read_row_count(left) > max_rows ||
+    fixed_relation_read_row_count(right) > max_rows {
     return Err(Rows(RowLimit))
   }
   let width = @lower.set_kernel_field_count(kernel)
   if width != @schema.field_count(output_schema) ||
-    width > @schema.field_count(producer_read_schema(left)) ||
-    width > @schema.field_count(producer_read_schema(right)) {
+    width > @schema.field_count(fixed_relation_read_schema(left)) ||
+    width > @schema.field_count(fixed_relation_read_schema(right)) {
     return Err(Rows(RowLimit))
   }
   let workspace = row_workspace(max_entries)
   let control : ControlBudget = { remaining: max_work, max_frames, }
-  guard binary_input_scan(left, right, input_values, control, workspace)
+  guard binary_binding_input_scan(left, right, input_values, control, workspace)
     is Some(input_scan) else {
     return Err(InvalidExecution)
   }
@@ -831,8 +838,8 @@ pub fn start_bounded_set(
       max_entries,
       max_name_bytes,
       Some([
-        trusted_output_relation_input(left),
-        trusted_output_relation_input(right),
+        trusted_output_fixed_relation_input(left),
+        trusted_output_fixed_relation_input(right),
       ]),
     ) {
     Ok(value) => value

@@ -101,8 +101,8 @@ test "original SQL and JSON temporal prefixes preserve rows through append and i
     let active = start_bounded_interval_join(
       @bounded.control(),
       selected,
-      left,
-      right,
+      trusted_output_relation_input(left),
+      trusted_output_relation_input(right),
       3,
       limits.rows.output_values,
       limits.max_work,

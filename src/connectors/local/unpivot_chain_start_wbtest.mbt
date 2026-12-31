@@ -94,9 +94,13 @@ test "literal UNPIVOT chain meters Text DATA and charges original output before 
     )
     is None,
   )
-  let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
-    Err(@connector.InvalidLimits)
-  })
+  let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => Err(@connector.InvalidLimits))
   let injected = prepare_local_compute_module(
     registry,
     registration,

@@ -116,7 +116,7 @@ pub fn time_series_provider(
   limits : @storage.Limits,
   capacity : @execution.ExecutionCapacity,
 ) -> @local.ManagedProvider {
-  @local.managed_provider(
+  @local.managed_provider_with_inputs(
     time_series_provider_accepts,
     sequence => {
       if time_series_provider_accepts(sequence) {

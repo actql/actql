@@ -986,9 +986,13 @@ test "Effect Plan keeps the registered Query and its downstream Model on one Req
     model=Some(model),
     provider_factory=capacity => {
       [
-        @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
-          Err(@connector.ComputeUnsupported)
-        }),
+        @local.managed_provider_with_inputs(_ => true, _ => Some(capacity), (
+          _,
+          _,
+          _,
+          _,
+          _,
+        ) => Err(@connector.ComputeUnsupported)),
       ]
     },
   ).unwrap()

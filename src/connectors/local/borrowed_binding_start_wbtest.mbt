@@ -64,7 +64,7 @@ test "singleton bindings meter bounded output DATA without admitting unbounded c
     ).unwrap()
     assert_eq(more_output.retained_bytes - full.retained_bytes, 256L)
     assert_eq(more_output.execution_bytes - full.execution_bytes, 256L)
-    let replacement = managed_provider(_ => true, _ => Some(full), (
+    let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
       _,
       _,
       _,

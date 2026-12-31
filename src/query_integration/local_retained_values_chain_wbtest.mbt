@@ -421,7 +421,7 @@ test "Values publication rejects wrong children and shadowing providers" {
   assert_true(
     @local_connector.local_module_bounded_values_obligation(single, 0, 0),
   )
-  let shadow = @local_connector.managed_provider(
+  let shadow = @local_connector.managed_provider_with_inputs(
     _ => true,
     sequence => {
       @execution.generated_sequence_capacity(

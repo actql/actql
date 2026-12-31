@@ -125,9 +125,9 @@ test "scalar capacity accounting measures actual binary scanner at exact row-nod
       let exact = 2 * count * (width + 1)
       for ceiling in [exact, if exact == 0 { 0 } else { exact - 1 }] {
         let workspace = row_workspace(100)
-        let scan = binary_input_scan(
-          reads[0],
-          reads[1],
+        let scan = binary_binding_input_scan(
+          CompletedRelation(reads[0]),
+          CompletedRelation(reads[1]),
           {
             max_nodes: ceiling,
             max_text_bytes: 100000,

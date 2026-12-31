@@ -468,9 +468,13 @@ fn effect_model_plan_fixture(
     provider_factory=capacity => {
       factory_calls.val += 1
       [
-        @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
-          Err(@connector.ComputeUnsupported)
-        }),
+        @local.managed_provider_with_inputs(_ => true, _ => Some(capacity), (
+          _,
+          _,
+          _,
+          _,
+          _,
+        ) => Err(@connector.ComputeUnsupported)),
       ]
     },
   ).unwrap()

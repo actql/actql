@@ -23,7 +23,7 @@ fn delayed_chain_work_family(
   let cancellations = Ref(0)
   let cleanup_calls = Ref(0)
   let stopped = Ref(false)
-  let family = @local_connector.managed_provider(
+  let family = @local_connector.managed_provider_with_inputs(
     s => @local_connector.managed_provider_accepts(actual, s),
     s => @local_connector.managed_provider_capacity(actual, s),
     fn(_, _, _, _, _) {
@@ -167,7 +167,7 @@ test "budget stop retains cleanup when a stopped child rejects further polling" 
   let stopped = Ref(false)
   let computes = Ref(0)
   let cleaned = Ref(0)
-  let family = @local_connector.managed_provider(
+  let family = @local_connector.managed_provider_with_inputs(
     s => @local_connector.managed_provider_accepts(actual, s),
     s => @local_connector.managed_provider_capacity(actual, s),
     fn(_, _, _, _, _) {

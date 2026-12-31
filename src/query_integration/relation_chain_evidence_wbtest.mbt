@@ -80,13 +80,13 @@ fn chain_evidence_family(
   probe : ChainEvidenceProbe,
 ) -> @local_connector.ManagedProvider {
   let actual = local_time_series_provider(sequence)
-  @local_connector.managed_provider(
+  @local_connector.managed_provider_with_inputs(
     s => @local_connector.managed_provider_accepts(actual, s),
     s => @local_connector.managed_provider_capacity(actual, s),
     fn(s, inputs, rows, bytes, limits) {
       probe.starts += 1
       let active = match
-        @local_connector.start_managed_provider_with_execution(
+        @local_connector.start_managed_provider_with_inputs_and_execution(
           actual, s, inputs, rows, bytes, limits,
         ) {
         Ok(value) => value

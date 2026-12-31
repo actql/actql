@@ -42,6 +42,7 @@ fn bounded_append_fixture(
   right_live~ : Ref[Bool]? = None,
   reserve~ : ((Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
   ceiling~ : Int64? = None,
+  supplied~ : ((Array[TrustedOutputInput]) -> Array[TrustedOutputInput])? = None,
 ) -> (
   @bounded.Control,
   Result[BoundedAppendExecution, BoundedAppendIssue],
@@ -145,11 +146,34 @@ fn bounded_append_fixture(
     10000,
   ).unwrap()
   let control = @bounded.control()
+  let (left_input, right_input) = match supplied {
+    None =>
+      (
+        trusted_output_relation_input(left),
+        trusted_output_relation_input(right),
+      )
+    Some(select) => {
+      let reads = [left_rows, right_rows].mapi((index, wire) => {
+        let rows = capture_input(
+          receiver,
+          index,
+          @decode.elements(input_cursor(wire)).unwrap(),
+          max_rows=3,
+          run_limits().input_values,
+        ).unwrap()
+        trusted_output_supplied_relation_input(
+          prepare_supplied_relation_read(receiver, index, rows, () => true).unwrap(),
+        )
+      })
+      let selected = select(reads)
+      (selected[0], selected[1])
+    }
+  }
   let execution = start_bounded_append(
     control,
     generated,
-    left,
-    right,
+    left_input,
+    right_input,
     3,
     {
       max_nodes: input_nodes,
@@ -164,6 +188,36 @@ fn bounded_append_fixture(
     name_bytes,
   )
   (control, execution, [left, right])
+}
+
+///|
+test "bounded append accepts the original supplied ports and rejects their exchange" {
+  let (_, selected, _) = bounded_append_fixture(supplied=Some(reads => reads))
+  let active = selected.unwrap()
+  let mut completed = false
+  for _ in 0..<1000 {
+    match advance_bounded_append(active, 1).unwrap() {
+      BoundedAppendContinue(..) => ()
+      BoundedAppendComplete(output, ..) => {
+        assert_eq(completed_row_count(output), 3)
+        for index in 0..<3 {
+          assert_eq(
+            completed_output_row_wire(output, index, 10000, 1000, 100).unwrap(),
+            "{\"id\":" + (index + 1).to_string() + "}",
+          )
+        }
+        completed = true
+        break
+      }
+      _ => fail("the supplied Append must use both original receiving ports")
+    }
+  }
+  assert_true(completed)
+  assert_true(cleanup_bounded_append(active).unwrap())
+  let (_, exchanged, _) = bounded_append_fixture(
+    supplied=Some(reads => [reads[1], reads[0]]),
+  )
+  assert_true(exchanged is Err(InvalidExecution))
 }
 
 ///|
@@ -428,7 +482,13 @@ test "binary input scan releases a frame after partial workspace failure" {
   let limits = bounded_append_state(execution).input_scan.budget.limits
   let workspace = row_workspace(1)
   let control : ControlBudget = { remaining: 100, max_frames: 10, }
-  let scan = binary_input_scan(inputs[0], inputs[1], limits, control, workspace).unwrap()
+  let scan = binary_binding_input_scan(
+    CompletedRelation(inputs[0]),
+    CompletedRelation(inputs[1]),
+    limits,
+    control,
+    workspace,
+  ).unwrap()
   assert_true(advance_binary_input_scan(scan) is Ok(false))
   assert_true(advance_binary_input_scan(scan) is Err(WorkspaceLimit))
   assert_eq(scan.frames.length(), 1)

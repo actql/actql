@@ -953,8 +953,9 @@ fn original_values_terminal_failure(
           @local_driver.local_managed_failure_cause(issue),
         )
       }
-    // An unclassified InputSet still supplies no determined terminal cause.
-    Configuration(cause) if !(cause is @connector.Execution(@execution.InputSet)) &&
+    // These provider refusals keep their original terminal classification.
+    Configuration(cause) if !(cause is @connector.Execution(original) &&
+      original.is_unclassified_provider_refusal()) &&
       cause.is_data_rejection() =>
       return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))
     _ => ()

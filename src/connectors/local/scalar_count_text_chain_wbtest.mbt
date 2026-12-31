@@ -74,9 +74,13 @@ test "constructed Text followed by scalar COUNT retains full DATA and its genuin
   assert_true(startup.retained_bytes < full.retained_bytes)
   assert_true(startup.execution_bytes < full.execution_bytes)
   assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
-  let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
-    Err(@connector.InvalidLimits)
-  })
+  let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => Err(@connector.InvalidLimits))
   let foreign = prepare_local_compute_module(
     registry,
     registration,

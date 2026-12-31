@@ -101,9 +101,13 @@ test "literal nullable Text chain meters DATA and retains bounded child scratch 
   assert_true(
     local_module_metered_output_start_capacity(injected, 0, sequence) is Some(_),
   )
-  let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
-    Err(@connector.InvalidLimits)
-  })
+  let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => Err(@connector.InvalidLimits))
   let foreign = prepare_local_compute_module(
     registry,
     registration,
@@ -346,13 +350,11 @@ test "literal StringAgg chain proof excludes wider distinct and injected provide
   let limits = chain_lifetime_limits()
   let measurement = chain_lifetime_measurement()
   let original = @execution.execution_capacity(4000000L, 7000000L).unwrap()
-  let replacement = managed_provider(_ => true, _ => Some(original), (
-    _,
-    _,
-    _,
-    _,
-    _,
-  ) => Err(@connector.InvalidLimits))
+  let replacement = managed_provider_with_inputs(
+    _ => true,
+    _ => Some(original),
+    (_, _, _, _, _) => Err(@connector.InvalidLimits),
+  )
   let registry = @connector.prepare_capability_registry(
     [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
     1,
@@ -538,7 +540,7 @@ test "Source StringAgg startup meters DISTINCT DATA and injected constructor fal
     100000,
     1,
     managed_providers=[
-      managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
+      managed_provider_with_inputs(_ => true, _ => Some(full), (_, _, _, _, _) => {
         Err(@connector.InvalidLimits)
       }),
     ],

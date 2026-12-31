@@ -275,6 +275,7 @@ test "date_add executes on the original typed Relation rows without rewriting ti
     Err(Wiring(_)) => fail("wiring")
     Err(OrderedContext(i, _)) => fail("ordered " + i.to_string())
     Err(MixedExecutionConfiguration) => fail("mixed execution")
+    Err(BoundedProvider(_, reason)) => fail(reason.diagnostic_name())
     Err(UnsupportedRowComparison(i, _)) =>
       fail("unsupported comparison " + i.to_string())
   }

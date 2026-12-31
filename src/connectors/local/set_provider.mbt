@@ -9,7 +9,12 @@ fn bounded_set_issue(
       @connector.Execution(@execution.Rows(step, row_issue))
     @execution.Capture(capture_issue) =>
       @connector.Execution(@execution.Capture(step, capture_issue))
-    _ => @connector.Execution(@execution.InputSet)
+    @execution.InvalidExecution =>
+      managed_bounded_provider_failure(step, InvalidExecution)
+    @execution.Completion(cause) =>
+      managed_bounded_provider_failure(step, Completion(cause))
+    @execution.Execution(cause) =>
+      managed_bounded_provider_failure(step, Execution(cause))
   }
 }
 
@@ -19,7 +24,7 @@ fn set_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> ManagedProvider {
-  managed_provider(
+  managed_provider_with_inputs(
     sequence => {
       guard @execution.generated_sequence_step_index_at(sequence, 0)
         is Some(step) &&
@@ -41,6 +46,8 @@ fn set_provider(
     },
     (sequence, inputs, _max_rows, max_value_bytes, execution) => {
       guard inputs is [left, right] &&
+        managed_provider_trusted_relation(left) is Some(left) &&
+        managed_provider_trusted_relation(right) is Some(right) &&
         @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) else {
         return Err(@connector.Execution(@execution.InputSet))
       }

@@ -120,7 +120,7 @@ pub fn interval_join_provider(
   bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
   let workspace_slots = limits.max_workspace_slots
-  @local.managed_provider(
+  @local.managed_provider_with_inputs(
     interval_provider_accepts,
     sequence => {
       if interval_provider_accepts(sequence) {
@@ -131,20 +131,24 @@ pub fn interval_join_provider(
     },
     fn(sequence, inputs, max_rows, max_value_bytes, execution) {
       if !interval_provider_accepts(sequence) ||
-        inputs.length() != 2 ||
         max_rows < 0 ||
         max_value_bytes < 0 ||
         execution.max_work <= 0 ||
         execution.max_frames < 0 {
         return Err(@connector.InvalidLimits)
       }
+      guard inputs is [left, right] &&
+        @local.managed_provider_trusted_relation(left) is Some(left) &&
+        @local.managed_provider_trusted_relation(right) is Some(right) else {
+        return Err(@connector.Execution(@execution.InputSet))
+      }
       let control = @bounded.control()
       let active = match
         @execution.start_bounded_interval_join(
           control,
           sequence,
-          inputs[0],
-          inputs[1],
+          left,
+          right,
           max_rows,
           execution.rows.output_values,
           execution.max_work,

@@ -108,7 +108,7 @@ pub fn calendar_series_provider(
   limits : @storage.Limits,
   capacity : @execution.ExecutionCapacity,
 ) -> @local.ManagedProvider {
-  @local.managed_provider(
+  @local.managed_provider_with_inputs(
     calendar_series_provider_accepts,
     sequence => {
       if calendar_series_provider_accepts(sequence) {

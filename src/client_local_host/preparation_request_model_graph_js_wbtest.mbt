@@ -2527,9 +2527,13 @@ fn model_input_fixture_component(
   _prefix : @execution.GeneratedSequence,
   _suffix : @execution.GeneratedSequence?,
 ) -> @local.ManagedProvider {
-  @local.managed_provider(_ => false, _ => Some(capacity), (_, _, _, _, _) => {
-    Err(@connector.ComputeUnsupported)
-  })
+  @local.managed_provider_with_inputs(_ => false, _ => Some(capacity), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => Err(@connector.ComputeUnsupported))
 }
 
 ///|
@@ -4760,9 +4764,13 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
       _ => [],
       (index, extent, prefix, _) => {
         recovered_prefix.val = Some((index, prefix))
-        @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
-          Err(@connector.ComputeUnsupported)
-        })
+        @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
+          _,
+          _,
+          _,
+          _,
+          _,
+        ) => Err(@connector.ComputeUnsupported))
       },
       { occurrences, sources: [Whole(restored_capacity, snapshot)], },
     )
@@ -5110,13 +5118,11 @@ test "plain Model component factory receives the already backed original input b
       calls.val += 1
       captured.val = Some(prefix)
       // No physical execution can be started by this fixture component.
-      @local.managed_provider(_ => suffix is None, _ => Some(capacity), (
-        _,
-        _,
-        _,
-        _,
-        _,
-      ) => Err(@connector.ComputeUnsupported))
+      @local.managed_provider_with_inputs(
+        _ => suffix is None,
+        _ => Some(capacity),
+        (_, _, _, _, _) => Err(@connector.ComputeUnsupported),
+      )
     },
   )
   assert_eq(calls.val, 1)
@@ -5200,9 +5206,13 @@ test "two Source singleton Model component keeps its backed original prefix and 
         calls.val += 1
         prefix.val = Some(original_prefix)
         suffix.val = original_suffix
-        @local.managed_provider(_ => false, _ => Some(capacity), (_, _, _, _, _) => {
-          Err(@connector.ComputeUnsupported)
-        })
+        @local.managed_provider_with_inputs(_ => false, _ => Some(capacity), (
+          _,
+          _,
+          _,
+          _,
+          _,
+        ) => Err(@connector.ComputeUnsupported))
       },
     )
     assert_eq(calls.val, 1)
@@ -5265,7 +5275,7 @@ test "two Source singleton Model component refuses original current loss before 
             abort("expected the first checked Model component")
           }
           calls.val += 1
-          @local.managed_provider(_ => false, _ => Some(capacity), (
+          @local.managed_provider_with_inputs(_ => false, _ => Some(capacity), (
             _,
             _,
             _,
@@ -5462,9 +5472,13 @@ test "multiple Model graphs retain complete original order on one Request compil
         during.0 > before_module.0 &&
         during.1 > before_module.1
       entries.push(index)
-      @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
-        Err(@connector.ComputeUnsupported)
-      })
+      @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
+        _,
+        _,
+        _,
+        _,
+        _,
+      ) => Err(@connector.ComputeUnsupported))
     },
     terminal_content=None,
   )
@@ -5575,9 +5589,13 @@ fn request_two_model_plan_fixture(
     _ => [],
     components_factory=(index, extent, _, _) => {
       module_entries.push(index)
-      @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
-        Err(@connector.ComputeUnsupported)
-      })
+      @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
+        _,
+        _,
+        _,
+        _,
+        _,
+      ) => Err(@connector.ComputeUnsupported))
     },
     terminal_content~,
   )
@@ -6829,9 +6847,13 @@ fn request_captured_models_original_case(
       whole_sources~,
       components_factory=(index, extent, _, _) => {
         entries.push(index)
-        @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
-          Err(@connector.ComputeUnsupported)
-        })
+        @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
+          _,
+          _,
+          _,
+          _,
+          _,
+        ) => Err(@connector.ComputeUnsupported))
       },
     ),
   ) catch {
@@ -7307,9 +7329,13 @@ fn request_captured_models_original_case(
       0,
       _ => [],
       (_, extent, _, _) => {
-        @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
-          Err(@connector.ComputeUnsupported)
-        })
+        @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
+          _,
+          _,
+          _,
+          _,
+          _,
+        ) => Err(@connector.ComputeUnsupported))
       },
       {
         occurrences,
@@ -7464,7 +7490,13 @@ test "captured reusable inputs retain one owner and fund only missing import cop
       guard index == 0 else {
         abort("expected the first checked Model component")
       }
-      @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
+      @local.managed_provider_with_inputs(_ => true, _ => Some(capacity), (
+        _,
+        _,
+        _,
+        _,
+        _,
+      ) => {
         starts.val += 1
         Err(@connector.ComputeUnsupported)
       })
@@ -7664,7 +7696,13 @@ test "captured unavailable originals receive no missing-copy credit or provider 
       guard index == 0 else {
         abort("expected the first checked Model component")
       }
-      @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
+      @local.managed_provider_with_inputs(_ => true, _ => Some(capacity), (
+        _,
+        _,
+        _,
+        _,
+        _,
+      ) => {
         starts.val += 1
         Err(@connector.ComputeUnsupported)
       })

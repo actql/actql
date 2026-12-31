@@ -32,23 +32,6 @@ priv enum BinaryInputScanIssue {
 }
 
 ///|
-fn binary_input_scan(
-  left : ProducerRead,
-  right : ProducerRead,
-  limits : ValueLimits,
-  control : ControlBudget,
-  workspace : RowWorkspace,
-) -> BoundedBinaryInputScan? {
-  binary_binding_input_scan(
-    CompletedRelation(left),
-    CompletedRelation(right),
-    limits,
-    control,
-    workspace,
-  )
-}
-
-///|
 fn binary_binding_input_scan(
   left : FixedRelationRead,
   right : FixedRelationRead,

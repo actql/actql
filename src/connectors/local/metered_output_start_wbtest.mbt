@@ -8,7 +8,13 @@ test "metered output startup follows original default selection and preserves in
   ).unwrap()
   let registration = @connector.capability_registration_at(registry, 0).unwrap()
   let starts = Ref(0)
-  let unrelated = managed_provider(_ => false, _ => None, (_, _, _, _, _) => {
+  let unrelated = managed_provider_with_inputs(_ => false, _ => None, (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => {
     starts.val += 1
     Err(@connector.InvalidLimits)
   })
@@ -33,7 +39,13 @@ test "metered output startup follows original default selection and preserves in
   )
   assert_true(metered.retained_bytes < full.retained_bytes)
   assert_true(metered.execution_bytes < full.execution_bytes)
-  let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
+  let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => {
     starts.val += 1
     Err(@connector.InvalidLimits)
   })
@@ -96,7 +108,13 @@ test "singleton row startup uses only its original default provider proof" {
   assert_true(metered.retained_bytes <= full.retained_bytes)
   assert_true(metered.execution_bytes < full.execution_bytes)
   let starts = Ref(0)
-  let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
+  let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => {
     starts.val += 1
     Err(@connector.InvalidLimits)
   })
@@ -189,7 +207,13 @@ test "singleton Append startup uses its bounded constructor and preserves inject
   ).unwrap()
   assert_eq(generic_more.execution_bytes - generic.execution_bytes, 264L)
   let starts = Ref(0)
-  let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
+  let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => {
     starts.val += 1
     Err(@connector.InvalidLimits)
   })
@@ -308,16 +332,14 @@ test "singleton Set meters scalar and recursive outputs while preserving injecte
       }
     }
     let starts = Ref(0)
-    let replacement = managed_provider(_ => true, _ => Some(generic), (
-      _,
-      _,
-      _,
-      _,
-      _,
-    ) => {
-      starts.val += 1
-      Err(@connector.InvalidLimits)
-    })
+    let replacement = managed_provider_with_inputs(
+      _ => true,
+      _ => Some(generic),
+      (_, _, _, _, _) => {
+        starts.val += 1
+        Err(@connector.InvalidLimits)
+      },
+    )
     let injected = prepare_local_compute_module(
       registry,
       registration,
@@ -409,16 +431,14 @@ test "singleton Join borrows carried values with immediate keys and preserves in
       metered is Some(value) && value.execution_bytes < full.execution_bytes,
     )
     let starts = Ref(0)
-    let replacement = managed_provider(_ => true, _ => Some(generic), (
-      _,
-      _,
-      _,
-      _,
-      _,
-    ) => {
-      starts.val += 1
-      Err(@connector.InvalidLimits)
-    })
+    let replacement = managed_provider_with_inputs(
+      _ => true,
+      _ => Some(generic),
+      (_, _, _, _, _) => {
+        starts.val += 1
+        Err(@connector.InvalidLimits)
+      },
+    )
     let injected = prepare_local_compute_module(
       registry,
       registration,
@@ -528,16 +548,14 @@ test "singleton SnapshotMap meters recursive output with the original constructi
     assert_eq(more_output.retained_bytes - full.retained_bytes, 256L)
     assert_eq(more_output.execution_bytes - full.execution_bytes, 256L)
     let starts = Ref(0)
-    let replacement = managed_provider(_ => true, _ => Some(generic), (
-      _,
-      _,
-      _,
-      _,
-      _,
-    ) => {
-      starts.val += 1
-      Err(@connector.InvalidLimits)
-    })
+    let replacement = managed_provider_with_inputs(
+      _ => true,
+      _ => Some(generic),
+      (_, _, _, _, _) => {
+        starts.val += 1
+        Err(@connector.InvalidLimits)
+      },
+    )
     let injected = prepare_local_compute_module(
       registry,
       registration,
@@ -616,7 +634,13 @@ test "metered primitive DISTINCT borrows input cells and preserves injected fall
   ).unwrap()
   assert_eq(generic_more.execution_bytes - generic.execution_bytes, 256L)
   let starts = Ref(0)
-  let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
+  let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => {
     starts.val += 1
     Err(@connector.InvalidLimits)
   })
@@ -689,16 +713,14 @@ test "scalar grouped count meters original output without replacing its bounded 
   assert_true(startup.retained_bytes < capacity.retained_bytes)
   assert_true(startup.execution_bytes < capacity.execution_bytes)
   let starts = Ref(0)
-  let replacement = managed_provider(_ => true, _ => Some(generic), (
-    _,
-    _,
-    _,
-    _,
-    _,
-  ) => {
-    starts.val += 1
-    Err(@connector.InvalidLimits)
-  })
+  let replacement = managed_provider_with_inputs(
+    _ => true,
+    _ => Some(generic),
+    (_, _, _, _, _) => {
+      starts.val += 1
+      Err(@connector.InvalidLimits)
+    },
+  )
   let injected = prepare_local_compute_module(
     registry,
     registration,
@@ -768,16 +790,14 @@ test "direct field count preserves original provider selection and injected capa
   assert_true(startup.retained_bytes < capacity.retained_bytes)
   assert_true(startup.execution_bytes < capacity.execution_bytes)
   let starts = Ref(0)
-  let replacement = managed_provider(_ => true, _ => Some(generic), (
-    _,
-    _,
-    _,
-    _,
-    _,
-  ) => {
-    starts.val += 1
-    Err(@connector.InvalidLimits)
-  })
+  let replacement = managed_provider_with_inputs(
+    _ => true,
+    _ => Some(generic),
+    (_, _, _, _, _) => {
+      starts.val += 1
+      Err(@connector.InvalidLimits)
+    },
+  )
   let injected = prepare_local_compute_module(
     registry,
     registration,
@@ -866,9 +886,13 @@ test "singleton CROSS JOIN borrows original inputs and refuses injected construc
     100000,
     1,
     managed_providers=[
-      managed_provider(_ => true, _ => Some(generic), (_, _, _, _, _) => {
-        Err(@connector.InvalidLimits)
-      }),
+      managed_provider_with_inputs(_ => true, _ => Some(generic), (
+        _,
+        _,
+        _,
+        _,
+        _,
+      ) => Err(@connector.InvalidLimits)),
     ],
   ).unwrap()
   assert_true(
@@ -1010,7 +1034,7 @@ test "chained Join output funding meters recursive values and preserves injected
     assert_true(startup.retained_bytes < full.retained_bytes)
     assert_true(startup.execution_bytes < full.execution_bytes)
     let starts = Ref(0)
-    let replacement = managed_provider(_ => true, _ => Some(full), (
+    let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
       _,
       _,
       _,
@@ -1098,7 +1122,7 @@ test "Count chains borrow Text but meter recursive values and preserve injected 
     assert_true(startup.retained_bytes < full.retained_bytes)
     assert_true(startup.execution_bytes < full.execution_bytes)
     let starts = Ref(0)
-    let replacement = managed_provider(_ => true, _ => Some(full), (
+    let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
       _,
       _,
       _,
@@ -1158,7 +1182,13 @@ test "window chain startup uses original row funding and preserves injected full
   assert_true(startup.retained_bytes < full.retained_bytes)
   assert_true(startup.execution_bytes < full.execution_bytes)
   let starts = Ref(0)
-  let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
+  let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => {
     starts.val += 1
     Err(@connector.InvalidLimits)
   })
@@ -1327,7 +1357,7 @@ test "analytic startup meters nonprimitive outputs and keeps injected providers 
     assert_true(value.retained_bytes < full.retained_bytes)
     assert_true(value.execution_bytes < full.execution_bytes)
     let starts = Ref(0)
-    let replacement = managed_provider(_ => true, _ => Some(full), (
+    let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
       _,
       _,
       _,
@@ -1430,7 +1460,7 @@ test "unpivot borrowed cells use original row funding and preserve injected prov
     assert_true(startup.retained_bytes < full.retained_bytes)
     assert_true(startup.execution_bytes < full.execution_bytes)
     let starts = Ref(0)
-    let replacement = managed_provider(_ => true, _ => Some(full), (
+    let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
       _,
       _,
       _,
@@ -1558,7 +1588,7 @@ test "numeric pivot borrows Text index keys and meters recursive aggregates and 
       )
     }
     let starts = Ref(0)
-    let replacement = managed_provider(_ => true, _ => Some(full), (
+    let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
       _,
       _,
       _,
@@ -1653,7 +1683,7 @@ test "joined branch Append meters recursive values and preserves injected fallba
     assert_true(startup.retained_bytes < full.retained_bytes)
     assert_true(startup.execution_bytes < full.execution_bytes)
     let starts = Ref(0)
-    let replacement = managed_provider(_ => true, _ => Some(full), (
+    let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
       _,
       _,
       _,
@@ -1749,7 +1779,7 @@ test "nullable Text DISTINCT defers only actual same-task output and preserves i
     let unchanged = local_module_capacity(original, 0).unwrap()
     assert_eq(unchanged.retained_bytes, full.retained_bytes)
     assert_eq(unchanged.execution_bytes, full.execution_bytes)
-    let replacement = managed_provider(_ => true, _ => Some(full), (
+    let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
       _,
       _,
       _,

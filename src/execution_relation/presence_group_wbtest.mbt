@@ -92,10 +92,10 @@ fn presence_group_fixture(
     10000,
   ).unwrap()
   let control = @bounded.control()
-  let active = start_bounded_group_execution_supplied(
+  let active = start_bounded_group_execution(
     control,
     generated,
-    read,
+    trusted_output_supplied_relation_input(read),
     4,
     input_limits,
     run_limits().output_values,

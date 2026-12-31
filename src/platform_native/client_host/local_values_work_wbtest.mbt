@@ -239,6 +239,33 @@ test "Values terminal retains the common Graph rejection and leaves InputSet unc
     original_values_terminal_failure(unclassified).diagnostic(),
     (None, None),
   )
+  for
+    reason in (
+      [InvalidExecution, Completion(ForeignInputs), Execution(ForeignToken)] :
+      Array[@execution.BoundedProviderFailure]) {
+    let retained = @connector.Execution(@execution.BoundedProvider(1, reason))
+    assert_true(retained.is_data_rejection())
+    let execution : @local.LocalValuesExecutionIssue = Driver(
+      Configuration(retained),
+    )
+    assert_eq(
+      original_values_terminal_failure(Execution(execution)).diagnostic(),
+      (None, None),
+    )
+    assert_true(
+      file_effect_terminal_failure(
+        NativeLocalDirectFileEffectIssue::Execution(execution),
+      )
+      is None,
+    )
+    assert_eq(
+      native_local_effect_execution_diagnostic(execution),
+      (
+        "EffectHostDriver",
+        "EffectHostDriver:Configuration:Execution:" + reason.diagnostic_name(),
+      ),
+    )
+  }
 }
 
 ///|

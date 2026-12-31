@@ -169,7 +169,15 @@ fn temporal_output_fixture(
     if kind == 0 {
       Interval(
         start_bounded_interval_join(
-          control, generated, left, right, 10, limits, 100000, 100, max_entries,
+          control,
+          generated,
+          trusted_output_relation_input(left),
+          trusted_output_relation_input(right),
+          10,
+          limits,
+          100000,
+          100,
+          max_entries,
           10000,
         ).unwrap(),
       )

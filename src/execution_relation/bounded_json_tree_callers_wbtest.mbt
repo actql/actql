@@ -157,8 +157,8 @@ fn bounded_json_tree_set_fixture(
   let execution = start_bounded_set(
     control,
     generated,
-    left,
-    right,
+    trusted_output_relation_input(left),
+    trusted_output_relation_input(right),
     8,
     {
       max_nodes: 10000,

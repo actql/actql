@@ -268,6 +268,10 @@ fn local_managed_sequence_failure_diagnostic(
       ("Configuration:Execution", 17, "sequence.mixed_execution_configuration")
     @execution.UnsupportedRowComparison(_, _) =>
       ("Configuration:Execution", 17, "sequence.unsupported_row_comparison")
+    @execution.BoundedProvider(_, original) => {
+      let cause = original.diagnostic_name()
+      ("Configuration:Execution:" + cause, 12, cause)
+    }
   }
   (name, reason, Some(cause))
 }

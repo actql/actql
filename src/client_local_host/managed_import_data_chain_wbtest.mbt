@@ -764,7 +764,7 @@ test "runtime optional estimate cannot start an injected over-budget provider" {
     expect_budget_refusal=true,
     provider_factory=_ => {
       [
-        @local.managed_provider(
+        @local.managed_provider_with_inputs(
           _ => true,
           _ => @execution.execution_capacity(0L, 733600000L),
           (_, _, _, _, _) => {

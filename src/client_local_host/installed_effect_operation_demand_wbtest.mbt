@@ -1190,9 +1190,13 @@ test "actual retained module provider envelopes determine the same checked task 
   let large = @execution.execution_capacity(137L, 253L).unwrap()
   let make : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider] = capacity => {
     [
-      @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
-        Err(@connector.ComputeUnsupported)
-      }),
+      @local.managed_provider_with_inputs(_ => true, _ => Some(capacity), (
+        _,
+        _,
+        _,
+        _,
+        _,
+      ) => Err(@connector.ComputeUnsupported)),
     ]
   }
   let first = effect_operation_plan_fixture(prepared, request, contracts, provider_factory=_ => {

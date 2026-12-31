@@ -19,6 +19,36 @@ pub fn runtime_fragment_failure_stage(
 }
 
 ///|
+pub(all) enum BoundedProviderFailure {
+  InvalidExecution
+  Completion(TrustedOutputIssue)
+  Execution(@bounded.Issue)
+}
+
+///|
+pub fn BoundedProviderFailure::diagnostic_name(self : Self) -> String {
+  match self {
+    InvalidExecution => "bounded.invalid_execution"
+    Completion(InvalidLimits) => "bounded.completion.invalid_limits"
+    Completion(Limit) => "bounded.completion.limit"
+    Completion(InvalidTarget) => "bounded.completion.invalid_target"
+    Completion(NotRetained) => "bounded.completion.not_retained"
+    Completion(Unverified) => "bounded.completion.unverified"
+    Completion(ForeignOutput) => "bounded.completion.foreign_output"
+    Completion(ForeignInputs) => "bounded.completion.foreign_inputs"
+    Execution(@bounded.InvalidQuantum) => "bounded.execution.invalid_quantum"
+    Execution(@bounded.ForeignToken) => "bounded.execution.foreign_token"
+    Execution(@bounded.ConcurrentResume) =>
+      "bounded.execution.concurrent_resume"
+    Execution(@bounded.Terminal) => "bounded.execution.terminal"
+    Execution(@bounded.InvalidKernelReport) =>
+      "bounded.execution.invalid_kernel_report"
+    Execution(@bounded.CounterOverflow) => "bounded.execution.counter_overflow"
+    Execution(@bounded.NotStopped) => "bounded.execution.not_stopped"
+  }
+}
+
+///|
 /// Convenience summary only. Input indexes and step indexes remain distinct;
 /// callers can also match the full typed error tree without losing the cause.
 pub(all) enum SequenceFailureKind {
@@ -39,6 +69,7 @@ pub(all) enum SequenceFailureKind {
   MissingFragmentContext(Int32)
   MixedExecutionConfiguration
   UnsupportedRowComparison(Int32)
+  BoundedProvider(Int32)
 }
 
 ///|
@@ -61,5 +92,6 @@ pub fn sequence_failure_kind(issue : SequenceRunIssue) -> SequenceFailureKind {
     MissingFragmentContext(i) => MissingFragmentContext(i)
     MixedExecutionConfiguration => MixedExecutionConfiguration
     UnsupportedRowComparison(i, _) => UnsupportedRowComparison(i)
+    BoundedProvider(i, _) => BoundedProvider(i)
   }
 }

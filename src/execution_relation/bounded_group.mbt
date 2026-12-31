@@ -963,7 +963,7 @@ fn start_bounded_group_with_input(
 pub fn start_bounded_group_execution(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  input : ProducerRead,
+  input : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -974,50 +974,14 @@ pub fn start_bounded_group_execution(
   max_name_bytes : Int32,
   numeric~ : NumericAggregateExecution? = None,
 ) -> Result[BoundedGroupExecution, BoundedGroupIssue] {
+  let input = match fixed_relation_read_from_trusted(input) {
+    Some(CompletedRelation(read)) => CompletedGlobalCountInput(read)
+    Some(SuppliedRelation(read)) => SuppliedGlobalCountInput(read)
+    None => return Err(InvalidExecution)
+  }
   start_bounded_group_with_input(
-    engine,
-    generated,
-    CompletedGlobalCountInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    identity_limits,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-    numeric,
-  )
-}
-
-///|
-pub fn start_bounded_group_execution_supplied(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : SuppliedRelationRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  output_values : ValueLimits,
-  identity_limits : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-  numeric~ : NumericAggregateExecution? = None,
-) -> Result[BoundedGroupExecution, BoundedGroupIssue] {
-  start_bounded_group_with_input(
-    engine,
-    generated,
-    SuppliedGlobalCountInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    identity_limits,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-    numeric,
+    engine, generated, input, max_rows, input_values, output_values, identity_limits,
+    max_work, max_frames, max_entries, max_name_bytes, numeric,
   )
 }
 

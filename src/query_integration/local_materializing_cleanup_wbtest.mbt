@@ -86,12 +86,12 @@ test "materializing close retains stopped provider through cleanup error and ret
   let requested = Ref(false)
   let (run, producer, ticket, attempt) = provider_work_attempt(
     transform_provider=Some(base => {
-      @local_connector.managed_provider(
+      @local_connector.managed_provider_with_inputs(
         sequence => @local_connector.managed_provider_accepts(base, sequence),
         sequence => @local_connector.managed_provider_capacity(base, sequence),
         fn(sequence, inputs, max_rows, max_bytes, limits) {
           starts.val += 1
-          let child = @local_connector.start_managed_provider_with_execution(
+          let child = @local_connector.start_managed_provider_with_inputs_and_execution(
             base, sequence, inputs, max_rows, max_bytes, limits,
           ).unwrap()
           Ok(

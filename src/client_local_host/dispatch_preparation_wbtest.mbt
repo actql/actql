@@ -435,7 +435,7 @@ test "prepared Local slot retains the same selected provider and capacity withou
   let count = Ref(0)
   let capacity = @execution.execution_capacity(37L, 53L).unwrap()
   let observed = Ref(capacity)
-  let provider = @local.managed_provider(
+  let provider = @local.managed_provider_with_inputs(
     _ => true,
     _ => {
       count.val += 1
@@ -524,7 +524,7 @@ test "prepared module snapshots original input containers before provider callba
   let input_sequences = [sequence]
   let input_providers : Array[@local.ManagedProvider] = []
   let capacity = @execution.execution_capacity(37L, 53L).unwrap()
-  let provider = @local.managed_provider(
+  let provider = @local.managed_provider_with_inputs(
     _ => {
       input_sequences.clear()
       input_providers.clear()

@@ -132,7 +132,7 @@ fn bounded_relation_start(
   let execution = start_bounded_group_execution(
     control,
     generated,
-    read,
+    trusted_output_relation_input(read),
     max_output_rows,
     run_limits().input_values,
     run_limits().output_values,
@@ -218,10 +218,10 @@ fn bounded_group_handoff_fixture(count : Int32) -> BoundedGroupExecution raise {
     10000,
     1000,
   ).unwrap()
-  start_bounded_group_execution_supplied(
+  start_bounded_group_execution(
     @bounded.control(),
     generated,
-    read,
+    trusted_output_supplied_relation_input(read),
     count,
     limits,
     limits,

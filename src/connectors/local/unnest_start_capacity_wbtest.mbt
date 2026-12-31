@@ -106,7 +106,7 @@ test "borrowed UNNEST chains use original child capacities and reject injected r
     ).unwrap()
     assert_eq(output.retained_bytes - bounded.retained_bytes, 256L)
     assert_eq(output.execution_bytes - bounded.execution_bytes, 256L)
-    let replacement = managed_provider(_ => true, _ => Some(full), (
+    let replacement = managed_provider_with_inputs(_ => true, _ => Some(full), (
       _,
       _,
       _,

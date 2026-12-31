@@ -75,7 +75,7 @@ pub fn managed_provider_supplied_relation_input(
 }
 
 ///|
-fn managed_provider_trusted_relation(
+pub fn managed_provider_trusted_relation(
   input : ManagedProviderInput,
 ) -> @execution.TrustedOutputInput? {
   match input {
@@ -84,6 +84,14 @@ fn managed_provider_trusted_relation(
       Some(@execution.trusted_output_supplied_relation_input(read))
     CarrierInput(_) => None
   }
+}
+
+///|
+fn managed_bounded_provider_failure(
+  step : Int32,
+  cause : @execution.BoundedProviderFailure,
+) -> @connector.FixedComputeIssue {
+  @connector.Execution(@execution.BoundedProvider(step, cause))
 }
 
 ///|
@@ -196,44 +204,6 @@ pub fn managed_provider_stopped_poll(
   work : Int64,
 ) -> ManagedProviderPoll {
   Stopped(progress~, work~)
-}
-
-///|
-/// Bind a trusted family package to the common Local managed driver. The
-/// callbacks receive only checked sequence and exact producer handles.
-pub fn managed_provider(
-  accepts : (@execution.GeneratedSequence) -> Bool,
-  capacity : (@execution.GeneratedSequence) -> @execution.ExecutionCapacity?,
-  start : (
-    @execution.GeneratedSequence,
-    Array[@execution.ProducerRead],
-    Int32,
-    Int32,
-    @execution.SequenceExecutionLimits,
-  ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
-  bounded_relation_capacity~ : ((
-    @execution.GeneratedSequence,
-    @execution.SequenceExecutionLimits,
-    @execution.FixedInputGuardMeasureLimits,
-    Int32?,
-  ) -> @execution.ExecutionCapacity?)? = None,
-) -> ManagedProvider {
-  managed_provider_with_inputs(
-    accepts,
-    capacity,
-    (sequence, inputs, rows, bytes, execution) => {
-      let relations = []
-      for input in inputs {
-        match input {
-          RelationInput(value) => relations.push(value)
-          SuppliedRelationInput(_) | CarrierInput(_) =>
-            return Err(@connector.Execution(@execution.InputSet))
-        }
-      }
-      start(sequence, relations, rows, bytes, execution)
-    },
-    bounded_relation_capacity~,
-  )
 }
 
 ///|

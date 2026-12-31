@@ -1,4 +1,38 @@
 ///|
+test "bounded providers keep real InputSet separate from original completion and execution refusals" {
+  let (sequence, _, _) = chain_lifetime_fixture(chain_lifetime_select_body())
+  let execution = chain_lifetime_limits()
+  let provider = append_provider(execution, chain_lifetime_measurement())
+  assert_true(
+    start_managed_provider_with_inputs_and_execution(
+      provider,
+      sequence,
+      [],
+      1,
+      1000,
+      execution,
+    )
+    is Err(@connector.Execution(@execution.InputSet)),
+  )
+  assert_true(
+    bounded_append_issue(InvalidExecution, 7)
+    is @connector.Execution(@execution.BoundedProvider(7, InvalidExecution)),
+  )
+  assert_true(
+    bounded_append_issue(Completion(ForeignInputs), 7)
+    is @connector.Execution(
+      @execution.BoundedProvider(7, Completion(ForeignInputs)),
+    ),
+  )
+  assert_true(
+    bounded_append_issue(Execution(@bounded.ForeignToken), 7)
+    is @connector.Execution(
+      @execution.BoundedProvider(7, Execution(@bounded.ForeignToken)),
+    ),
+  )
+}
+
+///|
 test "bounded family recipe borrows actual module profile and preserves legacy holding" {
   let (sequence, _, _) = chain_lifetime_fixture(chain_lifetime_select_body())
   let (foreign, _, _) = chain_lifetime_fixture(chain_lifetime_select_body())

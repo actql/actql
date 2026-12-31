@@ -10,7 +10,7 @@ test "chain carrier rejection retains terminal work through cleanup" {
   let starts = Ref(0)
   let cleanup_calls = Ref(0)
   let child : Ref[@local_connector.ManagedProviderExecution?] = Ref(None)
-  let family = @local_connector.managed_provider(
+  let family = @local_connector.managed_provider_with_inputs(
     s => @local_connector.managed_provider_accepts(actual, s),
     s => @local_connector.managed_provider_capacity(actual, s),
     fn(_, _, _, _, _) {
