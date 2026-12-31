@@ -2,7 +2,7 @@
 // Actual same-owner Node preparation/compilation/adoption and Resource loans.
 // The physical input/module backing is the existing component fixture port;
 // no ordinary installed Host, delivery, Journal ACK or Saved is claimed here.
-test "ordinary manager admission registry dispatch and Host holders coexist with logical capture" {
+test "ordinary manager dispatch and publication holders coexist with logical capture" {
   let (parent, input, prepared) = request_program_body_fixture()
   // Ordinary manager's construction input, retained while its actual Plan is
   // completed. It is neither another body nor a borrowed numerical allowance.
@@ -25,12 +25,9 @@ test "ordinary manager admission registry dispatch and Host holders coexist with
   // Node adoption itself issues its distinct admission and Run field holders.
   let run = begin_request_program_managed_run(parent, request).unwrap()
   let dispatch = @resources.borrow_preparation_body_sibling(handler).unwrap()
-  let host = borrow_installed_managed_dispatch_preparation(
-      run, prepared, request,
-    )
-    .unwrap()
-    .unwrap()
-  for holder in [manager, handler, dispatch, host] {
+  let original = managed_run_publication_body(run, prepared).unwrap()
+  let publication = @resources.borrow_preparation_body_sibling(original).unwrap()
+  for holder in [manager, handler, dispatch, publication] {
     assert_true(
       @resources.preparation_body_borrow_value(holder) is Some(original) &&
       physical_equal(original, prepared),
@@ -69,10 +66,11 @@ test "ordinary manager admission registry dispatch and Host holders coexist with
     is Some(original) &&
     physical_equal(original, prepared),
   )
-  // All eight necessary roles still hold the SAME preparation. The next
+  // All eight loans still hold the SAME preparation. The next
   // unrelated sibling remains refused; no owner or byte/work policy widened.
   assert_true(
-    @resources.borrow_preparation_body_sibling(host) is Err(InvalidExtent),
+    @resources.borrow_preparation_body_sibling(publication)
+    is Err(InvalidExtent),
   )
   assert_eq(@resources.ledger_limits(parent.ledger), limits)
   return_installed_logical_observation(observation).unwrap() |> ignore
@@ -80,8 +78,8 @@ test "ordinary manager admission registry dispatch and Host holders coexist with
     observation.original is None && observation.cleanup.original is None,
   )
   // Returning the actual capture frees its one slot, without retiring or
-  // refunding the manager/handler/dispatch/Host's still-live originals.
-  let next = @resources.borrow_preparation_body_sibling(host).unwrap()
+  // refunding the manager, handler, dispatch and publication borrows.
+  let next = @resources.borrow_preparation_body_sibling(publication).unwrap()
   assert_true(
     @resources.preparation_body_borrow_value(next) is Some(original) &&
     physical_equal(original, prepared),
@@ -92,7 +90,7 @@ test "ordinary manager admission registry dispatch and Host holders coexist with
     @resources.ledger_usage(parent.ledger).reserved_retention_bytes > 0L,
   )
   return_installed_original_explanation_capture(explanation).unwrap() |> ignore
-  for holder in [host, dispatch, handler, manager] {
+  for holder in [publication, dispatch, handler, manager] {
     @resources.return_preparation_body_borrow(holder).unwrap() |> ignore
   }
   retire_installed_managed_run(run).unwrap()
