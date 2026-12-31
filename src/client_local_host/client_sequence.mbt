@@ -739,7 +739,8 @@ fn prepare_client_local_sequences_owned(
     if selected_task is Some(selected) && task != selected {
       continue
     }
-    guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
+    guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+      @strategy.graph_task_interval(graph, task) is Some(interval) else {
       return Err(Unsupported)
     }
     // Select the full sequence's cached original pipeline inventory ONCE for
@@ -834,9 +835,9 @@ fn prepare_client_local_sequences_owned(
                   match composed_boundary {
                     Some((_, _, step)) =>
                       match @strategy.graph_task_selected_step(graph, task) {
-                        Some(operation) =>
-                          @lower.prepare_sequence_for_selected_operation(
-                            owner, operation, task_limits,
+                        Some(_) =>
+                          @lower.prepare_sequence_for_task_interval(
+                            owner, interval.first, interval.end, task_limits,
                           )
                         None =>
                           @lower.prepare_sequence_with_infer_boundary(
@@ -854,6 +855,11 @@ fn prepare_client_local_sequences_owned(
                         Some(step) =>
                           @lower.prepare_sequence_with_serialization_boundary(
                             owner, step, task_limits,
+                          )
+                        _ if interval.first != 0 ||
+                            interval.end != @lower.node_count(@lower.bound_preparation(owner)) =>
+                          @lower.prepare_sequence_for_task_interval(
+                            owner, interval.first, interval.end, task_limits,
                           )
                         _ =>
                           match prepared {

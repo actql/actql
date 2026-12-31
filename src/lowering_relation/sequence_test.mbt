@@ -81,6 +81,41 @@ test "all four operations prepare under one owner and emit one ordered step arra
 }
 
 ///|
+test "task interval lowers its two authored operations while retaining predecessor coordinates" {
+  let owner = expression_pipeline(
+    ",{\"derive\":{\"y\":\"id + 1\"}},{\"filter\":\"true\"},{\"select\":[\"id\"]}",
+  )
+  let limits = {
+    ..sequence_limits(),
+    max_rows: 0,
+    max_steps: 4,
+    expressions: { ..expression_limits(), max_nodes: 1, },
+  }
+  let sequence = @lowering_relation.prepare_sequence_for_task_interval(
+    owner, 2, 4, limits,
+  ).unwrap()
+  assert_true(physical_equal(@lowering_relation.sequence_owner(sequence), owner))
+  assert_true(
+    @lowering_relation.sequence_step(sequence, 1)
+    is Some(@lowering_relation.CompletedProducerBoundary(1)),
+  )
+  let writer = @encode.writer(10000, 1000, 100)
+  @lowering_relation.emit_sequence_step_range(sequence, 2, 4, writer)
+  assert_eq(
+    @encode.finish(writer),
+    "[{\"id\":\"where_2\",\"in\":[\"derive_1\"],\"op\":\"REL.where\",\"params\":{\"expr\":{\"body\":true,\"op\":\"literal\"}}},{\"id\":\"select_3\",\"in\":[\"where_2\"],\"op\":\"REL.select\",\"params\":{\"columns\":[\"id\"]}}]",
+  )
+  assert_true(
+    @lowering_relation.prepare_sequence_for_task_interval(owner, 0, 4, limits)
+    is Err(@lowering_relation.ValuesFailure(0, _)),
+  )
+  assert_true(
+    @lowering_relation.prepare_sequence_for_task_interval(owner, 2, 5, limits)
+    is Err(@lowering_relation.SequenceLimit),
+  )
+}
+
+///|
 test "sequence preparation shares expression budget and exposes no partial result" {
   let owner = expression_pipeline(
     ",{\"derive\":{\"x\":\"1\"}},{\"derive\":{\"y\":\"2\"}}",
