@@ -957,38 +957,41 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   assert_true(store.close(recover_private_results=false).unwrap())
   database.close_checked().unwrap()
 
-  let registration = @local_journal.registration()
-  let (connection, initialize) = (registration.connect)(
-    path + "/" + journal_name,
-    Existing,
-    None,
-  ).unwrap()
-  assert_false(initialize)
   let mut lose_commit_reply = false
-  let database = @sqlite.use_pinned_local_journal(
-    {
-      ..connection,
-      transaction_step: step => {
-        let observed = (connection.transaction_step)(step)
-        if lose_commit_reply &&
-          step is @host.Commit &&
-          observed.result is Ok(_) &&
-          observed.state is Some(Ok(@host.NoActiveTransaction)) {
-          lose_commit_reply = false
-          {
-            ..observed,
-            result: Err({
-              reply: @host.StepReplyLost,
-              cause: @sqlite.Physical("test lost the original COMMIT reply"),
-            }),
+  let open_pinned = () => {
+    let registration = @local_journal.registration()
+    let (connection, initialize) = (registration.connect)(
+      path + "/" + journal_name,
+      Existing,
+      None,
+    ).unwrap()
+    assert_false(initialize)
+    @sqlite.use_pinned_local_journal(
+      {
+        ..connection,
+        transaction_step: step => {
+          let observed = (connection.transaction_step)(step)
+          if lose_commit_reply &&
+            step is @host.Commit &&
+            observed.result is Ok(_) &&
+            observed.state is Some(Ok(@host.NoActiveTransaction)) {
+            lose_commit_reply = false
+            {
+              ..observed,
+              result: Err({
+                reply: @host.StepReplyLost,
+                cause: @sqlite.Physical("test lost the original COMMIT reply"),
+              }),
+            }
+          } else {
+            observed
           }
-        } else {
-          observed
-        }
+        },
       },
-    },
-    65536L,
-  )
+      65536L,
+    )
+  }
+  let database = open_pinned()
   let store = open_store(database, true)
   let read = (definition, occurrence, fund) => {
     store.with_publication_read(original => {
@@ -1038,15 +1041,21 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   ).unwrap()
   let inherited = captures.map(capture => capture.cid)
   let review_wire = @utf8.encode(@publication.run_evidence_value_json(review))
-  let continuation = @utf8.encode(Json::object({
-    "version": Json::string("actql-installed-model-checkpoint-storage/0.1"),
-    "run_definition_cid": Json::string(@publication.publication_contract_identity(run)),
-    "model_invocation_scope_cid": Json::string(original),
-    "review_projection_cid": Json::string(@publication.run_evidence_value_identity(review)),
-    "review_storage_cid": Json::string("sha256:" + @sha.hex(review_wire)),
-    "continuation_wire": Json::string("{\"state\":\"waiting\"}"),
-    "source_captures": Json::array(inherited.map(Json::string)),
-  }).stringify())
+  let continuation = @utf8.encode(
+    Json::object({
+      "version": Json::string("actql-installed-model-checkpoint-storage/0.1"),
+      "run_definition_cid": Json::string(
+        @publication.publication_contract_identity(run),
+      ),
+      "model_invocation_scope_cid": Json::string(original),
+      "review_projection_cid": Json::string(
+        @publication.run_evidence_value_identity(review),
+      ),
+      "review_storage_cid": Json::string("sha256:" + @sha.hex(review_wire)),
+      "continuation_wire": Json::string("{\"state\":\"waiting\"}"),
+      "source_captures": Json::array(inherited.map(Json::string)),
+    }).stringify(),
+  )
   let template = checkpoint_test_artifact(run).checkpoint
   let artifact = @checkpoint.seal_checkpoint(
     {
@@ -1105,30 +1114,55 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     },
     native_checkpoint_limits(),
   ).unwrap()
-  let (reference, bodies) = store.with_publication_read(read => {
-    let (body, _) = read.read_invocation_waiting_holdings(
-      artifact, crypto, key, _ => true,
-    ).unwrap()
-    let reference = @host.admit_client_model_review_continuation(
-      artifact, body, 65536, (_, _, _) => true,
-      "2026-10-10T00:30:00.000Z", () => true,
-    ).unwrap()
-    let originals = Array::makei(reference.source_captures().length(), index => {
-      read.read_model_waiting_source_capture(reference, index, crypto, key, _ => true).unwrap()
+  let (reference, bodies) = store
+    .with_publication_read(read => {
+      let (body, _) = read
+        .read_invocation_waiting_holdings(artifact, crypto, key, _ => true)
+        .unwrap()
+      let reference = @host.admit_client_model_review_continuation(
+        artifact,
+        body,
+        65536,
+        (_, _, _) => true,
+        "2026-10-10T00:30:00.000Z",
+        () => true,
+      ).unwrap()
+      let originals = Array::makei(reference.source_captures().length(), index => {
+        read
+        .read_model_waiting_source_capture(reference, index, crypto, key, _ => {
+          true
+        })
+        .unwrap()
+      })
+      Ok((reference, originals))
     })
-    Ok((reference, originals))
-  }).unwrap()
+    .unwrap()
   assert_eq(reference.source_captures(), inherited[:])
   let restored = prepare_restored_model_waiting_source_captures(
-    bodies[:], captures.length(),
+    bodies[:],
+    captures.length(),
   ).unwrap()
   assert_eq(restored.map(capture => capture.cid), inherited)
-  assert_true(prepare_restored_model_waiting_source_captures(
-    bodies[:], captures.length() + 1,
-  ) is Err(ForeignOriginal))
-  assert_true(prepare_restored_model_waiting_source_captures(
-    bodies[:1], captures.length(),
-  ) is Err(ForeignOriginal))
+  assert_true(
+    prepare_restored_model_waiting_source_captures(
+      bodies[:],
+      captures.length() + 1,
+    )
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    prepare_restored_model_waiting_source_captures(
+      bodies[:1],
+      captures.length(),
+    )
+    is Err(ForeignOriginal),
+  )
+  // Confirming the original Commit does not lift its write fence.
+  assert_true(database.transaction_fenced())
+  assert_true(store.close(recover_private_results=false).unwrap())
+  database.close_checked().unwrap()
+  let database = open_pinned()
+  let store = open_store(database, true)
   let stage_next = (write, sources) => {
     store.stage_invocation_waiting_holdings_in_journal_write(
       write,
@@ -1189,6 +1223,21 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
         database.read(absent.namespace_name, absent.key)
         is Err(@sqlite.NotFound),
       )
+      assert_true(
+        database.read_capacity(
+          "publication_payload",
+          "model-checkpoint:" + absent.key,
+        )
+        is Err(@sqlite.NotFound),
+      )
+      let reservation = database
+        .read_capacity("publication_payload", "model-checkpoint:" + present.key)
+        .unwrap()
+      assert_eq(reservation.reserved_objects, 1L)
+      assert_eq(
+        reservation.reserved_bytes,
+        holdings[index].body.length().to_int64(),
+      )
     }
     let usage = store.capacity_usage().unwrap()
     if commit {
@@ -1215,10 +1264,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     })
     .unwrap()
   assert_eq(restored_continuation, continuation)
-  assert_eq(
-    restored_review,
-    review_wire,
-  )
+  assert_eq(restored_review, review_wire)
   for holding in holdings[:2] {
     let exact = database
       .read(holding.target.namespace_name, holding.target.key)
@@ -1229,8 +1275,13 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   for index in 2..<4 {
     let old = holdings[index].target
     let next_key = next.checkpoint_cid + "/source/" + (index - 2).to_string()
-    assert_eq(database.read(old.namespace_name, next_key).unwrap().body, holdings[index].body)
-    assert_true(database.read(old.namespace_name, old.key) is Err(@sqlite.NotFound))
+    assert_eq(
+      database.read(old.namespace_name, next_key).unwrap().body,
+      holdings[index].body,
+    )
+    assert_true(
+      database.read(old.namespace_name, old.key) is Err(@sqlite.NotFound),
+    )
   }
   assert_eq(store.capacity_usage().unwrap().reserved_objects, 8L)
   assert_true(store.close(recover_private_results=false).unwrap())
