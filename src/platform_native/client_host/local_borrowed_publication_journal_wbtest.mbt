@@ -1036,7 +1036,17 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     64,
     8,
   ).unwrap()
-  let continuation = b"{\"state\":\"waiting\"}"
+  let inherited = captures.map(capture => capture.cid)
+  let review_wire = @utf8.encode(@publication.run_evidence_value_json(review))
+  let continuation = @utf8.encode(Json::object({
+    "version": Json::string("actql-installed-model-checkpoint-storage/0.1"),
+    "run_definition_cid": Json::string(@publication.publication_contract_identity(run)),
+    "model_invocation_scope_cid": Json::string(original),
+    "review_projection_cid": Json::string(@publication.run_evidence_value_identity(review)),
+    "review_storage_cid": Json::string("sha256:" + @sha.hex(review_wire)),
+    "continuation_wire": Json::string("{\"state\":\"waiting\"}"),
+    "source_captures": Json::array(inherited.map(Json::string)),
+  }).stringify())
   let template = checkpoint_test_artifact(run).checkpoint
   let artifact = @checkpoint.seal_checkpoint(
     {
@@ -1095,7 +1105,30 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     },
     native_checkpoint_limits(),
   ).unwrap()
-  let inherited = captures.map(capture => capture.cid)
+  let (reference, bodies) = store.with_publication_read(read => {
+    let (body, _) = read.read_invocation_waiting_holdings(
+      artifact, crypto, key, _ => true,
+    ).unwrap()
+    let reference = @host.admit_client_model_review_continuation(
+      artifact, body, 65536, (_, _, _) => true,
+      "2026-10-10T00:30:00.000Z", () => true,
+    ).unwrap()
+    let originals = Array::makei(reference.source_captures().length(), index => {
+      read.read_model_waiting_source_capture(reference, index, crypto, key, _ => true).unwrap()
+    })
+    Ok((reference, originals))
+  }).unwrap()
+  assert_eq(reference.source_captures(), inherited[:])
+  let restored = prepare_restored_model_waiting_source_captures(
+    bodies[:], captures.length(),
+  ).unwrap()
+  assert_eq(restored.map(capture => capture.cid), inherited)
+  assert_true(prepare_restored_model_waiting_source_captures(
+    bodies[:], captures.length() + 1,
+  ) is Err(ForeignOriginal))
+  assert_true(prepare_restored_model_waiting_source_captures(
+    bodies[:1], captures.length(),
+  ) is Err(ForeignOriginal))
   let stage_next = (write, sources) => {
     store.stage_invocation_waiting_holdings_in_journal_write(
       write,
@@ -1106,7 +1139,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
       key,
       _ => true,
       sources~,
-      previous=Some((artifact, inherited[:])),
+      previous=Some((reference.artifact, reference.source_captures())),
     )
   }
   let write = database.enter_store_operation(None).unwrap()
@@ -1119,7 +1152,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   for commit in [false, true] {
     let write = database.enter_store_operation(None).unwrap()
     database.begin_immediate().unwrap()
-    let successors = stage_next(write, captures[:]).unwrap()
+    let successors = stage_next(write, restored[:]).unwrap()
     assert_eq(successors.length(), 4)
     for index in 2..<4 {
       assert_eq(successors[index].body, holdings[index].body)
@@ -1184,7 +1217,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   assert_eq(restored_continuation, continuation)
   assert_eq(
     restored_review,
-    @utf8.encode(@publication.run_evidence_value_json(review)),
+    review_wire,
   )
   for holding in holdings[:2] {
     let exact = database

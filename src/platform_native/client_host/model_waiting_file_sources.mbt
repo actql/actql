@@ -128,7 +128,10 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
   // snapshots. The claiming Read already owns those bytes.
   if self.source is RestoredWhole(_) {
     guard previous is Some(claim) else { return Err(ForeignOriginal) }
-    return claim.borrow_waiting_source_captures(total)
+    return prepare_restored_model_waiting_source_captures(
+      claim.source_captures(),
+      total,
+    )
   }
   let captures = Array(capacity=total)
   guard self.whole_evidence is Some(evidence) &&
@@ -263,14 +266,13 @@ fn prepare_whole_model_waiting_source_capture(
 ///|
 /// The caller funds the capture array on the original Read. Never replace
 /// an absent holding with a second acquisition on a later checkpoint.
-fn NativeClaimedModelResume::borrow_waiting_source_captures(
-  self : Self,
+fn prepare_restored_model_waiting_source_captures(
+  bodies : ArrayView[Bytes],
   count : Int32,
 ) -> Result[
   Array[@publication_store.NativeModelWaitingSourceCapture],
   NativeClientMockModelIssue,
 ] {
-  let bodies = self.source_captures()
   guard bodies.length() == count else { return Err(ForeignOriginal) }
   let captures = Array(capacity=count)
   for body in bodies {
