@@ -78,7 +78,7 @@ fn source_effect_keyed_fixture() -> (
 }
 
 ///|
-test "Source-only original binds the same compiled Effect Request and census once and retains failed-start custody" {
+test "Source-only original binds the same compiled Effect Request and census once" {
   let (prepared, keyed, _) = generic_file_effect_fixture(installed_rows=true)
   let measured = measure_client_effect_generic_keyed_plan_construction(
     prepared,
@@ -175,37 +175,9 @@ test "Source-only original binds the same compiled Effect Request and census onc
     is Err(ForeignLeft),
   )
   assert_true(
-    client_effect_keyed_capture_start_construction_inventory(original)
+    client_effect_keyed_capture_start_construction_inventory(original, 1)
     is Some(_),
   )
-  let before = @resources.ledger_usage(ledger)
-  assert_true(
-    start_client_effect_keyed_capture_lookup_input(
-      original,
-      [],
-      10000,
-      10000,
-      10000,
-      10000,
-    )
-    is Err(ForeignLeft),
-  )
-  assert_true(original.started)
-  assert_true(
-    client_effect_keyed_capture_start_construction_inventory(original) is None,
-  )
-  assert_true(
-    start_client_effect_keyed_capture_lookup_input(
-      original,
-      [],
-      10000,
-      10000,
-      10000,
-      10000,
-    )
-    is Err(ForeignLeft),
-  )
-  assert_eq(@resources.ledger_usage(ledger), before)
   assert_true(
     @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
   )

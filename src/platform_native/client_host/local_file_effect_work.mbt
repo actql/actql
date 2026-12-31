@@ -14,7 +14,7 @@ pub(all) struct NativeLocalFileEffectWork {
   priv mut keyed_file : NativeLocalEffectKeyedFileOriginal?
   mut scopes : Array[@host.ClientModelReadScope]?
   priv mut model_lookups : Array[NativeModelLookupOccurrence]
-  mut lookup : @host.ClientKeyedLookupInput?
+  lookup_holdings : Array[Ref[@host.ClientKeyedLookupInput?]]
   mut model_read : NativeLocalEffectModelRead?
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
   model_source_positions : Map[Int32, Int32]
@@ -26,9 +26,6 @@ pub(all) struct NativeLocalFileEffectWork {
   mut model_use : @infer.OutputUse?
   mut effect_host : @builtin.ConfiguredComputeHost[@strategy.RunIssue]?
   mut effect_capture : @strategy.CapturedEffectRunDAG?
-  priv mut keyed_task_scope : @local.LocalValuesTaskExecutionScope[
-    @local.LocalValuesExecution,
-  ]?
   mut suffix : @local.LocalValuesExecution?
   mut suffix_failure : @local.LocalValuesExecutionFailure?
   mut proposals : NativeLocalEffectProposals?
@@ -96,7 +93,7 @@ pub fn NativeLocalFileEffectWork::new(
     keyed_file: None,
     scopes: None,
     model_lookups: [],
-    lookup: None,
+    lookup_holdings: [],
     model_read: None,
     model_source_units: [],
     model_source_positions: Map([]),
@@ -106,7 +103,6 @@ pub fn NativeLocalFileEffectWork::new(
     model_use: None,
     effect_host: None,
     effect_capture: None,
-    keyed_task_scope: None,
     suffix: None,
     suffix_failure: None,
     proposals: None,
@@ -226,7 +222,9 @@ pub fn NativeLocalFileEffectWork::build_preview(
       captured,
       request: state.first.request,
       capture_recipes: state._retained_import_recipes,
-      lookup: state.lookup,
+      lookup: state.direct_sources.bind(evidence => {
+        evidence.keyed_publication.map(held => held.0)
+      }),
       targets: state.targets,
       registered_targets,
     },
@@ -525,12 +523,6 @@ fn NativeLocalFileEffectWork::close_publication_children(
 
 ///|
 fn NativeLocalFileEffectWork::close_effect_task_suffix(self : Self) -> Bool {
-  if self.keyed_task_scope is Some(scope) {
-    if !@local.close_retained_effect_task_scope(scope) {
-      return false
-    }
-    self.keyed_task_scope = None
-  }
   if self.suffix_failure is Some(failure) {
     if !@local.retry_local_values_execution_failure_cleanup(failure) {
       return false
@@ -620,10 +612,6 @@ fn NativeLocalFileEffectWork::close_direct_request(
     Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
-  }
-  if run is Some(managed) &&
-    !@local.cleanup_installed_effect_keyed_prefix(managed) {
-    return Ok(false)
   }
   if run is Some(managed) &&
     @local.quiesce_installed_managed_run(managed) is Err(issue) {
@@ -837,33 +825,22 @@ pub fn finish_file_effect_keyed_lookup_cleanup(
 fn NativeLocalFileEffectWork::close_effect_source_captures(
   self : Self,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
-  for item in self.model_lookups {
-    if item.lookup is Some(lookup) {
+  for holding in self.lookup_holdings {
+    if holding.val is Some(lookup) {
       @host.stop_client_keyed_lookup_input(lookup)
     }
-  }
-  // Stop new assembly work without returning its backing. Raw envelopes
-  // stay funded by this lookup until the original physical children return.
-  if self.lookup is Some(lookup) {
-    @host.stop_client_keyed_lookup_input(lookup)
   }
   match self.acquisition.close_captures() {
     Err(issue) => return Err(Source(issue))
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  for item in self.model_lookups {
-    if item.lookup is Some(lookup) {
+  for holding in self.lookup_holdings {
+    if holding.val is Some(lookup) {
       match finish_file_effect_keyed_lookup_cleanup(lookup) {
         Err(_) | Ok(false) => return Ok(false)
-        Ok(true) => item.lookup = None
+        Ok(true) => holding.val = None
       }
-    }
-  }
-  if self.lookup is Some(lookup) {
-    match finish_file_effect_keyed_lookup_cleanup(lookup) {
-      Err(_) | Ok(false) => return Ok(false)
-      Ok(true) => self.lookup = None
     }
   }
   Ok(true)

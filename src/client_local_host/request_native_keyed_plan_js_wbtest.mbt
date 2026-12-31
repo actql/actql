@@ -31,7 +31,7 @@ fn native_keyed_plan_test_parent(
 }
 
 ///|
-test "same Request funds actual keyed first Plan and first Effect compiler consumes its original component" {
+async test "same Request funds actual keyed first Plan and first Effect compiler consumes its original component" {
   original_composed_keyed_consumer(
     native_transport=true,
     prepare_parent=Some((wire, environment) => {
@@ -112,7 +112,7 @@ test "same Request funds actual keyed first Plan and first Effect compiler consu
 }
 
 ///|
-test "keyed first Plan current loss refuses before constructors and keeps original failed Request cleanup" {
+async test "keyed first Plan current loss refuses before constructors and keeps original failed Request cleanup" {
   for denied in [1, 2, 3] {
     let armed = Ref(false)
     let calls = Ref(0)
@@ -164,7 +164,7 @@ test "keyed first Plan current loss refuses before constructors and keeps origin
 }
 
 ///|
-test "keyed original construction survives post-measurement current refusal until the same Request abort" {
+async test "keyed original construction survives post-measurement current refusal until the same Request abort" {
   let armed = Ref(false)
   let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let current = () => {

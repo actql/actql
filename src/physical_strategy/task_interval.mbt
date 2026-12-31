@@ -79,6 +79,42 @@ pub fn local_input_slot_origin(slot : LocalInputSlot) -> TaskInputOrigin {
 }
 
 ///|
+/// Find the unique Task slot for this original operation operand. An
+/// unsplit Unit uses its declared input for the same external operand.
+pub fn graph_task_operation_receiving_slot(
+  graph : CheckedDAG,
+  task : Int32,
+  owner : @lower.BoundPrepared,
+  step : Int32,
+  operand : Int32,
+) -> Int32? {
+  guard graph_task_interval(graph, task) is Some(interval) &&
+    step >= interval.first &&
+    step < interval.end &&
+    graph_stage_operation_task(graph, interval.unit, step) == Some(task) &&
+    graph_task_owner(graph, task) is Some(original) &&
+    physical_equal(owner, original) &&
+    @lower.node_at(@lower.bound_preparation(original), step) is Some(node) &&
+    @lower.node_input_target(node, operand) is Some(target) &&
+    graph_task_input_origins(graph, task) is Some(origins) else {
+    return None
+  }
+  let mut selected = None
+  for slot, origin in origins {
+    let matches = match origin {
+      OperationOperand(original_step, original_operand) =>
+        original_step == step && original_operand == operand
+      DeclaredInput(input) => target == @pipeline.Input(input)
+    }
+    if matches {
+      guard selected is None else { return None }
+      selected = Some(slot)
+    }
+  }
+  selected
+}
+
+///|
 /// Resolve a compact receiving slot to its exact authored pipeline input.
 fn task_declared_source_port(
   graph : CheckedDAG,
@@ -137,15 +173,12 @@ fn lookup_source_receiving_port(
   step : Int32,
   source_input : Int32,
 ) -> LocalInputSlot? {
-  let mut result = None
-  for slot in 0..<graph.task_inputs[task].length() {
-    if task_declared_source_port(graph, task, slot, source_input) is Some(port) &&
-      (port.operation_input is None || port.operation_input == Some((step, 1))) {
-      guard result is None else { return None }
-      result = Some(port)
-    }
+  guard graph_task_owner(graph, task) is Some(owner) &&
+    graph_task_operation_receiving_slot(graph, task, owner, step, 1)
+    is Some(slot) else {
+    return None
   }
-  result
+  task_declared_source_port(graph, task, slot, source_input)
 }
 
 ///|

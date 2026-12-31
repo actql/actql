@@ -496,7 +496,7 @@ fn native_mock_readme_static_explain(
 ///|
 // All new Request/body aliases leave this frame before its issuer closes the
 // physical payload. Metadata belongs to its separately retained original Read.
-fn native_mock_readme_request_payload(
+async fn native_mock_readme_request_payload(
   facility : NativeMockReadmeRequestFacility,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
@@ -511,7 +511,7 @@ fn native_mock_readme_request_payload(
   effect_material_restore~ : Bool = false,
   effect_prepared_restore~ : Bool = false,
   static_explain~ : Bool = false,
-) -> String? raise {
+) -> String? {
   facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
   if static_explain {
     let issue = native_mock_readme_static_explain(
@@ -1107,7 +1107,7 @@ fn native_mock_readme_request_payload(
 }
 
 ///|
-fn native_mock_readme_request_in_metadata_read(
+async fn native_mock_readme_request_in_metadata_read(
   metadata : @initial_arena.InstalledArenaHost,
   read : @initial_arena.InstalledArenaOriginalRead,
   facility : NativeMockReadmeRequestFacility,
@@ -1122,7 +1122,7 @@ fn native_mock_readme_request_in_metadata_read(
   effect_prepared_restore~ : Bool = false,
   static_explain~ : Bool = false,
   static_lookup_metadata~ : Bool = true,
-) -> String? raise {
+) -> String? {
   let original = native_project_mock_model_fixture(
     if content_join {
       "deal-review"
@@ -1235,7 +1235,7 @@ fn native_mock_readme_request_in_metadata_read(
 }
 
 ///|
-test "Native README original Request verifies static policies before its first Model compilation" {
+async test "Native README original Request verifies static policies before its first Model compilation" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -1246,7 +1246,7 @@ test "Native README original Request verifies static policies before its first M
 }
 
 ///|
-test "Native README Effect result source is distinct from its retained Model root" {
+async test "Native README Effect result source is distinct from its retained Model root" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -1258,7 +1258,7 @@ test "Native README Effect result source is distinct from its retained Model roo
 }
 
 ///|
-test "Native README original Request allows an authored TRUE predicate for Model egress" {
+async test "Native README original Request allows an authored TRUE predicate for Model egress" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -1270,7 +1270,7 @@ test "Native README original Request allows an authored TRUE predicate for Model
 }
 
 ///|
-test "Native original whole README checks through the same retained Request and returns its original Effect body" {
+async test "Native original whole README checks through the same retained Request and returns its original Effect body" {
   native_project_mock_model_backed_read(false, readme_request=true)
 }
 
@@ -1351,12 +1351,12 @@ fn native_mock_lookup_policy_in_original_read() -> Unit raise {
 }
 
 ///|
-test "Native Mock lookup policy requires selected file originals and preserves explicit Host bounds" {
+async test "Native Mock lookup policy requires selected file originals and preserves explicit Host bounds" {
   native_project_mock_model_backed_read(false, lookup_policy=true)
 }
 
 ///|
-test "Native original whole README compiles its first Effect Task with the same funded Request Model Graph" {
+async test "Native original whole README compiles its first Effect Task with the same funded Request Model Graph" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -1365,7 +1365,7 @@ test "Native original whole README compiles its first Effect Task with the same 
 }
 
 ///|
-test "Native original whole README retains its two distinct checked Source readers before first Effect Task" {
+async test "Native original whole README retains its two distinct checked Source readers before first Effect Task" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -1375,7 +1375,7 @@ test "Native original whole README retains its two distinct checked Source reade
 }
 
 ///|
-test "Native README first compiler retains the same prepared Model provider profile and bounds" {
+async test "Native README first compiler retains the same prepared Model provider profile and bounds" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -1651,7 +1651,7 @@ fn native_mock_readme_effect_recipe(
 }
 
 ///|
-test "Native README Effect recipe uses its selected row and original storage codecs" {
+async test "Native README Effect recipe uses its selected row and original storage codecs" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -1663,7 +1663,7 @@ test "Native README Effect recipe uses its selected row and original storage cod
 }
 
 ///|
-test "Native original two-row staged import construction fits its unchanged facility" {
+async test "Native original two-row staged import construction fits its unchanged facility" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_IMPORT_QUOTE"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -1676,7 +1676,7 @@ test "Native original two-row staged import construction fits its unchanged faci
 }
 
 ///|
-test "Native README saved keyed Model Effect restores the exact original first Template" {
+async test "Native README saved keyed Model Effect restores the exact original first Template" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -1688,7 +1688,7 @@ test "Native README saved keyed Model Effect restores the exact original first T
 }
 
 ///|
-test "Native README held keyed Model Effect restores its exact prepared-original material" {
+async test "Native README held keyed Model Effect restores its exact prepared-original material" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -2168,7 +2168,7 @@ fn native_pure_file_request_in_metadata_read(
 }
 
 ///|
-test "Native numeric File Source keeps its actual Pure Request and acquisition route" {
+async test "Native numeric File Source keeps its actual Pure Request and acquisition route" {
   native_project_mock_model_backed_read(false, pure_file_source=true)
 }
 
@@ -2269,22 +2269,22 @@ fn native_pure_file_capture_plan(
 }
 
 ///|
-test "Native File Source adopts its actual Whole Plan on the same backed Request" {
+async test "Native File Source adopts its actual Whole Plan on the same backed Request" {
   native_project_mock_model_backed_read(false, pure_file_plan=true)
 }
 
 ///|
-test "Native Whole Plan retains constructor capacity on its SAME preparation reservation" {
+async test "Native Whole Plan retains constructor capacity on its SAME preparation reservation" {
   native_project_mock_model_backed_read(false, pure_file_control=true)
 }
 
 ///|
-test "Native thirty three task File Plan keeps its same finite Request and physical Ledger" {
+async test "Native thirty three task File Plan keeps its same finite Request and physical Ledger" {
   native_project_mock_model_backed_read(false, pure_file_boundary=true)
 }
 
 ///|
-test "Native thirty three task File Plan refuses unfunded growth without changing its original cleanup" {
+async test "Native thirty three task File Plan refuses unfunded growth without changing its original cleanup" {
   native_project_mock_model_backed_read(
     false,
     pure_file_boundary=true,
@@ -2405,7 +2405,7 @@ suberror NativeFilePreparedReserveDiagnostic {
 }
 
 ///|
-test "Native issue3609 projection keeps its SAME prepared body and finite Work growth" {
+async test "Native issue3609 projection keeps its SAME prepared body and finite Work growth" {
   native_project_mock_model_backed_read(
     false,
     pure_file_control=true,
@@ -2414,7 +2414,7 @@ test "Native issue3609 projection keeps its SAME prepared body and finite Work g
 }
 
 ///|
-test "Native shared-file Effect joins and binds both original Source observations without a Model" {
+async test "Native shared-file Effect joins and binds both original Source observations without a Model" {
   native_shared_file_effect_observes_and_previews(false) catch {
     ClientStop(reason) => fail(reason)
     issue => raise issue
@@ -2422,10 +2422,10 @@ test "Native shared-file Effect joins and binds both original Source observation
 }
 
 ///|
-fn native_shared_file_effect_observes_and_previews(
+async fn native_shared_file_effect_observes_and_previews(
   deleting : Bool,
   deny_second_member~ : Bool = false,
-) -> Unit raise {
+) -> Unit {
   let fixture = if deny_second_member {
     "second-target-decision"
   } else if deleting {
@@ -2700,20 +2700,42 @@ fn native_shared_file_effect_observes_and_previews(
     )
   }
   let direct = state.direct_sources.unwrap()
-  let executed = state.first
-    .drive_file_effect_tasks(
+  let current = () => {
+    facility.arena.observe_domain_retained_execution_scope(facility.physical)
+    is Ok(@initial_resources.RetainedReadEntered) &&
+    direct.captures.all(@query.captured_source_available) &&
+    @local_values.check_installed_effect_managed_run(
       run,
-      state.effect_host.unwrap(),
-      state.effect_capture.unwrap(),
-      () => {
-        facility.arena.observe_domain_retained_execution_scope(
-          facility.physical,
-        )
-        is Ok(@initial_resources.RetainedReadEntered) &&
-        direct.captures.all(@query.captured_source_available)
-      },
-      start_time=Some(local_utc_now),
+      prepared,
+      original.request,
     )
+    is Ok(_) &&
+    @run_host.client_effect_run_start_current(
+      original.allowed,
+      original.definition,
+      local_utc_now(),
+    )
+  }
+  let tasks = @local_values.open_retained_effect_local_tasks_guarded(
+    state.effect_host.unwrap(),
+    state.effect_capture.unwrap(),
+    256,
+    100000,
+    current,
+    acquire_input=(_, _) => None,
+  ).native_file_route_value("open the original file Effect task scope")
+  let outcome : Result[
+    (@local_values.LocalValuesExecution, Array[(Int32, Double)]),
+    (@local_values.LocalValuesExecutionFailure, Unit?),
+  ] = @local_values.drive_scheduled_local_tasks(
+    tasks,
+    _ => if current() { Ok(()) } else { Err(()) },
+    () => 0.0,
+    () => current(),
+  )
+  let executed = outcome
+    .map(value => value.0)
+    .map_err(issue => issue.0)
     .native_file_route_value("compute original file Effect Result")
   fn close_run() -> Unit raise {
     assert_true(executed.close())
@@ -3335,12 +3357,12 @@ fn native_shared_file_effect_observes_and_previews(
 }
 
 ///|
-test "Native original README static explain retains its same Request compiler without execution" {
+async test "Native original README static explain retains its same Request compiler without execution" {
   native_project_mock_model_backed_read(false, static_explain=true)
 }
 
 ///|
-test "Native original README static explain refuses an Environment without original lookup metadata" {
+async test "Native original README static explain refuses an Environment without original lookup metadata" {
   native_project_mock_model_backed_read(
     false,
     static_explain=true,
@@ -3891,7 +3913,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
 }
 
 ///|
-test "Native shared-file DELETE and UPDATE Preview own their original guarded targets" {
+async test "Native shared-file DELETE and UPDATE Preview own their original guarded targets" {
   native_shared_file_effect_observes_and_previews(true)
 }
 
@@ -4615,7 +4637,7 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
 }
 
 ///|
-test "Native target reads finish both A rows before taking one decision to deny B" {
+async test "Native target reads finish both A rows before taking one decision to deny B" {
   native_shared_file_effect_observes_and_previews(
     false,
     deny_second_member=true,

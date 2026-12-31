@@ -112,7 +112,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--interop-with-installed-run-shapes' ||
     selection === '--joined-https-model-lease' ||
     selection === '--saved-result-read-geometry' || selection === '--local-file-predicates' ||
-    selection === '--project-listing-union-content'),
+    selection === '--project-listing-union-content' || selection === '--pure-lookup-consumers'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -1978,8 +1978,16 @@ try {
   assert.equal(state.status, 'succeeded');
   assert.equal(state.control?.physical_stop, 'confirmed');
   assert.equal(state.checkpoint, undefined);
-  const rows = await run.result('main').all();
+  const rows = await run.result(expectation === 'serialization' ? 'answer' : 'main').all();
   const result = rows.map(row => {
+    if (expectation === 'serialization') {
+      assert.deepEqual(Object.keys(row).sort(), ['content', 'media_type', 'name', 'row_count', 'size_bytes']);
+      assert.equal(row.media_type, 'application/x-ndjson');
+      assert.equal(row.content.metadata.media_type, row.media_type);
+      assert.equal(Number(row.content.metadata.size_bytes), Number(row.size_bytes));
+      return {name: row.name, rowCount: Number(row.row_count), kind: row.content.$actql_ref,
+        cid: row.content.metadata.content_cid, sizeBytes: Number(row.size_bytes)};
+    }
     if (expectation === 'keys') {
       assert.deepEqual(row.content_resource, row.resource);
       assert.deepEqual(row.content_version, row.version);
@@ -1993,8 +2001,8 @@ try {
 } finally {await client.close();}
 `;
 
-async function checkProjectListingUnionContent() {
-  const dirName = 'project-listing-union-content';
+async function checkProjectListingUnionContent(serialization = false) {
+  const dirName = serialization ? 'pure-lookup-serialize' : 'project-listing-union-content';
   const listing = (glob: string) => `FROM LIST_FILES(local, glob => '${glob}') |> SELECT path, size_bytes, resource, version`;
   const select = 'SELECT f.path AS path, f.size_bytes AS size_bytes, c.content AS content';
   const joinKeys = ', f.resource, f.version, c.resource AS content_resource, c.version AS content_version';
@@ -2004,29 +2012,37 @@ async function checkProjectListingUnionContent() {
   const single = select + ' FROM LIST_FILES(local)' + keyedJoin;
   const files = [{path: 'left-000.jsonl', body: '{"id":1}\n'}, {path: 'right-001.jsonl', body: '{"id":20}\n'}];
   const order = (left: {path: string}, right: {path: string}) => left.path.localeCompare(right.path);
+  const serializedBody = files.map(({path}) => JSON.stringify({path}) + '\n').join('');
+  const serialized = 'SELECT c.path AS path FROM LIST_FILES(local)' + keyedJoin + ' ' +
+    "|> SERIALIZE FORMAT JSONL ORDER BY path OPTIONS (name = 'lookup.jsonl', max_rows = 2, max_bytes = 512) " +
+    '|> RESULT answer';
   type ProjectContentRow = {
     path: string; resource?: string; version?: string; size: number; kind: string; cid: string; contentSize: number;
   };
+  type ProjectResultRow = ProjectContentRow | {name: string; rowCount: number; kind: string; cid: string; sizeBytes: number};
+  const cases = serialization
+    ? [['lookup-serialize', serialized, files, 'serialization']] as const
+    : [
+      ['single-listing', single, files.slice(0, 1), 'content'],
+      ['union-one-row', union + ' FROM input_files' + keyedJoin, files.slice(0, 1), 'content'],
+      ['union-two-rows', union + joinKeys + ' FROM input_files' + keyedJoin, files, 'keys'],
+    ] as const;
   const check = async (entry: 'cli' | 'sdk') => {
     const label = dirName + '-' + entry;
     const {project, directory, configuration, env} = await prepareLocalProjectListing(label);
     const data = join(project, 'data');
     const native = (phase: string, args: string[]) =>
       child([cli, '--config', configuration, ...args], project, env, label + '-' + phase);
-    const sdk = (phase: string, file: string, ref: string, expectation: 'content' | 'keys') =>
+    const sdk = (phase: string, file: string, ref: string, expectation: 'content' | 'keys' | 'serialization') =>
       child(['--input-type=module', '-e', projectListingUnionContentClient, project, directory, file,
         join(project, ref), phase, expectation], consumer, env, label + '-' + phase);
-    for (const [name, sql, inputs, expectation] of [
-      ['single-listing', single, files.slice(0, 1), 'content'],
-      ['union-one-row', union + ' FROM input_files' + keyedJoin, files.slice(0, 1), 'content'],
-      ['union-two-rows', union + joinKeys + ' FROM input_files' + keyedJoin, files, 'keys'],
-    ] as const) {
+    for (const [name, sql, inputs, expectation] of cases) {
       for (const input of inputs) await writeFile(join(data, input.path), input.body, {flag: 'wx'});
       const program = name + '.sql', reference = name + '.reference.json';
       await writeFile(join(project, program), sql, {flag: 'wx'});
       let submitted: {pid: number};
       let runId: string;
-      let original: ProjectContentRow[] | undefined;
+      let original: ProjectResultRow[] | undefined;
       if (entry === 'cli') {
         const args = ['--format', 'sql', '--program-file', program, '--json'];
         const checked = native(name + '-check', ['check', ...args]);
@@ -2048,7 +2064,7 @@ async function checkProjectListingUnionContent() {
       for (const input of inputs) await rename(join(data, input.path), join(project, name + '-' + input.path));
       const cold = sdk('cold', join(project, program), reference, expectation);
       assert.notEqual(cold.pid, submitted.pid);
-      const saved: {runId: string; rows: ProjectContentRow[]; starts: number} = JSON.parse(cold.stdout);
+      const saved: {runId: string; rows: ProjectResultRow[]; starts: number} = JSON.parse(cold.stdout);
       assert.equal(saved.runId, runId);
       assert.equal(saved.starts, 0);
       const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
@@ -2057,15 +2073,26 @@ async function checkProjectListingUnionContent() {
         assert.equal(journal.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_effect_row_receipt'")
           .get()?.n, 0);
       } finally { journal.close(); }
-      if (original) assert.deepEqual(saved.rows.toSorted(order), original.toSorted(order));
-      const rows = saved.rows.toSorted(order);
-      assert.deepEqual(rows.map(({path, size, kind, cid, contentSize}) => ({path, size, kind, cid, contentSize})),
-        inputs.map(({path, body}) => ({path, size: Buffer.byteLength(body), kind: 'content',
-          cid: 'sha256:' + createHash('sha256').update(body).digest('hex'), contentSize: Buffer.byteLength(body)})));
-      if (expectation === 'keys') {
-        assert.equal(new Set(rows.map(({resource, version}) => JSON.stringify([resource, version]))).size, inputs.length);
+      if (expectation === 'serialization') {
+        assert.deepEqual(saved.rows, [{name: 'lookup.jsonl', rowCount: inputs.length, kind: 'content',
+          cid: 'sha256:' + createHash('sha256').update(serializedBody).digest('hex'),
+          sizeBytes: Buffer.byteLength(serializedBody)}]);
+        if (original) assert.deepEqual(saved.rows, original);
+      } else {
+        const listingRows = (values: ProjectResultRow[]) => values.map(row => {
+          assert('path' in row);
+          return row;
+        }).toSorted(order);
+        const rows = listingRows(saved.rows);
+        if (original) assert.deepEqual(rows, listingRows(original));
+        assert.deepEqual(rows.map(({path, size, kind, cid, contentSize}) => ({path, size, kind, cid, contentSize})),
+          inputs.map(({path, body}) => ({path, size: Buffer.byteLength(body), kind: 'content',
+            cid: 'sha256:' + createHash('sha256').update(body).digest('hex'), contentSize: Buffer.byteLength(body)})));
+        if (expectation === 'keys') {
+          assert.equal(new Set(rows.map(({resource, version}) => JSON.stringify([resource, version]))).size, inputs.length);
+        }
       }
-      report.push({case: name, entry, runId, rows: rows.length, contentCids: rows.map(row => row.cid),
+      report.push({case: name, entry, runId, rows: saved.rows.length, contentCids: saved.rows.map(row => row.cid),
         coldPid: cold.pid, addedStarts: saved.starts});
     }
   };
@@ -6312,6 +6339,7 @@ const filteredCsvApprovals = [
   {selection: 'csv-store-model-filtered-allow-sdk', entry: 'sdk', variant: 'csv-file-store', storeRefusal: 'ACTQL_E_ACCOUNT_DENIED'},
 ] as const;
 type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store'
+  | 'lookup-result-cli' | 'lookup-result-sdk'
   | typeof csvApprovalSelections[number] | typeof valuesResultSelections[number]
   | typeof filteredCsvApprovals[number]['selection'] | 'csv-int64' | 'read-only-effect';
 
@@ -6321,6 +6349,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   units?: ModelUnitImportCase) {
   const csvVariant = csvSizing?.variant ?? 'original';
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
+  const lookupResultEntry = cases === 'lookup-result-cli' ? 'cli' : cases === 'lookup-result-sdk' ? 'sdk' : undefined;
+  const lookupResult = lookupResultEntry !== undefined;
   const csvModelEntry = cases === 'csv-cli' ? 'cli' : cases === 'csv-sdk' ? 'sdk' : undefined;
   const csvInt64Only = cases === 'csv-int64';
   const filteredCsv = filteredCsvApprovals.find(({selection}) => selection === cases);
@@ -6336,6 +6366,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
     ? 'engine-' + engineAcceptanceLabel(acceptance, units.store).replaceAll('/', '-')
     : `model-units-${units.entry}-${units.input}-${units.intermediates}-${units.inProcess ?? units.checkOnly ?? (units.store ? 'store' : 'result')}`);
   const root = join(scratch.path, unitName ?? (refusalCases.length ? 'project-model-preparation-refusal'
+    : lookupResultEntry ? `pure-lookup-infer-${lookupResultEntry}`
     : filteredCsv ? cases : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64'
     : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}-${csvVariant}` : valuesResultEntry ? cases : 'project-model-approval'));
   await mkdir(root, {mode: 0o700});
@@ -6394,6 +6425,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
     }
     for (const entry of ['cli', 'sdk'] as const) {
       if (units && units.entry !== entry) continue;
+      if (lookupResultEntry && entry !== lookupResultEntry) continue;
       if (readOnlyEffect && entry !== 'sdk') continue;
       if (largeFileOnly && entry !== cases) continue;
       if (csvModelEntry && entry !== csvModelEntry) continue;
@@ -6404,6 +6436,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       // Both installations use exactly the same VALUES Program and reviewer.
       const variants = units ? [units.store ? 'json-values-file-store' : 'values-result'] as const
+        : lookupResult ? ['lookup-result'] as const
         : filteredCsv ? [filteredCsv.variant]
         : valuesResultEntry ? ['values-result'] as const : csvInt64Only ? ['csv-int64'] as const : [
         'none', 'unused-declared', 'file', 'file-rest', 'listing', 'file-store', 'large-file-store', 'large-file',
@@ -6420,7 +6453,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           (largeFileOnly && variant !== 'large-file') || (csvModelEntry && variant !== 'csv') ||
           (cases === 'without-large-file' && (variant === 'large-file' || variant === 'csv'))) continue;
         const large = variant.startsWith('large-');
-        const lookup = variant.endsWith('lookup-file-store');
+        const lookup = lookupResult || variant.endsWith('lookup-file-store');
         const twoRowSource = variant === 'two-row-source-lookup-file-store';
         const resident = variant.startsWith('resident-');
         const declared = variant.startsWith('declared');
@@ -6481,7 +6514,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
         }
         const format = jsonValuesStore || valuesResult ? 'json' : valuesStore || csv ? 'aql'
-          : store || large || declared || variant === 'listing' ? 'sql' : 'json';
+          : store || large || declared || lookupResult || variant === 'listing' ? 'sql' : 'json';
         const program = join(project, 'original.' + format), reference = join(project, 'submission.json');
         const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
           localSqliteFormat.storeLocation.journalDatabaseFile);
@@ -6814,7 +6847,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.equal(submitted.value.status, 'waiting_checkpoint');
           runId = submitted.value.run_id;
           assert.equal(modelSends, before);
-          if (signedStore || storeRefusal) await checkUnwritten();
+          if (signedStore || storeRefusal || lookupResult) await checkUnwritten();
           else if (store || valuesResult) assert.deepEqual(await readdir(destination), []);
           if (valuesStore || acceptance && !acceptance.internalResult) {
             initialPlan = await native('explain', '--run', runId, '--json');
@@ -6884,7 +6917,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           runId = submitted.value.runId;
           await writeFile(reference, canonicalText(submitted.value.submissionRef));
           assert.equal(modelSends, before);
-          if (signedStore || storeRefusal) await checkUnwritten();
+          if (signedStore || storeRefusal || lookupResult) await checkUnwritten();
           else if (store || valuesResult) assert.deepEqual(await readdir(destination), []);
           if (acceptance) {
             ({checkpointCid, runDefinitionCid} = retainedCheckpoint(runId));
@@ -7058,7 +7091,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const committed = store ? await stored() : undefined;
         const publishedReceipt = acceptance && runDefinitionCid
           ? readEnginePublicationReceipt(journal, runDefinitionCid, sourceEvidenceCount) : undefined;
-        const beforeColdStore = signedStore || acceptance ? storeEvidence() : undefined;
+        const beforeColdStore = signedStore || acceptance || lookupResult ? storeEvidence() : undefined;
         const sendsBeforeColdRead = modelSends;
         const getsBeforeColdRead = restGets;
         const cold = await (async () => {
@@ -7106,6 +7139,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           } finally { database.close(); }
         } else if (format !== 'json') assert.deepEqual(cold.value.rows, [{outcome: 'ok'}]);
         else assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
+        if (lookupResult) {
+          await checkUnwritten();
+          assert.deepEqual(modelWork(), {entries: 1, settlements: 1});
+        }
         if (beforeColdStore) assert.deepEqual(storeEvidence(), beforeColdStore);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
         let planPid: number | undefined;
@@ -7156,7 +7193,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           projectModelApproval: unitName ?? name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
           ...(filteredCsv ? {scenario: store ? 'csv-store-model-filtered' : 'csv-model-filtered'} : {}),
           ...(signedStore ? {modelApprovalPid, effectApprovalPid: approved.pid} : {}),
-          ...(signedStore || filteredCsv || units || twoStageValuesResult ? {
+          ...(signedStore || filteredCsv || units || twoStageValuesResult || lookupResult ? {
             submitPid: submitted.pid, approvalPid: approved.pid, additionalModelSends: modelSends - sendsBeforeColdRead,
             additionalSourceGets: restGets - getsBeforeColdRead,
           } : {}),
@@ -7966,6 +8003,16 @@ try {
     await checkProjectCsvBindings();
   } else if (selection === '--project-listing-union-content') {
     await checkProjectListingUnionContent();
+  } else if (selection === '--pure-lookup-consumers') {
+    const cases = [
+      ['Lookup INFER CLI', () => checkProjectModelApproval('lookup-result-cli')],
+      ['Lookup INFER SDK', () => checkProjectModelApproval('lookup-result-sdk')],
+      ['Lookup SERIALIZE CLI and SDK', () => checkProjectListingUnionContent(true)],
+    ] as const;
+    const results = await Promise.allSettled(cases.map(([, check]) => check()));
+    const failures = results.flatMap((result, index) => result.status === 'rejected'
+      ? [new Error(cases[index][0], {cause: result.reason})] : []);
+    if (failures.length) throw new AggregateError(failures, 'Installed Lookup consumer checks failed');
   } else if (selection === '--local-file-predicates') {
     await checkLocalFilePredicates(true);
   } else if (selection === '--project-file-cancel-read-race') {

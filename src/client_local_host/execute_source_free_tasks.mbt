@@ -707,8 +707,6 @@ pub(all) struct ClientInstalledPendingKeyedInput {
   acquisition : @publication_host.ClientKeyedAcquisition
   compiled : @publication_host.ClientCompiledRun
   definition : @publication.PublicationContract
-  retain_cleanup : (() -> Bool) -> Unit
-  yield_turn : async () -> Bool noraise
   receive : async (
     @publication_host.ClientKeyedLeftRead,
     Array[@row_source_host.RowSourceCapture],
@@ -853,7 +851,7 @@ pub fn prepare_installed_pending_source_scope(
     borrow_managed,
   ) noraise {
     guard keyed is Some(input) &&
-      decision.delivery is @graph.Lookup(port, binding, _) &&
+      decision.delivery is @graph.Lookup(port, _, _) &&
       port.consumer == task &&
       physical_equal(
         @publication_host.client_keyed_acquisition_check(input.acquisition),
@@ -862,45 +860,48 @@ pub fn prepare_installed_pending_source_scope(
       decisions.lookup_left_acquisitions(acquisition) is Some(left_acquisitions) else {
       return Err(UnsupportedGraph)
     }
-    let left_target = @sourceviews.keyed_join_left(binding.join)
     let captures = Array(capacity=left_acquisitions.length())
-    let mut direct_left = None
+    let rows = Array(capacity=left_acquisitions.length())
     for number in left_acquisitions {
       guard decisions.at(number) is Some(dependency) &&
         dependency.direct_read_index() is Some(index) &&
-        installed_pending_source_capture_original(owner, index) is Some(capture) else {
+        installed_pending_source_capture_original(owner, index) is Some(capture) &&
+        @row_source_host.row_capture_input(capture) is Some(row) else {
         return Err(UnsupportedGraph)
       }
       captures.push(capture)
-      if dependency.delivery is @graph.Completed(completed, _) &&
-        completed.target == left_target &&
-        @checked.source_execution_subject(dependency.original).stage ==
-        binding.stage &&
-        @strategy.captured_task_completed(run, completed.task) {
-        direct_left = Some(capture)
-      }
+      rows.push(row)
     }
-    let left = match direct_left {
-      Some(capture) =>
-        @row_source_host.row_capture_source(capture)
-        .map_err(_ => UnsupportedGraph)
-        .bind(source => {
-          @publication_host.prepare_client_keyed_capture_left_read(
-            input.acquisition,
-            source,
-            plan.capacity_plan.execution.rows.operation_entries,
-            Int32::min(
-              @publication_host.prepared_client_values_sequence_limits(prepared).max_name_bytes,
-              plan.capacity_plan.measurement.max_bytes,
-            ),
-          ).map_err(input.refuse)
+    guard plan.sequences.get(task) is Some(sequence) else {
+      return Err(UnsupportedGraph)
+    }
+    guard require_current() else { return Err(Fenced) }
+    let left = @publication_host.prepare_client_query_bound_keyed_left(
+      prepared,
+      input.compiled,
+      input.definition,
+      input.acquisition,
+      run,
+      acquisition,
+      rows,
+      index => {
+        installed_pending_source_capture_original(owner, index).bind(capture => {
+          match @row_source_host.row_capture_source(capture) {
+            Ok(source) => Some(source)
+            Err(_) => None
+          }
         })
-      None =>
-        drive_installed_query_keyed_prefix(
-          owner, plan, run, acquisition, input, captures, borrow_managed, require_current,
-        )
-    }
+      },
+      sequence,
+      plan.capacity_plan.execution.rows.operation_entries,
+      Int32::min(
+        @publication_host.prepared_client_values_sequence_limits(prepared).max_name_bytes,
+        plan.capacity_plan.measurement.max_bytes,
+      ),
+      borrow_managed,
+    ).map_err(input.refuse)
     guard left is Ok(left) else { return left.map(_ => InputsSupplied) }
+    guard require_current() else { return Err(Fenced) }
     let lookup = (input.receive)(
       left,
       captures,

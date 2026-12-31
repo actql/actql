@@ -77,7 +77,7 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
   }
   let mut previous = 0
   for offset, item in self.model_lookups {
-    guard item.lookup is Some(lookup) &&
+    guard item.holding.val is Some(lookup) &&
       item.entries is Some((owner, start, end)) &&
       physical_equal(owner.capture, work.capture) &&
       physical_equal(owner.definition, work.definition) &&

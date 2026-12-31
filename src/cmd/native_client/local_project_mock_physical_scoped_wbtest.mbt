@@ -170,7 +170,7 @@ fn native_project_mock_model_in_original_read(
 }
 
 ///|
-fn native_project_mock_model_backed_read(
+async fn native_project_mock_model_backed_read(
   partial : Bool,
   environment~ : Bool = false,
   sources~ : Bool = false,
@@ -201,7 +201,7 @@ fn native_project_mock_model_backed_read(
   static_disclosure~ : Bool = false,
   static_explain~ : Bool = false,
   static_lookup_metadata~ : Bool = true,
-) -> Unit raise {
+) -> Unit {
   // Reuse the existing real Native facility entry, as in Request/Effect's
   // physical component. This supplies no Command platform/Journal/Account.
   // Both physical facilities are created in the outer control lifetime.
@@ -349,17 +349,17 @@ fn native_project_mock_model_backed_read(
 }
 
 ///|
-test "Native Project Mock actual backed Read retires Model metadata without a fabricated command platform" {
+async test "Native Project Mock actual backed Read retires Model metadata without a fabricated command platform" {
   native_project_mock_model_backed_read(false)
 }
 
 ///|
-test "Native Project Mock actual backed Read closes a partial Model constructor without suppressing its refusal" {
+async test "Native Project Mock actual backed Read closes a partial Model constructor without suppressing its refusal" {
   native_project_mock_model_backed_read(true)
 }
 
 ///|
-test "Native Project Mock actual backed Read projects original Model environment once before Request checking" {
+async test "Native Project Mock actual backed Read projects original Model environment once before Request checking" {
   native_project_mock_model_backed_read(false, environment=true)
 }
 
@@ -413,7 +413,7 @@ fn native_project_mock_source_in_original_read() -> Unit raise {
 }
 
 ///|
-test "Native Project Mock actual backed Read retains original Source declarations without reading payload" {
+async test "Native Project Mock actual backed Read retains original Source declarations without reading payload" {
   native_project_mock_model_backed_read(false, sources=true)
 }
 
@@ -445,7 +445,7 @@ fn native_project_mock_source_private_field_in_original_read() -> Unit raise {
 }
 
 ///|
-test "Native Project Mock actual backed Read refuses public injection of private Source restore fields" {
+async test "Native Project Mock actual backed Read refuses public injection of private Source restore fields" {
   native_project_mock_model_backed_read(false, private_source_field=true)
 }
 
@@ -501,7 +501,7 @@ fn native_project_mock_source_environment_in_original_read() -> Unit raise {
 }
 
 ///|
-test "Native Project Mock actual backed Read composes original Source Model environment and publication once" {
+async test "Native Project Mock actual backed Read composes original Source Model environment and publication once" {
   native_project_mock_model_backed_read(false, source_environment=true)
 }
 
@@ -661,7 +661,7 @@ fn native_project_mock_file_bindings_in_original_read() -> Unit raise {
 }
 
 ///|
-test "Native Project Mock actual backed Read checks original physical file roles before payload" {
+async test "Native Project Mock actual backed Read checks original physical file roles before payload" {
   native_project_mock_model_backed_read(false, file_bindings=true)
 }
 
@@ -736,7 +736,7 @@ fn native_project_mock_file_facts_in_original_read() -> Unit raise {
 }
 
 ///|
-test "Native Project Mock actual backed Read binds File facts to original schemas and physical limits" {
+async test "Native Project Mock actual backed Read binds File facts to original schemas and physical limits" {
   native_project_mock_model_backed_read(false, file_facts=true)
 }
 
@@ -921,7 +921,7 @@ fn native_project_mock_write_mapping_in_original_read(
 }
 
 ///|
-test "Native Project Mock original UPDATE Mapping and selected metadata preserve full README lowering" {
+async test "Native Project Mock original UPDATE Mapping and selected metadata preserve full README lowering" {
   native_project_mock_model_backed_read(false, write_mapping=true)
 }
 
@@ -1173,12 +1173,12 @@ fn native_project_mock_file_references_in_original_read() -> Unit raise {
 }
 
 ///|
-test "Native Project Mock original file listing issuer resolves only its observed identities and retires escaped refs" {
+async test "Native Project Mock original file listing issuer resolves only its observed identities and retires escaped refs" {
   native_project_mock_model_backed_read(false, file_references=true)
 }
 
 ///|
-test "Native Project Mock retains its original admitted implementation before Graph compilation" {
+async test "Native Project Mock retains its original admitted implementation before Graph compilation" {
   native_project_mock_model_backed_read(false, environment=true)
 }
 
@@ -1357,7 +1357,7 @@ fn native_project_mock_refuse_overlapping_writes() -> Unit raise {
 }
 
 ///|
-test "Native Mock first adoption retains only the original Project Account subjects" {
+async test "Native Mock first adoption retains only the original Project Account subjects" {
   native_project_mock_model_backed_read(false, account_initialization=true)
   native_project_mock_refuse_overlapping_writes()
 }
@@ -1859,7 +1859,7 @@ fn native_approval_counter(tag : Int32) -> Int64 {
 ///|
 // The callback is explicit metadata-disclosure DATA, not an Account Allow.
 // The real original Read and Mapping constructor still own their lifetimes.
-test "Native static Source and UPDATE disclosure preserves unfiltered original publication and retirement" {
+async test "Native static Source and UPDATE disclosure preserves unfiltered original publication and retirement" {
   native_project_mock_model_backed_read(false, static_disclosure=true)
 }
 

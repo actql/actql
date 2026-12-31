@@ -322,16 +322,6 @@ pub fn start_client_composed_infer_input(
       is Some(selected) else {
       return Err(UnsupportedProgram)
     }
-    let prior_work = if composed is Some(_) {
-      @publication_host.client_composed_keyed_lookup_prefix_work(
-        lookup, occurrence,
-      ).unwrap()
-    } else {
-      0L
-    }
-    if prior_work < 0L || prior_work > execution.max_work.to_int64() {
-      return Err(InvalidLimits)
-    }
     return start_client_infer_input_sequence(
       selected,
       step,
@@ -339,13 +329,10 @@ pub fn start_client_composed_infer_input(
         @local.managed_provider_relation_input(left),
         @local.managed_provider_supplied_relation_input(right),
       ],
-      { ..execution, max_work: execution.max_work - prior_work.to_int(), },
+      execution,
       measurement,
       mapping,
-    ).map(active => {
-      active.work = prior_work
-      active
-    })
+    )
   }
   start_client_infer_input_sequence(
     sequence, step, inputs, execution, measurement, mapping,
@@ -539,7 +526,6 @@ pub fn client_infer_completed_result_artifact_input(
   import_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   manifest : @publication_host.ClientEffectLocalManifest,
-  sources~ : @publication_host.ClientInferComposedSources? = None,
 ) -> Result[
   @publication_host.ClientInferResultArtifactInput,
   @publication_host.ClientInferCallScopeIssue,
@@ -549,16 +535,8 @@ pub fn client_infer_completed_result_artifact_input(
     return Err(@publication_host.ForeignInput)
   }
   @publication_host.prepare_client_infer_fixed_result_artifact_input(
-    occurrence,
-    plan,
-    import_index,
-    output,
-    sequence,
-    bindings,
-    proof,
-    artifact,
+    occurrence, plan, import_index, output, sequence, bindings, proof, artifact,
     manifest,
-    sources~,
   )
 }
 

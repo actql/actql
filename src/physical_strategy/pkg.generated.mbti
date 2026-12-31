@@ -143,6 +143,8 @@ pub fn graph_task_operation_at(CheckedDAG, Int32, Int32) -> TaskOperationRequire
 
 pub fn graph_task_operation_count(CheckedDAG, Int32) -> Int32?
 
+pub fn graph_task_operation_receiving_slot(CheckedDAG, Int32, @lowering_relation.BoundPrepared, Int32, Int32) -> Int32?
+
 pub fn graph_task_original_index(CheckedDAG, Int32) -> Int32?
 
 pub fn graph_task_output_ports(CheckedDAG, Int32) -> ArrayView[TaskOutputPort]?

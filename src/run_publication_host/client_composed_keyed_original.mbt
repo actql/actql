@@ -1,6 +1,6 @@
 ///|
-// Borrowed originals of the existing prefix/lookup. The prefix reservation,
-// captured Sources and Model Scope keep their original cleanup duties.
+// Borrowed originals of the checked Lookup. The captured Sources, task
+// output and Model Scope keep their original cleanup duties.
 priv struct ClientComposedKeyedOriginal {
   origin : ClientComposedKeyedOrigin
   compiled : ClientCompiledRun
@@ -10,90 +10,9 @@ priv struct ClientComposedKeyedOriginal {
   captures : @row_host.RowCapturedInputs
   sequence : @execution.GeneratedSequence
   inputs : Array[(Int32, Int32, @execution.ProducerRead)]
-  completed : @execution.CompletedSegmentInputs?
-  direct_output : @execution.CompletedOutput?
-  prefix : @resources.Reservation?
-  prefix_work : Int64
-  producers : ClientComposedKeyedProducerIndex
+  direct_output : @execution.CompletedOutput
   host : @strategy.CapturedEffectRunDAG?
   host_sources : Array[ClientDirectSourceOriginal]
-}
-
-///|
-// Immutable slot metadata on the SAME completed lookup. The retained vector
-// keeps its caller order; neither the index nor a task number proves output,
-// currentness, a read grant or completion.
-priv enum ClientComposedKeyedProducerIndex {
-  NoProducers
-  ProducerSlots(Array[ClientComposedKeyedProducer], Array[Int32])
-}
-
-///|
-// The caller backs the copied vector and exact Source/task index before this
-// constructor. Both phases use the existing prefix's control reservation.
-fn client_composed_keyed_index_producers(
-  producers : Array[ClientComposedKeyedProducer],
-  sources : Int32,
-  tasks : Int32,
-) -> ClientComposedKeyedProducerIndex? {
-  if producers.is_empty() {
-    return Some(NoProducers)
-  }
-  if sources < 0 || tasks < 0 || sources > 2147483647 - tasks {
-    return None
-  }
-  let slots = Array::make(sources + tasks, -1)
-  for index, producer in producers {
-    if producer.slot < 0 ||
-      producer.slot >= sources ||
-      producer.task < 0 ||
-      producer.task >= tasks ||
-      slots[producer.slot] != -1 ||
-      slots[sources + producer.task] != -1 {
-      return None
-    }
-    slots[producer.slot] = index
-    slots[sources + producer.task] = index
-  }
-  Some(ProducerSlots(producers.copy(), slots))
-}
-
-///|
-fn client_composed_keyed_indexed_producer(
-  index : ClientComposedKeyedProducerIndex,
-  slot : Int32,
-) -> ClientComposedKeyedProducer? {
-  match index {
-    NoProducers => None
-    ProducerSlots(producers, slots) => {
-      guard slots.get(slot) is Some(position) &&
-        position >= 0 &&
-        producers.get(position) is Some(producer) &&
-        producer.slot == slot else {
-        return None
-      }
-      Some(producer)
-    }
-  }
-}
-
-///|
-// A borrowed, actually executed Root result. The Source remains its original
-// input observation; this record cannot turn that observation into a completed
-// Stage. Its provider, reservation and exact input reads stay alive together.
-struct ClientComposedKeyedProducer {
-  scope : ClientModelReadScope
-  compiled : ClientCompiledRun
-  definition : @publication.PublicationContract
-  plan : ClientInferPlanGraph
-  keyed : ClientKeyedAcquisition
-  source : @query.CapturedInputSource
-  slot : Int32
-  task : Int32
-  sequence : @execution.GeneratedSequence
-  inputs : Array[(Int32, Int32, @execution.ProducerRead)]
-  completed : @execution.CompletedSegmentInputs
-  reservation : @resources.Reservation
 }
 
 ///|
@@ -172,104 +91,6 @@ pub fn prepare_client_composed_keyed_producer_inputs(
     return Err(ForeignLeft)
   }
   Ok(inputs)
-}
-
-///|
-// Only the actual provider caller supplies this completed output. Exact
-// segment-input provenance and the same Scope reservation are retained, not a
-// schema-only or equal-row assertion. The caller funds this copied inventory.
-pub fn retain_client_composed_keyed_producer(
-  scope : ClientModelReadScope,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : ClientInferPlanGraph,
-  keyed : ClientKeyedAcquisition,
-  sources : Array[@query.CapturedInputSource],
-  captures : @row_host.RowCapturedInputs,
-  slot : Int32,
-  sequence : @execution.GeneratedSequence,
-  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
-  output : @execution.CompletedOutput,
-  reservation : @resources.Reservation,
-  max_work : Int32,
-) -> Result[ClientComposedKeyedProducer, ClientKeyedRequestIssue] {
-  guard borrow_client_original_composed_keyed_ledger(
-      scope,
-      compiled,
-      definition,
-      plan,
-      keyed,
-      sources,
-      captures,
-      prefix=Some(reservation),
-    )
-    is Ok(_) &&
-    sources.get(slot) is Some(source) &&
-    @row_host.row_captured_inputs_source_original_at(captures, slot) is Some(_) &&
-    plan.direct_sources() is Some(direct) &&
-    client_direct_acquisition_occurrence_at(direct, slot) is Some((_, _, task)) &&
-    task != plan.task &&
-    @strategy.graph_task_owner(plan.owner.graph, task) is Some(owner) &&
-    physical_equal(owner, @execution.generated_sequence_owner(sequence)) &&
-    @lower.preparation_output_target(@lower.bound_preparation(owner))
-    is Some(target) &&
-    @execution.completed_output_matches_port(output, owner, target) &&
-    !inputs.is_empty() &&
-    inputs.all(value => {
-      @query.captured_source_matches_segment_input(source, value.2)
-    }) &&
-    @execution.retain_completed_segment_inputs(
-      output, sequence, inputs, max_work,
-    )
-    is Some(completed) else {
-    return Err(ForeignLeft)
-  }
-  Ok({
-    scope,
-    compiled,
-    definition,
-    plan,
-    keyed,
-    source,
-    slot,
-    task,
-    sequence,
-    inputs: inputs.copy(),
-    completed,
-    reservation,
-  })
-}
-
-///|
-fn client_composed_keyed_producer_output(
-  value : ClientComposedKeyedProducer,
-  scope : ClientModelReadScope,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : ClientInferPlanGraph,
-  keyed : ClientKeyedAcquisition,
-  sources : Array[@query.CapturedInputSource],
-) -> @execution.CompletedOutput? {
-  guard physical_equal(value.scope, scope) &&
-    physical_equal(value.compiled, compiled) &&
-    physical_equal(value.definition, definition) &&
-    physical_equal(value.plan, plan) &&
-    physical_equal(value.keyed, keyed) &&
-    sources.get(value.slot) is Some(source) &&
-    physical_equal(source, value.source) &&
-    @query.captured_source_available(source) &&
-    @resources.original_borrowed_reservation_available(
-      scope.identity,
-      scope.ledger,
-      value.reservation,
-    ) else {
-    return None
-  }
-  @execution.completed_segment_inputs_output(
-    value.completed,
-    value.sequence,
-    value.inputs,
-  )
 }
 
 ///|
@@ -542,20 +363,9 @@ fn client_keyed_left_source_matches(
   if client_keyed_left_single_source_matches(left, source) {
     return true
   }
-  if left.composed is Some(original) &&
-    original.origin is SourceEffectOrigin(parent) {
-    return physical_equal(original.keyed, left.acquisition) &&
-      physical_equal(parent.keyed, left.acquisition) &&
-      (match left.source {
-        Some(bound) => physical_equal(bound, source)
-        None =>
-          original.host is Some(_) &&
-          original.sources.any(value => physical_equal(value, source))
-      }) &&
-      client_keyed_left_available(left)
-  }
   left.source is None &&
   left.composed is Some(original) &&
+  physical_equal(original.keyed, left.acquisition) &&
   original.sources.any(value => physical_equal(value, source)) &&
   client_composed_keyed_original_current(original)
 }
@@ -787,22 +597,6 @@ fn client_composed_keyed_original_current(
   })
   .unwrap_or(true) &&
   value.sources.all(@query.captured_source_available) &&
-  (match value.producers {
-    NoProducers => true
-    ProducerSlots(producers, _) =>
-      producers.all(producer => {
-        client_composed_keyed_producer_output(
-          producer,
-          scope,
-          value.compiled,
-          value.definition,
-          plan,
-          value.keyed,
-          value.sources,
-        )
-        is Some(_)
-      })
-  }) &&
   @row_host.row_captured_inputs_borrowed_available(value.captures, scope.ledger) &&
   @resources.original_ledger_inventory_available(scope.identity)
 }
@@ -813,11 +607,6 @@ fn client_keyed_left_available(left : ClientKeyedLeftRead) -> Bool {
   (match (left.source, left.composed) {
     (Some(_), None) => true
     (None, Some(original)) => client_composed_keyed_original_current(original)
-    (Some(source), Some(original)) =>
-      original.origin is SourceEffectOrigin(_) &&
-      original.sources is [same] &&
-      physical_equal(source, same) &&
-      client_composed_keyed_original_current(original)
     _ => false
   })
 }
@@ -1148,41 +937,18 @@ fn client_composed_keyed_lookup_has_source_producer(
     sources.length() == original.sources.length() else {
     return false
   }
-  if original.host is Some(host) {
-    guard sources.get(slot) is Some(source) &&
-      original.sources.get(slot) is Some(actual) &&
-      physical_equal(source, actual) &&
-      original_plan.direct_sources() is Some(direct) &&
-      client_direct_acquisition_occurrence_at(direct, slot)
-      is Some((_, _, task)) else {
-      return false
-    }
-    // This is the already-committed original Source Unit in the same Host,
-    // not a new completed producer manufactured from its earlier raw capture.
-    return @strategy.captured_task_completed(
-      @strategy.captured_effect_run_dag(host),
-      task,
-    )
-  }
-  // The enclosing admission checks the complete vector after all callbacks.
-  // This iteration binds only its exact original slot, never another Source.
-  guard sources.get(slot) is Some(source) &&
+  guard original.host is Some(host) &&
+    sources.get(slot) is Some(source) &&
     original.sources.get(slot) is Some(actual) &&
     physical_equal(source, actual) &&
-    client_composed_keyed_indexed_producer(original.producers, slot)
-    is Some(producer) else {
+    original_plan.direct_sources() is Some(direct) &&
+    client_direct_acquisition_occurrence_at(direct, slot) is Some((_, _, task)) else {
     return false
   }
-  client_composed_keyed_producer_output(
-    producer,
-    client_composed_keyed_original_model_scope(original).unwrap(),
-    original.compiled,
-    original.definition,
-    client_composed_keyed_original_model_plan(original).unwrap(),
-    original.keyed,
-    sources,
+  @strategy.captured_task_completed(
+    @strategy.captured_effect_run_dag(host),
+    task,
   )
-  is Some(_)
 }
 
 ///|
@@ -1216,8 +982,6 @@ pub fn client_composed_keyed_lookup_result_input_matches(
     lookup.left.lookup_issue is None &&
     lookup.left.composed is Some(original) &&
     original.host is Some(_) &&
-    original.direct_output is Some(_) &&
-    original.completed is None &&
     original.inputs.length() == 1 &&
     client_composed_keyed_original_model_plan(original) is Some(original_plan) &&
     client_infer_occurrence_matches_plan(occurrence, original_plan) else {
@@ -1244,43 +1008,7 @@ pub fn client_composed_keyed_lookup_source_read_matches(
     original.sources.get(slot) is Some(source) else {
     return false
   }
-  if original.host is Some(host) && original.completed is Some(_) {
-    // The installed DAG already lent the checked Result to the keyed prefix.
-    // Use that same pending input instead of its earlier Source capture.
-    return @execution.producer_read_input_index(read) == slot &&
-      original.inputs.any(input => {
-        @execution.producer_read_same_binding(read, input.2) &&
-        @strategy.captured_keyed_prefix_input_matches(
-          @strategy.captured_effect_run_dag(host),
-          original_plan.task,
-          input.0,
-          input.1,
-          read,
-        )
-      })
-  }
-  let matched = match
-    client_composed_keyed_indexed_producer(original.producers, slot) {
-    None => @query.captured_source_matches_segment_input(source, read)
-    Some(producer) =>
-      client_composed_keyed_producer_output(
-        producer,
-        client_composed_keyed_original_model_scope(original).unwrap(),
-        original.compiled,
-        original.definition,
-        client_composed_keyed_original_model_plan(original).unwrap(),
-        original.keyed,
-        original.sources,
-      )
-      .map(output => {
-        @execution.producer_read_matches_completed_output(read, output)
-      })
-      .unwrap_or(false)
-  }
-  // The enclosing ordered-vector entry already checked the complete lookup;
-  // its existing join receiver checks current again after these read callbacks.
-  // Do not repeat the whole Source/producer inventory for every input port.
-  matched
+  @query.captured_source_matches_segment_input(source, read)
 }
 
 ///|
@@ -1299,16 +1027,6 @@ pub fn client_composed_keyed_lookup_source_supplied_read_matches(
     client_composed_keyed_original_model_plan(original) is Some(original_plan) &&
     client_infer_occurrence_matches_plan(occurrence, original_plan) &&
     original.sources.get(slot) is Some(source) &&
-    (if original.host is Some(host) && original.completed is Some(_) {
-      @strategy.source_input_dag_matches_read_at(
-        @strategy.captured_effect_run_dag(host),
-        read,
-        original_plan.task,
-      )
-    } else {
-      true
-    }) &&
-    client_composed_keyed_indexed_producer(original.producers, slot) is None &&
     @query.captured_source_original_input_read(source) is Some(expected) &&
     @execution.supplied_relation_read_same_binding(read, expected) &&
     @execution.supplied_relation_read_available(read) else {
@@ -1317,70 +1035,6 @@ pub fn client_composed_keyed_lookup_source_supplied_read_matches(
   // The original Source/read current callbacks can reenter cleanup. They
   // cannot leave this returned port usable after retiring the lookup owner.
   !lookup.closed && lookup.left.lookup_issue is None
-}
-
-///|
-/// Borrow the SAME completed root proofs for the existing checked DAG. The
-/// prefix remains their execution/reservation/cleanup owner; this does not
-/// issue a completion, replay a Source or grant a consumer port.
-pub fn client_composed_keyed_lookup_source_results(
-  lookup : ClientKeyedLookupInput,
-  occurrence : ClientInferOccurrence,
-) -> Array[
-  (
-    Int32,
-    @execution.GeneratedSequence,
-    Array[(Int32, Int32, @execution.ProducerRead)],
-    @execution.CompletedSegmentInputs,
-  ),
-]? {
-  guard !lookup.closed &&
-    lookup.left.composed is Some(original) &&
-    client_composed_keyed_lookup_sources_match(
-      lookup,
-      occurrence,
-      original.sources,
-    ) else {
-    return None
-  }
-  let results : Array[
-    (
-      Int32,
-      @execution.GeneratedSequence,
-      Array[(Int32, Int32, @execution.ProducerRead)],
-      @execution.CompletedSegmentInputs,
-    ),
-  ] = []
-  match original.producers {
-    NoProducers => ()
-    ProducerSlots(producers, _) =>
-      for producer in producers {
-        guard client_composed_keyed_producer_output(
-            producer,
-            client_composed_keyed_original_model_scope(original).unwrap(),
-            original.compiled,
-            original.definition,
-            client_composed_keyed_original_model_plan(original).unwrap(),
-            original.keyed,
-            original.sources,
-          )
-          is Some(_) else {
-          return None
-        }
-        results.push(
-          (
-            producer.task,
-            producer.sequence,
-            producer.inputs.copy(),
-            producer.completed,
-          ),
-        )
-      }
-  }
-  if !client_composed_keyed_original_current(original) {
-    return None
-  }
-  Some(results)
 }
 
 ///|
@@ -1398,391 +1052,6 @@ fn ClientKeyedAcquisition::composed_model_input_slot(self : Self) -> Int32? {
     Some(@pipeline.Input(index)) => Some(index)
     _ => None
   }
-}
-
-///|
-pub fn client_composed_keyed_lookup_prefix_work(
-  lookup : ClientKeyedLookupInput,
-  occurrence : ClientInferOccurrence,
-) -> Int64? {
-  guard lookup.left.composed is Some(original) &&
-    client_composed_keyed_lookup_sources_match(
-      lookup,
-      occurrence,
-      original.sources,
-    ) else {
-    return None
-  }
-  Some(original.prefix_work)
-}
-
-///|
-// Bind the actual external prefix ports in operation order. The graph, not
-// source names or caller coordinates, selects each original captured producer.
-pub fn prepare_client_original_composed_keyed_inputs(
-  scope : ClientModelReadScope,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : ClientInferPlanGraph,
-  keyed : ClientKeyedAcquisition,
-  sources : Array[@query.CapturedInputSource],
-  captures : @row_host.RowCapturedInputs,
-  sequence : @execution.GeneratedSequence,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-  producers~ : Array[ClientComposedKeyedProducer] = [],
-  host~ : @strategy.CapturedEffectRunDAG? = None,
-) -> Result[
-  Array[(Int32, Int32, @execution.ProducerRead)],
-  ClientKeyedRequestIssue,
-] {
-  guard borrow_client_original_composed_keyed_ledger(
-      scope, compiled, definition, plan, keyed, sources, captures,
-    )
-    is Ok(_) &&
-    physical_equal(@execution.generated_sequence_owner(sequence), keyed.owner) else {
-    return Err(ForeignLeft)
-  }
-  let graph = match host {
-    None => plan.owner.graph
-    Some(host) => {
-      let run = @strategy.captured_effect_run_dag(host)
-      guard producers.is_empty() &&
-        @strategy.captured_effect_run_matches_preparation(
-          host,
-          run,
-          plan.owner.graph,
-        ) &&
-        physical_equal(@strategy.captured_dag_ledger(run), scope.ledger) &&
-        @strategy.captured_effect_keyed_inputs_ready(
-          host,
-          plan.task,
-          plan.source_ordinal,
-        ) else {
-        return Err(ForeignLeft)
-      }
-      @strategy.captured_dag_graph(run)
-    }
-  }
-  guard client_composed_keyed_index_producers(
-      producers,
-      sources.length(),
-      @strategy.graph_task_count(graph),
-    )
-    is Some(producer_index) else {
-    return Err(ForeignLeft)
-  }
-  let inputs : Array[(Int32, Int32, @execution.ProducerRead)] = []
-  let used : Array[Int32] = []
-  for position in 0..<@execution.generated_sequence_step_count(sequence) {
-    let step = @execution.generated_sequence_step_index_at(sequence, position).unwrap()
-    let node = @lower.node_at(@lower.bound_preparation(keyed.owner), step).unwrap()
-    for port in 0..<@lower.node_input_count(node) {
-      let target = @lower.node_input_target(node, port).unwrap()
-      if target is @pipeline.Step(previous) && previous < step {
-        continue
-      }
-      let mut edge_index = None
-      for index in 0..<@strategy.graph_data_count(graph) {
-        let edge = @strategy.graph_data_at(graph, index).unwrap()
-        if @strategy.data_edge_consumer(edge) != plan.task {
-          continue
-        }
-        let source_input = @strategy.data_edge_input(edge)
-        if target == @pipeline.Input(source_input) {
-          if edge_index is Some(_) {
-            return Err(ForeignLeft)
-          }
-          edge_index = Some(index)
-        }
-      }
-      // An imported Result must come from the pending task's exact edge.
-      // A Whole Source in this task has a supplied port, not a producer edge.
-      if host is Some(host) && edge_index is Some(index) {
-        guard target is @pipeline.Input(input) &&
-          @strategy.captured_effect_keyed_edge_input(
-            host,
-            plan.task,
-            max_entries,
-            max_name_bytes,
-            input_index=input,
-            model_step=plan.source_ordinal,
-            data_index=index,
-          )
-          is Ok(read) else {
-          return Err(ForeignLeft)
-        }
-        inputs.push((step, port, read))
-        continue
-      }
-      let mut selected = edge_index.map(index => {
-        @strategy.data_edge_producer(
-          @strategy.graph_data_at(graph, index).unwrap(),
-        )
-      })
-      if target is @pipeline.Input(index) {
-        for slot in 0..<sources.length() {
-          if @row_host.row_captured_inputs_source_original_at(captures, slot)
-            is Some(original) &&
-            @acquisition.source_acquisition_input(original) ==
-            @pipeline.Input(index) &&
-            physical_equal(
-              @acquisition.source_acquisition_pipeline(original),
-              @lower.pipeline(@lower.bound_preparation(keyed.owner)),
-            ) {
-            if selected is Some(_) {
-              return Err(ForeignLeft)
-            }
-            selected = Some(slot)
-          }
-        }
-      }
-      guard selected is Some(task) &&
-        !used.contains(task) &&
-        task < sources.length() else {
-        return Err(ForeignLeft)
-      }
-      let whole = @row_host.row_captured_inputs_source_original_at(
-          captures, task,
-        )
-        is Some(_)
-      if host is Some(host) {
-        guard whole &&
-          target is @pipeline.Input(input) &&
-          @strategy.captured_source_input_original_matches(
-            @strategy.captured_effect_run_dag(host),
-            plan.task,
-            input,
-            sources[task],
-          ) else {
-          return Err(ForeignLeft)
-        }
-      } else if !whole && task != inputs.length() {
-        return Err(ForeignLeft)
-      }
-      let bound = match
-        (if whole &&
-          client_composed_keyed_indexed_producer(producer_index, task)
-          is Some(selected) {
-          guard client_composed_keyed_producer_output(
-              selected, scope, compiled, definition, plan, keyed, sources,
-            )
-            is Some(output) else {
-            return Err(ForeignLeft)
-          }
-          match target {
-            @pipeline.Input(index) =>
-              @execution.bind_completed_input(
-                keyed.owner,
-                index,
-                @execution.generated_sequence_owner(selected.sequence),
-                output,
-              ).map_err(issue => @query.CapturedSourceIssue::Binding(issue))
-            _ => return Err(ForeignLeft)
-          }
-        } else if whole {
-          @query.bind_captured_source_operation(
-            sources[task],
-            keyed.owner,
-            step,
-            port,
-          )
-        } else {
-          match target {
-            @pipeline.Input(index) =>
-              @query.bind_captured_source(sources[task], keyed.owner, index)
-            _ =>
-              @query.bind_captured_source_operation(
-                sources[task],
-                keyed.owner,
-                step,
-                port,
-              )
-          }
-        }) {
-        Ok(value) => value
-        Err(issue) => return Err(Capture(issue))
-      }
-      let read = match
-        @execution.prepare_producer_read(
-          keyed.owner,
-          bound,
-          max_entries,
-          max_name_bytes,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Read(issue))
-      }
-      inputs.push((step, port, read))
-      used.push(task)
-    }
-  }
-  guard (host is Some(_) || inputs.length() == sources.length()) &&
-    borrow_client_original_composed_keyed_ledger(
-      scope, compiled, definition, plan, keyed, sources, captures,
-    )
-    is Ok(_) else {
-    return Err(ForeignLeft)
-  }
-  Ok(inputs)
-}
-
-///|
-// Called only with the existing Local prefix's actual output and the exact
-// reads retained by that execution. A copied row set or equal Program cannot
-// substitute for its original completed segment receipt.
-pub fn prepare_client_original_composed_keyed_left(
-  scope : ClientModelReadScope,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : ClientInferPlanGraph,
-  keyed : ClientKeyedAcquisition,
-  sources : Array[@query.CapturedInputSource],
-  captures : @row_host.RowCapturedInputs,
-  sequence : @execution.GeneratedSequence,
-  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
-  output : @execution.CompletedOutput,
-  prefix : @resources.Reservation,
-  prefix_work : Int64,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-  producers~ : Array[ClientComposedKeyedProducer] = [],
-  host~ : @strategy.CapturedEffectRunDAG? = None,
-  host_sources~ : Array[ClientDirectSourceOriginal] = [],
-) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
-  let _ = match
-    borrow_client_original_composed_keyed_ledger(
-      scope,
-      compiled,
-      definition,
-      plan,
-      keyed,
-      sources,
-      captures,
-      prefix=Some(prefix),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignLeft)
-  }
-  guard prefix_work >= 0L &&
-    (if host is Some(original) {
-      client_composed_keyed_host_inputs_match(
-        original,
-        plan,
-        plan.task,
-        scope.ledger,
-        sources,
-        host_sources,
-        inputs,
-      )
-    } else {
-      inputs.length() == sources.length()
-    }) &&
-    physical_equal(@execution.generated_sequence_owner(sequence), keyed.owner) &&
-    @execution.retain_completed_segment_inputs(
-      output, sequence, inputs, max_entries,
-    )
-    is Some(completed) else {
-    return Err(ForeignLeft)
-  }
-  guard client_composed_keyed_index_producers(
-      producers,
-      sources.length(),
-      @strategy.graph_task_count(plan.owner.graph),
-    )
-    is Some(producer_index) else {
-    return Err(ForeignLeft)
-  }
-  for (_, _, read) in (if host is None { inputs } else { [] }) {
-    let mut matches = 0
-    for slot, source in sources {
-      let selected = client_composed_keyed_indexed_producer(
-        producer_index, slot,
-      )
-      let matched = match selected {
-        None => @query.captured_source_matches_segment_input(source, read)
-        Some(producer) =>
-          client_composed_keyed_producer_output(
-            producer, scope, compiled, definition, plan, keyed, sources,
-          )
-          is Some(output) &&
-          @execution.producer_read_matches_completed_output(read, output)
-      }
-      if matched {
-        matches += 1
-      }
-    }
-    if matches != 1 {
-      return Err(ForeignLeft)
-    }
-  }
-  let bound = match
-    @execution.bind_completed_operation_input(
-      keyed.owner,
-      @acquisition.keyed_join_step(keyed.binding.join),
-      0,
-      keyed.owner,
-      output,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignLeft)
-  }
-  let read = match
-    @execution.prepare_producer_read(
-      keyed.owner,
-      bound,
-      max_entries,
-      max_name_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Read(issue))
-  }
-  let original = {
-    origin: ModelOrigin(scope, plan),
-    compiled,
-    definition,
-    keyed,
-    sources: sources.copy(),
-    captures,
-    sequence,
-    inputs: inputs.copy(),
-    completed: Some(completed),
-    direct_output: None,
-    prefix: Some(prefix),
-    prefix_work,
-    producers: producer_index,
-    host,
-    host_sources,
-  }
-  guard client_composed_keyed_original_current(original) &&
-    borrow_client_original_composed_keyed_ledger(
-      scope,
-      compiled,
-      definition,
-      plan,
-      keyed,
-      sources,
-      captures,
-      prefix=Some(prefix),
-    )
-    is Ok(_) else {
-    return Err(ForeignLeft)
-  }
-  Ok({
-    acquisition: keyed,
-    source: None,
-    composed: Some(original),
-    read,
-    requests: 0L,
-    attempts: 0L,
-    request_bytes: 0L,
-    response_bytes: 0L,
-    decoded_bytes: 0L,
-    started_ms: None,
-    observed_ms: 0L,
-    lookup_issue: None,
-    assembly_started: false,
-  })
 }
 
 ///|
@@ -1905,14 +1174,18 @@ fn client_composed_keyed_host_source_inventory_match(
     ) &&
     physical_equal(@strategy.captured_dag_ledger(run), ledger) &&
     plan.direct_sources() is Some(direct) &&
+    @strategy.captured_dag_graph(run).bound_source_decisions() is Ok(decisions) &&
     client_direct_acquisition_occurrence_count(direct) == sources.length() &&
     originals.length() == sources.length() else {
     return false
   }
+  let bound_directs = decisions.direct_acquisitions()
   for slot, source in sources {
     guard client_direct_acquisition_occurrence_at(direct, slot)
       is Some((stage, input, task)) &&
       originals.get(slot) is Some(original) &&
+      bound_directs.next().bind(index => decisions.at(index)) is Some(decision) &&
+      decision.direct_read_index() == Some(slot) &&
       client_keyed_source_origin_matches(
         plan.owner,
         stage,
@@ -1920,33 +1193,12 @@ fn client_composed_keyed_host_source_inventory_match(
         task,
         source,
         original,
-      ) else {
-      return false
-    }
-    if original is QuerySourceOriginal(_) {
-      if !@strategy.captured_task_source_original_matches(run, task, source) {
-        return false
-      }
-      continue
-    }
-    guard original is WholeSourceOriginal(original) &&
-      @query.captured_source_original_input_read(source) is Some(read) &&
-      (if task == plan.task {
-        @acquisition.source_acquisition_input(original) is @pipeline.Input(port) &&
-        @strategy.captured_source_input_original_matches(
-          run,
-          task,
-          port,
-          source,
-          after_completion=@strategy.captured_task_completed(run, task),
-        )
-      } else {
-        @strategy.source_input_dag_retains_completed_read_at(run, read, task)
-      }) else {
+      ) &&
+      client_bound_direct_source_matches(run, decision, source) else {
       return false
     }
   }
-  true
+  bound_directs.next() is None
 }
 
 ///|
@@ -1968,18 +1220,10 @@ pub fn client_composed_keyed_lookup_matches_host(
 fn client_composed_keyed_original_prefix_available(
   original : ClientComposedKeyedOriginal,
 ) -> Bool {
-  if original.origin is SourceEffectOrigin(bound) && original.host is None {
-    return original.prefix is None &&
-      original.completed is None &&
-      client_effect_keyed_original_available(bound)
-  }
-  match original.prefix {
-    Some(prefix) =>
-      client_composed_keyed_reservation_available(original, prefix)
-    None =>
+  match original.origin {
+    SourceReadOrigin(_, _, _) => true
+    _ =>
       original.host is Some(_) &&
-      original.direct_output is Some(_) &&
-      original.completed is None &&
       client_composed_keyed_original_identity(original) is Some(identity) &&
       @resources.original_ledger_inventory_available(identity)
   }
@@ -2001,52 +1245,18 @@ fn client_composed_keyed_reservation_available(
 }
 
 ///|
-// A real completed prefix and a directly borrowed imported Result are distinct
-// original proofs. The direct branch claims no sequence execution or work.
+// Keep the original producer live for the complete Lookup receipt.
 fn client_composed_keyed_original_output(
   original : ClientComposedKeyedOriginal,
 ) -> @execution.CompletedOutput? {
-  if original.origin is SourceEffectOrigin(_) && original.host is None {
-    guard original.direct_output is Some(output) &&
-      original.inputs is [(_, _, read)] &&
-      original.sources is [source] &&
-      @query.captured_source_matches_segment_input(source, read) &&
-      @execution.producer_read_matches_completed_output(read, output) else {
-      return None
-    }
-    return Some(output)
+  guard original.inputs is [(_, _, read)] &&
+    @execution.producer_read_matches_completed_output(
+      read,
+      original.direct_output,
+    ) else {
+    return None
   }
-  match (original.completed, original.direct_output) {
-    (Some(completed), None) =>
-      @execution.completed_segment_inputs_output(
-        completed,
-        original.sequence,
-        original.inputs,
-      )
-    (None, Some(output)) => {
-      guard original.host is Some(host) &&
-        original.inputs.length() == 1 &&
-        client_keyed_acquisition_coordinates(original.keyed)
-        is Some((_, task, _)) &&
-        client_composed_keyed_host_inputs_match(
-          host,
-          client_composed_keyed_original_model_plan(original).unwrap(),
-          task,
-          client_composed_keyed_original_ledger(original),
-          original.sources,
-          original.host_sources,
-          original.inputs,
-        ) &&
-        @execution.producer_read_matches_completed_output(
-          original.inputs[0].2,
-          output,
-        ) else {
-        return None
-      }
-      Some(output)
-    }
-    _ => None
-  }
+  Some(original.direct_output)
 }
 
 ///|
@@ -2065,14 +1275,7 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
   max_name_bytes : Int32,
   borrow_managed : @strategy.CapturedManagedRelationRead?,
 ) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
-  let run = @strategy.captured_effect_run_dag(host)
-  let graph = @strategy.captured_dag_graph(run)
-  guard client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
-    physical_equal(@execution.generated_sequence_owner(sequence), keyed.owner) &&
-    bound_client_keyed_source_port(keyed, graph) is Some((acquisition, _, _)) else {
-    return Err(ForeignLeft)
-  }
-  let (ledger, captures, sources) = match
+  let (_, captures, sources) = match
     borrow_client_original_composed_keyed_input_captures(
       scope,
       compiled,
@@ -2085,41 +1288,72 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
     Ok(value) => value
     Err(_) => return Err(ForeignLeft)
   }
-  guard @strategy.borrow_bound_keyed_left_input(
+  guard client_captured_source_originals(captures) is Some(originals) else {
+    return Err(ForeignLeft)
+  }
+  prepare_bound_client_keyed_left(
+    ModelOrigin(scope, plan),
+    compiled,
+    definition,
+    keyed,
+    captures,
+    sources,
+    originals,
+    @strategy.captured_effect_run_dag(host),
+    Some(host),
+    index => sources.get(index),
+    sequence,
+    max_entries,
+    max_name_bytes,
+    borrow_managed,
+  )
+}
+
+///|
+fn prepare_bound_client_keyed_left(
+  origin : ClientComposedKeyedOrigin,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  keyed : ClientKeyedAcquisition,
+  captures : @row_host.RowCapturedInputs,
+  sources : Array[@query.CapturedInputSource],
+  originals : Array[ClientDirectSourceOriginal],
+  run : @strategy.CapturedDAG,
+  host : @strategy.CapturedEffectRunDAG?,
+  source_at : (Int32) -> @query.CapturedInputSource?,
+  sequence : @execution.GeneratedSequence,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  borrow_managed : @strategy.CapturedManagedRelationRead?,
+) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
+  let graph = @strategy.captured_dag_graph(run)
+  guard client_keyed_acquisition_coordinates(keyed) is Some((_, _, join)) &&
+    physical_equal(@execution.generated_sequence_owner(sequence), keyed.owner) &&
+    bound_client_keyed_source_port(keyed, graph) is Some((acquisition, _, _)) &&
+    @strategy.borrow_bound_keyed_left_input(
       run,
       acquisition,
+      source_at,
       max_entries,
       max_name_bytes,
       borrow_managed~,
     )
     is Ok(read) &&
-    @execution.producer_read_original_output(read) is Some(output) &&
-    client_captured_source_originals(captures) is Some(originals) else {
-    return Err(ForeignLeft)
-  }
-  let inputs = [(join, 0, read)]
-  guard client_composed_keyed_host_inputs_match(
-    host, plan, task, ledger, sources, originals, inputs,
-  ) else {
+    @execution.producer_read_original_output(read) is Some(output) else {
     return Err(ForeignLeft)
   }
   let original : ClientComposedKeyedOriginal = {
-    origin: ModelOrigin(scope, plan),
+    origin,
     compiled,
     definition,
     keyed,
     sources,
     captures,
-    // Only contracts/physical owner are borrowed from this original sequence.
-    // completed=None records that it did not execute to produce this input.
+    // The original sequence supplies contract data for the right-side receipt.
     sequence,
-    inputs,
-    completed: None,
-    direct_output: Some(output),
-    prefix: None,
-    prefix_work: 0L,
-    producers: NoProducers,
-    host: Some(host),
+    inputs: [(join, 0, read)],
+    direct_output: output,
+    host,
     host_sources: originals,
   }
   guard client_composed_keyed_original_current(original) else {

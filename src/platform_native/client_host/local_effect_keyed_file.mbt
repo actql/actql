@@ -12,20 +12,27 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
   start : NativeClientWorkFirstStart,
   access : NativeLocalRelationOriginalAccess,
   retention : @publication.PublicationContract,
-  listing_completed : String,
+  source_time : (String, String),
+  captured : @strategy.CapturedEffectRunDAG,
+  borrow_managed : @strategy.CapturedManagedRelationRead?,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
   let unavailable = NativeLocalFileEffectAcquisitionIssue::InputUnavailable
   let site = selected.site
   let limits = site.limits.page
+  let (started, listing_completed) = source_time
   let request = self.first.request
   let restored = self.acquisition.restored_queries
   let acquired = self.acquisition.captured_inputs
-  guard self.lookup is None &&
+  guard self.lookup_holdings.is_empty() &&
     self.first.borrow_file_effect_captured_inputs(run, acquired, restored~)
     is Ok(sources) &&
     !sources.is_empty() else {
     raise unavailable
+  }
+  guard access.require_registered_effect_current(start, ports.owner_current)
+    is Ok(_) else {
+    raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
   }
   let { publisher, stopped, current, with_response_read, http, } = self.open_original_keyed_site(
     site,
@@ -41,38 +48,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
     @async.sleep(0)
     current()
   }
-  let (left, captures) = if sources.length() == 1 {
-    (None, acquired)
-  } else {
-    let (left, captures) = self.capture_effect_keyed_prefix(
-      journal,
-      run,
-      site.acquisition,
-      sources,
-      () => {
-        current() &&
-        access.require_registered_effect_current(start, ports.owner_current)
-        is Ok(_)
-      },
-      dag => {
-        guard access.source is RegisteredEffectSources(listings) else {
-          return false
-        }
-        operation.install_registered_effect_execution_decision_recorder(
-          start,
-          policy,
-          dag,
-          self.first.definition,
-          listings,
-          ports.owner_current,
-        )
-      },
-      ports,
-      limits.max_nodes,
-      limits.max_bytes,
-    )
-    (Some(left), captures)
+  let captures = []
+  for query in restored {
+    guard @local.accounted_client_source_capture_input(query.capture)
+      is Some(input) else {
+      raise unavailable
+    }
+    captures.push(input)
   }
+  captures.append(acquired)
   let (lookup, ledger, original) = ports.with_request(journal, () => {
     let prepared = self._retained_prepared
     guard @local.installed_effect_keyed_input_work_limit(run, prepared, request)
@@ -88,17 +72,18 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
         self.first.definition,
         selected.graph,
         site.acquisition,
+        captured,
         captures,
         limits.max_nodes,
         limits.max_bytes,
         limits.max_bytes,
         work,
-        left~,
+        borrow_managed,
       ) {
       Ok(lookup) => lookup
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
     }
-    self.lookup = Some(lookup)
+    self.lookup_holdings.push(Ref(Some(lookup)))
     let ledger = match
       @local.installed_effect_source_acquisition_ledger(run, prepared, request) {
       Ok(ledger) => ledger
@@ -215,185 +200,25 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
           KeyedSource(issue),
         )
     }
-    if self.effect_capture is Some(captured) {
-      match
-        @local.bind_installed_effect_managed_keyed_source_host(
-          run, captured, lookup,
-        ) {
-        Ok(_) => ()
-        Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
-      }
-    }
-  })
-}
-
-///|
-async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  run : @local.ClientInstalledManagedRun,
-  keyed : @host.ClientKeyedAcquisition,
-  sources : Array[@execution_query.CapturedInputSource],
-  current : () -> Bool,
-  record_execution : (@strategy.CapturedDAG) -> Bool,
-  ports : NativeLocalFileEffectPorts[ScopeIssue],
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> (@host.ClientKeyedLeftRead, Array[@rows.RowCapturedInput]) raise Error {
-  let unavailable = NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-  let (host, captured) = ports.with_request(journal, () => {
-    let (host, captured, _) = match
-      @local.open_installed_effect_managed_host(run, self.first.bound, sources) {
-      Ok(Some(value)) => value
-      Ok(None) => raise unavailable
-      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
-    }
-    self.effect_host = Some(host)
-    self.effect_capture = Some(captured)
-    guard self.acquisition.retain_restored_effect_sources(captured) else {
-      raise unavailable
-    }
-    (host, captured)
-  })
-  let captures = []
-  for query in self.acquisition.restored_queries {
-    guard @local.accounted_client_source_capture_input(query.capture)
-      is Some(input) else {
-      raise unavailable
-    }
-    captures.push(input)
-  }
-  captures.append(self.acquisition.captured_inputs)
-  let dag = @strategy.captured_effect_run_dag(captured)
-  guard @host.bound_client_keyed_source_port(
-      keyed,
-      @strategy.captured_dag_graph(dag),
-    )
-    is Some((_, slot, _)) else {
-    raise unavailable
-  }
-  let task = slot.consumer
-  if @strategy.next_captured_task(dag) != Some(task) {
-    let execution_current = () => {
-      (ports.execution_current)() &&
-      @local.check_installed_effect_managed_run(
-        run,
-        self._retained_prepared,
-        self.first.request,
-      )
-      is Ok(_) &&
-      @host.client_effect_run_start_current(
-        self.first.allowed,
-        self.first.definition,
-        (ports.clock)(),
-      ) &&
-      sources.all(@execution_query.captured_source_available)
-    }
-    let scope = ports.with_request(journal, () => {
-      guard record_execution(dag) else {
-        raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
-      }
-      match
-        @local.open_retained_effect_local_tasks_guarded(
-          host,
-          captured,
-          256,
-          100000,
-          execution_current,
-          acquire_input=(_, _) => None,
-        ) {
-        Ok(value) => value
-        Err(issue) => {
-          self.suffix_failure = Some(issue)
-          raise NativeLocalDirectFileEffectIssue::Execution(
-            @local.local_values_execution_failure_issue(issue),
-          )
-        }
-      }
-    })
-    self.keyed_task_scope = Some(scope)
     match
-      @local.drive_effect_sources_before_keyed(
-        scope,
-        task,
-        current,
-        () => {
-          @async.sleep(0)
-          current()
-        },
-        (_, action) => {
-          ports.with_request(journal, () => {
-            action()
-            true
-          }) catch {
-            _ => false
-          }
-        },
+      @local.bind_installed_effect_managed_keyed_source_host(
+        run, captured, lookup,
       ) {
       Ok(_) => ()
-      Err(issue) => {
-        self.keyed_task_scope = None
-        self.suffix_failure = Some(issue)
-        raise NativeLocalDirectFileEffectIssue::Execution(
-          @local.local_values_execution_failure_issue(issue),
-        )
-      }
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
     }
-  }
-  let prefix = ports.with_request(journal, () => {
     match
-      @local.start_installed_effect_keyed_prefix(
+      self.issue_keyed_file_source_evidence(
         run,
-        self._retained_prepared,
-        self.first.request,
         captured,
-        keyed,
-        task_scope=self.keyed_task_scope,
+        lookup,
+        started,
+        (ports.clock)(),
       ) {
-      Ok(value) => value
-      Err(_) => raise unavailable
+      Ok(_) => ()
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
     }
   })
-  while true {
-    guard current() else {
-      raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
-    }
-    let advanced = ports.with_request(journal, () => {
-      @local.advance_installed_source_keyed_prefix(prefix, 1024)
-    })
-    match advanced {
-      Ok(@compute_local.Continue(..)) => @async.sleep(0)
-      Ok(@compute_local.Complete(output, ..)) =>
-        return ports.with_request(journal, () => {
-          guard current() else {
-            raise NativeLocalDirectFileEffectIssue::Authority(
-              AuthorizationDenied,
-            )
-          }
-          match
-            @local.complete_installed_source_keyed_prefix(
-              prefix, output, captures, max_entries, max_name_bytes,
-            ) {
-            Ok(value) => (value, captures)
-            Err(issue) =>
-              raise NativeLocalFileEffectAcquisitionIssue::KeyedSource(
-                KeyedSource(issue),
-              )
-          }
-        })
-      _ => {
-        if @local.installed_source_keyed_prefix_workspace_failure(prefix)
-          is Some(issue) {
-          raise NativeLocalDirectFileEffectIssue::Execution(
-            @local.Driver(issue),
-          )
-        }
-        raise unavailable
-      }
-    }
-  } nobreak {
-    raise unavailable
-  }
 }
 
 ///|

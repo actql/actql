@@ -1140,27 +1140,14 @@ pub fn complete_client_keyed_lookup_dag_input(
     @strategy_view.graph_has_original_task_bindings(graph, prepared.graph) else {
     return Err(ForeignLeft)
   }
-  let current = match (lookup.left.composed, lookup.left.source) {
-    (Some(original), None) =>
-      original.origin is SourceReadOrigin(owner, same, selected) &&
-      physical_equal(owner, prepared) &&
-      physical_equal(same, run) &&
-      selected == lookup_index &&
-      client_composed_keyed_original_current(original)
-    (None, Some(source)) =>
-      decisions
-      .lookup_left_acquisitions(lookup_index)
-      .map(left => {
-        left.any(index => {
-          decisions.at(index) is Some(dependency) &&
-          dependency.delivery is @strategy_view.Completed(completed, _) &&
-          @strategy.captured_task_source_matches(run, completed.task, source)
-        })
-      })
-      .unwrap_or(false)
-    _ => false
+  guard lookup.left.composed is Some(original) &&
+    original.origin is SourceReadOrigin(owner, same, selected) &&
+    physical_equal(owner, prepared) &&
+    physical_equal(same, run) &&
+    selected == lookup_index &&
+    client_composed_keyed_original_current(original) else {
+    return Err(ForeignLeft)
   }
-  guard current else { return Err(ForeignLeft) }
   finish_client_keyed_lookup_input(lookup).bind(read => {
     @strategy.complete_captured_supplied_input(run, lookup_index, read).map_err(_ => {
         Assembly("ForeignCapturedGraph")

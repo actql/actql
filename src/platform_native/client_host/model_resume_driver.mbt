@@ -53,7 +53,7 @@ priv struct NativeModelLookupOccurrence {
   model : Int32
   graph : @host.ClientInferPlanGraph
   keyed : @host.ClientKeyedAcquisition
-  mut lookup : @host.ClientKeyedLookupInput?
+  holding : Ref[@host.ClientKeyedLookupInput?]
   mut physical : (String, String)?
   mut entries : (NativeClientMockModelWork, Int32, Int32)?
   mut dependencies : Array[@publication.CapturedEffectDependencyBody]?
@@ -114,7 +114,7 @@ fn effect_model_lookup_material(
             model: index,
             graph,
             keyed,
-            lookup: None,
+            holding: Ref(None),
             physical: None,
             entries: None,
             dependencies: None,

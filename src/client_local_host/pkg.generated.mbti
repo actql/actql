@@ -116,8 +116,6 @@ pub fn[I] adopt_request_recovered_effect_model_run(ClientRequestPreparation[I], 
 
 pub fn advance_client_infer_input(ClientInferInputExecution, Int32) -> Result[ClientInferInputPoll, ClientInferInputIssue]
 
-pub fn advance_client_original_composed_keyed_prefix(ClientOriginalComposedKeyedPrefix, Int32) -> Result[@local.ManagedProviderPoll, @connector_sdk.FixedComputeIssue]
-
 pub fn advance_client_original_keyed_prefix_input(ClientOriginalKeyedPrefixInput, Int32) -> Result[@local.ManagedProviderPoll, @connector_sdk.FixedComputeIssue]
 
 pub fn advance_client_serialization_prefix(ClientSerializationPrefix, Int32) -> Result[@local.ManagedProviderPoll, @connector_sdk.FixedComputeIssue]
@@ -127,8 +125,6 @@ pub fn advance_installed_effect_dependency_capture(ClientInstalledManagedRun, @r
 pub fn advance_installed_relation_sample_debug_entry(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, @execution_authorization.AdmittedAccountConfiguration, String, String, InstalledRelationSampleEntryCommand, acknowledge_breakpoint? : (String, String, String) -> Bool) -> Result[Unit, InstalledRelationSampleStartIssue]
 
 pub fn advance_installed_relation_sample_start_control(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, @execution_authorization.AdmittedAccountConfiguration, String, String, Bool) -> Result[Unit, InstalledRelationSampleStartIssue]
-
-pub fn advance_installed_source_keyed_prefix(ClientInstalledSourceKeyedPrefix, Int32) -> Result[@local.ManagedProviderPoll, @connector_sdk.FixedComputeIssue]
 
 pub fn advance_program_capture(ClientProgramCapture, Int32) -> Result[(Bool, Int32), ClientClosedValuesPreparationIssue]
 
@@ -354,8 +350,6 @@ pub fn cleanup_client_original_keyed_prefix_input(ClientOriginalKeyedPrefixInput
 
 pub fn cleanup_client_serialization_prefix(ClientSerializationPrefix) -> Result[Bool, ClientSerializationPrefixIssue]
 
-pub fn cleanup_installed_effect_keyed_prefix(ClientInstalledManagedRun) -> Bool
-
 pub fn cleanup_installed_managed_keyed_serialization_prefix(ClientInstalledManagedRun, ClientInstalledManagedKeyedPreparation) -> Result[Bool, ClientInstalledManagedRunIssue]
 
 pub fn cleanup_installed_managed_serialization_prefix(ClientInstalledManagedRun, ClientInstalledManagedSerializationPreparation) -> Result[Bool, ClientInstalledManagedRunIssue]
@@ -371,8 +365,6 @@ pub fn client_acquired_serialization_prefix_capacity(@run_publication_host.Prepa
 pub fn client_adopted_source_transfer_export_limits(@execution_query.CapturedInputSource, @client_row_source_host.RowAcquisition, Int32, Int32) -> Result[@run_publication_host.PublicationOutputExportLimits, ClientSourceCaptureIssue]
 
 pub fn[T] client_capture_input_inventory() -> ClientCaptureInputInventory[T]
-
-pub fn client_composed_source_root_control_bytes(@execution_relation.GeneratedSequence) -> Int64?
 
 pub fn client_compute_requires_release(Bool) -> Bool
 
@@ -394,7 +386,7 @@ pub fn client_http_request_body_lane(String, target_read_active? : () -> Bool) -
 
 pub fn client_infer_completed_input(ClientInferInputExecution) -> @execution_relation.CompletedOutput?
 
-pub fn client_infer_completed_result_artifact_input(ClientInferInputExecution, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectLocalManifest, sources? : @run_publication_host.ClientInferComposedSources?) -> Result[@run_publication_host.ClientInferResultArtifactInput, @run_publication_host.ClientInferCallScopeIssue]
+pub fn client_infer_completed_result_artifact_input(ClientInferInputExecution, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectLocalManifest) -> Result[@run_publication_host.ClientInferResultArtifactInput, @run_publication_host.ClientInferCallScopeIssue]
 
 pub fn client_infer_completed_whole_result_artifact_input(ClientInferInputExecution, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, reader? : @run_publication_host.ClientInferWholeResultReaderOriginal?) -> Result[@run_publication_host.ClientInferResultArtifactInput, @run_publication_host.ClientInferCallScopeIssue]
 
@@ -451,10 +443,6 @@ pub fn client_local_resource_policy() -> ClientLocalResourcePolicy
 pub fn client_local_run_installation_publication_target(@decode_core.Cursor) -> Result[(String, String), ClientLocalRunInstallationDataIssue]
 
 pub fn client_local_values_start_capacity(@physical_resources.Ledger) -> Result[Unit, @physical_resources.LedgerIssue]
-
-pub fn client_original_composed_keyed_prefix_execution(ClientOriginalComposedKeyedPrefix) -> ClientSerializationPrefix
-
-pub fn client_original_composed_keyed_prefix_workspace_failure(ClientOriginalComposedKeyedPrefix) -> @driver.LocalDispatchIssue?
 
 pub fn client_original_keyed_content_suffix_capacity(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedAcquisition, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool) -> @execution_relation.ExecutionCapacity?
 
@@ -540,8 +528,6 @@ pub fn[I] complete_and_adopt_request_effect_run(ClientRequestPreparation[I], I, 
 
 pub fn complete_client_local_content_step(ClientLocalContentStep, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientSerializationInputEvidence, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientSerializationGenerationIssue]
 
-pub fn complete_client_original_composed_keyed_prefix(ClientOriginalComposedKeyedPrefix, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead, @run_publication_host.ClientKeyedRequestIssue]
-
 pub fn complete_installed_effect_discarded_response_projection(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn complete_installed_effect_operation_construction(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
@@ -555,8 +541,6 @@ pub fn complete_installed_effect_operation_ledger_codec(ClientInstalledManagedRu
 pub fn complete_installed_effect_operation_response_projection(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn complete_installed_effect_owned_physical_operation(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
-
-pub fn complete_installed_source_keyed_prefix(ClientInstalledSourceKeyedPrefix, @execution_relation.CompletedOutput, Array[@client_row_source_host.RowCapturedInput], Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead, @run_publication_host.ClientKeyedRequestIssue]
 
 pub fn[I, S] complete_installed_source_material(@physical_resources.PreparationCapacity[I, (S, @client_source_publication.PreparedPublishedQueryEnvironment)], I, S, @client_source_publication.PreparedPublishedQueryEnvironment, @execution_relation.ExecutionCapacity) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
 
@@ -601,8 +585,6 @@ pub fn declared_http_list_issue(@declared_list.ListIssue) -> InstalledHttpSource
 pub fn decode_funded_installed_http_base64(String, Int32, (Int32, Int32) -> @execution_relation.ExecutionCapacity?, (Int64, Int64) -> Bool) -> Result[Bytes, InstalledHttpSourceBase64Issue]
 
 pub fn[I] discard_original_effect_run_explanation(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract, reclaim? : Bool) -> Result[Unit, ClientRequestStaticContextIssue]
-
-pub async fn drive_effect_sources_before_keyed(LocalValuesTaskExecutionScope[LocalValuesExecution], Int32, () -> Bool, async () -> Bool noraise, (Int32, () -> Unit) -> Bool) -> Result[Unit, LocalValuesExecutionFailure] noraise
 
 pub fn[Output] drive_local_task_execution_scope(LocalValuesTaskExecutionScope[Output]) -> Result[Output, LocalValuesExecutionFailure]
 
@@ -1018,8 +1000,6 @@ pub fn installed_source_integer(@decode_core.ObjectView, String, maximum? : Int6
 
 pub fn installed_source_json_construction_capacity(Int64, Int64, Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_source_keyed_prefix_workspace_failure(ClientInstalledSourceKeyedPrefix) -> @driver.LocalDispatchIssue?
-
 pub fn installed_source_object(@decode_core.ObjectView, String, Array[String]) -> @decode_core.ObjectView raise InstalledSourceSettingsIssue
 
 pub fn installed_source_read_provider_matches(ClientInstalledSourceRead, @client_row_source_host.RowAcquisition, @execution_relation.ExecutionCapacity) -> Bool
@@ -1143,8 +1123,6 @@ pub fn open_captured_local_retained_host(@run_publication_host.PreparedClientPro
 pub fn open_captured_local_retained_host_on_ledger(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, requirements? : ClientLocalRequirements?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
 pub fn open_installed_effect_managed_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, Array[@execution_query.CapturedInputSource], source_results? : Array[(Int32, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedSegmentInputs)]) -> Result[(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, Array[@execution_relation.GeneratedSequence])?, ClientInstalledManagedRunIssue]
-
-pub fn open_installed_effect_managed_keyed_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, Array[@execution_query.CapturedInputSource], @run_publication_host.ClientKeyedLookupInput) -> Result[(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, Array[@execution_relation.GeneratedSequence])?, ClientInstalledManagedRunIssue]
 
 pub fn open_installed_managed_capture_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[@execution_query.CapturedInputSource], bind_compute? : ((ClientInstalledManagedCapturePlan, @physical_strategy_host.CapturedDAG) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Error])?) -> (@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence]) raise ClientInstalledCaptureHostIssue
 
@@ -1894,8 +1872,6 @@ pub fn start_client_infer_suffix(@execution_relation.GeneratedSequence, Array[@e
 
 pub fn start_client_original_captured_serialization_prefix(@run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.PreparedClientProgram, Int32, Int32, @client_row_source_host.RowSourceCapture, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, workspace? : @execution_relation.ExecutionCapacity?) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue]
 
-pub fn start_client_original_composed_keyed_prefix(@run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture], @execution_relation.GeneratedSequence, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> Result[ClientOriginalComposedKeyedPrefix, ClientSerializationPrefixIssue]
-
 pub fn start_client_original_keyed_content_suffix(@run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientOriginalKeyedPrefixLookup, @run_publication_host.ClientKeyedAcquisition, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue]
 
 pub fn start_client_original_keyed_direct_row_acquisition(@run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowAcquisition, String, (@client_row_source_host.RowAttempt) -> Bool, Int64, Int64) -> Result[@client_row_source_host.RowRun, ClientOriginalRowAcquisitionIssue]
@@ -1934,9 +1910,7 @@ pub fn start_client_serialization_prefix(@run_publication_host.PreparedClientPro
 
 pub fn start_client_serialized_infer_input(@run_publication_host.ClientInferOccurrence, @execution_relation.GeneratedSequence, Int32, @execution_relation.CompletedOutput, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.InferPreparationLimits) -> Result[ClientInferInputExecution, ClientInferInputIssue]
 
-pub fn start_installed_effect_keyed_capture_input(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientEffectKeyedPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], Int32, Int32, Int32, Int32, left? : @run_publication_host.ClientKeyedLeftRead?) -> Result[@run_publication_host.ClientKeyedLookupInput, ClientInstalledManagedRunIssue]
-
-pub fn start_installed_effect_keyed_prefix(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientKeyedAcquisition, task_scope~ : LocalValuesTaskExecutionScope[LocalValuesExecution]?) -> Result[ClientInstalledSourceKeyedPrefix, ClientSerializationPrefixIssue]
+pub fn start_installed_effect_keyed_capture_input(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientEffectKeyedPlanGraph, @run_publication_host.ClientKeyedAcquisition, @physical_strategy_host.CapturedEffectRunDAG, Array[@client_row_source_host.RowCapturedInput], Int32, Int32, Int32, Int32, ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[@run_publication_host.ClientKeyedLookupInput, ClientInstalledManagedRunIssue]
 
 pub fn start_installed_effect_operation(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -1951,12 +1925,6 @@ pub fn start_installed_managed_serialization_prefix(ClientInstalledManagedRun, @
 pub fn start_installed_managed_terminal_serialization(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, captures? : Array[@client_row_source_host.RowSourceCapture]?) -> Result[(ClientInstalledManagedSerializationPreparation, ClientSerializationPrefix, ClientSerializationOutputDemand), ClientInstalledManagedRunIssue]
 
 pub fn start_installed_managed_whole_serialization_prefix(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, ClientInstalledManagedSerializationPreparation, Array[@client_row_source_host.RowSourceCapture]) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue]
-
-pub fn start_installed_original_composed_keyed_host_prefix(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> Result[ClientOriginalComposedKeyedPrefix, ClientSerializationPrefixIssue]
-
-pub fn start_installed_original_composed_keyed_input_prefix(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> Result[ClientOriginalComposedKeyedPrefix, ClientSerializationPrefixIssue]
-
-pub fn start_installed_original_composed_keyed_prefix(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> Result[ClientOriginalComposedKeyedPrefix, ClientSerializationPrefixIssue]
 
 pub fn start_installed_original_source_rows(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, (@client_row_source_host.RowAttempt) -> Bool, Int64, Int64, listing? : Bool, response_capacity? : Bool) -> Result[@client_row_source_host.RowRun, ClientInstalledSourceReadIssue]
 
@@ -2359,8 +2327,6 @@ pub(all) struct ClientInstalledPendingKeyedInput {
   acquisition : @run_publication_host.ClientKeyedAcquisition
   compiled : @run_publication_host.ClientCompiledRun
   definition : @run_publication.PublicationContract
-  retain_cleanup : (() -> Bool) -> Unit
-  yield_turn : async () -> Bool noraise
   receive : async (@run_publication_host.ClientKeyedLeftRead, Array[@client_row_source_host.RowSourceCapture], @physical_resources.Ledger) -> Result[@run_publication_host.ClientKeyedLookupInput, LocalValuesExecutionIssue] noraise
   refuse : (@run_publication_host.ClientKeyedRequestIssue) -> LocalValuesExecutionIssue
 }
@@ -2394,8 +2360,6 @@ pub(all) enum ClientInstalledReceivedRowsWorkspace {
 }
 
 type ClientInstalledSequenceContracts
-
-type ClientInstalledSourceKeyedPrefix
 
 type ClientInstalledSourceRead
 
@@ -2571,8 +2535,6 @@ pub(all) struct ClientModelPublicationSources {
   started_at : String
   completed_at : String
 }
-
-type ClientOriginalComposedKeyedPrefix
 
 type ClientOriginalExplanationCapture
 

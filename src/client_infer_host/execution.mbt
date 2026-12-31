@@ -641,21 +641,8 @@ fn start_occurrence(
     Err(issue) => return Err(issue)
   }
   let limits = { ..limits, model, }
-  // The same completed keyed producer has already debited this work. Retain
-  // its cumulative history before constructing the remaining input, while
-  // each later child/component reports only its newly performed work.
-  let entry_work = composed_sources
-    .bind(sources => {
-      @publication_host.client_infer_composed_keyed_lookup(sources, occurrence).bind(lookup => {
-          @publication_host.client_composed_keyed_lookup_prefix_work(
-            lookup, occurrence,
-          )
-        },
-      )
-    })
-    .unwrap_or(0L)
   if prior_input_work < 0L ||
-    prior_input_work > limits.input.max_work.to_int64() - entry_work {
+    prior_input_work > limits.input.max_work.to_int64() {
     return Err(InvalidAdvance)
   }
   let input = match start_input(limits) {
@@ -691,9 +678,9 @@ fn start_occurrence(
     cancelled: false,
     advancing: false,
     reclaimed: false,
-    entry_work: entry_work + prior_input_work,
-    work: entry_work + prior_input_work,
-    child_work: entry_work,
+    entry_work: prior_input_work,
+    work: prior_input_work,
+    child_work: 0L,
     output_uses: 0,
     run_binding: None,
     original_preparation: None,
@@ -1319,7 +1306,6 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
                 index,
                 artifact,
                 manifest,
-                sources=active.composed_sources,
               )
             }
           WholeResult(index, artifact, manifest, reader) =>

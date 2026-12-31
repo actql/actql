@@ -1565,7 +1565,6 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
   bound : @host.PreparedClientEffectRun,
   captured_inputs : Array[@rows.RowCapturedInput],
   restored~ : Array[NativeRecoveredEffectQuery],
-  keyed~ : @host.ClientKeyedLookupInput? = None,
 ) -> Result[
   (
     @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -1579,14 +1578,7 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let opened = match keyed {
-    Some(lookup) =>
-      @local.open_installed_effect_managed_keyed_host(
-        run, bound, sources, lookup,
-      )
-    None => @local.open_installed_effect_managed_host(run, bound, sources)
-  }
-  opened.bind(opened => {
+  @local.open_installed_effect_managed_host(run, bound, sources).bind(opened => {
     match opened {
       Some((host, captured, _)) => Ok((host, captured))
       None => Err(Unsupported)
@@ -1666,40 +1658,4 @@ fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
     sources.push(source)
   }
   Ok(sources)
-}
-
-///|
-/// Advance the selected Effect on the captured graph under its managed Run.
-pub fn NativeLocalEffectCompilation::drive_file_effect_tasks(
-  self : Self,
-  run : @local.ClientInstalledManagedRun,
-  host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  captured : @strategy.CapturedEffectRunDAG,
-  current : () -> Bool,
-  start_time~ : (() -> String)? = None,
-) -> Result[@local.LocalValuesExecution, @local.LocalValuesExecutionFailure] {
-  @local.execute_retained_effect_local_tasks_guarded(
-    host,
-    captured,
-    256,
-    100000,
-    () => {
-      current() &&
-      @local.check_installed_effect_managed_run(
-        run,
-        self.materials.prepared,
-        self.request,
-      )
-      is Ok(_) &&
-      start_time
-      .map(now => {
-        @host.client_effect_run_start_current(
-          self.allowed,
-          self.definition,
-          now(),
-        )
-      })
-      .unwrap_or(true)
-    },
-  )
 }

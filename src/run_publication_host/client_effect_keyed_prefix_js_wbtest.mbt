@@ -127,10 +127,10 @@ fn split_keyed_query_listing(
 }
 
 ///|
-fn check_split_keyed_effect(
+async fn check_split_keyed_effect(
   named_result : Bool,
   writer_slice~ : Bool = false,
-) -> Unit raise {
+) -> Unit {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
     split=true,
     named_result~,
@@ -250,20 +250,6 @@ fn check_split_keyed_effect(
     [first.2, second.2],
     ledger,
   ).unwrap()
-  guard @acquisition.keyed_join_left(keyed.binding.join)
-    is @pipeline.Step(left_step) else {
-    fail("original UNION ALL step")
-  }
-  let component = plan.component
-  let full = @execution.prepare_generated_sequence(
-    whole_source_capture_contracts(),
-    component.original.fragments.left.sequence,
-    [],
-    [],
-    10000,
-    1000000,
-  ).unwrap()
-  let sequence = @execution.select_generated_sequence_range(full, 0, left_step).unwrap()
   let execution = string_try_number_execution_limits()
   let measurement : @execution.FixedInputGuardMeasureLimits = {
     max_work: 100000,
@@ -278,395 +264,287 @@ fn check_split_keyed_effect(
     max_nodes: 10000,
     max_depth: 20,
   }
-  // Install strategy search before the completed lookup advances the Run generation.
-  let compute = if named_result {
-    let (execute, _, row, _) = prepare_split_keyed_compute_host(
-      prepared, host, execution, measurement, wire,
-    )
-    Some((execute, row))
-  } else {
-    None
-  }
-  let provider = @local.local_bounded_relation_provider(
-    execution, measurement, sequence,
-  ).unwrap()
-  guard prepare_client_effect_keyed_prefix_inputs(
-      parent,
-      host,
-      sequence,
-      10000,
-      20000,
-      borrow_managed=None,
-    )
-    is Ok(inputs) else {
-    fail("borrow original completed listing edges")
-  }
-  for (step, port, read) in inputs {
-    assert_true(
-      @execution.producer_read_matches_operation_input(
-        read,
-        keyed.owner,
-        step,
-        port,
-      ),
-      msg="exact append input binding",
-    )
-    assert_true(
-      @execution.producer_read_has_cell_access(read),
-      msg="original append input cell access",
-    )
-  }
-  assert_eq(inputs.length(), 2, msg="two append operands")
-  assert_eq(
-    @execution.generated_sequence_step_count(sequence),
-    1,
-    msg="append sequence",
+  let (open_scope, row_limits, sequences) = prepare_split_keyed_compute_host(
+    prepared, host, execution, measurement, wire,
   )
-  guard @local.managed_provider_capacity(provider, sequence) is Some(capacity) else {
-    fail("quote split prefix")
-  }
-  let reservation = match
-    @resources.reserve_attempt(
-      ledger,
-      0L,
-      @execution.execution_capacity_retained_bytes(capacity),
-      @execution.execution_capacity_execution_bytes(capacity),
-      quantities=@resources.quantity_neutral_amounts(ledger),
-    ) {
-    Ok(value) => value
-    Err(issue) => fail("reserve split prefix: " + @debug.to_string(issue))
-  }
-  let child = match
-    @local.start_managed_provider_with_inputs_and_execution(
-      provider,
-      sequence,
-      inputs.map(input => @local.managed_provider_relation_input(input.2)),
-      execution.rows.max_rows,
-      measurement.max_bytes,
-      execution,
-    ) {
-    Ok(value) => value
-    Err(Execution(InputSet)) => fail("UNION ALL provider InputSet")
-    Err(Guard(_)) => fail("UNION ALL provider Guard")
-    Err(InputUnavailable) => fail("UNION ALL provider InputUnavailable")
-    Err(CommonInputRows) => fail("UNION ALL provider CommonInputRows")
-    Err(CapacityContract) => fail("UNION ALL provider CapacityContract")
-    Err(UnsupportedInputShape) =>
-      fail("UNION ALL provider UnsupportedInputShape")
-    Err(InvalidLimits) => fail("UNION ALL provider InvalidLimits")
-    Err(Execution(_)) => fail("UNION ALL provider Execution")
-    Err(_) => fail("start original UNION ALL provider")
-  }
-  let mut output = None
-  let mut total_work = 0L
-  for _ in 0..<10000 {
-    match @local.advance_managed_provider(child, 31) {
-      Ok(@local.Complete(value, work~, ..)) => {
-        total_work += work
-        output = Some(value)
-        break
-      }
-      Ok(@local.Continue(work~, ..) | @local.Settling(_, work~, ..)) =>
-        total_work += work
-      _ => fail("original UNION ALL must complete")
-    }
-  }
-  guard output is Some(completed) else { fail("UNION ALL did not finish") }
-  guard @execution.retain_completed_segment_inputs(
-      completed, sequence, inputs, 10000,
-    )
-    is Some(_) else {
-    fail("UNION ALL response receipt")
-  }
-  guard prepare_client_effect_keyed_prefix_left(
-      parent,
-      host,
-      [first.3, second.3],
-      sequence,
-      inputs,
-      completed,
-      reservation,
-      total_work,
-      10000,
-      20000,
-    )
-    is Ok(left) else {
-    fail("bind completed UNION ALL left")
-  }
-  assert_eq(client_keyed_left_read_rows(left), Some(2))
-  guard left.source is None && left.composed is Some(composed) else {
-    fail("original composed listing prefix")
-  }
-  assert_true(client_keyed_left_source_matches(left, first.2))
-  assert_true(client_keyed_left_source_matches(left, second.2))
-  assert_false(
-    client_keyed_left_source_matches(
-      { ..left, composed: Some({ ..composed, host: None, }), },
-      first.2,
-    ),
-  )
-  let lookup = match
-    start_client_effect_keyed_prefix_lookup_input(
-      parent, left, 1000000, 1000000, 100000,
-    ) {
-    Ok(value) => value
-    Err(Assembly(reason)) => fail("start split Keyed lookup: " + reason)
-    Err(ForeignLeft) => fail("start split Keyed lookup: ForeignLeft")
-    Err(_) => fail("start split Keyed lookup")
-  }
-  assert_true(client_effect_keyed_lookup_matches_parent(lookup, parent, ledger))
-  let values : @execution.ValueLimits = {
-    max_nodes: 10000,
-    max_text_bytes: 20000,
-    max_depth: 20,
-    max_work: 100000,
-  }
-  let original_reads = [
-    @row_host.row_capture_original_read(first.1),
-    @row_host.row_capture_original_read(second.1),
-  ]
-  for index, entry in [first, second] {
-    let (_, capture, source, _, acquisition) = entry
-    let requirement = @row_host.row_acquisition_requirement(acquisition)
-    let identity = @query.identify_captured_source_relation(
-      source,
-      1,
-      values,
-      wire,
-      wire,
-      { max_fields: 10, max_bytes: 20000, max_nodes: 10000, max_depth: 20, },
-      20000,
-      retain_body_bytes=20000,
-    ).unwrap()
-    let logical = issue_captured_source_input_logical(
-      client_effect_program_view(prepared).graph,
-      source,
-      identity,
-      requirement,
-      task=index,
-    ).unwrap()
-    let observation = @row_host.issue_row_source_evidence(
-      acquisition,
-      capture,
-      identity,
-      logical,
-      client_request_authority_scope_cid(request),
-      @planning.query_requirement_source_evidence_facts(requirement).unwrap().source_data_policy_cid,
-      "2026-11-15T00:00:01.000Z",
-    ).unwrap()
-    match
-      prepare_client_effect_keyed_generic_source_metadata(
-        parent,
-        lookup,
-        identity,
-        logical,
-        observation,
-        generic_keyed_retention_fixture(),
-        1000000,
-        100000,
-        100,
-        index~,
-        retained_source_metadata=0L,
-      ) {
-      Ok(_) => ()
-      Err(Assembly(reason)) => fail("split Source metadata: " + reason)
-      Err(_) => fail("split Source metadata")
-    }
-  }
-  let content = keyed_completion_content()
-  let reference_issuer = @values.bind_reference_issuer(
-    (_, text) => text == resource || text == content,
-    _ => true,
-  )
+  let (_, receiver, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
+  let slot = Ref(None)
   let children = []
-  for
-    row, (expected, version) in [
-      ("first.txt", "first"),
-      ("second.txt", "second"),
-    ] {
-    let selected = keyed_work_request(lookup, row)
-    assert_eq(find_client_keyed_lookup_response(lookup, selected).unwrap(), -1)
-    let locator = match
-      start_client_composed_keyed_file_locator(
-        lookup,
-        selected,
-        [first.2, second.2],
-        original_reads,
-      ) {
-      Ok(value) => value
-      Err(Assembly(reason)) => fail("open locator: " + reason)
-      Err(_) => fail("open original locator")
-    }
-    let mut path = None
-    for _ in 0..<10000 {
-      match advance_client_keyed_file_locator(locator) {
-        Ok(Some(value)) => {
-          path = Some(value)
-          break
+  let receive : (Int32, @strategy.CapturedManagedRelationRead) -> (async () -> Result[
+    Unit,
+    @local_query_time.LocalValuesExecutionIssue,
+  ] noraise)? = (task, borrow) => {
+    guard task == receiver else { return None }
+    Some(fn() noraise {
+      try {
+        let left = prepare_client_effect_bound_keyed_left(
+          parent,
+          host,
+          @row_host.borrow_dag_row_captured_inputs(
+            [first.3, second.3],
+            ledger,
+            10000,
+          ).unwrap(),
+          sequences[receiver],
+          10000,
+          20000,
+          Some(borrow),
+        ).unwrap()
+        assert_eq(client_keyed_left_read_rows(left), Some(2))
+        assert_true(client_keyed_left_source_matches(left, first.2))
+        assert_true(client_keyed_left_source_matches(left, second.2))
+        let lookup = match
+          start_client_effect_keyed_prefix_lookup_input(
+            parent, left, 1000000, 1000000, 100000,
+          ) {
+          Ok(value) => value
+          Err(Assembly(reason)) => fail("start split Keyed lookup: " + reason)
+          Err(ForeignLeft) => fail("start split Keyed lookup: ForeignLeft")
+          Err(_) => fail("start split Keyed lookup")
         }
-        Ok(None) => ()
-        Err(Assembly(reason)) => fail("scan locator: " + reason)
-        Err(_) => fail("scan original locator")
-      }
-    }
-    assert_eq(path, Some(expected))
-    let acquisition = @row_host.prepare_keyed_row_acquisition(
-      keyed.owner,
-      keyed.facts,
-      selected.request,
-      declaration,
-      {
-        page: { max_bytes: 4096, max_nodes: 1000, max_depth: 32, max_rows: 1, },
-        retention: values,
-        request: {
+        assert_true(
+          client_effect_keyed_lookup_matches_parent(lookup, parent, ledger),
+        )
+        let values : @execution.ValueLimits = {
+          max_nodes: 10000,
+          max_text_bytes: 20000,
+          max_depth: 20,
           max_work: 100000,
-          max_pairs: 10,
-          values: { max_nodes: 2000, max_depth: 32, max_text_bytes: 32768, },
-        },
-        wire,
-      },
-    ).unwrap()
-    let child = @row_host.start_accounted_keyed_row_acquisition(
-      acquisition,
-      "split-response-" + row.to_string(),
-      _ => true,
-      ledger,
-      8192L,
-      4096L,
-      _ => true,
-    ).unwrap()
-    children.push(child)
-    @row_host.begin_keyed_row_run(
-      child,
-      reference_issuer=Some(reference_issuer),
-    ).unwrap()
-    let response = @utf8.encode(
-      "[{\"content\":" +
-      content +
-      ",\"media_type\":\"application/pdf\",\"path\":\"" +
-      expected +
-      "\",\"resource\":" +
-      resource +
-      ",\"version\":\"" +
-      version +
-      "\"}]",
-    )
-    let bytes = response.length().to_int64()
-    observe_client_keyed_request_attempt(selected, 0L, 0L).unwrap()
-    observe_client_keyed_response(selected, bytes, bytes, 0L).unwrap()
-    @row_host.begin_row_run_keyed_page(child, response).unwrap()
-    while @row_host.advance_row_run_keyed_page(child, 31).unwrap()
-          is @row_host.KeyedPageContinue(..) {
-      ()
-    }
-    @row_host.finish_row_run(child).unwrap()
-    let capture = @row_host.retain_keyed_row_run(child).unwrap()
-    finish_client_keyed_request_io(selected, 0L).unwrap()
-    begin_client_keyed_lookup_response(
-      lookup,
-      selected,
-      @row_host.keyed_row_capture_read(capture).unwrap(),
-      capture=Some(capture),
-    ).unwrap()
-    while !advance_client_keyed_lookup_input(lookup, 31).unwrap() {
-      ()
-    }
+        }
+        let original_reads = [
+          @row_host.row_capture_original_read(first.1),
+          @row_host.row_capture_original_read(second.1),
+        ]
+        for index, entry in [first, second] {
+          let (_, capture, source, _, acquisition) = entry
+          let requirement = @row_host.row_acquisition_requirement(acquisition)
+          let identity = @query.identify_captured_source_relation(
+            source,
+            1,
+            values,
+            wire,
+            wire,
+            {
+              max_fields: 10,
+              max_bytes: 20000,
+              max_nodes: 10000,
+              max_depth: 20,
+            },
+            20000,
+            retain_body_bytes=20000,
+          ).unwrap()
+          let logical = issue_captured_source_input_logical(
+            client_effect_program_view(prepared).graph,
+            source,
+            identity,
+            requirement,
+            task=index,
+          ).unwrap()
+          let observation = @row_host.issue_row_source_evidence(
+            acquisition,
+            capture,
+            identity,
+            logical,
+            client_request_authority_scope_cid(request),
+            @planning.query_requirement_source_evidence_facts(requirement).unwrap().source_data_policy_cid,
+            "2026-11-15T00:00:01.000Z",
+          ).unwrap()
+          match
+            prepare_client_effect_keyed_generic_source_metadata(
+              parent,
+              lookup,
+              identity,
+              logical,
+              observation,
+              generic_keyed_retention_fixture(),
+              1000000,
+              100000,
+              100,
+              index~,
+              retained_source_metadata=0L,
+            ) {
+            Ok(_) => ()
+            Err(Assembly(reason)) => fail("split Source metadata: " + reason)
+            Err(_) => fail("split Source metadata")
+          }
+        }
+        let content = keyed_completion_content()
+        let reference_issuer = @values.bind_reference_issuer(
+          (_, text) => text == resource || text == content,
+          _ => true,
+        )
+        for
+          row, (expected, version) in [
+            ("first.txt", "first"),
+            ("second.txt", "second"),
+          ] {
+          let selected = keyed_work_request(lookup, row)
+          assert_eq(
+            find_client_keyed_lookup_response(lookup, selected).unwrap(),
+            -1,
+          )
+          let locator = match
+            start_client_composed_keyed_file_locator(
+              lookup,
+              selected,
+              [first.2, second.2],
+              original_reads,
+            ) {
+            Ok(value) => value
+            Err(Assembly(reason)) => fail("open locator: " + reason)
+            Err(_) => fail("open original locator")
+          }
+          let mut path = None
+          for _ in 0..<10000 {
+            match advance_client_keyed_file_locator(locator) {
+              Ok(Some(value)) => {
+                path = Some(value)
+                break
+              }
+              Ok(None) => ()
+              Err(Assembly(reason)) => fail("scan locator: " + reason)
+              Err(_) => fail("scan original locator")
+            }
+          }
+          assert_eq(path, Some(expected))
+          let acquisition = @row_host.prepare_keyed_row_acquisition(
+            keyed.owner,
+            keyed.facts,
+            selected.request,
+            declaration,
+            {
+              page: {
+                max_bytes: 4096,
+                max_nodes: 1000,
+                max_depth: 32,
+                max_rows: 1,
+              },
+              retention: values,
+              request: {
+                max_work: 100000,
+                max_pairs: 10,
+                values: {
+                  max_nodes: 2000,
+                  max_depth: 32,
+                  max_text_bytes: 32768,
+                },
+              },
+              wire,
+            },
+          ).unwrap()
+          let child = @row_host.start_accounted_keyed_row_acquisition(
+            acquisition,
+            "split-response-" + row.to_string(),
+            _ => true,
+            ledger,
+            8192L,
+            4096L,
+            _ => true,
+          ).unwrap()
+          children.push(child)
+          @row_host.begin_keyed_row_run(
+            child,
+            reference_issuer=Some(reference_issuer),
+          ).unwrap()
+          let response = @utf8.encode(
+            "[{\"content\":" +
+            content +
+            ",\"media_type\":\"application/pdf\",\"path\":\"" +
+            expected +
+            "\",\"resource\":" +
+            resource +
+            ",\"version\":\"" +
+            version +
+            "\"}]",
+          )
+          let bytes = response.length().to_int64()
+          observe_client_keyed_request_attempt(selected, 0L, 0L).unwrap()
+          observe_client_keyed_response(selected, bytes, bytes, 0L).unwrap()
+          @row_host.begin_row_run_keyed_page(child, response).unwrap()
+          while @row_host.advance_row_run_keyed_page(child, 31).unwrap()
+                is @row_host.KeyedPageContinue(..) {
+            ()
+          }
+          @row_host.finish_row_run(child).unwrap()
+          let capture = @row_host.retain_keyed_row_run(child).unwrap()
+          finish_client_keyed_request_io(selected, 0L).unwrap()
+          begin_client_keyed_lookup_response(
+            lookup,
+            selected,
+            @row_host.keyed_row_capture_read(capture).unwrap(),
+            capture=Some(capture),
+          ).unwrap()
+          while !advance_client_keyed_lookup_input(lookup, 31).unwrap() {
+            ()
+          }
+        }
+        let read = match
+          finish_client_effect_keyed_generic_publication_input(
+            parent, lookup, "2026-11-15T00:00:02.000Z", 1000000, 100000, 100,
+          ) {
+          Ok(value) => value
+          Err(Assembly(reason)) => fail("split Keyed completion: " + reason)
+          Err(Dependency(Static(issue))) =>
+            fail("split Keyed catalog: " + @debug.to_string(issue))
+          Err(_) => fail("split Keyed completion")
+        }
+        assert_eq(@execution.supplied_relation_read_row_count(read), 2)
+        let dag = @strategy.captured_effect_run_dag(host)
+        let (acquisition, _, decisions) = bound_client_keyed_source_port(
+          keyed,
+          @strategy.captured_dag_graph(dag),
+        ).unwrap()
+        let foreign = decisions.lookup_left_acquisitions(acquisition).unwrap()[0]
+        assert_true(
+          @strategy.complete_captured_supplied_input(dag, foreign, read)
+          is Err(_),
+        )
+        @strategy.complete_captured_supplied_input(dag, acquisition, read).unwrap()
+        assert_true(
+          @strategy.complete_captured_supplied_input(dag, acquisition, read)
+          is Err(_),
+        )
+        assert_true(
+          client_effect_keyed_source_host_matches(parent, lookup, host),
+        )
+        slot.val = Some(lookup)
+        Ok(())
+      } catch {
+        error =>
+          Err(@local_query_time.LocalValuesExecutionIssue::Compute(error))
+      }
+    })
   }
-  let read = match
-    finish_client_effect_keyed_generic_publication_input(
-      parent, lookup, "2026-11-15T00:00:02.000Z", 1000000, 100000, 100,
-    ) {
-    Ok(value) => value
-    Err(Assembly(reason)) => fail("split Keyed completion: " + reason)
-    Err(Dependency(Static(issue))) =>
-      fail("split Keyed catalog: " + @debug.to_string(issue))
-    Err(_) => fail("split Keyed completion")
-  }
-  assert_eq(@execution.supplied_relation_read_row_count(read), 2)
-  let dag = @strategy.captured_effect_run_dag(host)
-  let (acquisition, _, decisions) = bound_client_keyed_source_port(
-    keyed,
-    @strategy.captured_dag_graph(dag),
-  ).unwrap()
-  let foreign = decisions.lookup_left_acquisitions(acquisition).unwrap()[0]
-  assert_true(
-    @strategy.complete_captured_supplied_input(dag, foreign, read) is Err(_),
+  let scope = open_scope(receive).unwrap()
+  let outcome : Result[
+    (@local_query_time.LocalValuesExecution, Array[(Int32, Double)]),
+    (@local_query_time.LocalValuesExecutionFailure, Unit?),
+  ] = @local_query_time.drive_scheduled_local_tasks(
+    scope,
+    _ => Ok(()),
+    () => 0.0,
+    () => true,
   )
-  @strategy.complete_captured_supplied_input(dag, acquisition, read).unwrap()
-  assert_true(
-    @strategy.complete_captured_supplied_input(dag, acquisition, read) is Err(_),
-  )
-  assert_true(client_effect_keyed_source_host_matches(parent, lookup, host))
-  if compute is Some((execute, row_limits)) {
+  let executed = outcome.map(value => value.0).map_err(failure => failure.0)
+  let lookup = slot.val.unwrap()
+  if named_result {
     check_split_keyed_result_and_writer(
-      prepared,
-      compilation,
-      host,
-      execute(),
-      execution,
-      row_limits,
-      wire,
-      writer_slice,
+      prepared, compilation, host, executed, execution, row_limits, wire, writer_slice,
     )
   } else {
-    let joined = @execution.prepare_generated_sequence(
-      whole_source_capture_contracts(),
-      component.original.fragments.joined.sequence,
-      [],
-      [],
-      10000,
-      1000000,
-    ).unwrap()
-    let (join, original_left, original_right) = prepare_client_keyed_lookup_join_inputs(
-      lookup, joined,
-    ).unwrap()
-    let join_provider = @local.local_bounded_relation_provider(
-      execution, measurement, join,
-    ).unwrap()
-    let join_child = @local.start_managed_provider_with_inputs_and_execution(
-      join_provider,
-      join,
-      [
-        @local.managed_provider_relation_input(original_left),
-        @local.managed_provider_supplied_relation_input(original_right),
-      ],
-      execution.rows.max_rows,
-      measurement.max_bytes,
-      execution,
-    ).unwrap()
-    let paths = []
-    for _ in 0..<10000 {
-      match @local.advance_managed_provider(join_child, 31).unwrap() {
-        @local.Continue(..) | @local.Settling(_, ..) => ()
-        @local.Complete(output, ..) => {
-          let storage = @execution.prepare_producer_storage(
-            output, 10000, 20000,
-          ).unwrap()
-          let schema = @execution.producer_storage_schema(storage)
-          let mut path = None
-          for column in 0..<@schema.field_count(schema) {
-            if @schema.field_at(schema, column).map(
-                @schema.field_reference_name,
-              ) ==
-              Some("path") {
-              path = Some(column)
-              break
-            }
-          }
-          for row in 0..<@execution.producer_storage_row_count(storage) {
-            guard @execution.producer_storage_cell(storage, row, path.unwrap())
-              is Some(@execution.Text(value)) else {
-              fail("read original joined path")
-            }
-            paths.push(value)
-          }
-          break
+    let original = executed.unwrap()
+    let paths = original
+      .rows()
+      .unwrap()
+      .map(row => {
+        guard @json.parse(row) is Object(fields) &&
+          fields.get("path") is Some(String(path)) else {
+          fail("read the original scheduled Lookup output")
         }
-        _ => fail("original JOIN did not complete")
-      }
-    }
+        path
+      })
     assert_eq(paths, ["first.txt", "second.txt"])
-    assert_true(@local.cleanup_managed_provider(join_child).unwrap())
+    assert_true(original.close())
   }
   let run = @strategy.captured_effect_run_dag(host)
   @strategy.stop_captured_dag(run)
@@ -683,8 +561,6 @@ fn check_split_keyed_effect(
     }
   }
   assert_true(retired)
-  assert_true(@local.cleanup_managed_provider(child).unwrap())
-  @resources.settle_reservation(ledger, reservation).unwrap()
   @row_host.close_accounted_row_run(first.0).unwrap()
   @row_host.close_accounted_row_run(second.0).unwrap()
   assert_true(
@@ -700,11 +576,12 @@ fn prepare_split_keyed_compute_host(
   measurement : @execution.FixedInputGuardMeasureLimits,
   wire : @execution.RowWireLimits,
 ) -> (
-  () -> Result[
-    @local_query_time.LocalValuesExecution,
-    @local_query_time.LocalValuesExecutionFailure,
-  ],
-  () -> Result[
+  (
+    (Int32, @strategy.CapturedManagedRelationRead) -> (async () -> Result[
+      Unit,
+      @local_query_time.LocalValuesExecutionIssue,
+    ] noraise)?,
+  ) -> Result[
     @local_query_time.LocalValuesTaskExecutionScope[
       @local_query_time.LocalValuesExecution,
     ],
@@ -774,26 +651,17 @@ fn prepare_split_keyed_compute_host(
     },
     captured_effect=Some(captured),
   ).unwrap()
-  let execute = () => {
-    @local_query_time.execute_retained_effect_local_tasks_guarded(
-      host,
-      captured,
-      256,
-      100000,
-      () => true,
-    )
-  }
-  let open_scope = () => {
+  let open_scope = acquire => {
     @local_query_time.open_retained_effect_local_tasks_guarded(
       host,
       captured,
       256,
       100000,
       () => true,
-      acquire_input=(_, _) => None,
+      acquire_input=acquire,
     )
   }
-  (execute, open_scope, input.row, sequences)
+  (open_scope, input.row, sequences)
 }
 
 ///|
@@ -931,17 +799,17 @@ fn check_split_keyed_result_and_writer(
 }
 
 ///|
-test "split keyed Effect reads both original listings through UNION ALL and resolves their own paths" {
+async test "split keyed Effect reads both original listings through UNION ALL and resolves their own paths" {
   check_split_keyed_effect(false)
 }
 
 ///|
-test "split keyed Effect publishes the original JOIN Result and retains one Writer input" {
+async test "split keyed Effect publishes the original JOIN Result and retains one Writer input" {
   check_split_keyed_effect(true)
 }
 
 ///|
-test "split keyed Effect keeps the original Named Result before Writer WHERE ORDER BY and LIMIT" {
+async test "split keyed Effect keeps the original Named Result before Writer WHERE ORDER BY and LIMIT" {
   check_split_keyed_effect(true, writer_slice=true)
 }
 
@@ -973,13 +841,29 @@ priv enum SplitKeyedPredecessorBorrow {
 }
 
 ///|
+async test "one original Whole listing supplies a Model-free Effect Lookup at its checked receiver" {
+  check_split_whole_keyed_predecessors(SameDAG, one_source=true)
+}
+
+///|
+async test "a restored Whole listing supplies the same Effect Lookup with zero new Direct acquisitions" {
+  check_split_whole_keyed_predecessors(
+    SameDAG,
+    restore_first=true,
+    one_source=true,
+  )
+}
+
+///|
 async fn check_split_whole_keyed_predecessors(
   selection : SplitKeyedPredecessorBorrow,
   restore_first~ : Bool = false,
+  one_source~ : Bool = false,
 ) -> Unit {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
-    split=true,
-    split_whole=true,
+    whole=one_source,
+    split=!one_source,
+    split_whole=!one_source,
     named_result=true,
   )
   let limits = run_materials_limits()
@@ -1055,7 +939,8 @@ async fn check_split_whole_keyed_predecessors(
     max_depth: 20,
     max_rows: 3,
   }
-  for stage, label in ["first", "second"] {
+  let labels = if one_source { ["first"] } else { ["first", "second"] }
+  for stage, label in labels {
     let requests = @context.program_identity_stage_requests(identity, stage).unwrap()
     let original = match
       @acquisition.select_source_acquisition_route(requests, 0, 1000000) {
@@ -1241,17 +1126,21 @@ async fn check_split_whole_keyed_predecessors(
     .iter()
     .map(index => decisions.at(index).unwrap().direct_read_index())
     .collect(),
-    [Some(0), Some(1)],
+    labels.mapi((index, _) => Some(index)),
   )
   assert_eq(@strategy.next_captured_task(dag), Some(0))
   assert_true(!@strategy.captured_task_completed(dag, 0))
-  assert_true(!@strategy.captured_task_completed(dag, 1))
+  if !one_source {
+    assert_false(@strategy.captured_task_completed(dag, 1))
+  }
   for stage, source in captures {
     let read = @query.captured_source_original_input_read(source).unwrap()
     assert_true(@strategy.source_input_dag_matches_read_at(dag, read, stage))
-    assert_true(
-      !@strategy.source_input_dag_matches_read_at(dag, read, 1 - stage),
-    )
+    if !one_source {
+      assert_false(
+        @strategy.source_input_dag_matches_read_at(dag, read, 1 - stage),
+      )
+    }
   }
   let execution = string_try_number_execution_limits()
   let measurement : @execution.FixedInputGuardMeasureLimits = {
@@ -1267,165 +1156,125 @@ async fn check_split_whole_keyed_predecessors(
     max_nodes: 10000,
     max_depth: 20,
   }
-  let (_, open_scope, _, sequences) = prepare_split_keyed_compute_host(
+  let (open_scope, _, sequences) = prepare_split_keyed_compute_host(
     prepared, host, execution, measurement, wire,
   )
-  let scope = open_scope().unwrap()
-  assert_true(
-    @local_query_time.drive_effect_sources_before_keyed(
-      scope,
-      task,
-      () => true,
-      () => true,
-      (_, action) => {
-        action()
-        true
-      },
-    )
-    is Ok(_),
-  )
-  assert_true(@strategy.captured_task_completed(dag, 0))
-  assert_true(@strategy.captured_task_completed(dag, 1))
-  assert_eq(@strategy.next_captured_task(dag), Some(task))
-  for producer, source in captures {
-    assert_false(
-      @strategy.captured_source_input_original_matches(dag, producer, 0, source),
-    )
-    assert_true(
-      @strategy.captured_source_input_original_matches(
-        dag,
-        producer,
-        0,
-        source,
-        after_completion=true,
-      ),
-    )
-    assert_false(
-      @strategy.captured_source_input_original_matches(
-        dag,
-        producer,
-        0,
-        captures[1 - producer],
-        after_completion=true,
-      ),
-    )
-  }
-  let borrower = scope.borrow_effect_predecessors(host).unwrap()
-  guard @acquisition.keyed_join_left(keyed.binding.join) is @pipeline.Step(left) else {
-    fail("original UNION ALL step")
-  }
-  let sequence = @execution.select_generated_sequence_range(
-    sequences[task],
-    0,
-    left,
-  ).unwrap()
-  let inputs = prepare_client_effect_keyed_prefix_inputs(
-    parent,
-    host,
-    sequence,
-    execution.rows.operation_entries,
-    measurement.max_bytes,
-    borrow_managed=match selection {
-      SameDAG => Some(borrower)
-      NoBorrow => None
-      ForeignProducer => Some(producer => borrower(1 - producer))
-    },
-  )
-  match selection {
-    NoBorrow => {
-      assert_true(inputs is Err(ForeignLeft))
-      assert_true(
-        @strategy.captured_dag_failure(dag) is Some((_, MissingOutput)),
-      )
-    }
-    ForeignProducer => {
-      assert_true(inputs is Err(ForeignLeft))
-      assert_true(
-        @strategy.captured_dag_failure(dag) is Some((_, ForeignCandidate)),
-      )
-    }
-    SameDAG => {
-      let reads = inputs.unwrap()
-      assert_eq(reads.length(), 2)
-      assert_false(@strategy.captured_task_completed(dag, task))
-      for (step, port, read) in reads {
-        assert_true(
-          @strategy.captured_keyed_prefix_input_matches(
-            @strategy.captured_effect_run_dag(host),
-            task,
-            step,
-            port,
-            read,
-          ),
-        )
-        assert_eq(@execution.producer_read_row_count(read), 1)
-      }
-      let schema = @execution.producer_read_schema(reads[0].2)
-      let path = for column in 0..<@schema.field_count(schema) {
-        if @schema.field_reference_name_at(schema, column) == Some("path") {
-          break Some(column)
-        }
-      } nobreak {
-        None
-      }
-      let path = path.unwrap()
-      let provider = @local.local_bounded_relation_provider(
-        execution, measurement, sequence,
-      ).unwrap()
-      let capacity = @local.managed_provider_capacity(provider, sequence).unwrap()
-      let reservation = @resources.reserve_attempt(
-        ledger,
-        0L,
-        @execution.execution_capacity_retained_bytes(capacity),
-        @execution.execution_capacity_execution_bytes(capacity),
-        quantities=@resources.quantity_neutral_amounts(ledger),
-      ).unwrap()
-      let child = @local.start_managed_provider_with_inputs_and_execution(
-        provider,
-        sequence,
-        reads.map(input => @local.managed_provider_relation_input(input.2)),
-        execution.rows.max_rows,
-        measurement.max_bytes,
-        execution,
-      ).unwrap()
-      let mut completed = None
-      let mut total_work = 0L
-      for _ in 0..<10000 {
-        match @local.advance_managed_provider(child, 31) {
-          Ok(@local.Complete(output, work~, ..)) => {
-            total_work += work
-            completed = Some(output)
-            break
+  let checked = Ref(false)
+  let attempts_before_lookup = @resources.ledger_usage(ledger).attempts
+  let receive : (Int32, @strategy.CapturedManagedRelationRead) -> (async () -> Result[
+    Unit,
+    @local_query_time.LocalValuesExecutionIssue,
+  ] noraise)? = (pending, borrow) => {
+    guard pending == task else { return None }
+    Some(fn() noraise {
+      try {
+        assert_eq(@strategy.next_captured_task(dag), Some(task))
+        if !one_source {
+          for producer, source in captures {
+            assert_true(@strategy.captured_task_completed(dag, producer))
+            assert_false(
+              @strategy.captured_source_input_original_matches(
+                dag, producer, 0, source,
+              ),
+            )
+            assert_true(
+              @strategy.captured_source_input_original_matches(
+                dag,
+                producer,
+                0,
+                source,
+                after_completion=true,
+              ),
+            )
+            assert_false(
+              @strategy.captured_source_input_original_matches(
+                dag,
+                producer,
+                0,
+                captures[1 - producer],
+                after_completion=true,
+              ),
+            )
           }
-          Ok(@local.Continue(work~, ..) | @local.Settling(_, work~, ..)) =>
-            total_work += work
-          _ => fail("original managed UNION ALL must complete")
         }
+        let found = prepare_client_effect_bound_keyed_left(
+          parent,
+          host,
+          @row_host.borrow_dag_row_captured_inputs(
+            captured_inputs,
+            ledger,
+            execution.rows.operation_entries,
+          ).unwrap(),
+          sequences[task],
+          execution.rows.operation_entries,
+          measurement.max_bytes,
+          match selection {
+            SameDAG => Some(borrow)
+            NoBorrow => None
+            ForeignProducer => Some(producer => borrow(1 - producer))
+          },
+        )
+        match selection {
+          NoBorrow => {
+            assert_true(found is Err(ForeignLeft))
+            assert_true(
+              @strategy.captured_dag_failure(dag) is Some((_, MissingOutput)),
+            )
+          }
+          ForeignProducer => {
+            assert_true(found is Err(ForeignLeft))
+            assert_true(
+              @strategy.captured_dag_failure(dag) is Some((_, ForeignCandidate)),
+            )
+          }
+          SameDAG => {
+            let left = found.unwrap()
+            assert_eq(client_keyed_left_read_rows(left), Some(labels.length()))
+            assert_false(@strategy.captured_task_completed(dag, task))
+            let schema = @execution.producer_read_schema(left.read)
+            let path = for column in 0..<@schema.field_count(schema) {
+              if @schema.field_reference_name_at(schema, column) == Some("path") {
+                break Some(column)
+              }
+            } nobreak {
+              None
+            }
+            let output = @execution.producer_read_original_output(left.read).unwrap()
+            assert_eq(@execution.completed_row_count(output), labels.length())
+            for row, label in labels {
+              guard @execution.completed_cell(output, row, path.unwrap())
+                is Some(Text(actual)) else {
+                fail("read the original path")
+              }
+              assert_eq(actual, label + ".txt")
+            }
+          }
+        }
+        checked.val = true
+        // These predecessor tests never issue the right-side request.
+        Err(@local_query_time.Fenced)
+      } catch {
+        error =>
+          Err(@local_query_time.LocalValuesExecutionIssue::Compute(error))
       }
-      let output = completed.unwrap()
-      assert_eq(@execution.completed_row_count(output), 2)
-      assert_true(
-        @execution.completed_cell(output, 0, path) is Some(Text("first.txt")),
-      )
-      assert_true(
-        @execution.completed_cell(output, 1, path) is Some(Text("second.txt")),
-      )
-      let left = prepare_client_effect_keyed_prefix_left(
-        parent,
-        host,
-        captured_inputs,
-        sequence,
-        reads,
-        output,
-        reservation,
-        total_work,
-        execution.rows.operation_entries,
-        measurement.max_bytes,
-      ).unwrap()
-      assert_eq(client_keyed_left_read_rows(left), Some(2))
-      assert_true(@local.cleanup_managed_provider(child).unwrap())
-      @resources.settle_reservation(ledger, reservation).unwrap()
-    }
+    })
+  }
+  let scope = open_scope(receive).unwrap()
+  let outcome : Result[
+    (@local_query_time.LocalValuesExecution, Array[(Int32, Double)]),
+    (@local_query_time.LocalValuesExecutionFailure, Unit?),
+  ] = @local_query_time.drive_scheduled_local_tasks(
+    scope,
+    _ => Ok(()),
+    () => 0.0,
+    () => true,
+  )
+  assert_true(outcome is Err(_))
+  assert_true(checked.val)
+  assert_eq(@resources.ledger_usage(ledger).attempts, attempts_before_lookup)
+  if one_source && restore_first {
+    assert_true(runs.is_empty())
+    assert_true(receiving is Some(_))
   }
   assert_true(@local_query_time.close_retained_effect_task_scope(scope))
   for run in runs {

@@ -171,7 +171,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
             self.first,
           )
         },
-        Model(producer, run, self._retained_plan, captured),
+        () => Model(producer, run, self._retained_plan, captured),
         () => current() && (ports.execution_current)(),
         report,
       ),
@@ -609,7 +609,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
       let authority = @host.client_request_authority_scope_cid(work.request)
       let keyed = self
         .model_lookup(work.graph)
-        .bind(item => item.lookup)
+        .bind(item => item.holding.val)
         .map(lookup => {
           @host.issue_client_keyed_lookup_observation(
             lookup,

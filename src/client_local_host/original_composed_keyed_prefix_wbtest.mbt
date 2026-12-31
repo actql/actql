@@ -2,13 +2,13 @@
 // Real checked two-Direct/Keyed/Model owners and actual in-memory Row runs.
 // The exact authored reference issuer is the existing component fixture;
 // this test supplies no installed physical provider or Model send permission.
-test "two original Direct captures execute one keyed prefix and feed the same Model input without replay" {
+async test "two original Direct captures execute one keyed prefix and feed the same Model input without replay" {
   original_composed_keyed_consumer()
 }
 
 ///|
 #cfg(target="js")
-test "adopted Effect Model borrows shared Source tokens and its original prefix exactly once" {
+async test "adopted Effect Model borrows shared Source tokens and its original prefix exactly once" {
   original_composed_keyed_consumer(
     prepare_parent=Some(original_keyed_effect_request_parent),
     foreign_run=Some(() => {
@@ -50,17 +50,17 @@ fn original_keyed_effect_request_parent(
 }
 
 ///|
-test "downstream Model retains complete original keyed Source provenance without reusing its live lookup" {
+async test "downstream Model retains complete original keyed Source provenance without reusing its live lookup" {
   original_composed_keyed_consumer(following=true)
 }
 
 ///|
-test "complete keyed Source closure refuses a same-graph non-ancestor Model" {
+async test "complete keyed Source closure refuses a same-graph non-ancestor Model" {
   original_composed_keyed_consumer(following=true, parallel=true)
 }
 
 ///|
-fn original_composed_keyed_consumer(
+async fn original_composed_keyed_consumer(
   prepare_parent~ : ((String, @checked.CheckEnvironment) -> (
     ClientRequestPreparation[Array[Int32]],
     Array[Int32],
@@ -114,7 +114,7 @@ fn original_composed_keyed_consumer(
     @publication_host.PreparedClientEffectComputation,
     @publication.PublicationContract,
   ) -> Unit raise)? = None,
-) -> Unit raise {
+) -> Unit {
   let activation_source_live : Ref[(() -> Unit)?] = Ref(None)
   let publication_early = publication_early || pre_dispatch_plan
   let (unbound_declaration, keyed_environment) = original_keyed_declaration_environment(
@@ -568,12 +568,19 @@ fn original_composed_keyed_consumer(
       )
       .unwrap()
       .unwrap()
+    let original_graph = @strategy.checked_effect_computation_graph(
+      @publication_host.prepared_client_effect_computation_graph(prepared),
+    )
     let (stage, task, join) = @publication_host.client_keyed_acquisition_coordinates(
       keyed,
     ).unwrap()
     let owner = @publication_host.client_keyed_acquisition_owner(keyed)
     let node = @lower.node_at(@lower.bound_preparation(owner), join).unwrap()
-    assert_eq((stage, task, join), (1, 1, 0))
+    assert_eq((stage, join), (1, 0))
+    assert_eq(
+      @strategy.graph_stage_operation_task(original_graph, stage, join),
+      Some(task),
+    )
     assert_true(@lower.node_input_target(node, 0) is Some(@pipeline.Input(0)))
     return
   }
@@ -828,6 +835,9 @@ fn original_composed_keyed_consumer(
       ).unwrap()
     }
   }
+  let installed = managed.map(value => {
+    installed_effect_managed_operation_plan(value.0, prepared, original_request).unwrap()
+  })
   let prior_attempts = @resources.ledger_usage(ledger).attempts
   let body_lookup : Ref[@publication_host.ClientKeyedLookupInput?] = Ref(None)
   let body_armed = Ref(false)
@@ -933,15 +943,20 @@ fn original_composed_keyed_consumer(
         4096L,
       ).unwrap()
     } else {
-      let requirement = prepare_effect_local_query_requirement(
-        prepared,
-        task,
-        0,
-        contracts,
-        source_query_original_values,
-        Some(source_query_original_fragment),
-        None,
-      ).unwrap()
+      let requirement = match installed {
+        Some(plan) =>
+          prepared_installed_effect_managed_query_requirement(plan, task).unwrap()
+        None =>
+          prepare_effect_local_query_requirement(
+            prepared,
+            task,
+            0,
+            contracts,
+            source_query_original_values,
+            Some(source_query_original_fragment),
+            None,
+          ).unwrap()
+      }
       let facts = @planning.query_requirement_source_evidence_facts(requirement).unwrap()
       let view = @row_source_host.row_declaration_view(
         declaration,
@@ -1185,9 +1200,24 @@ fn original_composed_keyed_consumer(
       model.definition,
     ).unwrap()
     let selected = original_plan.graph
-    let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
       model._occurrence,
     )
+    let (lookup_index, receiver, _) = @publication_host.bound_client_keyed_source_port(
+      keyed, selected,
+    ).unwrap()
+    let (_, _, join) = @publication_host.client_keyed_acquisition_coordinates(
+      keyed,
+    ).unwrap()
+    let task = receiver.consumer
+    let left_slot = @graph.graph_task_operation_receiving_slot(
+      selected,
+      task,
+      @publication_host.client_keyed_acquisition_owner(keyed),
+      join,
+      0,
+    ).unwrap()
+    assert_true(left_slot != receiver.input)
     let host = @strategy.open_source_inputs_effect_run_dag(
       @publication_host.prepared_client_effect_run_graph(bound),
       selected,
@@ -1197,7 +1227,7 @@ fn original_composed_keyed_consumer(
     ).unwrap()
     let captured_run = @strategy.captured_effect_run_dag(host)
     assert_false(
-      @strategy.captured_next_task_has_prepared_input(captured_run, 0),
+      @strategy.captured_next_task_has_prepared_input(captured_run, left_slot),
     )
     let before = @resources.ledger_usage(ledger)
     let left = @publication_host.prepare_client_original_composed_keyed_host_input_left(
@@ -1208,19 +1238,22 @@ fn original_composed_keyed_consumer(
       keyed,
       closed_inputs,
       host,
-      prefix,
+      original_plan.sequences[task],
       10000,
       10000,
       None,
     ).unwrap()
     assert_true(
-      @strategy.captured_next_task_has_prepared_input(captured_run, 0),
+      @strategy.captured_next_task_has_prepared_input(captured_run, left_slot),
     )
     assert_false(
       @strategy.captured_next_task_has_prepared_input(captured_run, -1),
     )
     assert_false(
-      @strategy.captured_next_task_has_prepared_input(captured_run, 1),
+      @strategy.captured_next_task_has_prepared_input(
+        captured_run,
+        receiver.input,
+      ),
     )
     assert_eq(@publication_host.client_keyed_left_read_rows(left), Some(1))
     assert_eq(@resources.ledger_usage(ledger), before)
@@ -1341,13 +1374,6 @@ fn original_composed_keyed_consumer(
     let lookup = @publication_host.start_client_original_composed_keyed_lookup_input(
       left, 4096, 10000,
     ).unwrap()
-    assert_eq(
-      @publication_host.client_composed_keyed_lookup_prefix_work(
-        lookup,
-        model._occurrence,
-      ),
-      Some(0L),
-    )
     assert_true(
       @publication_host.client_composed_keyed_lookup_matches_model_parent(
         lookup,
@@ -1466,18 +1492,49 @@ fn original_composed_keyed_consumer(
       .length(),
       2,
     )
-    let (acquisition, _, _) = @publication_host.bound_client_keyed_source_port(
-      keyed, selected,
+    let configured = original_keyed_fixture_compute_host(
+      host,
+      original_plan.sequences,
+      execution,
+      measurement,
+    )
+    let task_scope = open_retained_effect_local_tasks_guarded(
+      configured,
+      host,
+      7,
+      100000,
+      () => true,
+      acquire_input=(index, _) => {
+        if index != task {
+          return None
+        }
+        Some(fn() noraise {
+          @strategy.complete_captured_supplied_input(
+            captured_run, lookup_index, right,
+          ).map_err(_ => UnsupportedGraph)
+        })
+      },
     ).unwrap()
-    @strategy.complete_captured_supplied_input(captured_run, acquisition, right).unwrap()
+    let slots = @strategy.host_task_steps(task_scope.first, task_scope.count)
+    guard advance_original_keyed_fixture(task_scope, slots, NextTask, task)
+      is AwaitSourceInputs(waiting, receive) else {
+      fail("the joined producer must reach its checked Lookup receiver")
+    }
+    let keyed_observation = @publication_host.issue_client_keyed_lookup_observation(
+      lookup, authority, "2026-11-05T00:00:01.000Z",
+    ).unwrap()
+    assert_true(receive() is Ok(InputsSupplied))
     assert_true(
       physical_equal(@strategy.captured_dag_graph(captured_run), selected),
     )
-    assert_eq(@strategy.captured_next_managed_producers(captured_run), [0, -1])
+    let producers = @strategy.captured_next_managed_producers(captured_run)
+    assert_eq(producers.length(), 2)
+    assert_eq(producers[left_slot], 0)
+    assert_eq(producers[receiver.input], -1)
     let supplied = @strategy.captured_supplied_task_input(
       captured_run,
       task,
-      input_index=1,
+      input_index=receiver.input,
     ).unwrap()
     assert_true(@execution.supplied_relation_read_same_binding(supplied, right))
     let read = @strategy.captured_task_input(
@@ -1485,13 +1542,8 @@ fn original_composed_keyed_consumer(
       task,
       10000,
       10000,
-      input_index=0,
+      input_index=left_slot,
     ).unwrap()
-    let inputs = [
-      @local.managed_provider_relation_input(read),
-      @local.managed_provider_supplied_relation_input(supplied),
-    ]
-    assert_eq(inputs.length(), 2)
     let foreign_binding = @execution.bind_completed_input(
       @publication_host.client_keyed_acquisition_owner(keyed),
       0,
@@ -1511,31 +1563,20 @@ fn original_composed_keyed_consumer(
         output.unwrap(),
       ),
     )
-    let invalid_vectors = [
-      [@local.managed_provider_relation_input(equal_read), inputs[1]],
-      [inputs[1], inputs[0]],
-      [inputs[0], inputs[1], inputs[1]],
-      [
-        inputs[0],
-        @local.managed_provider_supplied_relation_input(
-          @execution.restrict_supplied_relation_read(right, () => false),
-        ),
-      ],
-    ]
-    for invalid in invalid_vectors {
-      assert_true(
-        start_client_composed_infer_input(
-          model._occurrence,
-          prefix,
-          invalid,
-          execution,
-          measurement,
-          mapping,
-          keyed=Some(lookup),
-        )
-        is Err(UnsupportedProgram),
-      )
-    }
+    assert_true(
+      @publication_host.client_composed_keyed_lookup_result_input_matches(
+        lookup,
+        model._occurrence,
+        read,
+      ),
+    )
+    assert_false(
+      @publication_host.client_composed_keyed_lookup_result_input_matches(
+        lookup,
+        model._occurrence,
+        equal_read,
+      ),
+    )
     let replacement_live = Ref(true)
     let rebound = @execution.rebind_producer_representation(
       read,
@@ -1548,38 +1589,42 @@ fn original_composed_keyed_consumer(
     replacement_live.val = false
     assert_true(@execution.producer_read_available(read))
     assert_false(@execution.producer_read_available(rebound))
-    let before_rebound = @resources.ledger_usage(ledger)
-    let revoked = start_client_composed_infer_input(
+
+    let (model_task, _, _) = @publication_host.client_infer_occurrence_coordinates(
       model._occurrence,
-      prefix,
-      [@local.managed_provider_relation_input(rebound), inputs[1]],
+    )
+    guard advance_original_keyed_fixture(
+        task_scope,
+        slots,
+        StartAfterInputs(waiting),
+        model_task,
+      )
+      is AwaitAuthorization(_) else {
+      fail("the original joined Result must reach its Model receiver")
+    }
+    let model_owner = @publication_host.client_infer_occurrence_preparation(
+      model._occurrence,
+    )
+    let model_slot = @graph.graph_task_operation_receiving_slot(
+      selected, model_task, model_owner, step, 0,
+    ).unwrap()
+    let model_read = @strategy.captured_task_input(
+      captured_run,
+      model_task,
+      10000,
+      10000,
+      input_index=model_slot,
+      borrow_managed=task_scope.borrow_original_predecessors(captured_run),
+    ).unwrap()
+    let model_input = @execution.producer_read_original_output(model_read).unwrap()
+    let input = start_client_composed_infer_input(
+      model._occurrence,
+      original_plan.sequences[model_task],
+      [@local.managed_provider_relation_input(model_read)],
       execution,
       measurement,
       mapping,
-      keyed=Some(lookup),
-    )
-    match revoked {
-      Err(UnsupportedProgram) => ()
-      Err(_) => fail("revoked replacement reached a later constructor")
-      Ok(_) =>
-        fail("revoked replacement was admitted with its live original binding")
-    }
-    assert_eq(@resources.ledger_usage(ledger), before_rebound)
-    let input = match
-      start_client_composed_infer_input(
-        model._occurrence,
-        prefix,
-        inputs,
-        execution,
-        measurement,
-        mapping,
-        keyed=Some(lookup),
-      ) {
-      Ok(value) => value
-      Err(UnsupportedProgram) =>
-        fail("one original joined Result is not two raw Source ports")
-      Err(_) => fail("original joined Result Model input")
-    }
+    ).unwrap()
     let mut mapped = None
     for _ in 0..<10000 {
       match advance_client_infer_input(input, 7).unwrap() {
@@ -1592,15 +1637,29 @@ fn original_composed_keyed_consumer(
       }
     }
     assert_eq(@execution.prepared_infer_rows_count(mapped.unwrap()), 1)
-    let (model_input, model_sequence, model_bindings, mixed_proof) = client_infer_completed_input_provenance(
-      input,
+    let model_sequence = original_plan.sequences[task]
+    let model_bindings = [
+      (join, 0, @execution.fixed_completed_relation_read(read)),
+      (join, 1, @execution.fixed_supplied_relation_read(right)),
+    ]
+    let mixed_proof = @execution.retain_completed_fixed_segment_inputs(
+      model_input, model_sequence, model_bindings, 10000,
     ).unwrap()
-    assert_eq(model_bindings.length(), 2)
     assert_true(
       @execution.completed_fixed_segment_inputs_output(
         mixed_proof, model_sequence, model_bindings,
       )
       is Some(_),
+    )
+    let revoked = [
+      (join, 0, @execution.fixed_completed_relation_read(rebound)),
+      model_bindings[1],
+    ]
+    assert_true(
+      @execution.retain_completed_fixed_segment_inputs(
+        model_input, model_sequence, revoked, 10000,
+      )
+      is None,
     )
     let shortened = model_bindings[:1].to_owned()
     let swapped = [model_bindings[1], model_bindings[0]]
@@ -1627,16 +1686,16 @@ fn original_composed_keyed_consumer(
       )
       is None,
     )
-    let imported = client_infer_completed_result_artifact_input(
-      input,
+    let imported = @publication_host.prepare_client_infer_fixed_result_artifact_input(
       model._occurrence,
       model.graph,
       0,
+      model_input,
+      model_sequence,
+      model_bindings,
+      mixed_proof,
       result_artifact,
       result_manifest,
-    ).unwrap()
-    let keyed_observation = @publication_host.issue_client_keyed_lookup_observation(
-      lookup, authority, "2026-11-05T00:00:01.000Z",
     ).unwrap()
     let source_closure = match
       @publication_host.admit_client_infer_composed_whole_sources(
@@ -1757,36 +1816,15 @@ fn original_composed_keyed_consumer(
       true
     })
     assert_true(
-      start_client_composed_infer_input(
-        model._occurrence,
-        prefix,
-        [
-          inputs[0],
-          @local.managed_provider_supplied_relation_input(stopping_right),
-        ],
-        execution,
-        measurement,
-        mapping,
-        keyed=Some(lookup),
+      @strategy.complete_captured_supplied_input(
+        captured_run, lookup_index, stopping_right,
       )
-      is Err(UnsupportedProgram),
+      is Err(@strategy.ForeignCapture),
     )
     assert_true(stop_observed.val)
-    @row_source_host.close_accounted_row_run(keyed_child).unwrap()
-    @strategy.stop_captured_dag(@strategy.captured_effect_run_dag(host))
-    assert_true(
-      start_client_composed_infer_input(
-        model._occurrence,
-        prefix,
-        inputs,
-        execution,
-        measurement,
-        mapping,
-        keyed=Some(lookup),
-      )
-      is Err(UnsupportedProgram),
-    )
     assert_true(@publication_host.client_keyed_left_read_rows(left) is None)
+    assert_true(close_retained_effect_task_scope(task_scope))
+    @row_source_host.close_accounted_row_run(keyed_child).unwrap()
     assert_true(
       @publication_host.cleanup_client_keyed_lookup_input(lookup, 10000)
       is Ok(true),
@@ -1803,75 +1841,6 @@ fn original_composed_keyed_consumer(
     assert_true(@local.cleanup_managed_provider(child) is Ok(true))
     return
   }
-  let start_prefix = (rows : Array[@row_source_host.RowSourceCapture]) => {
-    if whole {
-      let selected = rows.map(row => {
-        let mut selected = None
-        for index, capture in captures {
-          if physical_equal(row, capture) {
-            selected = Some(closed_inputs[index])
-          }
-        }
-        selected.unwrap()
-      })
-      if managed is Some((owner, _)) {
-        start_installed_original_composed_keyed_input_prefix(
-          owner,
-          scope,
-          model.compiled,
-          model.definition,
-          model.graph,
-          keyed,
-          selected,
-          execution,
-          measurement,
-        )
-      } else {
-        start_client_original_composed_keyed_input_prefix(
-          scope,
-          model.compiled,
-          model.definition,
-          model.graph,
-          keyed,
-          selected,
-          prefix,
-          execution,
-          measurement,
-        )
-      }
-    } else {
-      match managed {
-        Some((owner, _)) =>
-          start_installed_original_composed_keyed_prefix(
-            owner,
-            scope,
-            model.compiled,
-            model.definition,
-            model.graph,
-            keyed,
-            rows,
-            execution,
-            measurement,
-          )
-        None =>
-          start_client_original_composed_keyed_prefix(
-            scope,
-            model.compiled,
-            model.definition,
-            model.graph,
-            keyed,
-            rows,
-            prefix,
-            execution,
-            measurement,
-          )
-      }
-    }
-  }
-  let before_refusal = @resources.ledger_usage(ledger)
-  assert_true(start_prefix([captures[1], captures[0]]) is Err(_))
-  assert_true(start_prefix([captures[0]]) is Err(_))
-  assert_eq(@resources.ledger_usage(ledger), before_refusal)
   if whole {
     assert_true(
       @row_source_host.borrow_row_captured_input_originals(
@@ -1896,33 +1865,6 @@ fn original_composed_keyed_consumer(
       is Some(_),
     )
   }
-  let (_, _, join_step) = @publication_host.client_keyed_acquisition_coordinates(
-    keyed,
-  ).unwrap()
-  let keyed_owner = @publication_host.client_keyed_acquisition_owner(keyed)
-  let keyed_node = @lower.node_at(
-    @lower.bound_preparation(keyed_owner),
-    join_step,
-  ).unwrap()
-  guard @lower.node_input_target(keyed_node, 0)
-    is Some(@pipeline.Step(left_step)) else {
-    fail("keyed left is an original Step")
-  }
-  let left_sequence = @execution.select_generated_sequence_range(
-    prefix, 0, left_step,
-  ).unwrap()
-  let selected_provider = @local.local_bounded_relation_provider(
-    execution, measurement, left_sequence,
-  )
-  assert_true(
-    selected_provider is Some(_),
-    msg="existing bounded left prefix provider",
-  )
-  assert_true(
-    @local.managed_provider_capacity(selected_provider.unwrap(), left_sequence)
-    is Some(_),
-    msg="existing bounded left prefix capacity",
-  )
   let selected_inputs = if whole {
     @publication_host.borrow_client_original_composed_keyed_input_captures(
       scope,
@@ -1953,186 +1895,369 @@ fn original_composed_keyed_consumer(
     )
   }
   let (_, row_inputs, sources) = selected_inputs.unwrap()
-  let named_task = if deferred_host {
-    let (owner, _) = managed.unwrap()
-    let prepared_plan = shared_plan.unwrap()
-    let children = []
-    let source_results = []
-    for
-      slot, source_capacity in (if shared_source_producers {
-        whole_capacities
-      } else {
-        []
-      }) {
-      let (task, sequence) = prepared_installed_effect_source_sequence(
-        prepared_plan, slot,
-      ).unwrap()
-      let reads = @publication_host.prepare_client_composed_keyed_producer_inputs(
-        scope,
-        model.compiled,
-        model.definition,
-        model.graph,
-        keyed,
-        sources,
-        row_inputs,
-        slot,
-        sequence,
-        10000,
-        measurement.max_bytes,
-      ).unwrap()
-      let provider = @local.local_bounded_relation_provider(
-        execution, measurement, sequence,
-      ).unwrap()
-      let child = @local.start_managed_provider_with_inputs_and_execution(
-        provider,
-        sequence,
-        reads.map(input => @local.managed_provider_relation_input(input.2)),
-        2,
-        measurement.max_bytes,
-        execution,
-      ).unwrap()
-      children.push(child)
-      let mut output = None
-      for _ in 0..<10000 {
-        match @local.advance_managed_provider(child, 7).unwrap() {
-          @local.Complete(value, ..) => {
-            output = Some(value)
-            break
-          }
-          @local.Continue(..) | @local.Settling(_, ..) => ()
-          _ => fail("named Source Result did not complete")
-        }
-      }
-      let proof = @execution.retain_completed_segment_inputs(
-        output.unwrap(),
-        sequence,
-        reads,
-        100000,
-      ).unwrap()
-      assert_true(
-        @query.captured_source_matches_input_acquisition(
-          sources[slot],
-          source_capacity.original,
-        ),
-      )
-      source_results.push((task, sequence, reads, proof))
-    }
-    let allowed = @publication_host.issue_client_effect_allowed_run(
-      model._compilation,
-      "sha256:" + "a".repeat(64),
-      "sha256:" + "b".repeat(64),
-      "2027-01-01T00:00:00.000Z",
+  let children = []
+  let source_results = []
+  for
+    slot, source_capacity in (if shared_source_producers {
+      whole_capacities
+    } else {
+      []
+    }) {
+    let (task, sequence) = prepared_installed_effect_source_sequence(
+      shared_plan.unwrap(),
+      slot,
     ).unwrap()
-    let bound = @publication_host.bind_client_effect_compiled_run(
-      prepared,
-      allowed,
+    let reads = @publication_host.prepare_client_composed_keyed_producer_inputs(
+      scope,
+      model.compiled,
       model.definition,
+      model.graph,
+      keyed,
+      sources,
+      row_inputs,
+      slot,
+      sequence,
+      10000,
+      measurement.max_bytes,
     ).unwrap()
-    let graph = prepared_plan.graph
-    let open_host = () => {
+    let provider = @local.local_bounded_relation_provider(
+      execution, measurement, sequence,
+    ).unwrap()
+    let child = @local.start_managed_provider_with_inputs_and_execution(
+      provider,
+      sequence,
+      reads.map(input => @local.managed_provider_relation_input(input.2)),
+      2,
+      measurement.max_bytes,
+      execution,
+    ).unwrap()
+    children.push(child)
+    let mut output = None
+    for _ in 0..<10000 {
+      match @local.advance_managed_provider(child, 7).unwrap() {
+        @local.Complete(value, ..) => {
+          output = Some(value)
+          break
+        }
+        @local.Continue(..) | @local.Settling(_, ..) => ()
+        _ => fail("named Source Result did not complete")
+      }
+    }
+    let proof = @execution.retain_completed_segment_inputs(
+      output.unwrap(),
+      sequence,
+      reads,
+      100000,
+    ).unwrap()
+    assert_true(
+      @query.captured_source_matches_input_acquisition(
+        sources[slot],
+        source_capacity.original,
+      ),
+    )
+    source_results.push((task, sequence, reads, proof))
+  }
+  let selected_plan = if installed is Some(_) { installed } else { shared_plan }
+  let selected = match selected_plan {
+    Some(plan) => plan.graph
+    None => {
+      let owner = ClientLocalSequenceOwner::Effect(prepared)
+      let direct = installed_direct_occurrences_owned(owner).unwrap()
+      let materials = if whole {
+        whole_capacities.mapi((index, capacity) => {
+          let (stage, _, _) = @publication_host.client_direct_acquisition_occurrence_at(
+            direct, index,
+          ).unwrap()
+          InstalledWholeMaterial(
+            stage,
+            capacity.original,
+            @row_source_host.row_input_acquisition_limits(capacity.acquisition),
+            capacity.reader,
+          )
+        })
+      } else {
+        requirements.map(requirement => InstalledQueryMaterial(requirement))
+      }
+      installed_capture_source_decisions(owner, direct, materials.iter()).unwrap().0
+    }
+  }
+  let sequences = match selected_plan {
+    Some(plan) => plan.sequences
+    None =>
+      prepare_client_effect_local_sequences(
+        prepared,
+        contracts,
+        source_query_original_values,
+        Some(source_query_original_fragment),
+        None,
+      ).unwrap()
+  }
+  let allowed = @publication_host.issue_client_effect_allowed_run(
+    model._compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2027-01-01T00:00:00.000Z",
+  ).unwrap()
+  let bound = @publication_host.bind_client_effect_compiled_run(
+    prepared,
+    allowed,
+    model.definition,
+  ).unwrap()
+  let checked = @publication_host.prepared_client_effect_run_graph(bound)
+  let retained_results = if shared_source_producers {
+    assert_eq(source_results.length(), 2)
+    // Import the two actual proofs in reverse order. Each stays at the
+    // checked producer coordinate carried by the proof.
+    [source_results[1], source_results[0]]
+  } else {
+    source_results
+  }
+  let open_bound = () => {
+    @strategy.open_source_inputs_effect_run_dag(
+      checked,
+      selected,
+      sources,
+      ledger,
+      source_results=retained_results,
+    )
+  }
+  let before_foreign = @resources.ledger_usage(ledger)
+  for invalid in [[sources[1], sources[0]], [sources[0]]] {
+    assert_true(
       @strategy.open_source_inputs_effect_run_dag(
-        @publication_host.prepared_client_effect_run_graph(bound),
-        graph,
-        sources,
+        checked,
+        selected,
+        invalid,
         ledger,
         source_results~,
-      ).unwrap()
-    }
-    let host = open_host()
-    // Set the already opened graph as the installed owner's captured graph.
-    owner.source_free_captured = Some(@strategy.captured_effect_run_dag(host))
-    Some((host, children, open_host))
-  } else {
-    None
+      )
+      is Err(@strategy.ForeignCapture),
+    )
   }
-  let initial_bindings = @publication_host.prepare_client_original_composed_keyed_inputs(
-    scope,
-    model.compiled,
-    model.definition,
-    model.graph,
-    keyed,
-    sources,
-    row_inputs,
-    left_sequence,
-    10000,
-    10000,
-  )
   if shared_source_producers {
-    // Raw captures do not stand in for their unexecuted Stage roots.
-    assert_true(initial_bindings is Err(@publication_host.Capture(_)))
-  } else {
-    let _ = match initial_bindings {
-      Ok(value) => value
-      Err(@publication_host.ForeignLeft) =>
-        fail("original two-input binding ownership")
-      Err(@publication_host.Capture(_)) =>
-        fail("original two-input Source binding")
-      Err(_) => fail("original two-input read construction")
+    assert_true(
+      @strategy.open_source_inputs_effect_run_dag(
+        checked,
+        selected,
+        sources,
+        ledger,
+        source_results=[source_results[0], source_results[0]],
+      )
+      is Err(@strategy.ForeignCapture),
+    )
+  }
+  assert_eq(@resources.ledger_usage(ledger), before_foreign)
+  let (configured, host) = match managed {
+    Some((owner, _)) => {
+      let (configured, host, _) = open_installed_effect_managed_host(
+          owner,
+          bound,
+          sources,
+          source_results=retained_results,
+        )
+        .unwrap()
+        .unwrap()
+      (configured, host)
+    }
+    None => {
+      let host = open_bound().unwrap()
+      (
+        original_keyed_fixture_compute_host(
+          host, sequences, execution, measurement,
+        ),
+        host,
+      )
     }
   }
-  let original = match
-    (if named_task is Some((host, _, _)) {
-      start_installed_original_composed_keyed_host_prefix(
-        managed.unwrap().0,
+  let dag = @strategy.captured_effect_run_dag(host)
+  let (lookup_index, lookup_slot, _) = @publication_host.bound_client_keyed_source_port(
+    keyed, selected,
+  ).unwrap()
+  let lookup_task = lookup_slot.consumer
+  if initial_identity_policy {
+    assert_eq(@strategy.captured_dag_generation(dag), 0)
+    assert_true(
+      @strategy.configure_captured_managed_identity_policy(
+        dag, false, false, false, false,
+      ),
+    )
+    assert_false(
+      @strategy.configure_captured_managed_identity_policy(
+        dag, false, false, false, false,
+      ),
+    )
+  }
+  for slot, (producer, sequence, bindings, proof) in source_results {
+    assert_true(@strategy.captured_task_completed(dag, producer))
+    let owner = @execution.generated_sequence_owner(sequence)
+    let target = @lower.preparation_output_target(
+      @lower.bound_preparation(owner),
+    ).unwrap()
+    let imported = @strategy.captured_task_output(dag, producer, target).unwrap()
+    let original = @execution.completed_segment_inputs_output(
+      proof, sequence, bindings,
+    ).unwrap()
+    assert_true(@execution.completed_output_same_occurrence(original, imported))
+    let source_read = @query.captured_source_original_input_read(sources[slot]).unwrap()
+    assert_false(
+      @strategy.source_input_dag_matches_read_at(dag, source_read, producer),
+    )
+    if restored {
+      assert_true(
+        retain_accounted_client_source_capture_input(
+          restorations[1 - slot],
+          dag,
+          producer,
+        )
+        is Err(BindingMismatch),
+      )
+      assert_true(
+        retain_accounted_client_source_capture_input(
+          restorations[slot],
+          dag,
+          lookup_task,
+        )
+        is Err(BindingMismatch),
+      )
+      retain_accounted_client_source_capture_input(
+        restorations[slot],
+        dag,
+        producer,
+      ).unwrap()
+      assert_true(
+        retain_accounted_client_source_capture_input(
+          restorations[slot],
+          dag,
+          producer,
+        )
+        is Err(BindingMismatch),
+      )
+    } else {
+      assert_true(
+        @row_source_host.check_row_input_compute_binding(
+          captures[slot],
+          dag,
+          producer,
+        )
+        is Ok(_),
+      )
+      assert_true(
+        @row_source_host.check_row_input_compute_binding(
+          captures[1 - slot],
+          dag,
+          producer,
+        )
+        is Err(_),
+      )
+      assert_true(
+        @row_source_host.check_row_input_compute_binding(
+          captures[slot],
+          dag,
+          lookup_task,
+        )
+        is Err(_),
+      )
+    }
+  }
+  let held_lookup : Ref[@publication_host.ClientKeyedLookupInput?] = Ref(None)
+  let task_scope = open_retained_effect_local_tasks_guarded(
+    configured,
+    host,
+    7,
+    100000,
+    () => {
+      sources.all(@query.captured_source_available) &&
+      managed
+      .map(value => {
+        check_installed_effect_managed_run(value.0, prepared, original_request)
+        is Ok(_)
+      })
+      .unwrap_or(true)
+    },
+    acquire_input=(task, _) => {
+      if task == lookup_task {
+        Some(fn() noraise {
+          guard held_lookup.val is Some(lookup) else { return Err(Fenced) }
+          match managed {
+            Some((owner, _)) =>
+              bind_installed_effect_managed_keyed_host(
+                owner,
+                host,
+                lookup,
+                model.graph,
+              ).map_err(_ => UnsupportedGraph)
+            None =>
+              @publication_host.finish_client_keyed_lookup_input(lookup)
+              .map_err(_ => UnsupportedGraph)
+              .bind(read => {
+                @strategy.complete_captured_supplied_input(
+                  dag, lookup_index, read,
+                ).map_err(_ => UnsupportedGraph)
+              })
+          }
+        })
+      } else {
+        None
+      }
+    },
+  ).unwrap()
+  let task_slots = @strategy.host_task_steps(task_scope.first, task_scope.count)
+  let receiving = advance_original_keyed_fixture(
+    task_scope,
+    task_slots,
+    NextTask,
+    lookup_task,
+  )
+  guard receiving is AwaitSourceInputs(lookup_plan, receive_lookup) else {
+    fail("the checked Lookup task must request its original input")
+  }
+  let rows = if whole {
+    closed_inputs
+  } else {
+    captures.map(capture => @row_source_host.row_capture_input(capture).unwrap())
+  }
+  let borrow = task_scope.borrow_original_predecessors(dag)
+  let left = match managed {
+    Some((owner, _)) =>
+      prepare_installed_original_composed_keyed_host_input_left(
+        owner,
         scope,
         model.compiled,
         model.definition,
         model.graph,
         keyed,
-        closed_inputs,
+        rows,
         host,
-        execution,
-        measurement,
+        10000,
+        4096,
+        borrow,
       )
-    } else {
-      start_prefix(captures)
-    }) {
-    Ok(value) => value
-    Err(Original(@publication_host.ForeignRun)) =>
-      fail("prefix original foreign Run")
-    Err(Original(@publication_host.Resource(issue))) =>
-      fail("prefix original resource: " + @debug.to_string(issue))
-    Err(Unavailable) => fail("prefix original input unavailable")
-    Err(Physical(issue)) => fail("prefix capacity: " + @debug.to_string(issue))
-    Err(Provider(@connector.Execution(@execution.InputSet))) =>
-      fail("prefix provider InputSet")
-    Err(Provider(@connector.Execution(@execution.InputOwnership))) =>
-      fail("prefix provider InputOwnership")
-    Err(Provider(@connector.InputUnavailable)) =>
-      fail("prefix provider InputUnavailable")
-    Err(Provider(@connector.ComputeUnsupported)) =>
-      fail("prefix provider ComputeUnsupported")
-    Err(Provider(@connector.Execution(_))) =>
-      fail("prefix provider other Execution")
-    Err(Provider(_)) => fail("prefix provider other")
-    Err(_) => fail("prefix original child refusal")
+    None =>
+      @publication_host.prepare_client_original_composed_keyed_host_input_left(
+        scope,
+        model.compiled,
+        model.definition,
+        model.graph,
+        keyed,
+        rows,
+        host,
+        sequences[lookup_task],
+        10000,
+        4096,
+        borrow,
+      )
   }
-  if shared {
-    let before_duplicate = @resources.ledger_usage(ledger)
-    assert_true(start_prefix(captures) is Err(Unavailable))
-    assert_eq(@resources.ledger_usage(ledger), before_duplicate)
-  }
-  let mut complete = false
-  for _ in 0..<10000 {
-    match advance_client_original_composed_keyed_prefix(original, 7).unwrap() {
-      @local.Complete(_, ..) => {
-        complete = true
-        break
+  let left = left.unwrap()
+  assert_eq(@publication_host.client_keyed_left_read_rows(left), Some(1))
+  let retire_task_scope = () => {
+    let retired = close_retained_effect_task_scope(task_scope)
+    for child in children {
+      if !(@local.cleanup_managed_provider(child) is Ok(true)) {
+        return false
       }
-      @local.Continue(..) => ()
-      _ => fail("the two original inputs must complete their left prefix")
     }
+    retired
   }
-  assert_true(complete)
-  let work = client_serialization_prefix_work(original.prefix).unwrap()
-  assert_true(work > 0L)
-  let left = complete_client_original_composed_keyed_prefix(
-    original, 10000, 4096,
-  ).unwrap()
-  assert_true(
-    complete_client_original_composed_keyed_prefix(original, 10000, 4096)
-    is Err(_),
-  )
   let before_lookup = @resources.ledger_usage(ledger)
   let lookup = match
     @publication_host.start_client_original_composed_keyed_lookup_input(
@@ -2292,7 +2417,7 @@ fn original_composed_keyed_consumer(
           msg="failed metadata cleanup must return only its borrowed alias",
         )
       }
-      assert_true(cleanup_client_serialization_prefix(original.prefix).unwrap())
+      assert_true(retire_task_scope())
       for run in runs {
         @row_source_host.close_accounted_row_run(run).unwrap()
       }
@@ -2427,59 +2552,6 @@ fn original_composed_keyed_consumer(
     )
   }
 
-  if shared_source_producers && named_task is None {
-    let producers = original.roots.map(root => root.completed.unwrap())
-    assert_eq(producers.length(), 2)
-    // Actual completed producers may arrive in a different vector order.
-    // Slot metadata must preserve their exact output occurrence, not infer
-    // a capture or rerun a Root. Duplicate slots refuse before any provider.
-    let reordered = [producers[1], producers[0]]
-    let before = @resources.ledger_usage(ledger)
-    let rebound = @publication_host.prepare_client_original_composed_keyed_inputs(
-      scope,
-      model.compiled,
-      model.definition,
-      model.graph,
-      keyed,
-      sources,
-      row_inputs,
-      original.sequence,
-      10000,
-      10000,
-      producers=reordered,
-    ).unwrap()
-    assert_eq(rebound.length(), original.inputs.length())
-    let proofs = @publication_host.client_composed_keyed_lookup_source_results(
-      lookup,
-      model._occurrence,
-    ).unwrap()
-    for slot, (_, _, read) in rebound {
-      let (_, sequence, bindings, proof) = proofs[slot]
-      let output = @execution.completed_segment_inputs_output(
-        proof, sequence, bindings,
-      ).unwrap()
-      assert_true(
-        @execution.producer_read_matches_completed_output(read, output),
-      )
-    }
-    assert_true(
-      @publication_host.prepare_client_original_composed_keyed_inputs(
-        scope,
-        model.compiled,
-        model.definition,
-        model.graph,
-        keyed,
-        sources,
-        row_inputs,
-        original.sequence,
-        10000,
-        10000,
-        producers=[producers[0], producers[0]],
-      )
-      is Err(@publication_host.ForeignLeft),
-    )
-    assert_eq(@resources.ledger_usage(ledger), before)
-  }
   if left_plan_reentry {
     let limits = original_keyed_content_workspace().export_limits
     let planned = Ref(false)
@@ -2910,7 +2982,7 @@ fn original_composed_keyed_consumer(
       assert_true(
         @publication_host.cleanup_client_keyed_lookup_input(lookup, 10000).unwrap(),
       )
-      assert_true(cleanup_client_serialization_prefix(original.prefix).unwrap())
+      assert_true(retire_task_scope())
       for run in runs {
         @row_source_host.close_accounted_row_run(run).unwrap()
       }
@@ -3301,7 +3373,7 @@ fn original_composed_keyed_consumer(
     0L,
   ).unwrap()
   @row_source_host.begin_row_run_keyed_page(child, response).unwrap()
-  complete = false
+  let mut complete = false
   for _ in 0..<10000 {
     match @row_source_host.advance_row_run_keyed_page(child, 7).unwrap() {
       @row_source_host.KeyedPageContinue(..) => ()
@@ -3443,7 +3515,7 @@ fn original_composed_keyed_consumer(
     assert_true(
       @publication_host.cleanup_client_keyed_lookup_input(lookup, 10000).unwrap(),
     )
-    assert_true(cleanup_client_serialization_prefix(original.prefix).unwrap())
+    assert_true(retire_task_scope())
     for run in runs {
       @row_source_host.close_accounted_row_run(run).unwrap()
     }
@@ -3487,98 +3559,11 @@ fn original_composed_keyed_consumer(
       fail("right completion LookupLimit: " + reason)
     Err(_) => fail("right completion other typed issue")
   }
-  if named_task is Some((host, children, open_host)) {
-    let owner = managed.unwrap().0
-    let dag = @strategy.captured_effect_run_dag(host)
-    // Identical captures and a shared ledger do not grant another Run the
-    // completed lookup. Refusing it must leave the original port usable.
-    if !shared_source_producers {
-      let other = open_host()
-      assert_false(
-        @publication_host.client_composed_keyed_lookup_matches_host(
-          lookup, other,
-        ),
-      )
-      assert_true(
-        bind_installed_effect_managed_keyed_host(
-          owner,
-          other,
-          lookup,
-          model.graph,
-        )
-        is Err(ForeignOriginal),
-      )
-      let other_dag = @strategy.captured_effect_run_dag(other)
-      @strategy.stop_captured_dag(other_dag)
-      assert_true(@strategy.retire_captured_task_outputs(other_dag))
-    }
-    assert_true(
-      @publication_host.client_composed_keyed_lookup_matches_host(lookup, host),
-    )
-    bind_installed_effect_managed_keyed_host(owner, host, lookup, model.graph).unwrap()
-    for slot, source in sources {
-      assert_eq(
-        @publication_host.client_composed_keyed_lookup_source_supplied_read_matches(
-          lookup,
-          model._occurrence,
-          slot,
-          @query.captured_source_original_input_read(source).unwrap(),
-        ),
-        !shared_source_producers,
-      )
-      assert_false(
-        @publication_host.client_composed_keyed_lookup_source_supplied_read_matches(
-          lookup,
-          model._occurrence,
-          slot,
-          @query.captured_source_original_input_read(sources[1 - slot]).unwrap(),
-        ),
-      )
-    }
-    assert_original_composed_keyed_task_inputs(
-      dag,
-      model._occurrence,
-      lookup,
-      prefix,
-      execution,
-      measurement,
-      mapping,
-      if shared_source_producers {
-        [0, 1, -1]
-      } else {
-        [-1, -1, -1]
-      },
-    )
-    @row_source_host.close_accounted_row_run(child).unwrap()
-    assert_true(
-      @publication_host.cleanup_client_keyed_lookup_input(lookup, 10000).unwrap(),
-    )
-    assert_true(cleanup_client_serialization_prefix(original.prefix).unwrap())
-    @strategy.stop_captured_dag(dag)
-    assert_true(@strategy.retire_captured_task_outputs(dag))
-    for run in runs {
-      @row_source_host.close_accounted_row_run(run).unwrap()
-    }
-    quiesce_installed_managed_run(owner).unwrap()
-    for producer in children {
-      assert_true(@local.cleanup_managed_provider(producer).unwrap())
-    }
-    assert_true(
-      @publication_host.finish_client_model_read_scope(
-        scope,
-        model.compiled,
-        model.definition,
-        model.graph,
-        true,
-      ).unwrap(),
-    )
-    retire_installed_managed_run(owner).unwrap()
-    let usage = @resources.ledger_usage(ledger)
-    assert_eq(usage.held_bytes, 0L)
-    assert_eq(usage.reserved_retention_bytes, 0L)
-    assert_eq(usage.reserved_execution_bytes, 0L)
-    return
-  }
+  // The completed response still belongs to this Run while the Lookup is
+  // waiting. The same Sources on another Run do not authorize delivery.
+  assert_true(
+    @publication_host.client_composed_keyed_lookup_matches_host(lookup, host),
+  )
   if declared_dependency_closure {
     assert_true(
       @publication_host.client_keyed_lookup_native_completion(lookup) is Some(_),
@@ -3715,249 +3700,18 @@ fn original_composed_keyed_consumer(
     )
   }
   if whole {
-    let original_graph = @strategy.checked_effect_computation_graph(
-      @publication_host.prepared_client_effect_computation_graph(prepared),
-    )
-    let supplied = match shared_plan {
-      Some(plan) => plan.graph
-      None => {
-        let direct = installed_direct_occurrences_owned(Effect(prepared)).unwrap()
-        let reads = whole_capacities.mapi((index, capacity) => {
-          let (stage, _, _) = @publication_host.client_direct_acquisition_occurrence_at(
-            direct, index,
-          ).unwrap()
-          InstalledWholeMaterial(
-            stage,
-            capacity.original,
-            @row_source_host.row_input_acquisition_limits(capacity.acquisition),
-            capacity.reader,
-          )
-        })
-        installed_capture_source_decisions(
-          Effect(prepared),
-          direct,
-          reads.iter(),
-        ).unwrap().0
-      }
-    }
-    let allowed = @publication_host.issue_client_effect_allowed_run(
-      model._compilation,
-      "sha256:" + "a".repeat(64),
-      "sha256:" + "b".repeat(64),
-      "2027-01-01T00:00:00.000Z",
-    ).unwrap()
-    let bound = @publication_host.bind_client_effect_compiled_run(
-      prepared,
-      allowed,
-      model.definition,
-    ).unwrap()
-    let checked = @publication_host.prepared_client_effect_run_graph(bound)
     assert_true(
       @strategy.open_source_inputs_effect_run_dag(
-        checked, original_graph, sources, ledger,
-      )
-      is Err(_),
-    )
-    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
-      model._occurrence,
-    )
-    let (acquisition, slot, _) = @publication_host.bound_client_keyed_source_port(
-      keyed, supplied,
-    ).unwrap()
-    assert_eq(slot.consumer, task)
-    let captured = @strategy.open_source_inputs_effect_run_dag(
-      checked,
-      supplied,
-      sources,
-      ledger,
-      keyed=if actual_task_inputs { None } else { Some((acquisition, right)) },
-      source_results=if shared_source_producers {
-        @publication_host.client_composed_keyed_lookup_source_results(
-          lookup,
-          model._occurrence,
-        ).unwrap()
-      } else {
-        []
-      },
-    ).unwrap()
-    let dag = @strategy.captured_effect_run_dag(captured)
-    assert_true(
-      @strategy.captured_effect_run_matches_preparation(captured, dag, supplied),
-    )
-    assert_false(@strategy.captured_task_completed(dag, task))
-    if actual_task_inputs {
-      // Read the actual ports after the deferred lookup attaches its receipt.
-      // A vector rebuilt from the fixture captures skips this handoff.
-      assert_eq(@strategy.next_captured_task(dag), Some(task))
-      assert_false(
-        @strategy.captured_task_has_prepared_supplied_input(
-          dag,
-          task,
-          slot.input,
+        checked,
+        @strategy.checked_effect_computation_graph(
+          @publication_host.prepared_client_effect_computation_graph(prepared),
         ),
+        sources,
+        ledger,
       )
-      @strategy.complete_captured_supplied_input(dag, acquisition, right).unwrap()
-      assert_true(physical_equal(@strategy.captured_dag_graph(dag), supplied))
-      assert_original_composed_keyed_task_inputs(
-        dag,
-        model._occurrence,
-        lookup,
-        prefix,
-        execution,
-        measurement,
-        mapping,
-        [-1, -1, -1],
-      )
-    }
-    if initial_identity_policy {
-      // These completions were checked/imported at construction, not computed
-      // by this new DAG. Its original Sources and output occurrence remain live.
-      assert_eq(@strategy.captured_dag_generation(dag), 0)
-      assert_true(
-        @strategy.configure_captured_managed_identity_policy(
-          dag, false, false, false, false,
-        ),
-      )
-      assert_false(
-        @strategy.configure_captured_managed_identity_policy(
-          dag, false, false, false, false,
-        ),
-      )
-    }
-    if shared_source_producers {
-      assert_eq(@strategy.next_captured_task(dag), Some(task))
-      let proofs = @publication_host.client_composed_keyed_lookup_source_results(
-        lookup,
-        model._occurrence,
-      ).unwrap()
-      assert_eq(proofs.length(), 2)
-      for slot, (producer, sequence, bindings, proof) in proofs {
-        assert_true(@strategy.captured_task_completed(dag, producer))
-        // Importing the same completed root closes its execution read, not
-        // the original Source's separately retained cleanup responsibility.
-        assert_false(
-          @strategy.source_input_dag_matches_read_at(
-            dag,
-            @query.captured_source_original_input_read(sources[slot]).unwrap(),
-            producer,
-          ),
-        )
-        if restored {
-          assert_true(
-            retain_accounted_client_source_capture_input(
-              restorations[1 - slot],
-              dag,
-              producer,
-            )
-            is Err(BindingMismatch),
-          )
-          assert_true(
-            retain_accounted_client_source_capture_input(
-              restorations[slot],
-              dag,
-              task,
-            )
-            is Err(BindingMismatch),
-          )
-          retain_accounted_client_source_capture_input(
-            restorations[slot],
-            dag,
-            producer,
-          ).unwrap()
-          assert_true(
-            retain_accounted_client_source_capture_input(
-              restorations[slot],
-              dag,
-              producer,
-            )
-            is Err(BindingMismatch),
-          )
-        } else {
-          assert_true(
-            @row_source_host.check_row_input_compute_binding(
-              captures[slot],
-              dag,
-              producer,
-            )
-            is Ok(_),
-            msg="the same completed producer must retain its original Source custody",
-          )
-          assert_true(
-            @row_source_host.check_row_input_compute_binding(
-              captures[1 - slot],
-              dag,
-              producer,
-            )
-            is Err(_),
-          )
-          assert_true(
-            @row_source_host.check_row_input_compute_binding(
-              captures[slot],
-              dag,
-              task,
-            )
-            is Err(_),
-          )
-        }
-        let imported = @strategy.captured_task_output(
-          dag,
-          producer,
-          @lower.preparation_output_target(
-            @lower.bound_preparation(
-              @execution.generated_sequence_owner(sequence),
-            ),
-          ).unwrap(),
-        ).unwrap()
-        let original = @execution.completed_segment_inputs_output(
-          proof, sequence, bindings,
-        ).unwrap()
-        assert_true(
-          @execution.completed_output_same_occurrence(original, imported),
-        )
-        let read = @strategy.captured_task_input(
-          dag,
-          task,
-          100000,
-          1000000,
-          input_index=slot,
-        ).unwrap()
-        assert_true(
-          @publication_host.client_composed_keyed_lookup_source_read_matches(
-            lookup,
-            model._occurrence,
-            slot,
-            read,
-          ),
-        )
-        assert_false(
-          @publication_host.client_composed_keyed_lookup_source_read_matches(
-            lookup,
-            model._occurrence,
-            1 - slot,
-            read,
-          ),
-        )
-      }
-    }
-    @strategy.stop_captured_dag(dag)
-    if shared_source_producers {
-      for task, capture in captures {
-        assert_false(
-          @strategy.source_input_dag_retains_completed_read_at(
-            dag,
-            @query.captured_source_original_input_read(sources[task]).unwrap(),
-            task,
-          ),
-        )
-        assert_true(
-          @row_source_host.check_row_input_compute_binding(capture, dag, task)
-          is Err(_),
-        )
-      }
-    }
-    assert_true(@strategy.retire_captured_task_outputs(dag))
+      is Err(@strategy.ForeignCapture),
+    )
   }
-
   let authority = if captured_source_metadata {
     @publication_host.client_request_authority_scope_cid(original_request)
   } else {
@@ -4236,209 +3990,172 @@ fn original_composed_keyed_consumer(
       ),
     )
   }
-  let model_input_sequence = prefix
-  let supplied_sources_current = Ref(true)
-  let inputs = if supplied_source_inputs {
-    assert_true(whole && !shared_source_producers)
-    sources.map(source => {
-      @local.managed_provider_supplied_relation_input(
-        @execution.restrict_supplied_relation_read(
-          @query.captured_source_original_input_read(source).unwrap(),
-          () => supplied_sources_current.val,
-        ),
-      )
-    })
-  } else {
-    original.inputs.map(value => @local.managed_provider_relation_input(value.2))
-  }
-  if shared_source_producers {
-    for slot, (_, _, read) in original.inputs {
-      assert_true(
-        @publication_host.client_composed_keyed_lookup_source_read_matches(
-          lookup,
-          model._occurrence,
-          slot,
-          read,
-        ),
-      )
-      assert_false(
-        @query.captured_source_matches_segment_input(sources[slot], read),
-      )
-      // A completed filtered producer is not its raw original Source, even
-      // when the caller supplies a live native read with that Source binding.
-      if @query.captured_source_original_input_read(sources[slot]) is Some(raw) {
-        assert_false(
-          @publication_host.client_composed_keyed_lookup_source_supplied_read_matches(
-            lookup,
-            model._occurrence,
-            slot,
-            raw,
-          ),
-        )
-      }
-    }
-  }
-  let keyed_current = Ref(true)
-  let restricted_right = @execution.restrict_supplied_relation_read(right, () => {
-    keyed_current.val
-  })
-  assert_false(physical_equal(restricted_right, right))
-  assert_true(
-    @execution.supplied_relation_read_same_binding(restricted_right, right),
+  let before_delivery = @resources.ledger_usage(ledger)
+  assert_false(
+    @strategy.captured_task_has_prepared_supplied_input(
+      dag,
+      lookup_task,
+      lookup_slot.input,
+    ),
   )
-  inputs.push(@local.managed_provider_supplied_relation_input(restricted_right))
-  let before = @resources.ledger_usage(ledger)
   let foreign_read = @row_source_host.keyed_row_capture_read(captured).unwrap()
   assert_eq(@execution.supplied_relation_read_row_count(foreign_read), 1)
   assert_false(
     @execution.supplied_relation_read_same_binding(foreign_read, right),
   )
-  let foreign_inputs = inputs.copy()
-  foreign_inputs[foreign_inputs.length() - 1] = @local.managed_provider_supplied_relation_input(
-    foreign_read,
+  assert_true(
+    @strategy.complete_captured_supplied_input(dag, lookup_index, foreign_read)
+    is Err(@strategy.ForeignCapture),
   )
   assert_true(
-    start_client_composed_infer_input(
-      model._occurrence,
-      model_input_sequence,
-      foreign_inputs,
-      execution,
-      measurement,
-      mapping,
-      keyed=Some(lookup),
+    @strategy.complete_captured_supplied_input(
+      dag,
+      lookup_index,
+      @execution.restrict_supplied_relation_read(right, () => false),
     )
-    is Err(UnsupportedProgram),
+    is Err(@strategy.ForeignCapture),
   )
-  assert_eq(@resources.ledger_usage(ledger), before)
+  assert_eq(@resources.ledger_usage(ledger), before_delivery)
   if supplied_source_inputs {
-    supplied_sources_current.val = false
-    assert_true(
-      start_client_composed_infer_input(
-        model._occurrence,
-        model_input_sequence,
-        inputs,
-        execution,
-        measurement,
-        mapping,
-        keyed=Some(lookup),
+    assert_true(whole && !shared_source_producers)
+    for slot, source in sources {
+      let original = @query.captured_source_original_input_read(source).unwrap()
+      assert_true(
+        @publication_host.client_composed_keyed_lookup_source_supplied_read_matches(
+          lookup,
+          model._occurrence,
+          slot,
+          original,
+        ),
       )
-      is Err(UnsupportedProgram),
-    )
-    assert_eq(@resources.ledger_usage(ledger), before)
-    supplied_sources_current.val = true
-    let swapped_sources = inputs.copy()
-    swapped_sources[0] = inputs[1]
-    assert_true(
-      start_client_composed_infer_input(
-        model._occurrence,
-        model_input_sequence,
-        swapped_sources,
-        execution,
-        measurement,
-        mapping,
-        keyed=Some(lookup),
-      )
-      is Err(UnsupportedProgram),
-    )
-    assert_eq(@resources.ledger_usage(ledger), before)
-    // An equally supplied read from the keyed result is not either original
-    // Source. Preserve its nominal slot binding instead of accepting the kind.
-    let foreign_source_inputs = inputs.copy()
-    foreign_source_inputs[0] = @local.managed_provider_supplied_relation_input(
-      restricted_right,
-    )
-    assert_true(
-      start_client_composed_infer_input(
-        model._occurrence,
-        model_input_sequence,
-        foreign_source_inputs,
-        execution,
-        measurement,
-        mapping,
-        keyed=Some(lookup),
-      )
-      is Err(UnsupportedProgram),
-    )
-    assert_eq(@resources.ledger_usage(ledger), before)
+      for
+        invalid in [
+          @execution.restrict_supplied_relation_read(original, () => false),
+          @query.captured_source_original_input_read(sources[1 - slot]).unwrap(),
+          right,
+        ] {
+        assert_false(
+          @publication_host.client_composed_keyed_lookup_source_supplied_read_matches(
+            lookup,
+            model._occurrence,
+            slot,
+            invalid,
+          ),
+        )
+      }
+    }
+    assert_eq(@resources.ledger_usage(ledger), before_delivery)
   }
-  keyed_current.val = false
+  match managed {
+    Some((owner, _)) => {
+      let other = open_bound().unwrap()
+      assert_false(
+        @publication_host.client_composed_keyed_lookup_matches_host(
+          lookup, other,
+        ),
+      )
+      assert_true(
+        bind_installed_effect_managed_keyed_host(
+          owner,
+          other,
+          lookup,
+          model.graph,
+        )
+        is Err(ForeignOriginal),
+      )
+      let other_dag = @strategy.captured_effect_run_dag(other)
+      @strategy.stop_captured_dag(other_dag)
+      assert_true(@strategy.retire_captured_task_outputs(other_dag))
+      assert_eq(@resources.ledger_usage(ledger), before_delivery)
+    }
+    None => ()
+  }
+  held_lookup.val = Some(lookup)
+  assert_true(receive_lookup() is Ok(InputsSupplied))
+  held_lookup.val = None
+  assert_true(
+    @strategy.captured_task_has_prepared_supplied_input(
+      dag,
+      lookup_task,
+      lookup_slot.input,
+    ),
+  )
+  let supplied_lookup = @strategy.captured_supplied_task_input(
+    dag,
+    lookup_task,
+    input_index=lookup_slot.input,
+  ).unwrap()
+  assert_true(
+    @execution.supplied_relation_read_same_binding(supplied_lookup, right),
+  )
+  assert_true(
+    @strategy.complete_captured_supplied_input(dag, lookup_index, right)
+    is Err(@strategy.ForeignCapture),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before_delivery)
+  let (model_task, _, infer_step) = @publication_host.client_infer_occurrence_coordinates(
+    model._occurrence,
+  )
+  guard advance_original_keyed_fixture(
+      task_scope,
+      task_slots,
+      StartAfterInputs(lookup_plan),
+      model_task,
+    )
+    is AwaitAuthorization(_) else {
+    fail("the original Lookup result must reach the separate Model receiver")
+  }
+  assert_true(@strategy.captured_task_completed(dag, lookup_task))
+  assert_false(@strategy.captured_task_completed(dag, model_task))
+  let model_owner = @publication_host.client_infer_occurrence_preparation(
+    model._occurrence,
+  )
+  let model_slot = @graph.graph_task_operation_receiving_slot(
+    selected, model_task, model_owner, infer_step, 0,
+  ).unwrap()
+  let read = @strategy.captured_task_input(
+    dag,
+    model_task,
+    10000,
+    4096,
+    input_index=model_slot,
+    borrow_managed=task_scope.borrow_original_predecessors(dag),
+  ).unwrap()
+  assert_true(
+    @execution.producer_read_matches_operation_input(
+      read, model_owner, infer_step, 0,
+    ),
+  )
+  let output = @execution.producer_read_original_output(read).unwrap()
+  let model_input_sequence = sequences[model_task]
+  let before_mapping = @resources.ledger_usage(ledger)
   assert_true(
     start_client_composed_infer_input(
       model._occurrence,
       model_input_sequence,
-      inputs,
+      [@local.managed_provider_supplied_relation_input(right)],
       execution,
       measurement,
       mapping,
-      keyed=Some(lookup),
     )
     is Err(UnsupportedProgram),
   )
-  assert_eq(@resources.ledger_usage(ledger), before)
-  keyed_current.val = true
-  if shared_source_producers {
-    let (task, stage, step) = @publication_host.client_infer_occurrence_coordinates(
-      model._occurrence,
-    )
-    assert_true(
-      physical_equal(
-        @publication_host.client_infer_occurrence_preparation(model._occurrence),
-        @execution.generated_sequence_owner(model_input_sequence),
-      ),
-      msg="same nominal Model prefix owner",
-    )
-    assert_true(
-      @publication_host.client_composed_keyed_lookup_sources(
-        lookup,
-        model._occurrence,
-      )
-      is Some(_),
-      msg="same complete composed Source closure",
-    )
-    assert_true(
-      @execution.generated_sequence_step_count(model_input_sequence) > step,
-    )
-    for index in 0..<step {
-      assert_eq(
-        @execution.generated_sequence_step_index_at(model_input_sequence, index),
-        Some(index),
-      )
-    }
-    assert_eq(
-      @publication_host.client_keyed_acquisition_coordinates(keyed).map(value => {
-        (value.1, value.0)
-      }),
-      Some((task, stage)),
-    )
-    assert_true(
-      @publication_host.prepare_client_keyed_lookup_join_inputs(
-        lookup, model_input_sequence,
-      )
-      is Ok(_),
-    )
-  }
-  let input = match
-    start_client_composed_infer_input(
-      model._occurrence,
-      model_input_sequence,
-      if retained_input_root {
-        []
-      } else {
-        inputs
-      },
-      execution,
-      measurement,
-      mapping,
-      keyed=Some(lookup),
-    ) {
-    Ok(value) => value
-    Err(UnsupportedProgram) =>
-      fail("actual Model input handoff: UnsupportedProgram")
-    Err(InvalidLimits) => fail("actual Model input handoff: InvalidLimits")
-    Err(Local(_)) => fail("actual Model input handoff: Local provider issue")
-    Err(_) => fail("actual Model input handoff: another typed input issue")
-  }
-  assert_eq(@resources.ledger_usage(ledger), before)
+  assert_eq(@resources.ledger_usage(ledger), before_mapping)
+  let input = start_client_composed_infer_input(
+    model._occurrence,
+    model_input_sequence,
+    [@local.managed_provider_relation_input(read)],
+    execution,
+    measurement,
+    mapping,
+  ).unwrap()
+  assert_eq(@resources.ledger_usage(ledger), before_mapping)
+  assert_true(
+    @execution.completed_output_same_occurrence(
+      client_infer_completed_input(input).unwrap(),
+      output,
+    ),
+  )
   let mut rows = None
   for _ in 0..<10000 {
     match advance_client_infer_input(input, 7).unwrap() {
@@ -4671,140 +4388,57 @@ fn original_composed_keyed_consumer(
     )
   }
 
-  assert_true(input.work >= work)
-  // Only the two Direct reads and the keyed response are actual attempts.
-  // The completed assembly settled its unused attempt. The live prefix and
-  // each retained Root keep their unsent Compute reservations until cleanup;
-  // those reservations are not additional Source/provider attempts.
+  // The Local calculation used the same Task Ledger and no new Source or
+  // Model attempt. The original call quantities still belong to the Scope.
   assert_eq(@resources.ledger_usage(ledger).attempts, prior_attempts + 3)
   assert_eq(
     @resources.ledger_usage(ledger).reserved_attempts,
-    1 + (if shared_source_producers { 2 } else { 0 }),
+    before_delivery.reserved_attempts,
   )
   assert_eq(@resources.quantity_usage(ledger), original_quantities)
-  if shared_source_producers && managed is Some((owner, _)) {
-    let allowed = @publication_host.issue_client_effect_allowed_run(
-      model._compilation,
-      "sha256:" + "a".repeat(64),
-      "sha256:" + "b".repeat(64),
-      "2027-01-01T00:00:00.000Z",
-    ).unwrap()
-    let bound = @publication_host.bind_client_effect_compiled_run(
-      prepared,
-      allowed,
-      model.definition,
-    ).unwrap()
-    let opened = open_installed_effect_managed_keyed_host(
-      owner, bound, sources, lookup,
-    ).unwrap()
-    // Opening retains a configured host without executing Model or UPDATE.
-    // The returned DAG is the SAME parent-owned DAG with imported completions;
-    // construction must neither discard those roots nor replay their reads.
-    guard opened is Some((_, opened_dag, _)) else {
-      fail("the original imported Source DAG opens without provider execution")
-    }
-    let dag = owner.source_free_captured.unwrap()
-    assert_true(
-      physical_equal(@strategy.captured_effect_run_dag(opened_dag), dag),
-    )
-    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
-      model._occurrence,
-    )
-    assert_false(@strategy.captured_task_completed(dag, task))
-    assert_true(@strategy.captured_task_completed(dag, 0))
-    assert_true(@strategy.captured_task_completed(dag, 1))
-    // Opening the actual installed host imports the completed roots, not
-    // another execution of their providers or an empty-input substitute.
-    assert_eq(@resources.ledger_usage(ledger).attempts, prior_attempts + 3)
-    @strategy.stop_captured_dag(dag)
-    assert_true(@strategy.retire_captured_task_outputs(dag))
-  } else if managed is Some((owner, _)) {
-    let allowed = @publication_host.issue_client_effect_allowed_run(
-      model._compilation,
-      "sha256:" + "a".repeat(64),
-      "sha256:" + "b".repeat(64),
-      "2027-01-01T00:00:00.000Z",
-    ).unwrap()
-    let bound = @publication_host.bind_client_effect_compiled_run(
-      prepared,
-      allowed,
-      model.definition,
-    ).unwrap()
-    guard owner.preparation is Some(PlannedEffectManaged(_, installed)) else {
-      fail("the same adopted Effect Plan remains retained")
-    }
-    let original_graph = installed.configuration.graph
-    let (acquisition, _, _) = @publication_host.bound_client_keyed_source_port(
-      keyed,
-      installed.graph,
-    ).unwrap()
-    // Supply the actual completed read to the same installed graph.
-    let captured = @strategy.open_source_inputs_effect_run_dag(
-      @publication_host.prepared_client_effect_run_graph(bound),
-      installed.graph,
-      sources,
-      ledger,
-      keyed=Some((acquisition, right)),
-    ).unwrap()
-    let dag = @strategy.captured_effect_run_dag(captured)
-    assert_true(
-      physical_equal(@strategy.captured_dag_graph(dag), installed.graph),
-    )
+  if managed is Some((owner, _)) {
+    let original = installed.unwrap()
+    assert_true(physical_equal(owner.source_free_captured.unwrap(), dag))
     assert_true(
       @strategy.captured_effect_run_matches_preparation(
-        captured, dag, original_graph,
+        host,
+        dag,
+        original.configuration.graph,
       ),
     )
-    let driver = @host_driver.open_dispatch_driver(dag)
-    assert_true(physical_equal(@host_driver.dispatch_driver_run(driver), dag))
-    let configured_local = @local_driver.bind_local_effect_dispatch_plan(
-      driver,
-      installed.configuration.dispatch,
-      captured,
-    ).unwrap()
-    assert_true(
-      physical_equal(
-        @local_driver.local_dispatch_original_preparation(configured_local).unwrap(),
-        installed.configuration.dispatch,
-      ),
-    )
-    assert_true(physical_equal(@strategy.captured_dag_ledger(dag), ledger))
-    let make_foreign = foreign_run.unwrap()
-    let foreign_bound = make_foreign()
-    let foreign_graph = @strategy.checked_effect_run_graph(
-      @publication_host.prepared_client_effect_run_graph(foreign_bound),
-    )
-    assert_false(
-      @strategy.captured_effect_run_matches_preparation(
-        captured, dag, foreign_graph,
-      ),
-    )
-    let foreign_captured = @strategy.open_source_free_effect_run_dag(
-      @publication_host.prepared_client_effect_run_graph(foreign_bound),
-      ledger,
-    ).unwrap()
-    let foreign_dag = @strategy.captured_effect_run_dag(foreign_captured)
-    assert_false(
-      @strategy.captured_effect_run_matches_preparation(
-        captured, foreign_dag, original_graph,
-      ),
-    )
-    assert_true(
-      @local_driver.bind_local_effect_dispatch_plan(
-        driver,
-        installed.configuration.dispatch,
-        foreign_captured,
+    if foreign_run is Some(make_foreign) {
+      let foreign = make_foreign()
+      let foreign_graph = @strategy.checked_effect_run_graph(
+        @publication_host.prepared_client_effect_run_graph(foreign),
       )
-      is Err(_),
-    )
-    @strategy.stop_captured_dag(foreign_dag)
-    assert_true(@strategy.retire_captured_task_outputs(foreign_dag))
-    assert_eq(@resources.ledger_usage(ledger).attempts, prior_attempts + 3)
-    assert_eq(@resources.quantity_usage(ledger), original_quantities)
-    // Configuration runs no future Model or UPDATE provider. Stop the actual
-    // captured child before its existing owner and Scope perform retirement.
-    @strategy.stop_captured_dag(dag)
-    assert_true(@strategy.retire_captured_task_outputs(dag))
+      assert_false(
+        @strategy.captured_effect_run_matches_preparation(
+          host, dag, foreign_graph,
+        ),
+      )
+      let foreign_host = @strategy.open_source_free_effect_run_dag(
+        @publication_host.prepared_client_effect_run_graph(foreign),
+        ledger,
+      ).unwrap()
+      let foreign_dag = @strategy.captured_effect_run_dag(foreign_host)
+      assert_false(
+        @strategy.captured_effect_run_matches_preparation(
+          host,
+          foreign_dag,
+          original.configuration.graph,
+        ),
+      )
+      assert_true(
+        @local_driver.bind_local_effect_dispatch_plan(
+          @host_driver.open_dispatch_driver(dag),
+          original.configuration.dispatch,
+          foreign_host,
+        )
+        is Err(_),
+      )
+      @strategy.stop_captured_dag(foreign_dag)
+      assert_true(@strategy.retire_captured_task_outputs(foreign_dag))
+    }
   }
   if !shared {
     assert_false(
@@ -4891,19 +4525,19 @@ fn original_composed_keyed_consumer(
   }
   if shared_source_producers {
     assert_true(
-      @publication_host.client_composed_keyed_lookup_source_results(
+      @publication_host.client_composed_keyed_lookup_sources(
         lookup,
         model._occurrence,
       )
       is None,
     )
-    for slot, (_, _, read) in original.inputs {
+    for slot, source in sources {
       assert_false(
-        @publication_host.client_composed_keyed_lookup_source_read_matches(
+        @publication_host.client_composed_keyed_lookup_source_supplied_read_matches(
           lookup,
           model._occurrence,
           slot,
-          read,
+          @query.captured_source_original_input_read(source).unwrap(),
         ),
       )
     }
@@ -4929,7 +4563,7 @@ fn original_composed_keyed_consumer(
       is Err(_),
     )
   }
-  assert_true(cleanup_client_serialization_prefix(original.prefix).unwrap())
+  assert_true(retire_task_scope())
   for run in runs {
     @row_source_host.close_accounted_row_run(run).unwrap()
   }
@@ -4968,78 +4602,89 @@ fn original_composed_keyed_consumer(
 }
 
 ///|
-fn assert_original_composed_keyed_task_inputs(
-  dag : @strategy.CapturedDAG,
-  occurrence : @publication_host.ClientInferOccurrence,
-  lookup : @publication_host.ClientKeyedLookupInput,
-  prefix : @execution.GeneratedSequence,
+fn original_keyed_fixture_compute_host(
+  captured : @strategy.CapturedEffectRunDAG,
+  sequences : Array[@execution.GeneratedSequence],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  mapping : @execution.InferPreparationLimits,
-  expected_producers : Array[Int32],
-) -> Unit raise {
-  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
-    occurrence,
-  )
-  let producers = @strategy.captured_next_managed_producers(dag)
-  assert_eq(producers, expected_producers)
-  let inputs = Array::makei(producers.length(), slot => {
-    if producers[slot] < 0 {
-      @local.managed_provider_supplied_relation_input(
-        @strategy.captured_supplied_task_input(dag, task, input_index=slot).unwrap(),
-      )
-    } else {
-      let read = @strategy.captured_task_input(
-        dag,
-        task,
-        100000,
-        1000000,
-        input_index=slot,
-      ).unwrap()
-      assert_true(
-        @publication_host.client_composed_keyed_lookup_source_read_matches(
-          lookup, occurrence, slot, read,
-        ),
-        msg="the Model must accept the installed keyed prefix's original producer port",
-      )
-      @local.managed_provider_relation_input(read)
-    }
-  })
-  let foreign_inputs = [inputs[1], inputs[0], inputs[2]]
-  assert_true(
-    start_client_composed_infer_input(
-      occurrence,
-      prefix,
-      foreign_inputs,
-      execution,
-      measurement,
-      mapping,
-      keyed=Some(lookup),
-    )
-    is Err(UnsupportedProgram),
-  )
-  let input = start_client_composed_infer_input(
-    occurrence,
-    prefix,
-    inputs,
+) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
+  let dag = @strategy.captured_effect_run_dag(captured)
+  let graph = @strategy.captured_dag_graph(dag)
+  let first = @strategy.graph_captured_prefix(graph)
+  let capacity : @connector.FixedComputeCapacity = {
+    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+    max_rows: execution.rows.max_rows,
+    max_value_bytes: measurement.max_bytes,
+    common_fragment: None,
+  }
+  let input = @local.local_default_import_limits(execution, measurement)
+  let output : @local.LocalExportLimits = {
+    max_rows: input.max_rows,
+    values: input.values,
+    wire: {
+      max_columns: 10,
+      max_order_work: measurement.max_work,
+      max_bytes: measurement.max_bytes,
+      max_nodes: measurement.max_nodes,
+      max_depth: measurement.max_depth,
+    },
+    max_batch_bytes: input.max_batch_bytes,
+  }
+  let (registry, dispatch) = prepare_local_compute_dispatch(
+    graph,
+    sequences[first:].to_owned(),
     execution,
     measurement,
-    mapping,
-    keyed=Some(lookup),
+    capacity,
+    10000,
+    inputs=Some((input, Some(0L))),
+    output=Some((output, Some(0L))),
   ).unwrap()
-  let mut rows = None
-  for _ in 0..<10000 {
-    match advance_client_infer_input(input, 7).unwrap() {
-      Complete(value, ..) => {
-        rows = Some(value)
-        break
+  bind_local_compute_host(
+    dag,
+    dispatch,
+    registry,
+    capacity,
+    10000,
+    10000,
+    local_compute_rates(1L, 100, 1000000),
+    Some(@strategy.SearchLimits::from_planning_work(1000000)),
+    client_local_dispatch_run_issue,
+    client_local_estimate_run_issue,
+    captured_effect=Some(captured),
+  ).unwrap()
+}
+
+///|
+// Stop the actual scheduler at the requested physical boundary. The test
+// provides the Lookup response or inspects the Model read across that turn.
+fn advance_original_keyed_fixture(
+  scope : LocalValuesTaskExecutionScope[LocalValuesExecution],
+  slots : Iter[Int32],
+  initial : LocalValuesTaskContinuation,
+  boundary : Int32,
+) -> LocalValuesTaskTurn[LocalValuesExecution] raise {
+  for step = initial {
+    match scope.drive_until_wait(slots, 7, step, _ => (), _ => ()) {
+      Ok(AwaitAuthorization(plan) as turn) => {
+        if plan.index == boundary && plan.await_inputs is None {
+          return turn
+        }
+        continue StartTask(plan)
       }
-      Continue(..) => ()
-      _ => fail("the captured task inputs must reach Model mapping")
+      Ok(AwaitSourceInputs(plan, _) as turn) => {
+        assert_eq(plan.index, boundary)
+        return turn
+      }
+      Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
+      Err(failure) =>
+        fail(
+          "original keyed task boundary " +
+          @debug.to_string(local_values_execution_failure_task(failure)),
+        )
+      _ => fail("the original keyed task must reach its checked receiver")
     }
   }
-  assert_eq(@execution.prepared_infer_rows_count(rows.unwrap()), 1)
-  assert_true(cleanup_client_infer_input(input).unwrap())
 }
 
 ///|
@@ -5092,9 +4737,14 @@ fn original_composed_keyed_installed_plan(
     model=Some(model),
     provider_factory=capacity => {
       [
-        @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
-          Err(@connector.ComputeUnsupported)
-        }),
+        @local.managed_provider(
+          sequence => {
+            @execution.generated_sequence_step_at(sequence, 0)
+            is Some(@lower.InferBoundary(_))
+          },
+          _ => Some(capacity),
+          (_, _, _, _, _) => Err(@connector.ComputeUnsupported),
+        ),
       ]
     },
   ).unwrap()
@@ -5138,18 +4788,18 @@ fn original_composed_keyed_test_limits() -> (
 }
 
 ///|
-test "same-stage two Whole Inputs feed actual keyed and Model mapping on one Ledger" {
+async test "same-stage two Whole Inputs feed actual keyed and Model mapping on one Ledger" {
   original_composed_keyed_consumer(whole=true)
 }
 
 ///|
-test "same-stage installed Model maps the actual task inputs after the deferred keyed receipt" {
+async test "same-stage installed Model maps the actual task inputs after the deferred keyed receipt" {
   original_composed_keyed_consumer(whole=true, actual_task_inputs=true)
 }
 
 ///|
 #cfg(target="js")
-test "installed keyed prefix reads both direct Whole Sources from the original pending task" {
+async test "installed keyed prefix reads both direct Whole Sources from the original pending task" {
   original_composed_keyed_consumer(
     whole=true,
     actual_task_inputs=true,
@@ -5159,7 +4809,7 @@ test "installed keyed prefix reads both direct Whole Sources from the original p
 
 ///|
 #cfg(target="js")
-test "installed Model maps two named Source Results and a deferred keyed receipt from its actual task" {
+async test "installed Model maps two named Source Results and a deferred keyed receipt from its actual task" {
   original_composed_keyed_consumer(
     whole=true,
     shared_source_producers=true,
@@ -5170,65 +4820,38 @@ test "installed Model maps two named Source Results and a deferred keyed receipt
 
 ///|
 #cfg(target="js")
-test "restored same-stage two Whole Inputs retain actual custody through keyed and Model mapping" {
+async test "restored same-stage two Whole Inputs retain actual custody through keyed and Model mapping" {
   original_composed_keyed_consumer(whole=true, restored=true)
 }
 
 ///|
-test "two dependent Models retain the exact Whole keyed Source closure" {
+async test "two dependent Models retain the exact Whole keyed Source closure" {
   original_composed_keyed_consumer(whole=true, following=true)
 }
 
 ///|
-fn start_client_original_composed_keyed_input_prefix(
-  scope : @publication_host.ClientModelReadScope,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : @publication_host.ClientInferPlanGraph,
-  keyed : @publication_host.ClientKeyedAcquisition,
-  rows : Array[@row_source_host.RowCapturedInput],
-  input_prefix : @execution.GeneratedSequence,
-  execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-) -> Result[ClientOriginalComposedKeyedPrefix, ClientSerializationPrefixIssue] {
-  start_client_original_composed_keyed_prefix_owned(
-    scope,
-    compiled,
-    definition,
-    plan,
-    keyed,
-    rows,
-    input_prefix,
-    execution,
-    measurement,
-    None,
-    borrowed_inputs=true,
-  )
-}
-
-///|
 #cfg(target="js")
-test "restored Whole inputs preserve two dependent Model Source snapshots" {
+async test "restored Whole inputs preserve two dependent Model Source snapshots" {
   original_composed_keyed_consumer(whole=true, restored=true, following=true)
 }
 
 ///|
-test "original composed keyed root maps its retained input originals without a duplicate producer vector" {
+async test "original composed keyed root maps its retained input originals without a duplicate producer vector" {
   original_composed_keyed_consumer(retained_input_root=true)
 }
 
 ///|
-test "large keyed logical quotas preserve actual input without an all-key upfront reservation" {
+async test "large keyed logical quotas preserve actual input without an all-key upfront reservation" {
   original_composed_keyed_consumer(whole=true, large_lookup_policy=true)
 }
 
 ///|
-test "actual two Whole Sources retain the original keyed request identity through Model input and retire it" {
+async test "actual two Whole Sources retain the original keyed request identity through Model input and retire it" {
   original_composed_keyed_consumer(whole=true, publication_identity=true)
 }
 
 ///|
-test "actual two Whole Sources prepare one canonical keyed publication input before original Model input" {
+async test "actual two Whole Sources prepare one canonical keyed publication input before original Model input" {
   original_composed_keyed_consumer(
     whole=true,
     publication_identity=true,
@@ -5237,7 +4860,7 @@ test "actual two Whole Sources prepare one canonical keyed publication input bef
 }
 
 ///|
-test "canonical predispatch metadata funds retained Request bytes instead of the wire policy ceiling" {
+async test "canonical predispatch metadata funds retained Request bytes instead of the wire policy ceiling" {
   original_composed_keyed_consumer(
     whole=true,
     publication_identity=true,
@@ -5247,7 +4870,7 @@ test "canonical predispatch metadata funds retained Request bytes instead of the
 }
 
 ///|
-test "actual Whole Sources retain one scanned body through same keyed Model input and retire it" {
+async test "actual Whole Sources retain one scanned body through same keyed Model input and retire it" {
   original_composed_keyed_consumer(
     whole=true,
     publication_identity=true,
@@ -5257,7 +4880,7 @@ test "actual Whole Sources retain one scanned body through same keyed Model inpu
 }
 
 ///|
-test "actual keyed Source retains one receipt and raw bodies before Model Read and retires them" {
+async test "actual keyed Source retains one receipt and raw bodies before Model Read and retires them" {
   original_composed_keyed_consumer(
     whole=true,
     publication_identity=true,
@@ -5267,7 +4890,7 @@ test "actual keyed Source retains one receipt and raw bodies before Model Read a
 }
 
 ///|
-test "keyed body original Content callback cannot reenter identity or supplied read finalization" {
+async test "keyed body original Content callback cannot reenter identity or supplied read finalization" {
   original_composed_keyed_consumer(
     whole=true,
     publication_identity=true,
@@ -5278,7 +4901,7 @@ test "keyed body original Content callback cannot reenter identity or supplied r
 }
 
 ///|
-test "keyed body reentrant cleanup defers backing retirement and preserves spent attempts" {
+async test "keyed body reentrant cleanup defers backing retirement and preserves spent attempts" {
   original_composed_keyed_consumer(
     whole=true,
     publication_identity=true,
@@ -5289,7 +4912,7 @@ test "keyed body reentrant cleanup defers backing retirement and preserves spent
 }
 
 ///|
-test "Whole Source originals supply the Model Unit alongside its completed Keyed lookup" {
+async test "Whole Source originals supply the Model Unit alongside its completed Keyed lookup" {
   original_composed_keyed_consumer(
     whole=true,
     captured_source_metadata=true,
@@ -5305,12 +4928,12 @@ test "Whole Source originals supply the Model Unit alongside its completed Keyed
 }
 
 ///|
-test "original supplied Whole Source reads feed the same keyed Model without conversion" {
+async test "original supplied Whole Source reads feed the same keyed Model without conversion" {
   original_composed_keyed_consumer(whole=true, supplied_source_inputs=true)
 }
 
 ///|
-test "mixed completed Unit and inline Direct Source keep both Model compiler inputs" {
+async test "mixed completed Unit and inline Direct Source keep both Model compiler inputs" {
   original_composed_keyed_consumer(following=true, mixed_plan_only=true)
 }
 
@@ -5334,12 +4957,12 @@ fn original_composed_keyed_metadata_retention() -> @publication.PublicationContr
 }
 
 ///|
-test "captured Source protocol borrows the original Whole metadata once before keyed Model input" {
+async test "captured Source protocol borrows the original Whole metadata once before keyed Model input" {
   original_composed_keyed_consumer(whole=true, captured_source_metadata=true)
 }
 
 ///|
-test "declared-file original activation record binds the same Request and Model Plan before dispatch" {
+async test "declared-file original activation record binds the same Request and Model Plan before dispatch" {
   original_composed_keyed_consumer(
     whole=true,
     captured_source_metadata=true,
@@ -5351,7 +4974,7 @@ test "declared-file original activation record binds the same Request and Model 
 }
 
 ///|
-test "borrowed captured Source bodies survive completed lookup cleanup with their original consumer live" {
+async test "borrowed captured Source bodies survive completed lookup cleanup with their original consumer live" {
   original_composed_keyed_consumer(
     whole=true,
     captured_source_metadata=true,
@@ -5361,7 +4984,7 @@ test "borrowed captured Source bodies survive completed lookup cleanup with thei
 }
 
 ///|
-test "borrowed captured Source bodies survive failed metadata cleanup with their original consumer live" {
+async test "borrowed captured Source bodies survive failed metadata cleanup with their original consumer live" {
   original_composed_keyed_consumer(
     whole=true,
     captured_source_metadata=true,
@@ -5372,7 +4995,7 @@ test "borrowed captured Source bodies survive failed metadata cleanup with their
 }
 
 ///|
-test "declared-file raw Store backing and original page record precede assembly without a new attempt" {
+async test "declared-file raw Store backing and original page record precede assembly without a new attempt" {
   original_composed_keyed_consumer(
     whole=true,
     captured_source_metadata=true,
@@ -5385,7 +5008,7 @@ test "declared-file raw Store backing and original page record precede assembly 
 }
 
 ///|
-test "declared-file completed lookup retains its full original dependency closure before Model" {
+async test "declared-file completed lookup retains its full original dependency closure before Model" {
   let restart = []
   for _ in 0..<2 {
     original_composed_keyed_consumer(
@@ -5405,7 +5028,7 @@ test "declared-file completed lookup retains its full original dependency closur
 }
 
 ///|
-test "original captured keyed left identity selects the existing scan workspace from its exact wire limits" {
+async test "original captured keyed left identity selects the existing scan workspace from its exact wire limits" {
   original_composed_keyed_consumer(
     whole=true,
     captured_source_metadata=true,
@@ -5415,7 +5038,7 @@ test "original captured keyed left identity selects the existing scan workspace 
 }
 
 ///|
-test "installed declared-file capture closes its original batch plan before activation" {
+async test "installed declared-file capture closes its original batch plan before activation" {
   original_composed_keyed_consumer(
     whole=true,
     captured_source_metadata=true,
@@ -5428,7 +5051,7 @@ test "installed declared-file capture closes its original batch plan before acti
 }
 
 ///|
-test "installed ordinary Source-only plan finish retains its original non-native path" {
+async test "installed ordinary Source-only plan finish retains its original non-native path" {
   original_composed_keyed_consumer(
     pre_dispatch_plan=true,
     installed_capture_plan_finish=true,
@@ -5436,7 +5059,7 @@ test "installed ordinary Source-only plan finish retains its original non-native
 }
 
 ///|
-test "installed captured batch metadata backs actual keys rather than a larger wire ceiling" {
+async test "installed captured batch metadata backs actual keys rather than a larger wire ceiling" {
   original_composed_keyed_consumer(
     whole=true,
     captured_source_metadata=true,
@@ -5450,7 +5073,7 @@ test "installed captured batch metadata backs actual keys rather than a larger w
 }
 
 ///|
-test "installed declared page identity retains its original selected wire geometry before assembly" {
+async test "installed declared page identity retains its original selected wire geometry before assembly" {
   original_composed_keyed_consumer(
     whole=true,
     captured_source_metadata=true,
@@ -5467,7 +5090,7 @@ test "installed declared page identity retains its original selected wire geomet
 }
 
 ///|
-test "installed noncanonical Source Request completes the owned keyed dependency closure before Model" {
+async test "installed noncanonical Source Request completes the owned keyed dependency closure before Model" {
   let restart = []
   for _ in 0..<2 {
     original_composed_keyed_consumer(
@@ -5492,12 +5115,12 @@ test "installed noncanonical Source Request completes the owned keyed dependency
 }
 
 ///|
-test "joined producer Result is the direct Input left of the first keyed Content JOIN" {
+async test "joined producer Result is the direct Input left of the first keyed Content JOIN" {
   original_composed_keyed_consumer(joined_input_direct=true)
 }
 
 ///|
-test "first keyed JOIN borrows the same completed two-Source Result without a prefix attempt" {
+async test "first keyed JOIN borrows the same completed two-Source Result without a prefix attempt" {
   original_composed_keyed_consumer(
     joined_input_direct=true,
     joined_input_consume=true,
@@ -5507,7 +5130,7 @@ test "first keyed JOIN borrows the same completed two-Source Result without a pr
 }
 
 ///|
-test "inherited Whole keyed Source observation retains original custody without granting its read" {
+async test "inherited Whole keyed Source observation retains original custody without granting its read" {
   original_composed_keyed_consumer(
     following=true,
     joined_input_direct=true,

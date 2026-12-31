@@ -73,12 +73,13 @@ pub fn start_installed_effect_keyed_capture_input(
   definition : @publication.PublicationContract,
   keyed_plan : @publication_host.ClientEffectKeyedPlanGraph,
   keyed : @publication_host.ClientKeyedAcquisition,
+  host : @strategy.CapturedEffectRunDAG,
   captures : Array[@row_source_host.RowCapturedInput],
   max_entries : Int32,
   max_name_bytes : Int32,
   max_bytes : Int32,
   max_work : Int32,
-  left~ : @publication_host.ClientKeyedLeftRead? = None,
+  borrow_managed : @strategy.CapturedManagedRelationRead?,
 ) -> Result[
   @publication_host.ClientKeyedLookupInput,
   ClientInstalledManagedRunIssue,
@@ -106,17 +107,15 @@ pub fn start_installed_effect_keyed_capture_input(
     @resources.preparation_body_borrow_value(holder) is Some(body) &&
     physical_equal(body, plan) &&
     captures.length() == plan.whole_sources.length() &&
-    plan.direct_occurrences is Some(direct) &&
+    owner.source_free_captured is Some(dag) &&
+    physical_equal(dag, @strategy.captured_effect_run_dag(host)) &&
+    @publication_host.client_keyed_acquisition_coordinates(keyed)
+    is Some((_, task, _)) &&
+    plan.sequences.get(task) is Some(sequence) &&
     @row_source_host.borrow_row_captured_input_originals(
       captures, ledger, max_entries,
     )
     is Some(loan) else {
-    return Err(ForeignOriginal)
-  }
-  let mut left_rows = left.bind(value => {
-    @publication_host.client_effect_keyed_prefix_rows(original, value)
-  })
-  if left is Some(_) && left_rows is None {
     return Err(ForeignOriginal)
   }
   for index in 0..<captures.length() {
@@ -125,11 +124,10 @@ pub fn start_installed_effect_keyed_capture_input(
       return Err(ForeignOriginal)
     }
     if plan.whole_sources[index] is Some((_, capacity)) {
-      guard left is Some(_) &&
-        @query.captured_source_matches_input_acquisition(
-          source,
-          capacity.original,
-        ) else {
+      guard @query.captured_source_matches_input_acquisition(
+        source,
+        capacity.original,
+      ) else {
         return Err(ForeignOriginal)
       }
     } else {
@@ -141,20 +139,13 @@ pub fn start_installed_effect_keyed_capture_input(
         return Err(ForeignOriginal)
       }
     }
-    // This existing captured-left profile borrows the actual first task,
-    // not the keyed request's declaration ordinal or caller input order.
-    if left is None &&
-      @publication_host.client_direct_acquisition_occurrence_at(direct, index)
-      is Some((_, _, 0)) {
-      guard left_rows is None &&
-        @query.captured_source_row_count(source) is Some(count) &&
-        count >= 0 else {
-        return Err(ForeignOriginal)
-      }
-      left_rows = Some(count)
-    }
   }
-  guard left_rows is Some(rows) &&
+  guard @publication_host.prepare_client_effect_bound_keyed_left(
+      original, host, loan, sequence, max_entries, max_name_bytes, borrow_managed,
+    )
+    is Ok(left) &&
+    @publication_host.client_effect_keyed_prefix_rows(original, left)
+    is Some(rows) &&
     owner.preparation is Some(PlannedEffectManaged(_, after)) &&
     physical_equal(after, plan) &&
     plan.keyed_inventory is Some(current) &&
@@ -181,6 +172,7 @@ pub fn start_installed_effect_keyed_capture_input(
     is Some(after) &&
     @publication_host.client_effect_keyed_capture_start_construction_inventory(
       original,
+      captures.length(),
     )
     is Some(start) &&
     @execution.preparation_array_representation(
@@ -248,31 +240,11 @@ pub fn start_installed_effect_keyed_capture_input(
     !@resources.preparation_body_retirement_started(holder) else {
     return Err(Retired)
   }
-  if left is Some(value) {
-    return @publication_host.start_client_effect_keyed_prefix_lookup_input(
-      original,
-      value,
-      max_bytes,
-      max_work,
-      Int32::min(max_work, 1000000),
-    ).map_err(_ => ForeignOriginal)
-  }
-  guard @publication_host.client_keyed_acquisition_coordinates(keyed)
-    is Some((_, task, _)) &&
-    task >= 0 &&
-    task < plan.sequences.length() else {
-    return Err(ForeignOriginal)
-  }
-  @publication_host.start_client_effect_keyed_capture_lookup_input(
+  @publication_host.start_client_effect_keyed_prefix_lookup_input(
     original,
-    captures,
-    max_entries,
-    max_name_bytes,
+    left,
     max_bytes,
     max_work,
-    source_sequence=Some(plan.sequences[task]),
-    // Preserve this adapter's existing node ceiling independently of the
-    // original ValueWork policy. A tighter work cap remains tighter here.
-    max_nodes=Int32::min(max_work, 1000000),
+    Int32::min(max_work, 1000000),
   ).map_err(_ => ForeignOriginal)
 }
