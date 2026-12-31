@@ -181,9 +181,9 @@ pub fn client_serialization_plan_upstream_input(
 }
 
 ///|
-/// The first installed component has a source-free checked Compute prefix and
-/// terminal Serialize. Acquired inputs and later Compute/Model components must
-/// supply their real producer bindings; this issuer never fabricates them.
+/// Terminal Content belongs to the checked Task that owns its barrier.
+/// Acquired inputs and Model components still require their real producer
+/// bindings; this issuer never fabricates them.
 /// Host ceilings are plan-bound quantities, not proof of an actual row count.
 pub fn issue_prepared_client_serialization_plan_graph(
   owner : PreparedClientProgram,
@@ -250,8 +250,7 @@ fn issue_source_free_client_serialization_plan_graph(
     max_depth <= 0 {
     return Err(InvalidLimits)
   }
-  if @strategy.graph_task_count(owner.graph) != 1 ||
-    task != 0 ||
+  if @strategy.graph_task_interval(owner.graph, task) is None ||
     !@strategy.graph_source_free_inputs_complete(owner.graph) ||
     (include_results && @strategy.graph_program_has_effects(owner.graph)) {
     return Err(UnsupportedGraph)
