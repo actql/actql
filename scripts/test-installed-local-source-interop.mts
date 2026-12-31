@@ -3526,6 +3526,45 @@ async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: st
   return {directory, configurationDirectory, program, run, env};
 }
 
+async function checkOrderedResultDependencies() {
+  const directory = join(scratch.path, 'ordered-result-dependencies');
+  const names = ['first', 'second'];
+  const source = await writeFiniteValuesOperatorFixture({
+    artifactDirectory: platformPackage, artifact, directory, resultName: names[0], resultNames: names,
+    resultFormats: ['jsonl'],
+  });
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  const env: NodeJS.ProcessEnv = {...process.env, HOME: join(directory, 'home'),
+    ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  const native = (label: string, args: string[]) =>
+    child([cli, '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
+      '--input-root', directory, ...args], directory, env, 'ordered-result-dependencies-' + label);
+  const seed = {id: 'seed', inputs: {}, steps: [
+    {as: 'rows', values: {schema: {id: {type: 'number', nullable: false}}, rows: [{id: 2}, {id: 1}]}},
+  ], results: {
+    ascending: {from: 'rows', fields: ['id'], order_by: [{id: 'asc'}]},
+    descending: {from: 'rows', fields: ['id'], order_by: [{id: 'desc'}]},
+  }};
+  const stages = [seed, ...names.map((id, index) => ({
+    id, inputs: {rows: {result: {stage: 'seed', result: index === 0 ? 'ascending' : 'descending'}}},
+    steps: [{from: 'rows', select: ['id'], as: 'selected'}],
+    results: {out: {from: 'selected', fields: ['id']}},
+  }))];
+  const results = Object.fromEntries(names.map(stage => [stage, {from: {stage, result: 'out'}}]));
+  const program = join(directory, 'program.json');
+  await writeFile(program, JSON.stringify({version: 'actql/0.1', id: 'ordered-result-dependencies', stages, results}));
+  native('adopt', ['adopt', '--json']);
+  const execution = native('submit', ['run', program, '--format', 'json', '--json']);
+  const state = JSON.parse(execution.stdout);
+  assert.equal(state.status, 'succeeded');
+  assert.equal(state.control.physical_stop, 'confirmed');
+  for (const [name, expected] of [['first', [1, 2]], ['second', [2, 1]]] as const) {
+    const read = native(name, ['result', state.run_id, '--result', name, '--format', 'jsonl']);
+    assert.notEqual(read.pid, execution.pid);
+    assert.deepEqual(read.stdout.trimEnd().split('\n').map(line => JSON.parse(line).id), expected);
+  }
+}
+
 async function checkSavedResultReadGeometry() {
   const directory = join(scratch.path, 'saved-result-geometry');
   const payloads = {
@@ -7860,7 +7899,9 @@ try {
   } else if (selection === '--joined-https-model-lease') {
     await checkJoinedHttpsSecondLease(modelContext);
   } else if (selection === '--saved-result-read-geometry') {
-    await checkSavedResultReadGeometry();
+    const checks = await Promise.allSettled([checkSavedResultReadGeometry(), checkOrderedResultDependencies()]);
+    const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+    if (failures.length) throw new AggregateError(failures, 'Installed saved Result checks failed');
   } else if (selection === '--lookup-model-egress') {
     const cases = await Promise.allSettled([
       checkProjectModelApproval('all', ['lookup-model-egress', 'csv-model-egress', 'csv-store-model-egress',

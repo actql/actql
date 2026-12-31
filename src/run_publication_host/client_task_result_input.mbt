@@ -17,6 +17,26 @@ fn client_task_result_input_output(port : @results.ResultPort) -> String {
 }
 
 ///|
+fn client_task_result_input_projection_port(
+  graph : @strategy.CheckedDAG,
+  index : Int32,
+) -> Result[@results.ResultPort?, ClientTaskPlanGraphIssue] {
+  @strategy_view.graph_result_input_port(graph, index)
+  .map_err(_ => ClientTaskPlanGraphIssue::InvalidEdge)
+  .map(port => {
+    port.filter(port => {
+      let projection = @pipeline.publication_projection(
+        @results.port_publication(port),
+      )
+      !client_result_port_preserves_output(
+        port,
+        @relation.input_schema(projection),
+      )
+    })
+  })
+}
+
+///|
 // SAME original publication codec for dependency and public-root projection.
 // A dependency has no new Named Result or publication root.
 fn[P, C] emit_client_task_result_input_parts(
@@ -61,10 +81,10 @@ fn issue_client_task_result_input_projection(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientTaskResultInputProjection?, ClientTaskPlanGraphIssue] {
-  let port = match @strategy_view.graph_result_input_port(graph, index) {
+  let port = match client_task_result_input_projection_port(graph, index) {
     Ok(Some(port)) => port
     Ok(None) => return Ok(None)
-    Err(_) => return Err(InvalidEdge)
+    Err(issue) => return Err(issue)
   }
   let projection = @pipeline.publication_projection(
     @results.port_publication(port),
@@ -141,18 +161,17 @@ fn issue_client_task_result_input_projection(
 }
 
 ///|
-/// Include a possible dependency projection before construction. As for root
-/// projection, this upper bound does not select the actual CID-equality branch.
+/// Size the same checked dependency projection used by construction.
 fn measure_client_task_result_input_projection(
   graph : @strategy.CheckedDAG,
   index : Int32,
   source_node : String,
   source_port : String,
-) -> Result[ClientResultGraphConstruction?, ClientTaskPlanGraphIssue] {
-  let port = match @strategy_view.graph_result_input_port(graph, index) {
+) -> Result[(ClientResultGraphConstruction, String)?, ClientTaskPlanGraphIssue] {
+  let port = match client_task_result_input_projection_port(graph, index) {
     Ok(Some(port)) => port
     Ok(None) => return Ok(None)
-    Err(_) => return Err(InvalidEdge)
+    Err(issue) => return Err(issue)
   }
   let node_id = client_compilation_result_input_node_id(index)
   let output = client_task_result_input_output(port)
@@ -198,14 +217,19 @@ fn measure_client_task_result_input_projection(
       measure_client_fragment_cid,
     )
     Ok(
-      Some({
-        pipeline,
-        node,
-        edge,
-        parts: @encode.finish_measurement_usage(writer),
-        root: (0, 0, 0),
-        direct_root: (0, 0, 0),
-      }),
+      Some(
+        (
+          {
+            pipeline,
+            node,
+            edge,
+            parts: @encode.finish_measurement_usage(writer),
+            root: (0, 0, 0),
+            direct_root: (0, 0, 0),
+          },
+          output,
+        ),
+      ),
     )
   } catch {
     _ => Err(Encoding)

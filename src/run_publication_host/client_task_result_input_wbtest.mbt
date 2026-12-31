@@ -216,18 +216,38 @@ test "checked Result dependency distinguishes two names on the same producer ste
     run_materials_limits().preparation,
   ).unwrap()
   let graph = prepared_client_graph(original)
+  let compiled = issue_prepared_client_task_plan_graph(
+    original,
+    run_materials_limits().sequence,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let emitted = parse_plan_identity_value(compiled.wire, 1000000, 100000, 100).unwrap()
+  guard @canonical.object_field(emitted, "nodes")
+    is Some(@canonical.Array(nodes)) &&
+    @canonical.object_field(emitted, "data_edges")
+    is Some(@canonical.Array(edges)) else {
+    fail("missing the compiled graph of the two Result views")
+  }
   let received : Array[@results.ResultPort] = []
   for index in 0..<@strategy.graph_data_count(graph) {
     if @strategy_view.graph_result_input_port(graph, index) is Ok(Some(port)) {
       let edge = @strategy.graph_data_at(graph, index).unwrap()
       let name = @results.name(@results.port_result(port))
-      match
+      let direction = match
         @strategy.graph_task_unit_index(
           graph,
           @strategy.data_edge_consumer(edge),
         ) {
-        Some(1) => assert_eq(name, "ascending")
-        Some(2) => assert_eq(name, "descending")
+        Some(1) => {
+          assert_eq(name, "ascending")
+          "asc"
+        }
+        Some(2) => {
+          assert_eq(name, "descending")
+          "desc"
+        }
         _ => fail("unexpected Result receiving Unit")
       }
       assert_eq(
@@ -238,6 +258,44 @@ test "checked Result dependency distinguishes two names on the same producer ste
         Some(0),
       )
       received.push(port)
+      let projection = client_compilation_result_input_node_id(index)
+      guard @canonical.array_values(nodes)
+        .iter()
+        .find_first(node => {
+          @canonical.object_field(node, "node_id")
+          is Some(@canonical.String(id)) &&
+          id == projection
+        })
+        is Some(node) &&
+        @canonical.object_field(node, "pipeline") is Some(pipeline) &&
+        @canonical.object_field(pipeline, "steps")
+        is Some(@canonical.Array(steps)) &&
+        @canonical.array_values(steps).get(1) is Some(order) &&
+        @canonical.object_field(order, "params") is Some(params) &&
+        @canonical.object_field(params, "by") is Some(@canonical.Array(terms)) &&
+        @canonical.array_values(terms).get(0) is Some(term) &&
+        @canonical.object_field(term, "dir") is Some(@canonical.String(actual)) else {
+        fail("missing the original named Result order in its AoA fragment")
+      }
+      assert_eq(actual, direction)
+      assert_true(
+        @canonical.array_values(edges)
+        .iter()
+        .any(data => {
+          guard @canonical.object_field(data, "from") is Some(from) &&
+            @canonical.object_field(from, "node_id")
+            is Some(@canonical.String(id)) &&
+            @canonical.object_field(from, "port")
+            is Some(@canonical.String("ordered")) &&
+            @canonical.object_field(data, "to") is Some(to) &&
+            @canonical.object_field(to, "node_id")
+            is Some(@canonical.String(destination)) else {
+            return false
+          }
+          id == projection &&
+          destination == client_compilation_task_node_id(edge.consumer)
+        }),
+      )
     }
   }
   assert_eq(received.length(), 2)

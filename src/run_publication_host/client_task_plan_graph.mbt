@@ -548,16 +548,12 @@ fn issue_client_task_plan_graph(
             is Some(@canonical.String(input_contract_cid)) else {
             return Err(InvalidEdge)
           }
-          let projection = if input_contract_cid != source.output_contract_cid {
-            match
-              issue_client_task_result_input_projection(
-                graph, index, source, max_wire_bytes, max_nodes, max_depth,
-              ) {
-              Ok(value) => value
-              Err(issue) => return Err(issue)
-            }
-          } else {
-            None
+          let projection = match
+            issue_client_task_result_input_projection(
+              graph, index, source, max_wire_bytes, max_nodes, max_depth,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
           }
           let (source_node, source_port, source_contract) = match projection {
             None =>

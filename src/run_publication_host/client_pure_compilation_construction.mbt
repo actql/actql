@@ -587,17 +587,11 @@ fn measure_prepared_client_compilation_construction_owned(
       }
       let (source_node, source_port) = match projection {
         None => (source_node, source_port)
-        Some(projection) => {
+        Some((projection, port)) => {
           projections.push(projection)
           graph_nodes.push(unknown_client_compilation_geometry(projection.node))
           graph_edges.push(unknown_client_compilation_geometry(projection.edge))
-          (
-            client_compilation_result_input_node_id(index),
-            match @strategy_view.graph_result_input_port(graph, index) {
-              Ok(Some(port)) => client_task_result_input_output(port)
-              _ => return Err(TaskGraph(InvalidEdge))
-            },
-          )
+          (client_compilation_result_input_node_id(index), port)
         }
       }
       let writer = @encode.construction_measuring_writer(
