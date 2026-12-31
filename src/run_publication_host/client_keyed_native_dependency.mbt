@@ -102,7 +102,6 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     physical_equal(same_completion, completed) &&
     lookup.left.composed is Some(original) &&
     client_composed_keyed_original_component(original) is Some(component) &&
-    original.keyed.program is KeyedEffect(prepared) &&
     lookup.native_sources is Some(native) &&
     native.relation is Some(left) &&
     lookup.native_left_identity is Some(left_identity) &&
@@ -121,8 +120,8 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     Some(cid) {
     return Err(ForeignInput)
   }
-  let program = @checked.effect_program_static_checked_computation(
-    prepared.candidate,
+  let program = @strategy.graph_program(
+    client_composed_keyed_original_program(original).graph,
   )
   let original_current = () => {
     !lookup.closed &&
