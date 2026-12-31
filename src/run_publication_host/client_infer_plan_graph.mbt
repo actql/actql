@@ -920,7 +920,7 @@ fn issue_client_infer_plan_graph_for_occurrence(
       }
     }
     let node_writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
-    emit_client_infer_node_body(
+    emit_client_barrier_node_body(
       node_writer,
       barrier,
       @canonical.emit_value,
@@ -929,6 +929,9 @@ fn issue_client_infer_plan_graph_for_occurrence(
       prefix.output_contract_cid,
       output_contract_cid,
       (cid, writer) => @encode.string_value(writer, cid),
+      barrier_contract_cid=@environment.compiler_inference_barrier_contract_cid(),
+      kind="acquisition_barrier",
+      profile_id="actql-infer/0.1",
     )
     let barrier_wire = @encode.finish(node_writer)
     guard parse_plan_identity_value(

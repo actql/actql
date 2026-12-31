@@ -170,7 +170,7 @@ fn measure_client_serialization_graph_construction_owned(
     )
     let body = @encode.finish_measurement_usage(writer)
     let writer = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth)
-    emit_client_serialization_node_body(
+    emit_client_barrier_node_body(
       writer,
       body,
       emit_client_task_pipeline_measurement,
@@ -179,6 +179,9 @@ fn measure_client_serialization_graph_construction_owned(
       (),
       (),
       measure_client_fragment_cid,
+      barrier_contract_cid=@environment.compiler_content_barrier_contract_cid(),
+      kind="content_barrier",
+      profile_id="actql-content/0.1",
     )
     let node = @encode.finish_measurement_usage(writer)
     let nodes = []

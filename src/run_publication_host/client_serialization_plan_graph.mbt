@@ -1432,7 +1432,7 @@ fn issue_client_serialization_plan_graph_with_policy(
       return Err(Encoding)
     }
     let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
-    emit_client_serialization_node_body(
+    emit_client_barrier_node_body(
       writer,
       body,
       @canonical.emit_value,
@@ -1441,6 +1441,9 @@ fn issue_client_serialization_plan_graph_with_policy(
       input_contract_cid,
       output_contract_cid,
       (cid, out) => @encode.string_value(out, cid),
+      barrier_contract_cid=@environment.compiler_content_barrier_contract_cid(),
+      kind="content_barrier",
+      profile_id="actql-content/0.1",
     )
     let wire = @encode.finish(writer)
     guard parse_plan_identity_value(wire, max_wire_bytes, max_nodes, max_depth)
@@ -1621,49 +1624,5 @@ fn[C] emit_client_serialization_barrier_body(
   )
   @encode.key(writer, "version")
   @encode.string_value(writer, "actql-content-barrier/0.1")
-  @encode.end_object(writer)
-}
-
-///|
-fn[B, C] emit_client_serialization_node_body(
-  writer : @encode.Writer,
-  body : B,
-  emit_body : (B, @encode.Writer) -> Unit raise @encode.EncodeFailure,
-  barrier_id : String,
-  output_port : String,
-  input_contract_cid : C,
-  output_contract_cid : C,
-  emit_cid : (C, @encode.Writer) -> Unit raise @encode.EncodeFailure,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.begin_object(writer)
-  @encode.key(writer, "barrier")
-  emit_body(body, writer)
-  @encode.key(writer, "barrier_contract_cid")
-  @encode.string_value(
-    writer,
-    @environment.compiler_content_barrier_contract_cid(),
-  )
-  @encode.key(writer, "input_contracts")
-  @encode.begin_object(writer)
-  @encode.key(writer, "input_0")
-  emit_cid(input_contract_cid, writer)
-  @encode.end_object(writer)
-  @encode.key(writer, "input_refs")
-  @encode.begin_array(writer)
-  @encode.string_value(writer, "input_0")
-  @encode.end_array(writer)
-  @encode.key(writer, "kind")
-  @encode.string_value(writer, "content_barrier")
-  @encode.key(writer, "node_id")
-  @encode.string_value(writer, barrier_id)
-  @encode.key(writer, "output_contracts")
-  @encode.begin_object(writer)
-  @encode.key(writer, output_port)
-  emit_cid(output_contract_cid, writer)
-  @encode.end_object(writer)
-  @encode.key(writer, "output_ref")
-  @encode.string_value(writer, output_port)
-  @encode.key(writer, "profile_id")
-  @encode.string_value(writer, "actql-content/0.1")
   @encode.end_object(writer)
 }

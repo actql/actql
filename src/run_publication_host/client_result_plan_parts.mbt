@@ -389,3 +389,47 @@ fn emit_client_requested_result_root(
   @encode.string_value(writer, "requested_result")
   @encode.end_object(writer)
 }
+
+///|
+fn[B, C] emit_client_barrier_node_body(
+  writer : @encode.Writer,
+  body : B,
+  emit_body : (B, @encode.Writer) -> Unit raise @encode.EncodeFailure,
+  barrier_id : String,
+  output_port : String,
+  input_contract_cid : C,
+  output_contract_cid : C,
+  emit_cid : (C, @encode.Writer) -> Unit raise @encode.EncodeFailure,
+  barrier_contract_cid~ : String,
+  kind~ : String,
+  profile_id~ : String,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "barrier")
+  emit_body(body, writer)
+  @encode.key(writer, "barrier_contract_cid")
+  @encode.string_value(writer, barrier_contract_cid)
+  @encode.key(writer, "input_contracts")
+  @encode.begin_object(writer)
+  @encode.key(writer, "input_0")
+  emit_cid(input_contract_cid, writer)
+  @encode.end_object(writer)
+  @encode.key(writer, "input_refs")
+  @encode.begin_array(writer)
+  @encode.string_value(writer, "input_0")
+  @encode.end_array(writer)
+  @encode.key(writer, "kind")
+  @encode.string_value(writer, kind)
+  @encode.key(writer, "node_id")
+  @encode.string_value(writer, barrier_id)
+  @encode.key(writer, "output_contracts")
+  @encode.begin_object(writer)
+  @encode.key(writer, output_port)
+  emit_cid(output_contract_cid, writer)
+  @encode.end_object(writer)
+  @encode.key(writer, "output_ref")
+  @encode.string_value(writer, output_port)
+  @encode.key(writer, "profile_id")
+  @encode.string_value(writer, profile_id)
+  @encode.end_object(writer)
+}

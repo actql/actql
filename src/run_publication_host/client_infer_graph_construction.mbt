@@ -191,7 +191,7 @@ pub fn measure_installed_client_composed_infer_graph_construction(
     let node_writer = @encode.measuring_writer(
       max_wire_bytes, max_nodes, max_depth,
     )
-    emit_client_infer_node_body(
+    emit_client_barrier_node_body(
       node_writer,
       barrier,
       emit_client_task_pipeline_measurement,
@@ -200,6 +200,9 @@ pub fn measure_installed_client_composed_infer_graph_construction(
       (),
       (),
       measure_client_fragment_cid,
+      barrier_contract_cid=@environment.compiler_inference_barrier_contract_cid(),
+      kind="acquisition_barrier",
+      profile_id="actql-infer/0.1",
     )
     let barrier_node = @encode.finish_measurement_usage(node_writer)
     let fragments : Array[ClientTaskFragmentConstruction] = []
