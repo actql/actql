@@ -228,14 +228,16 @@ test "plural native original encoder preserves owner wire order and original cap
 }
 
 ///|
-test "legacy plural entries neither invent native profiles nor preserve a removed native graph" {
+test "legacy plural entries keep the logical graph without the original native read binding" {
   let (prepared, graphs) = plural_keyed_original_materials_fixture()
   let bounds = run_materials_limits()
   let original = issued_plural_keyed_inventory(prepared, graphs)
   let removed = plural_keyed_inventory_profile(original, 0, None)
   let restored = read_plural_client_infer_run_graphs(prepared, removed, bounds).unwrap()
   assert_true(client_infer_plan_native_keyed_read_profile(restored[0]) is None)
-  assert_true(restored[0].graph.wire != graphs[0].graph.wire)
+  // Physical read selection is excluded from the logical graph. Its original
+  // custody is part of the executable Plan compared below.
+  assert_eq(restored[0].graph.wire, graphs[0].graph.wire)
   assert_eq(restored[1].graph.wire, graphs[1].graph.wire)
   let legacy = issued_plural_keyed_inventory(prepared, restored)
   assert_eq(legacy, removed)
