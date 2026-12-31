@@ -1,13 +1,14 @@
 ///|
-fn serialization_generation_test_run(
+fn checked_serialization_test_component(
   owner : PreparedClientProgram,
   rows : Int32,
   bytes : Int32,
-) -> ClientCompiledRun {
-  let component = issue_prepared_client_serialization_plan_graph(
+) -> ClientSerializationPlanGraph {
+  let (task, step) = prepared_client_serialization_occurrences(owner)[0]
+  issue_prepared_client_serialization_plan_graph(
     owner,
-    0,
-    1,
+    task,
+    step,
     serialization_plan_test_policy(),
     rows,
     bytes,
@@ -17,6 +18,15 @@ fn serialization_generation_test_run(
     10000,
     100,
   ).unwrap()
+}
+
+///|
+fn serialization_generation_test_run(
+  owner : PreparedClientProgram,
+  rows : Int32,
+  bytes : Int32,
+) -> ClientCompiledRun {
+  let component = checked_serialization_test_component(owner, rows, bytes)
   let manifests = run_materials_manifests()
   let limits : ClientPureCompilationLimits = {
     max_facts: 1000,
@@ -128,12 +138,18 @@ test "Serialize generation closes exact compiled component policy ceilings and l
   let owner = serialization_preparation_test_program()
   let run = serialization_generation_test_run(owner, 2, 18)
   let definition = serialization_generation_test_definition(run)
-  let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+  let barrier = client_compiled_run_serialization(run).unwrap().barrier
   let (active, source) = serialization_completed_test_input(barrier)
   let receiver = @lower.serialization_owner(barrier)
   let producer = @execution.prepare_producer_read(
     receiver,
-    @execution.bind_completed_operation_input(receiver, 1, 0, receiver, source).unwrap(),
+    @execution.bind_completed_operation_input(
+      receiver,
+      @lower.serialization_step(barrier),
+      0,
+      receiver,
+      source,
+    ).unwrap(),
     100,
     10000,
   ).unwrap()
@@ -611,7 +627,7 @@ test "Content input Artifact stays inside the same closed evidence codec under a
   assert_eq(client_serialization_evidence_codec_bounds(), (16384, 256, 16))
   let owner = serialization_preparation_test_program()
   let run = serialization_generation_test_run(owner, 2, 18)
-  let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+  let barrier = client_compiled_run_serialization(run).unwrap().barrier
   let (active, source) = serialization_completed_test_input(barrier)
   let encoder = start_client_serialization_encoder(
     barrier,

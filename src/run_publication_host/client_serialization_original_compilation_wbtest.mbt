@@ -4,19 +4,7 @@ fn same_request_serialization_compilation_fixture() -> (
   ClientSerializationPlanGraph,
 ) raise {
   let owner = serialization_preparation_test_program(projected=true)
-  let component = issue_prepared_client_serialization_plan_graph(
-    owner,
-    0,
-    1,
-    serialization_plan_test_policy(),
-    2,
-    128,
-    3,
-    run_materials_limits().sequence,
-    100000,
-    10000,
-    100,
-  ).unwrap()
+  let component = checked_serialization_test_component(owner, 2, 128)
   (owner, component)
 }
 

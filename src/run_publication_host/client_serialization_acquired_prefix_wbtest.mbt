@@ -87,14 +87,17 @@ test "acquired Serialize Plan retains its complete checked policy without source
     ),
   )
   assert_false(bodies[0].2.contains("\"source_data_policy_cids\":[]"))
-  assert_eq(@strategy.graph_task_count(owner.graph), 1)
+  guard prepared_client_serialization_occurrences(owner) is [(task, step)] else {
+    fail("Expected one checked Serialize task")
+  }
+  assert_eq(step, 3)
   assert_eq(prepared_client_captured_prefix_count(owner), 1)
   assert_true(client_single_direct_observation_covers_sources(owner))
   let component = match
     issue_prepared_client_acquired_serialization_plan_graph(
       owner,
-      0,
-      3,
+      task,
+      step,
       10,
       1000,
       10000,
@@ -121,13 +124,40 @@ test "acquired Serialize Plan retains its complete checked policy without source
     @publication.captured_effect_dependency_body_json(component.policy),
     bodies[0].2,
   )
-  assert_true(component.input.wire.contains("\"remote\""))
+  let (target, producer) = client_serialization_original_input(
+    owner.graph,
+    task,
+    component.barrier,
+  ).unwrap()
+  let (producer_task, producer_step) = producer.unwrap()
+  assert_eq(target, @pipeline.Step(2))
+  assert_eq(producer_step, 2)
+  assert_eq(
+    @strategy.graph_stage_operation_task(owner.graph, 0, producer_step),
+    Some(producer_task),
+  )
+  let source = client_serialization_plan_direct_occurrences(component, owner).unwrap()
+  assert_eq(client_direct_acquisition_occurrence_count(source), 1)
+  let source_task = @strategy.graph_stage_operation_task(owner.graph, 0, 1).unwrap()
+  assert_eq(
+    client_direct_acquisition_occurrence_at(source, 0),
+    Some((0, 0, source_task)),
+  )
+  assert_eq(
+    client_direct_acquisition_binding_at(source, 0),
+    Some(CaptureTask(source_task)),
+  )
+  let source_owner = @strategy.graph_task_owner(owner.graph, source_task).unwrap()
+  assert_eq(
+    @lower.input_id(@lower.bound_preparation(source_owner), 0),
+    Some("remote"),
+  )
   assert_true(component.input.wire.contains("REL.orderByStable"))
   assert_false(component.input.wire.contains("REL.values"))
   let intermediate = issue_prepared_client_acquired_serialization_plan_component(
     owner,
-    0,
-    3,
+    task,
+    step,
     10,
     1000,
     10000,
@@ -198,11 +228,16 @@ test "acquired Serialize Plan retains its complete checked policy without source
     )
     is Err(@publication.RunEvidenceReferenceMismatch("content_generation")),
   )
+  let source_free = serialization_preparation_test_program()
+  guard prepared_client_serialization_occurrences(source_free)
+    is [(source_free_task, source_free_step)] else {
+    fail("Expected one checked source-free Serialize task")
+  }
   assert_true(
     issue_prepared_client_acquired_serialization_plan_graph(
-      serialization_preparation_test_program(),
-      0,
-      1,
+      source_free,
+      source_free_task,
+      source_free_step,
       10,
       1000,
       10000,
@@ -215,9 +250,9 @@ test "acquired Serialize Plan retains its complete checked policy without source
   )
   assert_true(
     issue_prepared_client_acquired_serialization_plan_component(
-      serialization_preparation_test_program(),
-      0,
-      1,
+      source_free,
+      source_free_task,
+      source_free_step,
       10,
       1000,
       10000,
@@ -231,8 +266,8 @@ test "acquired Serialize Plan retains its complete checked policy without source
   assert_true(
     issue_prepared_client_acquired_serialization_plan_graph(
       owner,
-      0,
-      3,
+      task,
+      step,
       10,
       1000,
       10000,
@@ -246,8 +281,8 @@ test "acquired Serialize Plan retains its complete checked policy without source
   assert_true(
     issue_prepared_client_acquired_serialization_plan_component(
       owner,
-      0,
-      2,
+      producer_task,
+      producer_step,
       10,
       1000,
       10000,
@@ -261,8 +296,8 @@ test "acquired Serialize Plan retains its complete checked policy without source
   assert_true(
     issue_prepared_client_acquired_serialization_plan_component(
       owner,
-      0,
-      3,
+      task,
+      step,
       10,
       1000,
       0,
