@@ -9,9 +9,28 @@ fn values_effect_export_fixture(
   @strategy.CapturedEffectInputs,
   @client_local_host.LocalValuesExecution,
 ) raise {
-  let (bound, captured, registry, values, fragment) = local_effect_dispatch_fixture(
-    empty~,
+  open_values_effect_export_fixture(
+    local_effect_dispatch_fixture(empty~),
+    require_current,
   )
+}
+
+///|
+fn open_values_effect_export_fixture(
+  fixture : (
+    @publication_host.PreparedClientEffectRun,
+    @strategy.CapturedEffectRunDAG,
+    @client_local_host.ClientInstalledSequenceContracts,
+    String,
+    String?,
+  ),
+  require_current : () -> Bool,
+) -> (
+  @strategy.CapturedEffectRunDAG,
+  @strategy.CapturedEffectInputs,
+  @client_local_host.LocalValuesExecution,
+) {
+  let (bound, captured, registry, values, fragment) = fixture
   let setup = @client_local_host.configure_source_free_effect_local_retained_host(
     bound,
     captured,
@@ -139,6 +158,142 @@ test "Local Values Effect export binds each original local Result and keeps empt
     }
     @mapped.close(captured, inputs, execution)
   }
+}
+
+///|
+test "Effect members keep opposite orders of the same producer and the original wire roots" {
+  let (document, environment, limits) = local_effect_export_fixture()
+  let program = document
+    .replace(
+      old="\"rows\":[{\"value\":1}]",
+      new="\"rows\":[{\"value\":2},{\"value\":1}]",
+    )
+    .replace(
+      old="\"out\":{\"from\":\"selected\",\"fields\":[\"value\"]}",
+      new="\"out\":{\"from\":\"selected\",\"fields\":[\"value\"],\"order_by\":[{\"value\":\"asc\"}]}",
+    )
+    .replace(
+      old="\"other\":{\"from\":\"selected\",\"fields\":[\"value\"]}",
+      new="\"other\":{\"from\":\"selected\",\"fields\":[\"value\"],\"order_by\":[{\"value\":\"desc\"}]}",
+    )
+  let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
+    program,
+    Json,
+    environment,
+    None,
+    [],
+    limits,
+  ).unwrap()
+  let (compilation, _, _, bound) = compile_local_effect_dispatch_fixture(
+    prepared,
+  )
+  let graph = @strategy.checked_effect_run_graph(
+    @publication_host.prepared_client_effect_run_graph(bound),
+  )
+  let members = graph.effect_members()
+  assert_eq(members.length(), 2)
+  let task = members[0].producer_task().unwrap()
+  assert_eq(members[1].producer_task(), Some(task))
+
+  let plan = @publication_host.client_effect_compilation_plan(compilation)
+  let wire = @publication_host.client_task_executable_plan_wire(plan)
+  let executable = @publication.parse_interactive_run_control_shape(
+    "effect_root_contract", wire, 1000000, 100000, 100,
+  ).unwrap()
+  guard @identity.object_field(executable, "root_refs")
+    is Some(@identity.Array(roots)) else {
+    fail("missing executable root references")
+  }
+  let effect_roots = @identity.array_values(roots).filter(root => {
+    @identity.object_field(root, "role")
+    is Some(@identity.String("effect_result"))
+  })
+  assert_eq(effect_roots.length(), 2)
+  let names : Array[String] = []
+  let output_ports : Array[String] = []
+  for root in effect_roots {
+    guard @identity.object_field(root, "name") is Some(@identity.String(name)) &&
+      @identity.object_field(root, "ref") is Some(reference) &&
+      @identity.object_field(reference, "node_id")
+      is Some(@identity.String(node)) &&
+      @identity.object_field(reference, "port") is Some(@identity.String(port)) else {
+      fail("an Effect root must refer to its original producer output")
+    }
+    assert_eq(node, "task_" + task.to_string())
+    names.push(name)
+    output_ports.push(port)
+  }
+  assert_true(names.contains("save") && names.contains("copy"))
+  assert_eq(output_ports[0], output_ports[1])
+
+  let (captured, registry, values, fragment) = open_local_effect_dispatch_fixture(
+    prepared, bound,
+  )
+  let (captured, inputs, execution) = open_values_effect_export_fixture(
+    (bound, captured, registry, values, fragment),
+    () => true,
+  )
+  assert_false(@strategy.captured_effect_inputs_share_view(inputs, 0, 1))
+  let (rows, limits) = @mapped.export_limits()
+  let asc = execution
+    .prepare_effect_result_export(
+      captured,
+      inputs,
+      @mapped.result_index(inputs, "out"),
+      rows,
+      100,
+      10000,
+      limits,
+    )
+    .unwrap()
+  let desc = execution
+    .prepare_effect_result_export(
+      captured,
+      inputs,
+      @mapped.result_index(inputs, "other"),
+      rows,
+      100,
+      10000,
+      limits,
+    )
+    .unwrap()
+  let asc_export = asc.captured_export().unwrap()
+  let desc_export = desc.captured_export().unwrap()
+  let (asc_receipt, asc_rows) = values_effect_export_test_finish(asc_export)
+  let (desc_receipt, desc_rows) = values_effect_export_test_finish(desc_export)
+  assert_eq(asc_rows, ["{\"value\":1}", "{\"value\":2}"])
+  assert_eq(desc_rows, ["{\"value\":2}", "{\"value\":1}"])
+  assert_true(
+    @strategy.captured_effect_local_result_export_matches_receipt(
+      inputs, asc_export, asc_receipt,
+    ),
+  )
+  assert_true(
+    @strategy.captured_effect_local_result_export_matches_receipt(
+      inputs, desc_export, desc_receipt,
+    ),
+  )
+  assert_false(
+    @strategy.captured_effect_local_result_export_matches_receipt(
+      inputs, asc_export, desc_receipt,
+    ),
+  )
+  assert_false(
+    @strategy.captured_effect_local_result_export_matches_receipt(
+      inputs, desc_export, asc_receipt,
+    ),
+  )
+  asc.close()
+  assert_true(
+    @strategy.captured_effect_local_result_export_matches_receipt(
+      inputs, desc_export, desc_receipt,
+    ),
+  )
+  desc.close()
+  @execution.cancel_completed_relation_export_receipt(asc_receipt)
+  @execution.cancel_completed_relation_export_receipt(desc_receipt)
+  @mapped.close(captured, inputs, execution)
 }
 
 ///|
