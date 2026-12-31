@@ -434,88 +434,81 @@ test "initial selection refuses an equal CID replacement environment owner" {
 }
 
 ///|
-test "held original selection restores only the independently pinned compiled plan" {
+test "saved target selection restores the pinned Run and compiler with or without normalization" {
   for normalized in [false, true] {
-    let (prepared, allowed, _, _) = target_selection_fixture(normalized~)
-    let original = issue_client_effect_prepared_original(allowed.compilation, before_body=(
-      _,
-      _,
-      _,
-      _,
-    ) => true).unwrap()
+    let (prepared, allowed, definition, request) = target_selection_fixture(
+      normalized~,
+    )
+    let normalization = if normalized {
+      Some(
+        issue_prepared_client_effect_local_update_normalization(prepared).unwrap(),
+      )
+    } else {
+      None
+    }
+    let original = issue_prepared_client_effect_run_materials(
+      allowed,
+      definition,
+      request=Some(request),
+      normalization~,
+      before_body=(_, _, _, _) => true,
+    ).unwrap()
+    let run = @publication.publication_contract_identity(definition)
     let cid = @publication.publication_contract_identity(
       client_effect_compilation_compiled_plan(allowed.compilation),
     )
-    let (_, _, effect_limits) = local_update_normalization_fixture()
-    let restore = fn(wire : String, expected : String) {
-      admit_client_effect_prepared_original(
-        wire,
-        expected,
-        { text_time: false, veca: false, },
-        {
-          rela: true,
-          sga: false,
-          tea: false,
-          calendar: false,
-          text_rank: false,
-        },
-        run_materials_manifests(),
-        run_materials_limits(),
-        effect_limits,
-        before_body=(_, _, _, _) => true,
-      )
-    }
-    let restored = restore(original, cid).unwrap()
+    let restored = target_selection_materials_admit(
+      original,
+      run,
+      Some(request),
+    ).unwrap()
     assert_eq(
-      prepared_client_effect_target_selections(
-        client_effect_prepared_original_prepared(restored),
+      @publication.publication_contract_identity(
+        client_effect_compilation_compiled_plan(restored.compilation),
       ),
+      cid,
+    )
+    assert_eq(
+      restore_client_effect_run_target_selections(restored).unwrap(),
       prepared_client_effect_target_selections(prepared),
     )
     assert_true(restored.prepared.normalization is None)
-    assert_eq(
-      issue_client_effect_prepared_original(restored.compilation, before_body=(
-        _,
-        _,
-        _,
-        _,
-      ) => true).unwrap(),
-      original,
-    )
+    assert_eq(restored.normalization is Some(_), normalized)
     assert_true(
-      restore(original, "sha256:" + "f".repeat(64))
-      is Err(TargetSelection(ForeignSelection)),
+      target_selection_materials_admit(
+        original,
+        "sha256:" + "f".repeat(64),
+        Some(request),
+      )
+      is Err(RunMismatch),
     )
-    assert_true(
-      restore(
+    for
+      replacement in [
         target_selection_replace_field(
           original,
           "effect_target_selections_json",
           None,
         ),
-        cid,
-      )
-      is Err(_),
-    )
-    assert_true(
-      restore(
         original.replace(
           old="sha256:" + "9".repeat(64),
           new="sha256:" + "7".repeat(64),
         ),
-        cid,
+      ] {
+      assert_true(
+        target_selection_materials_admit(replacement, run, Some(request))
+        is Err(_),
       )
-      is Err(_),
-    )
+    }
     if normalized {
       assert_true(
-        restore(
+        target_selection_materials_admit(
           target_selection_replace_field(
             original,
-            "normalization_profile_key",
+            "normalization_journal_json",
             None,
           ),
-          cid,
+          run,
+          Some(request),
         )
         is Err(_),
       )

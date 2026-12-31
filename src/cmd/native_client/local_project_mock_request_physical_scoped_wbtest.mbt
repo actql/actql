@@ -509,7 +509,6 @@ async fn native_mock_readme_request_payload(
   effect_result_source~ : Bool = false,
   effect_recipe~ : Bool = false,
   effect_material_restore~ : Bool = false,
-  effect_prepared_restore~ : Bool = false,
   static_explain~ : Bool = false,
 ) -> String? {
   facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
@@ -937,72 +936,23 @@ async fn native_mock_readme_request_payload(
                   )
                   is Err(Normalization(UnverifiedOriginalMaterials)),
                 )
-                // This isolated restored preparation has no Run borrowers.
-                // Cut its existing custody back-references before the same
-                // physical Request close checks that all aliases have left.
-                @run_host.clear_prepared_client_effect_custody_after_cleanup(
-                  restored.prepared,
-                )
-              }
-              if effect_prepared_restore {
-                let wire = @run_host.issue_client_effect_prepared_original(
-                  compiled.allowed.compilation,
-                  before_body=(_, _, _, _) => true,
-                ).unwrap()
-                let restored = @run_host.admit_client_effect_prepared_original(
-                  wire,
+                assert_eq(
+                  @publication.publication_contract_identity(
+                    @run_host.client_effect_compilation_compiled_plan(
+                      restored.compilation,
+                    ),
+                  ),
                   @publication.publication_contract_identity(
                     @run_host.client_effect_compilation_compiled_plan(
                       compiled.allowed.compilation,
                     ),
                   ),
-                  { text_time: false, veca: false, },
-                  {
-                    rela: true,
-                    sga: false,
-                    tea: false,
-                    calendar: false,
-                    text_rank: false,
-                  },
-                  native_request_manifests,
-                  {
-                    preparation: @run_host.client_standard_program_preparation_limits(),
-                    sequence: @run_host.client_standard_values_sequence_limits(),
-                    max_sequence_steps: 1000,
-                    max_sequence_work: 1000,
-                    max_evidence_bytes: 65536,
-                    max_evidence_nodes: 8192,
-                    max_evidence_depth: 64,
-                  },
-                  @run_host.client_standard_effect_computation_limits(),
-                  request_value_policies=saved_policies,
-                  before_body=(_, _, _, _) => true,
-                ).unwrap()
-                let compilation = @run_host.client_effect_prepared_original_compilation(
-                  restored,
                 )
-                assert_true(
-                  @run_host.issue_client_effect_prepared_original(compilation, before_body=(
-                    _,
-                    _,
-                    _,
-                    _,
-                  ) => true)
-                  is Ok(same) &&
-                  same == wire,
-                )
-                assert_eq(
-                  @publication.run_evidence_value_json(
-                    @run_host.client_effect_compilation_template(compilation),
-                  ),
-                  @publication.run_evidence_value_json(
-                    @run_host.client_effect_compilation_template(
-                      compiled.allowed.compilation,
-                    ),
-                  ),
-                )
+                // This isolated restored preparation has no Run borrowers.
+                // Cut its existing custody back-references before the same
+                // physical Request close checks that all aliases have left.
                 @run_host.clear_prepared_client_effect_custody_after_cleanup(
-                  @run_host.client_effect_prepared_original_prepared(restored),
+                  restored.prepared,
                 )
               }
               let selected = models[0]
@@ -1119,7 +1069,6 @@ async fn native_mock_readme_request_in_metadata_read(
   effect_result_source~ : Bool = false,
   effect_recipe~ : Bool = false,
   effect_material_restore~ : Bool = false,
-  effect_prepared_restore~ : Bool = false,
   static_explain~ : Bool = false,
   static_lookup_metadata~ : Bool = true,
 ) -> String? {
@@ -1207,7 +1156,6 @@ async fn native_mock_readme_request_in_metadata_read(
     effect_result_source~,
     effect_recipe~,
     effect_material_restore~,
-    effect_prepared_restore~,
     static_explain~,
   )
   facility.arena
@@ -1684,18 +1632,6 @@ async test "Native README saved keyed Model Effect restores the exact original f
     effect_source_inputs=true,
     static_policy=true,
     effect_material_restore=true,
-  )
-}
-
-///|
-async test "Native README held keyed Model Effect restores its exact prepared-original material" {
-  native_project_mock_model_backed_read(
-    false,
-    readme_request=true,
-    effect_compilation=true,
-    effect_source_inputs=true,
-    static_policy=true,
-    effect_prepared_restore=true,
   )
 }
 

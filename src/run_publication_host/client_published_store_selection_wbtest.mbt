@@ -614,38 +614,29 @@ test "published STORE restore rejects substituted occurrence Mapping environment
 ///|
 test "published STORE saved preparation retains original selection without current alias resolution" {
   let prepared = published_selection_prepare().unwrap()
-  let (allowed, _, _) = published_selection_run(prepared)
-  let wire = issue_client_effect_prepared_original(allowed.compilation, before_body=(
-    _,
-    _,
-    _,
-    _,
-  ) => true).unwrap()
-  let cid = @publication.publication_contract_identity(
-    client_effect_compilation_compiled_plan(allowed.compilation),
-  )
-  let (_, _, effect_limits) = local_update_normalization_fixture()
-  let restored = admit_client_effect_prepared_original(
-    wire,
-    cid,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-    run_materials_manifests(),
-    run_materials_limits(),
-    effect_limits,
+  let (allowed, definition, request) = published_selection_run(prepared)
+  let wire = issue_prepared_client_effect_run_materials(
+    allowed,
+    definition,
+    request=Some(request),
     before_body=(_, _, _, _) => true,
   ).unwrap()
+  let restored = target_selection_materials_admit(
+    wire,
+    @publication.publication_contract_identity(definition),
+    Some(request),
+  ).unwrap()
   assert_eq(
-    prepared_client_effect_target_selections(restored.prepared),
+    restore_client_effect_run_target_selections(restored).unwrap(),
     prepared_client_effect_target_selections(prepared),
   )
   assert_eq(
-    issue_client_effect_prepared_original(restored.compilation, before_body=(
-      _,
-      _,
-      _,
-      _,
-    ) => true).unwrap(),
+    issue_prepared_client_effect_run_materials(
+      restored.allowed,
+      restored.run_definition,
+      request=restored.request,
+      before_body=(_, _, _, _) => true,
+    ).unwrap(),
     wire,
   )
 }

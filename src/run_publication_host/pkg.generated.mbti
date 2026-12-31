@@ -150,8 +150,6 @@ pub fn admit_client_effect_local_source_evidence(PreparedClientEffectComputation
 
 pub fn admit_client_effect_outcome_receipt(@effect_application.EffectLedgerEntry, Bytes, @checkpoint_runtime.WireLimits) -> @run_publication.PublicationContract?
 
-pub fn admit_client_effect_prepared_original(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], ClientEffectComputationLimits, before_body~ : (String, Int32, Int32, Int32) -> Bool, request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], ClientEffectComputationIssue])?) -> Result[ClientEffectPreparedOriginal, ClientEffectRunMaterialsIssue]
-
 pub fn admit_client_effect_review_checkpoint_binding(ClientEffectAllowedRun, @run_publication.PublicationContract, String, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointBindingIssue]
 
 pub fn admit_client_effect_review_checkpoint_preview(@checkpoint_runtime.SealedCheckpoint, ClientEffectAllowedRun, @run_publication.PublicationContract, String, String, @checkpoint_runtime.WireLimits) -> Result[@run_publication.EffectPreviewIdentity, ClientEffectCheckpointReconciliationIssue]
@@ -1125,10 +1123,6 @@ pub fn client_effect_normalization_profile_unavailable(@program_check.EffectProg
 pub fn client_effect_observation_wire_bytes(String, Int32) -> Int32?
 
 pub fn client_effect_owner_inventory(ArrayView[@effect_application.EffectLedgerEntry], Int32) -> ClientEffectOwnerInventory
-
-pub fn client_effect_prepared_original_compilation(ClientEffectPreparedOriginal) -> ClientEffectCompilation
-
-pub fn client_effect_prepared_original_prepared(ClientEffectPreparedOriginal) -> PreparedClientEffectComputation
 
 pub fn client_effect_publication_originals_match(PreparedClientEffectRun, PreparedClientEffectComputation, ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool
 
@@ -2847,8 +2841,6 @@ pub fn issue_client_effect_local_source_artifact(ClientEffectRunMaterials, @phys
 pub fn issue_client_effect_model_unit_result_artifact(ClientEffectModelUnitResultEvidence, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, (@run_publication.PublicationContract, @run_publication.RunEvidenceValue)?, Int32, Int32, Int32, funding? : ClientEffectModelArtifactFunding?) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
 pub fn issue_client_effect_preconsumer_imports(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32, Array[(ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest)], Int32, Int32, Int32, Int32, (String, @encode_core.EncodingConstructionGeometry) -> Bool) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue]
-
-pub fn issue_client_effect_prepared_original(ClientEffectCompilation, before_body~ : (String, Int32, Int32, Int32) -> Bool) -> Result[String, ClientEffectRunMaterialsIssue]
 
 pub fn issue_client_effect_result_import_observation(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectResultImport, ClientEffectLocalManifest, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectResultImportObservation, ClientEffectResultImportIssue]
 
@@ -5387,8 +5379,6 @@ pub(all) struct ClientEffectOwnerStream {
 }
 pub fn ClientEffectOwnerStream::history(Self, @json.Json, Int32, Int32) -> @json.Json
 pub fn ClientEffectOwnerStream::snapshot(Self) -> @json.Json
-
-type ClientEffectPreparedOriginal
 
 type ClientEffectProducerArtifact
 

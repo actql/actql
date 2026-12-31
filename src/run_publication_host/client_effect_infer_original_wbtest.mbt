@@ -107,37 +107,12 @@ fn selected_infer_original_fixture() -> (
 }
 
 ///|
-fn selected_infer_original_admit(
-  wire : String,
-  expected : String,
-) -> Result[ClientEffectPreparedOriginal, ClientEffectRunMaterialsIssue] {
-  let (_, _, effect_limits) = local_update_normalization_fixture()
-  admit_client_effect_prepared_original(
-    wire,
-    expected,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-    run_materials_manifests(),
-    run_materials_limits(),
-    effect_limits,
-    before_body=(_, _, _, _) => true,
-  )
-}
-
-///|
 test "selected Model originals restore the exact compilation graph and nominal occurrence" {
   let (owner, allowed, definition, request) = selected_infer_original_fixture()
   let compilation = allowed.compilation
-  let original = issue_client_effect_prepared_original(compilation, before_body=(
-    _,
-    _,
-    _,
-    _,
-  ) => true).unwrap()
   let plan_cid = @publication.publication_contract_identity(
     compilation.compiled.compiled_plan,
   )
-  let held = selected_infer_original_admit(original, plan_cid).unwrap()
   let materials = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
@@ -151,15 +126,6 @@ test "selected Model originals restore the exact compilation graph and nominal o
     Some(request),
   ).unwrap()
   assert_eq(
-    issue_client_effect_prepared_original(held.compilation, before_body=(
-      _,
-      _,
-      _,
-      _,
-    ) => true).unwrap(),
-    original,
-  )
-  assert_eq(
     issue_prepared_client_effect_run_materials(
       restored.allowed,
       restored.run_definition,
@@ -168,7 +134,7 @@ test "selected Model originals restore the exact compilation graph and nominal o
     ).unwrap(),
     materials,
   )
-  for current in [compilation, held.compilation, restored.compilation] {
+  for current in [compilation, restored.compilation] {
     let (graph, occurrence) = client_effect_compilation_infer_original(current).unwrap()
     assert_true(physical_equal(graph, current.compiled.infer.unwrap()))
     assert_true(client_infer_occurrence_matches_plan(occurrence, graph))
@@ -194,7 +160,7 @@ test "selected Model originals restore the exact compilation graph and nominal o
   let bounds = run_materials_limits()
   assert_true(
     issue_prepared_client_effect_compilation(
-      held.prepared,
+      restored.prepared,
       run_materials_manifests(),
       bounds.sequence,
       bounds.max_sequence_steps,
@@ -207,15 +173,11 @@ test "selected Model originals restore the exact compilation graph and nominal o
     )
     is Err(ForeignInferOwner),
   )
-  let forged = { ..compilation, owner: held.prepared, }
+  let forged = { ..compilation, owner: restored.prepared, }
   assert_true(client_effect_compilation_infer_original(forged) is None)
   assert_true(
     client_effect_original_infer_input(forged)
     is Err(Compilation(ForeignInferOwner)),
-  )
-  assert_true(
-    selected_infer_original_admit(original, "sha256:" + "f".repeat(64))
-    is Err(TargetSelection(ForeignSelection)),
   )
   assert_true(
     target_selection_materials_admit(
@@ -242,18 +204,9 @@ test "selected Model originals restore the exact compilation graph and nominal o
 }
 
 ///|
-test "both Model original readers refuse missing malformed and changed execution material" {
+test "saved Model originals refuse missing malformed and changed execution material" {
   let (_, allowed, definition, request) = selected_infer_original_fixture()
   let compilation = allowed.compilation
-  let original = issue_client_effect_prepared_original(compilation, before_body=(
-    _,
-    _,
-    _,
-    _,
-  ) => true).unwrap()
-  let plan_cid = @publication.publication_contract_identity(
-    compilation.compiled.compiled_plan,
-  )
   let materials = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
@@ -337,9 +290,6 @@ test "both Model original readers refuse missing malformed and changed execution
       ),
     ]
   }
-  for candidate in mutate(original) {
-    assert_true(selected_infer_original_admit(candidate, plan_cid) is Err(_))
-  }
   for candidate in mutate(materials) {
     assert_true(
       target_selection_materials_admit(candidate, run_cid, Some(request))
@@ -387,10 +337,6 @@ test "both Model original readers refuse missing malformed and changed execution
     )
   }
   assert_true(
-    selected_infer_original_admit(replace_execution(original), plan_cid)
-    is Err(TargetSelection(ForeignSelection)),
-  )
-  assert_true(
     target_selection_materials_admit(
       replace_execution(materials),
       run_cid,
@@ -424,12 +370,6 @@ test "both Model original readers refuse missing malformed and changed execution
 ///|
 test "non-Model originals remain absent and generic materials cannot discard Model fields" {
   let (_, allowed, definition, request) = target_selection_fixture()
-  let original = issue_client_effect_prepared_original(allowed.compilation, before_body=(
-    _,
-    _,
-    _,
-    _,
-  ) => true).unwrap()
   let materials = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
@@ -439,7 +379,6 @@ test "non-Model originals remain absent and generic materials cannot discard Mod
   assert_true(
     client_effect_compilation_infer_original(allowed.compilation) is None,
   )
-  assert_false(original.contains("infer_execution_contract"))
   assert_false(materials.contains("infer_execution_contract"))
   let (_, model, model_definition, model_request) = selected_infer_original_fixture()
   let wire = issue_prepared_client_effect_run_materials(

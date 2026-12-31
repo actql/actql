@@ -33,33 +33,13 @@ test "source-free Content originals leave legacy and Model bodies absent and rej
     assert_true(
       client_effect_original_source_free_policy_input(compilation) is Ok(None),
     )
-    let original = issue_client_effect_prepared_original(compilation, before_body=(
-      _,
-      _,
-      _,
-      _,
-    ) => true).unwrap()
     let materials = issue_prepared_client_effect_run_materials(
       allowed,
       definition,
       request=Some(request),
       before_body=(_, _, _, _) => true,
     ).unwrap()
-    assert_false(original.contains("source_free_result_policy_"))
     assert_false(materials.contains("source_free_result_policy_"))
-    let plan = @publication.publication_contract_identity(
-      compilation.compiled.compiled_plan,
-    )
-    let held = selected_infer_original_admit(original, plan).unwrap()
-    assert_eq(
-      issue_client_effect_prepared_original(held.compilation, before_body=(
-        _,
-        _,
-        _,
-        _,
-      ) => true).unwrap(),
-      original,
-    )
     let run = @publication.publication_contract_identity(definition)
     let restored = target_selection_materials_admit(
       materials,
@@ -74,13 +54,6 @@ test "source-free Content originals leave legacy and Model bodies absent and rej
         before_body=(_, _, _, _) => true,
       ).unwrap(),
       materials,
-    )
-    assert_true(
-      selected_infer_original_admit(
-        source_free_original_test_policy_pair(original),
-        plan,
-      )
-      is Err(Input(MaterialsEvidence("source_free_result_policy"))),
     )
     assert_true(
       target_selection_materials_admit(

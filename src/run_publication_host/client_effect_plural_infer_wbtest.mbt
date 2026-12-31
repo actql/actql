@@ -127,33 +127,6 @@ test "plural Effect compiler and materials keep both same-Task occurrences and c
     .length(),
     2,
   )
-  let held = issue_client_effect_prepared_original(allowed.compilation, before_body=(
-    _,
-    _,
-    _,
-    _,
-  ) => true).unwrap()
-  let restored = plural_effect_original_admit(
-    held,
-    @publication.publication_contract_identity(
-      allowed.compilation.compiled.compiled_plan,
-    ),
-  ).unwrap()
-  assert_eq(
-    client_effect_compilation_infer_originals(restored.compilation)
-    .unwrap()
-    .length(),
-    2,
-  )
-  assert_eq(
-    issue_client_effect_prepared_original(restored.compilation, before_body=(
-      _,
-      _,
-      _,
-      _,
-    ) => true).unwrap(),
-    held,
-  )
   let wire = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
@@ -247,23 +220,6 @@ test "plural Effect refuses missing duplicate swapped foreign and corrupt origin
       is Err(ForeignInferOwner),
     )
   }
-}
-
-///|
-fn plural_effect_original_admit(
-  wire : String,
-  expected : String,
-) -> Result[ClientEffectPreparedOriginal, ClientEffectRunMaterialsIssue] {
-  admit_client_effect_prepared_original(
-    wire,
-    expected,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-    run_materials_manifests(),
-    run_materials_limits(),
-    client_standard_effect_computation_limits(),
-    before_body=(_, _, _, _) => true,
-  )
 }
 
 ///|
