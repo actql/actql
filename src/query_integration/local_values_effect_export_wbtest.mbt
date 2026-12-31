@@ -185,16 +185,15 @@ test "Effect members keep opposite orders of the same producer and the original 
     [],
     limits,
   ).unwrap()
-  let (compilation, _, _, bound) = compile_local_effect_dispatch_fixture(
+  let (compilation, _, definition, bound) = compile_local_effect_dispatch_fixture(
     prepared,
   )
-  let graph = @strategy.checked_effect_run_graph(
-    @publication_host.prepared_client_effect_run_graph(bound),
-  )
-  let members = graph.effect_members()
-  assert_eq(members.length(), 2)
-  let task = members[0].producer_task().unwrap()
-  assert_eq(members[1].producer_task(), Some(task))
+  let checked = @publication_host.prepared_client_effect_run_graph(bound)
+  assert_eq(@strategy.checked_effect_run_source_count(checked), 2)
+  let first = @strategy.checked_effect_run_source_at(checked, 0).unwrap()
+  let second = @strategy.checked_effect_run_source_at(checked, 1).unwrap()
+  let task = @strategy.checked_effect_source_task(first)
+  assert_eq(@strategy.checked_effect_source_task(second), task)
 
   let plan = @publication_host.client_effect_compilation_plan(compilation)
   let wire = @publication_host.client_task_executable_plan_wire(plan)
@@ -290,6 +289,21 @@ test "Effect members keep opposite orders of the same producer and the original 
   @execution.cancel_completed_relation_export_receipt(asc_receipt)
   @execution.cancel_completed_relation_export_receipt(desc_receipt)
   @mapped.close(captured, inputs, execution)
+
+  // Compare the same frozen fixture across builds without printing plan data.
+  let executable_digest = @sha.hex(@utf8.encode(wire))
+  let compiled_cid = @publication.publication_contract_identity(
+    @publication_host.client_effect_compilation_compiled_plan(compilation),
+  )
+  let run_cid = @publication.publication_contract_identity(definition)
+  println(
+    "ACTQL_EFFECT_ORDER_IDENTITY " +
+    executable_digest +
+    " " +
+    compiled_cid +
+    " " +
+    run_cid,
+  )
 }
 
 ///|
