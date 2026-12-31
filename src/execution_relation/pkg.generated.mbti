@@ -283,6 +283,8 @@ pub fn boolean_pair(@lowering_relation.ManyOperator, Value, Value) -> Result[Val
 
 pub fn borrow_generated_component_workspace(GeneratedSequence, GeneratedSequence) -> GeneratedSequence?
 
+pub fn borrow_generated_task_interval(GeneratedSequence, @lowering_relation.BoundPrepared, Int32, Int32) -> GeneratedSequence?
+
 pub fn bound_producer_read_demand(@lowering_relation.BoundPrepared, BoundProducerInput) -> ProducerReadDemand?
 
 pub fn bounded_analytic_borrows_input(@lowering_relation.PreparedKernel) -> Bool

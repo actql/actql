@@ -805,11 +805,52 @@ pub fn select_generated_sequence_range(
   first : Int32,
   last : Int32,
 ) -> GeneratedSequence? {
-  guard generated.selected_steps is None &&
-    first >= 0 &&
-    last >= first &&
-    last < generated_sequence_step_count(generated) &&
-    @lower.node_at(
+  guard generated.selected_steps is None && last >= first &&
+    last < generated_sequence_step_count(generated) else {
+    return None
+  }
+  select_generated_sequence_interval(generated, first, last + 1)
+}
+
+///|
+/// Borrow the checked Task interval with its original sequence, limits and
+/// contexts. A proper subrange cannot take ownership of a different sequence.
+pub fn borrow_generated_task_interval(
+  generated : GeneratedSequence,
+  owner : @lower.BoundPrepared,
+  first : Int32,
+  end : Int32,
+) -> GeneratedSequence? {
+  guard physical_equal(owner, @lower.sequence_owner(generated.sequence)) else {
+    return None
+  }
+  let (prior_first, prior_end) = generated_sequence_interval(generated)
+  if first == prior_first && end == prior_end {
+    return Some(generated)
+  }
+  select_generated_sequence_interval(generated, first, end)
+}
+
+///|
+fn generated_sequence_interval(generated : GeneratedSequence) -> (Int32, Int32) {
+  match generated.selected_steps {
+    Some(steps) => (steps[0], steps[steps.length() - 1] + 1)
+    None => (0, generated_sequence_step_count(generated))
+  }
+}
+
+///|
+fn select_generated_sequence_interval(
+  generated : GeneratedSequence,
+  first : Int32,
+  end : Int32,
+) -> GeneratedSequence? {
+  let (available_first, available_end) = generated_sequence_interval(generated)
+  guard first >= available_first && first < end && end <= available_end else {
+    return None
+  }
+  let last = end - 1
+  guard @lower.node_at(
       @lower.bound_preparation(@lower.sequence_owner(generated.sequence)),
       last,
     )
@@ -817,7 +858,7 @@ pub fn select_generated_sequence_range(
     return None
   }
   let steps : Array[Int32] = []
-  for step in first..<(last + 1) {
+  for step in first..<end {
     guard @lower.sequence_step(generated.sequence, step) is Some(_) else {
       return None
     }
