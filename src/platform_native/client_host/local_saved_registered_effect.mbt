@@ -1499,9 +1499,12 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_http_attempt(
         is Err(issue) {
         return Err(issue)
       }
-      match (physical.project)(ordinal, response) {
-        Ok(RegisteredTerminal(outcome)) => Ok(outcome)
-        Ok(RegisteredConfirmation(confirmation)) => {
+      match
+        observe_registered_effect_projection(
+          (physical.project)(ordinal, response),
+        ) {
+        Ok(Some(RegisteredTerminal(outcome))) => Ok(Some(outcome))
+        Ok(Some(RegisteredConfirmation(confirmation))) => {
           let transfer = match
             self.reserve_registered_effect_transfer(ledger, confirmation.extent) {
             Ok(transfer) => transfer
@@ -1517,8 +1520,10 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_http_attempt(
             row,
             response,
             confirmation,
-            transfer.observe(confirmation.exchange, physical.unsent),
-            physical.unsent,
+            transfer.observe(
+              observe_registered_effect_exchange(confirmation.exchange),
+              RegisteredExchangeResource,
+            ),
           )
           let returned = self.return_registered_effect_transfer(
             ledger,
@@ -1526,6 +1531,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_http_attempt(
           )
           outcome.bind(value => returned.map(_ => value))
         }
+        Ok(None) => Ok(None)
         Err(issue) => Err(issue)
       }
     },

@@ -822,6 +822,19 @@ pub(all) enum NativeRegisteredEffectProjection[Cause] {
 }
 
 ///|
+/// Only a connector projection of a returned response can report that its
+/// outcome is unresolved. The surrounding owner still reports its failures.
+fn[T] observe_registered_effect_projection(
+  projected : Result[T, NativeLocalInitialHostAttestationIssue],
+) -> Result[T?, NativeLocalInitialHostAttestationIssue] {
+  match projected {
+    Ok(value) => Ok(Some(value))
+    Err(HostAttestationUnavailable) => Ok(None)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 fn registered_effect_confirmation_request_cid(
   use_cid : String,
   origin : String,
@@ -1061,9 +1074,10 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
   row : NativeRegisteredEffectHttpRow,
   response : NativeRegisteredEffectSavedResponse,
   confirmation : NativeRegisteredEffectRead[String, Cause],
-  exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
-  unsent : Cause,
-) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise {
+  exchange : @credential_resource.NativeLocalCredentialExchange[
+    NativeRegisteredEffectExchangeIssue,
+  ],
+) -> Result[String?, NativeLocalInitialHostAttestationIssue] noraise {
   let prepared = match
     self.prepare_saved_registered_http_read(
       policy,
@@ -1088,10 +1102,19 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
     self.observe_operator_effect_http_use(
       prepared,
       exchange,
-      unsent,
+      RegisteredExchangeFenced,
       controlled~,
     ) {
-    Ok(observed) => (confirmation.project)(observed)
+    Ok(observed) =>
+      observe_registered_effect_projection((confirmation.project)(observed))
+    Err(
+      @effect.DefinitelyNotSent(
+        CredentialExchangePhysical(RegisteredExchangePhysical),
+      )
+      | @effect.PossiblySent(
+        CredentialExchangePhysical(RegisteredExchangePhysical),
+      ),
+    ) => Ok(None)
     Err(_) => Err(HostAttestationUnavailable)
   }
 }
@@ -1618,7 +1641,7 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_registered_http_row(
   project : async (
     NativeClientEffectDispatchClaim,
     NativeRegisteredEffectSavedResponse,
-  ) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise,
+  ) -> Result[String?, NativeLocalInitialHostAttestationIssue] noraise,
 ) -> Result[
   NativeFileEffectRowTerminal?,
   NativeLocalInitialHostAttestationIssue,
@@ -1772,7 +1795,7 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_registered_effect_row(
   project : async (
     NativeClientEffectDispatchClaim,
     @host.ClientEffectJournalResponse,
-  ) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise,
+  ) -> Result[String?, NativeLocalInitialHostAttestationIssue] noraise,
 ) -> Result[
   NativeFileEffectRowTerminal?,
   NativeLocalInitialHostAttestationIssue,
@@ -1865,13 +1888,13 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_registered_effect_row(
     Err(issue) => return Err(issue)
   }
   let outcome = match project(dispatch, response) {
-    Ok(outcome) => outcome
-    Err(issue) => {
+    Ok(Some(outcome)) => outcome
+    Ok(None) => {
       // Keep the raw response and the exact unknown row. The Set frontier
       // decides whether any remaining row may send.
       guard self.effect_http_observation_writer(Some(controlled))
         is Some(retain) else {
-        return Err(issue)
+        return Err(HostAttestationUnavailable)
       }
       return retain(
         write_native_effect_http_unknown(
@@ -1881,6 +1904,7 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_registered_effect_row(
         ),
       ).map(_ => None)
     }
+    Err(issue) => return Err(issue)
   }
   self
   .with_saved_effect_receipt_read(dispatch, controlled, (operations, current) => {
