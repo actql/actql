@@ -847,7 +847,7 @@ test "Direct input routes keep each receiving port distinct from query completio
     let wrong_kind = [{ ..selections[0], read_plan: KeyedRead, }, selections[1]]
     assert_true(
       @strategy_view.bind_source_decisions(
-        graph,
+        prepared.graph,
         wrong_kind[:],
         direct.checks[:],
         1000000,
