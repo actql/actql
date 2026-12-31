@@ -89,10 +89,11 @@ fn NativeRecoveredModelFileSnapshot::wires(
 }
 
 ///|
-type NativeRecoveredSourceView = (
-  @planning.QuerySourceEvidenceFacts,
-  @rows.RowDeclaration?,
-)
+priv struct NativeRecoveredSourceView {
+  reference : String
+  cid : String
+  declaration : @rows.RowDeclaration?
+}
 
 ///|
 fn native_recovered_source_view(
@@ -105,7 +106,11 @@ fn native_recovered_source_view(
     @host.Query(requirement) =>
       @planning.query_requirement_source_evidence_facts(requirement)
   }
-  facts.map(facts => (facts, declaration))
+  facts.map(facts => {
+    reference: facts.source_ref,
+    cid: facts.source_contract_cid,
+    declaration,
+  })
 }
 
 ///|
@@ -138,9 +143,9 @@ fn NativeRecoveredModelFileSnapshot::restore(
   @local.ClientAccountedSourceCapture,
   @local.ClientSourceCaptureIssue,
 ] {
-  let reference_issuer = self.source_view().bind(view => {
-    listings.reference_issuer_for_snapshot(view, request, current)
-  })
+  let reference_issuer = self
+    .source_view()
+    .bind(view => listings.reference_issuer_for_snapshot(view, request, current))
   match self {
     WholeModelFileSnapshot(snapshot, capacity, _) =>
       snapshot.restore(capacity, binding, ledger, current, reference_issuer?)
@@ -198,12 +203,11 @@ fn NativeLocalListingOrigins::reference_issuer_for_snapshot(
   request : @host.ClientRequestIdentity,
   current : () -> Bool,
 ) -> @values.ReferenceIssuer? {
-  let (facts, declaration) = view
-  declaration.bind(original => {
+  view.declaration.bind(original => {
     self.reference_issuer_for_view(
       original,
-      facts.source_ref,
-      facts.source_contract_cid,
+      view.reference,
+      view.cid,
       request,
       current,
     )
@@ -213,28 +217,29 @@ fn NativeLocalListingOrigins::reference_issuer_for_snapshot(
 ///|
 // The checked Lookup must have exactly one matching saved listing occurrence.
 // Both callers lend their already selected inputs; the row values choose none.
+// A caller may exclude an occurrence that cannot supply a File declaration.
 fn NativeLocalListingOrigins::select_lookup_listing(
   self : Self,
   origin : NativeModelContentOrigin,
   count : Int32,
-  source_at : (Int32) -> NativeRecoveredSourceView?,
+  source_at : (Int32) -> Result[NativeRecoveredSourceView?, Unit],
   request : @host.ClientRequestIdentity,
   current : () -> Bool,
 ) -> (Int32, @rows.RowDeclaredView, @values.ReferenceIssuer)? {
   let mut selected = None
   for index in 0..<count {
-    guard source_at(index) is Some((facts, declaration) as view) else {
-      return None
+    let view = match source_at(index) {
+      Ok(Some(view)) => view
+      Ok(None) => continue
+      Err(_) => return None
     }
-    guard origin.listing_view(facts.source_ref, facts.source_contract_cid)
-      is Some(listing) else {
+    guard origin.listing_view(view.reference, view.cid) is Some(listing) else {
       continue
     }
     guard selected is None &&
-      declaration is Some(bound) &&
+      view.declaration is Some(bound) &&
       physical_equal(bound, origin.declaration) &&
-      self.reference_issuer_for_snapshot(view, request, current)
-      is Some(issuer) else {
+      self.reference_issuer_for_snapshot(view, request, current) is Some(issuer) else {
       return None
     }
     selected = Some((index, listing, issuer))

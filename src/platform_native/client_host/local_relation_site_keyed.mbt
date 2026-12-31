@@ -632,9 +632,13 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
       origin,
       captures.length(),
       rank => {
-        @host.client_keyed_native_source_index(lookup, rank)
-        .bind(index => recovery.snapshots.get(index))
-        .bind(saved => saved.source_view())
+        guard @host.client_keyed_native_source_index(lookup, rank)
+          .bind(index => recovery.snapshots.get(index))
+          .bind(saved => saved.source_view())
+          is Some(view) else {
+          return Err(())
+        }
+        Ok(Some(view))
       },
       work.request,
       current,

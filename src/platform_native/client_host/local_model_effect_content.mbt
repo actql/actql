@@ -399,12 +399,16 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
         index => {
           guard inputs.ordered.get(index) is Some((source, _)) &&
             restored.get(index) is Some(saved) else {
-            return None
+            return Err(())
           }
-          native_recovered_source_view(
-            saved.original,
-            source.source_read_declaration(),
-          )
+          guard source.source_read_declaration() is Some(declaration) else {
+            return Ok(None)
+          }
+          guard native_recovered_source_view(saved.original, Some(declaration))
+            is Some(view) else {
+            return Err(())
+          }
+          Ok(Some(view))
         },
         first.request,
         current,
