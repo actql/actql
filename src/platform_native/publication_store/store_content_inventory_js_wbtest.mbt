@@ -39,14 +39,25 @@ test "a Store reopens 101 original Content receipts without rewriting or reservi
   let max_objects = 101L
   let generations : Array[@filesystem.NativeFileGeneration] = []
   let identities : Array[String] = []
+  let refuse_route = Ref(false)
+  let refused_routes = Ref(0)
+  let route = _ => {
+    if refuse_route.val {
+      refused_routes.val += 1
+      41
+    } else {
+      0
+    }
+  }
   captured_recovery_store(
     path,
     authority,
     initialize=true,
     payload_bytes~,
     max_objects~,
+    route~,
     store => {
-      for (holding, original, bytes) in originals {
+      for index, (holding, original, bytes) in originals {
         let custody = store
           .prepare_captured_content_custody(original, holding)
           .unwrap()
@@ -70,6 +81,13 @@ test "a Store reopens 101 original Content receipts without rewriting or reservi
         let identity = @admitted.reference_identity_cid(reference)
         assert_false(identities.contains(identity))
         identities.push(identity)
+        if index == 0 {
+          refuse_route.val = true
+          assert_true(custody.retry_cleanup() is Err(_))
+          assert_true(refused_routes.val > 0)
+          assert_true(custody.registered && !custody.closed)
+          refuse_route.val = false
+        }
         assert_true(custody.retry_cleanup().unwrap())
       }
       let usage = store.capacity_usage().unwrap()
@@ -86,6 +104,7 @@ test "a Store reopens 101 original Content receipts without rewriting or reservi
     initialize=false,
     payload_bytes~,
     max_objects~,
+    route~,
     store => {
       assert_eq(store.recover().unwrap().retained, 101)
       let before = store.capacity_usage().unwrap()
@@ -130,7 +149,17 @@ test "a Store reopens 101 original Content receipts without rewriting or reservi
           store.root.inspect_generation(restored.name).unwrap(),
           Some(generations[index]),
         )
-        assert_true(restored.retry_cleanup().unwrap())
+        if index == 0 {
+          let before_return = refused_routes.val
+          refuse_route.val = true
+          assert_true(restored.retry_cleanup().unwrap())
+          assert_true(restored.retry_cleanup().unwrap())
+          assert_eq(refused_routes.val, before_return)
+          assert_false(@admitted.reference_available(reference))
+          refuse_route.val = false
+        } else {
+          assert_true(restored.retry_cleanup().unwrap())
+        }
       }
       // A retry of an already retained original still succeeds at full quota.
       let (holding, original, bytes) = originals[100]
