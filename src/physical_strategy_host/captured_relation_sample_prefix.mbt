@@ -147,61 +147,6 @@ fn encode_captured_relation_prefix(
 }
 
 ///|
-/// Keep the actual original commit, pin and encoded prefix on the same Run.
-/// The Host selects the Debug profile and supplies independent authority
-/// before this internal borrow. The original attempt and Journal adoption
-/// are separate from the successful construction of this prefix.
-pub fn capture_captured_relation_sample_prefix(
-  run : CapturedDAG,
-  source : CapturedTaskBoundary,
-  pin : CapturedOutputPin,
-  max_items : Int32,
-  schema : @execution.RelationSchemaIdentityLimits,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue] {
-  guard captured_task_output_pin_matches_committed_relation(run, source, pin) else {
-    return Err(StaleOriginal)
-  }
-  let boundary = match
-    fork_captured_relation_sample(
-      run, source, max_items, schema, max_bytes, max_nodes, max_depth,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  // The exact coordinate was checked on this immutable graph before the
-  // fork. Recheck the live pin and commit after reentry without rescanning
-  // the graph on each encoder debit.
-  let current = () => {
-    captured_committed_relation_pin_current(run, boundary, pin)
-  }
-  if !current() {
-    return_captured_task_boundary(boundary) |> ignore
-    return Err(StaleOriginal)
-  }
-  let prefix = encode_captured_relation_prefix(
-    run,
-    captured_output_pin_materialized(pin),
-    max_items,
-    schema,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    current,
-    current,
-  )
-  match prefix {
-    Err(issue) => {
-      return_captured_task_boundary(boundary) |> ignore
-      Err(issue)
-    }
-    Ok(payload) => Ok({ boundary, payload: Some(payload), resident: None, })
-  }
-}
-
-///|
 fn fork_captured_relation_sample(
   run : CapturedDAG,
   source : CapturedTaskBoundary,
@@ -514,38 +459,20 @@ pub fn captured_managed_relation_sample_prefix_current(
   value : CapturedRelationSamplePrefix,
 ) -> (@encode.EncodedDocument, Int32, Int32, Int32, Int64, Int32)? {
   guard value.resident is Some(pin) &&
-    captured_managed_sample_pin_current(run, value.boundary, pin) &&
-    captured_relation_sample_commit(run, pin.task)
-    is Some((generation, attempt, start)) &&
-    generation == value.boundary.generation &&
-    value.payload is Some((document, items, total)) else {
+    captured_managed_sample_pin_current(run, value.boundary, pin) else {
     return None
   }
-  Some((document, items, total, generation, attempt.to_int64(), start))
+  captured_relation_sample_evidence(run, value)
 }
 
 ///|
-/// Check the original prefix and pin without issuing a payload alias.
-fn captured_relation_sample_prefix_available(
+// The caller must already hold its live pin, in addition to this original
+// boundary. Only the observed commit of that boundary may supply evidence.
+fn captured_relation_sample_evidence(
   run : CapturedDAG,
   value : CapturedRelationSamplePrefix,
-  pin : CapturedOutputPin,
-) -> Bool {
-  value.payload is Some(_) &&
-  captured_task_output_pin_matches_committed_relation(run, value.boundary, pin)
-}
-
-///|
-/// Borrow the prefix and its commit generation, first-start revision and
-/// attempt sequence. Consumer authorization and Journal adoption belong to
-/// the Host. The consumer drops every alias before returning this capacity.
-pub fn captured_relation_sample_prefix_current(
-  run : CapturedDAG,
-  value : CapturedRelationSamplePrefix,
-  pin : CapturedOutputPin,
 ) -> (@encode.EncodedDocument, Int32, Int32, Int32, Int64, Int32)? {
-  guard captured_relation_sample_prefix_available(run, value, pin) &&
-    captured_relation_sample_commit(run, pin.task)
+  guard captured_relation_sample_commit(run, value.boundary.task)
     is Some((generation, attempt, start)) &&
     generation == value.boundary.generation &&
     value.payload is Some((document, items, total)) else {

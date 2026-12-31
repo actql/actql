@@ -229,6 +229,76 @@ fn task_completion_fixture_sequence(
 }
 
 ///|
+// Exercise the shared boundary, quota and codec using this test's reentered
+// materialized settlement. Installed sampling owns a managed resident pin.
+fn materialized_sample_prefix_fixture(
+  run : CapturedDAG,
+  source : CapturedTaskBoundary,
+  pin : CapturedOutputPin,
+  max_items : Int32,
+  schema : @execution.RelationSchemaIdentityLimits,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue] {
+  guard captured_task_output_pin_matches_committed_relation(run, source, pin) else {
+    return Err(StaleOriginal)
+  }
+  let boundary = match
+    fork_captured_relation_sample(
+      run, source, max_items, schema, max_bytes, max_nodes, max_depth,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  // The exact coordinate was checked on this immutable graph before the
+  // fork. Recheck the live pin and commit after reentry without rescanning
+  // the graph on each encoder debit.
+  let current = () => {
+    captured_committed_relation_pin_current(run, boundary, pin)
+  }
+  if !current() {
+    return_captured_task_boundary(boundary) |> ignore
+    return Err(StaleOriginal)
+  }
+  let prefix = encode_captured_relation_prefix(
+    run,
+    captured_output_pin_materialized(pin),
+    max_items,
+    schema,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    current,
+    current,
+  )
+  match prefix {
+    Err(issue) => {
+      return_captured_task_boundary(boundary) |> ignore
+      Err(issue)
+    }
+    Ok(payload) => Ok({ boundary, payload: Some(payload), resident: None, })
+  }
+}
+
+///|
+fn materialized_sample_evidence_fixture(
+  run : CapturedDAG,
+  sample : CapturedRelationSamplePrefix,
+  pin : CapturedOutputPin,
+) -> (@encode.EncodedDocument, Int32, Int32, Int32, Int64, Int32)? {
+  guard sample.payload is Some(_) &&
+    captured_task_output_pin_matches_committed_relation(
+      run,
+      sample.boundary,
+      pin,
+    ) else {
+    return None
+  }
+  captured_relation_sample_evidence(run, sample)
+}
+
+///|
 test "Debug task commit preserves the first identical settlement reentered by the original Ledger current callback" {
   let graph = task_completion_fixture_graph()
   assert_eq(checked_task_control_entry_boundary_issue(graph), None)
@@ -414,7 +484,7 @@ test "Debug task commit preserves the first identical settlement reentered by th
     released.val = release_captured_output_pin(interrupted_pin)
   })
   assert_true(
-    capture_captured_relation_sample_prefix(
+    materialized_sample_prefix_fixture(
       run, boundary, interrupted_pin, 1, schema, 512, 32, 8,
     )
     is Err(StaleOriginal),
@@ -438,7 +508,7 @@ test "Debug task commit preserves the first identical settlement reentered by th
   let pressure = @resources.reserve_capacity(ledger, fill + 1L, 0L).unwrap()
   let full = @resources.ledger_usage(ledger)
   assert_true(
-    capture_captured_relation_sample_prefix(
+    materialized_sample_prefix_fixture(
       run, boundary, pin, 1, schema, 512, 32, 8,
     )
     is Err(Boundary(Resource(RetentionLimit))),
@@ -447,7 +517,7 @@ test "Debug task commit preserves the first identical settlement reentered by th
   @resources.settle_capacity(ledger, pressure).unwrap()
   let fit = @resources.reserve_capacity(ledger, fill, 0L).unwrap()
   let exact = @resources.ledger_usage(ledger)
-  let sample = capture_captured_relation_sample_prefix(
+  let sample = materialized_sample_prefix_fixture(
     run, boundary, pin, 1, schema, 512, 32, 8,
   ).unwrap()
   let charged = @resources.ledger_usage(ledger)
@@ -460,7 +530,7 @@ test "Debug task commit preserves the first identical settlement reentered by th
     capacity,
   )
   fn inspect_sample() raise {
-    let (document, count, total, committed, attempt, start) = captured_relation_sample_prefix_current(
+    let (document, count, total, committed, attempt, start) = materialized_sample_evidence_fixture(
       run, sample, pin,
     ).unwrap()
     assert_true(@encode.document_bytes(document) <= 512)
@@ -480,7 +550,7 @@ test "Debug task commit preserves the first identical settlement reentered by th
   // still owns the encoded payload after the temporary observation returns.
   inspect_sample()
   return_captured_relation_sample_prefix(sample).unwrap()
-  assert_true(captured_relation_sample_prefix_current(run, sample, pin) is None)
+  assert_true(materialized_sample_evidence_fixture(run, sample, pin) is None)
   let current_boundary = read_captured_task_boundary(run, hooks, Settled)
     .unwrap()
     .unwrap()
@@ -493,7 +563,7 @@ test "Debug task commit preserves the first identical settlement reentered by th
   @resources.charge_planning(ledger, budget - spent - work + 1).unwrap()
   let before_work_refusal = @resources.ledger_usage(ledger)
   assert_true(
-    capture_captured_relation_sample_prefix(
+    materialized_sample_prefix_fixture(
       run, current_boundary, pin, 1, schema, 512, 32, 8,
     )
     is Err(Work(@resources.PlanningLimit)),

@@ -2145,10 +2145,10 @@ test "Request Node Model Plan retains actual layout extent before Scope read and
   let (f, selected_module, prefix) = request_node_model_plan_inputs()
   let layout = request_node_model_layout_declaration(f.graph)
   let installation = request_node_model_layout_installation()
-  let plan = prepare_request_node_model_source_free_plan(
+  let plan = prepare_request_node_model_plan_fixture(
     f.parent,
     f.input,
-    selected_module,
+    TestNodeSourceFreeModule(selected_module),
     f.request,
     f.compiled,
     f.definition,
@@ -2236,10 +2236,10 @@ test "Request Node Model Plan keeps original layout refusal before Scope and lea
   let installation = request_node_model_layout_installation()
   let before = @resources.ledger_usage(f.parent.ledger)
   assert_true(
-    prepare_request_node_model_source_free_plan(
+    prepare_request_node_model_plan_fixture(
       f.parent,
       f.input,
-      selected_module,
+      TestNodeSourceFreeModule(selected_module),
       f.request,
       f.compiled,
       f.definition,
@@ -2295,10 +2295,10 @@ test "Request Node Model read issued before prefix cannot refresh or claim the c
   let (f, selected_module, prefix) = request_node_model_plan_inputs()
   let layout = request_node_model_layout_declaration(f.graph)
   let installation = request_node_model_layout_installation()
-  let plan = prepare_request_node_model_source_free_plan(
+  let plan = prepare_request_node_model_plan_fixture(
     f.parent,
     f.input,
-    selected_module,
+    TestNodeSourceFreeModule(selected_module),
     f.request,
     f.compiled,
     f.definition,
@@ -2446,10 +2446,10 @@ test "Request acquired Node Model binds original provider and physical Plan on t
   let layout = request_node_model_layout_declaration(f.graph)
   let installation = request_node_model_layout_installation()
   assert_true(
-    prepare_request_node_model_capture_plan(
+    prepare_request_node_model_plan_fixture(
       f.parent,
       f.input,
-      original,
+      TestNodeCapturedModule(original),
       f.request,
       f.compiled,
       f.definition,
@@ -2467,10 +2467,10 @@ test "Request acquired Node Model binds original provider and physical Plan on t
     )
     is Err(ModelLayout(@publication_host.PreparationMismatch)),
   )
-  let plan = prepare_request_node_model_capture_plan(
+  let plan = prepare_request_node_model_plan_fixture(
     f.parent,
     f.input,
-    original,
+    TestNodeCapturedModule(original),
     f.request,
     f.compiled,
     f.definition,
@@ -2592,10 +2592,10 @@ fn request_plain_captured_model_case(
     ),
   )
   let layout = request_node_model_layout_declaration(f.graph)
-  let plan = prepare_request_node_model_capture_plan(
+  let plan = prepare_request_node_model_plan_fixture(
     f.parent,
     f.input,
-    original,
+    TestNodeCapturedModule(original),
     f.request,
     f.compiled,
     f.definition,
@@ -4483,10 +4483,10 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
       components_factory=model_input_fixture_component,
     )
     let layout = request_node_model_layout_declaration(f.graph)
-    let plan = prepare_request_node_model_capture_plan(
+    let plan = prepare_request_node_model_plan_fixture(
       f.parent,
       f.input,
-      captured_plan,
+      TestNodeCapturedModule(captured_plan),
       f.request,
       f.compiled,
       f.definition,
