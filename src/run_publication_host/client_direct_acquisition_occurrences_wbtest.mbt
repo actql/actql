@@ -708,6 +708,55 @@ test "Direct input routes keep each receiving port distinct from query completio
     assert_eq(raw_bound.task_source_decisions(whole).unwrap().to_owned(), [
       whole,
     ])
+    assert_eq(@strategy.graph_captured_prefix(raw_bound), whole)
+    assert_eq(raw_bound.capture_count(), 1)
+    assert_true(raw_bound.is_capture_task(query))
+    assert_false(raw_bound.is_capture_task(whole))
+    assert_true(@strategy.graph_ordered_inputs_complete(raw_bound))
+    assert_eq(raw_bound.supplied_slots_count(), 1)
+    guard raw_bound.bound_source_decisions().unwrap().at(whole).unwrap().delivery
+      is @strategy_view.Supply(ports) else {
+      fail("the original input must retain its supplied port")
+    }
+    assert_true(
+      physical_equal(raw_bound.supplied_slots_at(0).unwrap(), ports[0]),
+    )
+    assert_eq(
+      raw_bound.targets_iter().to_array(),
+      graph.targets_iter().to_array(),
+    )
+    assert_true(
+      @strategy_view.prepare_source_acquisition_task_projection(
+        raw_bound, whole,
+      )
+      is Err(UnsupportedIncoming(_)),
+    )
+    let projected_query = @strategy_view.prepare_source_acquisition_task_projection(
+      raw_bound, query,
+    ).unwrap()
+    assert_true(projected_query.is_capture_task(0))
+    assert_eq(projected_query.supplied_slots_count(), 0)
+    assert_true(
+      physical_equal(
+        projected_query.bound_source_decisions().unwrap(),
+        raw_bound.bound_source_decisions().unwrap(),
+      ),
+    )
+    let ledger = @resources.create_ledger({
+      planning_work: 10000,
+      attempts: 10,
+      holdings: 10,
+      transfer_bytes: 0L,
+      retained_bytes: 1000000L,
+      execution_bytes: 1000000L,
+    }).unwrap()
+    let pending = @strategy.open_pending_source_inputs_dag(raw_bound, ledger).unwrap()
+    assert_eq(@strategy.next_captured_task(pending), Some(0))
+    assert_false(@strategy.captured_task_completed(pending, query))
+    assert_false(@strategy.captured_task_completed(pending, whole))
+    @strategy.stop_captured_dag(pending)
+    assert_true(@strategy.retire_captured_task_consumers(pending))
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
     let foreign = multi_source_prepared(document)
     assert_true(
       @strategy_view.bind_source_decisions(
@@ -743,6 +792,17 @@ test "Direct input routes keep each receiving port distinct from query completio
     assert_eq(
       @publication.run_evidence_value_json(mixed),
       @publication.run_evidence_value_json(logical),
+    )
+    let bound_evidence = issue_captured_source_input_logical(
+      raw_bound,
+      source,
+      identity,
+      requirement,
+      task=query,
+    ).unwrap()
+    assert_eq(
+      @publication.run_evidence_value_json(bound_evidence),
+      @publication.run_evidence_value_json(mixed),
     )
     let observed = @publication.seal_completed_source_observation(
       pure_source_observation_fields(requirement, mixed, query),

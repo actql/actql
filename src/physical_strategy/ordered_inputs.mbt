@@ -2,7 +2,7 @@
 fn ordered_data_inputs_complete(
   input_counts : Array[Int32],
   data : Array[DataEdge],
-  supplied_slots~ : Array[LocalInputSlot] = [],
+  supplied_slots~ : Iter[LocalInputSlot] = Iter::empty(),
   deferred_slot~ : LocalInputSlot? = None,
   captured_prefix~ : Int32 = 1,
   captures~ : CheckedDAG? = None,
@@ -75,7 +75,7 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
   ordered_data_inputs_complete(
     graph.input_counts,
     graph.data,
-    supplied_slots=graph.supplied_slots,
+    supplied_slots=graph.supplied_slots_iter(),
     captured_prefix=graph_captured_prefix(graph),
     captures=Some(graph),
   )
@@ -144,7 +144,7 @@ fn graph_keyed_source_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
   guard ordered_data_inputs_complete(
     graph.input_counts,
     graph.data,
-    supplied_slots=graph.supplied_slots,
+    supplied_slots=graph.supplied_slots_iter(),
     deferred_slot=deferred.map(value => value.0),
     captured_prefix=graph_captured_prefix(graph),
     captures=Some(graph),
@@ -246,7 +246,7 @@ pub fn graph_direct_plan_inputs_complete(graph : CheckedDAG) -> Bool {
   ordered_data_inputs_complete(
     graph.input_counts,
     graph.data,
-    supplied_slots=slots,
+    supplied_slots=slots.iter(),
     captured_prefix=graph_captured_prefix(graph),
     captures=Some(graph),
   )
@@ -450,7 +450,7 @@ fn graph_keyed_model_plan_input(
   guard ordered_data_inputs_complete(
     graph.input_counts,
     graph.data,
-    supplied_slots=planned_sources,
+    supplied_slots=planned_sources.iter(),
     captured_prefix=graph_captured_prefix(graph),
     captures=Some(graph),
   ) else {

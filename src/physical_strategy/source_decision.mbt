@@ -80,6 +80,7 @@ pub(all) enum SourceDecisionIssue {
 priv enum SourceDecisionState {
   SourceDecisionsPending
   SourceDecisionsReady(BoundSourceDecisions)
+  SourceDecisionsProjected(BoundSourceDecisions)
   SourceDecisionsUnboundProjection
 }
 
@@ -100,7 +101,8 @@ pub fn CheckedDAG::bound_source_decisions(
 ) -> Result[BoundSourceDecisions, SourceDecisionIssue] {
   match self.source_decisions {
     SourceDecisionsPending => Err(SourceDecisionsNotBound)
-    SourceDecisionsReady(decisions) => Ok(decisions)
+    SourceDecisionsReady(decisions) | SourceDecisionsProjected(decisions) =>
+      Ok(decisions)
     SourceDecisionsUnboundProjection => Err(SourceProjectionCannotBind)
   }
 }
@@ -156,7 +158,8 @@ fn source_decisions_for_projection(
   original : CheckedDAG,
 ) -> SourceDecisionState {
   match original.source_decisions {
-    SourceDecisionsReady(_) as decided => decided
+    SourceDecisionsReady(decisions) | SourceDecisionsProjected(decisions) =>
+      SourceDecisionsProjected(decisions)
     SourceDecisionsPending | SourceDecisionsUnboundProjection =>
       SourceDecisionsUnboundProjection
   }
@@ -321,7 +324,8 @@ pub fn bind_source_decisions(
   }
   match graph.source_decisions {
     SourceDecisionsPending => ()
-    SourceDecisionsReady(_) => return Err(SourceDecisionsAlreadyBound)
+    SourceDecisionsReady(_) | SourceDecisionsProjected(_) =>
+      return Err(SourceDecisionsAlreadyBound)
     SourceDecisionsUnboundProjection => return Err(SourceProjectionCannotBind)
   }
   let work = Ref(max_work)

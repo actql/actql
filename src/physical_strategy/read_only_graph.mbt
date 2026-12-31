@@ -79,12 +79,12 @@ pub fn CheckedDAG::targets_at(
   self : CheckedDAG,
   index : Int32,
 ) -> @pipeline.Target?? {
-  self.targets.get(index)
+  self.targets.get(index).map(_ => graph_task_target(self, index))
 }
 
 ///|
 pub fn CheckedDAG::targets_iter(self : CheckedDAG) -> Iter[@pipeline.Target?] {
-  self.targets.iter()
+  self.targets.iter().mapi((index, _) => graph_task_target(self, index))
 }
 
 ///|
@@ -127,7 +127,11 @@ pub fn CheckedDAG::data_iter(self : CheckedDAG) -> Iter[DataEdge] {
 
 ///|
 pub fn CheckedDAG::supplied_slots_count(self : CheckedDAG) -> Int32 {
-  self.supplied_slots.length()
+  if self.source_decisions is SourceDecisionsReady(_) {
+    self.supplied_slots_iter().count()
+  } else {
+    self.supplied_slots.length()
+  }
 }
 
 ///|
@@ -135,14 +139,40 @@ pub fn CheckedDAG::supplied_slots_at(
   self : CheckedDAG,
   index : Int32,
 ) -> LocalInputSlot? {
-  self.supplied_slots.get(index)
+  if self.source_decisions is SourceDecisionsReady(_) {
+    if index < 0 {
+      None
+    } else {
+      self.supplied_slots_iter().nth(index)
+    }
+  } else {
+    self.supplied_slots.get(index)
+  }
 }
 
 ///|
 pub fn CheckedDAG::supplied_slots_iter(
   self : CheckedDAG,
 ) -> Iter[LocalInputSlot] {
-  self.supplied_slots.iter()
+  let logical = self.supplied_slots.iter()
+  guard self.source_decisions is SourceDecisionsReady(decisions) else {
+    return logical
+  }
+  // The bound table owns the Direct ports. A held-result projection keeps
+  // its own local slots and cannot turn those original ports into new reads.
+  let direct = decisions.entries
+    .iter()
+    .flat_map(entry => {
+      match entry.delivery {
+        Supply(slots) | OrderedCandidate({ supply: slots, .. }) => slots.iter()
+        _ => Iter::empty()
+      }
+    })
+  logical.concat(
+    direct.filter(port => {
+      !self.supplied_slots.any(original => physical_equal(original, port))
+    }),
+  )
 }
 
 ///|

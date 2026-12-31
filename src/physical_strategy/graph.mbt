@@ -1085,12 +1085,11 @@ pub fn prepare_source_acquisition_task_projection(
   if graph_program_has_effects(graph) {
     return Err(EffectGraphOwnerRequired)
   }
-  if task < 0 ||
-    task >= graph.captured_prefix ||
-    graph.targets[task] is Some(_) ||
+  if !graph.is_capture_task(task) ||
+    graph_task_target(graph, task) is Some(_) ||
     graph.data.any(edge => edge.consumer == task) ||
     graph.control.any(edge => edge.consumer == task) ||
-    graph.supplied_slots.any(slot => slot.consumer == task) {
+    graph.supplied_slots_iter().any(slot => slot.consumer == task) {
     return Err(UnsupportedIncoming(task))
   }
   Ok({
@@ -1166,7 +1165,13 @@ pub fn graph_task_target(
   graph : CheckedDAG,
   index : Int32,
 ) -> @pipeline.Target? {
-  graph.targets.get(index).bind(value => value)
+  match graph.targets.get(index) {
+    Some(None) if graph.source_decisions is SourceDecisionsReady(_) &&
+      !graph.is_capture_task(index) =>
+      source_input_reactivated_task_target(graph, index)
+    Some(target) => target
+    None => None
+  }
 }
 
 ///|
@@ -1274,7 +1279,7 @@ pub fn graph_stage_target_task(
   }
   // An unsplit acquisition's checked terminal port still has an owner before
   // the source supplies its observed completion.
-  let selected = match graph.targets[task] {
+  let selected = match graph_task_target(graph, task) {
     Some(_) as selected => selected
     None if target is @pipeline.Step(_) &&
       graph.is_capture_task(task) &&
@@ -1322,6 +1327,14 @@ pub fn graph_stage_operation_task(
 /// First task that needs Compute. Later independent captures keep their
 /// original task numbers, including when a supplied port precedes them.
 pub fn graph_captured_prefix(graph : CheckedDAG) -> Int32 {
+  if graph.source_decisions is SourceDecisionsReady(_) {
+    for task in 0..<graph.owners.length() {
+      if !graph.is_capture_task(task) {
+        return task
+      }
+    }
+    return graph.owners.length()
+  }
   if graph.captured_prefix == 0 {
     return 0
   }
@@ -1336,6 +1349,12 @@ pub fn graph_captured_prefix(graph : CheckedDAG) -> Int32 {
 /// Number of Query completions required before a non-pending opening.
 /// Every retained position must be present exactly once.
 pub fn CheckedDAG::capture_count(self : Self) -> Int32 {
+  if self.source_decisions is SourceDecisionsReady(decisions) {
+    return decisions.entries
+      .iter()
+      .filter(entry => entry.delivery is Completed(_, _))
+      .count()
+  }
   if self.supplied_slots.is_empty() {
     return self.captured_prefix
   }
@@ -1351,6 +1370,16 @@ pub fn CheckedDAG::capture_count(self : Self) -> Int32 {
 ///|
 /// Captures own a completed task. A Whole port only supplies one input.
 pub fn CheckedDAG::is_capture_task(self : Self, task : Int32) -> Bool {
+  if self.source_decisions is SourceDecisionsReady(decisions) {
+    guard self.original_tasks.get(task) is Some(original) &&
+      decisions.by_task.get(original) is Some(receiving) else {
+      return false
+    }
+    return receiving.any(index => {
+      decisions.entries[index].delivery is Completed(port, _) &&
+      port.task == original
+    })
+  }
   task >= 0 &&
   task < self.captured_prefix &&
   !self.supplied_slots.any(slot => slot.consumer == task)
