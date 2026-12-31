@@ -70,7 +70,7 @@ test "public retained filter preserves logical work across Host polling quanta" 
     }
     assert_eq(completed_row_count(output), 1)
     assert_true(completed_cell(output, 0, 0) is Some(Number(1)))
-    assert_true(completed_output_matches_inputs(output, [input]))
+    assert_true(check_declared_task_completion(output, [input]))
     let work = (
       execution.state.control.remaining,
       execution.state.logical.unwrap().work,

@@ -101,10 +101,11 @@ pub fn bind_client_serialization_completed_input(
   }
   if producer is Some(read) {
     let matches = if @lower.serialization_requires_sort(barrier) {
-      @execution.completed_output_matches_operation_inputs(
+      @execution.completed_output_matches_task_inputs(
         input,
-        @lower.serialization_step(barrier),
-        [read],
+        @lower.serialization_owner(barrier),
+        [@execution.OperationOperand(@lower.serialization_step(barrier), 0)][:],
+        [@execution.fixed_completed_relation_read(read)],
       )
     } else {
       @execution.serialization_completed_producer_input(barrier, read)

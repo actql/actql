@@ -91,7 +91,7 @@ test "retained readmission preserves completed facts without requiring live orig
   let output = readmit_trusted_retained_output(port, { evidence, material, }).unwrap()
   assert_true(completed_output_matches_port(output, owner, Step(1)))
   assert_false(completed_has_cell_access(output))
-  assert_false(completed_output_matches_inputs(output, []))
+  assert_false(check_declared_task_completion(output, []))
   assert_true(
     readmit_trusted_retained_output(port, { evidence, material, })
     is Err(Unverified),
@@ -130,7 +130,7 @@ test "retained readmission preserves completed facts without requiring live orig
   live.val = false
   assert_false(completed_output_available(output))
   assert_true(completed_output_available(memory))
-  assert_false(completed_output_matches_inputs(memory, []))
+  assert_false(check_declared_task_completion(memory, []))
   permitted.val = false
   assert_false(completed_output_available(memory))
   assert_false(producer_read_available(read))
@@ -434,7 +434,7 @@ test "retained logical Relation readmission verifies typed order and schema on t
   )
   assert_true(completed_output_matches_port(restored, owner, Step(1)))
   assert_true(restored.completion.readmitted)
-  assert_false(completed_output_matches_inputs(restored, []))
+  assert_false(check_declared_task_completion(restored, []))
   assert_true(completed_cell(restored, 1, 1) is Some(Text("😀")))
   let receiver = typed_receiver(owner, "[{\"select\":[\"n\"]}]")
   let bound = bind_completed_input(receiver, 0, owner, restored).unwrap()

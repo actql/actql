@@ -392,7 +392,7 @@ test "Local materializing execution uses the common reservation and exact retain
         ).unwrap()
         @strategy.complete_materializing_task_execution(run, ticket, output).unwrap()
         let result = @strategy.captured_task_output(run, 3, Step(1)).unwrap()
-        assert_true(@execution.completed_output_matches_inputs(result, [input]))
+        assert_true(check_declared_task_completion(result, [input]))
         if mode == 0 {
           assert_true(
             @execution.completed_cell(result, 0, 0) is Some(Number(3)),

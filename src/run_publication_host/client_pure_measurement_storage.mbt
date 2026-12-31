@@ -349,7 +349,9 @@ fn client_pure_measurement_storage_owned(
     is Some(references) &&
     @execution.checked_preparation_add_product(records, measured_fragments, 1L)
     is Some(records) &&
-    @execution.checked_preparation_add_product(references, measured_fragments, 1L)
+    @execution.checked_preparation_add_product(
+      references, measured_fragments, 1L,
+    )
     is Some(references) &&
     @execution.checked_preparation_add_product(words, measured_fragments, 4L)
     is Some(words) &&

@@ -264,7 +264,9 @@ test "bounded selected rows retain supplied input provenance" {
           [fixed],
         ).unwrap()
         assert_true(
-          completed_output_matches_task_inputs(fixed_output, owner, origins, [fixed]),
+          completed_output_matches_task_inputs(fixed_output, owner, origins, [
+            fixed,
+          ]),
         )
         let rebound = prepare_supplied_relation_read(owner, 0, captured, fn() {
           true
@@ -290,7 +292,9 @@ test "bounded selected rows retain supplied input provenance" {
           completed_output_available(anchored),
         )
         assert_eq(
-          completed_output_matches_task_inputs(fixed_output, owner, origins, [fixed]),
+          completed_output_matches_task_inputs(fixed_output, owner, origins, [
+            fixed,
+          ]),
           completed_output_available(fixed_output),
         )
         complete = true

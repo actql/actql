@@ -68,10 +68,11 @@ completed consumers retain their own successful results after upstream revocatio
 
 Each successful producer binding has a private immutable process-local identity.
 Fixed-input completions record those identities by receiving port, separately
-from their physical storage anchors. `completed_output_matches_inputs` checks
-the exact bound owner, all receiving ports and those binding identities; equal
-rows, schemas or CIDs cannot substitute for a different binding. Rebuilding a
-read view of the same binding preserves that identity. The identities themselves
+from their physical storage anchors. `completed_output_matches_task_inputs`
+checks the exact bound owner, each Task slot's authored input position, and
+the binding identities in Task slot order. Equal rows, schemas or CIDs leave a
+different binding unauthorized. Rebuilding a read view of the same binding
+preserves that identity. The identities themselves
 hold no row buffers or upstream liveness callbacks.
 
 Local execution records the admitted producer bindings. A trusted external

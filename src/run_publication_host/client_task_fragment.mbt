@@ -286,7 +286,8 @@ fn measure_client_task_fragment_construction(
     Ok(geometry) => geometry
     Err(issue) => return Err(Pipeline(issue))
   }
-  guard client_task_pipeline_projection_workspace(input) is Some(projection_workspace) else {
+  guard client_task_pipeline_projection_workspace(input)
+    is Some(projection_workspace) else {
     return Err(Encoding)
   }
   let output = if client_task_pipeline_forwards_input(input) {

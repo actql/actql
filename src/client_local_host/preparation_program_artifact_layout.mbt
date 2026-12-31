@@ -109,9 +109,14 @@ fn program_artifact_parse_layout(
 fn compilation_fragment_projection_workspace(
   fragment : @publication_host.ClientTaskFragmentConstruction,
 ) -> @execution.PreparationRepresentationUnits {
-  let (record_headers, reference_slots, scalar_words, owned_utf16_units) =
-    fragment.projection_workspace
-  { record_headers, reference_slots, scalar_words, owned_utf16_units, owned_wire_bytes: 0L }
+  let (record_headers, reference_slots, scalar_words, owned_utf16_units) = fragment.projection_workspace
+  {
+    record_headers,
+    reference_slots,
+    scalar_words,
+    owned_utf16_units,
+    owned_wire_bytes: 0L,
+  }
 }
 
 ///|

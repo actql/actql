@@ -70,22 +70,31 @@ test "a Model completion supplies the checked fused WHERE and SELECT interval" {
   )
   let bounds = run_materials_limits()
   let fragment = issue_prepared_client_task_fragment(
-    prepared, suffix, bounds.sequence, bounds.max_evidence_bytes,
-    bounds.max_evidence_nodes, bounds.max_evidence_depth,
+    prepared,
+    suffix,
+    bounds.sequence,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
   ).unwrap()
   let compiled = parse_plan_identity_value(
-    fragment.wire, bounds.max_evidence_bytes, bounds.max_evidence_nodes,
+    fragment.wire,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
   ).unwrap()
   let pipeline = @canonical.object_field(compiled, "pipeline").unwrap()
-  guard @canonical.object_field(pipeline, "steps") is Some(@canonical.Array(steps)) else {
+  guard @canonical.object_field(pipeline, "steps")
+    is Some(@canonical.Array(steps)) else {
     fail("missing the checked Model suffix")
   }
   assert_eq(@canonical.array_values(steps).length(), 2)
   let expected = ["REL.where", "REL.select"]
   for index, node in @canonical.array_values(steps) {
-    assert_true(@canonical.object_field(node, "op")
-      is Some(@canonical.String(op)) && op == expected[index])
+    assert_true(
+      @canonical.object_field(node, "op") is Some(@canonical.String(op)) &&
+      op == expected[index],
+    )
   }
 }
 

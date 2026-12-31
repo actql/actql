@@ -371,7 +371,7 @@ test "bounded sequence match resumes and preserves canonical match order" {
   assert_true(completed_cell(output, 1, 0) is Some(Number(3.0)))
   assert_true(completed_cell(output, 2, 0) is Some(Number(4.0)))
   assert_true(completed_cell(output, 2, 2) is Some(Number(2.0)))
-  assert_true(completed_output_matches_inputs(output, [input]))
+  assert_true(check_declared_task_completion(output, [input]))
   assert_true(cleanup_bounded_sequence_match(execution).unwrap())
   assert_false(bounded_sequence_match_cleanup_pending(execution))
   assert_bounded_sequence_scratch_reclaimed(execution)

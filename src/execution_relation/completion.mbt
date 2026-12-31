@@ -63,44 +63,6 @@ pub fn restrict_completed_output(
 }
 
 ///|
-/// Anchor a bounded provider's terminal output to the task-level fixed inputs
-/// the provider was started with. A multi-step provider seals its terminal
-/// step over internal operation inputs; the task boundary needs the receiving
-/// ports instead. The caller must pass exactly the reads it gave the provider.
-/// Storage, liveness and result identity are unchanged; upstream completions
-/// stay anchored alongside the provider's own anchors.
-pub fn anchor_completed_output_inputs(
-  output : CompletedOutput,
-  inputs : Array[ProducerRead],
-) -> CompletedOutput? {
-  let original = output.completion
-  let owner = @lower.sequence_owner(original.sequence)
-  if original.readmitted ||
-    !completed_output_available(output) ||
-    inputs.length() !=
-    @lower.preparation_input_count(@lower.bound_preparation(owner)) {
-    return None
-  }
-  for index, input in inputs {
-    if !physical_equal(input.bound.receiver, owner) ||
-      input.bound.input_index != index ||
-      !producer_read_available(input) {
-      return None
-    }
-  }
-  let anchors = original._producer_inputs.copy()
-  for input in inputs {
-    anchors.push(input.bound)
-  }
-  let completion = {
-    ..original,
-    _producer_inputs: anchors,
-    input_bindings: inputs.map(input => input.bound.identity),
-  }
-  Some({ ..output, completion, })
-}
-
-///|
 /// Seal a trusted bounded chain over the exact supplied reads it consumed.
 /// The caller must pass the same reads supplied at start, not equal row data.
 /// Their immutable identities retain the scan without borrowing its authority.
@@ -186,40 +148,6 @@ pub fn completed_output_matches_captured_inputs(
     }
   }
   true
-}
-
-///|
-/// Anchor the exact ordered inputs of a selected operation. A physical task
-/// may have fewer receiving ports than its enclosing authored Stage.
-pub fn anchor_completed_output_operation_inputs(
-  output : CompletedOutput,
-  step : Int32,
-  inputs : Array[ProducerRead],
-) -> CompletedOutput? {
-  let original = output.completion
-  let owner = @lower.sequence_owner(original.sequence)
-  guard !original.readmitted &&
-    completed_output_available(output) &&
-    output.target == @pipeline.Step(step) &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
-    @lower.node_input_count(node) == inputs.length() else {
-    return None
-  }
-  for index, input in inputs {
-    if !producer_read_matches_operation_input(input, owner, step, index) {
-      return None
-    }
-  }
-  let anchors = original._producer_inputs.copy()
-  for input in inputs {
-    anchors.push(input.bound)
-  }
-  let completion = {
-    ..original,
-    _producer_inputs: anchors,
-    input_bindings: inputs.map(input => input.bound.identity),
-  }
-  Some({ ..output, completion, })
 }
 
 ///|
@@ -406,71 +334,6 @@ fn completed_output_relation_schema(output : CompletedOutput) -> @schema.Schema 
     @lower.bound_preparation(@lower.sequence_owner(output.completion.sequence)),
     output.target,
   ).unwrap()
-}
-
-///|
-/// Exact fixed-input provenance, in receiving-port order. This does not infer
-/// input identity from equal rows, schemas or CIDs, and does not revalidate the
-/// upstream's current liveness after this independent result has completed.
-pub fn completed_output_matches_inputs(
-  output : CompletedOutput,
-  inputs : Array[ProducerRead],
-) -> Bool {
-  let completion = output.completion
-  let owner = @lower.sequence_owner(completion.sequence)
-  let count = @lower.preparation_input_count(@lower.bound_preparation(owner))
-  if completion.readmitted ||
-    inputs.length() != count ||
-    completion.input_bindings.length() != count ||
-    !completed_output_available(output) {
-    return false
-  }
-  for index, input in inputs {
-    if !physical_equal(input.bound.receiver, owner) ||
-      input.bound.input_index != index {
-      return false
-    }
-  }
-  // Generated execution can receive the bindings in a different array order;
-  // their checked port positions, not that incidental order, are authoritative.
-  for identity in completion.input_bindings {
-    match identity.origin {
-      Relation | ManagedRelation(_) => ()
-      Supplied(_) => return false
-    }
-    guard identity.carrier is None &&
-      inputs.get(identity.input_index) is Some(input) &&
-      physical_equal(input.bound.identity, identity) else {
-      return false
-    }
-  }
-  true
-}
-
-///|
-/// Verify the receiving-port proof of one selected checked operation.
-pub fn completed_output_matches_operation_inputs(
-  output : CompletedOutput,
-  step : Int32,
-  inputs : Array[ProducerRead],
-) -> Bool {
-  let completion = output.completion
-  let owner = @lower.sequence_owner(completion.sequence)
-  guard !completion.readmitted &&
-    completed_output_available(output) &&
-    output.target == @pipeline.Step(step) &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
-    @lower.node_input_count(node) == inputs.length() &&
-    completion.input_bindings.length() == inputs.length() else {
-    return false
-  }
-  for index, input in inputs {
-    if !producer_read_binding_matches_operation_input(input, owner, step, index) ||
-      !physical_equal(completion.input_bindings[index], input.bound.identity) {
-      return false
-    }
-  }
-  true
 }
 
 ///|

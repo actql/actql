@@ -839,11 +839,15 @@ test "one completed Unit Result authenticates both joined ports within its full 
     // Seal the reads from the checked receiving ports on the output evaluated
     // by the fixture. Evaluation of the whole stage has no physical read
     // occurrences at its individual task boundaries.
-    guard graph_task_selected_step(graph, task) is Some(step) &&
-      @execution.anchor_completed_output_operation_inputs(
+    guard graph_task_target(graph, task) is Some(target) &&
+      graph_task_owner(graph, task) is Some(owner) &&
+      graph_task_input_origins(graph, task) is Some(origins) &&
+      @execution.anchor_completed_output_task_inputs(
         outputs[task],
-        step,
-        inputs,
+        owner,
+        target,
+        origins,
+        inputs.map(@execution.fixed_completed_relation_read),
       )
       is Some(output) else {
       fail(

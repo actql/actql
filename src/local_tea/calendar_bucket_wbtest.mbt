@@ -134,7 +134,12 @@ test "Calendar bucket preserves original rows schema and full month boundaries a
     assert_eq(@execution.completed_column_name(output, 1), Some("month"))
     assert_eq(@execution.completed_column_name(output, 2), Some("start"))
     assert_true(
-      @execution.completed_output_matches_operation_inputs(output, 1, [read]),
+      @execution.completed_output_matches_task_inputs(
+        output,
+        @execution.generated_sequence_owner(generated),
+        [@execution.OperationOperand(1, 0)][:],
+        [@execution.fixed_completed_relation_read(read)],
+      ),
     )
     for row in 0..<2 {
       assert_true(

@@ -213,7 +213,7 @@ test "interval join yields within long equal and unequal Text keys" {
         None => assert_true(completed_cell(output, row, 1) is Some(Null))
       }
     }
-    assert_true(completed_output_matches_inputs(output, inputs))
+    assert_true(check_declared_task_completion(output, inputs))
     let spent = 100000 - state.control.remaining
     if prior_work is Some(prior) {
       assert_eq(spent, prior)
@@ -472,7 +472,7 @@ test "bounded interval join resumes exact pair search and completes" {
   assert_true(completed_cell(output, 1, 1) is Some(Number(21.0)))
   assert_true(completed_cell(output, 2, 0) is Some(Number(11.0)))
   assert_true(completed_cell(output, 2, 1) is Some(Null))
-  assert_true(completed_output_matches_inputs(output, inputs))
+  assert_true(check_declared_task_completion(output, inputs))
   assert_true(cleanup_bounded_interval_join(execution).unwrap())
   assert_false(bounded_interval_join_cleanup_pending(execution))
 }

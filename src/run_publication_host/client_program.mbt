@@ -770,7 +770,8 @@ fn client_task_pipeline_projection_workspace(
   let mut ports = 0L
   let mut labels = 0L
   for slot in 0..<client_fragment_input_count(input.owner, input.ports) {
-    if client_fragment_input_origin(input.ports, slot) is Some(OperationOperand(_, _)) {
+    if client_fragment_input_origin(input.ports, slot)
+      is Some(OperationOperand(_, _)) {
       ports += 1L
       labels += client_task_input_label(slot).length().to_int64()
     }
@@ -779,19 +780,22 @@ fn client_task_pipeline_projection_workspace(
   // tuple, one bucket and one operand tuple per port. Equal keys share a
   // bucket, but every rewritten slot owns its original label.
   guard @shape.collection_construction_extent({
-    records: 1L + 2L * ports,
-    record_references: 4L + 2L * ports,
-    record_words: 2L * ports,
-    reference_arrays: ports,
-    reference_items: ports,
-    scalar_arrays: 0L,
-    scalar_items: 0L,
-    maps: 2L,
-    map_entries: nodes + ports,
-  }) is Some(extent) else {
+      records: 1L + 2L * ports,
+      record_references: 4L + 2L * ports,
+      record_words: 2L * ports,
+      reference_arrays: ports,
+      reference_items: ports,
+      scalar_arrays: 0L,
+      scalar_items: 0L,
+      maps: 2L,
+      map_entries: nodes + ports,
+    })
+    is Some(extent) else {
     return None
   }
-  Some((extent.record_headers, extent.reference_slots, extent.scalar_words, labels))
+  Some(
+    (extent.record_headers, extent.reference_slots, extent.scalar_words, labels),
+  )
 }
 
 ///|

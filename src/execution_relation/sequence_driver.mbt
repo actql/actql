@@ -408,6 +408,9 @@ fn[T : RelationRows] prepare_sequence_with_importers(
     Ok(v) => v
     Err(e) => return Err(Store(e))
   }
+  let ordered_producers : Array[BoundProducerInput] = Array(
+    capacity=produced.length(),
+  )
   let import_inputs = fn() -> Result[Int32, SequenceRunIssue] {
     let mut input_rows = 0
     for i = 0; i < inputs.length(); i = i + 1 {
@@ -460,7 +463,10 @@ fn[T : RelationRows] prepare_sequence_with_importers(
           }
           input_rows += IndexedRows::row_count(source)
           match import_producer(bound, wiring.ids[i], output_budget) {
-            Ok(v) => v
+            Ok(v) => {
+              ordered_producers.push(bound)
+              v
+            }
             Err(e) => return Err(Rows(i, e))
           }
         }
@@ -485,7 +491,7 @@ fn[T : RelationRows] prepare_sequence_with_importers(
   Ok({
     contracts,
     sequence,
-    produced,
+    produced: ordered_producers,
     limits,
     control,
     input_budget,
@@ -750,7 +756,7 @@ fn[T : RelationRows] run_completed_sequence_backend(
     contracts: invocation.contracts,
     sequence: invocation.sequence,
     store: wrap(invocation.store),
-    _producer_inputs: invocation.produced.copy(),
+    _producer_inputs: invocation.produced,
     input_bindings: invocation.produced.map(input => input.identity),
     live: None,
   })

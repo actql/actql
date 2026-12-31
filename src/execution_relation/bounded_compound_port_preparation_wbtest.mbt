@@ -268,7 +268,7 @@ fn check_compound_port_boundary(kind : Int32) -> Unit raise {
             CompoundComplete(output, work) => {
               assert_false(short)
               assert_true(work - previous <= quantum.to_int64())
-              assert_true(completed_output_matches_inputs(output, inputs))
+              assert_true(check_declared_task_completion(output, inputs))
               let actual = Array::makei(completed_row_count(output), row => {
                 completed_output_row_wire(output, row, 1000, 1000, 20).unwrap()
               })
