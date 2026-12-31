@@ -169,13 +169,15 @@ export function observeEffectRetirement(directory: string) {
       assert.equal(readEffectReceipts(db, runDefinitionCid).length, 0);
       const current = effectHoldings(db);
       const keys = custodyKinds.map(kind => {
-        const added = [...current.get(kind)!.values()].filter(({key}) => !prior.get(kind)!.has(key));
+        const holdings = current.get(kind)!;
+        // Model and Effect Reviews share a namespace. The earlier Model Review
+        // remains in custody under its own Checkpoint while the Effect waits.
+        const checkpointHolding = kind === 'checkpoint' || kind === 'review' || kind === 'continuation';
+        const added = [...holdings.values()].filter(({key}) =>
+          !prior.get(kind)!.has(key) && (!checkpointHolding || key === checkpointCid));
         assert.equal(added.length, 1, kind);
         const [holding] = added;
         const {key, address, record, parts, capacity} = holding;
-        if (kind === 'checkpoint' || kind === 'review' || kind === 'continuation') {
-          assert.equal(key, checkpointCid);
-        }
         assert(typeof record.bytes === 'number' && record.bytes > 0, kind);
         assert.equal(record.revision, 0, kind);
         assert.deepEqual(new Set(parts.map(part => part.record_key)),
@@ -188,9 +190,11 @@ export function observeEffectRetirement(directory: string) {
         }
         assert.equal(capacity?.reserved_bytes, bytes, kind);
         assert.equal(capacity?.reserved_objects, parts.length + 1, kind);
+        holdings.delete(key);
         return holding;
       });
-      return {keys, previewCid: checkpoint.required_artifact.artifact_cid, reviewCid: checkpoint.review_projection_cid};
+      return {keys, untouched: current, previewCid: checkpoint.required_artifact.artifact_cid,
+        reviewCid: checkpoint.review_projection_cid};
     });
     return (expected: 'succeeded' | 'failed' | 'cancelled') => observeJournal(directory, db => {
       const saved = readEffectCheckpoint(db, runDefinitionCid);
@@ -213,7 +217,7 @@ export function observeEffectRetirement(directory: string) {
         assert.equal(db.prepare(`SELECT 1 FROM actql_capacity
           WHERE namespace = 'publication_payload' AND reservation_key = ?`).get(reservation), undefined, reservation);
       }
-      assert.deepEqual(effectHoldings(db), prior);
+      assert.deepEqual(effectHoldings(db), original.untouched);
     });
   };
 }
