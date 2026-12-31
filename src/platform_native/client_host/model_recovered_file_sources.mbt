@@ -5,6 +5,7 @@ pub struct NativeRecoveredWholeModelFiles {
   owner : NativeModelCompletionOwner
   priv snapshots : Array[NativeRecoveredModelFileSnapshot]
   priv listings : NativeLocalListingOrigins
+  priv lookup : Bytes?
 }
 
 ///|
@@ -164,14 +165,27 @@ fn NativeLocalListingOrigins::reference_issuer(
   let acquisition = @local.installed_whole_source_acquisition(capacity)
   guard @rows.row_input_acquisition_is_listing(acquisition) else { return None }
   let facts = @rows.row_input_acquisition_facts(acquisition)
+  self.reference_issuer_for_view(
+    declaration,
+    facts.source_ref,
+    facts.source_contract_cid,
+    request,
+    current,
+  )
+}
+
+///|
+fn NativeLocalListingOrigins::reference_issuer_for_view(
+  self : Self,
+  declaration : @rows.RowDeclaration,
+  source_ref : String,
+  source_cid : String,
+  request : @host.ClientRequestIdentity,
+  current : () -> Bool,
+) -> @values.ReferenceIssuer? {
   let authority = @host.client_request_authority_scope_cid(request)
   if self.project.bind(project => {
-      project.reference_scope(
-        declaration,
-        facts.source_ref,
-        facts.source_contract_cid,
-        authority,
-      )
+      project.reference_scope(declaration, source_ref, source_cid, authority)
     })
     is Some(scope) {
     return Some(
@@ -186,8 +200,8 @@ fn NativeLocalListingOrigins::reference_issuer(
       file.references.authority == authority &&
       file.references.known is Some(_) &&
       file._retained_listings.any(pair => {
-        pair.1.listing.source_ref == facts.source_ref &&
-        pair.1.listing.view_cid == facts.source_contract_cid
+        pair.1.listing.source_ref == source_ref &&
+        pair.1.listing.view_cid == source_cid
       })
     })
     is Some(file) else {
@@ -611,6 +625,8 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     is SameRequest else {
     return Err(RecoveredFileSelection)
   }
+  let keyed = source.0.keyed
+  let lookup_count = if keyed is Some(_) { 1 } else { 0 }
   let occurrences = match
     @local.request_model_recovery_direct_occurrences(
       parent, input, request, definition, program,
@@ -623,17 +639,27 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   let bodies = match owner {
     CheckpointOwner(claim) => Ok(claim.source_captures())
     SettledOwner(_) =>
-      read_direct_whole_model_sources(original, recovery, count).map(bodies => {
-        bodies[:]
-      })
+      read_direct_whole_model_sources(original, recovery, count + lookup_count).map(bodies => {
+          bodies[:]
+        },
+      )
   }
   let bodies = match bodies {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard bodies.length() == count else { return Err(RecoveredFileSelection) }
+  guard bodies.length() == count + lookup_count else {
+    return Err(RecoveredFileSelection)
+  }
+  let lookup = bodies.get(count)
   let routes = @local.request_model_recovery_source_routes(
-    parent, input, request, definition, program, occurrences, bodies,
+    parent,
+    input,
+    request,
+    definition,
+    program,
+    occurrences,
+    bodies[:count],
   )
   guard routes is Some((occurrences, originals, has_query)) else {
     return Err(RecoveredFileSelection)
@@ -669,7 +695,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
           FilePreparationStop(issue) =>
             return Err(RecoveredFilePreparation(issue))
         }
-        Ok((Query(sources, None), capacities))
+        Ok((Query(sources, keyed), capacities))
       },
       issue => RecoveredFileModel(RecoveredModelModule(issue)),
     )
@@ -693,6 +719,15 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   let (sources, capacities) = match selected {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  let sources = match
+    bind_native_model_lookup_acquisition(
+      sources,
+      materials.compilation,
+      listings,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(RecoveredFilePreparation(issue))
   }
   let domain = @publication.publication_contract_identity(definition)
   let snapshots = Array(capacity=count)
@@ -811,7 +846,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }
   self.sources = Some(sources)
-  self.model_recovery = Some({ owner, snapshots, listings, })
+  self.model_recovery = Some({ owner, snapshots, listings, lookup, })
   self.recovered_project_listings = None
   self.model_content = content
   Ok(managed)
@@ -1156,6 +1191,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     (original, publisher.namespace_id)
   })
   let results : NativeWholeModelResults = {
+    works: works[:],
     scope: index => reads.scope(index),
     completed: index => reads.completions().get(index).bind(value => value),
     retention,
@@ -1211,6 +1247,8 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     100000,
     clock,
     decision_store=Some(store),
+    keyed_publisher=Some(publisher),
+    project_file_site=self.project_site,
     scheduled_model=Some(driver),
     retain_model_sources=Some((sources, file) => {
       reads.retain_whole_sources(sources, file)

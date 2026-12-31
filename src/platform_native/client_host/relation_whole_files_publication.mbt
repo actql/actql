@@ -504,6 +504,24 @@ fn NativeClientRelationFileWork::admit_managed_whole_model_sources(
     self.execution is None else {
     return Err(FileWorkSourceBinding)
   }
+  let (keyed, completed_at) = match self.keyed_lookup {
+    None => (None, evidence.completed)
+    Some(lookup) => {
+      guard @host.client_keyed_lookup_native_completion(lookup)
+        is Some(completion) &&
+        @publication.model_lookup_receipt_interval(completion.receipt)
+        is Some((_, completed)) &&
+        @host.issue_client_keyed_lookup_observation(
+          lookup,
+          evidence.scope,
+          completed,
+        )
+        is Ok(observed) else {
+        return Err(FileWorkSourceBinding)
+      }
+      (Some(observed), completed)
+    }
+  }
   let original = match
     @host.admit_client_infer_composed_sources_owned(
       first.occurrence,
@@ -514,7 +532,8 @@ fn NativeClientRelationFileWork::admit_managed_whole_model_sources(
       evidence.evidences,
       evidence.scope,
       evidence.started,
-      evidence.completed,
+      completed_at,
+      keyed~,
     ) {
     Ok(value) => value
     Err(_) => return Err(FileWorkSourceBinding)
@@ -587,15 +606,32 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     Err(issue) => return Err(Work(issue))
     Ok(_) => ()
   }
+  let originals = original.evidences
+  let (expected_sources, expected_logicals, completed_at) = match
+    self.keyed_lookup {
+    None => (originals, original.logicals, original.completed)
+    Some(lookup) => {
+      guard @host.client_keyed_lookup_native_completion(lookup) is Some(done) &&
+        @publication.model_lookup_receipt_interval(done.receipt)
+        is Some((_, completed)) else {
+        return Err(SourceBindingMismatch)
+      }
+      let sources = originals.copy()
+      sources.push(done.source)
+      let logicals = original.logicals.copy()
+      logicals.push(done.input)
+      (sources, logicals, completed)
+    }
+  }
   guard leader.observation_original() is Some((observation, invocation)) &&
     leader.bindable_publication_inputs(issued) is Some((inputs, _) as material) &&
     @infer.observation_issuance_source_originals(issued) is Some(sources) &&
-    sources.length() == original.evidences.length() else {
+    sources.length() == expected_sources.length() else {
     return Err(SourceBindingMismatch)
   }
   let restored = self.source is RestoredWhole(_)
   for index, source in sources {
-    let expected = original.evidences[index]
+    let expected = expected_sources[index]
     // The saved Model scope and File snapshot independently restore the
     // same authenticated evidence. Their object identities are process-local.
     let matches = if restored {
@@ -637,8 +673,9 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     source_inputs=Some({
       captures,
       evidence: sources,
+      lookup: self.keyed_lookup,
       started_at: original.started,
-      completed_at: original.completed,
+      completed_at,
     }),
     terminal_content=self.model_content.bind(value => value.generation),
   )
@@ -650,7 +687,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     self.publication_original = Some(
       (
         sources,
-        original.logicals,
+        expected_logicals,
         observation,
         invocation,
         inputs,

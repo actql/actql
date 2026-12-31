@@ -419,6 +419,7 @@ priv struct ClientRunMaterialsInput {
   environment_wire : String
   parameters_wire : String?
   infer_input : (String, String)?
+  infer_native_read_profile : String?
   infer_inputs_wire : String?
   source_free_policy : @publication.CapturedEffectDependencyBody?
   prepared_wire : String
@@ -708,7 +709,7 @@ fn read_client_run_materials_body(
     Err(issue) => return Err(issue)
   }
   let infer_native_read_profile = match
-    read_client_effect_original_native_read_profile(
+    read_client_model_original_native_read_profile(
       @decode.lookup(object, "infer_native_read_profile_json"),
       infer_input,
     ) {
@@ -791,7 +792,7 @@ fn read_client_run_materials_input(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if body.infer_native_read_profile is Some(_) {
+  if !allow_infer && body.infer_native_read_profile is Some(_) {
     return Err(MaterialsEvidence("infer_native_read_profile"))
   }
   if body.target_selections_wire is Some(_) {
@@ -877,6 +878,7 @@ fn read_client_run_materials_input(
     environment_wire: body.environment_wire,
     parameters_wire: body.parameters_wire,
     infer_input: body.infer_input,
+    infer_native_read_profile: body.infer_native_read_profile,
     infer_inputs_wire: body.infer_inputs_wire,
     source_free_policy,
     prepared_wire: body.prepared_wire,

@@ -63,6 +63,7 @@ fn begin_program_publication_invocation(
 pub(all) struct ClientModelPublicationSources {
   captures : Array[@query.CapturedInputSource]
   evidence : Array[@publication.RunEvidenceValue]
+  lookup : @publication_host.ClientKeyedLookupInput?
   started_at : String
   completed_at : String
 }
@@ -120,7 +121,6 @@ pub fn bind_program_model_publication_invocation(
     (Some(plan), Some(sources)) => {
       guard physical_equal(plan.prepared, prepared) &&
         physical_equal(plan.request, owner.request) &&
-        sources.evidence.length() == sources.captures.length() &&
         installed_source_captures_match_run(
           plan,
           captured,
@@ -128,6 +128,25 @@ pub fn bind_program_model_publication_invocation(
           after_completion=true,
         ) else {
         return Err(ForeignOriginal)
+      }
+      let count = sources.captures.length()
+      match sources.lookup {
+        None => {
+          guard sources.evidence.length() == count else {
+            return Err(ForeignOriginal)
+          }
+        }
+        Some(lookup) => {
+          guard sources.evidence.length() - count == 1 &&
+            @publication_host.client_model_keyed_lookup_publication_original(
+              lookup, captured, compiled, definition,
+            )
+            is Some(done) &&
+            @publication.run_evidence_value_identity(sources.evidence[count]) ==
+            @publication.run_evidence_value_identity(done.source) else {
+            return Err(ForeignOriginal)
+          }
+        }
       }
       (sources.evidence, Some((sources.started_at, sources.completed_at)))
     }

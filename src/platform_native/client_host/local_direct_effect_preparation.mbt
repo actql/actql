@@ -343,7 +343,7 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
                   fund,
                 )
               }
-              FirstPhysicalStart(start_revision) => {
+              FirstPhysicalStart(start_revision, _) => {
                 let start = match
                   (read.read_bounded)(
                     "client_runs",
@@ -1289,7 +1289,8 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
               (submitted.run_state_original, first.origin) {
               (None, ModelEffectContinuation(owner)) if owner.producer_stop
                 is None => false
-              (None, FirstPhysicalStart(_) | TargetReadContinuation(_)) => false
+              (None, FirstPhysicalStart(_, _) | TargetReadContinuation(_)) =>
+                false
               (Some(_), ModelEffectContinuation(owner)) if owner.ledger_revision ==
                 Some(run.revision) &&
                 owner.producer_stop is Some(stop) &&

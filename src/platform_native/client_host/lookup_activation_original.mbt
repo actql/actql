@@ -43,6 +43,81 @@ fn native_lookup_activation_body(
 }
 
 ///|
+/// Lend this Work its already acknowledged physical start. The adopted Read
+/// and checked definition must be the same originals used by the Work.
+fn NativeClientMockModelWork::bind_lookup_first_start(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+) -> Bool {
+  guard self.first_start is None &&
+    self.resumption is None &&
+    !self.open_attempted &&
+    !self.closing &&
+    !self.closed &&
+    self.capture.opening is JournalAcquired(host) &&
+    physical_equal(host.journal, start.journal) &&
+    @host.client_request_identity_relation(start.request, self.request)
+    is SameRequest &&
+    start.definition_cid ==
+    @publication.publication_contract_identity(self.definition) else {
+    return false
+  }
+  self.first_start = Some(start)
+  true
+}
+
+///|
+/// Activation and page persistence use the same retained Run fence inside
+/// the Journal Write. The caller still verifies its own exact activation or
+/// page and the active Read before writing either record.
+fn NativeClientMockModelWork::require_lookup_original_write(
+  self : Self,
+  journal : NativeClientRunJournal,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let definition_cid = @publication.publication_contract_identity(
+    self.definition,
+  )
+  guard self.first_start is Some(start) &&
+    physical_equal(start.journal, journal) &&
+    @host.client_request_identity_relation(start.request, self.request)
+    is SameRequest &&
+    start.definition_cid == definition_cid else {
+    return Err(ForeignRun)
+  }
+  journal
+  .retained(self.request, reads=Some(reads))
+  .bind(selected => {
+    guard selected is Some(record) else { return Err(CustodyLost) }
+    guard record.dispatch_reserved &&
+      record.physical_start_claimed &&
+      record.checkpoint is None &&
+      !record.cancellation_requested() &&
+      start.owns_execution(record) &&
+      @publication.publication_contract_identity(record.definition) ==
+      definition_cid else {
+      return Err(ForeignRun)
+    }
+    // The retained read above authenticates the existing Task material
+    // locator. Its already bound compiler must describe this same Run.
+    match self.compiled.compilation {
+      @host.Effects(_) if record.effect_material_originals is Some(_) => Ok(())
+      @host.Tasks(_) if start.origin
+        is FirstPhysicalStart(_, Some(materials_cid)) &&
+        record.effect_material_originals is None &&
+        record.task_materials_cid == Some(materials_cid) =>
+        validate_native_client_run_binding(
+          self.request,
+          self.compiled.owner,
+          self.compiled,
+          self.definition,
+        )
+      _ => Err(ForeignRun)
+    }
+  })
+}
+
+///|
 /// Persist only this original accepted Run's selected first Native attempt.
 /// The same captured Read, epoch and Journal transaction own currentness and
 /// capacity. Existing or ambiguous entries never authorize another dispatch.
@@ -207,17 +282,11 @@ fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
     let reads = Some(operations.reads)
     let result = host.journal.transaction_with_reads(
       () => {
-        let record = match host.journal.retained(self.request, reads~) {
-          Ok(Some(value)) => value
-          Ok(None) => return Err(CustodyLost)
-          Err(issue) => return Err(issue)
+        if self.require_lookup_original_write(host.journal, operations.reads)
+          is Err(issue) {
+          return Err(issue)
         }
-        if !record.dispatch_reserved ||
-          !record.physical_start_claimed ||
-          record.effect_material_originals is None ||
-          record.checkpoint is Some(_) ||
-          @publication.publication_contract_identity(record.definition) != run ||
-          !@host.client_keyed_native_activation_matches(
+        if !@host.client_keyed_native_activation_matches(
             original,
             self.request,
             self.compiled,

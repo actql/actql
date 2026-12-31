@@ -242,8 +242,7 @@ pub fn prepare_client_keyed_declared_file_retention(
     lookup.left.lookup_issue is None &&
     lookup.left.composed is Some(original) &&
     client_composed_keyed_original_component(original) is Some(component) &&
-    original.keyed.program is KeyedEffect(prepared) &&
-    prepared_client_effect_request_scope(prepared, request) is Ok(_) &&
+    client_composed_keyed_original_request_matches(original, request) &&
     @publication.read_profile_uses_installed_rows(component.profile) else {
     return Err(Assembly("foreign_declared_file_retention"))
   }

@@ -92,7 +92,7 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
       occurrences,
       contracts,
       result_policy_wire,
-      @host.prepared_client_has_checked_sources(prepared),
+      self.file.model_listing_origins(None),
       step => self.with_request_preparation(journal, step),
       (http_plan, occurrence) => {
         if route is MockRoute {

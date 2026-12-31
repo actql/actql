@@ -10,10 +10,13 @@ struct NativeLocalSiteKeyedPlan {
 }
 
 ///|
-fn native_local_site_keyed_plan(
+fn native_local_site_keyed_selection(
   prepared : @host.PreparedClientProgram,
   catalog : NativeLocalInputCatalog,
-) -> Result[NativeLocalSiteKeyedPlan?, NativeClientSourceWorkIssue] {
+) -> Result[
+  (NativeLocalSiteKeyedPlan, NativeLocalInputSelection)?,
+  NativeClientSourceWorkIssue,
+] {
   match @host.select_client_installed_keyed_source(prepared) {
     Ok(None) => Ok(None)
     Err(issue) => Err(KeyedSource(Acquisition(issue)))
@@ -21,11 +24,11 @@ fn native_local_site_keyed_plan(
       guard @host.client_keyed_acquisition_source_evidence_facts(acquisition)
         is Some(facts) &&
         catalog.resolve(facts.source_ref, facts.source_contract_cid)
-        is Some({ view: Some({ port: Some(site), .. }), .. }) else {
+        is Some({ view: Some({ port: Some(site), .. }), .. } as selected) else {
         return Err(FileWorkSourceBinding)
       }
       select_native_local_site_keyed_plan(site, acquisition).map(value => {
-        Some(value)
+        Some((value, selected))
       })
     }
   }
@@ -248,30 +251,292 @@ fn keyed_content_persist_failure(
 }
 
 ///|
+priv enum NativeLocalModelLookupReceipt {
+  LiveLookupReceipt
+  SavedLookupReceipt(NativeRecoveredWholeModelFiles)
+}
+
+///|
+priv struct NativeLocalModelLookupOriginal {
+  work : NativeClientMockModelWork
+  retention : @publication.PublicationContract
+  issuer : String
+  plan : @local.ClientInstalledManagedCapturePlan
+  direct_completed : String
+  receipt : NativeLocalModelLookupReceipt
+}
+
+///|
+fn NativeLocalModelLookupOriginal::prepare(
+  self : Self,
+  lookup : @host.ClientKeyedLookupInput,
+  captures : Array[@rows.RowCapturedInput],
+  left_rows : Int32,
+  publisher : NativeLocalPublisherBinding,
+) -> Result[NativeLocalModelLookupJournal, NativeClientSourceWorkIssue] {
+  let work = self.work
+  let limits = work._retained_limits
+  guard publisher.store.publication_record_byte_limit() is Some(record_bytes) &&
+    @host.client_infer_plan_native_keyed_read_profile(work.graph)
+    is Some(profile) &&
+    @host.client_infer_plan_native_keyed_acquisition(work.graph) is Some(keyed) &&
+    native_lookup_content_binding(
+      work.definition,
+      work.request,
+      publisher.namespace_id,
+      publisher.target_cid,
+      keyed,
+    )
+    is Some(binding) else {
+    return Err(FileWorkSourceBinding)
+  }
+  if @host.prepare_client_keyed_native_left_identity(
+      lookup,
+      limits.identity.rows,
+      limits.output_values,
+      limits.identity.wire,
+      limits.identity.logical_wire,
+      limits.identity.schema,
+      limits.identity.work,
+      limits.identity.workspace,
+    )
+    is Err(issue) {
+    return Err(KeyedSource(issue))
+  }
+  for rank, row in captures {
+    guard @host.client_keyed_native_source_index(lookup, rank) is Some(index) else {
+      return Err(FileWorkSourceBinding)
+    }
+    let (original, capture) = match self.receipt {
+      LiveLookupReceipt => {
+        guard @rows.row_captured_input_live_capture(row) is Some(actual) else {
+          return Err(FileWorkSourceBinding)
+        }
+        if @local.prepared_installed_managed_whole_source_capacity(
+            self.plan,
+            index,
+          )
+          is Some(whole) {
+          (
+            @host.Whole(@local.installed_whole_source_original(whole)),
+            @host.LiveWhole(
+              actual,
+              @local.installed_whole_source_acquisition(whole),
+            ),
+          )
+        } else {
+          guard @local.prepared_installed_managed_capture_acquisition(
+              self.plan,
+              index,
+            )
+            is Some(query) else {
+            return Err(FileWorkSourceBinding)
+          }
+          (
+            @host.Query(@rows.row_acquisition_requirement(query)),
+            @host.LiveQuery(actual, query),
+          )
+        }
+      }
+      SavedLookupReceipt(recovery) => {
+        guard recovery.snapshots.get(index) is Some(saved) else {
+          return Err(FileWorkSourceBinding)
+        }
+        let (evidence, logical, started, completed) = saved.wires()
+        guard completed == self.direct_completed else {
+          return Err(FileWorkSourceBinding)
+        }
+        (saved.original(), @host.SavedInput(row, started, logical, evidence))
+      }
+    }
+    if @host.prepare_client_keyed_native_source_evidence(
+        lookup,
+        rank,
+        original,
+        capture,
+        work.request,
+        self.retention,
+        self.direct_completed,
+        limits.output_values,
+        limits.identity.wire,
+        limits.identity.logical_wire,
+        limits.identity.schema,
+        limits.identity.work,
+        limits.identity.workspace,
+        record_bytes,
+        limits.identity.wire.max_nodes,
+        limits.identity.wire.max_depth,
+      )
+      is Err(issue) {
+      return Err(KeyedSource(issue))
+    }
+  }
+  if @host.prepare_client_keyed_native_left_relation(
+      lookup,
+      work.request,
+      self.retention,
+      self.issuer,
+      record_bytes,
+      limits.identity.wire.max_nodes,
+      limits.identity.wire.max_depth,
+    )
+    is Err(issue) {
+    return Err(KeyedSource(issue))
+  }
+  let clock = work.current_time
+  if @host.start_client_keyed_lookup_request_plan(
+      lookup,
+      native_read_profile=Some(profile),
+      native_start=match self.receipt {
+        LiveLookupReceipt =>
+          Some((clock(), native_file_monotonic_now(), self.issuer))
+        SavedLookupReceipt(_) => None
+      },
+    )
+    is Err(issue) {
+    return Err(KeyedSource(issue))
+  }
+  for row in 0..<left_rows {
+    if retain_native_model_lookup_request(lookup, row) is Err(issue) {
+      return Err(KeyedSource(issue))
+    }
+  }
+  if @host.finish_client_keyed_lookup_request_plan(lookup, 16384, 1024, 20)
+    is Err(issue) {
+    return Err(KeyedSource(issue))
+  }
+  if @host.prepare_client_keyed_native_batch_plan(lookup, 16384, 1024, 20)
+    is Err(issue) {
+    return Err(KeyedSource(issue))
+  }
+  let protection = if left_rows == 0 || self.receipt is SavedLookupReceipt(_) {
+    None
+  } else {
+    guard work.lookup_raw_key_in_original_read(publisher.store) is Ok(key) &&
+      publisher.store.prepare_lookup_raw_protection(work.capture.crypto, key)
+      is Ok(original) else {
+      return Err(FileWorkSourceBinding)
+    }
+    Some(original)
+  }
+  Ok({
+    work,
+    retention: self.retention,
+    binding,
+    protection,
+    record_bytes,
+    issuer: self.issuer,
+  })
+}
+
+///|
+priv struct NativeLocalModelLookupJournal {
+  work : NativeClientMockModelWork
+  retention : @publication.PublicationContract
+  binding : String
+  protection : @publication_store.NativeLookupRawProtection?
+  record_bytes : Int32
+  issuer : String
+}
+
+///|
 async fn NativeClientRelationFileWork::receive_site_keyed_input(
   self : Self,
   plan : NativeLocalSiteKeyedPlan,
   publisher : NativeLocalPublisherBinding,
   left : @host.ClientKeyedLeftRead,
-  captures : Array[@rows.RowSourceCapture],
+  captures : Array[@rows.RowCapturedInput],
   ledger : @resources.Ledger,
   quantum : Int32,
   current : () -> Bool,
   http_access : NativeLocalHttpSourceAccess,
   yield_turn : async () -> Bool noraise,
   retain_cleanup : (() -> Bool) -> Unit,
+  model : NativeLocalModelLookupOriginal?,
+  with_response_read : (() -> Unit) -> Bool,
 ) -> Result[@host.ClientKeyedLookupInput, NativeClientSourceWorkIssue] noraise {
   guard physical_equal(publisher.request, self.start.request()) else {
     return Err(FileWorkSourceBinding)
   }
   let sources = []
   for capture in captures {
-    match @rows.row_capture_source(capture) {
-      Ok(value) => sources.push(value)
-      Err(issue) => return Err(CaptureIdentity(issue))
+    guard @rows.row_captured_input_source(capture) is Some(source) else {
+      return Err(FileWorkSourceBinding)
+    }
+    sources.push(source)
+  }
+  let (lookup, left_rows) = match
+    start_native_site_keyed_input(
+      plan.limits,
+      left,
+      ledger,
+      quantum,
+      retain_cleanup,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let journal = match model {
+    None => None
+    Some(original) =>
+      match original.prepare(lookup, captures, left_rows, publisher) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
+  }
+  match
+    drive_site_keyed_input(
+      plan,
+      self.compiled,
+      publisher,
+      captures.map(@rows.row_captured_input_original_read),
+      sources,
+      lookup,
+      ledger,
+      quantum,
+      current,
+      http_access,
+      yield_turn,
+      retain_cleanup,
+      journal,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  guard @host.bind_client_keyed_response_read(
+    plan.acquisition,
+    lookup,
+    with_response_read,
+  ) else {
+    return Err(FileWorkSourceBinding)
+  }
+  if model is Some(original) {
+    if @host.finish_client_keyed_lookup_publication_input(
+        lookup,
+        16384,
+        1024,
+        20,
+        retain_body=true,
+        native_completion=Some(
+          ((original.work.current_time)(), native_file_monotonic_now()),
+        ),
+      )
+      is Err(issue) {
+      return Err(KeyedSource(issue))
     }
   }
-  let limits = plan.limits
+  self.keyed_lookup = Some(lookup)
+  Ok(lookup)
+}
+
+///|
+fn start_native_site_keyed_input(
+  limits : @rows.RowInputLimits,
+  left : @host.ClientKeyedLeftRead,
+  ledger : @resources.Ledger,
+  quantum : Int32,
+  retain_cleanup : (() -> Bool) -> Unit,
+) -> Result[(@host.ClientKeyedLookupInput, Int32), NativeClientSourceWorkIssue] {
   let max_bytes = limits.page.max_bytes
   let left_rows = @host.client_keyed_left_read_rows(left).unwrap_or(0)
   let lookup = match
@@ -295,26 +560,177 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
     ).to_int()
     @host.cleanup_client_keyed_lookup_input(lookup, cleanup_quantum) is Ok(true)
   })
-  match
-    drive_site_keyed_input(
-      plan,
-      self.compiled,
-      publisher,
-      captures.map(@rows.row_capture_original_read),
-      sources,
-      lookup,
+  Ok((lookup, left_rows))
+}
+
+///|
+fn NativeClientRelationFileWork::receive_saved_keyed_input(
+  self : Self,
+  plan : NativeLocalSiteKeyedPlan,
+  publisher : NativeLocalPublisherBinding,
+  left : @host.ClientKeyedLeftRead,
+  captures : Array[@rows.RowCapturedInput],
+  ledger : @resources.Ledger,
+  quantum : Int32,
+  model : NativeLocalModelLookupOriginal,
+  current : () -> Bool,
+  retain_cleanup : (() -> Bool) -> Unit,
+) -> Result[@host.ClientKeyedLookupInput, NativeClientSourceWorkIssue] {
+  let work = model.work
+  guard model.receipt is SavedLookupReceipt(recovery) &&
+    recovery.lookup is Some(body) &&
+    work.resumption is Some({ owner: actual, mode: ClaimedModel, .. }) &&
+    (match (recovery.owner, actual) {
+      (CheckpointOwner(expected), CheckpointOwner(actual)) =>
+        physical_equal(expected, actual)
+      (SettledOwner(expected), SettledOwner(actual)) =>
+        physical_equal(expected, actual)
+      _ => false
+    }) &&
+    physical_equal(publisher.request, self.start.request()) &&
+    current() else {
+    return Err(FileWorkSourceBinding)
+  }
+  let (lookup, left_rows) = match
+    start_native_site_keyed_input(
+      plan.limits,
+      left,
       ledger,
       quantum,
-      current,
-      http_access,
-      yield_turn,
       retain_cleanup,
     ) {
-    Ok(_) => ()
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  self.keyed_lookup = Some(lookup)
-  Ok(lookup)
+  if model.prepare(lookup, captures, left_rows, publisher) is Err(issue) {
+    return Err(issue)
+  }
+  guard @host.client_keyed_acquisition_source_evidence_facts(plan.acquisition)
+    is Some(facts) &&
+    recovery.listings.content_origin(plan.source, facts.source_contract_cid)
+    is Some(origin) &&
+    physical_equal(origin.declaration, plan.declaration) else {
+    return Err(FileWorkSourceBinding)
+  }
+  let mut resource = None
+  for rank, _ in captures {
+    guard @host.client_keyed_native_source_index(lookup, rank) is Some(index) &&
+      recovery.snapshots.get(index) is Some(saved) &&
+      (match saved.original() {
+        @host.Whole(original) =>
+          @planning.source_acquisition_evidence_facts(original)
+        @host.Query(requirement) =>
+          @planning.query_requirement_source_evidence_facts(requirement)
+      })
+      is Some(source) else {
+      return Err(FileWorkSourceBinding)
+    }
+    if origin.matches_listing(source.source_ref, source.source_contract_cid) {
+      guard resource is None &&
+        recovery.listings.reference_issuer_for_view(
+          origin.declaration,
+          source.source_ref,
+          source.source_contract_cid,
+          work.request,
+          current,
+        )
+        is Some(issuer) else {
+        return Err(FileWorkSourceBinding)
+      }
+      resource = Some(issuer)
+    }
+  }
+  let limit = @publication.SourceCapture.limit()
+  guard resource is Some(resource) && body.length() <= limit else {
+    return Err(FileWorkSourceBinding)
+  }
+  let limits : @execution.RetainedRowDecodeLimits = {
+    max_bytes: limit,
+    max_nodes: limit,
+    max_text_bytes: limit,
+    max_depth: work._retained_limits.identity.wire.max_depth,
+  }
+  guard self.access.source.managed_file_owner() is Some(managed) &&
+    @local.installed_managed_preparation_admission_original(
+      managed,
+      self.prepared,
+      work.request,
+    )
+    is Some(admission) &&
+    @resources.prepared_run_native_dependency_funding(
+      admission,
+      self.prepared,
+      ledger,
+    )
+    is Ok(backing) else {
+    return Err(FileWorkControlQuote)
+  }
+  let fund_capacity = quote => {
+    backing.reserve(
+      @execution.execution_capacity_retained_bytes(quote),
+      @execution.execution_capacity_execution_bytes(quote),
+    )
+    is Ok(_)
+  }
+  let fund = (bytes, nodes, height) => {
+    @local.model_recovery_snapshot_capacity(bytes, nodes, height) is Some(quote) &&
+    fund_capacity(quote)
+  }
+  guard fund(body.length(), 1, 1) else { return Err(FileWorkControlQuote) }
+  let wire = @utf8.decode(body) catch { _ => return Err(FileWorkSourceBinding) }
+  let binding = @publication.publication_contract_identity(work.definition) +
+    "/" +
+    recovery.snapshots.length().to_string()
+  let snapshot = match
+    @host.prepare_client_model_lookup_reconstruction(
+      lookup,
+      binding,
+      wire,
+      work.request,
+      model.direct_completed,
+      (work.current_time)(),
+      limits,
+      current,
+      fund,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(KeyedSource(issue))
+  }
+  guard work.read_model_lookup_pages(
+      self.access.base.connection,
+      snapshot,
+      limits,
+    )
+    is Ok(pages) else {
+    return Err(FileWorkSourceBinding)
+  }
+  let scope = @host.client_request_authority_scope_cid(work.request)
+  let content = native_recovered_lookup_content_issuer(
+    publisher.store,
+    work.definition,
+    publisher.namespace_id,
+    publisher.target_cid,
+    scope,
+    limits,
+    current,
+    fund_capacity,
+    retain_cleanup,
+  )
+  match
+    @host.restore_client_model_lookup_capture(
+      snapshot,
+      pages,
+      limits,
+      @values.bind_reference_domains(resource, content),
+      current,
+      fund,
+    ) {
+    Err(issue) => Err(KeyedSource(issue))
+    Ok(_) => {
+      self.keyed_lookup = Some(lookup)
+      Ok(lookup)
+    }
+  }
 }
 
 ///|
@@ -383,6 +799,7 @@ async fn drive_site_keyed_input(
   http_access : NativeLocalHttpSourceAccess,
   yield_turn : async () -> Bool noraise,
   retain_cleanup : (() -> Bool) -> Unit,
+  journal : NativeLocalModelLookupJournal?,
 ) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
   let limits = plan.limits
   let max_bytes = limits.page.max_bytes
@@ -412,6 +829,51 @@ async fn drive_site_keyed_input(
           Err(issue) => return Err(KeyedSource(issue))
         }
       Ok(LookupRead(request, _)) => {
+        let raw = match journal {
+          None => None
+          Some(journal) => {
+            guard journal.protection is Some(protection) else {
+              return Err(FileWorkSourceBinding)
+            }
+            let work = journal.work
+            let clock = work.current_time
+            let activation = match
+              @host.prepare_client_keyed_native_activation(
+                lookup,
+                request,
+                publisher.request,
+                journal.issuer,
+                clock(),
+                native_file_monotonic_now(),
+                16384,
+                1024,
+                20,
+              ) {
+              Ok(value) => value
+              Err(issue) => return Err(KeyedSource(issue))
+            }
+            guard work.persist_lookup_activation_for_graph(
+                activation,
+                work.graph,
+              )
+              is Ok(_) else {
+              return Err(FileWorkSourceBinding)
+            }
+            Some(NativeLocalLookupResponseOriginal::{
+              work,
+              request,
+              retention: journal.retention,
+              binding: journal.binding,
+              store: publisher.store,
+              protection,
+              ledger,
+              current,
+              retain: retain_cleanup,
+              clock,
+              original: None,
+            })
+          }
+        }
         let original = match
           read_site_keyed_response(
             plan,
@@ -428,10 +890,21 @@ async fn drive_site_keyed_input(
             yield_turn,
             retain_cleanup,
             inside_run,
-            None,
+            raw.map(raw => {
+              (bytes, digest, limits) => raw.record(bytes, digest, limits)
+            }),
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
+        }
+        if (journal, raw) is (Some(journal), Some(raw)) {
+          let page = match raw.prepare_page(original, journal.record_bytes) {
+            Ok(value) => value
+            Err(issue) => return Err(KeyedSource(issue))
+          }
+          guard raw.persist_page(page, journal.work.graph) is Ok(_) else {
+            return Err(FileWorkSourceBinding)
+          }
         }
         match
           @local.begin_client_original_keyed_lookup_response(
@@ -455,6 +928,160 @@ async fn drive_site_keyed_input(
     }
   }
   Ok(())
+}
+
+///|
+// The same Read owns the retained Raw response and its physical return
+// until the Journal acknowledges the corresponding Lookup page.
+priv struct NativeLocalLookupResponseOriginal {
+  work : NativeClientMockModelWork
+  request : @host.ClientKeyedRequest
+  retention : @publication.PublicationContract
+  binding : String
+  store : @publication_store.Store
+  protection : @publication_store.NativeLookupRawProtection
+  ledger : @resources.Ledger
+  current : () -> Bool
+  retain : (() -> Bool) -> Unit
+  clock : () -> String
+  mut original : (
+    @host.ClientKeyedNativeRawResponse,
+    @publication_store.CapturedContentCustody,
+  )?
+}
+
+///|
+fn NativeLocalLookupResponseOriginal::record(
+  self : Self,
+  bytes : Bytes,
+  digest : String,
+  bounds : @values.ReferenceLimits,
+) -> Result[Unit, NativeLocalSourceReadFailure] {
+  guard self.original is None &&
+    (self.current)() &&
+    @host.prepare_client_keyed_native_raw_response(
+      self.work.compiled,
+      self.work.definition,
+      self.request,
+      self.retention,
+      self.binding,
+      digest,
+      bytes.length(),
+      (self.clock)(),
+      native_file_monotonic_now(),
+      bounds,
+    )
+    is Ok(original) else {
+    return Err(NativeLocalSourceReadFailure::SourceUnavailable)
+  }
+  let chunk = Int32::min(65536, bounds.max_bytes)
+  guard self.store.lookup_raw_custody_construction_inventory(
+      chunk,
+      original.metadata,
+    )
+    is Some(cost) &&
+    @execution.preparation_representation_cost(cost) is Some(size) &&
+    @resources.reserve_capacity(self.ledger, size, size) is Ok(ticket) else {
+    return Err(SourceUnavailable)
+  }
+  (self.retain)(() => {
+    !@resources.capacity_reservation_open(ticket) ||
+    @resources.settle_capacity(self.ledger, ticket) is Ok(_)
+  })
+  guard self.store.prepare_lookup_raw_custody(
+      original.metadata,
+      original.holding,
+      self.protection,
+    )
+    is Ok(child) else {
+    return Err(SourceUnavailable)
+  }
+  (self.retain)(() => child.retry_cleanup() is Ok(true))
+  guard (self.current)() &&
+    child.persist(bytes) is Ok(_) &&
+    child.confirm(chunk) is Ok(_) &&
+    child.retry_cleanup() is Ok(true) &&
+    child.matches_lookup_raw_confirmed(original.metadata) &&
+    (self.current)() else {
+    return Err(SourceUnavailable)
+  }
+  self.original = Some((original, child))
+  Ok(())
+}
+
+///|
+fn retain_native_model_lookup_request(
+  lookup : @host.ClientKeyedLookupInput,
+  row : Int32,
+) -> Result[Unit, @host.ClientKeyedRequestIssue] {
+  let prepared = @host.start_client_keyed_lookup_request(lookup, row)
+  match prepared {
+    Err(issue) => Err(issue)
+    Ok(preparation) => {
+      while true {
+        match @host.advance_client_keyed_lookup_request(lookup, preparation) {
+          @host.ClientKeyedRequestContinue(..) => ()
+          @host.ClientKeyedRequestComplete(request, ..) =>
+            return @host.retain_client_keyed_lookup_planned_request(
+              lookup, request,
+            )
+          @host.ClientKeyedRequestFailed(issue, ..) => return Err(issue)
+        }
+      }
+      Err(Assembly("original_lookup_request_unavailable"))
+    }
+  }
+}
+
+///|
+fn NativeLocalLookupResponseOriginal::prepare_page(
+  self : Self,
+  captured : @rows.RowKeyedSourceCapture,
+  record_bytes : Int32,
+) -> Result[@host.ClientKeyedNativeCapturedPage, @host.ClientKeyedRequestIssue] {
+  guard self.original is Some((original, _)) && (self.current)() else {
+    return Err(Assembly("original_lookup_raw_unavailable"))
+  }
+  let limits = self.work._retained_limits
+  @host.prepare_client_keyed_native_captured_page(
+    self.request,
+    captured,
+    original,
+    (self.clock)(),
+    limits.identity.rows,
+    limits.output_values,
+    limits.identity.wire,
+    limits.identity.logical_wire,
+    limits.identity.schema,
+    limits.identity.work,
+    limits.identity.workspace,
+    record_bytes,
+    limits.identity.wire.max_nodes,
+    limits.identity.wire.max_depth,
+  )
+}
+
+///|
+fn NativeLocalLookupResponseOriginal::persist_page(
+  self : Self,
+  page : @host.ClientKeyedNativeCapturedPage,
+  graph : @host.ClientInferPlanGraph,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard self.original is Some((original, child)) else {
+    return Err(ForeignOriginal)
+  }
+  let work = self.work
+  work.persist_original_lookup_page(page, () => {
+    child.matches_lookup_raw_confirmed(original.metadata) &&
+    @host.client_keyed_native_captured_page_matches(
+      page,
+      self.request,
+      work.request,
+      work.compiled,
+      work.definition,
+      graph,
+    )
+  })
 }
 
 ///|

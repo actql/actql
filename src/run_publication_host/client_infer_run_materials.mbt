@@ -58,7 +58,13 @@ pub fn admit_client_infer_run_materials(
         Err(_) =>
           return Err(Input(MaterialsEvidence("infer_execution_contract")))
       }
-      match infer_run_materials_installed_graph(occurrence, execution, limits) {
+      match
+        infer_run_materials_installed_graph(
+          occurrence,
+          execution,
+          input.infer_native_read_profile,
+          limits,
+        ) {
         Ok(graph) => [graph]
         Err(_) =>
           return Err(Input(MaterialsEvidence("infer_execution_contract")))
@@ -95,10 +101,25 @@ pub fn admit_client_infer_run_materials(
 fn infer_run_materials_installed_graph(
   occurrence : ClientInferOccurrence,
   execution : @environment.ModelExecutionContract,
+  native_read_profile : String?,
   limits : ClientValuesRunMaterialsLimits,
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
   let prepared = occurrence.owner
-  match prepared_client_serialization_occurrences(prepared) {
+  let keyed_native_read = match
+    read_client_model_keyed_plan_input(
+      KeyedPure(prepared),
+      occurrence,
+      native_read_profile,
+      limits,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let serialization = prepared_client_serialization_occurrences(prepared)
+  if keyed_native_read is Some(_) && !serialization.is_empty() {
+    return Err(UnsupportedProgram)
+  }
+  match serialization {
     [] => ()
     [(task, step)] if client_terminal_model_content_coordinates(occurrence) ==
       Some((task, step)) => ()
@@ -143,6 +164,7 @@ fn infer_run_materials_installed_graph(
     limits.max_evidence_bytes,
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
+    keyed_native_read~,
   )
 }
 
@@ -419,7 +441,8 @@ pub fn issue_original_client_infer_run_materials(
     Err(issue) => return Err(client_infer_funded_material_issue(issue))
     Ok(value) => value
   }
-  let infer_input = if compilation.infers.length() == 1 {
+  let (infer_input, infer_native_read_profile) = if compilation.infers.length() ==
+    1 {
     let graph = compilation.infers[0]
     guard client_infer_occurrence_matches_plan(graph.occurrence, graph) &&
       client_funded_graph_original_bindings(compilation, 0, graph) &&
@@ -438,9 +461,14 @@ pub fn issue_original_client_infer_run_materials(
       Err(issue) => return Err(client_infer_funded_material_issue(issue))
       Ok(value) => value
     }
-    Some((@environment.model_execution_cid(graph.execution), body))
+    (
+      Some((@environment.model_execution_cid(graph.execution), body)),
+      client_infer_plan_native_keyed_read_profile(graph).map(
+        @publication.publication_contract_json,
+      ),
+    )
   } else {
-    None
+    (None, None)
   }
   let infer_inputs_wire = if compilation.infers.length() > 1 {
     let value = match
@@ -493,6 +521,7 @@ pub fn issue_original_client_infer_run_materials(
     parameters,
     normalization_wire~,
     infer_input~,
+    infer_native_read_profile~,
     infer_inputs_wire~,
     source_free_policy_input~,
     before_body=Some(before_body),

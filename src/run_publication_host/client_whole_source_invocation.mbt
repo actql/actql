@@ -80,7 +80,8 @@ pub fn issue_client_compiled_direct_sources_invocation(
   }
   if keyed is Some(value) {
     guard value.lookup.left.composed is Some(original) &&
-      original.origin is SourceReadOrigin(prepared, original_run, lookup_index) &&
+      original.origin
+      is SourceReadOrigin(prepared, original_run, lookup_index, _) &&
       physical_equal(prepared, run.owner) &&
       physical_equal(original.compiled, run) &&
       physical_equal(original.definition, definition) &&

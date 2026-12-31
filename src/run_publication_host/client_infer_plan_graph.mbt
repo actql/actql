@@ -440,6 +440,15 @@ pub fn client_infer_plan_native_keyed_read_profile(
 }
 
 ///|
+/// Borrow the original acquisition retained by this checked Lookup component.
+/// The installed receiver separately confirms its authorized Source and port.
+pub fn client_infer_plan_native_keyed_acquisition(
+  value : ClientInferPlanGraph,
+) -> ClientKeyedAcquisition? {
+  value.keyed.map(component => component.original.fragments.acquisition)
+}
+
+///|
 /// The checked receiver retained by this Model's Lookup component.
 pub fn client_infer_plan_lookup_task(value : ClientInferPlanGraph) -> Int32? {
   value.keyed.map(component => component.original.fragments.task)

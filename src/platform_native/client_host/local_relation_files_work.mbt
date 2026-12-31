@@ -803,7 +803,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   }
   // A resumed run already owns its saved receipts. A fresh run binds the
   // same evidence when all of its original Source receipts have arrived.
-  if resumed is Some(_) && bind_model_sources() is Err(issue) {
+  if resumed is Some(_) && keyed is None && bind_model_sources() is Err(issue) {
     return Err(
       relation_file_work_failure(
         issue,
@@ -860,7 +860,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     .bind(value => {
       owner.source_usage = value.0
       owner.capture_times = Some((started, value.1))
-      bind_model_sources()
+      if keyed is Some(_) {
+        Ok(())
+      } else {
+        bind_model_sources()
+      }
     })
     .map_err(issue => {
       acquisition_failure = Some((issue, None))
@@ -883,36 +887,99 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       acquisition: plan.acquisition,
       compiled,
       definition,
-      receive: async fn(left, captures, ledger) noraise {
-        guard start is FirstValuesStart(first) else {
-          acquisition_failure = Some((FileWorkSourceBinding, None))
-          return Err(@local.Fenced)
+      original: index => {
+        if resumed is Some(_) {
+          restored.get(index).bind(@local.accounted_client_source_capture_input)
+        } else {
+          @local.installed_pending_source_capture_original(managed, index).bind(
+            @rows.row_capture_input,
+          )
         }
-        let (keyed_current, with_response_read) = access.keyed_response_read_scope(
-          operation.receiver.capture,
-          first,
-          outside_read=() => access.base.require_execution_scope() is Ok(_),
-        )
-        let http = access
-          .source_read_scope(retain_source_credential)
-          .values_http_access(start, keyed_current)
-        let result = owner.receive_site_keyed_input(
-          plan, publisher, left, captures, ledger, quantum, keyed_current, http,
-          yield_turn, retain_physical_child,
-        )
+      },
+      receive: async fn(left, captures, ledger) noraise {
+        let receipt = match (start, resumed) {
+          (FirstValuesStart(_), None) => LiveLookupReceipt
+          (ResumedModelValuesStart(_), Some((recovery, _))) =>
+            SavedLookupReceipt(recovery)
+          _ => {
+            acquisition_failure = Some((FileWorkSourceBinding, None))
+            return Err(@local.Fenced)
+          }
+        }
+        let model = if model_results is Some(results) {
+          guard results.works
+            .iter()
+            .find_first(work => {
+              physical_equal(work.compiled, compiled) &&
+              @host.client_infer_plan_native_keyed_acquisition(work.graph)
+              is Some(acquisition) &&
+              physical_equal(acquisition, plan.acquisition)
+            })
+            is Some(work) &&
+            owner.capture_times is Some((_, direct_completed)) &&
+            @local.installed_managed_capture_plan(managed, prepared, request)
+            is Ok(original) else {
+            acquisition_failure = Some((FileWorkSourceBinding, None))
+            return Err(@local.Fenced)
+          }
+          if start is FirstValuesStart(first) &&
+            !work.bind_lookup_first_start(first) {
+            acquisition_failure = Some((FileWorkSourceBinding, None))
+            return Err(@local.Fenced)
+          }
+          Some(NativeLocalModelLookupOriginal::{
+            work,
+            retention: results.retention,
+            issuer: self.adoption_cid(),
+            plan: original,
+            direct_completed,
+            receipt,
+          })
+        } else {
+          None
+        }
+        let result = match (start, model) {
+          (FirstValuesStart(first), _) => {
+            let (keyed_current, with_response_read) = access.keyed_response_read_scope(
+              operation.receiver.capture,
+              first,
+              outside_read=() => access.base.require_execution_scope() is Ok(_),
+            )
+            let http = access
+              .source_read_scope(retain_source_credential)
+              .values_http_access(start, keyed_current)
+            owner.receive_site_keyed_input(
+              plan, publisher, left, captures, ledger, quantum, keyed_current, http,
+              yield_turn, retain_physical_child, model, with_response_read,
+            )
+          }
+          (ResumedModelValuesStart(_), Some(model)) =>
+            owner.receive_saved_keyed_input(
+              plan,
+              publisher,
+              left,
+              captures,
+              ledger,
+              quantum,
+              model,
+              () => {
+                access.base.require_execution_scope() is Ok(_) &&
+                current(true) is Ok(_)
+              },
+              retain_physical_child,
+            )
+          _ => Err(NativeClientSourceWorkIssue::FileWorkSourceBinding)
+        }
         result
         .bind(lookup => {
-          guard @host.bind_client_keyed_response_read(
-            plan.acquisition,
-            lookup,
-            with_response_read,
-          ) else {
-            return Err(FileWorkSourceBinding)
-          }
-          capture_finished().map(value => {
+          capture_finished().bind(value => {
             owner.source_usage = value.0
-            owner.capture_times = Some((started, value.1))
-            lookup
+            if model is None {
+              owner.capture_times = Some((started, value.1))
+              Ok(lookup)
+            } else {
+              bind_model_sources().map(_ => lookup)
+            }
           })
         })
         .map_err(issue => {
@@ -962,7 +1029,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let selected_compute = owner.compute.map(compute => {
     compute.tasks(() => current(true) is Ok(_))
   })
-  let tasks = if pre_captured is Some(_) {
+  let tasks = if pre_captured is Some(_) && keyed_input is None {
     @local.prepare_installed_whole_source_values_scope(
       managed,
       prepared,

@@ -122,7 +122,7 @@ fn NativeClientWorkFirstStart::owns_execution(
       owner.ledger_revision == Some(record.revision) &&
       record.checkpoint is None &&
       owner.claim.matches_run(record)
-    FirstPhysicalStart(_) | ObservedModelTerminal =>
+    FirstPhysicalStart(_, _) | ObservedModelTerminal =>
       record.checkpoint is None && record.revision >= self.observed_revision
     TargetReadContinuation(claim) if claim.ledger_revision is Some(revision) =>
       record.checkpoint is None &&
@@ -139,7 +139,7 @@ fn NativeClientWorkFirstStart::owns_execution(
 ///|
 fn NativeClientWorkFirstStart::direct_dispatch_revision(self : Self) -> Int64? {
   match self.origin {
-    FirstPhysicalStart(revision) => Some(revision)
+    FirstPhysicalStart(revision, _) => Some(revision)
     ObservedModelTerminal => None
     TargetReadContinuation(claim) => claim.ledger_revision
     ModelEffectContinuation(owner) => owner.ledger_revision

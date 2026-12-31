@@ -60,6 +60,7 @@ fn native_whole_model_invocation_reason(
 /// exact selected Model Reads and completed outputs. Each receiver accepts only its
 /// own view of the already issued producer Result.
 pub(all) struct NativeWholeModelResults {
+  works : ArrayView[NativeClientMockModelWork]
   scope : (Int32) -> @host.ClientModelReadScope?
   completed : (Int32) -> @infer.OutputUse?
   retention : @publication.PublicationContract

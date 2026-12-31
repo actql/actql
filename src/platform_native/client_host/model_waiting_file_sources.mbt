@@ -99,6 +99,7 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
   }
   let ledger = @strategy.captured_dag_ledger(run)
   let count = @local.installed_plan_source_count(plan)
+  let total = count + (if self.keyed_lookup is Some(_) { 1 } else { 0 })
   guard count > 0 &&
     @local.installed_managed_preparation_admission_original(
       managed,
@@ -108,7 +109,7 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
     is Some(admission) &&
     @resources.prepared_run_native_capacity(admission, self.prepared, ledger)
     is Ok(basis) &&
-    @execution.preparation_array_representation(1L, count.to_int64(), true)
+    @execution.preparation_array_representation(1L, total.to_int64(), true)
     is Some(array) &&
     @execution.preparation_representation_cost(array) is Some(controls) else {
     return Err(ForeignOriginal)
@@ -127,9 +128,9 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
   // snapshots. The claiming Read already owns those bytes.
   if self.source is RestoredWhole(_) {
     guard previous is Some(claim) else { return Err(ForeignOriginal) }
-    return claim.borrow_waiting_source_captures(count)
+    return claim.borrow_waiting_source_captures(total)
   }
-  let captures = Array(capacity=count)
+  let captures = Array(capacity=total)
   guard self.whole_evidence is Some(evidence) &&
     self.source is Managed(_, capture_at, _) &&
     evidence.originals.length() == count else {
@@ -199,6 +200,28 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
     match saved {
       Ok(value) => captures.push(value)
       Err(issue) => return Err(issue)
+    }
+  }
+  if self.keyed_lookup is Some(lookup) {
+    guard @host.client_infer_plan_native_keyed_acquisition(model.graph)
+      is Some(_) &&
+      @host.client_keyed_lookup_native_completion(lookup) is Some(done) &&
+      @publication.model_lookup_receipt_interval(done.receipt)
+      is Some((_, completed)) else {
+      return Err(ForeignOriginal)
+    }
+    let end = model.lookup_entries.map(entries => entries.length()).unwrap_or(0)
+    match
+      model.prepare_waiting_lookup_capture(
+        lookup,
+        0,
+        end,
+        domain + "/" + count.to_string(),
+        evidence.completed,
+        completed,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(capture) => captures.push(capture)
     }
   }
   Ok(captures)

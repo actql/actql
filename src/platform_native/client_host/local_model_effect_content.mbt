@@ -15,37 +15,34 @@ fn[T] refuse_model_effect_content(
 ///|
 // Existing installed-local policy identities, not grants or evidence that an
 // I/O completed. Actual Store persistence/confirmation supplies availability.
-fn model_effect_content_binding(
-  installation : @local.ClientLocalRunInstallationData,
-  first : NativeLocalEffectCompilation,
+fn native_lookup_content_binding(
+  definition : @publication.PublicationContract,
+  request : @host.ClientRequestIdentity,
+  namespace_id : String,
+  target : String,
   keyed : @host.ClientKeyedAcquisition,
-) -> String raise NativeLocalFileEffectContentIssue {
-  let scope = @host.client_request_authority_scope_cid(first.request)
-  let binding = @host.local_keyed_captured_content_binding(
-    first.definition,
-    keyed,
-    installation.namespace_id,
-    installation.store_authority_cid,
-    scope,
-    scope,
-  ).unwrap_or_else(() => {
-    refuse_model_effect_content("LocalOriginalContentBindingUnavailable")
-  })
+) -> String? {
+  let scope = @host.client_request_authority_scope_cid(request)
+  guard @host.local_keyed_captured_content_binding(
+      definition, keyed, namespace_id, target, scope, scope,
+    )
+    is Ok(binding) &&
+    binding.expires_at is Some(expires) else {
+    return None
+  }
   local_project_mock_relation_wire({
     "content_store_id": Json::string(binding.content_store_id),
     "content_store_cid": Json::string(binding.content_store_cid),
     "workspace_scope_cid": Json::string(binding.workspace_scope_cid),
     "storage_scope": Json::string(binding.storage_scope),
     "retention_class": Json::string(binding.retention_class),
-    "expires_at": Json::string(binding.expires_at.unwrap()),
+    "expires_at": Json::string(expires),
     "availability_evidence_cid": Json::string(binding.availability_evidence_cid),
     "effective_data_policy_cid": Json::string(binding.effective_data_policy_cid),
     "data_classification": Json::string(binding.data_classification),
     "issuer_contract_cid": Json::string(binding.issuer_contract_cid),
     "capture_authority_cid": Json::string(binding.capture_authority_cid),
-  }).unwrap_or_else(() => {
-    refuse_model_effect_content("LocalOriginalContentBindingUnavailable")
-  })
+  }).to_option()
 }
 
 ///|
@@ -365,7 +362,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       (
         lookup,
         rows,
-        model_effect_content_binding(installation, first, keyed),
+        native_lookup_content_binding(
+          first.definition,
+          first.request,
+          installation.namespace_id,
+          installation.store_authority_cid,
+          keyed,
+        ).unwrap_or_else(() => {
+          refuse_model_effect_content("LocalOriginalContentBindingUnavailable")
+        }),
         response_bytes.to_int(),
       )
     },
@@ -389,27 +394,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   })
   for row in 0..<rows {
     ports.with_request(journal, () => {
-      let preparation = @host.start_client_keyed_lookup_request(lookup, row).unwrap_or_else(() => {
-          refuse_model_effect_content(
-            "LocalOriginalModelKeyedRequestUnavailable",
-          )
-        },
-      )
-      let mut request = None
-      while request is None {
-        match @host.advance_client_keyed_lookup_request(lookup, preparation) {
-          @host.ClientKeyedRequestContinue(..) => ()
-          @host.ClientKeyedRequestComplete(value, ..) => request = Some(value)
-          _ =>
-            refuse_model_effect_content(
-              "LocalOriginalModelKeyedRequestUnavailable",
-            )
-        }
-      }
-      @host.retain_client_keyed_lookup_planned_request(lookup, request.unwrap()).unwrap_or_else(() => {
-          refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
-        },
-      )
+      retain_native_model_lookup_request(lookup, row).unwrap_or_else(() => {
+        refuse_model_effect_content("LocalOriginalModelKeyedRequestUnavailable")
+      })
     })
   }
   ports.with_request(journal, () => {
@@ -496,8 +483,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     }
     item.physical = Some(physical)
     self.restore_model_content(
-      journal, run, work, claim, offset, lookup, store, installation, resource, source_completed_at,
-      ports,
+      journal, run, work, claim, connection, offset, lookup, store, installation,
+      resource, source_completed_at, ports,
     )
     check()
     return
@@ -692,62 +679,18 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       is Some((site, access, operation, start, ledger, reads, sources)) {
       let { publisher, stopped, current, http, .. } = access
       let retain = close => self.acquisition.site_returns.push(close)
-      let mut raw = None
-      let record = (
-        bytes : Bytes,
-        digest : String,
-        bounds : @values.ReferenceLimits,
-      ) => {
-        guard raw is None &&
-          current() &&
-          @host.prepare_client_keyed_native_raw_response(
-            compiled,
-            first.definition,
-            request,
-            installation.retention,
-            binding_wire,
-            digest,
-            bytes.length(),
-            (ports.clock)(),
-            native_file_monotonic_now(),
-            bounds,
-          )
-          is Ok(original) else {
-          return Err(NativeLocalSourceReadFailure::SourceUnavailable)
-        }
-        let chunk = Int32::min(65536, bounds.max_bytes)
-        guard store.lookup_raw_custody_construction_inventory(
-            chunk,
-            original.metadata,
-          )
-          is Some(cost) &&
-          @execution.preparation_representation_cost(cost) is Some(size) &&
-          @resources.reserve_capacity(ledger, size, size) is Ok(ticket) else {
-          return Err(SourceUnavailable)
-        }
-        retain(() => {
-          !@resources.capacity_reservation_open(ticket) ||
-          @resources.settle_capacity(ledger, ticket) is Ok(_)
-        })
-        guard store.prepare_lookup_raw_custody(
-            original.metadata,
-            original.holding,
-            protection.unwrap(),
-          )
-          is Ok(child) else {
-          return Err(SourceUnavailable)
-        }
-        retain(() => child.retry_cleanup() is Ok(true))
-        guard current() &&
-          child.persist(bytes) is Ok(_) &&
-          child.confirm(chunk) is Ok(_) &&
-          child.retry_cleanup() is Ok(true) &&
-          child.matches_lookup_raw_confirmed(original.metadata) &&
-          current() else {
-          return Err(SourceUnavailable)
-        }
-        raw = Some((original, child))
-        Ok(())
+      let raw : NativeLocalLookupResponseOriginal = {
+        work,
+        request,
+        retention: installation.retention,
+        binding: binding_wire,
+        store,
+        protection: protection.unwrap(),
+        ledger,
+        current,
+        retain,
+        clock: ports.clock,
+        original: None,
       }
       activate()
       let captured = match
@@ -774,7 +717,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
               },
               retain,
               inside_run,
-              Some(record),
+              Some((bytes, digest, limits) => raw.record(bytes, digest, limits)),
             ).map_err(issue => {
               match issue {
                 SiteReadFailure(failure) =>
@@ -789,27 +732,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
         Ok(value) => value
         Err(issue) => raise issue
       }
-      guard raw is Some((original, child)) && current() else {
+      guard raw.original is Some(_) && current() else {
         refuse_model_effect_content("LocalOriginalRawRetentionUnavailable")
       }
       let page = ports.with_request(journal, () => {
-        match
-          @host.prepare_client_keyed_native_captured_page(
-            request,
-            captured,
-            original,
-            (ports.clock)(),
-            limits.identity.rows,
-            limits.output_values,
-            limits.identity.wire,
-            limits.identity.logical_wire,
-            limits.identity.schema,
-            limits.identity.work,
-            limits.identity.workspace,
-            record_bytes,
-            limits.identity.wire.max_nodes,
-            limits.identity.wire.max_depth,
-          ) {
+        match raw.prepare_page(captured, record_bytes) {
           Ok(value) => value
           Err(issue) =>
             raise NativeLocalFileEffectContentIssue::Source(
@@ -818,18 +745,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
             )
         }
       })
-      if work.persist_original_lookup_page(page, () => {
-          child.matches_lookup_raw_confirmed(original.metadata) &&
-          @host.client_keyed_native_captured_page_matches(
-            page,
-            request,
-            work.request,
-            work.compiled,
-            work.definition,
-            item.graph,
-          )
-        })
-        is Err(issue) {
+      if raw.persist_page(page, item.graph) is Err(issue) {
         raise NativeLocalFileEffectContentIssue::Model(
           "LocalOriginalLookupPageAdoptionUnavailable", issue,
         )
@@ -1110,6 +1026,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
   run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
   claim : NativeClaimedModelResume,
+  connection : String,
   offset : Int32,
   lookup : @host.ClientKeyedLookupInput,
   store : @publication_store.Store,
@@ -1175,7 +1092,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
       )
     })
   })
-  let pages = match work.read_model_lookup_pages(claim, snapshot, limits) {
+  let pages = match work.read_model_lookup_pages(connection, snapshot, limits) {
     Ok(value) => value
     Err(issue) =>
       raise NativeLocalFileEffectContentIssue::Model(
@@ -1184,50 +1101,24 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
       )
   }
   ports.with_request(journal, () => {
-    let content = @values.bind_reference_issuer(
-      (contract, wire) => {
-        guard current() &&
-          contract.shape is @value_contract.ContentRef(..) &&
-          @host.prepare_recovered_client_effect_command_capture(
-            definition,
-            installation.namespace_id,
-            authority,
-            scope,
-            wire,
-            {
-              max_bytes: limit,
-              max_nodes: limit,
-              max_depth: depth,
-              max_text_units: limit,
-            },
-          )
-          is Ok(Some((saved, holding))) &&
-          store.captured_content_custody_construction_inventory(
-            terminal_content_read_bytes,
-            candidate=Some(saved),
-          )
-          is Some(layout) &&
-          @execution.preparation_representation_cost(layout) is Some(bytes) &&
-          @execution.execution_capacity(bytes, bytes) is Some(quote) &&
-          @local.reserve_effect_unit_publication_capacity(
-            run,
-            self._retained_plan,
-            request,
-            quote,
-          )
-          is Ok(_) &&
-          store.prepare_captured_content_custody(saved, holding) is Ok(custody) else {
-          return false
-        }
-        self.acquisition.site_returns.push(() => {
-          custody.retry_cleanup() is Ok(true)
-        })
-        custody.restore() is Ok(_) &&
-        current() &&
-        custody.confirm(terminal_content_read_bytes) is Ok(_) &&
-        current()
+    let content = native_recovered_lookup_content_issuer(
+      store,
+      definition,
+      installation.namespace_id,
+      authority,
+      scope,
+      limits,
+      current,
+      quote => {
+        @local.reserve_effect_unit_publication_capacity(
+          run,
+          self._retained_plan,
+          request,
+          quote,
+        )
+        is Ok(_)
       },
-      _ => current(),
+      close => self.acquisition.site_returns.push(close),
     )
     @host.restore_client_model_lookup_capture(
       snapshot,
@@ -1240,4 +1131,57 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
       refuse_model_effect_content("LocalOriginalContentAssemblyUnavailable")
     })
   })
+}
+
+///|
+/// Borrow Content already held by the authenticated Lookup page. The caller's
+/// original Read supplies the capacity and keeps the exact custody return.
+fn native_recovered_lookup_content_issuer(
+  store : @publication_store.Store,
+  definition : @publication.PublicationContract,
+  namespace_id : String,
+  authority : String,
+  scope : String,
+  limits : @execution.RetainedRowDecodeLimits,
+  current : () -> Bool,
+  fund : (@execution.ExecutionCapacity) -> Bool,
+  retain : (() -> Bool) -> Unit,
+) -> @values.ReferenceIssuer {
+  @values.bind_reference_issuer(
+    (contract, wire) => {
+      guard current() &&
+        contract.shape is @value_contract.ContentRef(..) &&
+        @host.prepare_recovered_client_effect_command_capture(
+          definition,
+          namespace_id,
+          authority,
+          scope,
+          wire,
+          {
+            max_bytes: limits.max_bytes,
+            max_nodes: limits.max_nodes,
+            max_depth: limits.max_depth,
+            max_text_units: limits.max_text_bytes,
+          },
+        )
+        is Ok(Some((saved, holding))) &&
+        store.captured_content_custody_construction_inventory(
+          terminal_content_read_bytes,
+          candidate=Some(saved),
+        )
+        is Some(layout) &&
+        @execution.preparation_representation_cost(layout) is Some(bytes) &&
+        @execution.execution_capacity(bytes, bytes) is Some(quote) &&
+        fund(quote) &&
+        store.prepare_captured_content_custody(saved, holding) is Ok(custody) else {
+        return false
+      }
+      retain(() => custody.retry_cleanup() is Ok(true))
+      custody.restore() is Ok(_) &&
+      current() &&
+      custody.confirm(terminal_content_read_bytes) is Ok(_) &&
+      current()
+    },
+    _ => current(),
+  )
 }
