@@ -46,21 +46,49 @@ test "common normalization has one finite original audit without running legacy 
 }
 
 ///|
-test "generic normalization does not reinterpret unrecorded implicit expression completion" {
-  let checked : Array[CheckedProgram] = []
-  ignore(
-    local_construction_fixture(
-      { work: 10000000, bytes: 1000000, nodes: 100000, depth: 100, },
-      through_check=true,
-      checked_results=checked,
-      generated_rows=Some("[{\"id\":1}]"),
-      producer_expression="CASE WHEN true THEN id END",
-    ),
-  )
-  assert_true(
-    local_program_common_normalization_inventory(checked[0], 10000)
-    is Err(CompletionObserved),
-  )
+test "common normalization records the original implicit CASE ELSE and its checked NULL type" {
+  for
+    (expression, count) in [
+      ("CASE WHEN true THEN id END", 1),
+      ("CASE WHEN id = 1 THEN id ELSE NULL END", 0),
+      ("CASE WHEN true THEN CASE WHEN false THEN id END END", 2),
+    ] {
+    let checked : Array[CheckedProgram] = []
+    ignore(
+      local_construction_fixture(
+        { work: 10000000, bytes: 1000000, nodes: 100000, depth: 100, },
+        through_check=true,
+        checked_results=checked,
+        generated_rows=Some("[{\"id\":1}]"),
+        producer_expression=expression,
+      ),
+    )
+    let owner = checked[0]
+    let inventory = local_program_common_normalization_inventory(owner, 10000).unwrap()
+    assert_eq(local_common_normalization_entry_count(inventory), count)
+    for index in 0..<count {
+      guard local_common_normalization_entry_at(inventory, index)
+        is Some((path, "expression.case_implicit_else", "null", wire)) else {
+        fail("expected the original omitted ELSE")
+      }
+      assert_true(
+        path.has_prefix(
+          "$[\"stages\"][0][\"steps\"][1][\"derive\"][\"value\"]@",
+        ),
+      )
+      assert_eq(
+        wire, "{\"contract\":{\"nullable\":true,\"type\":\"number\"},\"value\":null}",
+      )
+    }
+    let work = local_common_normalization_inventory_work(inventory)
+    assert_true(
+      local_program_common_normalization_inventory(owner, work) is Ok(_),
+    )
+    assert_true(
+      local_program_common_normalization_inventory(owner, work - 1)
+      is Err(BudgetExceeded),
+    )
+  }
 }
 
 ///|

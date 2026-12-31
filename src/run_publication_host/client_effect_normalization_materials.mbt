@@ -330,10 +330,10 @@ fn admit_effect_normalization_material_journal(
     @publication.run_evidence_value_identity(journal) != expected {
     return Err(SubstitutedJournal)
   }
-  if client_effect_normalization_source_inventory(inventory)
+  if client_effect_normalization_journal_inventory(inventory)
     is Some((computation, catalog)) {
     // The admitted journal owns its verified digest. Compare the complete
-    // canonical wire to the actual resolved Source occurrences without making
+    // canonical wire to the actual checked completion occurrences without making
     // a second journal or reissuing a digest from the saved input.
     let matches = try {
       let comparison = @encode.comparing_writer(wire, 1024, 32, 8)

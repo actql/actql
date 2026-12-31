@@ -573,3 +573,35 @@ test "update proof cannot be grafted onto a foreign original Run or transported 
     is Err(Normalization(SubstitutedJournal)),
   )
 }
+
+///|
+test "Effect normalization journals the same implicit CASE ELSE before its original Mapping" {
+  let (base, _, _) = local_update_normalization_fixture()
+  let document = base.replace(
+    old="\"as\":\"selected\"}]",
+    new="\"as\":\"seed\"},{\"derive\":{\"case_value\":\"CASE WHEN TRUE THEN value END\"},\"as\":\"selected\"}]",
+  )
+  assert_not_eq(document, base)
+  let owner = prepared_local_update_normalization_fixture(document)
+  let original = issue_prepared_client_effect_selected_normalization(owner).unwrap()
+  let journal = prepared_client_effect_normalization_evidence(owner, original).unwrap()
+  let wire = @publication.run_evidence_value_json(journal)
+  let catalog = client_effect_normalization_catalog_cid(original)
+  assert_eq(catalog, local_case_else_normalization_catalog_cid())
+  assert_true(wire.contains("expression.case_implicit_else"))
+  assert_true(wire.contains("case_value"))
+  assert_true(wire.contains("nullable"))
+  assert_true(
+    restore_prepared_client_effect_normalization(owner, original, wire, catalog)
+    is Ok(_),
+  )
+  assert_true(
+    restore_prepared_client_effect_normalization(
+      owner,
+      original,
+      wire + " ",
+      catalog,
+    )
+    is Err(SubstitutedJournal),
+  )
+}

@@ -349,10 +349,10 @@ fn audit_common_update_normalization_inventory(
     UpdateOnly,
   ).map(fn(inventory) {
     let (computation, audited_work) = inventory
-    if local_common_normalization_entry_count(computation) == 0 {
-      CompletionFree({ owner: candidate, computation, audited_work, })
-    } else {
+    if local_common_normalization_uses_source_completion(computation) {
       SourceCompleted({ owner: candidate, computation, audited_work, })
+    } else {
+      CompletionFree({ owner: candidate, computation, audited_work, })
     }
   })
 }
@@ -460,7 +460,8 @@ fn audit_common_effect_source_inventory(
     Err(_) => return Err(ProfileNotInstalled)
   }
   let count = local_common_normalization_entry_count(computation)
-  if count != 0 && !allow_source_completion {
+  if local_common_normalization_uses_source_completion(computation) &&
+    !allow_source_completion {
     return Err(CompletionObserved)
   }
   let work = local_common_normalization_inventory_work(computation)
@@ -468,8 +469,9 @@ fn audit_common_effect_source_inventory(
     return Err(ProfileNotInstalled)
   }
   for entry in computation.entries {
-    if !(entry.original is Source(_)) {
-      return Err(CompletionObserved)
+    match entry.original {
+      Source(_) | CaseElse(_, _) => ()
+      Relation(_) => return Err(CompletionObserved)
     }
   }
   Ok((computation, work + count))
@@ -484,6 +486,13 @@ pub fn effect_program_common_mapped_create_normalization_inventory(
     true,
     MappedCreateOnly,
   ).map(pair => pair.0)
+}
+
+///|
+pub fn local_common_update_normalization_computation(
+  inventory : LocalCommonUpdateCompletionFreeInventory,
+) -> LocalCommonNormalizationInventory {
+  inventory.computation
 }
 
 ///|

@@ -14,6 +14,7 @@ pub fn local_common_normalization_retained_extent(
   }
   let mut relations = 0L
   let mut sources = 0L
+  let mut cases = 0L
   let mut units = 0L
   let mut orders = 0L
   for entry in original.entries {
@@ -29,6 +30,10 @@ pub fn local_common_normalization_retained_extent(
         sources += 1L
         // The actual selected view name and absent marker are borrowed.
         [entry.path]
+      }
+      CaseElse(_, _) => {
+        cases += 1L
+        [entry.path, entry.canonical]
       }
     }
     for text in texts {
@@ -46,6 +51,7 @@ pub fn local_common_normalization_retained_extent(
   // Inventory 1H/4R/1W. Relation adds its original entry plus the common
   // record (1H/4R) and tagged original (1H/1R/1W). Source owns only its
   // pointer String beside that common record/tag; resolver/name are borrowed.
+  // CASE borrows the checked expression and retains its path and typed NULL.
   // SortOrder/strategy/Some and spare array slots retain their existing cost.
   Some(
     (
@@ -54,20 +60,23 @@ pub fn local_common_normalization_retained_extent(
         1L +
         relations * 6L +
         sources * 3L +
+        cases * 4L +
         orders * 3L,
         reference_slots: array.reference_slots +
         4L +
         relations * 10L +
         sources * 5L +
+        cases * 7L +
         orders * 5L,
         scalar_words: array.scalar_words +
         1L +
         relations * 4L +
         sources * 2L +
+        cases * 4L +
         orders,
       },
       units,
-      1L + relations * 4L + sources * 2L,
+      1L + relations * 4L + sources * 2L + cases * 3L,
     ),
   )
 }

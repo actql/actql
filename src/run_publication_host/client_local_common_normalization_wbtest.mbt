@@ -54,6 +54,38 @@ test "same preparation restores its admitted journal without rebuilding typed ev
 }
 
 ///|
+test "SQL searched and simple CASE journal the omitted ELSE at the checked occurrence" {
+  for
+    text in [
+      "SELECT CASE WHEN TRUE THEN CAST(1 AS INT64) END AS value", "SELECT CASE 1 WHEN 1 THEN CAST(1 AS INT64) END AS value",
+    ] {
+    let owner = local_explicit_cast_original(text~)
+    let original = issue_prepared_client_local_normalization(owner).unwrap()
+    let evidence = prepared_client_local_normalization_evidence(owner, original).unwrap()
+    let wire = @publication.run_evidence_value_json(evidence)
+    let catalog = local_normalization_catalog_cid(original.audit)
+    assert_eq(catalog, local_case_else_normalization_catalog_cid())
+    assert_true(wire.contains("expression.case_implicit_else"))
+    assert_true(wire.contains("int64"))
+    assert_true(
+      restore_prepared_client_local_normalization(
+        owner, original, wire, catalog,
+      )
+      is Ok(_),
+    )
+    assert_true(
+      restore_prepared_client_local_normalization(
+        owner,
+        original,
+        wire,
+        local_common_normalization_catalog_cid(),
+      )
+      is Err(ForeignCatalog),
+    )
+  }
+}
+
+///|
 test "common journal encoding cannot exceed its reserved remaining work" {
   let owner = local_explicit_cast_original(text="SELECT ABS(-3) AS value")
   let inventory = @checked.local_program_common_normalization_inventory(

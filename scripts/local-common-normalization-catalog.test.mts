@@ -54,3 +54,17 @@ test('independent actual Sort entry keeps its rule path and nonempty journal ide
   assert.notEqual(fixed.journal_cid, empty.journal_cid);
   assert.notEqual('sha256:' + sha(canonical({...value, entries: []})), fixed.journal_cid);
 });
+
+test('CASE omission keeps the prior rules and adds one bounded, typed normalization rule', () => {
+  const prior = read<Catalog>('spec/contracts/actql-effect-free-local-source-normalization-catalog.json');
+  const catalog = read<Catalog>('spec/contracts/actql-local-common-case-else-normalization-catalog.json');
+  const [entry, ...existing] = catalog.rules;
+  assert.deepEqual(existing, prior.rules);
+  assert.equal(catalog.version, prior.version);
+  assert.equal(catalog.applicability.audit_work_limit, prior.applicability.audit_work_limit);
+  assert.deepEqual(catalog.applicability.normalization_journal_limits, prior.applicability.normalization_journal_limits);
+  assert.equal((entry as {id: string}).id, 'expression.case_implicit_else');
+  const pin = 'sha256:' + sha(canonical(catalog));
+  const host = readFileSync('src/run_publication_host/client_local_source_normalization_catalog.mbt', 'utf8');
+  assert(host.includes(JSON.stringify(pin)));
+});

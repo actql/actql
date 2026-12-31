@@ -23,6 +23,7 @@ struct LocalCommonNormalizationInventory {
 priv enum LocalCommonNormalizationOriginal {
   Relation(LocalSortNormalizationEntry)
   Source(@sourceviews.ResolvedInput)
+  CaseElse(@typing.TypedExpression, Int32)
 }
 
 ///|
@@ -75,6 +76,8 @@ fn local_common_entry(
         (Relation(left), Relation(right)) =>
           physical_equal(left.operation, right.operation)
         (Source(left), Source(right)) => physical_equal(left, right)
+        (CaseElse(left, left_node), CaseElse(right, right_node)) =>
+          physical_equal(left, right) && left_node == right_node
         _ => false
       }
       if !same ||
@@ -305,8 +308,13 @@ fn audit_local_common_normalization_inventory(
           for node in 0..<@typing.node_count(expression) {
             local_common_charge(budget, 1)
             match @typing.node_form(expression, node).unwrap() {
-              ImplicitNull | Expression("template", _) =>
-                return Err(CompletionObserved)
+              ImplicitNull => {
+                let entry = local_case_else_normalization_entry(
+                  root, expression, node, budget,
+                )
+                local_common_entry(entries, entry, budget)
+              }
+              Expression("template", _) => return Err(CompletionObserved)
               Expression("$param", source) => {
                 let name = @decode.text(source).unwrap()
                 let mut found = false
@@ -406,10 +414,25 @@ pub fn local_common_normalization_uses_source_completion(
 }
 
 ///|
+pub fn local_common_normalization_uses_case_completion(
+  inventory : LocalCommonNormalizationInventory,
+) -> Bool {
+  inventory.entries.any(entry => entry.original is CaseElse(_, _))
+}
+
+///|
+pub fn local_common_normalization_has_other_completion(
+  inventory : LocalCommonNormalizationInventory,
+) -> Bool {
+  inventory.entries.any(entry => !(entry.original is CaseElse(_, _)))
+}
+
+///|
 fn local_common_entry_rule(entry : LocalCommonNormalizationEntry) -> String? {
   match entry.original {
     Relation(original) => local_sort_entry_rule(original)
     Source(original) => @sourceviews.completion_rule(original)
+    CaseElse(_, _) => Some("expression.case_implicit_else")
   }
 }
 
