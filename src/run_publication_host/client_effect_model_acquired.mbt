@@ -61,6 +61,7 @@ pub fn issue_effect_model_unit_acquisition(
         compiled,
         root,
         saved,
+        sources,
         model,
         retention,
         max_bytes,
@@ -75,6 +76,7 @@ pub fn issue_effect_model_unit_acquisition(
         compiled,
         root,
         saved,
+        sources,
         model,
         retention,
         max_bytes,
@@ -311,27 +313,17 @@ fn issue_original_model_acquisition(
       None
     }
     Some((name, observation, admitted)) => {
-      let lookup = observation.lookup
-      if lookup.closed || lookup.left.lookup_issue is Some(_) {
-        return Err(Invocation(ForeignCapturedInput))
-      }
-      guard lookup.identity is Some(_) &&
-        lookup.native_completion is Some(completed) else {
-        return Err(Invocation(MissingCapturedInput))
-      }
-      guard lookup.left.composed is Some(original) &&
-        physical_equal(original.compiled, compiled) &&
-        client_composed_keyed_original_model_plan(original)
-        is Some(original_plan) &&
-        client_infer_occurrence_matches_plan(sources.occurrence, original_plan) else {
-        return Err(Invocation(ForeignCapturedInput))
-      }
-      guard call_scope.named_sources.any(entry => {
-          entry.0 == name && physical_equal(entry.1, admitted)
-        }) &&
-        physical_equal(observation.source, completed.source) &&
-        physical_equal(observation.input, completed.input) else {
-        return Err(Invocation(ForeignSourceObservation))
+      let (lookup, completed, original_plan) = match
+        original_model_effect_lookup(
+          compiled,
+          call_scope,
+          sources.occurrence,
+          name,
+          observation,
+          admitted,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Invocation(issue))
       }
       if client_infer_occurrence_coordinates(sources.occurrence) ==
         client_infer_occurrence_coordinates(call_scope.plan.occurrence) {
@@ -418,13 +410,7 @@ fn issue_original_model_acquisition(
   // Static request encoding may invoke a Ref observer. Preserve the original
   // closure after that boundary; immutable equal-CID replacements do not win.
   if retained_keyed is Some((lookup, completed)) &&
-    (
-      lookup.closed ||
-      lookup.left.lookup_issue is Some(_) ||
-      !lookup.native_completion
-      .map(value => physical_equal(value, completed))
-      .unwrap_or(false)
-    ) {
+    !model_effect_lookup_completion_current(lookup, completed) {
     return Err(Invocation(ForeignCapturedInput))
   }
   let (scopes, scope_relations) = match
@@ -864,10 +850,7 @@ fn effect_model_acquired_relations(
   let keyed = match acquired.keyed {
     None => Iter::empty()
     Some((lookup, completed)) => {
-      guard !lookup.closed &&
-        lookup.left.lookup_issue is None &&
-        lookup.native_completion is Some(same) &&
-        physical_equal(same, completed) else {
+      guard model_effect_lookup_completion_current(lookup, completed) else {
         return Err(ForeignOwner)
       }
       Some(completed.relation).iter()

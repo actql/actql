@@ -21,6 +21,7 @@ fn issue_restored_model_unit_evidence(
     compiled,
     scope,
     saved,
+    None,
     model,
     retention,
     max_bytes,
@@ -1984,6 +1985,7 @@ fn combined_source_unit_completed_fixture(
             10000,
           ).unwrap()
           let bound = Ref(true)
+          let offered_manifest = Ref(producer)
           let acquire = (
             count : Int32,
             fund : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
@@ -1994,7 +1996,7 @@ fn combined_source_unit_completed_fixture(
               None,
               Bound(count, index => {
                 if index == 0 && bound.val {
-                  Some((artifact, producer))
+                  Some((artifact, offered_manifest.val))
                 } else {
                   None
                 }
@@ -2023,6 +2025,18 @@ fn combined_source_unit_completed_fixture(
             )
             is Err(Invocation(IncompleteResultImports)),
           )
+          let foreign_manifest = {
+            ..producer,
+            artifacts: producer.artifacts.copy(),
+          }
+          assert_eq(
+            client_effect_local_manifest_cid(foreign_manifest),
+            client_effect_local_manifest_cid(producer),
+          )
+          assert_false(physical_equal(foreign_manifest, producer))
+          offered_manifest.val = foreign_manifest
+          assert_true(acquire(1, None) is Err(Invocation(ForeignResultImport)))
+          offered_manifest.val = producer
           let live = acquire(1, None).unwrap()
           let restored = live.for_scope(rebound).unwrap()
           let expired_during_construction = Ref(false)

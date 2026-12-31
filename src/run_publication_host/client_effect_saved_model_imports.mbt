@@ -107,6 +107,7 @@ fn issue_saved_model_acquisition(
   compiled : ClientCompiledRun,
   scope : ClientInferCallScope,
   saved : ClientInferSavedCallScope,
+  sources : ClientInferComposedSources?,
   model : @publication.CapturedEffectDependencyBody,
   retention : @publication.PublicationContract,
   max_bytes : Int32,
@@ -120,9 +121,51 @@ fn issue_saved_model_acquisition(
   ClientEffectAcquiredEvidenceIssue,
 ] {
   guard original_effect_model_scope_owner(compiled, scope) is Some(owner) &&
-    scope.plan.keyed is None &&
     saved_model_imported_scope_matches(compiled, scope, saved) else {
     return Err(Invocation(ForeignCapturedInput))
+  }
+  let keyed = match (scope.plan.keyed, sources) {
+    (None, _) => None
+    (Some(bound), Some(original)) => {
+      if scope.check_composed_sources(original, Some(saved)) is Err(issue) {
+        return Err(issue)
+      }
+      guard original.keyed is Some((name, observation, admitted)) else {
+        return Err(Invocation(MissingCapturedInput))
+      }
+      match
+        original_model_effect_lookup(
+          compiled,
+          scope,
+          original.occurrence,
+          name,
+          observation,
+          admitted,
+        ) {
+        Ok((lookup, completed, plan)) =>
+          if !physical_equal(plan, scope.plan) ||
+            lookup.left.composed.map(original => {
+              infer_saved_call_scope_run_originals(
+                saved,
+                compiled,
+                original.definition,
+              )
+            }) !=
+            Some(true) ||
+            !physical_equal(
+              lookup.left.acquisition,
+              bound.component.original.fragments.acquisition,
+            ) ||
+            client_model_lookup_replayed_at(lookup) is None ||
+            !keyed_lookup_responses_current(lookup) {
+            return Err(Invocation(ForeignCapturedInput))
+          } else {
+            Some((lookup, completed))
+          }
+        Err(issue) => return Err(Invocation(issue))
+      }
+    }
+    (Some(_), None) => return Err(Invocation(MissingCapturedInput))
   }
   let occurrence = scope.plan.occurrence
   let unit = occurrence.stage
@@ -139,6 +182,12 @@ fn issue_saved_model_acquisition(
   }
   let current = () => {
     saved_model_imported_scope_matches(compiled, scope, saved) &&
+    keyed
+    .map(pair => {
+      model_effect_lookup_completion_current(pair.0, pair.1) &&
+      keyed_lookup_responses_current(pair.0)
+    })
+    .unwrap_or(true) &&
     (match stage {
       PinnedImports(imports, _) =>
         imports.custody is EffectInputs(inputs) &&
@@ -209,6 +258,28 @@ fn issue_saved_model_acquisition(
       ([], [imports.scope], imports.relations)
     }
   }
+  if keyed is Some((lookup, completed)) {
+    // The Result import must carry its original Source leaves. The named
+    // Lookup observation adds the distinct keyed request and response proof.
+    guard sources is Some(original) &&
+      original.inputs.all(input => {
+        match stage {
+          BoundPorts(_, _) =>
+            model_effect_scope_imported_source(scope_imports, input)
+          PinnedImports(imports, _) =>
+            model_effect_imported_source(imports, input)
+        }
+      }) else {
+      return Err(Invocation(ForeignResultImport))
+    }
+    guard lookup.publication_identity is Some(identity) else {
+      return Err(Invocation(ForeignSourceObservation))
+    }
+    observations.push(
+      @publication.publication_contract_identity(completed.evidence),
+    )
+    scopes.push(identity.scope)
+  }
   let invocation = match
     invocation_unit.issue(
       observations, models, max_bytes, max_nodes, max_depth, funded,
@@ -255,7 +326,7 @@ fn issue_saved_model_acquisition(
     model,
     invocation,
     direct: [],
-    keyed: None,
+    keyed,
     scope: combined,
     retention,
     scope_imports,
