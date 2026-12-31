@@ -19,14 +19,9 @@ fn local_output_verification_path(
   directory : String,
   value : String,
 ) -> String raise ClientStop {
-  if value.is_empty() || value.has_suffix("/") {
+  normalized_local_output_path(directory, value).unwrap_or_else(() => {
     stop("InvalidOutputVerificationPath")
-  }
-  let absolute = local_project_absolute_path(directory, value) catch {
-    ClientStop(_) => stop("InvalidOutputVerificationPath")
-  }
-  ignore(local_result_file_location(absolute))
-  absolute
+  })
 }
 
 ///|

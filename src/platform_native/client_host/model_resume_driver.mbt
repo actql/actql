@@ -10,6 +10,11 @@ pub(all) enum NativeOriginalModelResumeIssue {
   ResumeWork(NativeClientMockModelIssue)
   ResumeStoreRecordLimit
   ResumeFileUnavailable
+  ResumeRecoveredFileSelection
+  ResumeRecoveredFilePreparation(NativeLocalFilePreparationIssue)
+  ResumeRecoveredFileCapture(NativeClientSourceWorkIssue)
+  ResumeRecoveredFileCaptureCapacity(NativeClientSourceWorkIssue)
+  ResumeRecoveredFileQuantities
 }
 
 ///|

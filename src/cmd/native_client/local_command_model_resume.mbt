@@ -429,7 +429,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       project_files=Some(open_native_project_directory),
       project_workspace=native_project_directory_workspace(),
     )
-    .map_err(local_whole_model_resume_issue)
+    .map_err(local_original_model_resume_issue)
   }
   let execution = match selected {
     CheckpointModelReplay(checkpoint) => {
@@ -773,32 +773,6 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
 }
 
 ///|
-fn local_whole_model_resume_issue(
-  issue : @local_host.NativeInstalledWholeModelResumeIssue,
-) -> LocalCommandPreparationIssue {
-  match issue {
-    WholeModelAdoption(cause) | WholeModelFile(RecoveredFileRead(cause)) =>
-      CommandAdoption(cause)
-    WholeModelStore(cause) | WholeModelFile(RecoveredFileStore(cause)) =>
-      CommandStoreOperation(cause)
-    WholeModelFile(RecoveredFileModel(RecoveredModelScopes(cause))) =>
-      CommandBusinessModelPlan(cause)
-    WholeModelFile(RecoveredFileModel(RecoveredModelModule(cause))) =>
-      CommandBusinessModelGraph(cause)
-    WholeModelFile(RecoveredFilePreparation(cause)) =>
-      local_recovered_file_issue(cause)
-    WholeModelFile(RecoveredFileCapture(cause)) if @local_host.RestoredSourceCapture(
-        cause,
-      ).is_restored_execution_capacity_refusal() =>
-      CommandApplication(
-        local_file_open_failure_message(RestoredSourceCapture(cause)),
-      )
-    WholeModelFile(_) =>
-      CommandApplication("LocalOriginalModelFilePreparationUnavailable")
-  }
-}
-
-///|
 fn local_original_model_resume_issue(
   issue : @local_host.NativeOriginalModelResumeIssue,
 ) -> LocalCommandPreparationIssue {
@@ -820,6 +794,13 @@ fn local_original_model_resume_issue(
     ResumeAdmission(@local_host.RecoveredModelQuantities) =>
       CommandBusinessChildren
     ResumeWork(cause) => CommandBusinessModel(cause)
+    ResumeRecoveredFilePreparation(cause) => local_recovered_file_issue(cause)
+    ResumeRecoveredFileCaptureCapacity(cause) =>
+      CommandApplication(local_file_open_failure_message(cause))
+    ResumeRecoveredFileSelection
+    | ResumeRecoveredFileCapture(_)
+    | ResumeRecoveredFileQuantities =>
+      CommandApplication("LocalOriginalModelFilePreparationUnavailable")
     ResumeRequest(_)
     | ResumePlan(_)
     | ResumeStoreRecordLimit

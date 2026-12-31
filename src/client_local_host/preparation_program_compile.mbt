@@ -84,20 +84,9 @@ fn[I, P] compile_program_check_preparation_owned(
   )
   owner._observed_program_compile_calls += calls.val
   owner.compilation_known_work = known
-  let charged = @resources.spend_preparation_phase_work64(work, known)
-  match @resources.finish_preparation_phase_work64(work) {
-    Err(issue) => {
-      owner.phase = CompilationFailed
-      raise Work(issue)
-    }
-    Ok(_) => owner.work = None
-  }
-  match charged {
-    Err(issue) => {
-      owner.phase = CompilationFailed
-      raise Work(issue)
-    }
-    Ok(_) => ()
+  if settle_program_check_work(owner, work, known) is Err(issue) {
+    owner.phase = CompilationFailed
+    raise Work(issue)
   }
   match result {
     Err(issue) => {
@@ -567,15 +556,7 @@ fn[I, P] compile_effect_program_check_preparation_owned(
     }
     let known = effect_compilation_lowering_work(compiled)
     owner.compilation_known_work = known
-    let charged = @resources.spend_preparation_phase_work64(work, known)
-    match @resources.finish_preparation_phase_work64(work) {
-      Err(issue) => {
-        owner.phase = CompilationFailed
-        raise Work(issue)
-      }
-      Ok(_) => owner.work = None
-    }
-    if charged is Err(issue) {
+    if settle_program_check_work(owner, work, known) is Err(issue) {
       owner.phase = CompilationFailed
       raise Work(issue)
     }

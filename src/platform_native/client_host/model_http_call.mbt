@@ -298,7 +298,12 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
       is Some(file) else {
       return Err(CustodyLost)
     }
-    guard native_model_http_configuration_parse(file.body.length(), 8192, 16, 4)
+    guard @model.portable_model_http_configuration_construction_extent(
+        file.body.length(),
+        8192,
+        16,
+        4,
+      )
       is Some(setting_working) else {
       return Err(ConfigurationLimit)
     }
@@ -358,7 +363,7 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
     if p > 65536 || r == 0 || r > 65536 || c == 0 || c > 65536 {
       return Err(ConfigurationLimit)
     }
-    guard native_model_http_configuration_parse(
+    guard @model.portable_model_http_configuration_construction_extent(
         provider_file.body.length(),
         bodies.max_bytes,
         bodies.max_nodes,
@@ -752,7 +757,7 @@ fn read_original_model_execution_materials(
   NativeLocalAdoptionIssue,
 ] {
   let bodies = limits.bodies
-  guard native_model_http_configuration_parse(
+  guard @model.portable_model_http_configuration_construction_extent(
       materials.body.length(),
       bodies.max_bytes,
       bodies.max_nodes,

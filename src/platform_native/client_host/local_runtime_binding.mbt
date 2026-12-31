@@ -388,7 +388,7 @@ fn fund_local_runtime_environment_comparison(
   retained_members? : @execution.PreparationRepresentationUnits,
 ) -> Bool {
   let source_index_nodes = if source { nodes.to_int64() } else { 0L }
-  guard native_model_http_configuration_parse(
+  guard @model.portable_model_http_configuration_construction_extent(
       bytes,
       limit,
       nodes,

@@ -35,13 +35,9 @@ fn pin_installed_effect_sources_original(
   run : @strategy.CapturedEffectRunDAG,
   configured_max_pins : Int32,
 ) -> Result[@strategy.CapturedEffectInputs, ClientInstalledManagedRunIssue] {
-  guard owner.original is Some(original) && physical_equal(original, owner) else {
-    return Err(ForeignOriginal)
+  if enter_installed_effect_dependency_construction(owner) is Err(issue) {
+    return Err(issue)
   }
-  if owner.effect_operation_opening || owner.effect_operation_closing {
-    return Err(AlreadyBound)
-  }
-  owner.effect_operation_opening = true
   defer {
     owner.effect_operation_opening = false
   }
@@ -56,11 +52,8 @@ fn pin_installed_effect_sources_original(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if !physical_equal(plan, expected_plan) ||
+  if !effect_dependency_construction_current(plan, expected_plan, control) ||
     control.dependency_started ||
-    control.construction_active ||
-    control.ledger_codec_active ||
-    control.constructor_frame is Some(_) ||
     !@strategy.captured_effect_run_matches_preparation(
       run,
       captured,

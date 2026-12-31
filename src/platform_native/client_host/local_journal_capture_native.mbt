@@ -116,24 +116,29 @@ struct NativeLocalJournalCaptureReply {
 }
 
 ///|
-/// Retain this capture in the caller's original out-slot BEFORE calling open.
-/// Neither valid options nor a successful preparation adopts a Host, Library,
-/// current policy, initial signing original or numerical resource profile.
-/// max_retained_intent_bytes selects cumulative fresh intent storage; it is
-/// carried into this same Journal and never reserves the future policy as RAM.
-pub fn prepare_native_local_journal_capture(
+priv enum NativeLocalJournalCaptureInstallation {
+  StandaloneLibrary(@sqlite.Library)
+  AdoptedReadResources(NativeLocalJournalOriginalResources)
+}
+
+///|
+fn new_native_local_journal_capture(
   session : NativeLocalAdoptionSession,
-  library : @sqlite.Library,
+  installation : NativeLocalJournalCaptureInstallation,
   crypto : @crypto.Library,
   ttl_ms : Double,
   max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes~ : Int64 = 67108864L,
+  max_retained_intent_bytes : Int64,
 ) -> NativeLocalJournalCapture {
+  let (library, original_resources) = match installation {
+    StandaloneLibrary(library) => (Some(library), None)
+    AdoptedReadResources(resources) => (None, Some(resources))
+  }
   {
     session,
-    library: Some(library),
-    original_resources: None,
+    library,
+    original_resources,
     command_preparation_journal: false,
     signing_installations: [],
     initial_signing: None,
@@ -168,6 +173,32 @@ pub fn prepare_native_local_journal_capture(
     closing: false,
     cleanup_acknowledged: false,
   }
+}
+
+///|
+/// Retain this capture in the caller's original out-slot BEFORE calling open.
+/// Neither valid options nor a successful preparation adopts a Host, Library,
+/// current policy, initial signing original or numerical resource profile.
+/// max_retained_intent_bytes selects cumulative fresh intent storage; it is
+/// carried into this same Journal and never reserves the future policy as RAM.
+pub fn prepare_native_local_journal_capture(
+  session : NativeLocalAdoptionSession,
+  library : @sqlite.Library,
+  crypto : @crypto.Library,
+  ttl_ms : Double,
+  max_records : Int32,
+  max_snapshot_bytes : Int64,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
+) -> NativeLocalJournalCapture {
+  new_native_local_journal_capture(
+    session,
+    StandaloneLibrary(library),
+    crypto,
+    ttl_ms,
+    max_records,
+    max_snapshot_bytes,
+    max_retained_intent_bytes,
+  )
 }
 
 ///|

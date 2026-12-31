@@ -176,35 +176,17 @@ pub fn InstalledArenaHost::prepare_domain_nonmodel_work_entry(
     Err(issue) => return Some(Err(Resource(issue)))
     Ok(value) => value
   }
-  let entry : InstalledArenaNonModelWorkEntry = {
-    original: Ref(None),
-    host: self,
+  let entry = new_nonmodel_work_entry(
+    self,
     pair,
     read,
     execution,
     ledger,
-    control: DedicatedNonModelWorkCapacity(control),
-    ledger_view: Some(ledger),
+    DedicatedNonModelWorkCapacity(control),
     retained_bytes,
     execution_bytes,
-    growing: false,
-    constructor_entered: false,
-    claimed: false,
-    finished: false,
-    settled: false,
-    closed: false,
-  }
-  entry.original.val = Some(entry)
-  if self.nonmodel_entry_scopes_match(pair, read, execution, false, false) &&
-    @resources.capacity_reservation_matches(
-      ledger, control, retained_bytes, execution_bytes,
-    ) {
-    Some(Ok(ReadyNonModelWorkEntry(entry)))
-  } else {
-    // Failed normal entry remains cleanup-only on this exact token.
-    entry.finished = true
-    Some(Ok(PendingNonModelWorkEntry(entry)))
-  }
+  )
+  Some(Ok(entry.finish_before_constructor()))
 }
 
 ///|
@@ -289,27 +271,60 @@ pub fn[P] InstalledArenaHost::prepare_domain_nonmodel_prepared_work_entry(
   let target_e = base_e + execution_bytes
   // Retain the original binding before the only callbackful grow. This view
   // can be dropped only after its own logical children close; it cannot ACK C.
+  let control = PreparedNonModelWorkCapacity((r, e) => {
+    if r != retained_bytes || e != execution_bytes {
+      return false
+    }
+    match @resources.prepared_run_native_capacity(admission, prepared, ledger) {
+      Err(_) => false
+      Ok((actual_r, actual_e)) => actual_r >= target_r && actual_e >= target_e
+    }
+  })
+  let entry = new_nonmodel_work_entry(
+    self, pair, read, execution, ledger, control, retained_bytes, execution_bytes,
+  )
+  entry.growing = true
+  execution.nonmodel_prepared_work_selected = true
+  let grown = @resources.reserve_prepared_run_native_work_capacity(
+    admission, prepared, ledger, target_r, target_e,
+  )
+  entry.growing = false
+  if grown is Err(issue) {
+    // Only this original resize supplies a typed, cleanup-only capacity error.
+    entry.control = FailedPreparedNonModelWorkCapacity(issue)
+    entry.finished = true
+    return Some(Ok(PendingNonModelWorkEntry(entry)))
+  }
+  let selected = entry.finish_before_constructor()
+  if selected is PendingNonModelWorkEntry(_) {
+    entry.control = RetiredPreparedNonModelWorkCapacity
+  }
+  Some(Ok(selected))
+}
+
+///|
+fn new_nonmodel_work_entry(
+  host : InstalledArenaHost,
+  pair : InstalledArenaLocalHostResources,
+  read : InstalledArenaOriginalRead,
+  execution : InstalledArenaRetainedExecution,
+  ledger : @resources.Ledger,
+  control : NonModelWorkEntryCapacity,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+) -> InstalledArenaNonModelWorkEntry {
   let entry : InstalledArenaNonModelWorkEntry = {
     original: Ref(None),
-    host: self,
+    host,
     pair,
     read,
     execution,
     ledger,
-    control: PreparedNonModelWorkCapacity((r, e) => {
-      if r != retained_bytes || e != execution_bytes {
-        return false
-      }
-      match
-        @resources.prepared_run_native_capacity(admission, prepared, ledger) {
-        Err(_) => false
-        Ok((actual_r, actual_e)) => actual_r >= target_r && actual_e >= target_e
-      }
-    }),
+    control,
     ledger_view: Some(ledger),
     retained_bytes,
     execution_bytes,
-    growing: true,
+    growing: false,
     constructor_entered: false,
     claimed: false,
     finished: false,
@@ -317,24 +332,25 @@ pub fn[P] InstalledArenaHost::prepare_domain_nonmodel_prepared_work_entry(
     closed: false,
   }
   entry.original.val = Some(entry)
-  execution.nonmodel_prepared_work_selected = true
-  let grown = @resources.reserve_prepared_run_native_work_capacity(
-    admission, prepared, ledger, target_r, target_e,
-  )
-  entry.growing = false
-  if grown is Ok(_) &&
-    self.nonmodel_entry_scopes_match(pair, read, execution, false, false) &&
-    entry.capacity_original_matches() {
-    Some(Ok(ReadyNonModelWorkEntry(entry)))
+  entry
+}
+
+///|
+fn InstalledArenaNonModelWorkEntry::finish_before_constructor(
+  self : Self,
+) -> InstalledArenaNonModelWorkEntryAcquisition {
+  if self.host.nonmodel_entry_scopes_match(
+      self.pair,
+      self.read,
+      self.execution,
+      false,
+      false,
+    ) &&
+    self.capacity_original_matches() {
+    ReadyNonModelWorkEntry(self)
   } else {
-    entry.finished = true
-    // Diagnostic refinement of THIS already cleanup-only constructor branch.
-    // Other Pending acquisitions and shared Resource Errs are not classified.
-    entry.control = match grown {
-      Err(original) => FailedPreparedNonModelWorkCapacity(original)
-      Ok(_) => RetiredPreparedNonModelWorkCapacity
-    }
-    Some(Ok(PendingNonModelWorkEntry(entry)))
+    self.finished = true
+    PendingNonModelWorkEntry(self)
   }
 }
 

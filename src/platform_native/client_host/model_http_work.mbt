@@ -175,54 +175,6 @@ fn native_model_initial_policy_refusal(
 }
 
 ///|
-/// Open each original checked occurrence and give its owner the Work before
-/// opening the next occurrence. The caller supplies only physical subjects.
-pub fn NativeLocalModelReadOwnership::prepare_model_works(
-  self : Self,
-  operation : NativeLocalStoreOperation,
-  request : @host.ClientRequestIdentity,
-  installations : Array[NativeModelHttpInstallation],
-  bounds : Array[@infer.Limits],
-  store : @publication_store.Store,
-  principal : String,
-  connection : String,
-  namespace_id : String,
-  clock : () -> String,
-  retain : (NativeClientMockModelWork) -> Unit,
-  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
-) -> Result[Unit, NativeClientMockModelIssue] {
-  let graphs = self.graphs()
-  guard !graphs.is_empty() &&
-    installations.length() == graphs.length() &&
-    bounds.length() == graphs.length() else {
-    return Err(ForeignOriginal)
-  }
-  for index, graph in graphs {
-    match
-      prepare_native_client_model_http_work(
-        operation,
-        request,
-        self.compiled(),
-        self.definition(),
-        graph,
-        installations[index],
-        store,
-        bounds[index],
-        principal,
-        connection,
-        namespace_id,
-        clock,
-        output_receivers=Some(installations),
-        https_write~,
-      ) {
-      Ok(work) => retain(work)
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok(())
-}
-
-///|
 /// Release the actual Model children before dropping the owned slots.
 pub fn close_original_model_works(
   works : Array[NativeClientMockModelWork],
@@ -731,54 +683,9 @@ fn NativeClientMockModelWork::prepare_http_entry_in_original_read(
 }
 
 ///|
-/// Attach each selected Mock invocation to the same accepted Model Work
-/// vector used by the other installed provider entrance.
-pub fn NativeLocalModelReadOwnership::prepare_mock_model_works(
-  self : Self,
-  operation : NativeLocalStoreOperation,
-  store : @publication_store.Store,
-  request : @host.ClientRequestIdentity,
-  providers : Array[NativeLocalEffectModelProvider],
-  bounds : Array[@infer.Limits],
-  principal : String,
-  namespace_id : String,
-  clock : () -> String,
-  retain : (NativeClientMockModelWork) -> Unit,
-) -> Result[Unit, NativeClientMockModelIssue] {
-  let graphs = self.graphs()
-  guard !graphs.is_empty() &&
-    providers.length() == graphs.length() &&
-    bounds.length() == graphs.length() &&
-    operation.sqlite_original() is Ok(original) &&
-    store.matches_original_operation(original) else {
-    return Err(ForeignOriginal)
-  }
-  for index, graph in graphs {
-    guard providers[index] is MockModel(profile, provider) else {
-      return Err(ForeignOriginal)
-    }
-    match
-      prepare_native_client_mock_model_work(
-        operation.receiver.capture,
-        request,
-        self.compiled(),
-        self.definition(),
-        graph,
-        profile,
-        provider,
-        bounds[index],
-        principal,
-        namespace_id,
-        clock,
-      ) {
-      Ok(work) => {
-        work.scheduled_mock_store = Some(store)
-        retain(work)
-      }
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok(())
+priv enum NativeModelWorkSelection {
+  AdmittedMockModels(Array[NativeLocalEffectModelProvider])
+  RegisteredHttpModels(Array[NativeModelHttpInstallation])
 }
 
 ///|
@@ -797,32 +704,71 @@ pub fn NativeLocalModelCompilationPlan::prepare_works(
   retain : (NativeClientMockModelWork) -> Unit,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  match self.mock_providers {
-    Some(providers) =>
-      reads.prepare_mock_model_works(
-        operation,
-        store,
-        request,
-        providers,
-        self.bounds,
-        principal,
-        namespace_id,
-        clock,
-        retain,
-      )
-    None =>
-      reads.prepare_model_works(
-        operation,
-        request,
-        self.installations,
-        self.bounds,
-        store,
-        principal,
-        connection,
-        namespace_id,
-        clock,
-        retain,
-        https_write~,
-      )
+  let graphs = reads.graphs()
+  guard !graphs.is_empty() && self.bounds.length() == graphs.length() else {
+    return Err(ForeignOriginal)
   }
+  let selected = match self.mock_providers {
+    Some(providers) => {
+      guard providers.length() == graphs.length() &&
+        operation.sqlite_original() is Ok(original) &&
+        store.matches_original_operation(original) else {
+        return Err(ForeignOriginal)
+      }
+      AdmittedMockModels(providers)
+    }
+    None => {
+      guard self.installations.length() == graphs.length() else {
+        return Err(ForeignOriginal)
+      }
+      RegisteredHttpModels(self.installations)
+    }
+  }
+  for index, graph in graphs {
+    let work = match selected {
+      AdmittedMockModels(providers) => {
+        guard providers[index] is MockModel(profile, provider) else {
+          return Err(ForeignOriginal)
+        }
+        prepare_native_client_mock_model_work(
+          operation.receiver.capture,
+          request,
+          reads.compiled(),
+          reads.definition(),
+          graph,
+          profile,
+          provider,
+          self.bounds[index],
+          principal,
+          namespace_id,
+          clock,
+        ).map(work => {
+          work.scheduled_mock_store = Some(store)
+          work
+        })
+      }
+      RegisteredHttpModels(installations) =>
+        prepare_native_client_model_http_work(
+          operation,
+          request,
+          reads.compiled(),
+          reads.definition(),
+          graph,
+          installations[index],
+          store,
+          self.bounds[index],
+          principal,
+          connection,
+          namespace_id,
+          clock,
+          output_receivers=Some(installations),
+          https_write~,
+        )
+    }
+    match work {
+      Ok(work) => retain(work)
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
 }

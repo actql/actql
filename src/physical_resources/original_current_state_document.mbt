@@ -33,48 +33,21 @@ pub fn start_original_current_state_document_read(
   max_work : Int32,
   owned_tree_limits : @decode.Limits,
 ) -> Result[OriginalCurrentStateDocumentRead, OriginalStateDocumentIssue] {
-  if max_reservations < 1 ||
-    max_holdings < 0 ||
-    max_delegations < 0 ||
-    owned_tree_limits.max_nodes < 0 ||
-    owned_tree_limits.max_depth < 0 ||
-    owned_tree_limits.max_string_bytes < 0 ||
-    owned_tree_limits.max_total_string_bytes < 0 {
-    return Err(InvalidBounds)
-  }
-  let nodes = 85L +
-    25L * max_reservations.to_int64() +
-    5L * max_holdings.to_int64() +
-    18L * max_delegations.to_int64()
-  if nodes > 2147483647L {
-    return Err(InvalidBounds)
-  }
-  let usage = @decode.admission_usage(source)
-  if usage.nodes > owned_tree_limits.max_nodes ||
-    usage.depth > owned_tree_limits.max_depth ||
-    usage.largest_string_bytes > owned_tree_limits.max_string_bytes ||
-    usage.total_string_bytes > owned_tree_limits.max_total_string_bytes {
-    return Err(InvalidBounds)
-  }
   let bounds = (max_reservations, max_holdings, max_delegations)
+  if !original_state_document_tree_within(source, bounds, owned_tree_limits) {
+    return Err(InvalidBounds)
+  }
   let document = (fn() -> OriginalCurrentStateDocument raise OriginalStateDocumentFailure {
     let state = match @decode.text(document_at(document_at(source, 7), 6)) {
       Ok("parked") => document_header(source, bounds, phase="parked")
       Ok("stopping") => document_header(source, bounds, phase="stopping")
       _ => raise BadDocument
     }
-    let n = @decode.array_length(document_at(source, 9)).unwrap_or(-1)
-    let h = @decode.array_length(document_at(source, 10)).unwrap_or(-1)
-    let d = @decode.array_length(document_at(source, 11)).unwrap_or(-1)
-    if n < 1 ||
-      n > max_reservations ||
-      h < 0 ||
-      h > max_holdings ||
-      d < 0 ||
-      d > max_delegations {
-      raise BadDocument
+    {
+      source: Some(source),
+      state,
+      counts: original_state_document_counts(source, bounds),
     }
-    { source: Some(source), state, counts: (n, h, d), }
   })() catch {
     _ => return Err(InvalidRecord)
   }

@@ -48,18 +48,23 @@ fn local_result_file_location(
 }
 
 ///|
+fn normalized_local_output_path(directory : String, value : String) -> String? {
+  if value.has_suffix("/") {
+    return None
+  }
+  // This existing lexical resolver rejects empty input, escapes, backslashes
+  // and invalid normalized absolute paths before a file can be opened.
+  @local_host.native_local_project_absolute_path(directory, value)
+}
+
+///|
 fn local_result_output_path(
   directory : String,
   value : String,
 ) -> String raise ClientStop {
-  if value.is_empty() || value.has_suffix("/") {
+  normalized_local_output_path(directory, value).unwrap_or_else(() => {
     stop("InvalidLocalResultDestination")
-  }
-  let absolute = local_project_absolute_path(directory, value) catch {
-    ClientStop(_) => stop("InvalidLocalResultDestination")
-  }
-  ignore(local_result_file_location(absolute))
-  absolute
+  })
 }
 
 ///|

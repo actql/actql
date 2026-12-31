@@ -652,18 +652,11 @@ pub fn client_values_host_prepare_task_dispatch(
     task,
     task_attempt,
     dispatch_id,
-    {
-      site_key,
-      site_generation,
-      runtime_bundle_cid,
-      connector_registration,
-      connector_revision,
-      strategy_revision,
-      obligations_cid,
-      budget_cid,
-      evidence_issuer_capability_cid,
+    client_values_host_dispatch_site_selection(
+      site_key, site_generation, runtime_bundle_cid, connector_registration, connector_revision,
+      strategy_revision, obligations_cid, budget_cid, evidence_issuer_capability_cid,
       grant_cid,
-    },
+    ),
   )
 }
 

@@ -270,17 +270,38 @@ pub fn native_relation_files_work_control_capacity(
     .count()
     .to_int64()
   let asynchronous_count = count.to_int64()
+  guard @local.installed_captured_local_tasks_control_capacity(graph)
+    is Some(common) else {
+    return None
+  }
+  relation_file_work_control_capacity(
+    count.to_int64(),
+    asynchronous_count,
+    borrowed_count,
+    20L * count.to_int64(),
+    0L,
+    @execution.execution_capacity_retained_bytes(common),
+    @execution.execution_capacity_execution_bytes(common),
+  )
+}
+
+///|
+fn relation_file_work_control_capacity(
+  count : Int64,
+  site_count : Int64,
+  borrowed_count : Int64,
+  source_reference_slots : Int64,
+  startup_bytes : Int64,
+  compute_retained : Int64,
+  compute_working : Int64,
+) -> @execution.ExecutionCapacity? {
   let site_vectors = 1L
   let borrowed_vectors = if borrowed_count == 0L { 0L } else { 1L }
   guard relation_file_work_control_bytes() is Some(fixed) &&
     native_relation_whole_file_clock_capacity() is Some(clock) &&
-    @local.installed_captured_local_tasks_control_capacity(graph)
-    is Some(common) &&
     @execution.preparation_array_representation(
       12L + site_vectors + borrowed_vectors,
-      12L * count.to_int64() +
-      asynchronous_count +
-      borrowed_vectors * count.to_int64(),
+      12L * count + site_count + borrowed_vectors * count,
       true,
     )
     is Some(vector_units) &&
@@ -296,18 +317,18 @@ pub fn native_relation_files_work_control_capacity(
       // The body Some is borrowed; owner-retired and scope checks are pure.
       record_headers: 33L +
       7L +
-      12L * count.to_int64() +
-      3L * asynchronous_count +
+      12L * count +
+      3L * site_count +
       8L * borrowed_count,
       reference_slots: 65L +
       3L +
-      20L * count.to_int64() +
-      4L * asynchronous_count +
+      source_reference_slots +
+      4L * site_count +
       18L * borrowed_count,
       scalar_words: 49L +
       9L +
-      12L * count.to_int64() +
-      2L * asynchronous_count +
+      12L * count +
+      2L * site_count +
       8L * borrowed_count,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -315,8 +336,9 @@ pub fn native_relation_files_work_control_capacity(
     is Some(wrappers) else {
     return None
   }
-  guard @execution.checked_preparation_add_product(fixed, vectors, 1L)
+  guard @execution.checked_preparation_add_product(fixed, startup_bytes, 1L)
     is Some(base) &&
+    @execution.checked_preparation_add_product(base, vectors, 1L) is Some(base) &&
     @execution.checked_preparation_add_product(base, wrappers, 1L) is Some(base) &&
     @execution.checked_preparation_add_product(
       base,
@@ -324,17 +346,9 @@ pub fn native_relation_files_work_control_capacity(
       1L,
     )
     is Some(base) &&
-    @execution.checked_preparation_add_product(
-      base,
-      @execution.execution_capacity_retained_bytes(common),
-      1L,
-    )
+    @execution.checked_preparation_add_product(base, compute_retained, 1L)
     is Some(r) &&
-    @execution.checked_preparation_add_product(
-      base,
-      @execution.execution_capacity_execution_bytes(common),
-      1L,
-    )
+    @execution.checked_preparation_add_product(base, compute_working, 1L)
     is Some(e) else {
     return None
   }
@@ -348,13 +362,31 @@ pub fn native_relation_files_entry_read_capacity(
   sources : Array[NativeRelationFileQuerySource],
   graph : @strategy.CheckedDAG,
 ) -> @execution.ExecutionCapacity? {
-  guard native_relation_files_work_control_capacity(sources, graph)
-    is Some(work) &&
-    native_relation_whole_file_preback_read_capacity() is Some(backing) else {
+  native_relation_files_work_control_capacity(sources, graph).bind(work => {
+    relation_file_entry_read_capacity(work, 0L)
+  })
+}
+
+///|
+fn relation_file_entry_read_capacity(
+  work : @execution.ExecutionCapacity,
+  geometry : Int64,
+) -> @execution.ExecutionCapacity? {
+  guard native_relation_whole_file_preback_read_capacity() is Some(backing) &&
+    @execution.checked_preparation_add_product(
+      @execution.execution_capacity_retained_bytes(work),
+      geometry,
+      1L,
+    )
+    is Some(r) &&
+    @execution.checked_preparation_add_product(
+      @execution.execution_capacity_execution_bytes(work),
+      geometry,
+      1L,
+    )
+    is Some(e) else {
     return None
   }
-  let r = @execution.execution_capacity_retained_bytes(work)
-  let e = @execution.execution_capacity_execution_bytes(work)
   guard @execution.checked_preparation_add_product(
       r,
       @execution.execution_capacity_retained_bytes(backing),

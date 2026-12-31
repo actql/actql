@@ -117,21 +117,7 @@ fn[I, P] prepare_program_check_requests_owned(
       }
       Err(_) => 0L
     }
-    let charged = @resources.spend_preparation_phase_work64(work, spent)
-    match @resources.finish_preparation_phase_work64(work) {
-      Err(issue) => {
-        owner.phase = Failed
-        raise Work(issue)
-      }
-      Ok(_) => owner.work = None
-    }
-    match charged {
-      Err(issue) => {
-        owner.phase = Failed
-        raise Work(issue)
-      }
-      Ok(_) => ()
-    }
+    finish_program_check_source_work(owner, work, spent)
     match observed {
       Err(issue) => {
         owner.phase = Failed
@@ -192,24 +178,7 @@ fn[I, P] prepare_program_check_requests_owned(
   }
   owner.work = Some(work)
   let (result, spent) = @checked.observe_parsed_check_requests(prepared)
-  let charged = @resources.spend_preparation_phase_work64(
-    work,
-    spent.to_int64(),
-  )
-  match @resources.finish_preparation_phase_work64(work) {
-    Err(issue) => {
-      owner.phase = Failed
-      raise Work(issue)
-    }
-    Ok(_) => owner.work = None
-  }
-  match charged {
-    Err(issue) => {
-      owner.phase = Failed
-      raise Work(issue)
-    }
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent.to_int64())
   match result {
     Err(issue) => {
       owner.phase = Failed

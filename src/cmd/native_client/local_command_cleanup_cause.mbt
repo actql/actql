@@ -831,31 +831,37 @@ fn command_preparation_cleanup_cause(
         PreparationUnavailable => "PreparationUnavailable"
       }
     CommandRemoteHttpCleanup => "RetirementUnconfirmed"
-    CommandFilesystemCleanup(cause) =>
-      match cause {
-        UnsupportedTarget => "UnsupportedTarget"
-        InvalidName => "InvalidName"
-        InvalidLimit => "InvalidLimit"
-        RootOpen(_) => "RootOpen"
-        Lock(_) => "Lock"
-        AdvisoryLockHeld => "AdvisoryLockHeld"
-        DirectoryCreationRefused(cause) => {
-          let (kind, _) = cause.diagnostic()
-          "DirectoryCreationRefused:" + kind
-        }
-        WriterCreate(_) => "WriterCreate"
-        CapacityExceeded => "CapacityExceeded"
-        WriterClosed => "WriterClosed"
-        Write(_) => "Write"
-        Conflict => "Conflict"
-        GenerationMismatch => "GenerationMismatch"
-        InvalidReadSize => "InvalidReadSize"
-        IncompleteRead => "IncompleteRead"
-        ReaderClosed => "ReaderClosed"
-        Read(_) => "Read"
-        Seal(_) => "Seal"
-        Cleanup(_) => "Cleanup"
-      }
+    CommandFilesystemCleanup(cause) => command_native_filesystem_cause(cause)
+  }
+}
+
+///|
+fn command_native_filesystem_cause(
+  cause : @local_filesystem.NativeFilesystemIssue,
+) -> String {
+  match cause {
+    UnsupportedTarget => "UnsupportedTarget"
+    InvalidName => "InvalidName"
+    InvalidLimit => "InvalidLimit"
+    RootOpen(_) => "RootOpen"
+    Lock(_) => "Lock"
+    AdvisoryLockHeld => "AdvisoryLockHeld"
+    DirectoryCreationRefused(cause) => {
+      let (kind, _) = cause.diagnostic()
+      "DirectoryCreationRefused:" + kind
+    }
+    WriterCreate(_) => "WriterCreate"
+    CapacityExceeded => "CapacityExceeded"
+    WriterClosed => "WriterClosed"
+    Write(_) => "Write"
+    Conflict => "Conflict"
+    GenerationMismatch => "GenerationMismatch"
+    InvalidReadSize => "InvalidReadSize"
+    IncompleteRead => "IncompleteRead"
+    ReaderClosed => "ReaderClosed"
+    Read(_) => "Read"
+    Seal(_) => "Seal"
+    Cleanup(_) => "Cleanup"
   }
 }
 

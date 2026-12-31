@@ -68,48 +68,19 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
   max_retained_intent_bytes~ : Int64 = 67108864L,
   metadata_retained~ : Int64 = 0L,
 ) -> NativeLocalJournalCapture {
-  {
+  new_native_local_journal_capture(
     session,
-    library: None,
-    original_resources: Some(
+    AdoptedReadResources(
       native_local_journal_original_resources(
         host, pair, read, metadata_retained,
       ),
     ),
-    command_preparation_journal: false,
-    signing_installations: [],
-    initial_signing: None,
-    delivery_turn: @async.Mutex(),
-    read_returned: @async.Cond(),
-    file_site_placement: None,
-    read_operation: @host.client_journal_read_operation_idle(),
-    async_read: None,
-    read_material: None,
-    read_transfer: None,
-    installed_source_check_wire: None,
-    configured_account_observation: None,
-    read_accounts: None,
-    configured_decisions: None,
-    read_configured_account: None,
-    read_bindings: [],
-    read_committed_results: [],
-    read_preimages: [],
-    read_evidence: [],
-    read_operation_issue: None,
-    status_writer_cleanup: None,
-    owner_cursor_signing: None,
-    opening_database: None,
-    opening_physical_failure: None,
-    opening_inspection: None,
     crypto,
     ttl_ms,
     max_records,
     max_snapshot_bytes,
     max_retained_intent_bytes,
-    opening: JournalNotAttempted,
-    closing: false,
-    cleanup_acknowledged: false,
-  }
+  )
 }
 
 ///|

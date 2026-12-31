@@ -322,19 +322,9 @@ fn NativeLocalReviewerSigningGrantAcknowledgement::registered_signing_current(
     scope == @credential.local_signing_credential_grant_scope(grant) else {
     return Err(OriginalSigningUnavailable)
   }
-  let authority = match
-    native_local_policy_authority_for(
-      host,
-      reviewer.crypto,
-      reviewer.principal,
-      reviewer.connection,
-      reviewer.request,
-      ReadRunMaterials,
-      fresh_account=true,
-      capture=Some(capture),
-    ) {
+  let authority = match reviewer.read_signing_run_material_authority(capture) {
     Ok(value) => value
-    Err(issue) => return Err(OriginalSigningJournal(issue))
+    Err(issue) => return Err(issue)
   }
   operation
   .require_current()
@@ -355,6 +345,26 @@ fn NativeLocalReviewerSigningGrantAcknowledgement::registered_signing_current(
     scope,
     original_use,
   })
+}
+
+///|
+fn NativeLocalEffectReviewerBinding::read_signing_run_material_authority(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> Result[
+  NativeLocalPolicyAuthority,
+  NativeLocalInitialResolutionSigningIssue,
+] {
+  native_local_policy_authority_for(
+    self.host,
+    self.crypto,
+    self.principal,
+    self.connection,
+    self.request,
+    ReadRunMaterials,
+    fresh_account=true,
+    capture=Some(capture),
+  ).map_err(issue => OriginalSigningJournal(issue))
 }
 
 ///|

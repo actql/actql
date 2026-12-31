@@ -738,7 +738,11 @@ fn installed_model_resume_issue(
     ResumePlan(@installed_host.SavedModelBounds(cause)) =>
       ModelWork(Model(cause))
     ResumePlan(_) | ResumeStoreRecordLimit => Configuration
-    ResumeFileUnavailable => UnsupportedProfile
+    ResumeFileUnavailable | ResumeRecoveredFileSelection => UnsupportedProfile
+    ResumeRecoveredFilePreparation(cause) => FilePreparation(cause)
+    ResumeRecoveredFileCapture(cause)
+    | ResumeRecoveredFileCaptureCapacity(cause) => SourceWork(cause)
+    ResumeRecoveredFileQuantities => PublicationUnavailable
     ResumeAdmission(@installed_host.RecoveredModelScopes(cause)) =>
       Managed(cause)
     ResumeAdmission(@installed_host.RecoveredModelModule(cause)) =>
@@ -789,29 +793,7 @@ fn InstalledLocalSubmission::whole_model_admission(
       project_files~,
       query_contracts~,
     )
-    .map_err(installed_whole_model_resume_issue)
-  }
-}
-
-///|
-fn installed_whole_model_resume_issue(
-  issue : @installed_host.NativeInstalledWholeModelResumeIssue,
-) -> InstalledLocalSubmissionIssue {
-  match issue {
-    WholeModelAdoption(cause) | WholeModelFile(RecoveredFileRead(cause)) =>
-      Journal(cause)
-    WholeModelStore(cause) | WholeModelFile(RecoveredFileStore(cause)) =>
-      StoreOperation(cause)
-    WholeModelFile(RecoveredFileSelection) => UnsupportedProfile
-    WholeModelFile(RecoveredFilePreparation(cause)) => FilePreparation(cause)
-    WholeModelFile(RecoveredFileCapture(cause)) =>
-      SourceWork(RestoredSourceCapture(cause))
-    WholeModelFile(RecoveredFileModel(RecoveredModelQuantities)) =>
-      PublicationUnavailable
-    WholeModelFile(RecoveredFileModel(RecoveredModelScopes(cause))) =>
-      Managed(cause)
-    WholeModelFile(RecoveredFileModel(RecoveredModelModule(cause))) =>
-      Compilation(cause)
+    .map_err(installed_model_resume_issue)
   }
 }
 

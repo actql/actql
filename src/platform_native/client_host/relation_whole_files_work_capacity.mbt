@@ -38,8 +38,6 @@ pub fn native_relation_whole_files_work_control_capacity(
   if count <= 0 {
     return None
   }
-  let site_count = count.to_int64()
-  let site_vectors = 1L
   // Terminal Content funds the prefix in its own retained Plan. File Work
   // needs the capture handoff, but never constructs the local task scheduler.
   let (compute_retained, compute_working) = if terminal {
@@ -54,61 +52,20 @@ pub fn native_relation_whole_files_work_control_capacity(
       @execution.execution_capacity_execution_bytes(compute),
     )
   }
-  guard relation_file_work_control_bytes() is Some(fixed) &&
-    native_relation_whole_file_clock_capacity() is Some(clock) &&
-    @execution.preparation_array_representation(
-      12L + site_vectors,
-      12L * count.to_int64() + site_count,
-      true,
-    )
-    is Some(vector_units) &&
-    @execution.preparation_representation_cost(vector_units) is Some(vectors) &&
-    @execution.preparation_representation_cost({
-      // Read/acquisition tuples, option/Result handoffs and per-slot Source
-      // wrappers; the fixed partial failure/capture/clock/cleanup closures.
-      // The same managed-owner/count route pair adds H1/R1/W1.
-      // One additional original prepared-extent check after the once-only
-      // Ledger take: backed-original and binding Ok(Unit), holder Ok,
-      // extent pair/Ok, map_err closure and conservative mapped Ok.
-      // H7/R3/W9 = 208 logical bytes, summed without cleanup/GC reuse.
-      // The body Some is borrowed; owner-retired and scope checks are pure.
-      // The locator snapshot also borrows one optional listing provider.
-      record_headers: 33L + 7L + 12L * count.to_int64() + 3L * site_count,
-      reference_slots: 65L + 3L + 21L * count.to_int64() + 4L * site_count,
-      scalar_words: 49L + 9L + 12L * count.to_int64() + 2L * site_count,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    })
-    is Some(wrappers) else {
-    return None
-  }
-  let retained = if model {
-    guard @execution.checked_preparation_add_product(
-        fixed, native_whole_model_start_control_bytes, 1L,
-      )
-      is Some(value) else {
-      return None
-    }
-    value
-  } else {
-    fixed
-  }
-  guard @execution.checked_preparation_add_product(retained, vectors, 1L)
-    is Some(base) &&
-    @execution.checked_preparation_add_product(base, wrappers, 1L) is Some(base) &&
-    @execution.checked_preparation_add_product(
-      base,
-      @execution.execution_capacity_retained_bytes(clock),
-      1L,
-    )
-    is Some(base) &&
-    @execution.checked_preparation_add_product(base, compute_retained, 1L)
-    is Some(r) &&
-    @execution.checked_preparation_add_product(base, compute_working, 1L)
-    is Some(e) else {
-    return None
-  }
-  @execution.execution_capacity(r, e)
+  // The locator snapshot borrows one optional listing provider per slot.
+  relation_file_work_control_capacity(
+    count.to_int64(),
+    count.to_int64(),
+    0L,
+    21L * count.to_int64(),
+    if model {
+      native_whole_model_start_control_bytes
+    } else {
+      0L
+    },
+    compute_retained,
+    compute_working,
+  )
 }
 
 ///|
@@ -120,41 +77,14 @@ pub fn native_relation_whole_files_entry_read_capacity(
   model~ : Bool = false,
   terminal~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
-  guard native_relation_whole_files_work_control_capacity(
-      sources,
-      graph,
-      model~,
-      terminal~,
+  native_relation_whole_files_work_control_capacity(
+    sources,
+    graph,
+    model~,
+    terminal~,
+  ).bind(work => {
+    relation_file_entry_read_capacity(
+      work, native_whole_files_entry_geometry_bytes,
     )
-    is Some(work) &&
-    native_relation_whole_file_preback_read_capacity() is Some(backing) &&
-    @execution.checked_preparation_add_product(
-      @execution.execution_capacity_retained_bytes(work),
-      native_whole_files_entry_geometry_bytes,
-      1L,
-    )
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(
-      @execution.execution_capacity_execution_bytes(work),
-      native_whole_files_entry_geometry_bytes,
-      1L,
-    )
-    is Some(executing) else {
-    return None
-  }
-  guard @execution.checked_preparation_add_product(
-      retained,
-      @execution.execution_capacity_retained_bytes(backing),
-      1L,
-    )
-    is Some(r) &&
-    @execution.checked_preparation_add_product(
-      executing,
-      @execution.execution_capacity_execution_bytes(backing),
-      1L,
-    )
-    is Some(e) else {
-    return None
-  }
-  @execution.execution_capacity(r, e)
+  })
 }
