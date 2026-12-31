@@ -1440,7 +1440,8 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
     @builtin.configured_host_driver(value.setup),
   )
   let pins = @strategy.pin_captured_completed_unit_results(run, 0, 1, 1000).unwrap()
-  let alternate = @strategy.pin_captured_completed_unit_results(run, 0, 1, 1000).unwrap()
+  // The second live borrow shares the task's pin allowance with the first.
+  let alternate = @strategy.pin_captured_completed_unit_results(run, 0, 2, 1000).unwrap()
   let original = @strategy.captured_completed_unit_result_at(pins, 0).unwrap()
   assert_false(
     @strategy.captured_any_result_borrow_requires_managed_export(original),
