@@ -1270,13 +1270,10 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
         holdings[index].body.length().to_int64(),
       )
     }
-    let usage = store.capacity_usage().unwrap()
     if commit {
-      let added = successors[0].body.length() + successors[1].body.length()
-      assert_eq(usage.reserved_objects, before.reserved_objects + 2L)
-      assert_eq(usage.reserved_bytes, before.reserved_bytes + added.to_int64())
-      assert_eq(usage.reserved_bytes, payload_capacity)
+      assert_true(database.transaction_fenced())
     } else {
+      let usage = store.capacity_usage().unwrap()
       assert_eq(usage.reserved_objects, before.reserved_objects)
       assert_eq(usage.reserved_bytes, before.reserved_bytes)
     }
@@ -1315,7 +1312,14 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
       database.read(old.namespace_name, old.key) is Err(@sqlite.NotFound),
     )
   }
-  assert_eq(store.capacity_usage().unwrap().reserved_objects, 8L)
+  let usage = store.capacity_usage().unwrap()
+  assert_eq(usage.reserved_objects, 8L)
+  assert_eq(usage.reserved_objects, before.reserved_objects + 2L)
+  assert_eq(
+    usage.reserved_bytes,
+    before.reserved_bytes + continuation_bytes + review_extent(next),
+  )
+  assert_eq(usage.reserved_bytes, payload_capacity)
   assert_true(store.close(recover_private_results=false).unwrap())
   database.close_checked().unwrap()
   crypto.close_checked().unwrap()
