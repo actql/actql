@@ -292,6 +292,7 @@ pub(all) enum NativeRunPublicationIssue {
   Projection(@actql/actql/run_publication.DeliveryIssuanceIssue)
   SaveAccessDenied
 }
+pub fn NativeRunPublicationIssue::confirmed_storage_capacity_refusal(Self) -> Bool
 
 pub(all) struct NativeRunPublicationOccurrence {
   attempt_id : String

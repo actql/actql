@@ -30,6 +30,12 @@ fn local_publication_byte_message(
 }
 
 ///|
+fn local_confirmed_publication_capacity_message() -> String {
+  command_preparation_diagnostic.val = RuntimeExecutionByteLimit
+  "Result publication exceeded the Store capacity."
+}
+
+///|
 fn local_captured_publication_primary(
   issue : @local_publication.NativeCapturedRunPublicationPreparationIssue,
 ) -> @local_publication.NativeCapturedRunPublicationPrimaryIssue {

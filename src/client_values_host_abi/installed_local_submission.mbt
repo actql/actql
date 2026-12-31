@@ -1940,6 +1940,8 @@ fn installed_submit_public_issue(
 ) -> (String, InstalledLocalRuntimeIssue) {
   let code = match issue {
     Submission(AdmissionStopped) => "SubmissionNotSent"
+    Submission(Commit(refusal)) if refusal.confirmed_storage_capacity_refusal() =>
+      "ACTQL_E_EXECUTION_LIMIT"
     Submission(ConfiguredHttpsWrite(refusal)) =>
       refusal.refusal_code().unwrap_or("ClientHostFailure")
     Submission(

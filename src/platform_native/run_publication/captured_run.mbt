@@ -451,6 +451,10 @@ pub fn NativePreparedCapturedRunPublication::commit_original_local_save(
       self.local_commit_unconfirmed = false
       SaveRefused(AccessDenied)
     }
+    Err(issue) if issue.confirmed_storage_capacity_refusal() => {
+      self.local_commit_unconfirmed = false
+      SaveRefused(issue)
+    }
     Err(issue) => SaveOutcomeUnconfirmed(issue)
   }
 }

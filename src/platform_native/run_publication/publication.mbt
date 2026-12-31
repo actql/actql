@@ -19,6 +19,13 @@ pub(all) enum NativeRunPublicationIssue {
 }
 
 ///|
+pub fn NativeRunPublicationIssue::confirmed_storage_capacity_refusal(
+  self : Self,
+) -> Bool {
+  self is Store(PublicationStorageCapacityRefused)
+}
+
+///|
 /// Failures from binding one completed Result to durable native storage. A
 /// cleanup variant preserves both the primary failure and the unresolved
 /// physical cleanup observation.

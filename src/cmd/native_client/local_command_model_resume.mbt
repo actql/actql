@@ -896,6 +896,8 @@ fn local_original_model_publication_refusal(
     }
     SourceWork(cause) if cause.is_restored_execution_capacity_refusal() =>
       local_file_open_failure_message(cause)
+    Commit(cause) if cause.confirmed_storage_capacity_refusal() =>
+      local_confirmed_publication_capacity_message()
     _ => "LocalResultPublicationNotReady"
   }
 }

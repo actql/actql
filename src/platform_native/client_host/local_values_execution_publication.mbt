@@ -732,6 +732,8 @@ fn original_publication_capacity_failure(
     _ => issue
   }
   match issue {
+    Commit(issue) if issue.confirmed_storage_capacity_refusal() =>
+      return Some(ResultStoreCapacityExceeded)
     TerminalContent(TerminalContentWorkspaceRefusal(issue)) =>
       return Some(original_values_terminal_failure(Execution(Driver(issue))))
     TerminalContent(

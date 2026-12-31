@@ -104,7 +104,11 @@ fn local_original_publication_issue(
     CancelUnconfirmed => "LocalPublicationCleanupPending"
     Commit(original) => {
       local_publication_commit_failure_tags(original, native_timing_amount)
-      "LocalPublicationNeedsReconciliation"
+      if original.confirmed_storage_capacity_refusal() {
+        local_confirmed_publication_capacity_message()
+      } else {
+        "LocalPublicationNeedsReconciliation"
+      }
     }
     CancelledTerminal(_) => "LocalCancellationNeedsReconciliation"
     TerminalObservation(Journal(@local_host.AuthorizationDenied)) if business.publication_publisher
