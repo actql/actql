@@ -1,20 +1,25 @@
 ///|
-/// Checked cells represented by one JSON leaf. Text bytes keep their separate
-/// admitted envelope. Nested/opaque domains need their own recursive proof.
-fn client_local_json_leaf_schema(schema : @schema.Schema) -> Bool {
+// Check the original leaf policy and count Text columns in the same walk.
+fn client_local_json_leaf_text_fields(schema : @schema.Schema) -> Int64? {
   let count = @schema.field_count(schema)
-  if count > client_local_schema_proof_work() {
-    return false
-  }
+  guard count <= client_local_schema_proof_work() else { return None }
+  let mut text_fields = 0L
   for index in 0..<count {
-    guard @schema.field_at(schema, index) is Some(field) else { return false }
-    if !@execution.json_leaf_representation_contract(
-        @schema.field_contract(field),
-      ) {
-      return false
+    guard @schema.field_at(schema, index) is Some(field) else { return None }
+    let contract = @schema.field_contract(field)
+    guard @execution.json_leaf_representation_contract(contract) else {
+      return None
+    }
+    if contract.shape is @contract.Text(_) {
+      text_fields += 1L
     }
   }
-  true
+  Some(text_fields)
+}
+
+///|
+fn client_local_json_leaf_schema(schema : @schema.Schema) -> Bool {
+  client_local_json_leaf_text_fields(schema) is Some(_)
 }
 
 ///|

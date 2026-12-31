@@ -276,20 +276,13 @@ fn client_local_closed_text_field_count(
   schema : @schema.Schema,
   remaining : Ref[Int32],
 ) -> Int64? {
-  guard client_local_json_leaf_schema(schema) else { return None }
   let fields = @schema.field_count(schema)
-  guard fields <= remaining.val else { return None }
-  remaining.val -= fields
-  let mut count = 0L
-  for index in 0..<fields {
-    guard @schema.field_at(schema, index) is Some(field) else { return None }
-    match field.contract.shape {
-      @contract.Text(_) => count += 1L
-      @contract.Number | @contract.Boolean => ()
-      _ => return None
-    }
+  guard fields <= remaining.val &&
+    client_local_json_leaf_text_fields(schema) is Some(text_fields) else {
+    return None
   }
-  Some(count)
+  remaining.val -= fields
+  Some(text_fields)
 }
 
 ///|
