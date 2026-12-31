@@ -14,7 +14,7 @@ fn retained_effect_source_store(
   local_result : Int32,
   stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
   provider~ : Bool = false,
-  custody_probe? : Ref[(() -> Bool)?],
+  custody_probe? : RetainedEffectCustodyProbe,
 ) -> Unit raise {
   let root_path = @env.get_env_var("ACTQL_TEST_NATIVE_RETAINED_TASK_ROOT").unwrap()
   let root = @filesystem.open_root(root_path).unwrap()
@@ -374,13 +374,30 @@ fn retained_effect_source_store(
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
   assert_eq(consumer.usage().reserved_retention_bytes, baseline)
 
+  // Leave an original custody live until the caller stops this same consumer.
+  // Its retained input is still borrowed while physical cleanup remains pending.
+  let stop_custody = consumer
+    .retain_effect_source_custody(
+      store,
+      materials,
+      inputs,
+      0,
+      artifact,
+      source,
+      request("stop-before-payload", schema, 64L),
+    )
+    .unwrap()
+  stop_custodies.push((stop_custody, store))
   if custody_probe is Some(probe) {
+    let loan = consumer.prepare_result_export(resident_compute_limits()).unwrap()
+    assert_eq(loan.next().unwrap(), Some("[{\"id\":3}"))
+    probe.result = Some(loan)
     let lost = Ref(false)
     let interrupted = request("custody-lost-during-append", schema, 64L)
     let staging = @payload.publication_payload_staging_name(interrupted)
     let object_name = @payload.publication_payload_object_name(interrupted)
     assert_eq(rows, 1L)
-    probe.val = Some(() => {
+    probe.current = Some(() => {
       // The only row is already staged. An erroneously invoked tail would
       // finish that export and call this predicate again before writing ']'.
       guard !lost.val else { abort("tail callback ran after custody loss") }
@@ -391,7 +408,14 @@ fn retained_effect_source_store(
               "custody must be lost after staging the row and before its tail",
             )
           }
+          let pending = store.capacity_usage().unwrap()
+          guard pending.reserved_bytes > 0L && pending.reserved_objects > 0L else {
+            abort("the original writer had no live Store reservation")
+          }
           lost.val = true
+          if consumer.close() {
+            abort("the original Work closed despite its live Result and writer")
+          }
           false
         }
         _ => true
@@ -408,7 +432,7 @@ fn retained_effect_source_store(
       local_result,
       resident_compute_limits(),
     )
-    probe.val = None
+    probe.current = None
     assert_true(lost.val)
     guard failed
       is Err(
@@ -424,27 +448,16 @@ fn retained_effect_source_store(
     assert_eq(payload_root.inspect_file_generation(staging).unwrap(), None)
     assert_eq(payload_root.inspect_file_generation(object_name).unwrap(), None)
     assert_true(store.reconcile_payload(interrupted) is Err(RecoveryRequired))
-    assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
-    assert_eq(consumer.usage().reserved_retention_bytes, baseline + 64L)
+    let usage = store.capacity_usage().unwrap()
+    assert_eq(usage.reserved_bytes, 0L)
+    assert_eq(usage.reserved_objects, 0L)
+    let retained = consumer.usage().reserved_retention_bytes
+    assert_true(retained >= 64L)
     assert_true(interrupted_custody.retry_cleanup().unwrap())
     assert_false(interrupted_custody.retry_cleanup().unwrap())
-    assert_eq(consumer.usage().reserved_retention_bytes, baseline)
+    assert_eq(consumer.usage().reserved_retention_bytes, retained - 64L)
   }
 
-  // Leave an original custody live until the caller stops this same consumer.
-  // Its retained input is still borrowed while physical cleanup remains pending.
-  let stop_custody = consumer
-    .retain_effect_source_custody(
-      store,
-      materials,
-      inputs,
-      0,
-      artifact,
-      source,
-      request("stop-before-payload", schema, 64L),
-    )
-    .unwrap()
-  stop_custodies.push((stop_custody, store))
   println(
     "retained-effect-custody: exact Native bytes restored; pending cleanup retried once",
   )

@@ -27,7 +27,7 @@ fn retained_effect_preview_inputs(
     PairedInitialReviewerFixture,
     @client.NativeClientSubmissionReference,
   )? = None,
-  custody_probe? : Ref[(() -> Bool)?],
+  custody_probe? : RetainedEffectCustodyProbe,
 ) -> Unit raise {
   let owner = materials.prepared
   let retention = retained_compute_effect_retention()
@@ -239,10 +239,7 @@ fn retained_effect_preview_inputs(
     materials, inputs, admitted_source, local_manifest, artifact, imported, acquired,
     acquired_bodies, dependencies,
   )
-  // Source custody has independent physical Store/cleanup acceptance.
-  // Keep that fault exercise in its own Run; review retains the same actual
-  // source/dependency facts through the complete computation capture Owner.
-  if original_work is None {
+  let verify_source_store = fn() raise {
     retained_effect_source_store(
       consumer,
       materials,
@@ -253,6 +250,9 @@ fn retained_effect_preview_inputs(
       stop_custodies,
       custody_probe?,
     )
+  }
+  if original_work is None && custody_probe is None {
+    verify_source_store()
   }
   assert_true(
     @publication.captured_effect_source_matches_result_facts(
@@ -415,4 +415,8 @@ fn retained_effect_preview_inputs(
     changed, run_cid, authoring_cid, 65536, 4096, 64,
   ).unwrap()
   assert_true(bind(materials, 1, changed, [identity]) is Err(Identity(_)))
+  // The cancellation probe must be the last operation on this owner.
+  if original_work is None && custody_probe is Some(_) {
+    verify_source_store()
+  }
 }

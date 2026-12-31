@@ -341,6 +341,12 @@ fn retained_compute_effect_materials(
 }
 
 ///|
+priv struct RetainedEffectCustodyProbe {
+  mut current : (() -> Bool)?
+  mut result : @host.PublicationOutputExport?
+}
+
+///|
 fn retained_compute_case(
   cancel_before_start : Bool,
   through_runtime~ : Bool = false,
@@ -351,7 +357,7 @@ fn retained_compute_case(
   provider~ : Bool = false,
   deny_provider~ : Bool = false,
   checkpoint_custody~ : Bool = false,
-  custody_probe? : Ref[(() -> Bool)?],
+  custody_probe? : RetainedEffectCustodyProbe,
 ) -> Unit raise {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     return
@@ -552,7 +558,7 @@ fn retained_compute_case(
     () => 1791504000000L,
     (_, _) => {
       match custody_probe {
-        Some({ val: Some(check), }) => check()
+        Some({ current: Some(check), .. }) => check()
         _ => true
       }
     },
@@ -820,12 +826,14 @@ fn retained_compute_case(
     (@resident.ResidentEffectSourceCustody, @store.Store),
   ] = []
   let entries = Ref(0)
+  let completed_cleanups = Ref(0)
   let consumer = match
     open_consumer(current, event => {
       match event {
         @resident.AcquisitionEntered =>
           abort("retained consumer attempted Source acquisition")
         @resident.ConsumerEntered(1) => entries.val += 1
+        @resident.CleanupCompleted => completed_cleanups.val += 1
         _ => ()
       }
       true
@@ -1162,6 +1170,7 @@ fn retained_compute_case(
     None
   }
   assert_false(consumer.close())
+  assert_eq(completed_cleanups.val, 0)
   for (custody, store) in stop_custodies {
     assert_true(
       custody.begin_payload() is Err(Unavailable),
@@ -1171,7 +1180,9 @@ fn retained_compute_case(
     assert_true(custody.open_reader() is Err(Unavailable))
     assert_true(custody.retry_cleanup().unwrap())
     assert_false(custody.retry_cleanup().unwrap())
-    assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+    let usage = store.capacity_usage().unwrap()
+    assert_eq(usage.reserved_bytes, 0L)
+    assert_eq(usage.reserved_objects, 0L)
     assert_true(store.close().unwrap())
   }
   assert_true(consumer.usage().held_bytes > 0L)
@@ -1197,10 +1208,27 @@ fn retained_compute_case(
       @execution.cancel_completed_result_relation_export(preparation) |> ignore
     }
   }
+  if custody_probe is Some(probe) {
+    guard probe.result is Some(loan) else {
+      fail("the original Result loan did not survive the pending stop")
+    }
+    // The writer and Effect input pins have returned. Only the caller's
+    // independently retained Result still prevents this Work from closing.
+    assert_false(consumer.close())
+    assert_eq(completed_cleanups.val, 0)
+    assert_true(consumer.usage().held_bytes > 0L)
+    loan.cancel()
+    probe.result = None
+  }
   assert_true(consumer.close())
   assert_true(consumer.close())
-  assert_eq(consumer.usage().held_bytes, 0L)
-  assert_eq(consumer.usage().reserved_execution_bytes, 0L)
+  assert_eq(completed_cleanups.val, 1)
+  let stopped_usage = consumer.usage()
+  assert_eq(stopped_usage.held_bytes, 0L)
+  assert_eq(stopped_usage.reserved_transfer_bytes, 0L)
+  assert_eq(stopped_usage.reserved_retention_bytes, 0L)
+  assert_eq(stopped_usage.reserved_execution_bytes, 0L)
+  assert_false(@resources.ledger_usage_has_pending_resources(stopped_usage))
   assert_false(@transfer_client.destination_material_use_available(material))
   // Borrow return frees neither physical holding nor producer capture.
   assert_eq(journal.destination_capacity_usage().unwrap().reserved_bytes, bytes)
@@ -1258,8 +1286,11 @@ test "Effect retained consumer resumes from committed Transfer without Source IO
 }
 
 ///|
-test "Effect retained consumer stops after losing Source custody during payload append" {
-  retained_compute_case(false, effect=true, custody_probe=Ref(None))
+test "Effect retained consumer returns Result loan and Store capacity after cancelling during payload append" {
+  retained_compute_case(false, effect=true, custody_probe={
+    current: None,
+    result: None,
+  })
 }
 
 ///|

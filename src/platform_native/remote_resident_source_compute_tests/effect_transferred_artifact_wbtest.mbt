@@ -168,7 +168,7 @@ fn retained_effect_transferred_artifact(
   stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
   provider~ : ResidentProviderFacts? = None,
   checkpoint_custody~ : Bool = false,
-  custody_probe? : Ref[(() -> Bool)?],
+  custody_probe? : RetainedEffectCustodyProbe,
 ) -> Unit raise {
   println("retained-effect-evidence: receiver-export")
   let root_export = consumer
