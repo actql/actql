@@ -110,6 +110,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' ||
     selection === '--project-csv-bindings' || selection === '--project-csv-sets' ||
+    selection === '--project-bounded-sql-operators' ||
     selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
     selection === '--project-shared-lookup-model-imports' ||
@@ -2460,11 +2461,101 @@ async function checkProjectCsvSets() {
   if (failures.length) throw new AggregateError(failures, 'Installed Project CSV set operations');
 }
 
+async function checkProjectBoundedSqlOperators() {
+  const layout = {local: ['orders', 'payments']} as const;
+  const base = projectCsvBindingInputs(layout);
+  const sourceRefs = layout.local.map(table => `connector://local/${table}#records`);
+  const failures: Error[] = [];
+  const orderedJoin = ' ORDER BY order_id NULLS LAST, payment_id NULLS LAST';
+  const fullJoin = 'SELECT l.id AS order_id, r.id AS payment_id FROM local.orders AS l ' +
+    'FULL JOIN local.payments AS r ON l.customer_id = r.customer_id' + orderedJoin;
+  const window = 'SELECT id, ROW_NUMBER() OVER(ORDER BY id) AS row_no, ' +
+    'LAG(amount, 1, CAST(0 AS INT64)) OVER(ORDER BY id) AS prev_amount, ' +
+    'LEAD(amount, 1, CAST(0 AS INT64)) OVER(ORDER BY id) AS next_amount, ' +
+    'FIRST_VALUE(amount) OVER(ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS first_amount, ' +
+    'LAST_VALUE(amount) OVER(ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS last_amount ' +
+    'FROM local.payments ORDER BY id';
+  const windowReference = window.replaceAll('AS INT64', 'AS BIGINT')
+    .replace('ROW_NUMBER() OVER(ORDER BY id) AS row_no',
+      'CAST(ROW_NUMBER() OVER(ORDER BY id) AS DOUBLE) AS row_no');
+  const id = (prefix: string, index: number) => prefix + String(index).padStart(4, '0');
+  for (const rows of [1, 5, 1000]) {
+    const directory = join(scratch.path, `bounded-sql-reference-${rows}`);
+    await mkdir(directory);
+    const payments = Array.from({length: rows}, (_, index) => {
+      const entry = index + 1;
+      const amount = entry === 1 ? '9007199254740993' : String(entry * 3);
+      return [id('P', entry), id('C', entry), entry % 2 === 1 ? 'east' : 'west', amount].join(',');
+    });
+    const orderKeys = rows === 1 ? [1] : rows === 5 ? [2, 4, 6] : [2, 4, 6, 8];
+    const orders = orderKeys.map(entry => [id('O', entry), id('C', entry), 'east'].join(','));
+    const files = {
+      'orders.csv': 'id,customer_id,region\n' + orders.join('\n') + '\n',
+      'payments.csv': 'id,customer_id,region,amount\n' + payments.join('\n') + '\n',
+    };
+    await Promise.all(Object.entries(files).map(([file, body]) => writeFile(join(directory, file), body)));
+    const db = await DuckDBInstance.create(':memory:');
+    try {
+      const reference = await db.connect();
+      try {
+        await reference.run('CREATE SCHEMA local');
+        const csv = (table: string) => `read_csv('${join(directory, table + '.csv').replaceAll("'", "''")}', all_varchar = true)`;
+        await reference.run(`CREATE VIEW local.orders AS SELECT * FROM ${csv('orders')}`);
+        await reference.run('CREATE VIEW local.payments AS SELECT id, customer_id, region, ' +
+          `CAST(amount AS BIGINT) AS amount FROM ${csv('payments')}`);
+        const cases = [
+          {name: 'full-join', sql: fullJoin, reference: fullJoin, sources: sourceRefs, layout, inputs: {...base, files}},
+          {name: 'window-values', sql: window, reference: windowReference,
+            sources: [sourceRefs[1]!], layout: {local: ['payments']} as const,
+            inputs: {...projectCsvBindingInputs({local: ['payments']}), files: {'payments.csv': files['payments.csv']}}},
+        ];
+        if (rows === 5) {
+          const nullKeys = 'SELECT l.id AS order_id, r.id AS payment_id FROM ' +
+            "(SELECT id, NULLIF(customer_id, 'C0002') AS join_key FROM local.orders) AS l FULL JOIN " +
+            "(SELECT id, NULLIF(customer_id, 'C0002') AS join_key FROM local.payments) AS r " +
+            'ON l.join_key = r.join_key' + orderedJoin;
+          const emptyRight = fullJoin.replace('local.payments AS r',
+            '(SELECT id, customer_id FROM local.payments WHERE FALSE) AS r');
+          const emptyLeft = fullJoin.replace('local.orders AS l',
+            '(SELECT id, customer_id FROM local.orders WHERE FALSE) AS l');
+          for (const [name, sql] of [['full-join-nulls', nullKeys], ['full-join-empty-left', emptyLeft],
+            ['full-join-empty-right', emptyRight]] as const) {
+            cases.push({...cases[0]!, name, sql, reference: sql});
+          }
+        }
+        const paymentsOnly = cases[1]!;
+        for (const aggregate of ['SUM', 'COUNT', 'MIN', 'MAX'] as const) {
+          const axis = (region: string) =>
+            `${aggregate}(amount) FILTER (WHERE region = '${region}')`;
+          const sample = (region: string) => aggregate === 'COUNT'
+            ? `CAST(${axis(region)} AS DOUBLE) AS ${region}` : `${axis(region)} AS ${region}`;
+          cases.push({...paymentsOnly, name: 'pivot-' + aggregate.toLowerCase(),
+            sql: 'WITH input AS (SELECT amount, region FROM local.payments) SELECT east, west ' +
+              `FROM input PIVOT(${aggregate}(amount) FOR region IN ('east' AS east, 'west' AS west))`,
+            reference: `SELECT ${sample('east')}, ${sample('west')} FROM local.payments`});
+        }
+        for (const {name, sql, reference: contrast, sources, layout: chosen, inputs} of cases) {
+          try {
+            const result = (await reference.runAndReadAll(contrast)).getRowObjects();
+            const expected = JSON.parse(JSON.stringify(result, (_, value) =>
+              typeof value === 'bigint' ? value.toString() : value)) as object[];
+            await checkInstalledProjectQuery(`${name}-${rows}`, sql, expected, chosen, true, sources, inputs);
+          } catch (cause) {
+            failures.push(new Error(`${name} (${rows} input rows)`, {cause}));
+          }
+        }
+      } finally { reference.closeSync(); }
+    } finally { db.closeSync(); }
+  }
+  if (failures.length) throw new AggregateError(failures, 'Installed bounded SQL operators');
+}
+
 async function checkInstalledProjectQuery(
   name: string, sql: string, expected: readonly object[], layout: ProjectCsvLayout, checkCli = false,
   expectedSources?: readonly string[],
+  inputs = projectCsvBindingInputs(layout),
 ) {
-  const {files, connectors} = projectCsvBindingInputs(layout);
+  const {files, connectors} = inputs;
   const project = join(scratch.path, name);
   const directory = join(project, '.actql');
   const home = join(project, 'home');
@@ -8832,6 +8923,8 @@ try {
     await checkProjectCsvBindings();
   } else if (selection === '--project-csv-sets') {
     await checkProjectCsvSets();
+  } else if (selection === '--project-bounded-sql-operators') {
+    await checkProjectBoundedSqlOperators();
   } else if (selection === '--project-listing-union-content') {
     await checkProjectListingUnionContent();
   } else if (selection === '--pure-lookup-consumers') {
