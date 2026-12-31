@@ -6244,7 +6244,6 @@ pub struct ClientInferOccurrence {
   stage : Int32
   step : Int32
   preparation : @lowering_relation.BoundPrepared
-  // private fields
 }
 
 type ClientInferPendingEgress

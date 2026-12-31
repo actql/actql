@@ -2,17 +2,17 @@
 fn client_infer_selected_input(
   occurrence : ClientInferOccurrence,
 ) -> (@pipeline.Target, String)? {
-  if occurrence.input_content is Some(_) {
-    guard client_infer_original_input_target(occurrence) is Some(target) &&
-      client_task_fragment_input(
+  if client_infer_content_input(occurrence) is Some(input) {
+    let edge = input.receiver
+    guard client_task_fragment_input(
         @lower.bound_preparation(occurrence.preparation),
-        0,
-        @execution.OperationOperand(occurrence.step, 0),
+        @strategy.data_edge_input(edge),
+        @strategy.data_edge_input_origin(edge),
       )
       is Some((port, _)) else {
       return None
     }
-    return Some((target, port))
+    return Some((@strategy.data_edge_target(edge), port))
   }
   let graph = occurrence.owner.graph
   let task = occurrence.task

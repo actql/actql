@@ -530,6 +530,7 @@ fn expand_internal_carrier_tasks_with_work(
       supplied_slots.push({ ..slot, consumer: stage_tasks[slot.consumer][0], })
     }
   }
+  let mut content_receivers : Array[DataEdge]? = None
   for consumer, interval in task_intervals {
     carrier_work(work)
     let unit = interval.unit
@@ -555,14 +556,27 @@ fn expand_internal_carrier_tasks_with_work(
             }
             if producer != consumer {
               inputs.push(origin)
-              data.push({
+              let edge = {
                 producer,
                 target: @pipeline.Step(previous),
                 consumer,
                 input: slot,
                 source_input: None,
                 operation_input: position,
-              })
+              }
+              data.push(edge)
+              if operand == 0 &&
+                @lower.payload(node) is @lower.Infer(_) &&
+                @lower.prepared_serialization_steps(prepared).get(0)
+                is Some(first) &&
+                first <= previous {
+                carrier_work(work)
+                if content_receivers is Some(receivers) {
+                  receivers.push(edge)
+                } else {
+                  content_receivers = Some([edge])
+                }
+              }
             }
           }
           Some(@pipeline.Input(input)) => {
@@ -646,7 +660,7 @@ fn expand_internal_carrier_tasks_with_work(
     }
     results.push({ task, occurrence: result.occurrence, })
   }
-  Ok({
+  let expanded : CheckedDAG = {
     program: graph.program,
     source_free_root: graph.source_free_root,
     captured_prefix: graph.captured_prefix,
@@ -655,6 +669,7 @@ fn expand_internal_carrier_tasks_with_work(
     owners,
     stage_tasks,
     serialization_models: graph.serialization_models,
+    model_content_inputs: content_receivers.map(_ => Map([])),
     targets,
     task_inputs,
     task_intervals,
@@ -671,5 +686,115 @@ fn expand_internal_carrier_tasks_with_work(
     operations,
     numeric,
     results,
-  })
+  }
+  if content_receivers is Some(receivers) &&
+    expanded.model_content_inputs is Some(index) {
+    record_checked_model_content_inputs(expanded, receivers, index, work)
+  }
+  Ok(expanded)
+}
+
+///|
+/// Both static classification and Model preparation use this original
+/// receiving operand without resolving the path again.
+pub fn graph_model_content_input(
+  graph : CheckedDAG,
+  task : Int32,
+  step : Int32,
+) -> CheckedModelContentInput? {
+  guard graph.model_content_inputs is Some(index) &&
+    index.get(task) is Some(input) &&
+    input.receiver.operation_input == Some((step, 0)) else {
+    return None
+  }
+  Some(input)
+}
+
+///|
+fn record_checked_model_content_inputs(
+  graph : CheckedDAG,
+  receivers : Array[DataEdge],
+  index : Map[Int32, CheckedModelContentInput],
+  work : Ref[Int32],
+) -> Unit raise CarrierWorkStop {
+  for receiver in receivers {
+    let task = receiver.consumer
+    guard receiver.operation_input is Some((step, 0)) &&
+      resolve_checked_model_content_input(
+        graph,
+        receiver,
+        graph.task_intervals[task].unit,
+        step,
+        work,
+      )
+      is Some(input) else {
+      continue
+    }
+    carrier_work(work)
+    index[task] = input
+  }
+}
+
+///|
+fn resolve_checked_model_content_input(
+  graph : CheckedDAG,
+  receiver : DataEdge,
+  stage : Int32,
+  model_step : Int32,
+  work : Ref[Int32],
+) -> CheckedModelContentInput? raise CarrierWorkStop {
+  let model_task = receiver.consumer
+  let owner = graph.owners[model_task]
+  let prepared = @lower.bound_preparation(owner)
+  for task = model_task, step = model_step, target = receiver.target {
+    carrier_work(work)
+    guard target is @pipeline.Step(producer) &&
+      producer < step &&
+      @lower.node_at(prepared, producer) is Some(node) &&
+      graph_stage_operation_task(graph, stage, producer) is Some(original) else {
+      return None
+    }
+    let edge = if original == task {
+      None
+    } else {
+      // The operation's operand is nominal. Its slot comes from the actual
+      // receiving Task, which can have other earlier inputs.
+      carrier_work(work, amount=graph.task_inputs[task].length())
+      guard graph_task_operation_receiving_slot(graph, task, owner, step, 0)
+        is Some(slot) &&
+        graph.targets[original] == Some(target) &&
+        physical_equal(graph.owners[original], owner) else {
+        return None
+      }
+      let mut selected = if step == model_step && receiver.input == slot {
+        Some(receiver)
+      } else {
+        None
+      }
+      if step != model_step {
+        for port in graph.task_outputs[original] {
+          carrier_work(work)
+          if port is TaskDataOutput(edge) &&
+            edge.consumer == task &&
+            edge.input == slot &&
+            edge.operation_input == Some((step, 0)) {
+            guard selected is None && edge.target == target else { return None }
+            selected = Some(edge)
+          }
+        }
+      }
+      guard selected is Some(edge) else { return None }
+      Some(edge)
+    }
+    if @lower.payload(node) is @lower.Serialize(_) {
+      guard edge is Some(content) else { return None }
+      return Some({ receiver, content, })
+    }
+    guard !(@lower.payload(node) is @lower.Infer(_)) &&
+      @lower.node_input_count(node) == 1 &&
+      @lower.node_input_target(node, 0) is Some(previous) else {
+      return None
+    }
+    continue original, producer, previous
+  }
 }

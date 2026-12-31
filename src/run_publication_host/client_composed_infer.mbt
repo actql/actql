@@ -8,7 +8,6 @@ pub struct ClientInferOccurrence {
   stage : Int32
   step : Int32
   preparation : @lower.BoundPrepared
-  priv input_content : @strategy.DataEdge?
 }
 
 ///|

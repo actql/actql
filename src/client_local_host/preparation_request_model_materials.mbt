@@ -279,8 +279,7 @@ pub fn[I] prepare_request_model_contract_materials(
 // The fixed eight records cover the three captured cleanup functions and their
 // immutable method record, the occurrence/current/wire closures and iterator.
 // Their original references fit 32 slots and eight control words. Per Infer,
-// retain its nominal occurrence (3 refs/3 words, including the borrowed Content
-// edge), the execution reader's result
+// retain its nominal occurrence (2 refs/3 words), the execution reader's result
 // and wire callback (together bounded by 6 refs/1 word). Three simultaneously
 // growing vectors (occurrences/executions/graphs) retain old plus new backing,
 // bounded by 12N reference items through the existing collection geometry.
@@ -296,7 +295,7 @@ fn request_effect_static_model_controls_bytes(
   let n = count.to_int64()
   guard @shape.collection_construction_extent({
       records: 8L + 3L * n,
-      record_references: 32L + 9L * n,
+      record_references: 32L + 8L * n,
       record_words: 8L + 4L * n,
       reference_arrays: 3L,
       reference_items: 12L * n,
