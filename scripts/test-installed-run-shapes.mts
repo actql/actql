@@ -467,11 +467,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
     ...(additionalResultNames.length > 0 ? {additionalResultNames} : {}),
     ...('resultName' in testCase ? {
-      resultName, engineStoreDefaultsFile, csvInputs: {
-        events: providerCases.csv.events,
-        labels: providerCases.csv.labels,
-        ...(testCase.store ? {extras: providerCases.csv.extras} : {}),
-      },
+      resultName, engineStoreDefaultsFile,
+      csvInputs: 'csvInputs' in testCase ? testCase.csvInputs : providerCases.csv,
     } : {}),
     ...(testCase.csv ? {
       resultPayloadBytes: 65_536, secondTable: testCase.secondTable,

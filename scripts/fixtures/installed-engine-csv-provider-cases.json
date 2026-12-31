@@ -1,8 +1,7 @@
 {
   "csv": {
     "events": "id,name\n1,a\n2,b\n",
-    "labels": "id,name\n1,a\n2,d\n",
-    "extras": "id,name\n5,e\n6,f\n"
+    "labels": "id,name\n1,a\n2,d\n"
   },
   "cases": [
     {
@@ -309,7 +308,7 @@
       "name": "f67-three-csv-store",
       "program": "original.json",
       "format": "json",
-      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f67-three-csv-store\",\n  \"stages\": [\n    {\n      \"id\": \"main\",\n      \"inputs\": {\n        \"events\": {\n          \"connector\": \"local\",\n          \"resource\": \"events\",\n          \"view\": \"records\"\n        },\n        \"labels\": {\n          \"connector\": \"local\",\n          \"resource\": \"labels\",\n          \"view\": \"records\"\n        },\n        \"extras\": {\n          \"connector\": \"local\",\n          \"resource\": \"extras\",\n          \"view\": \"records\"\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"events\",\n          \"append\": {\n            \"with\": \"labels\"\n          },\n          \"as\": \"combined\"\n        },\n        {\n          \"from\": \"combined\",\n          \"append\": {\n            \"with\": \"extras\"\n          },\n          \"as\": \"all_rows\"\n        },\n        {\n          \"as\": \"attachment\",\n          \"serialize\": {\n            \"format\": \"jsonl\",\n            \"fields\": [\n              \"id\",\n              \"name\"\n            ],\n            \"name\": \"one.jsonl\",\n            \"bounds\": {\n              \"max_rows\": 6,\n              \"max_bytes\": 512\n            },\n            \"order_by\": [\n              {\n                \"field\": \"id\",\n                \"dir\": \"asc\",\n                \"nulls\": \"last\"\n              },\n              {\n                \"field\": \"name\",\n                \"dir\": \"asc\",\n                \"nulls\": \"last\"\n              }\n            ]\n          },\n          \"from\": \"all_rows\"\n        }\n      ],\n      \"results\": {\n        \"answer\": {\n          \"from\": \"attachment\",\n          \"fields\": [\n            \"name\",\n            \"content\",\n            \"media_type\",\n            \"size_bytes\",\n            \"row_count\"\n          ]\n        }\n      },\n      \"effects\": {\n        \"save00\": {\n          \"command\": {\n            \"from\": {\n              \"result\": \"answer\"\n            },\n            \"target\": {\n              \"published_store\": {\n                \"target_ref\": \"connector://destination/files\",\n                \"mapping_ref\": \"mapping:destination.local.files.store.v1\"\n              }\n            },\n            \"contract\": \"command:destination.local.files.store.v1\",\n            \"input\": {\n              \"path\": {\n                \"field\": \"name\"\n              },\n              \"content\": {\n                \"field\": \"content\"\n              }\n            }\n          }\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"main\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n",
+      "source": "{\n  \"id\": \"three-csv-append-store\",\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"result\": \"answer\",\n        \"stage\": \"main\"\n      }\n    }\n  },\n  \"stages\": [\n    {\n      \"effects\": {\n        \"save00\": {\n          \"command\": {\n            \"contract\": \"command:destination.local.files.store.v1\",\n            \"from\": {\n              \"result\": \"answer\"\n            },\n            \"input\": {\n              \"content\": {\n                \"field\": \"content\"\n              },\n              \"path\": {\n                \"field\": \"name\"\n              }\n            },\n            \"target\": {\n              \"published_store\": {\n                \"mapping_ref\": \"mapping:destination.local.files.store.v1\",\n                \"target_ref\": \"connector://destination/files\"\n              }\n            }\n          }\n        }\n      },\n      \"id\": \"main\",\n      \"inputs\": {\n        \"events\": {\n          \"connector\": \"local\",\n          \"resource\": \"events\",\n          \"view\": \"records\"\n        },\n        \"labels\": {\n          \"connector\": \"local\",\n          \"resource\": \"labels\",\n          \"view\": \"records\"\n        },\n        \"extras\": {\n          \"connector\": \"local\",\n          \"resource\": \"extras\",\n          \"view\": \"records\"\n        }\n      },\n      \"results\": {\n        \"answer\": {\n          \"fields\": [\n            \"name\",\n            \"content\",\n            \"media_type\",\n            \"size_bytes\",\n            \"row_count\"\n          ],\n          \"from\": \"attachment\"\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"events\",\n          \"append\": {\n            \"with\": \"labels\"\n          },\n          \"as\": \"first_two\"\n        },\n        {\n          \"from\": \"first_two\",\n          \"append\": {\n            \"with\": \"extras\"\n          },\n          \"as\": \"all_rows\"\n        },\n        {\n          \"from\": \"all_rows\",\n          \"assert_rows\": {\n            \"unique_by\": [\n              \"id\"\n            ]\n          },\n          \"as\": \"unique\"\n        },\n        {\n          \"from\": \"unique\",\n          \"serialize\": {\n            \"format\": \"jsonl\",\n            \"fields\": [\n              \"id\",\n              \"name\"\n            ],\n            \"name\": \"one.jsonl\",\n            \"bounds\": {\n              \"max_rows\": 6,\n              \"max_bytes\": 512\n            },\n            \"order_by\": [\n              {\n                \"field\": \"id\",\n                \"dir\": \"asc\",\n                \"nulls\": \"last\"\n              }\n            ]\n          },\n          \"as\": \"attachment\"\n        }\n      ]\n    }\n  ],\n  \"version\": \"actql/0.1\"\n}\n",
       "resultName": "answer",
       "csv": true,
       "secondTable": true,
@@ -317,8 +316,13 @@
       "expectedPosts": [],
       "expectedRows": [],
       "store": true,
-      "expectedStoreBody": "{\"id\":1,\"name\":\"a\"}\n{\"id\":1,\"name\":\"a\"}\n{\"id\":2,\"name\":\"b\"}\n{\"id\":2,\"name\":\"d\"}\n{\"id\":5,\"name\":\"e\"}\n{\"id\":6,\"name\":\"f\"}\n",
-      "attachmentRows": 6
+      "expectedStoreBody": "{\"id\":1,\"name\":\"a\"}\n{\"id\":2,\"name\":\"b\"}\n{\"id\":3,\"name\":\"c\"}\n{\"id\":4,\"name\":\"d\"}\n{\"id\":5,\"name\":\"e\"}\n{\"id\":6,\"name\":\"f\"}\n",
+      "attachmentRows": 6,
+      "csvInputs": {
+        "events": "id,name\n1,a\n2,b\n",
+        "labels": "id,name\n3,c\n4,d\n",
+        "extras": "id,name\n5,e\n6,f\n"
+      }
     }
   ]
 }
