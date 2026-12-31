@@ -57,7 +57,7 @@ fn client_effect_original_infer_native_read_profile(
 }
 
 ///|
-fn read_client_effect_original_native_read_profile(
+fn read_client_model_original_native_read_profile(
   cursor : @decode.Cursor?,
   infer : (String, String)?,
 ) -> Result[String?, ClientValuesRunMaterialsIssue] {
@@ -123,26 +123,15 @@ fn restore_client_effect_original_infer(
         Ok(value) => value
         Err(_) => return Err(missing)
       }
-      let keyed_native_read = match native_read_profile {
-        None => None
-        Some(wire) => {
-          let profile = match
-            @publication.admit_file_read_profile_contract(
-              wire,
-              limits.max_evidence_bytes,
-              limits.max_evidence_nodes,
-              limits.max_evidence_depth,
-            ) {
-            Ok(value) => value
-            Err(_) => return Err(missing)
-          }
-          let keyed = match
-            select_client_effect_model_keyed_acquisition(prepared, occurrence) {
-            Ok(Some(value)) => value
-            _ => return Err(missing)
-          }
-          Some((keyed, profile))
-        }
+      let keyed_native_read = match
+        read_client_model_keyed_plan_input(
+          KeyedEffect(prepared),
+          occurrence,
+          native_read_profile,
+          limits,
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(missing)
       }
       match
         issue_installed_client_composed_infer_plan_graph(
@@ -160,6 +149,38 @@ fn restore_client_effect_original_infer(
     }
     _ => Err(missing)
   }
+}
+
+///|
+/// Rebuild the checked Lookup component using its original serialized profile.
+/// The Run material reader still verifies the reconstructed Run identity.
+fn read_client_model_keyed_plan_input(
+  owner : ClientKeyedProgramOwner,
+  occurrence : ClientInferOccurrence,
+  native_read_profile : String?,
+  limits : ClientValuesRunMaterialsLimits,
+) -> Result[
+  (ClientKeyedAcquisition, @publication.PublicationContract)?,
+  ClientInferPlanGraphIssue,
+] {
+  guard native_read_profile is Some(wire) else { return Ok(None) }
+  guard @publication.admit_file_read_profile_contract(
+      wire,
+      limits.max_evidence_bytes,
+      limits.max_evidence_nodes,
+      limits.max_evidence_depth,
+    )
+    is Ok(profile) else {
+    return Err(UnsupportedProgram)
+  }
+  let selected = match owner {
+    KeyedPure(prepared) =>
+      select_client_pure_model_keyed_acquisition(prepared, occurrence)
+    KeyedEffect(prepared) =>
+      select_client_effect_model_keyed_acquisition(prepared, occurrence)
+  }
+  guard selected is Ok(Some(keyed)) else { return Err(UnsupportedProgram) }
+  Ok(Some((keyed, profile)))
 }
 
 ///|

@@ -321,12 +321,20 @@ pub fn[I] prepare_request_model_graph(
       let keyed_native_read = match keyed_native_profile {
         None => None
         Some(profile) => {
-          guard prepared is Effect(effect) &&
-            serialization is None &&
-            @publication_host.select_client_effect_model_keyed_acquisition(
-              effect, occurrence,
-            )
-            is Ok(Some(keyed)) else {
+          guard serialization is None else {
+            return Err(Preparation(ForeignOriginal))
+          }
+          let selected = match prepared {
+            Pure(program) =>
+              @publication_host.select_client_pure_model_keyed_acquisition(
+                program, occurrence,
+              )
+            Effect(effect) =>
+              @publication_host.select_client_effect_model_keyed_acquisition(
+                effect, occurrence,
+              )
+          }
+          guard selected is Ok(Some(keyed)) else {
             return Err(Preparation(ForeignOriginal))
           }
           Some((keyed, profile))

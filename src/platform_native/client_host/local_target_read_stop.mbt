@@ -20,7 +20,7 @@ fn NativeClientWorkFirstStart::effect_work_start(
   self : Self,
 ) -> NativeValuesWorkStart? {
   match self.origin {
-    FirstPhysicalStart(_) | ObservedModelTerminal =>
+    FirstPhysicalStart(_, _) | ObservedModelTerminal =>
       Some(FirstValuesStart(self))
     ModelEffectContinuation(_) => None
     TargetReadContinuation(claim) =>

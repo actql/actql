@@ -170,17 +170,9 @@ fn NativeClientMockModelWork::persist_original_lookup_page(
     let reads = Some(operations.reads)
     let result = host.journal.transaction_with_reads(
       () => {
-        let record = match host.journal.retained(self.request, reads~) {
-          Ok(Some(value)) => value
-          Ok(None) => return Err(CustodyLost)
-          Err(issue) => return Err(issue)
-        }
-        if !record.dispatch_reserved ||
-          !record.physical_start_claimed ||
-          record.effect_material_originals is None ||
-          record.checkpoint is Some(_) ||
-          @publication.publication_contract_identity(record.definition) != run {
-          return Err(ForeignRun)
+        if self.require_lookup_original_write(host.journal, operations.reads)
+          is Err(issue) {
+          return Err(issue)
         }
         let stored_activation = match
           read_client_journal_value(
@@ -261,44 +253,55 @@ fn NativeClientMockModelWork::persist_original_lookup_page(
 }
 
 ///|
-/// Reopen the immutable page pair under the original claim fence. Reading
-/// these Journal values does not install a first start or any dispatch right.
+/// Reopen the immutable page pair under the Model Work's recorded owner.
+/// The existing Read also checks the current Account and exact Run cut.
 fn NativeClientMockModelWork::read_model_lookup_pages(
   self : Self,
-  claim : NativeClaimedModelResume,
+  connection : String,
   snapshot : @host.ClientLookupReconstruction,
   limits : @execution.RetainedRowDecodeLimits,
 ) -> Result[Array[@host.ClientLookupOriginalPage], NativeLocalAdoptionIssue] {
   let run = @publication.publication_contract_identity(self.definition)
   let scope = @host.client_request_scope_cid(self.request)
-  self.capture.with_original_journal_queries((host, queries) => {
-    let reads = queries.access()
-    queries.with_original_journal_snapshot(reads, () => {
-      guard self.claimed_model_resume() is Some(original) &&
-        physical_equal(original, claim) &&
+  guard self.resumption is Some({ owner, mode: ClaimedModel, .. }) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  owner.with_recorded_model_run(
+    self.capture,
+    self.principal,
+    connection,
+    self.current_time,
+    (record, queries, current, at) => {
+      let reads = queries.access()
+      guard self.capture.opening is JournalAcquired(host) &&
         !self.closed &&
         !self.closing &&
-        run == claim.selected.run_definition_cid() &&
-        require_resumed_effect_model_progress(
-          host.journal,
-          reads,
-          claim,
-          (self.current_time)(),
+        !record.cancellation_requested() &&
+        @publication.publication_contract_identity(record.definition) == run &&
+        current() else {
+        return Err(AuthorizationDenied)
+      }
+      if owner is CheckpointOwner(claim) &&
+        require_resumed_effect_model_progress(host.journal, reads, claim, at)
+        is Err(issue) {
+        return Err(
+          match issue {
+            Journal(original) => original
+            _ => AuthorizationDenied
+          },
         )
-        is Ok(record) else {
-        return Err(Journal(AuthorizationDenied))
       }
       let pages = Array(capacity=snapshot.bindings.length())
       for index, binding in snapshot.bindings {
         let key = run + ":" + binding.slot
         fn read_original(
           table : String,
-        ) -> Result[Bytes, NativeLocalAdoptionIssue] {
+        ) -> Result[Bytes, NativeClientRunJournalIssue] {
           match
             read_client_journal_value(host.database, table, key, Some(reads)) {
             Ok(value) => Ok(value.body)
-            Err(@sqlite.NotFound) => Err(Journal(CustodyLost))
-            Err(issue) => Err(Journal(Physical(issue)))
+            Err(@sqlite.NotFound) => Err(CustodyLost)
+            Err(issue) => Err(Physical(issue))
           }
         }
         let activation = match
@@ -318,14 +321,14 @@ fn NativeClientMockModelWork::read_model_lookup_pages(
               limits.max_depth,
             )
             is Some(quote) else {
-            return Err(Journal(CapacityExceeded))
+            return Err(CapacityExceeded)
           }
           if queries.fund_read_metadata(
               @execution.execution_capacity_retained_bytes(quote),
               @execution.execution_capacity_execution_bytes(quote),
             )
             is Err(issue) {
-            return Err(Journal(issue))
+            return Err(issue)
           }
         }
         guard binding.read_page(
@@ -340,19 +343,17 @@ fn NativeClientMockModelWork::read_model_lookup_pages(
             limits.max_depth,
           )
           is Some(saved) else {
-          return Err(Journal(CustodyLost))
+          return Err(CustodyLost)
         }
         pages.push(saved)
       }
       guard !self.closed &&
         !self.closing &&
-        claim.owns_recorded_model_response(record, (self.current_time)()) else {
-        return Err(Journal(AuthorizationDenied))
+        current() &&
+        owner.owns_recorded_model_response(record, (self.current_time)()) else {
+        return Err(AuthorizationDenied)
       }
-      host.journal
-      .recheck_model_run_cut(self.request, reads)
-      .map(_ => pages)
-      .map_err(issue => Journal(issue))
-    })
-  })
+      host.journal.recheck_model_run_cut(self.request, reads).map(_ => pages)
+    },
+  )
 }

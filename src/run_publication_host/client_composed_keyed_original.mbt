@@ -46,6 +46,27 @@ pub fn select_client_effect_model_keyed_acquisition(
   guard client_infer_occurrence_matches_effect(occurrence, prepared) else {
     return Err(ForeignPipeline)
   }
+  select_client_model_keyed_acquisition(KeyedEffect(prepared), occurrence)
+}
+
+///|
+/// Bind the native Lookup component to the Pure Model's actual input.
+pub fn select_client_pure_model_keyed_acquisition(
+  prepared : PreparedClientProgram,
+  occurrence : ClientInferOccurrence,
+) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
+  guard client_infer_occurrence_matches(occurrence, prepared) &&
+    !@strategy.graph_program_has_effects(prepared.graph) else {
+    return Err(ForeignPipeline)
+  }
+  select_client_model_keyed_acquisition(KeyedPure(prepared), occurrence)
+}
+
+///|
+fn select_client_model_keyed_acquisition(
+  owner : ClientKeyedProgramOwner,
+  occurrence : ClientInferOccurrence,
+) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
   if client_infer_composed_source_origin(occurrence) is Some(origin) &&
     client_infer_occurrence_coordinates(origin) !=
     client_infer_occurrence_coordinates(occurrence) {
@@ -55,12 +76,13 @@ pub fn select_client_effect_model_keyed_acquisition(
     Err(issue) => Err(issue)
     Ok(None) => Ok(None)
     Ok(Some((stage, input, join))) =>
-      prepare_client_effect_keyed_acquisition(
-        prepared,
+      prepare_client_keyed_acquisition_owned(
+        owner,
+        occurrence.owner,
         stage,
         input,
         1000000,
-        join_step=Some(join),
+        Some(join),
       ).map(value => Some(value))
   }
 }
@@ -520,7 +542,7 @@ fn client_composed_keyed_original_current(
   match value.origin {
     SourceEffectOrigin(_) =>
       return client_effect_keyed_composed_original_current(value)
-    SourceReadOrigin(prepared, run, _) =>
+    SourceReadOrigin(prepared, run, _, _) =>
       return client_compiled_run_matches(value.compiled, prepared) &&
         client_keyed_acquisition_matches_program(value.keyed, prepared) &&
         client_source_keyed_composed_prefix_current(value, run)
@@ -731,6 +753,39 @@ pub fn client_composed_keyed_request_model_rows(
 }
 
 ///|
+fn client_keyed_original_source_inventory_matches(
+  original : ClientComposedKeyedOriginal,
+  sources : Array[@query.CapturedInputSource],
+) -> Bool {
+  if physical_equal(sources, original.sources) {
+    return true
+  }
+  match original.origin {
+    SourceReadOrigin(_, _, _, _) => {
+      for rank, source in original.sources {
+        guard client_keyed_native_direct_index(original, rank) is Some(index) &&
+          sources.get(index) is Some(actual) &&
+          physical_equal(actual, source) else {
+          return false
+        }
+      }
+      true
+    }
+    _ => {
+      if sources.length() != original.sources.length() {
+        return false
+      }
+      for index, source in sources {
+        if !physical_equal(source, original.sources[index]) {
+          return false
+        }
+      }
+      true
+    }
+  }
+}
+
+///|
 pub fn client_composed_keyed_lookup_sources_match(
   lookup : ClientKeyedLookupInput,
   occurrence : ClientInferOccurrence,
@@ -745,14 +800,9 @@ pub fn client_composed_keyed_lookup_sources_match(
     ) &&
     client_composed_keyed_original_model_plan(original) is Some(original_plan) &&
     client_infer_occurrence_matches_plan(occurrence, original_plan) &&
-    sources.length() == original.sources.length() &&
+    client_keyed_original_source_inventory_matches(original, sources) &&
     client_composed_keyed_original_current(original) else {
     return false
-  }
-  for index, source in sources {
-    if !physical_equal(source, original.sources[index]) {
-      return false
-    }
   }
   true
 }
@@ -770,7 +820,6 @@ fn client_composed_keyed_retained_observation_sources_match(
     lookup.left.lookup_issue is None &&
     lookup.left.source is None &&
     lookup.left.composed is Some(original) &&
-    original.host is Some(host) &&
     physical_equal(original.keyed, lookup.left.acquisition) &&
     physical_equal(
       lookup.ledger,
@@ -778,12 +827,30 @@ fn client_composed_keyed_retained_observation_sources_match(
     ) &&
     client_composed_keyed_original_model_plan(original) is Some(original_plan) &&
     client_infer_occurrence_matches_keyed_source(occurrence, original.keyed) &&
-    sources.length() == original.sources.length() &&
+    client_keyed_original_source_inventory_matches(original, sources) &&
     lookup.identity is Some(_) &&
     lookup.holding is Some(holding) &&
     !@resources.reservation_open(lookup.reservation) &&
+    @resources.holding_available(lookup.ledger, holding) else {
+    return false
+  }
+  if original.origin is SourceReadOrigin(prepared, run, index, _) {
+    let graph = @strategy.captured_dag_graph(run)
+    return client_compiled_run_matches(original.compiled, prepared) &&
+      check_client_compiled_run_definition(
+        original.compiled,
+        original.definition,
+      )
+      is Ok(_) &&
+      bound_client_keyed_source_port(original.keyed, graph)
+      is Some((port, _, _)) &&
+      port == index &&
+      lookup.native_completion is Some(_)
+  }
+  guard original.host is Some(host) &&
+    client_composed_keyed_original_model_scope(original) is Some(scope) &&
     client_composed_keyed_retained_scope_current(
-      client_composed_keyed_original_model_scope(original).unwrap(),
+      scope,
       original.compiled,
       original.definition,
       original_plan,
@@ -791,13 +858,6 @@ fn client_composed_keyed_retained_observation_sources_match(
       holding,
     ) else {
     return false
-  }
-  if !physical_equal(sources, original.sources) {
-    for index, source in sources {
-      if !physical_equal(source, original.sources[index]) {
-        return false
-      }
-    }
   }
   if !client_composed_keyed_host_source_inventory_match(
       host,
@@ -814,7 +874,7 @@ fn client_composed_keyed_retained_observation_sources_match(
   lookup.left.lookup_issue is None &&
   lookup.holding.map(actual => physical_equal(actual, holding)).unwrap_or(false) &&
   client_composed_keyed_retained_scope_current(
-    client_composed_keyed_original_model_scope(original).unwrap(),
+    scope,
     original.compiled,
     original.definition,
     original_plan,
@@ -826,14 +886,22 @@ fn client_composed_keyed_retained_observation_sources_match(
 ///|
 fn client_keyed_lookup_task_completed(lookup : ClientKeyedLookupInput) -> Bool {
   guard lookup.left.composed is Some(original) &&
-    original.host is Some(host) &&
     client_keyed_acquisition_coordinates(original.keyed) is Some((_, task, _)) else {
     return false
   }
-  @strategy.captured_task_completed(
-    @strategy.captured_effect_run_dag(host),
-    task,
-  )
+  match original.origin {
+    SourceReadOrigin(_, run, _, Some(_)) =>
+      @strategy.captured_task_completed(run, task)
+    _ =>
+      original.host
+      .map(host => {
+        @strategy.captured_task_completed(
+          @strategy.captured_effect_run_dag(host),
+          task,
+        )
+      })
+      .unwrap_or(false)
+  }
 }
 
 ///|
@@ -891,8 +959,25 @@ fn client_composed_keyed_lookup_has_source_producer(
         client_infer_occurrence_matches_keyed_source(occurrence, original.keyed)
       )
     ) &&
-    sources.length() == original.sources.length() else {
+    client_keyed_original_source_inventory_matches(original, sources) else {
     return false
+  }
+  if original.origin is SourceReadOrigin(_, run, index, _) {
+    guard @strategy.captured_dag_graph(run).bound_source_decisions()
+      is Ok(decisions) &&
+      decisions.lookup_left_acquisitions(index) is Some(left) &&
+      sources.get(slot) is Some(source) else {
+      return false
+    }
+    return left.any(acquisition => {
+      decisions
+      .at(acquisition)
+      .map(decision => {
+        decision.direct_read_index() == Some(slot) &&
+        client_bound_direct_source_matches(run, decision, source)
+      })
+      .unwrap_or(false)
+    })
   }
   guard original.host is Some(host) &&
     sources.get(slot) is Some(source) &&
@@ -1178,7 +1263,7 @@ fn client_composed_keyed_original_prefix_available(
   original : ClientComposedKeyedOriginal,
 ) -> Bool {
   match original.origin {
-    SourceReadOrigin(_, _, _) => true
+    SourceReadOrigin(_, _, _, _) => true
     _ =>
       original.host is Some(_) &&
       client_composed_keyed_original_identity(original) is Some(identity) &&

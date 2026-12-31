@@ -2323,7 +2323,8 @@ pub(all) struct ClientInstalledPendingKeyedInput {
   acquisition : @run_publication_host.ClientKeyedAcquisition
   compiled : @run_publication_host.ClientCompiledRun
   definition : @run_publication.PublicationContract
-  receive : async (@run_publication_host.ClientKeyedLeftRead, Array[@client_row_source_host.RowSourceCapture], @physical_resources.Ledger) -> Result[@run_publication_host.ClientKeyedLookupInput, LocalValuesExecutionIssue] noraise
+  original : (Int32) -> @client_row_source_host.RowCapturedInput?
+  receive : async (@run_publication_host.ClientKeyedLeftRead, Array[@client_row_source_host.RowCapturedInput], @physical_resources.Ledger) -> Result[@run_publication_host.ClientKeyedLookupInput, LocalValuesExecutionIssue] noraise
   refuse : (@run_publication_host.ClientKeyedRequestIssue) -> LocalValuesExecutionIssue
 }
 
@@ -2528,6 +2529,7 @@ type ClientLogicalObservationRecord
 pub(all) struct ClientModelPublicationSources {
   captures : Array[@execution_query.CapturedInputSource]
   evidence : Array[@run_publication.RunEvidenceValue]
+  lookup : @run_publication_host.ClientKeyedLookupInput?
   started_at : String
   completed_at : String
 }

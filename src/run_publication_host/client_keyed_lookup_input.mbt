@@ -1141,7 +1141,7 @@ pub fn complete_client_keyed_lookup_dag_input(
     return Err(ForeignLeft)
   }
   guard lookup.left.composed is Some(original) &&
-    original.origin is SourceReadOrigin(owner, same, selected) &&
+    original.origin is SourceReadOrigin(owner, same, selected, _) &&
     physical_equal(owner, prepared) &&
     physical_equal(same, run) &&
     selected == lookup_index &&
@@ -1245,7 +1245,7 @@ pub fn client_keyed_lookup_dag_matches(
     ) ||
     (
       lookup.left.composed is Some(original) &&
-      original.origin is SourceReadOrigin(owner, same, _) &&
+      original.origin is SourceReadOrigin(owner, same, _, _) &&
       physical_equal(owner, prepared) &&
       physical_equal(same, run) &&
       @strategy.source_inputs_dag_matches_original(

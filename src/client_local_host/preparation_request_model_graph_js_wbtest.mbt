@@ -4260,6 +4260,7 @@ async fn run_csv_model_publication(
     source_inputs=Some({
       captures: [@row_source_host.row_capture_source(capture).unwrap()],
       evidence: captured_sources,
+      lookup: None,
       started_at: "2026-11-12T00:00:00.000Z",
       completed_at: "2026-11-12T00:00:02.000Z",
     }),

@@ -1074,11 +1074,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     registered,
     current,
     start => {
-      work.first_start = Some(start)
+      work.bind_lookup_first_start(start) |> ignore
       retain_start(accepted, start, operation, store)
     },
     target_recovery,
   )
+  guard work.first_start is Some(bound) && physical_equal(bound, original_start) else {
+    raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  }
   if !self.require_target_reads(
       journal,
       policy,

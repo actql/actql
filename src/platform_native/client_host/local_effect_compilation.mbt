@@ -881,7 +881,7 @@ pub fn native_local_file_effect_model_occurrences(
 ///|
 /// Borrow the exact adopted file read profile for a checked keyed component.
 /// An absent or ambiguous original cannot become an unkeyed Graph.
-pub fn native_local_effect_keyed_model_profile(
+pub fn native_local_keyed_model_profile(
   occurrence : @host.ClientInferOccurrence,
   listings : NativeLocalListingOrigins,
 ) -> Result[
@@ -963,7 +963,7 @@ fn[I, E] prepare_file_effect_model_graphs(
       Err(issue) => return Err(issue)
     }
     if in_preparation(() => {
-        native_local_effect_keyed_model_profile(occurrence, listings)
+        native_local_keyed_model_profile(occurrence, listings)
         .bind(profile => {
           prepare_file_effect_model_graph(
             parent,

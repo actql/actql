@@ -29,6 +29,31 @@ pub fn client_keyed_lookup_native_completion(
 }
 
 ///|
+/// Only the exact bound Pure Run can publish the evidence held by its
+/// Lookup receiver. Matching retained data or sharing a Ledger is insufficient.
+pub fn client_model_keyed_lookup_publication_original(
+  lookup : ClientKeyedLookupInput,
+  run : @strategy.CapturedDAG,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> ClientKeyedNativeCompletion? {
+  guard lookup.left.composed is Some(original) &&
+    original.origin is SourceReadOrigin(_, owner, _, Some(plan)) &&
+    physical_equal(owner, run) &&
+    physical_equal(original.compiled, compiled) &&
+    physical_equal(original.definition, definition) &&
+    client_keyed_lookup_task_completed(lookup) &&
+    client_composed_keyed_retained_observation_sources_match(
+      lookup,
+      plan.occurrence,
+      original.sources,
+    ) else {
+    return None
+  }
+  client_keyed_lookup_native_completion(lookup)
+}
+
+///|
 // Finish before converting the original reservation to a holding and before
 // claiming the Model Read. Failure retains the same original spent counters,
 // captured children and peak backing for their existing cleanup owner.

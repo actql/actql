@@ -39,7 +39,7 @@ fn client_source_keyed_composed_prefix_current(
     @row_host.row_captured_inputs_count(original.captures) {
     return false
   }
-  if original.origin is SourceReadOrigin(_, saved_run, saved_index) &&
+  if original.origin is SourceReadOrigin(_, saved_run, saved_index, _) &&
     (
       !physical_equal(saved_run, run) ||
       saved_index != lookup_index ||
@@ -186,8 +186,19 @@ pub fn prepare_client_query_bound_keyed_left(
   }
   let sources = rows.filter_map(@row_host.row_captured_input_source)
   guard sources.length() == rows.length() else { return Err(ForeignLeft) }
+  guard compiled.compilation is Tasks(compilation) else {
+    return Err(ForeignLeft)
+  }
+  let mut model = None
+  for plan in compilation.infers {
+    if client_infer_plan_native_keyed_acquisition(plan) is Some(acquisition) &&
+      physical_equal(acquisition, keyed) {
+      guard model is None else { return Err(ForeignLeft) }
+      model = Some(plan)
+    }
+  }
   prepare_bound_client_keyed_left(
-    SourceReadOrigin(prepared, run, lookup_index),
+    SourceReadOrigin(prepared, run, lookup_index, model),
     compiled,
     definition,
     keyed,

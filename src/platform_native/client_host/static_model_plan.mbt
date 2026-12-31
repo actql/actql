@@ -314,7 +314,7 @@ pub fn[I] NativeLocalJournalCapture::static_model_graphs(
     NativeStaticModelIssue,
   ],
 ) -> Result[Array[@host.ClientInferPlanGraph], NativeStaticModelIssue] {
-  let (occurrences, has_source) = borrowed
+  let (occurrences, _) = borrowed
   let read : StaticModelRead = {
     journal: self,
     settings,
@@ -343,9 +343,14 @@ pub fn[I] NativeLocalJournalCapture::static_model_graphs(
     }
     let prepared = in_preparation(() => {
       let count = if index == 0 { occurrences.length() } else { 0 }
+      let keyed_native_profile = match
+        native_local_keyed_model_profile(occurrence, settings.listings) {
+        Ok(profile) => profile
+        Err(_) => return Err(StaticKeyed)
+      }
       if kind == @local.Pure {
         return prepare_native_model_request_graph(
-            parent, input, occurrence, execution, contracts, count, has_source,
+            parent, input, occurrence, execution, contracts, count, keyed_native_profile,
           )
           .map(pair => graphs.push(pair.0))
           .map_err(issue => {
@@ -354,11 +359,6 @@ pub fn[I] NativeLocalJournalCapture::static_model_graphs(
               _ => StaticBounds
             }
           })
-      }
-      let keyed_native_profile = match
-        native_local_effect_keyed_model_profile(occurrence, settings.listings) {
-        Ok(profile) => profile
-        Err(_) => return Err(StaticKeyed)
       }
       prepare_file_effect_graph_and_bounds(
         parent, input, occurrence, execution, contracts, count, route, keyed_native_profile,

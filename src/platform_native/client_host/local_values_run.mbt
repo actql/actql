@@ -1059,6 +1059,7 @@ pub struct NativeLocalModelSource {
   site : NativeLocalSiteInventory?
   priv catalog : NativeLocalInputCatalog
   priv inputs : Array[NativeModelInputOriginal]
+  priv keyed : NativeLocalSiteKeyedPlan?
   priv approval : ModelApprovalSelection
   priv project : InstalledView?
 }
@@ -1141,9 +1142,24 @@ fn NativeLocalInputCatalog::model_inputs(
   }) else {
     return None
   }
+  guard native_local_site_keyed_selection(prepared, catalog) is Ok(keyed) else {
+    return None
+  }
+  if keyed is Some((_, selected)) {
+    guard selected.view is Some(view) && !(selected.position is MissingOriginal) else {
+      return None
+    }
+    match view.owner {
+      Declaration => declarations = catalog.files
+      Project => selected_project = Some(view)
+      Registered => selected_site = catalog.site
+    }
+    approval = approval.participating(selected.position)
+  }
   Some({
     catalog,
     inputs,
+    keyed: keyed.map(pair => pair.0),
     declarations,
     project: selected_project,
     site: selected_site,
@@ -1160,6 +1176,7 @@ fn NativeLocalInputCatalog::direct_engine(
   prepared : @host.PreparedClientProgram,
 ) -> NativeLocalResidentSourceSettingsOriginal? {
   guard self.model_inputs(prepared) is Some(binding) &&
+    binding.keyed is None &&
     binding.resident is Some(engine) else {
     return None
   }

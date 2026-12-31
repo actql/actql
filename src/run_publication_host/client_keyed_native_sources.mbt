@@ -69,6 +69,39 @@ fn native_source_metadata_phase(
 }
 
 ///|
+fn client_keyed_native_direct_index(
+  original : ClientComposedKeyedOriginal,
+  index : Int32,
+) -> Int32? {
+  match original.origin {
+    SourceReadOrigin(_, run, lookup, _) => {
+      guard @strategy.captured_dag_graph(run).bound_source_decisions()
+        is Ok(decisions) &&
+        decisions.lookup_left_acquisitions(lookup) is Some(left) &&
+        left.get(index) is Some(acquisition) else {
+        return None
+      }
+      decisions.at(acquisition).bind(decision => decision.direct_read_index())
+    }
+    ModelOrigin(_, _) | SourceEffectOrigin(_) => Some(index)
+  }
+}
+
+///|
+/// The source evidence order is the exact checked left ancestry. The host
+/// uses its original Direct index to borrow the corresponding capture.
+pub fn client_keyed_native_source_index(
+  lookup : ClientKeyedLookupInput,
+  rank : Int32,
+) -> Int32? {
+  guard lookup.left.composed is Some(original) &&
+    original.sources.get(rank) is Some(_) else {
+    return None
+  }
+  client_keyed_native_direct_index(original, rank)
+}
+
+///|
 /// Identify and bind ONE actual already-captured Source before dispatch.
 /// The same lookup backs each actual scan peak and closed protocol metadata.
 /// No Model Read is claimed while later acquisition may still mutate its census.
@@ -93,8 +126,7 @@ pub fn prepare_client_keyed_native_source_evidence(
   guard client_keyed_native_left_identity(lookup) is Some(left) &&
     native_source_metadata_phase(lookup, index) &&
     lookup.left.composed is Some(composed) &&
-    composed.keyed.program is KeyedEffect(prepared) &&
-    prepared_client_effect_request_scope(prepared, request) is Ok(_) &&
+    client_composed_keyed_original_request_matches(composed, request) &&
     composed.sources.get(index) is Some(source) &&
     (match original {
       Whole(acquired) =>
@@ -124,7 +156,9 @@ pub fn prepare_client_keyed_native_source_evidence(
       max_work,
     )
     is Ok(direct) &&
-    client_direct_acquisition_occurrence_at(direct, index) is Some((_, _, task)) &&
+    client_keyed_native_direct_index(composed, index) is Some(direct_index) &&
+    client_direct_acquisition_occurrence_at(direct, direct_index)
+    is Some((_, _, task)) &&
     client_keyed_left_available(lookup.left) else {
     return Err(Assembly("foreign_native_source_metadata"))
   }
@@ -134,9 +168,9 @@ pub fn prepare_client_keyed_native_source_evidence(
   }
   lookup.identifying = true
   let result = build_client_keyed_native_source_evidence(
-    lookup, left, composed, source, task, index, direct, original, capture, request,
-    retention, observed_at, values, payload_wire, logical_wire, schema, max_work,
-    workspace, max_bytes, max_nodes, max_depth,
+    lookup, left, composed, source, task, index, direct_index, direct, original,
+    capture, request, retention, observed_at, values, payload_wire, logical_wire,
+    schema, max_work, workspace, max_bytes, max_nodes, max_depth,
   )
   lookup.identifying = false
   match result {
@@ -202,6 +236,7 @@ fn build_client_keyed_native_source_evidence(
   source : @query.CapturedInputSource,
   task : Int32,
   index : Int32,
+  direct_index : Int32,
   direct : ClientDirectAcquisitionOccurrences,
   original : ClientInferSourceOriginal,
   capture : ClientLookupSourceOrigin,
@@ -265,7 +300,7 @@ fn build_client_keyed_native_source_evidence(
     source,
     identity,
     original,
-    index,
+    direct_index,
     direct,
   ) else {
     return Err(ForeignLeft)
@@ -310,11 +345,7 @@ fn build_client_keyed_native_source_evidence(
         state.sources.length() == index else {
         return Err(Assembly("retired_native_source_metadata"))
       }
-      let dag = match composed.keyed.program {
-        KeyedEffect(prepared) =>
-          @strategy.checked_effect_computation_graph(prepared.graph)
-        _ => return Err(ForeignLeft)
-      }
+      let dag = client_composed_keyed_original_program(composed).graph
       let logical = match
         (match original {
           Whole(input) =>
@@ -633,8 +664,7 @@ pub fn prepare_client_keyed_native_left_relation(
     state.request is Some(same_request) &&
     client_request_identity_relation(same_request, request) is SameRequest &&
     lookup.left.composed is Some(composed) &&
-    composed.keyed.program is KeyedEffect(prepared) &&
-    prepared_client_effect_request_scope(prepared, request) is Ok(_) &&
+    client_composed_keyed_original_request_matches(composed, request) &&
     client_composed_keyed_original_component(composed) is Some(component) &&
     component.original.policies.left is Some(policy) &&
     native_left_relation_phase(lookup, state, composed.sources.length()) else {

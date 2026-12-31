@@ -251,10 +251,35 @@ pub fn open_source_inputs_dag(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if reads.length() != graph.supplied_slots_count() {
+  if reads.length() != source_direct_supplied_port_count(graph) {
     return Err(ForeignCapture)
   }
-  open_checked_dag(graph, captures, ledger, [], supplied_reads=reads)
+  open_checked_dag(
+    graph,
+    captures,
+    ledger,
+    [],
+    supplied_reads=reads,
+    pending_source_inputs=reads.length() < graph.supplied_slots_count(),
+  )
+}
+
+///|
+fn source_direct_supplied_port_count(graph : CheckedDAG) -> Int32 {
+  graph
+  .supplied_slots_iter()
+  .filter(slot => source_direct_supplied_port(graph, slot))
+  .count()
+}
+
+///|
+fn source_direct_supplied_port(
+  graph : CheckedDAG,
+  slot : LocalInputSlot,
+) -> Bool {
+  !@graph.graph_bound_source_lookup_ports(graph, slot.consumer).any(port => {
+    port.1.input == slot.input
+  })
 }
 
 ///|
@@ -3152,6 +3177,9 @@ fn source_input_original_read(
   }
   let mut selected = None
   for slot in graph.supplied_slots_iter() {
+    if !source_direct_supplied_port(graph, slot) {
+      continue
+    }
     let owner = graph.owners_at(slot.consumer).unwrap()
     if @query.captured_source_matches(
         source,
@@ -3200,14 +3228,7 @@ pub fn open_source_inputs_effect_run_dag(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let original_ports = graph
-    .supplied_slots_iter()
-    .filter(slot => {
-      !@graph.graph_bound_source_lookup_ports(graph, slot.consumer).any(port => {
-        port.1.input == slot.input
-      })
-    })
-  if reads.length() != original_ports.count() {
+  if reads.length() != source_direct_supplied_port_count(graph) {
     return Err(ForeignCapture)
   }
   if keyed is Some((acquisition, read)) {

@@ -536,7 +536,10 @@ fn NativeClientMockModelWork::prepare_waiting_lookup_capture(
   @publication_store.NativeModelWaitingSourceCapture,
   NativeClientMockModelIssue,
 ] {
-  guard self.lookup_entries is Some(entries) &&
+  let entries = self.lookup_entries.map(entries => entries[:]).unwrap_or([])
+  guard start >= 0 &&
+    start <= end &&
+    end <= entries.length() &&
     @host.client_keyed_lookup_native_completion(lookup) is Some(done) &&
     done.authority_scope_cid ==
     @host.client_request_authority_scope_cid(self.request) &&

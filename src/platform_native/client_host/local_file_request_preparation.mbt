@@ -18,8 +18,11 @@ fn NativeLocalRequestSourceReaders::keyed_source(
   self : Self,
   prepared : @host.PreparedClientProgram,
 ) -> NativeLocalSiteKeyedPlan? raise LocalFilePreparationStop {
-  match native_local_site_keyed_plan(prepared, self.catalog) {
-    Ok(value) => value
+  if self.selected is Some((model, _)) {
+    return model.keyed
+  }
+  match native_local_site_keyed_selection(prepared, self.catalog) {
+    Ok(value) => value.map(pair => pair.0)
     Err(_) => raise FilePreparationStop(Selection)
   }
 }
@@ -289,9 +292,6 @@ fn checked_direct_inputs_match(
   let mut found = false
   for index in 0..<@checked.source_execution_count(checked) {
     let execution = @checked.source_execution_at(checked, index).unwrap()
-    if @checked.source_execution_kind(execution) is @checked.KeyedResponse(_) {
-      return false
-    }
     let subject = @checked.source_execution_subject(execution)
     if @checked.source_execution_kind(execution) is @checked.CarrierResponse &&
       subject.request is @sourceviews.Direct(_, _) {
@@ -1314,11 +1314,7 @@ fn[Route] native_local_captured_whole_file_inputs(
   Array[Int64],
   Array[Int64],
 ) raise LocalFilePreparationStop {
-  match @host.select_client_installed_keyed_source(prepared) {
-    Ok(None) => ()
-    Ok(Some(_)) => raise FilePreparationStop(AcquisitionUnsupported)
-    Err(_) => raise FilePreparationStop(Selection)
-  }
+  let keyed = readers.keyed_source(prepared)
   let (sources, capacities, transport, executing) = native_local_whole_file_inputs(
     prepared,
     readers,
@@ -1329,7 +1325,7 @@ fn[Route] native_local_captured_whole_file_inputs(
     serialization~,
     input_only~,
   )
-  (WholeSet(sources, None), capacities, transport, executing)
+  (WholeSet(sources, keyed), capacities, transport, executing)
 }
 
 ///|
@@ -1415,6 +1411,57 @@ fn collect_native_local_whole_model_inputs(
 }
 
 ///|
+/// Keep the accepted Site and Read policy while lending the acquisition
+/// already retained by the original Model compilation.
+fn bind_native_model_lookup_acquisition(
+  sources : NativeLocalManagedFileSources,
+  compilation : @host.ClientTaskCompilation,
+  listings : NativeLocalListingOrigins,
+) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
+  let selected = sources.keyed_source()
+  let mut original = None
+  for graph in compilation.infers {
+    guard @host.client_infer_plan_native_keyed_acquisition(graph)
+      is Some(acquisition) else {
+      continue
+    }
+    guard selected is Some(adopted) &&
+      physical_equal(
+        @host.client_keyed_acquisition_check(acquisition),
+        @host.client_keyed_acquisition_check(adopted.acquisition),
+      ) &&
+      @host.client_infer_plan_native_keyed_read_profile(graph) is Some(profile) &&
+      native_local_keyed_model_profile(graph.occurrence, listings)
+      is Ok(Some(current)) &&
+      @rows.row_declaration_file_read_profile(
+        adopted.declaration,
+        adopted.source,
+      )
+      is Some(read_profile) &&
+      @publication.publication_contract_identity(profile) ==
+      @publication.publication_contract_identity(current) &&
+      @publication.publication_contract_identity(current) ==
+      @publication.publication_contract_identity(read_profile) else {
+      return Err(Selection)
+    }
+    if original is None {
+      original = Some({ ..adopted, acquisition, })
+    }
+  }
+  match (selected, original) {
+    (None, None) => Ok(sources)
+    (Some(_), Some(_)) =>
+      Ok(
+        match sources {
+          Query(inputs, _) => Query(inputs, original)
+          WholeSet(inputs, _) => WholeSet(inputs, original)
+        },
+      )
+    _ => Err(Selection)
+  }
+}
+
+///|
 pub(all) enum NativeLocalFileModelPreparationIssue {
   ModelFileSourceSelection(@local.ClientRequestProgramPlanIssue)
   ModelFileSourceMissing
@@ -1485,12 +1532,14 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
         ) catch {
           FilePreparationStop(issue) => return Err(issue)
         }
-        let keyed = if sources.any(source => source.input is ReadRows(_)) {
-          readers.keyed_source(prepared) catch {
-            FilePreparationStop(issue) => return Err(issue)
-          }
-        } else {
-          None
+        let keyed = readers.keyed_source(prepared) catch {
+          FilePreparationStop(issue) => return Err(issue)
+        }
+        // The borrowed resident plan has no accounted Row capture to lend to
+        // a keyed request. Keep the original preparation refusal in that case.
+        if keyed is Some(_) &&
+          !sources.any(source => source.input is ReadRows(_)) {
+          return Err(AcquisitionUnsupported)
         }
         Ok(
           (
@@ -1519,6 +1568,15 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   })
   .bind(material => {
     let (sources, capacities, transport, executing) = material
+    let sources = match
+      bind_native_model_lookup_acquisition(
+        sources,
+        compilation,
+        self.model_listing_origins(None),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(ModelFileSource(issue))
+    }
     let content = native_scheduled_model_content(compiled, compilation)
     try {
       let captured_module = @local.prepare_request_model_capture_module(

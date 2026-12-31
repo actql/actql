@@ -117,6 +117,8 @@ fn[T] LocalCommandPreparationOriginal::stop_model_preparation(
       self.retain_primary(CommandBusinessModel(@local_host.Model(original)))
       stop("LocalOriginalModelBoundsUnavailable")
     }
+    ModelPreparationPlan(PlanGraph(GraphLookupProfile)) =>
+      stop("LocalOriginalModelGraphUnavailable")
     ModelPreparationPlan(PlanGraph(GraphCapacity)) =>
       stop("LocalOriginalModelBoundsUnavailable")
     ModelPreparationPlan(PlanCompilation(issue)) => {
@@ -194,14 +196,13 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
       )
     ConflictingRegistrations => stop("LocalOriginalModelUnavailable")
   }
-  let has_source = @run_host.prepared_client_has_checked_sources(prepared)
   let plan = capture.prepare_original_model_compilation_plan(
     parent,
     input,
     occurrences,
     contracts,
     runtime.assets.result_policy,
-    has_source,
+    self.file.model_listing_origins(None),
     step => {
       self.with_business_request(capture, () => step()) catch {
         ClientStop(message) => Err(ModelPreparationStop(message))

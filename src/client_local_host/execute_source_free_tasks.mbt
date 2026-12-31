@@ -651,9 +651,10 @@ pub(all) struct ClientInstalledPendingKeyedInput {
   acquisition : @publication_host.ClientKeyedAcquisition
   compiled : @publication_host.ClientCompiledRun
   definition : @publication.PublicationContract
+  original : (Int32) -> @row_source_host.RowCapturedInput?
   receive : async (
     @publication_host.ClientKeyedLeftRead,
-    Array[@row_source_host.RowSourceCapture],
+    Array[@row_source_host.RowCapturedInput],
     @resources.Ledger,
   ) -> Result[
     @publication_host.ClientKeyedLookupInput,
@@ -804,16 +805,13 @@ pub fn prepare_installed_pending_source_scope(
       decisions.lookup_left_acquisitions(acquisition) is Some(left_acquisitions) else {
       return Err(UnsupportedGraph)
     }
-    let captures = Array(capacity=left_acquisitions.length())
     let rows = Array(capacity=left_acquisitions.length())
     for number in left_acquisitions {
       guard decisions.at(number) is Some(dependency) &&
         dependency.direct_read_index() is Some(index) &&
-        installed_pending_source_capture_original(owner, index) is Some(capture) &&
-        @row_source_host.row_capture_input(capture) is Some(row) else {
+        (input.original)(index) is Some(row) else {
         return Err(UnsupportedGraph)
       }
-      captures.push(capture)
       rows.push(row)
     }
     guard plan.sequences.get(task) is Some(sequence) else {
@@ -829,12 +827,7 @@ pub fn prepare_installed_pending_source_scope(
       acquisition,
       rows,
       index => {
-        installed_pending_source_capture_original(owner, index).bind(capture => {
-          match @row_source_host.row_capture_source(capture) {
-            Ok(source) => Some(source)
-            Err(_) => None
-          }
-        })
+        (input.original)(index).bind(@row_source_host.row_captured_input_source)
       },
       sequence,
       plan.capacity_plan.execution.rows.operation_entries,
@@ -846,11 +839,7 @@ pub fn prepare_installed_pending_source_scope(
     ).map_err(input.refuse)
     guard left is Ok(left) else { return left.map(_ => InputsSupplied) }
     guard require_current() else { return Err(Fenced) }
-    let lookup = (input.receive)(
-      left,
-      captures,
-      @strategy.captured_dag_ledger(run),
-    )
+    let lookup = (input.receive)(left, rows, @strategy.captured_dag_ledger(run))
     lookup.bind(value => {
       @publication_host.complete_client_keyed_lookup_dag_input(
         value, run, acquisition,
@@ -882,9 +871,21 @@ pub fn prepare_installed_pending_source_scope(
       guard model && decision.direct_read_index() is Some(occurrence) else {
         return false
       }
-      if decision.delivery is @graph.Completed(port, _) &&
-        @strategy.captured_task_completed(run, port.task) {
-        return false
+      match decision.delivery {
+        @graph.Completed(port, _) if @strategy.captured_task_completed(
+            run,
+            port.task,
+          ) => return false
+        @graph.Supply(ports) | @graph.OrderedCandidate({ supply: ports, .. }) if ports
+          .iter()
+          .all(port => {
+            @strategy.captured_task_has_prepared_supplied_input(
+              run,
+              port.consumer,
+              port.input,
+            )
+          }) => return false
+        _ => ()
       }
       !(owner.reads.get(occurrence) is Some(Some(read)) &&
       read.capture is Some(_))

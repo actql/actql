@@ -39,7 +39,9 @@ pub(all) enum NativeClientSourceWorkIssue {
 
 ///|
 priv enum NativeClientWorkStartOrigin {
-  FirstPhysicalStart(Int64)
+  // The revision and optional Task material CID come from the same
+  // acknowledged physical start and its retained Run record.
+  FirstPhysicalStart(Int64, String?)
   ObservedModelTerminal
   TargetReadContinuation(NativeLocalTargetReadClaim)
   ModelEffectContinuation(NativeLocalModelEffectClaim)
@@ -64,7 +66,7 @@ fn NativeClientWorkFirstStart::first_physical_start_revision(
   self : Self,
 ) -> Int64? {
   match self.origin {
-    FirstPhysicalStart(revision) => Some(revision)
+    FirstPhysicalStart(revision, _) => Some(revision)
     _ => None
   }
 }
@@ -197,7 +199,10 @@ fn claim_native_client_retained_work_first_start_with_operations(
         journal,
         request,
         definition_cid,
-        origin: FirstPhysicalStart(physical_start_revision),
+        origin: FirstPhysicalStart(
+          physical_start_revision,
+          record.task_materials_cid,
+        ),
         target_reads: None,
         observed_revision: record.revision,
       })

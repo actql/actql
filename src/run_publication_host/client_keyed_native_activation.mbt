@@ -93,8 +93,7 @@ pub fn prepare_client_keyed_native_activation(
     state.planned_order is Some(order) &&
     state.left.composed is Some(original) &&
     client_composed_keyed_original_component(original) is Some(component) &&
-    original.keyed.program is KeyedEffect(prepared) &&
-    prepared_client_effect_request_scope(prepared, client_request) is Ok(_) &&
+    client_composed_keyed_original_request_matches(original, client_request) &&
     physical_equal(original.keyed, state.left.acquisition) &&
     physical_equal(component.original.fragments.acquisition, original.keyed) &&
     @publication.file_read_profile_contract_bindings(profile)

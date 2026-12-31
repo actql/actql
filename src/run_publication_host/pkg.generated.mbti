@@ -1376,6 +1376,8 @@ pub fn client_infer_plan_graph_wire(ClientInferPlanGraph) -> String
 
 pub fn client_infer_plan_lookup_task(ClientInferPlanGraph) -> Int32?
 
+pub fn client_infer_plan_native_keyed_acquisition(ClientInferPlanGraph) -> ClientKeyedAcquisition?
+
 pub fn client_infer_plan_native_keyed_read_profile(ClientInferPlanGraph) -> @run_publication.PublicationContract?
 
 pub fn client_infer_plan_parameters_cid(ClientInferPlanGraph) -> String
@@ -1519,6 +1521,8 @@ pub fn client_keyed_native_left_identity(ClientKeyedLookupInput) -> ClientKeyedN
 pub fn client_keyed_native_left_relation(ClientKeyedLookupInput) -> ClientKeyedNativeLeftRelation?
 
 pub fn client_keyed_native_source_evidence(ClientKeyedLookupInput, Int32) -> ClientKeyedNativeSourceEvidence?
+
+pub fn client_keyed_native_source_index(ClientKeyedLookupInput, Int32) -> Int32?
 
 pub fn client_keyed_pending_dag_input(PreparedClientProgram, ClientKeyedAcquisition) -> Int32?
 
@@ -1779,6 +1783,8 @@ pub fn client_model_handed_off_preparation_capacity_available(ClientModelReadPre
 pub fn client_model_handed_off_read_capacity_available(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Bool
 
 pub fn client_model_input_materialization_matches(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferCallScope, @execution_relation.PreparedInferRows, @execution_relation.CompletedOutput) -> Bool
+
+pub fn client_model_keyed_lookup_publication_original(ClientKeyedLookupInput, @physical_strategy_host.CapturedDAG, ClientCompiledRun, @run_publication.PublicationContract) -> ClientKeyedNativeCompletion?
 
 pub fn client_model_lookup_replayed_at(ClientKeyedLookupInput) -> String?
 
@@ -3989,6 +3995,8 @@ pub fn select_client_node_submission_epoch_clock(ClientSubmissionEpochCustody, C
 pub fn select_client_project_model_task(ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, Int32) -> Result[ClientProjectModelTaskSelection, ClientProjectModelTaskSelectionIssue]
 
 pub fn select_client_project_profile(ClientProjectConfiguration?, String?, Int32) -> Result[ClientProjectProfileSelection, ClientProjectProfileIssue]
+
+pub fn select_client_pure_model_keyed_acquisition(PreparedClientProgram, ClientInferOccurrence) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue]
 
 pub fn select_client_single_keyed_acquisition(PreparedClientProgram) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue]
 

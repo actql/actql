@@ -89,6 +89,79 @@ fn infer_run_materials_admit(
 }
 
 ///|
+test "saved single Pure INFER retains its native Lookup component" {
+  let (occurrence, _, profile) = client_keyed_plan_test_inputs(declared=true)
+  let prepared = occurrence.owner
+  let limits = run_materials_limits()
+  let keyed = select_client_pure_model_keyed_acquisition(prepared, occurrence)
+    .unwrap()
+    .unwrap()
+  let graph = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+    limits.sequence,
+    limits.max_evidence_bytes,
+    limits.max_evidence_nodes,
+    limits.max_evidence_depth,
+    keyed_native_read=Some((keyed, profile)),
+  ).unwrap()
+  let compilation = issue_prepared_client_multi_infer_compilation(
+    prepared,
+    [graph],
+    run_materials_manifests(),
+    limits.sequence,
+    limits.max_sequence_steps,
+    limits.max_sequence_work,
+    limits.max_evidence_bytes,
+    limits.max_evidence_nodes,
+    limits.max_evidence_depth,
+    source_free_policy=None,
+  ).unwrap()
+  let compiled = issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = issue_client_compiled_run_definition(
+    compiled, "original-model-scope", "saved-lookup-model", "2026-10-01T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let wire = issue_infer_run_materials_fixture(compiled, definition)
+  let restored = infer_run_materials_admit(wire, definition).unwrap()
+  let original = client_task_run_materials_compiled_original(restored).unwrap()
+  guard client_compiled_run_infers(original) is [saved] else {
+    fail("the original single Model")
+  }
+  assert_eq(saved.graph.wire, graph.graph.wire)
+  assert_eq(
+    client_infer_plan_lookup_task(saved),
+    client_infer_plan_lookup_task(graph),
+  )
+  assert_eq(
+    client_infer_plan_native_keyed_read_profile(saved).map(
+      @publication.publication_contract_json,
+    ),
+    Some(@publication.publication_contract_json(profile)),
+  )
+  let body = parse_plan_identity_value(wire, 262144, 32, 2).unwrap()
+  let without_profile = @canonical.object_without_field(
+    body, "infer_native_read_profile_json",
+  ).unwrap()
+  assert_true(
+    @canonical.object_field(body, "infer_native_read_profile_json") is Some(_),
+  )
+  assert_true(
+    infer_run_materials_admit(
+      @canonical.stringify_value(without_profile, 262144, 32, 2),
+      definition,
+    )
+    is Err(_),
+  )
+}
+
+///|
 test "saved INFER material retains its original Common journal without changing legacy absence" {
   let (prepared, compiled, definition, legacy) = infer_run_materials_fixture()
   assert_true(prepared_client_local_normalization_original(prepared) is None)

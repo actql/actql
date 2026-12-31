@@ -1,6 +1,7 @@
 ///|
 pub enum NativeModelRequestGraphIssue {
   GraphCapacity
+  GraphLookupProfile
   GraphPlan(@local.ClientRequestProgramPlanIssue)
   GraphBounds(@infer.Issue)
 }
@@ -21,7 +22,7 @@ pub fn NativeLocalModelPlanningIssue::submission_refusal(
     PlanGraph(GraphPlan(issue)) | PlanCompilation(issue) =>
       source_program_plan_refusal(issue)
     PlanTransport(issue) => issue.preparation_refusal_problem()
-    PlanGraph(GraphCapacity | GraphBounds(_)) => None
+    PlanGraph(GraphCapacity | GraphLookupProfile | GraphBounds(_)) => None
   }
 }
 
@@ -35,12 +36,15 @@ pub fn[Input] prepare_native_model_request_graph(
   execution : @environment.ModelExecutionContract,
   contracts : @local.ClientInstalledSequenceContracts,
   new_occurrence_count : Int32,
-  has_source : Bool,
+  keyed_native_profile : @publication.PublicationContract?,
 ) -> Result[
   (@host.ClientInferPlanGraph, @infer.Limits),
   NativeModelRequestGraphIssue,
 ] {
-  guard native_model_compilation_storage(new_occurrence_count, has_source)
+  guard native_model_compilation_storage(
+      new_occurrence_count,
+      @host.prepared_client_has_checked_sources(occurrence.owner),
+    )
     is Some(caller_material) else {
     return Err(GraphCapacity)
   }
@@ -54,6 +58,7 @@ pub fn[Input] prepare_native_model_request_graph(
       manifests=native_local_request_compilation_manifests(),
       compilation_limits=@host.client_standard_pure_compilation_limits(),
       caller_material=Some(caller_material),
+      keyed_native_profile~,
     )
     @infer.prepared_composed_bounds(occurrence, graph)
     .map_err(issue => GraphBounds(issue))
@@ -118,7 +123,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
   occurrences : Array[@host.ClientInferOccurrence],
   contracts : @local.ClientInstalledSequenceContracts,
   result_policy_wire : String,
-  has_source : Bool,
+  listings : NativeLocalListingOrigins,
   in_preparation : (() -> Result[Unit, Issue]) -> Result[Unit, Issue],
   bind : (NativeModelHttpPlan, @host.ClientInferOccurrence) -> Result[
     (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
@@ -135,6 +140,11 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
       Err(issue) => return Err(issue)
     }
     let prepared = in_preparation(() => {
+      let profile = match
+        native_local_keyed_model_profile(occurrence, listings) {
+        Ok(value) => value
+        Err(_) => return Err(refuse(PlanGraph(GraphLookupProfile)))
+      }
       prepare_native_model_request_graph(
         parent,
         input,
@@ -146,7 +156,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
         } else {
           0
         },
-        has_source,
+        profile,
       )
       .map_err(issue => refuse(PlanGraph(issue)))
       .map(pair => {
