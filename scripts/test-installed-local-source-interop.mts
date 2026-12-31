@@ -3474,7 +3474,7 @@ const run = async () => {
     ? await execution.status() : await execution.wait();
   assert.equal(state.status, 'succeeded');
   if (selection === 'ordered-result-dependencies') {
-    if (state.control !== undefined) assert.equal(state.control.physical_stop, 'confirmed');
+    assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, true);
     assert.equal(starts, phase === 'submit' ? 1 : 0);
     const results = {};
