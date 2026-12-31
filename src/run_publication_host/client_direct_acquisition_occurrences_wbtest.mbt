@@ -733,15 +733,37 @@ test "Direct input routes keep each receiving port distinct from query completio
     )
     let projected_query = @strategy_view.prepare_source_acquisition_task_projection(
       raw_bound, query,
-    ).unwrap()
-    assert_true(projected_query.is_capture_task(0))
-    assert_eq(projected_query.supplied_slots_count(), 0)
-    assert_true(
-      physical_equal(
-        projected_query.bound_source_decisions().unwrap(),
-        raw_bound.bound_source_decisions().unwrap(),
-      ),
     )
+    match
+      @strategy_view.prepare_source_acquisition_task_projection(
+        prepared.graph,
+        query,
+      ) {
+      Ok(original_projection) => {
+        let projection = projected_query.unwrap()
+        assert_true(projection.is_capture_task(0))
+        assert_eq(projection.supplied_slots_count(), 0)
+        assert_eq(projection.targets_at(0), original_projection.targets_at(0))
+        assert_true(
+          physical_equal(
+            projection.bound_source_decisions().unwrap(),
+            raw_bound.bound_source_decisions().unwrap(),
+          ),
+        )
+      }
+      Err(UnsupportedIncoming(task)) => {
+        assert_eq(task, query)
+        assert_true(
+          @strategy.graph_task_target(prepared.graph, query) is Some(_) ||
+          prepared.graph.control_iter().any(edge => edge.consumer == query),
+        )
+        assert_true(
+          projected_query is Err(UnsupportedIncoming(selected)) &&
+          selected == query,
+        )
+      }
+      Err(_) => fail("unexpected acquisition projection refusal")
+    }
     let ledger = @resources.create_ledger({
       planning_work: 10000,
       attempts: 10,
