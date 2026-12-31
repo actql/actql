@@ -1,19 +1,4 @@
 ///|
-priv suberror NativeLookupDependencyStop {
-  NativeLookupDependencyStop(ClientEffectDependencyCaptureIssue)
-}
-
-///|
-fn[T] require_native_lookup_dependency(
-  value : Result[T, ClientEffectDependencyCaptureIssue],
-) -> T raise NativeLookupDependencyStop {
-  match value {
-    Ok(value) => value
-    Err(issue) => raise NativeLookupDependencyStop(issue)
-  }
-}
-
-///|
 /// Retain the existing completed Native Lookup's original protocol, Source,
 /// Carrier and checked Catalog bodies for Effect dependency custody. This
 /// executes no Source, Model, compiler or Request issuer. The caller backs the
@@ -187,9 +172,9 @@ fn keyed_lookup_native_dependency_bodies_from_original(
         wire_units = wires
       }
     }
-    bodies.push(body)
-    seen[key] = wire
-    remaining -= bytes
+    remaining = retain_keyed_dependency_body(
+      bodies, seen, body, key, wire, bytes, remaining,
+    )
     Ok(())
   }
   fn append_measured(
@@ -198,27 +183,28 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     wire : String,
     wire_usage : (Int32, Int32, Int32)?,
     scope : NativeLookupAppendScope,
-  ) -> Unit raise NativeLookupDependencyStop {
-    require_native_lookup_dependency(fund_key(kind, cid))
+  ) -> Unit raise KeyedDependencyStop {
+    require_keyed_dependency(fund_key(kind, cid))
     let key = kind + "\u0000" + cid
-    if seen.get(key) is Some(previous) {
-      if previous != wire {
-        raise NativeLookupDependencyStop(Dependency(DuplicateIdentity))
-      }
+    if require_keyed_dependency(
+        keyed_dependency_already_retained(seen, key, wire),
+      ) {
       return
     }
-    if bodies.length() >= limits.max_entries {
-      raise NativeLookupDependencyStop(Dependency(EntryLimit))
-    }
-    if wire.length() > remaining {
-      raise NativeLookupDependencyStop(Dependency(ByteLimit))
-    }
+    require_keyed_dependency(
+      check_keyed_dependency_room(
+        bodies.length(),
+        limits.max_entries,
+        wire.length(),
+        remaining,
+      ),
+    )
     let funding = if !(scope is StandaloneWire) && serial is Some(funding) {
       funding.before
     } else {
       before_body
     }
-    let (body, bytes) = require_native_lookup_dependency(
+    let (body, bytes) = require_keyed_dependency(
       admit_client_effect_dependency_capture_body(
         kind,
         Some(cid),
@@ -236,11 +222,11 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     if before_tables is Some(_) && canonical == wire {
       // The old duplicate check compares String values. When they match we
       // can point the table at the SAME returned body instead of its input.
-      require_native_lookup_dependency(
+      require_keyed_dependency(
         adopt(body, key, canonical, bytes, wire.length().to_int64(), false),
       )
     } else {
-      require_native_lookup_dependency(
+      require_keyed_dependency(
         adopt(body, key, wire, bytes, wire.length().to_int64(), true),
       )
     }
@@ -249,21 +235,21 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     if scope is ReturnedWire &&
       serial is Some(funding) &&
       !(funding.record)(bodies) {
-      raise NativeLookupDependencyStop(ConstructionRefused)
+      raise KeyedDependencyStop(ConstructionRefused)
     }
   }
   fn append(
     kind : String,
     cid : String,
     wire : String,
-  ) -> Unit raise NativeLookupDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     append_measured(kind, cid, wire, None, StandaloneWire)
   }
   fn contract(
     kind : String,
     value : @publication.PublicationContract,
     serial_member : Bool,
-  ) -> Unit raise NativeLookupDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     // The SAME sealed original owns these encoder facts and the wire below.
     // Preserve full body/CID admission; unknown wires keep the byte-node bound.
     append_measured(
@@ -281,7 +267,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
   fn evidence(
     kind : String,
     value : @publication.RunEvidenceValue,
-  ) -> Unit raise NativeLookupDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     append_measured(
       kind,
       @publication.run_evidence_value_identity(value),
@@ -306,10 +292,18 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     if !original_current() {
       return Err(ForeignBody)
     }
-    if seen.get(key) is Some(previous) {
-      return if previous == wire { Ok(()) } else { Err(ForeignBody) }
+    match keyed_dependency_already_retained(seen, key, wire) {
+      Ok(false) => ()
+      Ok(true) => return Ok(())
+      Err(_) => return Err(ForeignBody)
     }
-    if bytes < 0 || bytes > remaining || bodies.length() >= limits.max_entries {
+    if check_keyed_dependency_room(
+        bodies.length(),
+        limits.max_entries,
+        bytes,
+        remaining,
+      )
+      is Err(_) {
       return Err(BudgetExceeded)
     }
     // The policy codec already admitted this SAME body after its measured
@@ -340,14 +334,14 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     live_keys : Int32,
     emitter_depth : Int32,
     produce : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
-  ) -> Unit raise NativeLookupDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     if emit_funding is Some(prepare) {
       if before_measure is Some(fund) {
         if !fund(live_keys, Int32::min(max_depth, emitter_depth)) {
-          raise NativeLookupDependencyStop(ConstructionRefused)
+          raise KeyedDependencyStop(ConstructionRefused)
         }
         if !original_current() {
-          raise NativeLookupDependencyStop(ForeignInput)
+          raise KeyedDependencyStop(ForeignInput)
         }
       }
       let measure = try {
@@ -355,13 +349,13 @@ fn keyed_lookup_native_dependency_bodies_from_original(
         produce(writer)
         @encode.finish_measurement_usage(writer)
       } catch {
-        _ => raise NativeLookupDependencyStop(Dependency(InvalidBody))
+        _ => raise KeyedDependencyStop(Dependency(InvalidBody))
       }
       if !prepare(measure.0, measure.1, measure.2) {
-        raise NativeLookupDependencyStop(ConstructionRefused)
+        raise KeyedDependencyStop(ConstructionRefused)
       }
       if !original_current() {
-        raise NativeLookupDependencyStop(ForeignInput)
+        raise KeyedDependencyStop(ForeignInput)
       }
     }
     let (wire, bytes, nodes, depth) = try {
@@ -369,7 +363,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
       produce(writer)
       @encode.finish_text_usage(writer)
     } catch {
-      _ => raise NativeLookupDependencyStop(Dependency(InvalidBody))
+      _ => raise KeyedDependencyStop(Dependency(InvalidBody))
     }
     append_measured(
       kind,
@@ -384,7 +378,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     cid : String,
     schema_cid : String,
     schema_wire : String,
-  ) -> Unit raise NativeLookupDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     if cid == schema_cid {
       // PresenceRelation identifies the complete field map. The actual first
       // export already retained it, including conditional presence wrappers.
@@ -392,7 +386,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
       return
     }
     guard client_task_contract_source(original) is Some(ObjectRelation(row)) else {
-      raise NativeLookupDependencyStop(ForeignInput)
+      raise KeyedDependencyStop(ForeignInput)
     }
     // ObjectRelation identifies the checked non-null row ValueContract, not
     // its Catalog envelope or field map. Serialize that same typed original
@@ -641,13 +635,13 @@ fn keyed_lookup_native_dependency_bodies_from_original(
           None => before_body
           Some(policy_funding) => {
             if !(policy_funding.begin_batch)(bodies.length()) {
-              raise NativeLookupDependencyStop(ConstructionRefused)
+              raise KeyedDependencyStop(ConstructionRefused)
             }
             policy_funding.before
           }
         }
         {
-          let selected = require_native_lookup_dependency(
+          let selected = require_keyed_dependency(
             checked_client_source_policy_bodies(
               program,
               policy,
@@ -670,14 +664,14 @@ fn keyed_lookup_native_dependency_bodies_from_original(
             ).map_err(issue => Static(issue)),
           )
           if serial is Some(_) && !selected.is_empty() {
-            raise NativeLookupDependencyStop(ForeignInput)
+            raise KeyedDependencyStop(ForeignInput)
           }
           for (kind, cid, wire) in selected {
             append(kind, cid, wire)
           }
         }
         if serial is Some(policy_funding) && !(policy_funding.record)(bodies) {
-          raise NativeLookupDependencyStop(ConstructionRefused)
+          raise KeyedDependencyStop(ConstructionRefused)
         }
       }
     }
@@ -705,7 +699,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
           is Some((kind, cid)) else {
           return Err(Dependency(InvalidBody))
         }
-        require_native_lookup_dependency(fund_key(kind, cid))
+        require_keyed_dependency(fund_key(kind, cid))
         if seen.contains(kind + "\u0000" + cid) {
           continue
         }
@@ -724,7 +718,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
             "carrier_schema", "schema_evidence", "capability_evidence",
           ].contains(kind) {
           if before_emit is Some(_) && serial is None {
-            let (body, bytes) = require_native_lookup_dependency(
+            let (body, bytes) = require_keyed_dependency(
               capture_checked_client_catalog_dependency(
                 program,
                 client_composed_keyed_original_stage(original),
@@ -738,7 +732,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
                 current~,
               ).map_err(issue => Static(issue)),
             )
-            require_native_lookup_dependency(
+            require_keyed_dependency(
               receive_policy_body(body, bytes).map_err(issue => Static(issue)),
             )
             continue
@@ -747,13 +741,13 @@ fn keyed_lookup_native_dependency_bodies_from_original(
             None => before_body
             Some(catalog) => {
               if !(catalog.begin_batch)(bodies.length()) {
-                raise NativeLookupDependencyStop(ConstructionRefused)
+                raise KeyedDependencyStop(ConstructionRefused)
               }
               catalog.before
             }
           }
           {
-            let body = require_native_lookup_dependency(
+            let body = require_keyed_dependency(
               @checked.checked_local_catalog_dependency_body(
                 program,
                 client_composed_keyed_original_stage(original),
@@ -774,7 +768,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
             )
           }
           if serial is Some(catalog) && !(catalog.record)(bodies) {
-            raise NativeLookupDependencyStop(ConstructionRefused)
+            raise KeyedDependencyStop(ConstructionRefused)
           }
         }
       }
@@ -788,7 +782,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     }
     Ok(bodies)
   } catch {
-    NativeLookupDependencyStop(issue) => Err(issue)
+    KeyedDependencyStop(issue) => Err(issue)
     _ => Err(Dependency(InvalidBody))
   }
 }

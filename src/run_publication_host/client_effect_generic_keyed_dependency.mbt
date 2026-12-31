@@ -1,19 +1,4 @@
 ///|
-priv suberror GenericKeyedDependencyStop {
-  GenericKeyedDependencyStop(ClientEffectDependencyCaptureIssue)
-}
-
-///|
-fn[T] require_generic_keyed_dependency(
-  value : Result[T, ClientEffectDependencyCaptureIssue],
-) -> T raise GenericKeyedDependencyStop {
-  match value {
-    Ok(value) => value
-    Err(issue) => raise GenericKeyedDependencyStop(issue)
-  }
-}
-
-///|
 fn build_client_effect_keyed_generic_dependency_bodies(
   parent : ClientEffectKeyedOriginal,
   lookup : ClientKeyedLookupInput,
@@ -51,26 +36,27 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     wire : String,
     wire_extent : (Int32, Int32)?,
     serial_member : Bool,
-  ) -> Unit raise GenericKeyedDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     let key = kind + "\u0000" + cid
-    if seen.get(key) is Some(previous) {
-      if previous != wire {
-        raise GenericKeyedDependencyStop(Dependency(DuplicateIdentity))
-      }
+    if require_keyed_dependency(
+        keyed_dependency_already_retained(seen, key, wire),
+      ) {
       return
     }
-    if bodies.length() >= lookup.max_work {
-      raise GenericKeyedDependencyStop(Dependency(EntryLimit))
-    }
-    if wire.length() > remaining {
-      raise GenericKeyedDependencyStop(Dependency(ByteLimit))
-    }
+    require_keyed_dependency(
+      check_keyed_dependency_room(
+        bodies.length(),
+        lookup.max_work,
+        wire.length(),
+        remaining,
+      ),
+    )
     let funding = if serial_member && serial is Some(funding) {
       funding.before
     } else {
       before_body
     }
-    let (body, bytes) = require_generic_keyed_dependency(
+    let (body, bytes) = require_keyed_dependency(
       admit_client_effect_dependency_capture_body(
         kind,
         Some(cid),
@@ -89,20 +75,20 @@ fn build_client_effect_keyed_generic_dependency_bodies(
         wire_extent~,
       ),
     )
-    bodies.push(body)
-    seen[key] = wire
-    remaining -= bytes
+    remaining = retain_keyed_dependency_body(
+      bodies, seen, body, key, wire, bytes, remaining,
+    )
     // The synchronous admission returned. No parser cursor is in the
     // retained dependency body or the duplicate table.
     if serial_member && serial is Some(funding) && !(funding.record)(bodies) {
-      raise GenericKeyedDependencyStop(ConstructionRefused)
+      raise KeyedDependencyStop(ConstructionRefused)
     }
   }
   fn append(
     kind : String,
     cid : String,
     wire : String,
-  ) -> Unit raise GenericKeyedDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     append_measured(kind, cid, wire, None, false)
   }
   fn append_original(
@@ -114,40 +100,41 @@ fn build_client_effect_keyed_generic_dependency_bodies(
       @publication.CapturedEffectDependencyBody,
       @publication.CapturedEffectDependencyIssue,
     ],
-  ) -> Unit raise GenericKeyedDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     let key = kind + "\u0000" + cid
-    if seen.get(key) is Some(previous) {
-      if previous != wire {
-        raise GenericKeyedDependencyStop(Dependency(DuplicateIdentity))
-      }
+    if require_keyed_dependency(
+        keyed_dependency_already_retained(seen, key, wire),
+      ) {
       return
     }
     guard usage is Some((bytes, nodes, depth)) else {
-      raise GenericKeyedDependencyStop(Dependency(InvalidBody))
+      raise KeyedDependencyStop(Dependency(InvalidBody))
     }
-    if bodies.length() >= lookup.max_work {
-      raise GenericKeyedDependencyStop(Dependency(EntryLimit))
-    }
-    if bytes > remaining {
-      raise GenericKeyedDependencyStop(Dependency(ByteLimit))
-    }
+    require_keyed_dependency(
+      check_keyed_dependency_room(
+        bodies.length(),
+        lookup.max_work,
+        bytes,
+        remaining,
+      ),
+    )
     if nodes < 1 || nodes > max_nodes || depth < 0 || depth > max_depth {
-      raise GenericKeyedDependencyStop(Dependency(InvalidBody))
+      raise KeyedDependencyStop(Dependency(InvalidBody))
     }
     // The SAME original wire/value are borrowed. Only the typed edge
     // projection and member controls are constructed; no byte encoder,
     // canonical parser or hash runs a second time for these originals.
     if before_body is Some(prepare) && !prepare(0, nodes, depth) {
-      raise GenericKeyedDependencyStop(ConstructionRefused)
+      raise KeyedDependencyStop(ConstructionRefused)
     }
     if lookup.closed ||
       lookup.left.lookup_issue is Some(_) ||
       !state.completed
       .map(value => physical_equal(value, completed))
       .unwrap_or(false) {
-      raise GenericKeyedDependencyStop(ForeignInput)
+      raise KeyedDependencyStop(ForeignInput)
     }
-    let body = require_generic_keyed_dependency(
+    let body = require_keyed_dependency(
       project().map_err(issue => {
         ClientEffectDependencyCaptureIssue::Dependency(issue)
       }),
@@ -155,16 +142,16 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     if @publication.captured_effect_dependency_body_kind(body) != kind ||
       @publication.captured_effect_dependency_body_cid(body) != cid ||
       @publication.captured_effect_dependency_body_json(body) != wire {
-      raise GenericKeyedDependencyStop(Dependency(InvalidBody))
+      raise KeyedDependencyStop(Dependency(InvalidBody))
     }
-    bodies.push(body)
-    seen[key] = wire
-    remaining -= bytes
+    remaining = retain_keyed_dependency_body(
+      bodies, seen, body, key, wire, bytes, remaining,
+    )
   }
   fn contract(
     kind : String,
     value : @publication.PublicationContract,
-  ) -> Unit raise GenericKeyedDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     if @publication.publication_contract_wire_usage(value) is None {
       append(
         kind,
@@ -188,7 +175,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
   fn evidence(
     kind : String,
     value : @publication.RunEvidenceValue,
-  ) -> Unit raise GenericKeyedDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     if @publication.run_evidence_value_wire_usage(value) is None {
       append(
         kind,
@@ -220,15 +207,23 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     if lookup.closed || lookup.left.lookup_issue is Some(_) {
       return Err(ForeignBody)
     }
-    if seen.get(key) is Some(previous) {
-      return if previous == wire { Ok(()) } else { Err(ForeignBody) }
+    match keyed_dependency_already_retained(seen, key, wire) {
+      Ok(false) => ()
+      Ok(true) => return Ok(())
+      Err(_) => return Err(ForeignBody)
     }
-    if bytes < 0 || bytes > remaining || bodies.length() >= lookup.max_work {
+    if check_keyed_dependency_room(
+        bodies.length(),
+        lookup.max_work,
+        bytes,
+        remaining,
+      )
+      is Err(_) {
       return Err(BudgetExceeded)
     }
-    bodies.push(body)
-    seen[key] = wire
-    remaining -= bytes
+    remaining = retain_keyed_dependency_body(
+      bodies, seen, body, key, wire, bytes, remaining,
+    )
     Ok(())
   }
   let policy_receiver = Some(receive_policy_body)
@@ -236,20 +231,20 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     kind : String,
     cid : String,
     produce : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
-  ) -> Unit raise GenericKeyedDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     if before_body is Some(prepare) {
       let measure = try {
         let writer = @encode.measuring_writer(remaining, max_nodes, max_depth)
         produce(writer)
         @encode.finish_measurement_usage(writer)
       } catch {
-        _ => raise GenericKeyedDependencyStop(Dependency(InvalidBody))
+        _ => raise KeyedDependencyStop(Dependency(InvalidBody))
       }
       if !prepare(measure.0, measure.1, measure.2) {
-        raise GenericKeyedDependencyStop(ConstructionRefused)
+        raise KeyedDependencyStop(ConstructionRefused)
       }
       if lookup.closed || lookup.left.lookup_issue is Some(_) {
-        raise GenericKeyedDependencyStop(ForeignInput)
+        raise KeyedDependencyStop(ForeignInput)
       }
     }
     let (wire, bytes, nodes, _) = try {
@@ -257,7 +252,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
       produce(writer)
       @encode.finish_text_usage(writer)
     } catch {
-      _ => raise GenericKeyedDependencyStop(Dependency(InvalidBody))
+      _ => raise KeyedDependencyStop(Dependency(InvalidBody))
     }
     append_measured(kind, cid, wire, Some((bytes, nodes)), false)
   }
@@ -266,7 +261,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     cid : String,
     schema_cid : String,
     schema_wire : String,
-  ) -> Unit raise GenericKeyedDependencyStop {
+  ) -> Unit raise KeyedDependencyStop {
     if cid == schema_cid {
       // PresenceRelation identifies the complete field map. The actual first
       // export already retained it, including conditional presence wrappers.
@@ -274,7 +269,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
       return
     }
     guard client_task_contract_source(original) is Some(ObjectRelation(row)) else {
-      raise GenericKeyedDependencyStop(ForeignInput)
+      raise KeyedDependencyStop(ForeignInput)
     }
     // ObjectRelation identifies the checked non-null row ValueContract, not
     // its Catalog envelope or field map. Serialize that same typed original
@@ -453,13 +448,13 @@ fn build_client_effect_keyed_generic_dependency_bodies(
           None => before_body
           Some(policy_funding) => {
             if !(policy_funding.begin_batch)(bodies.length()) {
-              raise GenericKeyedDependencyStop(ConstructionRefused)
+              raise KeyedDependencyStop(ConstructionRefused)
             }
             policy_funding.before
           }
         }
         {
-          let selected = require_generic_keyed_dependency(
+          let selected = require_keyed_dependency(
             checked_client_source_policy_bodies(
               program,
               policy,
@@ -474,14 +469,14 @@ fn build_client_effect_keyed_generic_dependency_bodies(
             ).map_err(issue => Static(issue)),
           )
           if serial is Some(_) && !selected.is_empty() {
-            raise GenericKeyedDependencyStop(ForeignInput)
+            raise KeyedDependencyStop(ForeignInput)
           }
           for (kind, cid, wire) in selected {
             append(kind, cid, wire)
           }
         }
         if serial is Some(policy_funding) && !(policy_funding.record)(bodies) {
-          raise GenericKeyedDependencyStop(ConstructionRefused)
+          raise KeyedDependencyStop(ConstructionRefused)
         }
       }
     }
@@ -523,13 +518,13 @@ fn build_client_effect_keyed_generic_dependency_bodies(
             None => before_body
             Some(catalog) => {
               if !(catalog.begin_batch)(bodies.length()) {
-                raise GenericKeyedDependencyStop(ConstructionRefused)
+                raise KeyedDependencyStop(ConstructionRefused)
               }
               catalog.before
             }
           }
           {
-            let body = require_generic_keyed_dependency(
+            let body = require_keyed_dependency(
               capture_checked_client_catalog_dependency(
                 program,
                 client_composed_keyed_original_stage(original),
@@ -541,12 +536,12 @@ fn build_client_effect_keyed_generic_dependency_bodies(
                 funding,
               ).map_err(issue => Static(issue)),
             )
-            require_generic_keyed_dependency(
+            require_keyed_dependency(
               receive_policy_body(body.0, body.1).map_err(issue => Static(issue)),
             )
           }
           if serial is Some(catalog) && !(catalog.record)(bodies) {
-            raise GenericKeyedDependencyStop(ConstructionRefused)
+            raise KeyedDependencyStop(ConstructionRefused)
           }
         }
       }
@@ -560,7 +555,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     }
     Ok(bodies)
   } catch {
-    GenericKeyedDependencyStop(issue) => Err(issue)
+    KeyedDependencyStop(issue) => Err(issue)
   }
 }
 

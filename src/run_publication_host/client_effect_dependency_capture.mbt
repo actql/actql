@@ -422,6 +422,68 @@ fn capture_client_effect_publication_dependency(
 }
 
 ///|
+priv suberror KeyedDependencyStop {
+  KeyedDependencyStop(ClientEffectDependencyCaptureIssue)
+}
+
+///|
+fn[T] require_keyed_dependency(
+  value : Result[T, ClientEffectDependencyCaptureIssue],
+) -> T raise KeyedDependencyStop {
+  match value {
+    Ok(value) => value
+    Err(issue) => raise KeyedDependencyStop(issue)
+  }
+}
+
+///|
+/// Check an existing table entry before preparing or funding another body.
+fn keyed_dependency_already_retained(
+  seen : Map[String, String],
+  key : String,
+  wire : String,
+) -> Result[Bool, ClientEffectDependencyCaptureIssue] {
+  match seen.get(key) {
+    None => Ok(false)
+    Some(previous) if previous == wire => Ok(true)
+    Some(_) => Err(Dependency(DuplicateIdentity))
+  }
+}
+
+///|
+fn check_keyed_dependency_room(
+  entries : Int32,
+  max_entries : Int32,
+  bytes : Int32,
+  remaining : Int32,
+) -> Result[Unit, ClientEffectDependencyCaptureIssue] {
+  if entries >= max_entries {
+    return Err(Dependency(EntryLimit))
+  }
+  if bytes < 0 || bytes > remaining {
+    return Err(Dependency(ByteLimit))
+  }
+  Ok(())
+}
+
+///|
+/// Register the same admitted body and wire after the caller's required
+/// funding and current-owner checks, keeping the original serial Array.
+fn retain_keyed_dependency_body(
+  bodies : Array[@publication.CapturedEffectDependencyBody],
+  seen : Map[String, String],
+  body : @publication.CapturedEffectDependencyBody,
+  key : String,
+  wire : String,
+  bytes : Int32,
+  remaining : Int32,
+) -> Int32 {
+  bodies.push(body)
+  seen[key] = wire
+  remaining - bytes
+}
+
+///|
 // Keep the allocation/current boundary shared by every dependency kind. The
 // original Result check is repeated only across an actual Host callback.
 fn admit_client_effect_dependency_capture_body(
