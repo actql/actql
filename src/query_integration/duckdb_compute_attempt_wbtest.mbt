@@ -113,7 +113,7 @@ fn fixed_compute_attempt_fixture(
     Some(input) => input
     None => duckdb_captured_input(filter="id > 2")
   }
-  let request = @connector.prepare_fixed_compute_request([input], {
+  let request = fixture_declared_fixed_request([input], {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
     max_rows: 2,
     max_value_bytes: ceiling,

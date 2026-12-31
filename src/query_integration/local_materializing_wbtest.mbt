@@ -13,7 +13,7 @@ test "materializing completion rejects open numeric slots before retaining outpu
     assert_eq(@strategy.task_numeric_observation_name(second), "total")
     let input = @strategy.captured_task_input(run, 1, 100, 10000).unwrap()
     let owner = @execution.producer_read_receiver(input)
-    let request = @connector.prepare_fixed_compute_request([input], {
+    let request = fixture_declared_fixed_request([input], {
       contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
       max_rows: 100,
       max_value_bytes: 10000,
@@ -199,7 +199,7 @@ test "Local materializing execution uses the common reservation and exact retain
       100,
     ).unwrap()
     let owner = @execution.producer_read_receiver(input)
-    let request = @connector.prepare_fixed_compute_request([input], {
+    let request = fixture_declared_fixed_request([input], {
       contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
       max_rows: 100,
       max_value_bytes: 10000,

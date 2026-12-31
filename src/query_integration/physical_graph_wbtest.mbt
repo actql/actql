@@ -1133,7 +1133,7 @@ fn captured_graph_local(
   let inputs = Array::makei(input_count, port => {
     @strategy.captured_task_input(run, task, 100, 10000, input_index=port).unwrap()
   })
-  let request = @connector.prepare_fixed_compute_request(inputs, {
+  let request = fixture_declared_fixed_request(inputs, {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
     max_rows: 100,
     max_value_bytes: 10000,

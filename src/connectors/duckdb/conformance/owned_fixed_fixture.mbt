@@ -72,8 +72,11 @@ fn owned_fixed_from_output(
         @execution.prepare_producer_read(receiver, bound, 100, 10000).unwrap(),
       )
     })
-    let request = @connector.prepare_fixed_compute_request_with_inputs(
+    let request = @connector.prepare_bound_fixed_compute_request(
       receiver,
+      Array::makei(if inner_join { 2 } else { 1 }, slot => {
+        @execution.DeclaredInput(slot)
+      })[:],
       inputs,
       {
         contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",

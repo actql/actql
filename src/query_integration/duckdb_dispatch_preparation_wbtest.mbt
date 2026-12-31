@@ -62,7 +62,7 @@ test "DuckDB join compilation exposes work before fixed-input preflight and pres
   let inputs = Array::makei(2, port => {
     @strategy.captured_task_input(run, 3, 100, 10000, input_index=port).unwrap()
   })
-  let request = @connector.prepare_fixed_compute_request(
+  let request = fixture_declared_fixed_request(
     inputs,
     dispatch_test_limits().capacity,
   ).unwrap()
