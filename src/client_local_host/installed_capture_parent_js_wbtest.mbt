@@ -339,9 +339,44 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
   assert_true(physical_equal(envelope, capacity))
   assert_eq(scratch, 2048L)
   let foreign_prepared = installed_source_read_prepared_fixture()
+  assert_eq(
+    @publication_host.prepared_client_identity(foreign_prepared),
+    @publication_host.prepared_client_identity(prepared),
+  )
+  assert_false(physical_equal(foreign_prepared, prepared))
   assert_true(
     prepared_installed_catalog_query_inputs(
       capture_plan, foreign_prepared, contracts, source_query_original_values, source_query_original_fragment,
+    )
+    is None,
+  )
+  let unbound = { ..capture_plan, graph: checked, }
+  assert_true(
+    prepared_installed_catalog_query_inputs(
+      unbound, prepared, contracts, source_query_original_values, source_query_original_fragment,
+    )
+    is None,
+  )
+  let foreign_plan = { ..capture_plan, captures: [capacity], }
+  assert_true(
+    installed_managed_catalog_query_ledger(run, prepared, request, foreign_plan)
+    is Err(ForeignOriginal),
+  )
+  let same_request_data = @publication_host.prepare_source_free_client_request_identity(
+    prepared,
+    @publication_host.client_request_authority_scope_cid(request),
+    @publication_host.client_request_caller_id(request),
+  ).unwrap()
+  assert_true(
+    @publication_host.client_request_identity_relation(
+      same_request_data, request,
+    )
+    is SameRequest,
+  )
+  assert_false(physical_equal(same_request_data, request))
+  assert_true(
+    installed_managed_catalog_query_plan_original(
+      run, prepared, same_request_data,
     )
     is None,
   )
