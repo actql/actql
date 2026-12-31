@@ -7061,11 +7061,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
         let planPid: number | undefined;
         let engineTasks: ReturnType<typeof checkEngineRunPlan> | ReturnType<typeof checkEngineInternalTasks> | undefined;
-        if (acceptance?.internalResult) {
-          assert(runDefinitionCid && internalWaitingPlan);
-          engineTasks = checkEngineInternalTasks(journal, runDefinitionCid, internalWaitingPlan);
-          await checkUnwritten();
-        }
+        if (acceptance?.internalResult) await checkUnwritten();
         if (valuesStore || acceptance && !acceptance.internalResult) {
           const saved = entry === 'cli' ? await native('explain', '--run', runId, '--json') : cold;
           planPid = saved.pid;
@@ -7126,6 +7122,17 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             verifyStoreReviewRetired('succeeded');
           }
           const label = engineAcceptanceLabel(acceptance, store);
+          if (acceptance.internalResult) {
+            assert(internalWaitingPlan);
+            try {
+              engineTasks = checkEngineInternalTasks(journal, runDefinitionCid, internalWaitingPlan);
+            } catch (error) {
+              console.log(JSON.stringify({engineInternalResult: label, sourceSha,
+                status: 'failed', check: 'execution-decisions', ...verified,
+                rows: acceptance.rows, contentCid: expectedContentCid, runReceiptCid: publishedReceipt.receiptCid}));
+              throw error;
+            }
+          }
           const evidence = {...(acceptance.internalResult ? {engineInternalResult: label} : {enginePublicAcceptance: label}),
             sourceSha, status: 'passed', ...verified, tasks: engineTasks,
             contentCid: expectedContentCid, rows: acceptance.rows, replacedFiles: store ? 1 : 0,
