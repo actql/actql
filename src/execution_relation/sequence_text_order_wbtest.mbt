@@ -80,7 +80,7 @@ test "sequence identity sort yields inside a long equal Text prefix" {
         time == start_time.to_double(),
       )
     }
-    assert_true(completed_output_matches_inputs(output, [input]))
+    assert_true(check_declared_task_completion(output, [input]))
     let spent = 100000 - state.control.remaining
     if prior_work is Some(prior) {
       assert_eq(spent, prior)

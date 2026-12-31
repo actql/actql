@@ -86,12 +86,10 @@ test "typed nearest Relation entry preserves values limits and exact custody" {
             )
           }
           assert_true(
-            @execution.completed_output_matches_inputs(output, [
-              candidate_read, query_read,
-            ]),
+            check_declared_task_completion(output, [candidate_read, query_read]),
           )
           assert_false(
-            @execution.completed_output_matches_inputs(output, [
+            check_declared_task_completion(output, [
               candidate_read, foreign_query_read,
             ]),
           )

@@ -266,7 +266,7 @@ test "retained DuckDB Compute seals independent completion and converts explicit
   ).unwrap()
   let output = @duckdb_compute.complete_duckdb_compute_attempt(attempt).unwrap()
   assert_false(@execution.completed_has_cell_access(output))
-  assert_true(@execution.completed_output_matches_inputs(output, [input]))
+  assert_true(check_declared_task_completion(output, [input]))
   close_upstream()
   assert_false(@execution.producer_read_available(input))
   assert_true(@execution.completed_output_available(output))

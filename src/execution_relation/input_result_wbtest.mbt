@@ -285,7 +285,7 @@ test "input-only managed publication preserves the completed input binding" {
   assert_true(managed_completed_same_occurrence(bridge.output, output))
   assert_true(managed_completed_output_matches_common_inputs(output, [binding]))
   // Common managed proof remains opaque; do not fabricate a raw input proof.
-  assert_false(completed_output_matches_inputs(exported, [read]))
+  assert_false(check_declared_task_completion(exported, [read]))
   let consumer = typed_receiver(
     owner,
     "[{\"select\":[\"A\"]}]",

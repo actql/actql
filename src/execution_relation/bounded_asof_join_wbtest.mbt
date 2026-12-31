@@ -262,7 +262,7 @@ test "bounded Relation as-of terminates with empty left input" {
         BoundedAsOfJoinContinue(..) => ()
         BoundedAsOfJoinComplete(output, ..) => {
           assert_eq(completed_row_count(output), 0)
-          assert_true(completed_output_matches_inputs(output, inputs))
+          assert_true(check_declared_task_completion(output, inputs))
           complete = true
         }
         _ => fail("empty Relation as-of did not complete")
@@ -340,7 +340,7 @@ test "bounded as-of join resumes search and preserves output order" {
   assert_true(completed_cell(output, 1, 1) is Some(Number(300.0)))
   assert_true(completed_cell(output, 2, 0) is Some(Number(3.0)))
   assert_true(completed_cell(output, 2, 1) is Some(Null))
-  assert_true(completed_output_matches_inputs(output, inputs))
+  assert_true(check_declared_task_completion(output, inputs))
   assert_true(cleanup_bounded_asof_join(execution).unwrap())
   assert_false(bounded_asof_join_cleanup_pending(execution))
 }
@@ -479,7 +479,7 @@ test "bounded as-of join completes long text keys identities and ties" {
       assert_true(completed_cell(value, 0, 0) is Some(Number(1.0)))
       assert_true(completed_cell(value, 0, 1) is Some(Number(300.0)))
     }
-    assert_true(completed_output_matches_inputs(value, inputs))
+    assert_true(check_declared_task_completion(value, inputs))
     assert_true(cleanup_bounded_asof_join(execution).unwrap())
   }
 }

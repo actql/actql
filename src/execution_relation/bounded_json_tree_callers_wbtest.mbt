@@ -272,7 +272,7 @@ test "bounded JSON Set retains payload equality and both NULL domains" {
         assert_eq(spent, expected_work)
       }
       prior_work = Some(spent)
-      assert_true(completed_output_matches_inputs(output, inputs))
+      assert_true(check_declared_task_completion(output, inputs))
       assert_true(cleanup_bounded_set(execution).unwrap())
       assert_false(cleanup_bounded_set(execution).unwrap())
       assert_eq(execution.state.workspace.live, 0)
@@ -322,7 +322,7 @@ test "bounded JSON DISTINCT retains payloads SQL NULL and JSON null" {
       assert_eq(spent, expected_work)
     }
     prior_work = Some(spent)
-    assert_true(completed_output_matches_inputs(output, [input]))
+    assert_true(check_declared_task_completion(output, [input]))
     assert_true(cleanup_bounded_binding_rows(execution).unwrap())
     assert_false(cleanup_bounded_binding_rows(execution).unwrap())
     assert_eq(execution.state.workspace.live, 0)

@@ -176,12 +176,20 @@ test "serialization sort runs inside the existing generated sequence" {
             completed_output_matches_serialization_sort(sorted, barrier),
           )
           assert_true(
-            completed_output_matches_operation_inputs(sorted, 1, [input]),
+            completed_output_matches_task_inputs(
+              sorted,
+              owner,
+              [OperationOperand(1, 0)][:],
+              [fixed_completed_relation_read(input)],
+            ),
           )
           assert_false(
-            completed_output_matches_operation_inputs(sorted, 1, [
-              different_binding,
-            ]),
+            completed_output_matches_task_inputs(
+              sorted,
+              owner,
+              [OperationOperand(1, 0)][:],
+              [fixed_completed_relation_read(different_binding)],
+            ),
           )
           assert_false(completed_output_matches_port(sorted, owner, Step(1)))
           for index in 0..<3 {

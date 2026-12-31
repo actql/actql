@@ -1139,7 +1139,7 @@ test "bounded Events bridge round trip feeds two Relation consumers" {
   let rows = finish_events_to_rows(projection)
   assert_eq(@local_bridge.cleanup_events_to_rows(projection), Ok(true))
   assert_true(@execution.completed_output_available(rows))
-  assert_true(@execution.completed_output_matches_inputs(rows, [external]))
+  assert_true(check_declared_task_completion(rows, [external]))
   assert_eq(@execution.completed_row_count(rows), 2)
 
   let first = carrier_events_consumer_output(
@@ -1219,9 +1219,7 @@ test "Events projection production entrypoint enforces value and width limits" {
       @local_bridge.Complete(output, work~, ..) => {
         assert_eq(work, 134L)
         assert_eq(@execution.completed_row_count(output), 2)
-        assert_true(
-          @execution.completed_output_matches_inputs(output, [external]),
-        )
+        assert_true(check_declared_task_completion(output, [external]))
         exact_done = true
       }
       _ => abort("exact Events projection failed")
@@ -1776,7 +1774,7 @@ test "registered Events provider advances and reclaims one typed pipeline" {
   }
   let completed = output.unwrap()
   assert_eq(@execution.completed_row_count(completed), 2)
-  assert_true(@execution.completed_output_matches_inputs(completed, [external]))
+  assert_true(check_declared_task_completion(completed, [external]))
   assert_true(@local_connector.managed_provider_stopped(execution))
   assert_true(
     @local_connector.cleanup_managed_provider(execution).unwrap_or(false),

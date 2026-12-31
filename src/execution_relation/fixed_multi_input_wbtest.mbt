@@ -84,10 +84,10 @@ test "two fixed producer ports share storage but not admission or measurement cr
   assert_true(guard_usage.1 > 0)
   assert_eq(guard_usage.2, 12)
   let output = completed_output(result, Step(0)).unwrap()
-  assert_true(completed_output_matches_inputs(output, inputs))
-  assert_false(completed_output_matches_inputs(output, [inputs[1], inputs[0]]))
-  assert_false(completed_output_matches_inputs(output, [inputs[0], inputs[0]]))
-  assert_false(completed_output_matches_inputs(output, [inputs[0]]))
+  assert_true(check_declared_task_completion(output, inputs))
+  assert_false(check_declared_task_completion(output, [inputs[1], inputs[0]]))
+  assert_false(check_declared_task_completion(output, [inputs[0], inputs[0]]))
+  assert_false(check_declared_task_completion(output, [inputs[0]]))
   // Same owner, same target, same rows, but a different receiving binding.
   let original = inputs[0].bound
   let rebound = bind_completed_input(
@@ -97,15 +97,15 @@ test "two fixed producer ports share storage but not admission or measurement cr
     original.output,
   ).unwrap()
   let other_read = prepare_producer_read(receiver, rebound, 100, 100).unwrap()
-  assert_false(completed_output_matches_inputs(output, [other_read, inputs[1]]))
+  assert_false(check_declared_task_completion(output, [other_read, inputs[1]]))
   let read_again = prepare_producer_read(receiver, original, 100, 100).unwrap()
-  assert_true(completed_output_matches_inputs(output, [read_again, inputs[1]]))
+  assert_true(check_declared_task_completion(output, [read_again, inputs[1]]))
   let reversed = execute_generated_sequence(generated, [], execution, produced=[
     inputs[1].bound,
     inputs[0].bound,
   ]).unwrap()
   assert_true(
-    completed_output_matches_inputs(
+    check_declared_task_completion(
       completed_output(reversed, Step(0)).unwrap(),
       inputs,
     ),
@@ -267,21 +267,48 @@ test "two fixed producer ports share storage but not admission or measurement cr
     max_value_bytes=1,
     measurement,
   ).unwrap()
-  let selected = anchor_completed_output_operation_inputs(output, 0, inputs).unwrap()
-  assert_true(completed_output_matches_operation_inputs(selected, 0, inputs))
+  let origins = [OperationOperand(0, 0), OperationOperand(0, 1)]
+  let fixed = inputs.map(fixed_completed_relation_read)
+  let selected = anchor_completed_output_task_inputs(
+    output,
+    receiver,
+    Step(0),
+    origins[:],
+    fixed,
+  ).unwrap()
+  assert_true(
+    completed_output_matches_task_inputs(selected, receiver, origins[:], fixed),
+  )
+  assert_false(
+    completed_output_matches_task_inputs(
+      selected,
+      receiver,
+      [origins[1], origins[0]][:],
+      fixed,
+    ),
+  )
   live.val = false
-  assert_true(completed_output_matches_inputs(output, inputs))
+  assert_true(check_declared_task_completion(output, inputs))
   assert_true(completed_output_available(selected))
   assert_false(producer_read_matches_operation_input(inputs[0], receiver, 0, 0))
-  assert_true(completed_output_matches_operation_inputs(selected, 0, inputs))
+  assert_true(
+    completed_output_matches_task_inputs(selected, receiver, origins[:], fixed),
+  )
   assert_false(
-    completed_output_matches_operation_inputs(selected, 0, [
-      other_read,
-      inputs[1],
+    completed_output_matches_task_inputs(selected, receiver, origins[:], [
+      fixed_completed_relation_read(other_read),
+      fixed[1],
     ]),
   )
   assert_true(
-    anchor_completed_output_operation_inputs(output, 0, inputs) is None,
+    anchor_completed_output_task_inputs(
+      output,
+      receiver,
+      Step(0),
+      origins[:],
+      fixed,
+    )
+    is None,
   )
   assert_true(
     finish_fixed_producer_measurement(unfinished, received) is Err(ForeignInput),
@@ -309,4 +336,19 @@ test "two fixed producer ports share storage but not admission or measurement cr
   )
   assert_true(completion_is_live(output.completion))
   assert_eq(completed_row_count(output), 2)
+}
+
+///|
+fn check_declared_task_completion(
+  output : CompletedOutput,
+  inputs : Array[ProducerRead],
+) -> Bool {
+  let owner = @lower.sequence_owner(output.completion.sequence)
+  let count = @lower.preparation_input_count(@lower.bound_preparation(owner))
+  completed_output_matches_task_inputs(
+    output,
+    owner,
+    Array::makei(count, index => DeclaredInput(index))[:],
+    inputs.map(fixed_completed_relation_read),
+  )
 }

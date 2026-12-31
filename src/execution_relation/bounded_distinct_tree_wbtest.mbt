@@ -101,7 +101,7 @@ test "whole-row DISTINCT yields during nested comparison and preserves logical w
       assert_eq(spent, expected)
     }
     prior = Some(spent)
-    assert_true(completed_output_matches_inputs(output, [input]))
+    assert_true(check_declared_task_completion(output, [input]))
     assert_true(cleanup_bounded_binding_rows(execution).unwrap())
     assert_false(cleanup_bounded_binding_rows(execution).unwrap())
     assert_eq(execution.state.workspace.live, 0)

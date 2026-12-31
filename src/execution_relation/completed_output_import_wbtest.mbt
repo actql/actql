@@ -85,7 +85,7 @@ test "explicit retained conversion enables Local and survives source copy loss" 
     compute_test_limits(),
   ).unwrap()
   let result = completed_output(consumer, Step(0)).unwrap()
-  assert_true(completed_output_matches_inputs(result, [original_read]))
+  assert_true(check_declared_task_completion(result, [original_read]))
   assert_true(completed_cell(result, 0, 0) is Some(Number(1)))
   assert_true(completed_cell(result, 1, 0) is Some(Number(2)))
   assert_true(finish_completed_output_import(conversion) is Err(Closed))

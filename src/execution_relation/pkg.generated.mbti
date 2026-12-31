@@ -171,10 +171,6 @@ pub fn analytic_execution_supported_with_numeric(@lowering_relation.PreparedAnal
 
 pub fn anchor_completed_acquisition_input(CompletedOutput, GeneratedSequence, SuppliedRelationRead) -> CompletedOutput?
 
-pub fn anchor_completed_output_inputs(CompletedOutput, Array[ProducerRead]) -> CompletedOutput?
-
-pub fn anchor_completed_output_operation_inputs(CompletedOutput, Int32, Array[ProducerRead]) -> CompletedOutput?
-
 pub fn anchor_completed_output_supplied_inputs(CompletedOutput, Array[SuppliedRelationRead]) -> CompletedOutput?
 
 pub fn anchor_completed_output_task_inputs(CompletedOutput, @lowering_relation.BoundPrepared, @pipeline_typing.Target, ArrayView[TaskInputOrigin], Array[FixedRelationRead]) -> CompletedOutput?
@@ -604,10 +600,6 @@ pub fn completed_output_import_cumulative_work(CompletedOutputImport) -> Int64
 pub fn completed_output_import_shared_scalar_text_bytes(CompletedOutputImport, CompletedOutput) -> Int64?
 
 pub fn completed_output_matches_captured_inputs(CompletedOutput, Array[CapturedRows]) -> Bool
-
-pub fn completed_output_matches_inputs(CompletedOutput, Array[ProducerRead]) -> Bool
-
-pub fn completed_output_matches_operation_inputs(CompletedOutput, Int32, Array[ProducerRead]) -> Bool
 
 pub fn completed_output_matches_port(CompletedOutput, @lowering_relation.BoundPrepared, @pipeline_typing.Target) -> Bool
 

@@ -999,7 +999,7 @@ test "Local completion exports bounded canonical batches into the same logical r
     ).unwrap(),
     Step(0),
   ).unwrap()
-  assert_true(completed_output_matches_inputs(downstream, [read]))
+  assert_true(check_declared_task_completion(downstream, [read]))
   assert_true(completed_cell(downstream, 0, 0) is Some(Number(1)))
   assert_true(completed_cell(downstream, 1, 0) is Some(Number(2)))
 }

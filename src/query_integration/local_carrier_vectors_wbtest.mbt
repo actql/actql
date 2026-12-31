@@ -2728,9 +2728,7 @@ test "Vectors projection production entrypoint enforces value and width limits" 
       @local_bridge.Complete(output, work~, ..) => {
         assert_eq(work, 50L)
         assert_eq(@execution.completed_row_count(output), 2)
-        assert_true(
-          @execution.completed_output_matches_inputs(output, [external]),
-        )
+        assert_true(check_declared_task_completion(output, [external]))
         exact_done = true
       }
       _ => abort("exact Vectors projection failed")
@@ -3987,7 +3985,10 @@ test "registered VecA provider preserves supplied score authority" {
       )
       is Err(@connector.CommonInputRows),
     )
-    let origins = [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:]
+    let origins = [
+        @execution.OperationOperand(0, 0),
+        @execution.OperationOperand(0, 1),
+      ][:]
     let anchored = @execution.anchor_completed_output_task_inputs(
       result,
       owner,
@@ -3997,26 +3998,27 @@ test "registered VecA provider preserves supplied score authority" {
     ).unwrap()
     assert_true(
       @execution.completed_output_matches_task_inputs(
-        anchored,
-        owner,
-        origins,
-        fixed_inputs,
+        anchored, owner, origins, fixed_inputs,
       ),
     )
     assert_false(
-      @execution.completed_output_matches_task_inputs(anchored, owner, origins, [
-        fixed_inputs[1],
-        fixed_inputs[0],
-      ]),
+      @execution.completed_output_matches_task_inputs(
+        anchored,
+        owner,
+        origins,
+        [fixed_inputs[1], fixed_inputs[0]],
+      ),
     )
     let rebound = @execution.fixed_supplied_relation_read(
       supplied_ranking_rows(owner, 0, [(1.0, 1.0, 0.75)]),
     )
     assert_false(
-      @execution.completed_output_matches_task_inputs(anchored, owner, origins, [
-        rebound,
-        fixed_inputs[1],
-      ]),
+      @execution.completed_output_matches_task_inputs(
+        anchored,
+        owner,
+        origins,
+        [rebound, fixed_inputs[1]],
+      ),
     )
     let output_schema = @pipeline.schema_at(
       @lower.pipeline(@lower.bound_preparation(owner)),

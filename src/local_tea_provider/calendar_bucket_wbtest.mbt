@@ -141,7 +141,12 @@ test "selected installed Calendar bucket keeps original producer result and clea
     total_work,
   )
   assert_true(
-    @execution.completed_output_matches_operation_inputs(result, 1, [read]),
+    @execution.completed_output_matches_task_inputs(
+      result,
+      @execution.producer_read_receiver(read),
+      [@execution.OperationOperand(1, 0)][:],
+      [@execution.fixed_completed_relation_read(read)],
+    ),
   )
   while !@local.cleanup_managed_provider(active).unwrap() {
 

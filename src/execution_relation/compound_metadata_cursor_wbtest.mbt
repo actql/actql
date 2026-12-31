@@ -317,7 +317,7 @@ test "Nest borrows long input names and stops within charged source lookup" {
       continue
     }
     let output = output.unwrap()
-    assert_true(completed_output_matches_inputs(output, inputs))
+    assert_true(check_declared_task_completion(output, inputs))
     assert_eq(
       Array::makei(completed_row_count(output), row => {
         completed_output_row_wire(output, row, 10000, 1000, 20).unwrap()

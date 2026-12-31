@@ -29,13 +29,13 @@ test "DuckDB Compute seals independent output only after live upstream validatio
       continue
     }
     let output = @duckdb_compute.complete_duckdb_compute_attempt(attempt).unwrap()
-    assert_true(@execution.completed_output_matches_inputs(output, [input]))
+    assert_true(check_declared_task_completion(output, [input]))
     let owner = @execution.producer_read_receiver(input)
     let receiver = typed_receiver(owner, "[{\"select\":[\"id\"]}]")
     let bound = @execution.bind_completed_input(receiver, 0, owner, output).unwrap()
     close_upstream()
     assert_false(@execution.producer_read_available(input))
-    assert_true(@execution.completed_output_matches_inputs(output, [input]))
+    assert_true(check_declared_task_completion(output, [input]))
     assert_true(
       @execution.bind_completed_input(receiver, 0, owner, output) is Ok(_),
     )
@@ -53,7 +53,7 @@ test "DuckDB Compute seals independent output only after live upstream validatio
     )
     transport.settled = Some(attempt)
     @duckdb_compute.close_duckdb_compute_attempt(attempt)
-    assert_false(@execution.completed_output_matches_inputs(output, [input]))
+    assert_false(check_declared_task_completion(output, [input]))
     assert_true(
       @execution.bind_completed_input(receiver, 0, owner, output) is Err(_),
     )
@@ -291,4 +291,18 @@ test "fixed Compute cannot turn incomplete foreign or failed attempts into compl
     assert_true(@execution.producer_read_available(input))
   }
   transport.settled = None
+}
+
+///|
+fn check_declared_task_completion(
+  output : @execution.CompletedOutput,
+  inputs : Array[@execution.ProducerRead],
+) -> Bool {
+  let owner = @execution.producer_read_receiver(inputs[0])
+  @execution.completed_output_matches_task_inputs(
+    output,
+    owner,
+    Array::makei(inputs.length(), index => @execution.DeclaredInput(index))[:],
+    inputs.map(@execution.fixed_completed_relation_read),
+  )
 }

@@ -154,7 +154,7 @@ test "nested set preserves all variants and logical work across quanta" {
         nested_set_texts(output),
         suffixes.map(suffix => String::make(256, 'g') + suffix),
       )
-      assert_true(completed_output_matches_inputs(output, inputs))
+      assert_true(check_declared_task_completion(output, inputs))
       let spent = 100000 - execution.state.control.remaining
       if prior is Some(value) {
         assert_eq(spent, value)
