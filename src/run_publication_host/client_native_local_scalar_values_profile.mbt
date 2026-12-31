@@ -217,7 +217,7 @@ pub fn inspect_client_native_local_scalar_values_profile(
     @strategy.graph_program_has_effects(graph) ||
     !@strategy.graph_source_free_inputs_complete(graph) ||
     @strategy.graph_task_count(graph) != 1 ||
-    prepared_client_infer_execution_occurrence(prepared, 0) is Some(_) {
+    prepared_client_has_infer_tasks(prepared) {
     return Err(UnsupportedProfile)
   }
   guard @strategy.graph_task_owner(graph, 0) is Some(owner) else {

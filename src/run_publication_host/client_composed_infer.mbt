@@ -138,6 +138,16 @@ pub fn prepared_client_composed_infer_occurrences(
 }
 
 ///|
+/// Read the checked Model capability without materializing its occurrences.
+pub fn prepared_client_has_infer_tasks(owner : PreparedClientProgram) -> Bool {
+  let mut found = false
+  let valid = visit_checked_client_infer_occurrences(owner.graph, (_, _, _, _) => {
+    found = true
+  })
+  valid && found
+}
+
+///|
 /// Collect the same checked occurrences directly into the caller's carrier.
 pub fn[T] prepared_client_composed_infer_occurrences_into(
   owner : PreparedClientProgram,

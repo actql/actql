@@ -19,13 +19,6 @@ pub fn check_client_submission_journal_capacity(
     is Ok(request) else {
     return Err(Encoding)
   }
-  let mut model_outcome = false
-  for task in 0..<@strategy.graph_task_count(prepared.graph) {
-    if prepared_client_infer_execution_occurrence(prepared, task) is Some(_) {
-      model_outcome = true
-      break
-    }
-  }
   measure_client_submission_capacity(
     prepared.graph,
     reference,
@@ -34,7 +27,7 @@ pub fn check_client_submission_journal_capacity(
     node_status,
     restart,
     max_retained_intent_bytes,
-    model_outcome~,
+    model_outcome=prepared_client_has_infer_tasks(prepared),
   )
 }
 

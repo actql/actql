@@ -3664,6 +3664,8 @@ pub fn prepared_client_has_checked_sources(PreparedClientProgram) -> Bool
 
 pub fn prepared_client_has_graph_task_output(PreparedClientProgram) -> Bool
 
+pub fn prepared_client_has_infer_tasks(PreparedClientProgram) -> Bool
+
 pub fn prepared_client_identity(PreparedClientProgram) -> ClientProgramIdentity
 
 pub fn prepared_client_infer_execution_occurrence(PreparedClientProgram, Int32) -> ClientInferOccurrence?
