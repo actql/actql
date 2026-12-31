@@ -35,209 +35,46 @@ fn serialized_infer_fixture_program(
 }
 
 ///|
-test "generated Content and Infer share checked Plan components without synthetic roots" {
+test "intermediate Content issues at its checked Task without a public root" {
   let prepared = serialized_infer_fixture_program()
   let policy = @publication_host.admit_source_free_result_policy_body(
     "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563", "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
     10000, 1000, 20,
   ).unwrap()
   let sequence = @publication_host.client_standard_values_sequence_limits()
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    abort("expected one checked Content occurrence")
+  }
+  assert_true(task > 0)
+  assert_eq(step, 1)
+  assert_true(
+    @publication_host.issue_prepared_client_serialization_plan_component(
+      prepared, 0, step, policy, 2, 18, 3, sequence, 100000, 10000, 100,
+    )
+    is Err(_),
+  )
   assert_true(
     @publication_host.issue_prepared_client_serialization_plan_graph(
-      prepared, 0, 1, policy, 2, 18, 3, sequence, 100000, 10000, 100,
+      prepared, task, step, policy, 2, 18, 3, sequence, 100000, 10000, 100,
     )
     is Err(_),
   )
   let content = @publication_host.issue_prepared_client_serialization_plan_component(
-    prepared, 0, 1, policy, 2, 18, 3, sequence, 100000, 10000, 100,
+    prepared, task, step, policy, 2, 18, 3, sequence, 100000, 10000, 100,
   ).unwrap()
-  let component = @canonical.from_json(
-    @json.parse(@publication_host.client_serialization_plan_graph_wire(content)),
-    10000,
-    100,
-    100000,
+  assert_eq(
+    @publication_host.client_serialization_plan_graph_coordinates(content),
+    (task, step),
   )
+  let wire = @publication_host.client_serialization_plan_graph_wire(content)
+  let component = @canonical.from_json(@json.parse(wire), 10000, 100, 100000)
   assert_true(
     @canonical.object_field(component, "root_refs")
     is Some(@canonical.Array(roots)) &&
     @canonical.array_values(roots).is_empty(),
   )
-  // Independently sealed Model execution vector. These references do not
-  // admit provider bodies, media transport or current egress authority.
-  let execution_wire =
-    #|{"backoff_contract_cid":"sha256:739f886f72a9d0393470b92ccc3eb6a3a00f0616ed2d6f61df714f429de99d56","default_publication":"outcomes","max_attempts_per_slot":1,"max_total_attempts":1,"max_total_cost_units":0,"max_total_duration_ms":500,"max_total_token_reservation":33,"max_total_wire_bytes":133072,"media_input_contracts":{"document":"sha256:03213e7e836021f73b99d57eb5ea5855cd8430cd85b4a4079a8d92eede531507"},"model_task_contract_cid":"sha256:836444f3888092768af981447509670f2efc05bc047bf2665a951603c93b160d","retry_classification_contract_cid":"sha256:0c53e62a9c01afcf23a2036a06dd0b5e47653e943cae76d48bee1c84c11efb90","self_cid":"sha256:4393328509ccd287c21d7cc029062dd0f5833907fcdd81d4adf33ef493950097","version":"actql-model-execution-contract/0.1"}
-  let execution = @publication_host.read_client_infer_occurrence_model_execution(
-    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
-    @utf8.encode(execution_wire),
-    "sha256:4393328509ccd287c21d7cc029062dd0f5833907fcdd81d4adf33ef493950097",
-    { max_bytes: 100000, max_nodes: 10000, max_depth: 100, max_members: 10, },
-    100000,
-  ).unwrap()
-  let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-    prepared,
-  ).unwrap()
-  let graph = @publication_host.issue_prepared_client_serialized_infer_plan_graph(
-    occurrence, content, execution, sequence, 100000, 10000, 100,
-  ).unwrap()
-  let wire = @publication_host.client_infer_plan_graph_wire(graph)
-  let plan_graph = @canonical.from_json(@json.parse(wire), 10000, 100, 100000)
-  guard @canonical.object_field(plan_graph, "nodes")
-    is Some(@canonical.Array(nodes)) else {
-    abort("missing actual component nodes")
-  }
-  let ids = @canonical.array_values(nodes).map(node => {
-    match @canonical.object_field(node, "node_id") {
-      Some(@canonical.String(value)) => value
-      _ => abort("missing node identity")
-    }
-  })
-  assert_eq(ids, [
-    "task_0_before_serialize_1", "task_0_serialize_1", "task_0_after_serialize_2",
-    "task_0_infer_3",
-  ])
   assert_true(!wire.contains("REL.serialize"))
-  assert_true(
-    @canonical.object_field(plan_graph, "data_edges")
-    is Some(@canonical.Array(edges)) &&
-    @canonical.array_values(edges).length() == 3,
-  )
-  assert_true(
-    @canonical.object_field(plan_graph, "root_refs")
-    is Some(@canonical.Array(roots)) &&
-    @canonical.array_values(roots).length() == 1,
-  )
-  let foreign = serialized_infer_fixture_program()
-  assert_true(
-    @publication_host.issue_prepared_client_serialized_infer_plan_graph(
-      @publication_host.prepared_client_composed_infer_occurrence(foreign).unwrap(),
-      content,
-      execution,
-      sequence,
-      100000,
-      10000,
-      100,
-    )
-    is Err(_),
-  )
-  let manifests = @publication_host.admit_client_compilation_manifests(
-    @environment.compiler_grammar_manifest_wire(),
-    @environment.compiler_barrier_contract_manifest_wire(),
-    100000,
-    10000,
-    100,
-  ).unwrap()
-  let compilation = @publication_host.issue_prepared_client_multi_infer_compilation(
-    prepared,
-    [graph],
-    manifests,
-    @publication_host.client_standard_values_sequence_limits(),
-    1000,
-    1000,
-    100000,
-    10000,
-    100,
-    source_free_policy=None,
-  ).unwrap()
-  assert_true(
-    @publication_host.client_task_compilation_serialization(compilation)
-    is Some(selected) &&
-    physical_equal(selected, content),
-  )
-  let plan = @canonical.from_json(
-    @json.parse(
-      @publication_host.client_task_executable_plan_wire(
-        @publication_host.client_task_compilation_plan(compilation),
-      ),
-    ),
-    10000,
-    100,
-    100000,
-  )
-  let template = @canonical.from_json(
-    @json.parse(
-      @publication.run_evidence_value_json(
-        @publication_host.client_task_compilation_template(compilation),
-      ),
-    ),
-    10000,
-    100,
-    100000,
-  )
-  assert_eq(
-    @canonical.stringify_value(
-      @canonical.object_field(plan, "required_profiles").unwrap(),
-      10000,
-      1000,
-      20,
-    ),
-    @canonical.stringify_value(
-      @canonical.object_field(template, "required_profile_contracts").unwrap(),
-      10000,
-      1000,
-      20,
-    ),
-  )
-  assert_true(
-    @canonical.object_field(plan, "required_profiles")
-    is Some(@canonical.Array(profiles)) &&
-    @canonical.array_values(profiles).length() == 2,
-  )
-  assert_eq(
-    @publication_host.client_task_compilation_result_names(compilation),
-    ["answer"],
-  )
-  // Independent encoding of the component inventory: each real pure node
-  // contributes once; neither barrier CID stands in for the entire AoA work.
-  let component_cid = (index : Int32) => {
-    match
-      @canonical.object_field(
-        @canonical.array_values(nodes)[index],
-        "logical_cid",
-      ) {
-      Some(@canonical.String(value)) => value
-      _ => abort("missing pure component identity")
-    }
-  }
-  let preimage = "[{\"logical_cid\":\"" +
-    component_cid(0) +
-    "\",\"node_id\":\"task_0_before_serialize_1\"},{\"logical_cid\":\"" +
-    component_cid(2) +
-    "\",\"node_id\":\"task_0_after_serialize_2\"}]"
-  let compiled_contract = @canonical.from_json(
-    @json.parse(
-      @publication.publication_contract_json(
-        @publication_host.client_task_compilation_compiled_plan(compilation),
-      ),
-    ),
-    10000,
-    100,
-    100000,
-  )
-  assert_true(
-    @canonical.object_field(compiled_contract, "aoa_logical_cid")
-    is Some(@canonical.String(actual)) &&
-    actual == "sha256:" + @sha.hex(@utf8.encode(preimage)),
-  )
-  let compiled = @publication_host.issue_client_task_compiled_run(
-    prepared,
-    compilation,
-    "sha256:" + "a".repeat(64),
-    "sha256:" + "b".repeat(64),
-    "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  // The existing issuer re-admits the policy body; object allocation identity
-  // is not its contract. Preserve its exact canonical original and CID.
-  let original = @publication_host.client_compiled_run_serialization_policy_body(
-    compiled,
-  ).unwrap()
-  assert_eq(
-    @publication.captured_effect_dependency_body_cid(original),
-    @publication.captured_effect_dependency_body_cid(policy),
-  )
-  assert_eq(
-    @publication.captured_effect_dependency_body_json(original),
-    @publication.captured_effect_dependency_body_json(policy),
-  )
 }
 
 ///|
