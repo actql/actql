@@ -1201,8 +1201,8 @@ async test "the original mixed VALUES and File Result retains both original inpu
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared, authority, "mixed-terminal-content",
   ).unwrap()
-  guard prepare_request_native_file_source_inputs(parent, input, request, None).unwrap()
-    is WholeSourceInputs(selected, [@sourceviews.WholeInputRoute(whole)]) else {
+  guard reserve_request_file_source_inputs(parent, input, request).unwrap()
+    is (selected, [@sourceviews.WholeInputRoute(whole)]) else {
     fail("the terminal Result must borrow its File input on its original route")
   }
   assert_true(physical_equal(selected, direct))

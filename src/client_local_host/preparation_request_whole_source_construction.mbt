@@ -1,50 +1,14 @@
 ///|
-/// Retain the selected complete-input originals only after this SAME Request
-/// backs their constructor and Native locator/transport overlap. This entry
-/// never selects Query fallback, starts a physical read or issues a Run. The
-/// caller must use these exact originals in the existing Whole Source Plan.
-pub fn[I] reserve_request_whole_source_construction(
+fn[I] reserve_request_selected_whole_source_inputs(
   owner : ClientRequestPreparation[I],
   input : I,
-  request : @publication_host.ClientRequestIdentity,
-) -> (
-  @publication_host.ClientDirectAcquisitionOccurrences,
-  Array[@sourceviews.SourceAcquisition],
-) raise ClientRequestProgramPlanIssue {
-  let selected = preparation_module_call(
-    () => {
-      let (direct, sources) = reserve_request_whole_source_routes(
-        owner, input, request,
-      ) catch {
-        issue => return Err(issue)
-      }
-      reserve_request_selected_whole_source_inputs(owner, input, sources, whole=source => {
-        Some(source)
-      }) catch {
-        issue => return Err(issue)
-      }
-      Ok((direct, sources))
-    },
-    () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
-  )
-  match selected {
-    Ok(sources) => sources
-    Err(issue) => raise issue
-  }
-}
-
-///|
-fn[I, Route] reserve_request_selected_whole_source_inputs(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  sources : Array[Route],
-  whole~ : (Route) -> @sourceviews.SourceAcquisition?,
-  phase~ : ClientRequestPreparationPhase = ProgramPlanReserved,
+  sources : Array[@sourceviews.SourceAcquisitionRoute],
+  phase : ClientRequestPreparationPhase,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
     raise Preparation(ForeignOriginal)
   }
-  guard request_selected_whole_input_bytes(sources, whole) is Some(bytes) else {
+  guard request_selected_whole_input_bytes(sources) is Some(bytes) else {
     raise Preparation(Policy)
   }
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
@@ -55,13 +19,12 @@ fn[I, Route] reserve_request_selected_whole_source_inputs(
 }
 
 ///|
-fn[Route] request_selected_whole_input_bytes(
-  sources : Array[Route],
-  whole : (Route) -> @sourceviews.SourceAcquisition?,
+fn request_selected_whole_input_bytes(
+  sources : Array[@sourceviews.SourceAcquisitionRoute],
 ) -> Int64? {
   let mut bytes = 0L
   for route in sources {
-    if whole(route) is Some(source) {
+    if route is @sourceviews.WholeInputRoute(source) {
       guard request_whole_source_input_construction_bytes(source)
         is Some(input_bytes) &&
         @execution.checked_preparation_add_product(bytes, input_bytes, 1L)
@@ -75,111 +38,11 @@ fn[Route] request_selected_whole_input_bytes(
 }
 
 ///|
-/// The checked construction choice for this original Project File Request. The same
-/// original occurrence inventory reaches the selected constructor.
-pub enum ClientRequestFileSourceInputs[I] {
-  SingleWholeFileInput(ClientRequestWholeFileInput[I])
-  WholeSourceInputs(
-    @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisitionRoute],
-  )
-  QuerySourceInputs(
-    @planning.QueryEvidenceContracts,
-    @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisitionRoute],
-  )
-  MissingQueryContracts
-}
-
-///|
 /// The singleton File Source selected and funded on this exact Request.
 struct ClientRequestWholeFileInput[I] {
   owner : ClientRequestPreparation[I]
   request : @publication_host.ClientRequestIdentity
   source : @sourceviews.SourceAcquisition
-}
-
-///|
-pub enum ClientRequestFileSourceIssue {
-  FileSourceSelection(ClientRequestProgramPlanIssue)
-  FileWholeConstruction(ClientRequestProgramPlanIssue)
-  FileQueryContracts(ClientRequestProgramPlanIssue)
-}
-
-///|
-/// Fund and inspect the exact checked occurrence inventory before choosing
-/// a Project File constructor. A failed Query is terminal. Whole requires
-/// complete-input selection for each original, even when several share a task.
-pub fn[I] prepare_request_file_source_inputs(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  request : @publication_host.ClientRequestIdentity,
-  bodies : (String, String)?,
-) -> Result[ClientRequestFileSourceInputs[I], ClientRequestFileSourceIssue] {
-  preparation_module_call(
-    () => {
-      let (direct, sources) = reserve_request_source_routes(
-        owner,
-        input,
-        request,
-        true,
-        None,
-        ProgramPlanReserved,
-        retain=route => Some(route),
-      ) catch {
-        issue => return Err(FileSourceSelection(issue))
-      }
-      if sources.any(route => route is @sourceviews.WholeInputRoute(_)) {
-        reserve_request_selected_whole_source_inputs(
-          owner,
-          input,
-          sources,
-          whole=selected_whole_source_route,
-        ) catch {
-          issue => return Err(FileWholeConstruction(issue))
-        }
-        if sources is [@sourceviews.WholeInputRoute(source)] &&
-          @environment.source_request_file_listing(
-            @sourceviews.selected_contract(
-              @sourceviews.mode_input(
-                @sourceviews.source_acquisition_mode(source),
-              ),
-            ),
-          )
-          is None {
-          return Ok(SingleWholeFileInput({ owner, request, source, }))
-        }
-        return Ok(WholeSourceInputs(direct, sources))
-      }
-      // Every supplied port is already funded above.
-      // No Whole Source original here therefore means every route was Query.
-      guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
-        return Err(FileSourceSelection(Preparation(ForeignOriginal)))
-      }
-      owner.program_domain_quote = None
-      owner.phase = ProgramPlanReserved
-      guard bodies is Some((query, evidence)) else {
-        return Ok(MissingQueryContracts)
-      }
-      let (contracts, occurrences) = admit_request_query_acquisition_contracts_for_original(
-        owner,
-        input,
-        prepared,
-        direct,
-        sources[:],
-        query,
-        evidence,
-      ) catch {
-        issue => return Err(FileQueryContracts(issue))
-      }
-      Ok(
-        ClientRequestFileSourceInputs::QuerySourceInputs(
-          contracts, occurrences, sources,
-        ),
-      )
-    },
-    () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
-  )
 }
 
 ///|
@@ -452,7 +315,7 @@ pub enum ClientRequestRetainedWholeFileIssue {
   ForeignFileSubmission
   UnsupportedFileRoute
   RetainedFileIdentity(@publication_host.ClientRequestIdentityIssue)
-  RetainedFileSelection(ClientRequestFileSourceIssue)
+  RetainedFileSelection(ClientRequestNativeFileSourceIssue)
 }
 
 ///|
@@ -501,8 +364,20 @@ pub fn[I] select_request_retained_whole_file(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  match prepare_request_file_source_inputs(owner, input, request, None) {
-    Ok(SingleWholeFileInput(selected)) => Ok((request, selected))
+  match reserve_request_file_source_inputs(owner, input, request) {
+    Ok((_, [@sourceviews.WholeInputRoute(source)])) =>
+      if @environment.source_request_file_listing(
+          @sourceviews.selected_contract(
+            @sourceviews.mode_input(
+              @sourceviews.source_acquisition_mode(source),
+            ),
+          ),
+        )
+        is None {
+        Ok((request, { owner, request, source, }))
+      } else {
+        Err(UnsupportedFileRoute)
+      }
     Ok(_) => Err(UnsupportedFileRoute)
     Err(issue) => Err(RetainedFileSelection(issue))
   }
@@ -527,7 +402,7 @@ fn[I] fund_request_retained_whole_file_identity(
   fn selection_issue(
     issue : ClientRequestPreparationIssue,
   ) -> ClientRequestRetainedWholeFileIssue {
-    RetainedFileSelection(FileSourceSelection(Preparation(issue)))
+    RetainedFileSelection(NativeFileSourceSelection(Preparation(issue)))
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
@@ -729,25 +604,6 @@ pub fn[I] prepare_request_whole_file_module(
 }
 
 ///|
-/// The checked construction choice for this Native file Request. The same
-/// original occurrence inventory reaches the selected constructor.
-pub enum ClientRequestNativeFileSourceInputs {
-  WholeSourceInputs(
-    @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisitionRoute],
-  )
-  QuerySourceInputs(
-    @planning.QueryEvidenceContracts,
-    @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisitionRoute],
-  )
-  MissingQueryContracts(
-    @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisitionRoute],
-  )
-}
-
-///|
 pub enum ClientRequestNativeFileSourceIssue {
   NativeFileSourceSelection(ClientRequestProgramPlanIssue)
   NativeFileWholeConstruction(ClientRequestProgramPlanIssue)
@@ -790,16 +646,13 @@ pub fn[I] reserve_request_model_file_source_inputs(
         owner,
         input,
         request,
-        false,
         Some(requirement_for),
         ModelPlanReserved,
-        retain=route => Some(route),
       ) catch {
         issue => return Err(issue)
       }
       guard owner.compiled_program is Some(prepared) &&
-        request_selected_whole_input_bytes(sources, selected_whole_source_route)
-        is Some(whole_bytes) else {
+        request_selected_whole_input_bytes(sources) is Some(whole_bytes) else {
         return Err(Preparation(Policy))
       }
       let queries = model_source_query_count(sources)
@@ -842,78 +695,49 @@ pub fn[I] reserve_request_model_file_source_inputs(
 }
 
 ///|
-/// Fund and inspect the exact checked occurrence inventory before choosing
-/// a Native file constructor. A failed Query is terminal. Whole requires
-/// complete-input selection for each original, even when several share a task.
-pub fn[I] prepare_request_native_file_source_inputs(
+/// Fund the checked routes once on their original File Request. Both Whole
+/// and Query consumers receive the same ordered occurrence bindings.
+pub fn[I] reserve_request_file_source_inputs(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-  bodies : (String, String)?,
 ) -> Result[
-  ClientRequestNativeFileSourceInputs,
+  (
+    @publication_host.ClientDirectAcquisitionOccurrences,
+    Array[@sourceviews.SourceAcquisitionRoute],
+  ),
   ClientRequestNativeFileSourceIssue,
 ] {
   preparation_module_call(
     () => {
-      let phase = if owner.phase == ContentPlanReserved {
-        ContentPlanReserved
-      } else {
-        ProgramPlanReserved
+      let phase = match owner.phase {
+        ProgramPlanReserved => ProgramPlanReserved
+        ContentPlanReserved => ContentPlanReserved
+        _ => return Err(NativeFileSourceSelection(Preparation(WrongPhase)))
       }
       let (direct, sources) = reserve_request_source_routes(
         owner,
         input,
         request,
-        phase == ProgramPlanReserved,
         None,
         phase,
-        retain=route => Some(route),
       ) catch {
         issue => return Err(NativeFileSourceSelection(issue))
       }
       if sources.any(route => route is @sourceviews.WholeInputRoute(_)) {
         reserve_request_selected_whole_source_inputs(
-          owner,
-          input,
-          sources,
-          whole=selected_whole_source_route,
-          phase~,
+          owner, input, sources, phase,
         ) catch {
           issue => return Err(NativeFileWholeConstruction(issue))
         }
-        return Ok(
-          ClientRequestNativeFileSourceInputs::WholeSourceInputs(
-            direct, sources,
-          ),
-        )
+      } else {
+        guard owner.phase == Selecting && owner.compiled_program is Some(_) else {
+          return Err(NativeFileSourceSelection(Preparation(ForeignOriginal)))
+        }
+        owner.program_domain_quote = None
+        owner.phase = ProgramPlanReserved
       }
-      // Every supplied port is already funded above.
-      // No Whole Source original here therefore means every route was Query.
-      guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
-        return Err(NativeFileSourceSelection(Preparation(ForeignOriginal)))
-      }
-      owner.program_domain_quote = None
-      owner.phase = ProgramPlanReserved
-      guard bodies is Some((query, evidence)) else {
-        return Ok(MissingQueryContracts(direct, sources))
-      }
-      let (contracts, occurrences) = admit_request_query_acquisition_contracts_for_original(
-        owner,
-        input,
-        prepared,
-        direct,
-        sources[:],
-        query,
-        evidence,
-      ) catch {
-        issue => return Err(NativeFileQueryContracts(issue))
-      }
-      Ok(
-        ClientRequestNativeFileSourceInputs::QuerySourceInputs(
-          contracts, occurrences, sources,
-        ),
-      )
+      Ok((direct, sources))
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )

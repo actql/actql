@@ -1404,8 +1404,6 @@ pub fn[I] prepare_request_effect_model_read_scope(ClientRequestPreparation[I], I
 
 pub fn[I] prepare_request_effect_models_read_scopes(ClientRequestPreparation[I], I, ClientInstalledEffectManagedPlan, quantity_limits? : @physical_resources.QuantityAmounts?) -> Result[Array[@run_publication_host.ClientModelReadScope], ClientInstalledManagedRunIssue]
 
-pub fn[I] prepare_request_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, (String, String)?) -> Result[ClientRequestFileSourceInputs[I], ClientRequestFileSourceIssue]
-
 pub fn[I] prepare_request_http_json(ClientRequestPreparation[I], I, String) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] prepare_request_installed_capture_inventory(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, () -> Result[(ClientInstalledCapturePlanSources, Array[Int64], Array[Int64]), ClientInstalledManagedRunIssue], manifests~ : @run_publication_host.ClientCompilationManifests, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], module_limits? : @run_publication_host.ClientPureCompilationLimits?, original_run? : (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, current? : () -> Unit, dispatch_materials? : ClientCapturedTaskMaterialsSelection?, compute_engine? : @connector_sdk.CapabilityDescription?) -> Unit raise ClientRequestCapturePlanIssue
@@ -1455,8 +1453,6 @@ pub fn[I, T] prepare_request_native_computation(ClientRequestPreparation[I], I, 
 pub fn[I, T] prepare_request_native_computation_check(ClientRequestPreparation[I], I, T, @source_value.JsonDataReader[T], @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, Array[@pipeline_check_context.StageCapacityInput], @run_publication_host.ClientProgramPreparationLimits, @run_publication_host.ClientEffectComputationLimits, supplied? : T?) -> Unit raise ClientRequestTerminalIssue
 
 pub fn[I] prepare_request_native_document_check(ClientRequestPreparation[I], I, String, @source_frontend.Format, String?, String?, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, static_check? : Bool) -> Unit raise ClientRequestTerminalIssue
-
-pub fn[I] prepare_request_native_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, (String, String)?) -> Result[ClientRequestNativeFileSourceInputs, ClientRequestNativeFileSourceIssue]
 
 pub fn[I, T] prepare_request_native_program_input(ClientRequestPreparation[I], I, T, @source_value.JsonDataReader[T], @stage_syntax.Limits, supplied? : T?) -> Result[ClientProgramJsonPreparation[I, Unit], ClientRequestPreparationIssue]
 
@@ -1738,6 +1734,8 @@ pub fn[I] reserve_request_effect_original_material(ClientRequestPreparation[I], 
 
 pub fn[I] reserve_request_effect_plan(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
+pub fn[I] reserve_request_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute]), ClientRequestNativeFileSourceIssue]
+
 pub fn[I] reserve_request_http_input(ClientRequestPreparation[I], I, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_installed_submission_intake(ClientRequestPreparation[I], I, String) -> Result[@source_value.ParseLimits, ClientRequestPreparationIssue]
@@ -1765,8 +1763,6 @@ pub fn[I] reserve_request_retained_program_material(ClientRequestPreparation[I],
 pub fn[I] reserve_request_snapshot(ClientRequestPreparation[I], I, Int64, Int64) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_whole_file_provider_selection(ClientRequestPreparation[I], I, ClientRequestWholeFileInput[I], @execution_relation.PreparationRepresentationUnits) -> Unit raise ClientRequestProgramPlanIssue
-
-pub fn[I] reserve_request_whole_source_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) raise ClientRequestProgramPlanIssue
 
 pub fn restore_accounted_client_source_capture(@query_planning.QueryRequirement, String, String, String, String, Array[String], @physical_resources.Ledger, ClientInstalledCaptureCapacity, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue]
 
@@ -2699,25 +2695,6 @@ pub struct ClientRequestEffectRunExplanationFacets {
   context : String
 }
 
-pub enum ClientRequestFileSourceInputs[I] {
-  SingleWholeFileInput(ClientRequestWholeFileInput[I])
-  WholeSourceInputs(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
-  QuerySourceInputs(@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
-  MissingQueryContracts
-}
-
-pub enum ClientRequestFileSourceIssue {
-  FileSourceSelection(ClientRequestProgramPlanIssue)
-  FileWholeConstruction(ClientRequestProgramPlanIssue)
-  FileQueryContracts(ClientRequestProgramPlanIssue)
-}
-
-pub enum ClientRequestNativeFileSourceInputs {
-  WholeSourceInputs(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
-  QuerySourceInputs(@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
-  MissingQueryContracts(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
-}
-
 pub enum ClientRequestNativeFileSourceIssue {
   NativeFileSourceSelection(ClientRequestProgramPlanIssue)
   NativeFileWholeConstruction(ClientRequestProgramPlanIssue)
@@ -2759,7 +2736,7 @@ pub enum ClientRequestRetainedWholeFileIssue {
   ForeignFileSubmission
   UnsupportedFileRoute
   RetainedFileIdentity(@run_publication_host.ClientRequestIdentityIssue)
-  RetainedFileSelection(ClientRequestFileSourceIssue)
+  RetainedFileSelection(ClientRequestNativeFileSourceIssue)
 }
 
 #derive(@debug.Debug)

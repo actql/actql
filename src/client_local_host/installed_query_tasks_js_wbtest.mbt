@@ -3,48 +3,69 @@ let installed_query_tasks_document : String =
   #|{"version":"actql/0.1","id":"same-original-query-join","stages":[{"id":"left","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"right","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"joined","inputs":{"left":{"result":{"stage":"left","result":"rows"}},"right":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"max_output_rows":4},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"rows":{"from":{"stage":"joined","result":"rows"}}}}
 
 ///|
-test "Native file Request keeps Query admission errors terminal" {
+test "File Request keeps selected Query routes and treats invalid protocols as terminal" {
   let protocols = (
     original_row_query_contract_fixture, original_row_evidence_contract_fixture,
   )
-  for bodies in [Some(protocols), Some(("{}", "{}")), None] {
+  for (query, evidence) in [protocols, ("{}", "{}")] {
     let (parent, input, prepared, request) = request_whole_source_fixture(
       text=installed_query_tasks_document,
     )
-    let selected = prepare_request_native_file_source_inputs(
-      parent, input, request, bodies,
+    let (direct, reads) = reserve_request_file_source_inputs(
+      parent, input, request,
+    ).unwrap()
+    assert_true(
+      reads.length() == 2 &&
+      reads.all(read => read is @sourceviews.QueryRoute(_)),
     )
-    match bodies {
-      Some((query, _)) if query == protocols.0 => {
-        guard selected is Ok(QuerySourceInputs(_, direct, reads)) &&
-          reads.length() == 2 &&
-          reads.all(read => read is @sourceviews.QueryRoute(_)) else {
-          fail("the original Query has both authenticated capture occurrences")
-        }
-        assert_eq(
-          @publication_host.client_direct_acquisition_occurrence_count(direct),
-          2,
-        )
-        assert_true(
-          @publication_host.client_direct_acquisition_occurrences_match_program(
-            direct, prepared,
-          ),
-        )
-        assert_eq(
-          @publication_host.client_direct_acquisition_occurrence_at(direct, 0),
-          Some((0, 0, 0)),
-        )
-        assert_eq(
-          @publication_host.client_direct_acquisition_occurrence_at(direct, 1),
-          Some((1, 0, 1)),
-        )
-      }
-      Some(_) =>
-        assert_true(
-          selected
-          is Err(NativeFileQueryContracts(ModelSource(InvalidContracts))),
-        )
-      None => assert_true(selected is Ok(MissingQueryContracts(_, _)))
+    assert_eq(
+      @publication_host.client_direct_acquisition_occurrence_count(direct),
+      2,
+    )
+    assert_true(
+      @publication_host.client_direct_acquisition_occurrences_match_program(
+        direct, prepared,
+      ),
+    )
+    assert_eq(
+      @publication_host.client_direct_acquisition_occurrence_at(direct, 0),
+      Some((0, 0, 0)),
+    )
+    assert_eq(
+      @publication_host.client_direct_acquisition_occurrence_at(direct, 1),
+      Some((1, 0, 1)),
+    )
+    if query == protocols.0 {
+      let (_, original) = admit_request_query_acquisition_contracts_for_original(
+        parent,
+        input,
+        prepared,
+        direct,
+        reads[:],
+        query,
+        evidence,
+      )
+      assert_true(physical_equal(direct, original))
+    } else {
+      let entered = Ref(false)
+      let result : Result[Unit, ClientRequestNativeFileSourceIssue] = collect_request_native_query_capture_inputs(
+        parent,
+        input,
+        prepared,
+        direct,
+        reads[:],
+        query,
+        evidence,
+        _ => {
+          entered.val = true
+          Ok(((), []))
+        },
+        issue => issue,
+      )
+      assert_true(
+        result is Err(NativeFileQueryContracts(ModelSource(InvalidContracts))),
+      )
+      assert_false(entered.val)
     }
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -2119,13 +2140,9 @@ test "Native Query returns finished writers after retaining the original capture
     let (parent, input, prepared, request) = request_whole_source_fixture(
       text=installed_query_tasks_document,
     )
-    guard prepare_request_native_file_source_inputs(
-        parent,
-        input,
-        request,
-        None,
-      )
-      is Ok(MissingQueryContracts(direct, reads)) else {
+    guard reserve_request_file_source_inputs(parent, input, request)
+      is Ok((direct, reads)) &&
+      reads.all(route => route is @sourceviews.QueryRoute(_)) else {
       fail("the checked Query occurrences are already selected")
     }
     let capacity = parent.program_capacity.unwrap()

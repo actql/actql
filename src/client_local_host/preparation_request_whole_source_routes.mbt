@@ -87,50 +87,23 @@ fn select_request_source_input_at(
 }
 
 ///|
-fn[I] reserve_request_whole_source_routes(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  request : @publication_host.ClientRequestIdentity,
-  select_query~ : Bool = false,
-  phase~ : ClientRequestPreparationPhase = ProgramPlanReserved,
-) -> (
-  @publication_host.ClientDirectAcquisitionOccurrences,
-  Array[@sourceviews.SourceAcquisition],
-) raise ClientRequestProgramPlanIssue {
-  reserve_request_source_routes(
-    owner,
-    input,
-    request,
-    select_query,
-    None,
-    phase,
-    retain=route => {
-      match route {
-        @sourceviews.WholeInputRoute(source) => Some(source)
-        @sourceviews.QueryRoute(_) if select_query => None
-        _ => raise Installed(Unsupported)
-      }
-    },
-  )
-}
-
-///|
 // Internal first frontier of the Whole-domain entry. It leaves Selecting on
 // success so the enclosing entry MUST still reserve the observed RowInput and
 // evidence-member constructor before returning to its Host caller. No capacity
 // or physical start token is returned by this Source-original selection.
-fn[I, Route] reserve_request_source_routes(
+fn[I] reserve_request_source_routes(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-  select_query : Bool,
   requirement_for : ((
     @checked.SourceExecutionSubject,
     @planning.QuerySourceEvidenceFacts,
   ) -> ModelSourceRequirement?)?,
   phase : ClientRequestPreparationPhase,
-  retain~ : (@sourceviews.SourceAcquisitionRoute) -> Route? raise ClientRequestProgramPlanIssue,
-) -> (@publication_host.ClientDirectAcquisitionOccurrences, Array[Route]) raise ClientRequestProgramPlanIssue {
+) -> (
+  @publication_host.ClientDirectAcquisitionOccurrences,
+  Array[@sourceviews.SourceAcquisitionRoute],
+) raise ClientRequestProgramPlanIssue {
   guard owner.phase == phase &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -198,6 +171,7 @@ fn[I, Route] reserve_request_source_routes(
       }
     }
   }
+  let select_query = phase == ProgramPlanReserved
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     direct,
   )
@@ -232,39 +206,15 @@ fn[I, Route] reserve_request_source_routes(
       query_backed = true
     }
   }
-  let sources = collect_request_source_routes(
-    prepared, direct, demand, requirement_for, fund_selection, retain,
-  )
-  (direct, sources)
-}
-
-///|
-/// Visit checked occurrences in their original order, including uncaptured
-/// supply ports. The owner funds construction before each checked selection.
-fn[Route] collect_request_source_routes(
-  prepared : @publication_host.PreparedClientProgram,
-  direct : @publication_host.ClientDirectAcquisitionOccurrences,
-  demand : ModelSourceRequirement,
-  requirement_for : ((
-    @checked.SourceExecutionSubject,
-    @planning.QuerySourceEvidenceFacts,
-  ) -> ModelSourceRequirement?)?,
-  before_selection : (ModelSourceRequirement) -> Unit raise ClientRequestProgramPlanIssue,
-  retain : (@sourceviews.SourceAcquisitionRoute) -> Route? raise ClientRequestProgramPlanIssue,
-) -> Array[Route] raise ClientRequestProgramPlanIssue {
-  let count = @publication_host.client_direct_acquisition_occurrence_count(
-    direct,
-  )
   let sources = []
   for index in 0..<count {
-    let route = select_request_source_input_at(
-      prepared, direct, index, demand, requirement_for, before_selection,
+    sources.push(
+      select_request_source_input_at(
+        prepared, direct, index, demand, requirement_for, fund_selection,
+      ),
     )
-    if retain(route) is Some(original) {
-      sources.push(original)
-    }
   }
-  sources
+  (direct, sources)
 }
 
 ///|

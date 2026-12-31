@@ -39,42 +39,6 @@ fn request_whole_source_fixture(
 }
 
 ///|
-test "Project File Request keeps both Whole inputs sharing one Compute" {
-  let text =
-    #|{"version":"actql/0.1","id":"same-task-whole-join","stages":[{"id":"joined","inputs":{"left":{"connector":"pure-provider","resource":"records"},"right":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"max_output_rows":4},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"rows":{"from":{"stage":"joined","result":"rows"}}}}
-  let (parent, input, prepared, request) = request_whole_source_fixture(text~)
-  guard prepare_request_file_source_inputs(parent, input, request, None).unwrap()
-    is WholeSourceInputs(direct, sources) else {
-    fail("both authenticated occurrences require Whole construction")
-  }
-  assert_eq(sources.length(), 2)
-  let left = @publication_host.client_direct_acquisition_occurrence_at(
-    direct, 0,
-  ).unwrap()
-  let right = @publication_host.client_direct_acquisition_occurrence_at(
-    direct, 1,
-  ).unwrap()
-  assert_eq(left.0, right.0)
-  assert_eq(left.2, right.2)
-  assert_true(left.1 != right.1)
-  for index in 0..<sources.length() {
-    let (stage, source_index, _) = @publication_host.client_direct_acquisition_occurrence_at(
-      direct, index,
-    ).unwrap()
-    assert_true(
-      @publication_host.client_source_acquisition_matches_program(
-        prepared,
-        stage,
-        source_index,
-        selected_whole_source_route(sources[index]).unwrap(),
-      ),
-    )
-  }
-  abort_request_preparation_after_cleanup(parent).unwrap()
-  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
-}
-
-///|
 // Exact shared Project data fixture, including other resources and controls.
 let request_file_named_result_document : String = "{\n  \"salesforce\": {\n    \"Account\": {\n      \"key\": [\n        \"id\"\n      ],\n      \"rows\": [\n        {\n          \"id\": \"a1\",\n          \"group\": \"selected\",\n          \"value\": \"A-old\"\n        },\n        {\n          \"id\": \"a-control\",\n          \"group\": \"account-control\",\n          \"value\": \"keep-account\"\n        },\n        {\n          \"id\": \"a2\",\n          \"group\": \"other\",\n          \"value\": \"A2-old\"\n        }\n      ]\n    },\n    \"Contact\": {\n      \"key\": [\n        \"id\"\n      ],\n      \"rows\": [\n        {\n          \"id\": \"c1\",\n          \"group\": \"selected\",\n          \"value\": \"C-old\"\n        },\n        {\n          \"id\": \"c-control\",\n          \"group\": \"contact-control\",\n          \"value\": \"keep-contact\"\n        }\n      ]\n    }\n  },\n  \"control\": {\n    \"unchanged\": \"keep-physical-document\"\n  }\n}\n"
 
@@ -1916,9 +1880,12 @@ test "Request Whole quotation scratch is reserved before its first domain grow" 
 test "Request Whole domain retains each original route before its plural Plan" {
   let (parent, input, prepared, request) = request_whole_source_fixture()
   let original_capacity = parent.program_capacity.unwrap()
-  let (direct, sources) = reserve_request_whole_source_construction(
+  let (direct, originals) = reserve_request_file_source_inputs(
     parent, input, request,
-  )
+  ).unwrap()
+  let sources = originals.map(route => {
+    selected_whole_source_route(route).unwrap()
+  })
   assert_eq(sources.length(), 2)
   assert_true(parent.phase == ProgramPlanReserved)
   assert_true(parent.program_domain_quote is None)
@@ -2042,6 +2009,7 @@ test "Request Whole domain exact and one-short keep the same original reservatio
       bytes += request_whole_source_route_frontier_bytes(
         count,
         request_whole_source_route_scan_count(prepared, direct).unwrap(),
+        select_query=true,
       ).unwrap()
       for index in 0..<count {
         let (stage, source_index, _) = @publication_host.client_direct_acquisition_occurrence_at(
@@ -2078,16 +2046,14 @@ test "Request Whole domain exact and one-short keep the same original reservatio
           0L
         },
       ).unwrap()
-      let result = Ok(
-        reserve_request_whole_source_construction(parent, input, request),
-      ) catch {
-        issue => Err(issue)
-      }
+      let result = reserve_request_file_source_inputs(parent, input, request)
       if shortage == 0L {
         assert_true(result is Ok(_))
         assert_true(parent.phase == ProgramPlanReserved)
       } else {
-        assert_true(result is Err(Preparation(Capacity(_))))
+        assert_true(
+          result is Err(NativeFileWholeConstruction(Preparation(Capacity(_)))),
+        )
         assert_true(parent.phase == ProgramBodyFailed)
       }
       @resources.settle_capacity(parent.ledger, blocker).unwrap()
@@ -2105,19 +2071,11 @@ test "Request Whole domain does not revive its original after current loss" {
     current.val
   })
   current.val = false
-  let lost = Ok(
-    reserve_request_whole_source_construction(parent, input, request),
-  ) catch {
-    issue => Err(issue)
-  }
+  let lost = reserve_request_file_source_inputs(parent, input, request)
   assert_true(lost is Err(_))
   assert_true(parent.phase != ProgramPlanReserved)
   current.val = true
-  let retry = Ok(
-    reserve_request_whole_source_construction(parent, input, request),
-  ) catch {
-    issue => Err(issue)
-  }
+  let retry = reserve_request_file_source_inputs(parent, input, request)
   assert_true(retry is Err(_))
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -2128,8 +2086,9 @@ test "Native file Request keeps both Whole inputs sharing one Compute" {
   let text =
     #|{"version":"actql/0.1","id":"same-task-whole-join","stages":[{"id":"joined","inputs":{"left":{"connector":"pure-provider","resource":"records"},"right":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"max_output_rows":4},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"rows":{"from":{"stage":"joined","result":"rows"}}}}
   let (parent, input, prepared, request) = request_whole_source_fixture(text~)
-  guard prepare_request_native_file_source_inputs(parent, input, request, None).unwrap()
-    is WholeSourceInputs(direct, sources) else {
+  guard reserve_request_file_source_inputs(parent, input, request).unwrap()
+    is (direct, sources) &&
+    sources.all(route => route is @sourceviews.WholeInputRoute(_)) else {
     fail("both authenticated occurrences require Whole construction")
   }
   assert_eq(sources.length(), 2)

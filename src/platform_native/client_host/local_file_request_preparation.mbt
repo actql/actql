@@ -734,35 +734,24 @@ pub fn[I] prepare_native_local_file_request_module(
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
-    let selected = match
-      @local.prepare_request_native_file_source_inputs(
-        parent,
-        input,
-        request,
-        None,
-      ) {
+    let (direct, originals) = match
+      @local.reserve_request_file_source_inputs(parent, input, request) {
       Ok(value) => value
       Err(issue) => raise FilePreparationStop(FileInputs(issue))
     }
-    let (direct, originals) = match selected {
-      @local.WholeSourceInputs(direct, originals) if originals.all(route => {
-          route is @sourceviews.WholeInputRoute(_)
-        }) =>
-        return prepare_native_local_whole_files_request_module(
-          parent,
-          input,
-          prepared,
-          request,
-          readers,
-          contracts,
-          direct,
-          originals,
-          original_run=Some(original_run),
-          dispatch_materials~,
-        )
-      @local.WholeSourceInputs(direct, originals)
-      | @local.MissingQueryContracts(direct, originals) => (direct, originals)
-      @local.QuerySourceInputs(_, _, _) => raise FilePreparationStop(Selection)
+    if originals.all(route => route is @sourceviews.WholeInputRoute(_)) {
+      return prepare_native_local_whole_files_request_module(
+        parent,
+        input,
+        prepared,
+        request,
+        readers,
+        contracts,
+        direct,
+        originals,
+        original_run=Some(original_run),
+        dispatch_materials~,
+      )
     }
     let reads = originals[:]
     guard bodies is Some((query, evidence)) else {
@@ -1623,15 +1612,12 @@ fn[I] NativeLocalFileRun::prepare_terminal_source_request(
     return Err(InputOriginalUnavailable)
   }
   let (direct, originals) = match
-    @local.prepare_request_native_file_source_inputs(
-      parent,
-      input,
-      request,
-      None,
-    ) {
+    @local.reserve_request_file_source_inputs(parent, input, request) {
     Err(issue) => return Err(FileInputs(issue))
-    Ok(WholeSourceInputs(direct, originals)) => (direct, originals)
-    Ok(_) => return Err(Selection)
+    Ok(value) => value
+  }
+  guard originals.any(route => route is @sourceviews.WholeInputRoute(_)) else {
+    return Err(Selection)
   }
   try {
     let (sources, capacities, transport, executing) = native_capture_inputs_result(

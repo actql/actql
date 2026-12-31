@@ -2220,13 +2220,12 @@ fn native_pure_file_capture_plan(
   let artifact = compiled.native_file_route_value(
     "compile original Source Program once",
   )
-  guard @local_values.prepare_request_native_file_source_inputs(
+  guard @local_values.reserve_request_file_source_inputs(
       facility.parent,
       facility.input,
       request,
-      None,
     ).native_file_route_value("select actual acquisition route")
-    is WholeSourceInputs(direct, [@sourceviews.WholeInputRoute(source)]) else {
+    is (direct, [@sourceviews.WholeInputRoute(source)]) else {
     fail("the installed aggregate must retain its original Whole input")
   }
   let subject = @sourceviews.declaration(
