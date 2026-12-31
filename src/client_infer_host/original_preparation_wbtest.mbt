@@ -254,7 +254,9 @@ test "original proof retention one byte short refuses before any Entry or send" 
   let usage = @resources.ledger_usage(ledger)
   let needed = usage.held_bytes + usage.reserved_retention_bytes
   assert_true(cancel(original))
-  assert_true(fixture_finish(original) is Stopped(..))
+  assert_true(
+    fixture_finish(original, initial_work=original.work) is Stopped(..),
+  )
   assert_true(cleanup(original).unwrap())
   original_preparation_test_release(ledger, read)
   for missing in [0L, 1L] {
@@ -263,7 +265,9 @@ test "original proof retention one byte short refuses before any Entry or send" 
     if missing == 0L {
       assert_true(outcome is Waiting(..))
       assert_true(cancel(active))
-      assert_true(fixture_finish(active) is Stopped(..))
+      assert_true(
+        fixture_finish(active, initial_work=active.work) is Stopped(..),
+      )
     } else {
       assert_true(
         outcome is Failed(Model(@model.Ledger(@resources.RetentionLimit)), ..),
