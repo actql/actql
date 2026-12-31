@@ -135,7 +135,8 @@ fn evaluate_sequence_components(
             NumberTable(_)
             | AdmittedTable(_)
             | ColumnTable(_)
-            | PresenceTable(_),
+            | PresenceTable(_)
+            | ResultOrderTable(_, _, _),
           ) => true
         }
       })

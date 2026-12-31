@@ -68,7 +68,7 @@ pub fn producer_read_source_occurrence(
   read : ProducerRead,
 ) -> CompletedOutputOccurrence {
   match read.bound.identity.origin {
-    ManagedRelation(original) => original
+    OriginalRelation(original) => original
     _ => completed_output_original_occurrence(read.bound.output)
   }
 }
@@ -293,11 +293,10 @@ fn producer_current_admitted_cell(
   column : Int32,
 ) -> @admitted.Value? {
   guard value.columns.get(column) is Some(source) &&
-    value.bound.output.table is Some(AdmittedTable(table)) &&
-    table.rows.get(row) is Some(cells) else {
+    value.bound.output.table is Some(table) else {
     return None
   }
-  cells.get(source)
+  completed_table_admitted_cell(table, row, source)
 }
 
 ///|
@@ -340,7 +339,7 @@ pub fn producer_read_cell_present(
     value.columns.get(column) is Some(source) else {
     return Err(InvalidLayout)
   }
-  if value.bound.output.table is Some(PresenceTable(_)) {
+  if completed_output_has_presence_cells(value.bound.output) {
     match completed_presence_cell(value.bound.output, row, source) {
       Err(issue) => Err(issue)
       Ok(Present(_)) => Ok(true)
@@ -368,7 +367,7 @@ fn producer_read_present_runtime_cell(
     value.columns.get(column) is Some(source) else {
     return None
   }
-  if value.bound.output.table is Some(PresenceTable(_)) {
+  if completed_output_has_presence_cells(value.bound.output) {
     match completed_presence_cell(value.bound.output, row, source) {
       Ok(Present(cell)) => Some(Captured(cell))
       _ => None

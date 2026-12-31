@@ -22,8 +22,18 @@ struct ProducerBindingIdentity {
 ///|
 priv enum ProducerBindingOrigin {
   Relation
-  ManagedRelation(CompletedOutputOccurrence)
+  OriginalRelation(CompletedOutputOccurrence)
   Supplied(CapturedRows)
+}
+
+///|
+fn completed_producer_binding_origin(
+  output : CompletedOutput,
+) -> ProducerBindingOrigin {
+  match output.table {
+    Some(ResultOrderTable(_, _, original)) => OriginalRelation(original)
+    _ => Relation
+  }
 }
 
 ///|
@@ -128,7 +138,11 @@ pub fn bind_completed_input(
     Ok(_) => ()
   }
   Ok({
-    identity: { input_index, carrier: None, origin: Relation, },
+    identity: {
+      input_index,
+      carrier: None,
+      origin: completed_producer_binding_origin(output),
+    },
     receiver,
     consumer_step: None,
     input_index,
@@ -167,7 +181,11 @@ pub fn bind_completed_operation_input(
     return Err(ProducerBindingMismatch)
   }
   Ok({
-    identity: { input_index, carrier: None, origin: Relation, },
+    identity: {
+      input_index,
+      carrier: None,
+      origin: completed_producer_binding_origin(output),
+    },
     receiver,
     consumer_step: Some(consumer_step),
     input_index,

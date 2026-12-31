@@ -45,6 +45,102 @@ fn original_export_row_field(
 }
 
 ///|
+test "two receiving ports use the exact retained orders of same-schema Results" {
+  let owner = result_export_owner()
+  let source = export_fixture(owner)
+  let ascending = result_export_occurrence(
+    owner,
+    "answer",
+    (
+      #|{"answer":{"from":"selected","fields":["s","n"],"order_by":[{"n":"asc"}]}}
+    ),
+  )
+  let descending = result_export_occurrence(
+    owner,
+    "answer",
+    (
+      #|{"answer":{"from":"selected","fields":["s","n"],"order_by":[{"n":"desc"}]}}
+    ),
+  )
+  let finish = (occurrence : ManagedResultOccurrence) => {
+    let (preparation, stream) = original_export_row_preparation(
+      source, occurrence,
+    )
+    while next_completed_output_export(stream).unwrap() is Some(_) {
+      ()
+    }
+    (preparation, stream, finish_completed_relation_export(stream).unwrap().0)
+  }
+  let (asc, asc_stream, asc_receipt) = finish(ascending)
+  let (desc, desc_stream, desc_receipt) = finish(descending)
+  let live = Ref(true)
+  let retained = () => live.val
+  assert_true(
+    borrow_completed_result_export_input(asc, desc_receipt, source, retained)
+    is None,
+  )
+  let first = borrow_completed_result_export_input(
+    asc, asc_receipt, source, retained,
+  ).unwrap()
+  let second = borrow_completed_result_export_input(
+    desc, desc_receipt, source, retained,
+  ).unwrap()
+  let bind = (view : CompletedOutput) => {
+    let receiver = typed_receiver(owner, "[{\"select\":[\"n\"]}]")
+    let binding = bind_completed_input(receiver, 0, owner, view).unwrap()
+    (receiver, prepare_producer_read(receiver, binding, 1000, 1000).unwrap())
+  }
+  let (first_owner, first_read) = bind(first)
+  let (second_owner, second_read) = bind(second)
+  let (_, sibling) = bind(second)
+  for
+    (view, stream, receiver, read, ids) in [
+      (first, asc_stream, first_owner, first_read, [1.0, 2.0]),
+      (second, desc_stream, second_owner, second_read, [2.0, 1.0]),
+    ] {
+    guard view.table is Some(ResultOrderTable(_, order, _)) &&
+      stream.rows.rows is Some(original_order) else {
+      fail("receiver did not borrow the original order index")
+    }
+    assert_true(physical_equal(order, original_order))
+    assert_true(
+      completed_output_occurrence_matches_original(
+        producer_read_source_occurrence(read),
+        source,
+      ),
+    )
+    let completed = execute_fixed_producer_input(
+      compute_test_sequence(receiver),
+      read,
+      compute_test_limits(),
+    ).unwrap()
+    let output = completed_output(completed, Step(0)).unwrap()
+    for row, expected in ids {
+      assert_true(
+        completed_cell(output, row, 0) is Some(Number(actual)) &&
+        actual == expected,
+      )
+    }
+  }
+  assert_true(
+    rebind_producer_representation(second_read, first)
+    is Err(ForeignRepresentation),
+  )
+  assert_true(
+    rebind_producer_representation(second_read, source)
+    is Err(ForeignRepresentation),
+  )
+  assert_true(producer_read_available(sibling))
+  cancel_completed_relation_export_receipt(desc_receipt)
+  assert_false(producer_read_available(second_read))
+  assert_false(producer_read_available(sibling))
+  assert_true(producer_read_available(first_read))
+  live.val = false
+  assert_false(producer_read_available(first_read))
+  assert_true(completed_output_available(source))
+}
+
+///|
 test "Result export funds metadata before creation and preserves the captured row" {
   let owner = original_export_row_owner()
   let source = export_fixture(owner)

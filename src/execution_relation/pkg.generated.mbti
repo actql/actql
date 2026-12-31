@@ -277,6 +277,8 @@ pub fn bind_managed_table_input_occurrence(@lowering_relation.BoundPrepared, @re
 
 pub fn boolean_pair(@lowering_relation.ManyOperator, Value, Value) -> Result[Value, ScalarIssue]
 
+pub fn borrow_completed_result_export_input(CompletedResultRelationExportPreparation, CompletedRelationExportReceipt, CompletedOutput, () -> Bool) -> CompletedOutput?
+
 pub fn borrow_generated_component_workspace(GeneratedSequence, GeneratedSequence) -> GeneratedSequence?
 
 pub fn borrow_generated_task_interval(GeneratedSequence, @lowering_relation.BoundPrepared, Int32, Int32) -> GeneratedSequence?
@@ -690,6 +692,8 @@ pub fn completed_relation_identity_scan_workspace_slots(CompletedOutput, ValueLi
 pub fn completed_relation_sample_prefix_construction_bytes(RelationSchemaIdentityLimits, Int32, Int32, Int32) -> Int64?
 
 pub fn completed_relation_sample_schema_measurement_bytes(Int32) -> Int64?
+
+pub fn completed_result_export_input_view_capacity(CompletedResultRelationExportPreparation) -> ExecutionCapacity?
 
 pub fn completed_result_export_open_metadata_capacity(CompletedResultRelationExportPreparation, CompletedOutputExport) -> ExecutionCapacity?
 

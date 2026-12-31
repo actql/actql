@@ -109,6 +109,34 @@ pub fn copy_completed_output_independent(
         selection: None,
       })
     }
+    ResultOrderTable(_, _, _) => {
+      let owner = RelationRows::checked_owner(source)
+      let id = RelationRows::relation_id(source)
+      let names = RelationRows::field_names(source).copy()
+      let count = IndexedRows::row_count(source)
+      if completed_table_has_presence(source) {
+        PresenceTable({
+          owner,
+          id,
+          names,
+          rows: Array::makei(count, index => {
+            let row = completed_table_presence_row(source, index).unwrap()
+            { ..row, cells: row.cells.copy(), }
+          }),
+        })
+      } else {
+        RowTable({
+          owner,
+          id,
+          names,
+          rows: Array::makei(count, row => {
+            Array::makei(names.length(), column => {
+              IndexedRows::read_cell(source, row, column)
+            })
+          }),
+        })
+      }
+    }
   }
   let prepared = @lower.bound_preparation(RelationRows::checked_owner(source))
   let completion : CompletedSequence = {
@@ -214,7 +242,7 @@ fn independent_row_copy_step(
           if !reserve_slots(state.workspace, 1) {
             return @bounded.Failed(Limit, progress, used)
           }
-          if source_rows is PresenceTable(_) {
+          if completed_table_has_presence(source_rows) {
             state.presence_cells = Some([])
           } else {
             state.row_values = Some([])
@@ -230,8 +258,8 @@ fn independent_row_copy_step(
           if !reserve_slots(state.workspace, 1) {
             return @bounded.Failed(Limit, progress, used)
           }
-          match source_rows {
-            PresenceTable(table) => {
+          match completed_table_presence_row(source_rows, state.row) {
+            Some(row) => {
               guard state.presence_cells is Some(cells) else {
                 return @bounded.Failed(
                   UnsupportedRepresentation,
@@ -239,9 +267,9 @@ fn independent_row_copy_step(
                   used,
                 )
               }
-              cells.push(table.rows[state.row].cells[state.column])
+              cells.push(row.cells[state.column])
             }
-            _ => {
+            None => {
               guard state.row_values is Some(row_values) else {
                 return @bounded.Failed(
                   UnsupportedRepresentation,
@@ -263,14 +291,14 @@ fn independent_row_copy_step(
         if !reserve_slots(state.workspace, 1) {
           return @bounded.Failed(Limit, progress, used)
         }
-        match source_rows {
-          PresenceTable(table) => {
+        match completed_table_presence_row(source_rows, state.row) {
+          Some(row) => {
             guard state.presence_cells is Some(cells) else {
               return @bounded.Failed(UnsupportedRepresentation, progress, used)
             }
-            state.presence_rows.push({ ..table.rows[state.row], cells, })
+            state.presence_rows.push({ ..row, cells, })
           }
-          _ => {
+          None => {
             guard state.row_values is Some(row_values) else {
               return @bounded.Failed(UnsupportedRepresentation, progress, used)
             }
@@ -285,20 +313,22 @@ fn independent_row_copy_step(
         used += 1
       }
       FinishCopy => {
-        let table : CompletedTable = match source_rows {
-          PresenceTable(original) =>
-            PresenceTable({
-              ..original,
-              names: state.names,
-              rows: state.presence_rows,
-            })
-          _ =>
-            RowTable({
-              owner: RelationRows::checked_owner(source_rows),
-              id: RelationRows::relation_id(source_rows),
-              names: state.names,
-              rows: state.rows,
-            })
+        let table : CompletedTable = if completed_table_has_presence(
+            source_rows,
+          ) {
+          PresenceTable({
+            owner: RelationRows::checked_owner(source_rows),
+            id: RelationRows::relation_id(source_rows),
+            names: state.names,
+            rows: state.presence_rows,
+          })
+        } else {
+          RowTable({
+            owner: RelationRows::checked_owner(source_rows),
+            id: RelationRows::relation_id(source_rows),
+            names: state.names,
+            rows: state.rows,
+          })
         }
         let prepared = @lower.bound_preparation(
           RelationRows::checked_owner(source_rows),

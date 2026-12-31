@@ -76,7 +76,7 @@ fn record_guard_cell(
         captured_presence_cell(read.rows, row, column),
       )
     Completed(output) => {
-      if !(output.table is Some(PresenceTable(_))) {
+      if !completed_output_has_presence_cells(output) {
         return match completed_cell(output, row, column) {
           Some(value) => Ok(Some(value))
           None => Err(InvalidLayout)
