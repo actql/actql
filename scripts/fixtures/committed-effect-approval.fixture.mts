@@ -204,7 +204,8 @@ export function observeEffectRetirement(directory: string) {
       assert.equal(resolution.required_artifact_cid, original.previewCid);
       assert.equal(resolution.resolution_cid, saved.resolution_cid);
       assert(resolution.proof);
-      assert.equal(readEffectReceipts(db, runDefinitionCid).length, expected === 'succeeded' ? 1 : 0);
+      // The caller checks the successful Run's expected number of writes.
+      if (expected !== 'succeeded') assert.equal(readEffectReceipts(db, runDefinitionCid).length, 0);
       for (const {namespace, key, reservation, address} of original.keys) {
         assert.equal(db.prepare('SELECT 1 FROM actql_records WHERE namespace = ? AND record_key = ?')
           .get(namespace, key), undefined, namespace);
