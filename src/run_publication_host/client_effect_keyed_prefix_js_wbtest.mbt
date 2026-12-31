@@ -585,26 +585,18 @@ fn check_split_keyed_effect(
     Err(_) => fail("split Keyed completion")
   }
   assert_eq(@execution.supplied_relation_read_row_count(read), 2)
-  assert_true(
-    @strategy.bind_captured_completed_keyed_source_input(
-      @strategy.captured_effect_run_dag(host),
-      task - 1,
-      read,
-    )
-    is Err(_),
-  )
-  @strategy.bind_captured_completed_keyed_source_input(
-    @strategy.captured_effect_run_dag(host),
-    task,
-    read,
+  let dag = @strategy.captured_effect_run_dag(host)
+  let (acquisition, _, decisions) = bound_client_keyed_source_port(
+    keyed,
+    @strategy.captured_dag_graph(dag),
   ).unwrap()
+  let foreign = decisions.lookup_left_acquisitions(acquisition).unwrap()[0]
   assert_true(
-    @strategy.bind_captured_completed_keyed_source_input(
-      @strategy.captured_effect_run_dag(host),
-      task,
-      read,
-    )
-    is Err(_),
+    @strategy.complete_captured_supplied_input(dag, foreign, read) is Err(_),
+  )
+  @strategy.complete_captured_supplied_input(dag, acquisition, read).unwrap()
+  assert_true(
+    @strategy.complete_captured_supplied_input(dag, acquisition, read) is Err(_),
   )
   assert_true(client_effect_keyed_source_host_matches(parent, lookup, host))
   if compute is Some((execute, row_limits)) {

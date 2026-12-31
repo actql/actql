@@ -788,7 +788,7 @@ fn NativeLocalEffectCompilation::registered_model_result_policy(
   let graph = @strategy.checked_effect_computation_graph(
     @host.prepared_client_effect_computation_graph(prepared),
   )
-  let source_free = native_effect_uses_host_result_policy(prepared)
+  let source_free = @strategy.graph_source_free_inputs_complete(graph)
   guard physical_equal(compilation.owner, prepared) &&
     physical_equal(self.materials.compilation, compilation) else {
     return Err(ForeignPreparation)
@@ -801,8 +801,6 @@ fn NativeLocalEffectCompilation::registered_model_result_policy(
     ) {
     Ok(None) if source_free && self._retained_sources.is_empty() => ()
     Ok(Some(_)) if !source_free => ()
-    Ok(None) if !source_free &&
-      @strategy_view.graph_keyed_source_plan_input(graph) is Some(_) => ()
     _ => return Err(ForeignPreparation)
   }
   guard @host.prepared_client_effect_infer_count(prepared) ==

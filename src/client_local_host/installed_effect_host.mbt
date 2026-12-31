@@ -892,16 +892,17 @@ pub fn bind_installed_effect_managed_keyed_source_host(
       lookup, original, ledger,
     ) &&
     @publication_host.client_keyed_lookup_dag_matches(lookup, run) &&
-    @publication_host.client_effect_keyed_original_coordinates(original)
-    is Some((_, task, _)) &&
+    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
+    @publication_host.bound_client_keyed_source_port(
+      @publication_host.client_keyed_lookup_acquisition(lookup),
+      plan.graph,
+    ) is Some((acquisition, _, _)) &&
     @publication_host.finish_client_keyed_lookup_input(lookup) is Ok(read) else {
     return Err(ForeignOriginal)
   }
-  @strategy.bind_captured_completed_keyed_source_input(
-    @strategy.captured_effect_run_dag(host),
-    task,
-    read,
-  ).map_err(_ => ForeignOriginal)
+  @strategy.complete_captured_supplied_input(run, acquisition, read).map_err(_ => {
+    ForeignOriginal
+  })
 }
 
 ///|

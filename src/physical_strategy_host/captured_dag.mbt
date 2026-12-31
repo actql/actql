@@ -3425,21 +3425,6 @@ pub fn bind_captured_effect_completed_keyed_input(
 }
 
 ///|
-pub fn bind_captured_completed_keyed_source_input(
-  run : CapturedDAG,
-  task : Int32,
-  read : @execution.SuppliedRelationRead,
-) -> Result[Unit, RunIssue] {
-  guard next_captured_task(run) == Some(task) &&
-    run.managed_selections[task] is None &&
-    !captured_task_activation_pending(run) &&
-    @graph.graph_bound_source_lookup_slot(run.graph, task) is Some(slot) else {
-    return Err(NotReady)
-  }
-  bind_captured_keyed_slot(run, slot, read)
-}
-
-///|
 fn bind_captured_keyed_input(
   run : CapturedDAG,
   graph : CheckedDAG,
@@ -3459,26 +3444,6 @@ fn bind_captured_keyed_input(
     .collect()
   guard slots.length() == 1 else { return Err(ForeignCapture) }
   let slot = slots[0]
-  bind_captured_keyed_slot_with_graph(run, graph, slot, read)
-}
-
-///|
-fn bind_captured_keyed_slot(
-  run : CapturedDAG,
-  slot : LocalInputSlot,
-  read : @execution.SuppliedRelationRead,
-) -> Result[Unit, RunIssue] {
-  bind_captured_keyed_slot_with_graph(run, run.graph, slot, read)
-}
-
-///|
-fn bind_captured_keyed_slot_with_graph(
-  run : CapturedDAG,
-  graph : CheckedDAG,
-  slot : LocalInputSlot,
-  read : @execution.SuppliedRelationRead,
-) -> Result[Unit, RunIssue] {
-  let task = slot.consumer
   guard next_captured_task(run) == Some(task) &&
     run.supplied_reads[task][slot.input] is None &&
     run.managed_selections[task] is None &&

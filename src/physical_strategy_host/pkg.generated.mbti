@@ -66,8 +66,6 @@ pub fn begin_resident_transfer(CapturedDAG, ResidentTable, Int64, Int64) -> Resu
 
 pub fn begin_task_execution_use(CapturedDAG, TaskExecution) -> Result[Unit, @physical_resources.LedgerIssue]
 
-pub fn bind_captured_completed_keyed_source_input(CapturedDAG, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
-
 pub fn bind_captured_effect_command_target(CapturedEffectInputs, Int32, @check_environment.StoreCommandBinding, @value_admission.CheckedValue, Int32) -> Result[CapturedEffectCommandTarget, CapturedEffectProposalIssue]
 
 pub fn bind_captured_effect_completed_keyed_input(CapturedEffectRunDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
