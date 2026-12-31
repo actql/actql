@@ -28,6 +28,8 @@ type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source
   fixture?: {modelItems: number; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
     dependentModel?: ModelDependencyPositions; storeReview?: 'initial-local' | 'external-signature';
     additionalResultNames?: readonly string[];
+    resultName?: string;
+    csvInputs?: {events: string; labels: string; extras?: string};
     engineCsvRows?: number;
     engineStoreDefaultsFile?: string;
     terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true;
@@ -74,7 +76,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const configuredRowLimit = fixtureRows === undefined ? 32 : fixtureRows + 1;
   await prepareNativeNumericOperator({project, assets, libraries: {sqlite: library('sqlite'), crypto: library('crypto')},
     runtimeWire, maxRows: configuredRowLimit,
-    maxArtifactRows: configuredRowLimit, additionalResultNames: ['answer', ...(fixture?.additionalResultNames ?? [])],
+    maxArtifactRows: configuredRowLimit,
+    additionalResultNames: [fixture?.resultName ?? 'answer', ...(fixture?.additionalResultNames ?? [])],
     resultPayloadBytes: fixture?.resultPayloadBytes});
   const directory = join(project, 'source');
   await mkdir(directory, {mode: 0o700});
@@ -236,14 +239,16 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     const tables = {events: {
       format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
     }};
-    if (fixture?.secondTable) {
+    const additionalTables = [
+      ...(fixture?.secondTable ? ['labels' as const] : []),
+      ...(fixture?.csvInputs?.extras !== undefined ? ['extras' as const] : []),
+    ];
+    for (const name of additionalTables) {
       assert(sources === 'csv' || sources === 'csv-file-store');
-      addDeclaredPolicy('local', 'labels', 'local/0.1', 'internal');
-      Object.assign(resourceClassifications, {labels: 'internal'});
-      Object.assign(tables, {labels: {
-        format: 'csv', path: 'labels.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
-      }});
-      account.entries.push(permit('ph1-file-labels', 'labels', ['read'], 'local'));
+      addDeclaredPolicy('local', name, 'local/0.1', 'internal');
+      Object.assign(resourceClassifications, {[name]: 'internal'});
+      Object.assign(tables, {[name]: {...tables.events, path: name + '.csv'}});
+      account.entries.push(permit('ph1-file-' + name, name, ['read'], 'local'));
     }
     const connections = {local: {connector: 'local', root: '../data',
       ...(declareResources && declaredPolicies.size > 0 ? {resourceClassifications} : {}), tables},
@@ -265,11 +270,12 @@ async function prepareDirectModelProject(project: string, peer: string, expected
           (i + 1) + ',' + (i === fixtureRows ? 'excluded' : 'engine-row-' + (i + 1)));
       const csv = ['id,name', ...rows, ''].join('\n');
       if (eightRows && fixtureRows === undefined) assert.equal(Buffer.byteLength(csv), 1794);
-      await writeFile(join(project, 'data/events.csv'), csv);
-      if (fixture?.secondTable) {
-        const labels = fixtureRows === undefined ? 'id,name\n1,first\n2,other\n'
-          : 'id,name\n1,engine-row-1\n2,engine-row-2\n';
-        await writeFile(join(project, 'data/labels.csv'), labels, {mode: 0o600, flag: 'wx'});
+      await writeFile(join(project, 'data/events.csv'), fixture?.csvInputs?.events ?? csv);
+      const labels = fixtureRows === undefined ? 'id,name\n1,first\n2,other\n'
+        : 'id,name\n1,engine-row-1\n2,engine-row-2\n';
+      for (const name of additionalTables) {
+        await writeFile(join(project, 'data', name + '.csv'), fixture?.csvInputs?.[name] ?? labels,
+          {mode: 0o600, flag: 'wx'});
       }
     }
     if (withStore) {
