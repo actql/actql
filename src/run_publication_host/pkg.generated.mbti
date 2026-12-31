@@ -650,8 +650,6 @@ pub fn client_captured_content_workspace_capacity(Int32, inventory_count? : Int3
 
 pub fn client_captured_effect_unit_is_literal(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32) -> Bool
 
-pub fn client_captured_infer_prefix(ClientInferOccurrence, PreparedClientProgram, @execution_query.CapturedInputSource) -> (@lowering_relation.BoundPrepared, Int32)?
-
 pub fn client_captured_infer_run_materials_wire(ClientCapturedInferRunMaterials) -> String
 
 pub fn client_captured_source_originals(@client_row_source_host.RowCapturedInputs) -> Array[ClientDirectSourceOriginal]?
@@ -1269,8 +1267,6 @@ pub fn client_infer_call_scope_snapshot(ClientInferCallScope) -> Result[String, 
 pub fn client_infer_call_scope_source_observations(ClientInferCallScope) -> Array[@run_publication.ModelSourceObservation]
 
 pub fn client_infer_call_scope_unit_id(ClientInferCallScope) -> String?
-
-pub fn client_infer_composed_direct_source(ClientInferComposedSources, ClientInferOccurrence) -> (PreparedClientProgram, @execution_query.CapturedInputSource)?
 
 pub fn client_infer_composed_keyed_lookup(ClientInferComposedSources, ClientInferOccurrence) -> ClientKeyedLookupInput?
 
@@ -3669,6 +3665,8 @@ pub fn prepared_client_graph(PreparedClientProgram) -> @physical_strategy.Checke
 pub fn prepared_client_has_checked_sources(PreparedClientProgram) -> Bool
 
 pub fn prepared_client_has_graph_task_output(PreparedClientProgram) -> Bool
+
+pub fn prepared_client_has_infer_tasks(PreparedClientProgram) -> Bool
 
 pub fn prepared_client_identity(PreparedClientProgram) -> ClientProgramIdentity
 

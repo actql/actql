@@ -21,7 +21,7 @@ pub fn bind_checked_effect_run_dag(CheckedEffectComputationDAG, @effect_program_
 
 pub fn bind_source_decisions(CheckedDAG, ArrayView[SourceDecisionInput], ArrayView[@program_check.SourceExecution], Int32) -> Result[CheckedDAG, SourceDecisionIssue]
 
-pub fn checked_direct_source_has_no_receiving_use(CheckedDAG, @program_check.SourceExecution) -> Bool
+pub fn checked_direct_source_has_no_receiving_use(@program_check.CheckedProgram, @program_check.SourceExecution) -> Bool
 
 pub fn checked_effect_computation_graph(CheckedEffectComputationDAG) -> CheckedDAG
 
@@ -125,6 +125,8 @@ pub fn graph_stage_target_task(CheckedDAG, Int32, @pipeline_typing.Target) -> In
 
 pub fn graph_task_count(CheckedDAG) -> Int32
 
+pub fn graph_task_covers_unit(CheckedDAG, Int32) -> Bool
+
 pub fn graph_task_input_count(CheckedDAG, Int32) -> Int32?
 
 pub fn graph_task_input_origin_at(CheckedDAG, Int32, Int32) -> @execution_relation.TaskInputOrigin?
@@ -146,10 +148,6 @@ pub fn graph_task_original_index(CheckedDAG, Int32) -> Int32?
 pub fn graph_task_output_ports(CheckedDAG, Int32) -> ArrayView[TaskOutputPort]?
 
 pub fn graph_task_owner(CheckedDAG, Int32) -> @lowering_relation.BoundPrepared?
-
-pub fn graph_task_prefix_end(CheckedDAG, Int32) -> Int32?
-
-pub fn graph_task_selected_step(CheckedDAG, Int32) -> Int32?
 
 pub fn graph_task_target(CheckedDAG, Int32) -> @pipeline_typing.Target?
 
@@ -257,7 +255,6 @@ pub fn CheckedDAG::supplied_slots_iter(Self) -> Iter[LocalInputSlot]
 pub fn CheckedDAG::targets_at(Self, Int32) -> @pipeline_typing.Target??
 pub fn CheckedDAG::targets_count(Self) -> Int32
 pub fn CheckedDAG::targets_iter(Self) -> Iter[@pipeline_typing.Target?]
-pub fn CheckedDAG::task_extent_at(Self, Int32) -> TaskExtent?
 pub fn CheckedDAG::task_source_decisions(Self, Int32) -> Result[ArrayView[Int32], SourceDecisionIssue]
 
 type CheckedEffectComputationDAG
@@ -479,12 +476,6 @@ pub enum SourceDelivery {
   Supply(ArrayView[LocalInputSlot])
   OrderedCandidate(OrderedSourceCandidate)
   Lookup(LocalInputSlot, @program_check.KeyedExecution, @sourceview_resolution.KeyedSourceFacts)
-}
-
-pub enum TaskExtent {
-  Stage
-  Prefix(Int32)
-  Step(Int32)
 }
 
 pub struct TaskInterval {

@@ -209,7 +209,7 @@ test "composed INFER selects its checked JOIN task rather than task zero" {
   // The existing one-task component selection remains scoped to its input.
   assert_eq(prepared_client_infer_step(prepared), None)
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
-  assert_eq(client_infer_occurrence_coordinates(occurrence), (2, 2, 2))
+  assert_eq(client_infer_occurrence_coordinates(occurrence), (3, 2, 2))
   assert_true(client_infer_occurrence_matches(occurrence, prepared))
   assert_true(
     !client_infer_occurrence_matches(
@@ -220,7 +220,7 @@ test "composed INFER selects its checked JOIN task rather than task zero" {
   assert_true(
     physical_equal(
       occurrence.preparation,
-      @strategy.graph_task_owner(prepared.graph, 2).unwrap(),
+      @strategy.graph_task_owner(prepared.graph, 3).unwrap(),
     ),
   )
 }
@@ -242,9 +242,11 @@ test "composed INFER borrows both internal Named Results at their original produ
     }
     let name = @results.name(@results.port_result(port))
     assert_true(name == "ids" || name == "texts")
+    let step = if name == "ids" { 0 } else { 1 }
+    let interval = @strategy.graph_task_interval(graph, edge.producer).unwrap()
     assert_eq(
-      @strategy.graph_task_selected_step(graph, edge.producer),
-      Some(if name == "ids" { 0 } else { 1 }),
+      (interval.unit, interval.first, interval.end),
+      (1, step, step + 1),
     )
     names.push(name)
   }
@@ -354,11 +356,21 @@ test "Model suffix JOIN selects both original producer ports before optional Con
 test "composition selection preserves the existing source-free occurrence" {
   let prepared = client_infer_prefix_test_program()
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
-  assert_eq(client_infer_occurrence_coordinates(occurrence), (0, 0, 2))
-  assert_eq(prepared_client_infer_step(prepared), Some(2))
+  assert_eq(client_infer_occurrence_coordinates(occurrence), (1, 0, 2))
+  assert_true(prepared_client_has_infer_tasks(prepared))
+  assert_false(
+    prepared_client_has_infer_tasks(values_compilation_parts_prepared()),
+  )
+  let (task, unit, step) = client_infer_occurrence_coordinates(occurrence)
   assert_eq(
-    client_infer_occurrence_model_task_cid(occurrence),
-    prepared_client_infer_model_task_cid(prepared, 2),
+    @strategy.graph_stage_operation_task(prepared.graph, unit, step),
+    Some(task),
+  )
+  let owner = @strategy.graph_task_owner(prepared.graph, task).unwrap()
+  assert_true(physical_equal(owner, occurrence.preparation))
+  assert_eq(
+    client_infer_occurrence_model_task_cid(occurrence).unwrap(),
+    client_infer_owner_model_task_cid(owner, step).unwrap(),
   )
 }
 

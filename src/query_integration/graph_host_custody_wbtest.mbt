@@ -231,10 +231,30 @@ fn run_current_host_graph_relation_path(
     obligations?=graph_publication_obligations(run, true),
   )
   if variant == "current_subgraph" {
-    assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(0))
-    assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
-    assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(2))
-    assert_eq(@strategy.graph_task_selected_step(graph, 5), Some(3))
+    assert_eq(
+      @strategy.graph_task_interval(graph, 2).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((0, 1)),
+    )
+    assert_eq(
+      @strategy.graph_task_interval(graph, 3).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((1, 2)),
+    )
+    assert_eq(
+      @strategy.graph_task_interval(graph, 4).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((2, 3)),
+    )
+    assert_eq(
+      @strategy.graph_task_interval(graph, 5).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((3, 4)),
+    )
     let selector_live = Ref(true)
     let (selector_ops, selector) = run_local_managed_test_task(
       installed,

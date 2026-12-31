@@ -337,6 +337,64 @@ test "resident captured Source reaches its exact second Compute and Named Result
 }
 
 ///|
+test "resident executes two proper multi-operation Result intervals with Local fallback" {
+  guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
+    return
+  }
+  let document =
+    #|{"id":"resident-result-intervals","version":"actql/0.1","stages":[
+    #|{"id":"acquire","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"captured"}],"results":{"r":{"from":"captured","fields":["id"]}}},
+    #|{"id":"compute","inputs":{"x":{"result":{"stage":"acquire","result":"r"}}},"steps":[{"filter":"id > 1"},{"select":["id"],"as":"middle"},{"filter":"id < 3"},{"select":["id"],"as":"final"}],"results":{"middle":{"from":"middle","fields":["id"]},"final":{"from":"final","fields":["id"]}}}
+    #|],"results":{"a_middle":{"from":{"stage":"compute","result":"middle"}},"b_final":{"from":{"stage":"compute","result":"final"}}}}
+  let prepared = resident_compute_prepared(document~)
+  let graph = @host.prepared_client_graph(prepared)
+  assert_eq(@strategy.graph_task_count(graph), 3)
+  for (task, start, end) in [(1, 0, 2), (2, 2, 4)] {
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    assert_eq((interval.unit, interval.first, interval.end), (1, start, end))
+    let origin = @strategy.graph_task_input_origin_at(graph, task, 0)
+    assert_eq(origin, Some(@execution.OperationOperand(start, 0)))
+  }
+  let library = @duckdb.load_library(library_path).unwrap()
+  let name = "source-result-intervals-" + @env.now().to_string() + ".duckdb"
+  let path = root_path + "/" + name
+  let root = @filesystem.open_root(root_path).unwrap()
+  resident_compute_database(library, path)
+  let configuration = resident_compute_configuration(library, path)
+  let configuration = {
+    ..configuration,
+    search: { ..configuration.search, max_offers: 4, max_revisions: 2, },
+  }
+  let owner = resident_compute_open(prepared, configuration, name)
+  assert_eq(owner.usage().attempts, 1)
+  resident_compute_reclaim(root, name)
+  for task in 1..<3 {
+    let completion = resident_compute_execute(owner, task~)
+    assert_eq(completion.task, task)
+    assert_true(
+      completion.usage is Some({ measurement_scope: ProviderWork, .. }),
+    )
+  }
+  for
+    (result, expected) in [(0, "[{\"id\":2},{\"id\":3}]"), (1, "[{\"id\":2}]")] {
+    let output = owner
+      .prepare_result_export(resident_compute_limits(), result~)
+      .unwrap()
+    let body = StringBuilder()
+    while output.next().unwrap() is Some(chunk) {
+      body.write_string(chunk)
+    }
+    body.write_string(output.finish().unwrap())
+    assert_eq(body.to_string(), expected)
+    output.cancel()
+  }
+  assert_eq(owner.usage().attempts, 3)
+  assert_true(owner.close())
+  assert_eq(owner.usage().held_bytes, 0L)
+  assert_eq(owner.usage().reserved_execution_bytes, 0L)
+}
+
+///|
 let resident_source_join_document : String =
   #|{"version":"actql/0.1","id":"resident-source-occurrences","results":{"answer":{"from":{"stage":"join_sources","result":"rows"}},"before_join":{"from":{"stage":"left","result":"rows"}}},"stages":[{"id":"left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"right","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"join_sources","inputs":{"left_rows":{"result":{"stage":"left","result":"rows"}},"right_rows":{"result":{"stage":"right","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"}]}]}]}
 

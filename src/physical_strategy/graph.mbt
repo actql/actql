@@ -27,20 +27,6 @@ pub struct LocalInputSlot {
 }
 
 ///|
-/// Diagnostic projection for callers migrating to the checked interval.
-pub enum TaskExtent {
-  Stage
-  Prefix(Int32)
-  Step(Int32)
-}
-
-///|
-priv enum TaskInputLayout {
-  DeclaredPorts
-  OperandPorts
-}
-
-///|
 struct CheckedDAG {
   program : @checked.CheckedProgram
   source_free_root : Bool
@@ -55,7 +41,6 @@ struct CheckedDAG {
   targets : Array[@pipeline.Target?]
   task_inputs : Array[Array[TaskInputOrigin]]
   task_intervals : Array[TaskInterval]
-  input_layouts : Array[TaskInputLayout]
   task_outputs : Array[Array[TaskOutputPort]]
   data : Array[DataEdge]
   supplied_slots : Array[LocalInputSlot]
@@ -609,6 +594,34 @@ fn prepare_checked_logical_dag_owned(
       control.push({ predecessor, consumer: stage, gate, })
     }
     let pipeline = @checked.unit_pipeline(program, stage).unwrap()
+    let input_count = @pipeline.input_count(pipeline)
+    if input_count > work {
+      return Err(WorkLimit)
+    }
+    work -= input_count
+    let inputs : Array[TaskInputOrigin] = Array(capacity=input_count)
+    task_inputs.push(inputs)
+    for input in 0..<input_count {
+      guard @checked.unit_input_completeness(program, stage, input)
+        is Some(requirement) else {
+        return Err(MissingProducer(stage, input))
+      }
+      // Keep the checked declaration for adoption. It has no receiving slot.
+      if requirement.binding is @checked.Source(original) &&
+        checked_direct_source_has_no_receiving_use(program, original) {
+        continue
+      }
+      let slot = inputs.length()
+      inputs.push(DeclaredInput(input))
+      if @checked.input_completeness_is_supplied(requirement) {
+        supplied_slots.push({
+          consumer: stage,
+          input: slot,
+          source_input: input,
+          operation_input: None,
+        })
+      }
+    }
     let imports = @checked.unit_result_import_count(program, stage).unwrap()
     if imports > work {
       return Err(WorkLimit)
@@ -648,7 +661,10 @@ fn prepare_checked_logical_dag_owned(
         return Err(NonDAG(stage))
       }
       let mut input = None
-      for candidate in 0..<@pipeline.input_count(pipeline) {
+      for slot, origin in inputs {
+        guard origin is DeclaredInput(candidate) else {
+          return Err(ForeignPort(stage, slot))
+        }
         if work == 0 {
           return Err(WorkLimit)
         }
@@ -659,41 +675,21 @@ fn prepare_checked_logical_dag_owned(
             physical_equal(actual, producer) else {
             return Err(ForeignPort(stage, index))
           }
-          input = Some(candidate)
+          input = Some((slot, candidate))
           break
         }
       }
-      guard input is Some(input) else { return Err(ForeignPort(stage, index)) }
+      guard input is Some((slot, input)) else {
+        return Err(ForeignPort(stage, index))
+      }
       data.push({
         producer: source,
         target: @pipeline.producer_target(producer),
         consumer: stage,
-        input,
+        input: slot,
         source_input: Some(input),
         operation_input: None,
       })
-    }
-    let input_count = @pipeline.input_count(pipeline)
-    if input_count > work {
-      return Err(WorkLimit)
-    }
-    work -= input_count
-    let inputs : Array[TaskInputOrigin] = Array(capacity=input_count)
-    task_inputs.push(inputs)
-    for input in 0..<input_count {
-      inputs.push(DeclaredInput(input))
-      guard @checked.unit_input_completeness(program, stage, input)
-        is Some(requirement) else {
-        return Err(MissingProducer(stage, input))
-      }
-      if @checked.input_completeness_is_supplied(requirement) {
-        supplied_slots.push({
-          consumer: stage,
-          input,
-          source_input: input,
-          operation_input: None,
-        })
-      }
     }
   }
   // Admit the actual bounded independent acquisition Stage prefix. This does
@@ -721,6 +717,9 @@ fn prepare_checked_logical_dag_owned(
       // Downstream keyed lookup consumes an actual computed left relation;
       // it is not another independent captured input. Keep its original
       // checked request and leave its operation/data edges to graph binding.
+      if checked_direct_source_has_no_receiving_use(program, check) {
+        continue
+      }
       if subject.stage >= captured_prefix {
         guard subject.request is @acquisition.Keyed(mode, request) &&
           physical_equal(subject.owner, @checked.source_identity(program)) &&
@@ -748,9 +747,7 @@ fn prepare_checked_logical_dag_owned(
       }
     }
     for stage in 0..<captured_prefix {
-      if acquisitions[stage] != 1 ||
-        @pipeline.input_count(@checked.unit_pipeline(program, stage).unwrap()) !=
-        1 {
+      if acquisitions[stage] != 1 || task_inputs[stage].length() != 1 {
         return Err(UnsupportedIncoming(stage))
       }
     }
@@ -930,9 +927,10 @@ fn prepare_checked_logical_dag_owned(
     }),
     task_inputs,
     task_intervals: Array::makei(count, unit => {
-      { unit, first: 0, end: @lower.node_count(@lower.bound_preparation(owners[unit])), }
+      unit,
+      first: 0,
+      end: @lower.node_count(@lower.bound_preparation(owners[unit])),
     }),
-    input_layouts: Array::make(count, DeclaredPorts),
     task_outputs: [],
     data,
     supplied_slots,
@@ -1119,7 +1117,6 @@ pub fn prepare_source_acquisition_task_projection(
     targets: [graph.targets[task]],
     task_inputs: [graph.task_inputs[task]],
     task_intervals: [graph.task_intervals[task]],
-    input_layouts: [graph.input_layouts[task]],
     task_outputs: [
       graph.task_outputs[task].filter(port => port is TaskNamedOutput(_)),
     ],
@@ -1182,29 +1179,6 @@ pub fn graph_task_target(
 ///|
 pub fn graph_task_input_count(graph : CheckedDAG, index : Int32) -> Int32? {
   graph.task_inputs.get(index).map(inputs => inputs.length())
-}
-
-///|
-pub fn graph_task_selected_step(graph : CheckedDAG, index : Int32) -> Int32? {
-  guard graph.input_layouts.get(index) is Some(OperandPorts) &&
-    graph_task_interval(graph, index) is Some(interval) &&
-    interval.end == interval.first + 1 else {
-    return None
-  }
-  Some(interval.first)
-}
-
-///|
-/// Terminal checked step of a fused prefix retained as one physical task.
-pub fn graph_task_prefix_end(graph : CheckedDAG, index : Int32) -> Int32? {
-  guard graph.input_layouts.get(index) is Some(DeclaredPorts) &&
-    graph_task_interval(graph, index) is Some(interval) &&
-    interval.first == 0 &&
-    interval.end > 0 &&
-    !task_interval_is_full_unit(graph, index) else {
-    return None
-  }
-  Some(interval.end - 1)
 }
 
 ///|
@@ -1291,7 +1265,7 @@ pub fn graph_stage_target_task(
     None if target is @pipeline.Step(_) &&
       graph.is_capture_task(task) &&
       graph.stage_tasks[stage] == [task] &&
-      task_interval_is_full_unit(graph, task) =>
+      graph_task_covers_unit(graph, task) =>
       @lower.preparation_output_target(
         @lower.bound_preparation(graph.owners[task]),
       )

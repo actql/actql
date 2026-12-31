@@ -168,13 +168,7 @@ pub fn native_client_local_values_profile_supported(
     task_count < 1 {
     return false
   }
-  for task in 0..<task_count {
-    if @host.prepared_client_infer_execution_occurrence(prepared, task)
-      is Some(_) {
-      return false
-    }
-  }
-  true
+  !@host.prepared_client_has_infer_tasks(prepared)
 }
 
 ///|

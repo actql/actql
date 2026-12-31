@@ -91,9 +91,9 @@ pub fn prepare_duckdb_dispatch_plan(
       Ok(_) => ()
       Err(issue) => return Err(Run(Physical(issue)))
     }
-    // The legacy native compiler emits the whole checked Stage. It cannot
-    // satisfy a physical task that owns only one selected Step target.
-    if @execution.completion_preparation_selected_step(sequence) is Some(_) {
+    // The native compiler emits the whole checked Unit. Proper intervals use
+    // the installed Local candidate, including intervals with several steps.
+    if !@strategy.graph_task_covers_unit(graph, first + index) {
       rejections.push(
         (Some("unsupported_selected_step"), Some("unsupported_selected_step")),
       )
@@ -374,6 +374,13 @@ pub fn prepare_duckdb_managed_dispatch(
     @connector.capability_registration_available(installed.registration) else {
     return Err(ForeignSelection)
   }
+  let graph = @strategy.captured_dag_graph(installed.run)
+  if !@strategy.graph_task_covers_unit(graph, task) {
+    return Ok(None)
+  }
+  guard @strategy.graph_task_input_origins(graph, task) is Some(origins) else {
+    return Err(ForeignSelection)
+  }
   let inputs = []
   for index, output in outputs {
     match
@@ -397,6 +404,8 @@ pub fn prepare_duckdb_managed_dispatch(
   }
   let request = match
     @connector.prepare_managed_fixed_compute_request(
+      @execution.completion_preparation_owner(sequence),
+      origins,
       inputs,
       installed.limits.capacity,
       obligations,

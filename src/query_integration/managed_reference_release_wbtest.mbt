@@ -72,8 +72,19 @@ test "reference managed finished import releases through common cleanup with tra
     assert_eq(rows, ["{\"id\":3}"])
     assert_eq(@strategy.next_captured_task(run), Some(2))
     assert_eq(
-      @strategy.graph_task_selected_step(@strategy.captured_dag_graph(run), 2),
-      None,
+      @strategy.graph_task_interval(@strategy.captured_dag_graph(run), 2).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some(
+        (
+          0,
+          @lower.node_count(
+            @lower.bound_preparation(
+              @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 2).unwrap(),
+            ),
+          ),
+        ),
+      ),
     )
     let owner = @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 2).unwrap()
     @reference_compute.prepare_numeric_plan(

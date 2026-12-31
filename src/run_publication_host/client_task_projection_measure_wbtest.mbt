@@ -42,7 +42,7 @@ test "Task projection geometry covers exact selected structure and input occurre
     assert_true(actual.0 <= upper.0)
     assert_eq(actual.1, upper.1)
     assert_eq(actual.2, upper.2)
-    if @strategy.graph_task_selected_step(value.graph, task) is Some(_) {
+    if @strategy.graph_task_interval(value.graph, task).unwrap().first > 0 {
       selected += 1
     }
   }
@@ -77,7 +77,7 @@ test "Task projection byte bound uses actual successful writer headroom without 
     ).unwrap()
     assert_true(@utf8.encode(wire).length() <= upper.0)
     assert_true(upper.0 <= initial.0)
-    if @strategy.graph_task_selected_step(value.graph, task) is Some(_) &&
+    if @strategy.graph_task_interval(value.graph, task).unwrap().first > 0 &&
       upper.0 == initial.0 {
       clamped += 1
     }

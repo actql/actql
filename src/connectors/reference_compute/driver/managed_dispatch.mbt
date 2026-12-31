@@ -165,6 +165,13 @@ fn[T] prepare_numeric_managed_dispatch_installed(
     @host.compute_author_sequence(installed.context, task) is Some(generated) else {
     return Err(Inapplicable)
   }
+  let graph = @strategy.captured_dag_graph(run)
+  if !@strategy.graph_task_covers_unit(graph, task) {
+    return Err(Inapplicable)
+  }
+  guard @strategy.graph_task_input_origins(graph, task) is Some(origins) else {
+    return Err(Fatal(ForeignCandidate))
+  }
   let inputs = []
   for index, output in outputs {
     match
@@ -186,6 +193,8 @@ fn[T] prepare_numeric_managed_dispatch_installed(
   }
   let request = match
     @connector.prepare_managed_fixed_compute_request(
+      @execution.completion_preparation_owner(generated),
+      origins,
       inputs,
       {
         contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",

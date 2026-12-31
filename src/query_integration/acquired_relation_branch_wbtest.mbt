@@ -10,7 +10,12 @@ test "captured Relation branches retain one acquisition and exact input ports" {
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
   assert_eq(@strategy.graph_task_count(graph), 5)
   for task in 1..<5 {
-    assert_eq(@strategy.graph_task_selected_step(graph, task), Some(task - 1))
+    assert_eq(
+      @strategy.graph_task_interval(graph, task).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((task - 1, task - 1 + 1)),
+    )
     assert_eq(@strategy.graph_task_input_count(graph, task), Some(1))
     assert_true(
       physical_equal(
@@ -43,7 +48,21 @@ test "bounded binary Relation branch remains one checked physical task" {
   let graph = @strategy.prepare_checked_dag(checked, owners, 10, 100000).unwrap()
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
   assert_eq(@strategy.graph_task_count(graph), 2)
-  assert_eq(@strategy.graph_task_selected_step(graph, 1), None)
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some(
+      (
+        0,
+        @lower.node_count(
+          @lower.bound_preparation(
+            @strategy.graph_task_owner(graph, 1).unwrap(),
+          ),
+        ),
+      ),
+    ),
+  )
   assert_eq(@strategy.graph_task_input_count(graph, 1), Some(2))
   assert_eq(@strategy.graph_data_count(graph), 2)
   for index in 0..<2 {
@@ -84,7 +103,21 @@ test "retained binary JOIN chain preserves its fused capacity owner" {
   let (run, issuer) = captured_graph_fixture(join=true, join_steps=[1, 2])
   let graph = @strategy.captured_dag_graph(run)
   assert_eq(@strategy.graph_task_count(graph), 5)
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), None)
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some(
+      (
+        0,
+        @lower.node_count(
+          @lower.bound_preparation(
+            @strategy.graph_task_owner(graph, 3).unwrap(),
+          ),
+        ),
+      ),
+    ),
+  )
   assert_eq(@strategy.graph_task_input_count(graph, 3), Some(2))
   assert_eq(@strategy.captured_task_join_output_count(run, 3), Some(2))
   assert_eq(
@@ -325,7 +358,12 @@ test "split JOIN retains checked step ceiling and both shared producer ports" {
   })
   let graph = @strategy.captured_dag_graph(run)
   assert_eq(@strategy.graph_task_count(graph), 6)
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(3))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 4).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((3, 4)),
+  )
   assert_eq(@strategy.graph_task_input_count(graph, 4), Some(2))
   assert_eq(@strategy.captured_task_join_output_count(run, 4), Some(1))
   assert_eq(
@@ -416,7 +454,12 @@ test "binary JOIN of one internal CTE producer selects both occurrence ports" {
     100000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 4)
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_eq(@strategy.graph_task_input_count(graph, 2), Some(2))
   for index in [1, 2] {
     let edge = @strategy.graph_data_at(graph, index).unwrap()

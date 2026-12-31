@@ -8,7 +8,7 @@ fn shared_seed_join_document() -> String {
 }
 
 ///|
-test "shared seed JOIN owns ten exact tasks and both operation ports" {
+test "shared seed JOIN fuses normally and keeps every original Debug port" {
   let environment = admit_client_check_environment(
     run_materials_environment_wire,
     run_materials_environment_cid,
@@ -21,9 +21,21 @@ test "shared seed JOIN owns ten exact tasks and both operation ports" {
     Json,
     environment,
     None,
-    { ..limits.preparation, max_tasks: 10, },
+    { ..limits.preparation, max_tasks: 1, },
   ).unwrap()
-  let graph = prepared_client_graph(prepared)
+  let normal = prepared_client_graph(prepared)
+  let interval = @strategy.graph_task_interval(normal, 0).unwrap()
+  assert_eq(@strategy.graph_task_count(normal), 1)
+  assert_eq((interval.unit, interval.first, interval.end), (0, 0, 10))
+  let checked = @strategy.graph_program(normal)
+  let owners = debug_graph_stage_owners(prepared)
+  let graph = @strategy.prepare_checked_debug_dag(
+    checked,
+    owners,
+    10,
+    100000,
+    source_free_root=true,
+  ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 10)
   assert_eq(@strategy.graph_data_count(graph), 10)
   assert_eq(@strategy.graph_captured_prefix(graph), 0)
@@ -34,8 +46,11 @@ test "shared seed JOIN owns ten exact tasks and both operation ports" {
       @strategy.graph_task_target(graph, task),
       Some(@pipeline.Step(task)),
     )
-    assert_eq(@strategy.graph_task_selected_step(graph, task), Some(task))
-    assert_eq(@strategy.graph_task_prefix_end(graph, task), None)
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    assert_eq(
+      (interval.unit, interval.first, interval.end),
+      (0, task, task + 1),
+    )
     assert_eq(@strategy.graph_task_unit_index(graph, task), Some(0))
     assert_eq(@strategy.graph_task_input_count(graph, task), Some(inputs))
     assert_true(
@@ -95,12 +110,12 @@ test "shared seed JOIN owns ten exact tasks and both operation ports" {
   ).unwrap()
   assert_eq(client_task_compilation_result_names(compilation), ["answer"])
   assert_true(
-    prepare_effect_free_client_program(
-      shared_seed_join_document(),
-      Json,
-      environment,
-      None,
-      { ..limits.preparation, max_tasks: 9, },
+    @strategy.prepare_checked_debug_dag(
+      checked,
+      owners,
+      9,
+      100000,
+      source_free_root=true,
     )
     is Err(Graph(TaskLimit)),
   )
@@ -115,7 +130,7 @@ test "shared seed JOIN owns ten exact tasks and both operation ports" {
   let opened_graph = @strategy.captured_dag_graph(run)
   assert_true(
     @execution.managed_result_occurrence_same(
-      occurrence,
+      @strategy.graph_result_occurrence(normal, 0).unwrap(),
       @strategy.graph_result_occurrence(opened_graph, 0).unwrap(),
     ),
   )

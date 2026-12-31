@@ -73,8 +73,12 @@ fn check_analytic_shared_seed_graph(join : Bool) -> Unit raise {
       @strategy.graph_task_target(graph, task),
       Some(@pipeline.Step(task)),
     )
-    assert_eq(@strategy.graph_task_selected_step(graph, task), Some(task))
-    assert_eq(@strategy.graph_task_prefix_end(graph, task), None)
+    assert_eq(
+      @strategy.graph_task_interval(graph, task).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((task, task + 1)),
+    )
     assert_eq(@strategy.graph_task_unit_index(graph, task), Some(0))
     assert_eq(@strategy.graph_task_input_count(graph, task), Some(inputs))
     assert_true(

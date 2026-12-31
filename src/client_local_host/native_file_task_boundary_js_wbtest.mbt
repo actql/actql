@@ -7,7 +7,7 @@ extern "js" fn native_file_task_boundary_document() -> String =
 // Real checked task coordinates for the exact normal CLI Program. The common
 // declaration uses the template's three fields; this is not Native File I/O,
 // the complete installed catalogue/keys, a Run, or physical cleanup evidence.
-test "normal File boundary fixture retains thirty three checked tasks in thirty Units" {
+test "normal File boundary fixture retains thirty checked Task intervals" {
   let declaration_result = @row_source_host.generate_row_declaration(
     "snowflake",
     "fixture",
@@ -107,9 +107,9 @@ test "normal File boundary fixture retains thirty three checked tasks in thirty 
     1,
   )
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
-  assert_eq(@strategy.graph_task_count(graph), 33)
+  assert_eq(@strategy.graph_task_count(graph), 30)
   assert_eq(@strategy.graph_result_count(graph), 1)
-  assert_eq(@strategy.graph_result_task(graph, 0), Some(32))
+  assert_eq(@strategy.graph_result_task(graph, 0), Some(29))
   assert_false(@strategy.graph_program_has_effects(graph))
   assert_true(
     @publication_host.prepared_client_composed_infer_occurrences(prepared)
@@ -120,21 +120,20 @@ test "normal File boundary fixture retains thirty three checked tasks in thirty 
     @publication_host.prepared_client_serialization_occurrences(prepared).is_empty(),
   )
   let coordinates = []
-  for task in 0..<33 {
-    let unit = if task == 0 { 0 } else if task < 5 { 1 } else { task - 3 }
+  for task in 0..<30 {
+    let unit = task
+    let expected_end = if unit == 0 { 1 } else if unit == 1 { 4 } else { 2 }
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    assert_eq(
+      (interval.unit, interval.first, interval.end),
+      (unit, 0, expected_end),
+    )
     assert_eq(@strategy.graph_task_original_index(graph, task), Some(task))
     assert_eq(@strategy.graph_task_unit_index(graph, task), Some(unit))
     assert_true(@strategy.graph_task_owner(graph, task) is Some(_))
-    coordinates.push(
-      (
-        task,
-        unit,
-        @strategy.graph_task_selected_step(graph, task),
-        @strategy.graph_task_prefix_end(graph, task),
-      ),
-    )
+    coordinates.push((task, unit, interval.first, interval.end))
   }
-  // Retain actual original task/Unit/selected-step/fused-prefix coordinates in
+  // Retain actual original Task/Unit/half-open interval coordinates in
   // component output; do not infer task count from source spelling or rows.
   println("Native File checked coordinates: " + @debug.to_string(coordinates))
 }

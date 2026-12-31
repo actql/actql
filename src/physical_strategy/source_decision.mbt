@@ -476,7 +476,7 @@ pub fn bind_source_decisions(
         continue
       }
       let input = by_occurrence.get(index)
-      if checked_direct_source_has_no_receiving_use(graph, original) {
+      if checked_direct_source_has_no_receiving_use(graph.program, original) {
         guard input is None else { return Err(ForeignSourcePort(index)) }
         continue
       }
@@ -897,28 +897,27 @@ fn checked_whole_source_ports(
 ) -> Array[LocalInputSlot]? raise CarrierWorkStop {
   let stage = subject.stage
   guard graph.stage_tasks.get(stage) is Some(tasks) else { return None }
-  let slots = []
   let mut previous = -1
   for task in tasks {
     carrier_work(work)
-    // A fused prefix appears once per operation in the Stage-to-Task map.
-    if task == previous {
-      continue
+    if previous != task {
+      carrier_work(work, amount=graph.task_inputs[task].length())
     }
     previous = task
-    for input in 0..<graph.task_inputs[task].length() {
-      carrier_work(work)
-      guard task_declared_source_port(graph, task, input, source_input)
-        is Some({ operation_input, .. }) else {
-        continue
-      }
-      guard checked_source_port(
-          graph, subject, task, source_input, input, operation_input, work,
-        )
-        is Some(port) else {
-        return None
-      }
-      slots.push(port)
+  }
+  let slots = stage_declared_source_ports(graph, stage, source_input)
+  for port in slots {
+    guard checked_source_port(
+        graph,
+        subject,
+        port.consumer,
+        source_input,
+        port.input,
+        port.operation_input,
+        work,
+      )
+      is Some(_) else {
+      return None
     }
   }
   for slot in graph.supplied_slots {

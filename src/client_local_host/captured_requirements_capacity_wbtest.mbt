@@ -39,27 +39,32 @@ test "captured requirements quote the simultaneous original suffix without chang
 }
 
 ///|
-test "captured simultaneous quote selects original step occurrences after the Source offset" {
+test "captured simultaneous quote retains the fused Task after the Source offset" {
   let prepared = captured_requirements_branch()
   let requirements = captured_tasks_requirements(prepared).unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
-  assert_eq(@strategy.graph_task_count(graph), 5)
+  assert_eq(@strategy.graph_task_count(graph), 2)
   let plan = requirements.capacity_plan
   assert_eq(plan.graph_offset, 1)
-  assert_eq(plan.sequences.length(), 4)
+  assert_eq(plan.sequences.length(), 1)
   let imported = @local.local_import_retention_capacity(plan.quoted_imports).unwrap()
   let exported = @local.local_export_retention_capacity(plan.quoted_exports).unwrap()
   let mut retained = 0L
   let mut executing = 0L
-  // This independent branch has four distinct selected steps, including a
-  // different final count provider, and one input per task. Task zero is the captured Source, never a Compute provider.
-  for step in 0..<4 {
-    assert_eq(@strategy.graph_task_selected_step(graph, step + 1), Some(step))
-    assert_eq(@strategy.graph_task_input_count(graph, step + 1), Some(1))
-    let selected = @execution.select_generated_sequence_step(
-      plan.sequences[step],
-      step,
+  // The two branches and final COUNT belong to one fused consumer. The
+  // Source receipt remains Task zero and is never given a Compute quote.
+  for index, sequence in plan.sequences {
+    let task = index + plan.graph_offset
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    assert_eq((interval.unit, interval.first, interval.end), (1, 0, 4))
+    assert_eq(@strategy.graph_task_input_count(graph, task), Some(1))
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+    let selected = @execution.borrow_generated_task_interval(
+      sequence,
+      owner,
+      interval.first,
+      interval.end,
     ).unwrap()
     let provider = @local.local_bounded_relation_provider(
       plan.execution,

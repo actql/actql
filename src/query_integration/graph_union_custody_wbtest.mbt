@@ -36,7 +36,12 @@ fn graph_composition_cleanup_fixture(
   let graph = @strategy.captured_dag_graph(run)
   assert_eq(@strategy.graph_task_count(graph), 8)
   assert_eq(@strategy.graph_task_input_count(graph, 3), Some(input_count))
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_true(
     @strategy.configure_captured_managed_identity_policy(
       run, true, false, false, false,

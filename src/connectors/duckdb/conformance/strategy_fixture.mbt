@@ -1059,6 +1059,8 @@ pub fn strategy_fixture_managed_request(
     limits=Some(@execution.producer_read_visit_limits(100, 10000)),
   ).unwrap()
   @connector.prepare_managed_fixed_compute_request(
+    @execution.managed_producer_read_receiver(input),
+    @strategy.graph_task_input_origins(f.graph, task).unwrap(),
     [input],
     {
       contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
@@ -1149,6 +1151,8 @@ pub fn strategy_fixture_managed_request_accepts(
   max_rows : Int32,
 ) -> Bool {
   @connector.prepare_managed_fixed_compute_request(
+    @execution.managed_producer_read_receiver(input),
+    [@execution.DeclaredInput(0)][:],
     [input],
     {
       contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
@@ -1195,6 +1199,8 @@ pub fn strategy_fixture_managed_identity_candidate_accepts(
     1,
   ).unwrap()
   let request = @connector.prepare_managed_fixed_compute_request(
+    owner,
+    @strategy.graph_task_input_origins(f.graph, task).unwrap(),
     [input],
     {
       contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",

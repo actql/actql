@@ -764,6 +764,8 @@ pub fn graph_stage_target_task(@physical_strategy.CheckedDAG, Int32, @pipeline_t
 
 pub fn graph_task_count(@physical_strategy.CheckedDAG) -> Int32
 
+pub fn graph_task_covers_unit(@physical_strategy.CheckedDAG, Int32) -> Bool
+
 pub fn graph_task_input_count(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
 pub fn graph_task_input_origin_at(@physical_strategy.CheckedDAG, Int32, Int32) -> @execution_relation.TaskInputOrigin?
@@ -785,10 +787,6 @@ pub fn graph_task_original_index(@physical_strategy.CheckedDAG, Int32) -> Int32?
 pub fn graph_task_output_ports(@physical_strategy.CheckedDAG, Int32) -> ArrayView[@physical_strategy.TaskOutputPort]?
 
 pub fn graph_task_owner(@physical_strategy.CheckedDAG, Int32) -> @lowering_relation.BoundPrepared?
-
-pub fn graph_task_prefix_end(@physical_strategy.CheckedDAG, Int32) -> Int32?
-
-pub fn graph_task_selected_step(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
 pub fn graph_task_target(@physical_strategy.CheckedDAG, Int32) -> @pipeline_typing.Target?
 

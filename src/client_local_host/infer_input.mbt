@@ -32,7 +32,6 @@ pub(all) enum ClientInferInputIssue {
   Mapping(@execution.InferPreparationIssue)
   ProducerRead(@execution.ProducerReadIssue)
   ProducerBinding(@execution.ProducerBindingIssue)
-  Capture(@query.CapturedSourceIssue)
   RetainedInput(ClientInferRetainedInputIssue)
 }
 
@@ -86,63 +85,6 @@ pub fn start_client_infer_input(
     execution,
     measurement,
     mapping,
-  )
-}
-
-///|
-/// Consume the original capture with the supplied immutable prefix. Selecting
-/// its suffix neither regenerates a sequence nor replays the acquired scan.
-fn start_client_captured_infer_input_sequence(
-  owner : @lower.BoundPrepared,
-  prefix : @execution.GeneratedSequence,
-  capture : Int32,
-  step : Int32,
-  source : @query.CapturedInputSource,
-  execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-  mapping : @execution.InferPreparationLimits,
-) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
-  guard @execution.select_generated_sequence_range(
-      prefix,
-      capture + 1,
-      step - 1,
-    )
-    is Some(sequence) else {
-    return Err(UnsupportedProgram)
-  }
-  let inputs : Array[@local.ManagedProviderInput] = []
-  for consumer in (capture + 1)..<step {
-    guard @lower.node_at(@lower.bound_preparation(owner), consumer)
-      is Some(node) else {
-      return Err(UnsupportedProgram)
-    }
-    for port in 0..<@lower.node_input_count(node) {
-      guard @lower.node_input_target(node, port) is Some(@pipeline.Step(target)) else {
-        return Err(UnsupportedProgram)
-      }
-      if target > capture {
-        continue
-      }
-      let bound = match
-        @query.bind_captured_source_operation(source, owner, consumer, port) {
-        Ok(bound) => bound
-        Err(issue) => return Err(Capture(issue))
-      }
-      let read = match
-        @execution.prepare_producer_read(
-          owner,
-          bound,
-          execution.rows.operation_entries,
-          measurement.max_bytes,
-        ) {
-        Ok(read) => read
-        Err(issue) => return Err(ProducerRead(issue))
-      }
-      inputs.push(@local.managed_provider_relation_input(read))
-    }
-  }
-  start_client_infer_input_sequence(
-    sequence, step, inputs, execution, measurement, mapping,
   )
 }
 
@@ -248,10 +190,6 @@ pub fn start_client_composed_infer_input(
   measurement : @execution.FixedInputGuardMeasureLimits,
   mapping : @execution.InferPreparationLimits,
   keyed~ : @publication_host.ClientKeyedLookupInput? = None,
-  captured~ : (
-    @publication_host.PreparedClientProgram,
-    @query.CapturedInputSource,
-  )? = None,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
@@ -261,7 +199,6 @@ pub fn start_client_composed_infer_input(
       occurrence,
     )
     guard keyed is None &&
-      captured is None &&
       client_selected_model_sequence_matches(occurrence, sequence) &&
       inputs is [@local.RelationInput(read)] &&
       @execution.producer_read_matches_operation_input(read, owner, step, 0) &&
@@ -290,17 +227,6 @@ pub fn start_client_composed_infer_input(
       Some(index) {
       return Err(UnsupportedProgram)
     }
-  }
-  if captured is Some((prepared, source)) {
-    guard inputs.is_empty() &&
-      keyed is None &&
-      @publication_host.client_captured_infer_prefix(occurrence, prepared, source)
-      is Some((owner, capture)) else {
-      return Err(UnsupportedProgram)
-    }
-    return start_client_captured_infer_input_sequence(
-      owner, sequence, capture, step, source, execution, measurement, mapping,
-    )
   }
   if keyed is Some(lookup) {
     let composed = @publication_host.client_composed_keyed_lookup_sources(

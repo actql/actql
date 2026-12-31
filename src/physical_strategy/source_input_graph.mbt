@@ -66,45 +66,36 @@ pub fn select_checked_source_acquisition_route(
 
 ///|
 /// The declaration remains in the checked Program and its adoption inventory.
-/// A declaration can omit a physical read only if neither an authored use
-/// nor the receiving Task's declared input contract needs it.
+/// A declaration without any checked operation or Result use has no physical read.
 pub fn checked_direct_source_has_no_receiving_use(
-  graph : CheckedDAG,
+  program : @checked.CheckedProgram,
   check : @checked.SourceExecution,
 ) -> Bool {
   let subject = @checked.source_execution_subject(check)
-  let identity = @checked.source_identity(graph.program)
-  guard @checked.source_execution_kind(check) is @checked.CarrierResponse &&
-    subject.request is @acquisition.Direct(mode, request) &&
-    physical_equal(subject.owner, identity) &&
-    @context.program_identity_stage_requests(identity, subject.stage)
-    is Some(requests) &&
-    @acquisition.pipeline_request_at(requests, subject.input)
-    is Some(@acquisition.Direct(original_mode, original_request)) &&
-    physical_equal(mode, original_mode) &&
-    physical_equal(request, original_request) &&
-    @acquisition.pipeline_use_count(
-      @acquisition.pipeline_requests_uses(requests),
-      subject.input,
-    ) ==
-    Some(0) &&
-    @checked.unit_pipeline(graph.program, subject.stage) is Some(pipeline) &&
-    @pipeline.lookup(
-      pipeline,
-      @acquisition.declaration(subject.source).input_name,
-    )
-    is Some(@pipeline.Input(input)) &&
-    @checked.unit_input_completeness(graph.program, subject.stage, input)
-    is Some({ binding: @checked.Source(original), .. }) &&
-    physical_equal(original, check) &&
-    graph.stage_tasks.get(subject.stage).bind(tasks => tasks.get(0))
-    is Some(first) else {
-    return false
-  }
-  // The original whole-Unit Task keeps every declared input at its
-  // declaration index. Segmented Tasks use only authored operation operands.
-  graph_task_input_origin_at(graph, first, input) !=
-  Some(@execution.DeclaredInput(input))
+  let identity = @checked.source_identity(program)
+  subject.request is @acquisition.Direct(mode, request) &&
+  physical_equal(subject.owner, identity) &&
+  @context.program_identity_stage_requests(identity, subject.stage)
+  is Some(requests) &&
+  @acquisition.pipeline_request_at(requests, subject.input)
+  is Some(@acquisition.Direct(original_mode, original_request)) &&
+  physical_equal(mode, original_mode) &&
+  physical_equal(request, original_request) &&
+  @acquisition.pipeline_use_count(
+    @acquisition.pipeline_requests_uses(requests),
+    subject.input,
+  ) ==
+  Some(0) &&
+  @checked.unit_pipeline(program, subject.stage) is Some(pipeline) &&
+  @pipeline.lookup(
+    pipeline,
+    @acquisition.declaration(subject.source).input_name,
+  )
+  is Some(@pipeline.Input(input)) &&
+  @checked.unit_input_completeness(program, subject.stage, input)
+  is Some({ binding: @checked.Source(original), .. }) &&
+  @checked.source_execution_kind(original) is @checked.CarrierResponse &&
+  physical_equal(@checked.source_execution_subject(original), subject)
 }
 
 ///|
@@ -231,7 +222,6 @@ pub fn graph_has_original_task_bindings(
   physical_equal(graph.original_tasks, original.original_tasks) &&
   physical_equal(graph.stage_tasks, original.stage_tasks) &&
   physical_equal(graph.task_intervals, original.task_intervals) &&
-  physical_equal(graph.input_layouts, original.input_layouts) &&
   physical_equal(graph.task_outputs, original.task_outputs) &&
   physical_equal(graph.data, original.data) &&
   physical_equal(graph.control, original.control) &&

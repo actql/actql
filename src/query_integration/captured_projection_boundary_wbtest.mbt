@@ -67,10 +67,25 @@ test "captured projection consumes the acquisition port before publishing its la
   }).unwrap()
   let run = @strategy.open_captured_dag(graph, source, ledger).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 4)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 0), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 0).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 2)),
+  )
   assert_eq(@strategy.graph_task_target(graph, 0), Some(@pipeline.Step(1)))
-  assert_eq(@strategy.graph_task_selected_step(graph, 1), Some(2))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(3))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((2, 3)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((3, 4)),
+  )
   assert_eq(
     @strategy.graph_stage_target_task(graph, 0, @pipeline.Step(3)),
     Some(2),

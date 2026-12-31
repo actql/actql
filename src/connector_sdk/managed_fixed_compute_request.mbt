@@ -15,6 +15,8 @@ struct ManagedFixedComputeRequest[T] {
 /// row/value ceilings remain consumer obligations even though producer value
 /// evidence may be reused. Physical representation bytes do not replace them.
 pub fn[T] prepare_managed_fixed_compute_request(
+  owner : @lower.BoundPrepared,
+  origins : ArrayView[@execution.TaskInputOrigin],
   inputs : Array[@execution.ManagedProducerRead[T]],
   capacity : FixedComputeCapacity,
   obligations : @execution.ManagedObligations,
@@ -23,11 +25,9 @@ pub fn[T] prepare_managed_fixed_compute_request(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard inputs.get(0) is Some(first) else { return Err(UnsupportedInputShape) }
-  let owner = @execution.managed_producer_read_receiver(first)
   prepare_managed_fixed_compute_request_for_owner_validated(
     owner,
-    declared_fixed_compute_origins(owner)[:],
+    origins,
     inputs,
     inputs.map(input => @execution.managed_relation_input_binding(input)),
     capacity,
@@ -57,16 +57,6 @@ pub fn[T] prepare_managed_fixed_compute_request_for_bindings(
     bindings,
     capacity,
     obligations,
-  )
-}
-
-///|
-fn declared_fixed_compute_origins(
-  owner : @lower.BoundPrepared,
-) -> Array[@execution.TaskInputOrigin] {
-  Array::makei(
-    @lower.preparation_input_count(@lower.bound_preparation(owner)),
-    input => @execution.DeclaredInput(input),
   )
 }
 

@@ -106,21 +106,6 @@ pub fn CheckedDAG::input_counts_iter(self : CheckedDAG) -> Iter[Int32] {
 }
 
 ///|
-pub fn CheckedDAG::task_extent_at(
-  self : CheckedDAG,
-  index : Int32,
-) -> TaskExtent? {
-  guard graph_task_interval(self, index) is Some(_) else { return None }
-  if graph_task_selected_step(self, index) is Some(step) {
-    Some(Step(step))
-  } else if graph_task_prefix_end(self, index) is Some(last) {
-    Some(Prefix(last))
-  } else {
-    Some(Stage)
-  }
-}
-
-///|
 pub fn CheckedDAG::data_count(self : CheckedDAG) -> Int32 {
   self.data.length()
 }

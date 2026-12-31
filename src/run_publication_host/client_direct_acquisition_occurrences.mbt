@@ -103,12 +103,14 @@ fn select_client_direct_acquisition_occurrences_owned(
       is @acquisition.Direct(_, _) else {
       continue
     }
+    if @strategy_view.checked_direct_source_has_no_receiving_use(checked, check) {
+      continue
+    }
     let binding = match
       client_direct_acquisition_occurrence_coordinate(
         prepared, check, remaining,
       ) {
-      Ok(Some(value)) => value
-      Ok(None) => continue
+      Ok(value) => value
       Err(issue) => return Err(issue)
     }
     let subject = @checked.source_execution_subject(check)
@@ -162,7 +164,7 @@ fn client_direct_acquisition_occurrence_coordinate(
   check : @checked.SourceExecution,
   remaining : Ref[Int32],
 ) -> Result[
-  ClientDirectAcquisitionBinding?,
+  ClientDirectAcquisitionBinding,
   ClientDirectAcquisitionOccurrenceIssue,
 ] {
   let graph = prepared.graph
@@ -236,13 +238,9 @@ fn client_direct_acquisition_occurrence_coordinate(
   }
   if source_input {
     guard target is @pipeline.Input(port) else { return Err(UnsupportedShape) }
-    if @strategy_view.checked_direct_source_has_no_receiving_use(graph, check) {
-      Ok(None)
-    } else {
-      Ok(Some(SupplyPort(task, port)))
-    }
+    Ok(SupplyPort(task, port))
   } else {
-    Ok(Some(CaptureTask(task)))
+    Ok(CaptureTask(task))
   }
 }
 

@@ -173,7 +173,7 @@ fn acquired_serialization_generation_fixture(
     [(0, 3)],
   )
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_selected_step(graph, 0).unwrap_or(0), 0)
+  assert_eq(@strategy.graph_task_interval(graph, 0).unwrap().first, 0)
   let query = @publication_host.prepare_client_query_acquisition(prepared, 0, 0).unwrap()
   assert_eq(@acquisition.query_acquisition_capture(query), @pipeline.Step(1))
   let (registry, values, fragment, ordered) = acquired_serialization_contracts()

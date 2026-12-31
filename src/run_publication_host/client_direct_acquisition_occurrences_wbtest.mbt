@@ -285,7 +285,7 @@ test "Direct occurrence mapping rejects foreign checked owner and wrong checked 
       selected.checks[1],
       Ref(1000000),
     ).unwrap(),
-    Some(CaptureTask(1)),
+    CaptureTask(1),
   )
   assert_eq(
     client_direct_acquisition_occurrence_coordinate(
@@ -293,7 +293,7 @@ test "Direct occurrence mapping rejects foreign checked owner and wrong checked 
       selected.checks[0],
       Ref(1000000),
     ).unwrap(),
-    Some(CaptureTask(0)),
+    CaptureTask(0),
   )
 }
 
@@ -1062,82 +1062,118 @@ test "the source plan refuses a Lookup that needs an earlier Lookup output" {
 }
 
 ///|
-test "a split Model Unit retains an unused Source declaration without acquiring it" {
+test "fused and split Units retain unused Source declarations without receiving them" {
   let (environment, _) = client_keyed_plan_test_environment()
   let program =
-    #|{"version":"actql/0.1","id":"unused-source-split-model","stages":[{"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text"]}}},{"id":"review","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}},"spare":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]},"as":"unique"},{"from":"unique","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"review","result":"rows"}}}}
-  let prepared = prepare_effect_free_client_program(
-    program,
-    Json,
-    environment,
-    None,
-    client_standard_program_preparation_limits(),
-  ).unwrap()
-  let graph = prepared.graph
-  let checked = @strategy.graph_program(graph)
-  let input_pipeline = @checked.unit_pipeline(checked, 1).unwrap()
-  guard @pipeline.lookup(input_pipeline, "spare")
-    is Some(@pipeline.Input(spare)) &&
-    @checked.unit_input_completeness(checked, 1, spare)
-    is Some({ binding: @checked.Source(declaration), .. }) else {
-    fail("the checked Unit must retain the exact unused Source declaration")
-  }
-  assert_true(
-    @strategy_view.checked_direct_source_has_no_receiving_use(
-      graph, declaration,
-    ),
-  )
-  let first = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
-  let model = @strategy.graph_stage_operation_task(graph, 1, 1).unwrap()
-  assert_true(first != model)
-  assert_true(@strategy_view.graph_direct_plan_inputs_complete(graph))
-  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
-  assert_eq(client_direct_acquisition_occurrence_count(direct), 1)
-  assert_eq(client_direct_acquisition_occurrence_at(direct, 0), Some((0, 0, 0)))
-  let original = direct.checks[0]
-  let subject = @checked.source_execution_subject(original)
-  let requests = @context.program_identity_stage_requests(
-    subject.owner,
-    subject.stage,
-  ).unwrap()
-  guard @strategy_view.select_checked_source_acquisition_route(
-      graph,
+    #|{"version":"actql/0.1","id":"unused-source-split-model","stages":[{"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text"]}}},{"id":"review","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}},"a_spare":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]},"as":"unique"},{"from":"unique","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"review","result":"rows"}}}}
+  let fused = program
+    .replace(
+      old=(
+        #|"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}}
+      ),
+      new=(
+        #|"select":["id","text"]
+      ),
+    )
+    .replace(
+      old=(
+        #|"id","outcome","value"
+      ),
+      new=(
+        #|"id","text"
+      ),
+    )
+  for (selected_program, split) in [(program, true), (fused, false)] {
+    let prepared = prepare_effect_free_client_program(
+      selected_program,
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap()
+    let graph = prepared.graph
+    let checked = @strategy.graph_program(graph)
+    let input_pipeline = @checked.unit_pipeline(checked, 1).unwrap()
+    guard @pipeline.lookup(input_pipeline, "a_spare")
+      is Some(@pipeline.Input(spare)) &&
+      @checked.unit_input_completeness(checked, 1, spare)
+      is Some({ binding: @checked.Source(declaration), .. }) else {
+      fail("the checked Unit must retain the exact unused Source declaration")
+    }
+    assert_true(
+      @strategy_view.checked_direct_source_has_no_receiving_use(
+        checked, declaration,
+      ),
+    )
+    let first = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+    let model = @strategy.graph_stage_operation_task(graph, 1, 1).unwrap()
+    assert_eq(first != model, split)
+    let rows = @pipeline.lookup(input_pipeline, "rows").unwrap()
+    guard rows is @pipeline.Input(rows) else {
+      fail("the original imported rows must remain a declared input")
+    }
+    if !split {
+      assert_eq(
+        @strategy_view.graph_task_input_origin_at(graph, first, 0),
+        Some(@execution.DeclaredInput(rows)),
+      )
+      assert_eq(@strategy.graph_task_input_count(graph, first), Some(1))
+      assert_true(
+        prepared_client_publication_data_policy_cid(prepared) is Some(_),
+      )
+    }
+    assert_true(@strategy_view.graph_direct_plan_inputs_complete(graph))
+    let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+    assert_eq(client_direct_acquisition_occurrence_count(direct), 1)
+    assert_eq(
+      client_direct_acquisition_occurrence_at(direct, 0),
+      Some((0, 0, 0)),
+    )
+    let original = direct.checks[0]
+    let subject = @checked.source_execution_subject(original)
+    let requests = @context.program_identity_stage_requests(
+      subject.owner,
       subject.stage,
-      requests,
-      subject.input,
-      1000000,
-    ).0
-    is Ok(@acquisition.QueryRoute(query)) else {
-    fail("the used original must still select its Query receipt")
-  }
-  let pushdown = @planning.assess_checked_source_pushdown(
-    QueryRoute(query),
-    @strategy.graph_task_owner(graph, 0).unwrap(),
-    None,
-    {
-      work: 1000,
-      bindings: 100,
-      name_bytes: 1000,
-      expression: {
-        max_work: 1000,
-        max_nodes: 100,
-        max_depth: 10,
-        max_literal_nodes: 100,
-        max_literal_text_bytes: 1000,
+    ).unwrap()
+    guard @strategy_view.select_checked_source_acquisition_route(
+        graph,
+        subject.stage,
+        requests,
+        subject.input,
+        1000000,
+      ).0
+      is Ok(@acquisition.QueryRoute(query)) else {
+      fail("the used original must still select its Query receipt")
+    }
+    let pushdown = @planning.assess_checked_source_pushdown(
+      QueryRoute(query),
+      @strategy.graph_task_owner(graph, 0).unwrap(),
+      None,
+      {
+        work: 1000,
+        bindings: 100,
+        name_bytes: 1000,
+        expression: {
+          max_work: 1000,
+          max_nodes: 100,
+          max_depth: 10,
+          max_literal_nodes: 100,
+          max_literal_text_bytes: 1000,
+        },
       },
-    },
-  ).unwrap()
-  let (bound, _) = bind_client_source_decisions(
-    direct,
-    [QueryRead(query, pushdown)],
-    1000000,
-  ).unwrap()
-  let decisions = bound.bound_source_decisions().unwrap()
-  assert_eq(decisions.direct_acquisitions().count(), 1)
-  assert_true(bound.task_source_decisions(first).unwrap().is_empty())
-  assert_true(bound.task_source_decisions(model).unwrap().is_empty())
-  assert_true(
-    @strategy_view.bind_source_decisions(graph, [], [], 1000000)
-    is Err(MissingSourceDecision(_)),
-  )
+    ).unwrap()
+    let (bound, _) = bind_client_source_decisions(
+      direct,
+      [QueryRead(query, pushdown)],
+      1000000,
+    ).unwrap()
+    let decisions = bound.bound_source_decisions().unwrap()
+    assert_eq(decisions.direct_acquisitions().count(), 1)
+    assert_true(bound.task_source_decisions(first).unwrap().is_empty())
+    assert_true(bound.task_source_decisions(model).unwrap().is_empty())
+    assert_true(
+      @strategy_view.bind_source_decisions(graph, [], [], 1000000)
+      is Err(MissingSourceDecision(_)),
+    )
+  }
 }

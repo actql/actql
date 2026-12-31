@@ -106,7 +106,6 @@ fn prepare_retained_task_projection_owned(
     targets,
     task_inputs: selected.map(index => original.task_inputs[index]),
     task_intervals: selected.map(index => original.task_intervals[index]),
-    input_layouts: selected.map(index => original.input_layouts[index]),
     source_decisions: source_decisions_for_projection(original),
     data,
     task_outputs,

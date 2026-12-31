@@ -259,8 +259,21 @@ test "retained Relation session offer reaches its registered family child" {
     let generated = dispatch_test_generated(run)
     let graph = @strategy.captured_dag_graph(run)
     assert_eq(@strategy.graph_task_count(graph), 5)
-    assert_eq(@strategy.graph_task_selected_step(graph, 2), None)
-    assert_eq(@strategy.graph_task_prefix_end(graph, 2), None)
+    assert_eq(
+      @strategy.graph_task_interval(graph, 2).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some(
+        (
+          0,
+          @lower.node_count(
+            @lower.bound_preparation(
+              @strategy.graph_task_owner(graph, 2).unwrap(),
+            ),
+          ),
+        ),
+      ),
+    )
     assert_eq(@execution.generated_sequence_step_count(generated[1]), 3)
     let family = @local_tea_provider.provider(
       carrier_events_storage_limits(),

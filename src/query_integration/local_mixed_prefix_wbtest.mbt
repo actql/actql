@@ -19,8 +19,12 @@ fn run_standard_host_selected_events_prefix(
   )
   let graph = @strategy.captured_dag_graph(run)
   assert_eq(@strategy.graph_task_count(graph), 8)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 2), None)
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
   assert_true(
     @strategy.configure_captured_managed_identity_policy(

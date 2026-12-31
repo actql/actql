@@ -2689,10 +2689,70 @@ fn request_plain_captured_model_case(
       }
     }
     assert_true(captured)
-    let original_source = @row_source_host.row_capture_source(
-      @row_source_host.capture_row_run(source).unwrap(),
-    ).unwrap()
+    let capture = @row_source_host.capture_row_run(source).unwrap()
+    let original_source = @row_source_host.row_capture_source(capture).unwrap()
     let prefix = views.val.unwrap().0
+    let (setup, dag, _) = open_installed_managed_capture_host(
+      run,
+      f.prepared,
+      f.request,
+      [original_source],
+    )
+    let (model_task, unit, model_step) = @publication_host.client_infer_occurrence_coordinates(
+      f.occurrence,
+    )
+    let first = @strategy.graph_captured_prefix(original.graph)
+    assert_eq((model_task, unit, model_step), (2, 0, 4))
+    assert_eq(first, 1)
+    let current = () => {
+      installed_captured_local_tasks_current(
+        run,
+        original,
+        f.prepared,
+        f.request,
+        dag,
+        [capture],
+      )
+    }
+    assert_true(current())
+    let work = prepare_local_tasks_guarded(
+      setup,
+      16,
+      100000,
+      current,
+      finish_local_values_execution,
+      first~,
+      captured_source=Some(original),
+      prepare_source_receipt=(_, _) => Ok(None),
+    ).unwrap()
+    let slots = @strategy.host_task_steps(first, 1)
+    for turn = NextTask {
+      match
+        work.drive_until_wait(
+          slots,
+          7,
+          turn,
+          _ => (),
+          _ => (),
+          yield_committed=true,
+        ) {
+        Ok(AwaitAuthorization(plan)) => continue StartTask(plan)
+        Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
+        Ok(AfterTaskCommit(task)) => {
+          assert_eq(task, 1)
+          break
+        }
+        _ => fail("original middle Compute must commit before Model")
+      }
+    }
+    assert_eq(@strategy.next_captured_task(dag), Some(model_task))
+    let predecessor = @strategy.captured_task_input(
+      dag,
+      model_task,
+      10000,
+      10000,
+      borrow_managed=work.borrow_original_predecessors(dag),
+    ).unwrap()
     let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
     let mapping : @execution.InferPreparationLimits = {
       max_items: 1,
@@ -2708,7 +2768,6 @@ fn request_plain_captured_model_case(
       },
     }
     let before = @resources.ledger_usage(ledger)
-    // The old whole-prefix/empty-input route keeps its exact refusal.
     assert_true(
       start_client_composed_infer_input(
         f.occurrence,
@@ -2718,27 +2777,20 @@ fn request_plain_captured_model_case(
         measurement,
         mapping,
       )
-      is Err(Local(@connector.Execution(@execution.InputSet))),
+      is Err(UnsupportedProgram),
     )
     let child = start_client_composed_infer_input(
       f.occurrence,
       prefix,
-      [],
+      [@local.managed_provider_relation_input(predecessor)],
       execution,
       measurement,
       mapping,
-      captured=Some((f.prepared, original_source)),
     ).unwrap()
     assert_true(
       physical_equal(
-        @execution.generated_sequence_owner(child.sequence.unwrap()),
-        @execution.generated_sequence_owner(prefix),
-      ),
-    )
-    assert_true(
-      physical_equal(
-        @execution.generated_prepared_sequence(child.sequence.unwrap()),
-        @execution.generated_prepared_sequence(prefix),
+        client_infer_completed_input(child).unwrap(),
+        @execution.producer_read_original_output(predecessor).unwrap(),
       ),
     )
     assert_eq(@resources.ledger_usage(ledger), before)
@@ -2765,19 +2817,24 @@ fn request_plain_captured_model_case(
     assert_eq(@resources.ledger_usage(ledger), before)
     assert_true(cleanup_client_infer_input(child).unwrap())
     assert_true(@query.captured_source_statistics(original_source) is Some(_))
-    @row_source_host.close_accounted_row_run(source).unwrap()
-    assert_true(
-      start_client_composed_infer_input(
-        f.occurrence,
-        prefix,
-        [],
-        execution,
-        measurement,
-        mapping,
-        captured=Some((f.prepared, original_source)),
-      )
-      is Err(Capture(@query.Unavailable)),
+    let sources = csv_model_query_sources(
+      f, dag, acquisition, capture, original_source, requirement,
     )
+    assert_true(
+      @publication_host.client_infer_composed_sources_matches(
+        sources,
+        f.occurrence,
+      ),
+    )
+    assert_true(close_retained_effect_task_scope(work))
+    @row_source_host.close_accounted_row_run(source).unwrap()
+    assert_false(
+      @publication_host.client_infer_composed_sources_matches(
+        sources,
+        f.occurrence,
+      ),
+    )
+    assert_false(@execution.producer_read_available(predecessor))
   }
   retire_installed_source_read(read).unwrap()
   assert_true(
@@ -2799,7 +2856,7 @@ test "plain acquired Model constructs its original Graph module and Source reade
 }
 
 ///|
-test "same Unit captured Model consumes its original generated prefix without replaying Source" {
+test "same Unit captured Model reads the committed predecessor without replaying Source" {
   let document =
     #|{"version":"actql/0.1","id":"same-unit-captured-model","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
   request_plain_captured_model_case(authored=Some(document), consume_input=true)
@@ -3441,7 +3498,7 @@ fn publish_csv_model_result(
     )
     .unwrap()
   let intent : @vertical_publication.NativeRunPublicationIntent = {
-    namespace_id: namespace_id,
+    namespace_id,
     authority_scope_cid: authority_scope,
     publication_policy_cid: policy_cid,
     publication_target_cid: authority,
@@ -4900,12 +4957,18 @@ test "plain Model factory receives input views of its actual checked Task" {
     ).unwrap()
     let calls = ticks.val
     let (prefix, suffix) = views.val.unwrap()
-    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(f.occurrence)
+    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+      f.occurrence,
+    )
     let owner = @strategy.graph_task_owner(original.graph, task).unwrap()
-    assert_true(physical_equal(@execution.generated_sequence_owner(prefix), owner))
+    assert_true(
+      physical_equal(@execution.generated_sequence_owner(prefix), owner),
+    )
     assert_eq(suffix is Some(_), nonterminal)
     if suffix is Some(sequence) {
-      assert_true(physical_equal(@execution.generated_sequence_owner(sequence), owner))
+      assert_true(
+        physical_equal(@execution.generated_sequence_owner(sequence), owner),
+      )
     }
     assert_eq(ticks.val, calls)
     assert_eq(
@@ -5028,7 +5091,9 @@ test "plain Model component factory receives the already backed original input b
     _ => [],
     providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
     components_factory=(index, capacity, prefix, suffix) => {
-      guard index == 0 else { abort("expected the first checked Model component") }
+      guard index == 0 else {
+        abort("expected the first checked Model component")
+      }
       calls.val += 1
       captured.val = Some(prefix)
       // No physical execution can be started by this fixture component.
@@ -5042,7 +5107,9 @@ test "plain Model component factory receives the already backed original input b
     },
   )
   assert_eq(calls.val, 1)
-  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(f.occurrence)
+  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    f.occurrence,
+  )
   assert_true(
     captured.val is Some(prefix) &&
     physical_equal(
@@ -5108,7 +5175,9 @@ test "two Source singleton Model component keeps its backed original prefix and 
       0,
       _ => [],
       components_factory=(index, capacity, original_prefix, original_suffix) => {
-        guard index == 0 else { abort("expected the first checked Model component") }
+        guard index == 0 else {
+          abort("expected the first checked Model component")
+        }
         let current = @resources.preparation_capacity_working_extents(
           f.parent.program_capacity.unwrap(),
           f.input,
@@ -5127,14 +5196,21 @@ test "two Source singleton Model component keeps its backed original prefix and 
     assert_true(backed.val)
     assert_eq(original.captures.length(), 2)
     assert_true(physical_equal(f.parent.program_captured.unwrap(), original))
-    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(f.occurrence)
+    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+      f.occurrence,
+    )
     let owner = @strategy.graph_task_owner(original.graph, task).unwrap()
     assert_true(
-      physical_equal(@execution.generated_sequence_owner(prefix.val.unwrap()), owner),
+      physical_equal(
+        @execution.generated_sequence_owner(prefix.val.unwrap()),
+        owner,
+      ),
     )
     assert_eq(suffix.val is Some(_), nonterminal)
     if suffix.val is Some(value) {
-      assert_true(physical_equal(@execution.generated_sequence_owner(value), owner))
+      assert_true(
+        physical_equal(@execution.generated_sequence_owner(value), owner),
+      )
     }
     assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
     abort_request_preparation_after_cleanup(f.parent).unwrap()
@@ -5172,7 +5248,9 @@ test "two Source singleton Model component refuses original current loss before 
         0,
         _ => [],
         components_factory=(index, capacity, _, _) => {
-          guard index == 0 else { abort("expected the first checked Model component") }
+          guard index == 0 else {
+            abort("expected the first checked Model component")
+          }
           calls.val += 1
           @local.managed_provider(_ => false, _ => Some(capacity), (
             _,
@@ -7316,7 +7394,9 @@ test "captured reusable inputs retain one owner and fund only missing import cop
     0,
     _ => [],
     components_factory=(index, capacity, _, _) => {
-      guard index == 0 else { abort("expected the first checked Model component") }
+      guard index == 0 else {
+        abort("expected the first checked Model component")
+      }
       @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
         starts.val += 1
         Err(@connector.ComputeUnsupported)
@@ -7514,7 +7594,9 @@ test "captured unavailable originals receive no missing-copy credit or provider 
     0,
     _ => [],
     components_factory=(index, capacity, _, _) => {
-      guard index == 0 else { abort("expected the first checked Model component") }
+      guard index == 0 else {
+        abort("expected the first checked Model component")
+      }
       @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
         starts.val += 1
         Err(@connector.ComputeUnsupported)
@@ -7673,7 +7755,9 @@ test "adopted captured Model keeps its original Read and factory input through r
     components_factory=record_model_input_fixture(views),
   )
   let (prefix, _) = views.val.unwrap()
-  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(f.occurrence)
+  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    f.occurrence,
+  )
   let plan = prepare_installed_mock_model_capture_plan_binding(
     original,
     f.compiled,
@@ -7696,7 +7780,11 @@ test "adopted captured Model keeps its original Read and factory input through r
   let quantities = @resources.quantity_usage(f.parent.ledger)
   let calls = ticks.val
   for _ in 0..<2 {
-    guard installed_managed_capture_publication_geometry_original(run, f.prepared, f.request)
+    guard installed_managed_capture_publication_geometry_original(
+        run,
+        f.prepared,
+        f.request,
+      )
       is Some((graph, _, _, _)) else {
       fail("expected the same retained Model graph")
     }
@@ -7715,7 +7803,13 @@ test "adopted captured Model keeps its original Read and factory input through r
     serialized=false,
   )
   assert_true(
-    begin_installed_original_source_read(run, other.prepared, f.request, f.declaration.unwrap(), 0)
+    begin_installed_original_source_read(
+      run,
+      other.prepared,
+      f.request,
+      f.declaration.unwrap(),
+      0,
+    )
     is Err(ForeignOriginal),
   )
   // Equal-looking DATA cannot change this adopted Run's Request association.
@@ -7726,11 +7820,23 @@ test "adopted captured Model keeps its original Read and factory input through r
   ).unwrap()
   run.captured_preparation = Some({ ..original, request: copied_request, })
   assert_true(
-    begin_installed_original_source_read(run, f.prepared, f.request, f.declaration.unwrap(), 0)
+    begin_installed_original_source_read(
+      run,
+      f.prepared,
+      f.request,
+      f.declaration.unwrap(),
+      0,
+    )
     is Err(ForeignOriginal),
   )
   run.captured_preparation = Some(original)
-  let selected = begin_installed_original_source_read(run, f.prepared, f.request, f.declaration.unwrap(), 0).unwrap()
+  let selected = begin_installed_original_source_read(
+    run,
+    f.prepared,
+    f.request,
+    f.declaration.unwrap(),
+    0,
+  ).unwrap()
   guard selected is OriginalQueryRead(read, requirement, _, _) else {
     fail("expected the original Query Read")
   }
@@ -7749,7 +7855,13 @@ test "adopted captured Model keeps its original Read and factory input through r
   )
   retire_installed_managed_run(run).unwrap()
   assert_true(
-    begin_installed_original_source_read(run, f.prepared, f.request, f.declaration.unwrap(), 0)
+    begin_installed_original_source_read(
+      run,
+      f.prepared,
+      f.request,
+      f.declaration.unwrap(),
+      0,
+    )
     is Err(ForeignOriginal),
   )
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)

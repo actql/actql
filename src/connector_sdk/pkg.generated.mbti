@@ -166,7 +166,7 @@ pub fn prepare_capability_registry(Array[CapabilityDescription], Int32, Int32) -
 
 pub fn[T] prepare_effect_declaration(CapabilityImplementations[T], CapabilityRegistration, revision~ : String, resource~ : String, operation~ : EffectOperation, route~ : @effect_application.EffectApplyRoute, atomicity~ : @effect_application.EffectMutationAtomicity, credential_operation~ : String) -> Result[EffectDeclaration[T], EffectDeclarationIssue]
 
-pub fn[T] prepare_managed_fixed_compute_request(Array[@execution_relation.ManagedProducerRead[T]], FixedComputeCapacity, @execution_relation.ManagedObligations) -> Result[ManagedFixedComputeRequest[T], FixedComputeIssue]
+pub fn[T] prepare_managed_fixed_compute_request(@lowering_relation.BoundPrepared, ArrayView[@execution_relation.TaskInputOrigin], Array[@execution_relation.ManagedProducerRead[T]], FixedComputeCapacity, @execution_relation.ManagedObligations) -> Result[ManagedFixedComputeRequest[T], FixedComputeIssue]
 
 pub fn[T] prepare_managed_fixed_compute_request_for_bindings(@lowering_relation.BoundPrepared, ArrayView[@execution_relation.TaskInputOrigin], Array[@execution_relation.ManagedInputBinding], FixedComputeCapacity, @execution_relation.ManagedObligations) -> Result[ManagedFixedComputeRequest[T], FixedComputeIssue]
 

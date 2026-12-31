@@ -269,7 +269,12 @@ test "formal Graph subtraction Plan retains binary occurrence order and its nati
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_task_count(graph), 4)
   assert_eq(@strategy.graph_task_input_count(graph, 2), Some(2))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(2))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((2, 3)),
+  )
   let sequence : @lower.SequenceLimits = {
     max_steps: 100,
     max_rows: 100,

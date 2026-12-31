@@ -66,7 +66,12 @@ test "split Carrier task identities retain their authored unit and exact Step" {
     @program_check.unit_count(program) + 10,
     10000,
   ).unwrap()
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   let reference = @strategy.prepare_checked_task_reference(graph, 3, 20, 1000).unwrap()
   let identity = @strategy.checked_task_identity(reference)
   assert_eq(identity.task, 3)

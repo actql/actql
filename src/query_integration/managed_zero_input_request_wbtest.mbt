@@ -6,16 +6,10 @@ test "managed request binds a checked zero-input owner explicitly" {
   let inputs : Array[@execution.ManagedProducerRead[Unit]] = []
   let capacity = dispatch_test_limits().capacity
   let obligations = @execution.process_managed_obligations(owner)
-  assert_true(
-    @connector.prepare_managed_fixed_compute_request(
-      inputs, capacity, obligations,
-    )
-    is Err(UnsupportedInputShape),
-  )
-  let request : @connector.ManagedFixedComputeRequest[Unit] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+  let request = @connector.prepare_managed_fixed_compute_request(
     owner,
     [][:],
-    [],
+    inputs,
     capacity,
     obligations,
   ).unwrap()

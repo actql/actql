@@ -426,21 +426,10 @@ pub fn captured_source_matches(
 }
 
 ///|
-/// Read the original capture coordinate. The consumer's producer binding
-/// checks availability when it borrows the output.
-pub fn captured_query_source_step(
-  source : CapturedInputSource,
-  program : @context.ProgramSourceIdentity,
-  owner : @lower.BoundPrepared,
-) -> Int32? {
-  guard physical_equal(source.program, program) &&
-    source.owner is QueryCapture(query, _) &&
-    physical_equal(query_sequence_owner(query), owner) &&
-    @acquisition.query_acquisition_capture(query_sequence_requirement(query))
-    is @pipeline.Step(step) else {
-    return None
-  }
-  Some(step)
+/// Identify the owned Query receipt. Its original acquisition and current
+/// custody are still checked when the receiver borrows its operations.
+pub fn captured_source_is_query_receipt(source : CapturedInputSource) -> Bool {
+  source.owner is QueryCapture(_, _)
 }
 
 ///|

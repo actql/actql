@@ -300,8 +300,18 @@ fn run_local_managed_unary_case(
   if bounded_top_k_chain {
     let graph = @strategy.captured_dag_graph(run)
     assert_eq(@strategy.graph_task_count(graph), 6)
-    assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(0))
-    assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
+    assert_eq(
+      @strategy.graph_task_interval(graph, 2).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((0, 1)),
+    )
+    assert_eq(
+      @strategy.graph_task_interval(graph, 3).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((1, 2)),
+    )
   }
   if publication {
     assert_true(
@@ -770,7 +780,21 @@ test "ordinary captured Relation chains feed two bounded consumers" {
     )
     let graph = @strategy.captured_dag_graph(run)
     assert_eq(@strategy.graph_task_count(graph), 4)
-    assert_eq(@strategy.graph_task_selected_step(graph, 1), None)
+    assert_eq(
+      @strategy.graph_task_interval(graph, 1).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some(
+        (
+          0,
+          @lower.node_count(
+            @lower.bound_preparation(
+              @strategy.graph_task_owner(graph, 1).unwrap(),
+            ),
+          ),
+        ),
+      ),
+    )
     assert_eq(@strategy.graph_data_at(graph, 1).unwrap().producer, 1)
     let registry = search_registry()
     let limits = dispatch_test_limits()

@@ -640,7 +640,10 @@ test "ready and active operations prove model lineage from the exact DAG ports" 
   let program = task_completion_same_unit_join_program
   let load = task_completion_fixture_require(task_completion_fixture_url())
   let graph = task_completion_fixture_graph(program~, tasks=Some(3))
-  assert_eq(graph_task_selected_step(graph, 2), Some(2))
+  assert_eq(
+    graph_task_interval(graph, 2).map(interval => (interval.first, interval.end)),
+    Some((2, 3)),
+  )
   let ledger = @resources.create_ledger({
     planning_work: 10000,
     attempts: 3,

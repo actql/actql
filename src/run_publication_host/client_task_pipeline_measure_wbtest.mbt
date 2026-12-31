@@ -128,7 +128,7 @@ test "Task input geometry keeps long selected prefixes repeated inputs and both 
         prepare_prepared_client_task_pipeline_input(value, task, limits).unwrap(),
       ),
     )
-    if @strategy.graph_task_selected_step(graph, task) is Some(_) {
+    if @strategy.graph_task_interval(graph, task).unwrap().first > 0 {
       selected += 1
       if measured.0 > @utf8.encode(projected).length() {
         raw_larger_than_output = true
@@ -258,7 +258,7 @@ test "Task selected output preserves the initial writer guard before its smaller
   let value = task_pipeline_geometry_original()
   let limits = prepared_client_values_sequence_limits(value)
   let task = @strategy.graph_task_count(value.graph) - 1
-  assert_true(@strategy.graph_task_selected_step(value.graph, task) is Some(_))
+  assert_eq(@strategy.graph_task_interval(value.graph, task).unwrap().first, 1)
   let (bytes, nodes, depth) = measure_prepared_client_task_pipeline_input(
     value, task, limits, 1000000, 100000, 100,
   ).unwrap()

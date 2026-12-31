@@ -105,14 +105,37 @@ test "Carrier work bounds Result remapping and preserves the exact task shape" {
   )
   assert_true(physical_equal(@strategy.graph_program(graph), program))
   assert_eq(@strategy.graph_task_count(graph), 3)
-  assert_eq(@strategy.graph_task_selected_step(graph, 0), None)
-  assert_eq(@strategy.graph_task_selected_step(graph, 1), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 0).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some(
+      (
+        0,
+        @lower.node_count(
+          @lower.bound_preparation(
+            @strategy.graph_task_owner(graph, 0).unwrap(),
+          ),
+        ),
+      ),
+    ),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_eq(@strategy.graph_task_operation_count(graph, 0), Some(0))
   assert_eq(@strategy.graph_task_operation_count(graph, 1), Some(1))
   assert_eq(@strategy.graph_task_operation_count(graph, 2), Some(0))
   for task in 0..<3 {
-    assert_eq(@strategy.graph_task_prefix_end(graph, task), None)
     assert_eq(
       @strategy.graph_task_numeric_observation_count(graph, task),
       Some(0),

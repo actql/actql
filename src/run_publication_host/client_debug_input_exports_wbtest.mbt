@@ -49,8 +49,8 @@ test "mixed Input and computed Results keep originals and refuse unavailable Deb
   assert_eq(@strategy.graph_task_count(normal), 4)
   // The actual Normal classifier retains ONE fused mixed Stage. The two
   // checked JOIN input ports remain distinct even though their seed is shared.
-  assert_eq(@strategy.graph_task_selected_step(normal, 2), None)
-  assert_eq(@strategy.graph_task_prefix_end(normal, 2), None)
+  let interval = @strategy.graph_task_interval(normal, 2).unwrap()
+  assert_eq((interval.unit, interval.first, interval.end), (2, 0, 2))
   assert_eq(@strategy.graph_stage_operation_task(normal, 2, 0), Some(2))
   assert_eq(@strategy.graph_stage_operation_task(normal, 2, 1), Some(2))
   assert_eq(@strategy.graph_result_count(normal), 3)

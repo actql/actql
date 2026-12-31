@@ -55,8 +55,6 @@ pub fn captured_ordered_source_pushdown(CapturedInputSource) -> CapturedSourcePu
 
 pub fn captured_query_receipt_operations(CapturedInputSource, @sourceview_resolution.QueryAcquisition) -> (Int32, Int32, String?)?
 
-pub fn captured_query_source_step(CapturedInputSource, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.BoundPrepared) -> Int32?
-
 pub fn captured_source_available(CapturedInputSource) -> Bool
 
 pub fn captured_source_cell_identity_start_capacity(CapturedInputSource) -> @execution_relation.ExecutionCapacity?
@@ -66,6 +64,8 @@ pub fn captured_source_cell_identity_work(CapturedSourceCellIdentityScan) -> Int
 pub fn captured_source_cell_identity_workspace_slots(CapturedInputSource, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits) -> Int32?
 
 pub fn captured_source_identity_scan_storage(CapturedSourceIdentityScan) -> @execution_relation.ProducerStorage?
+
+pub fn captured_source_is_query_receipt(CapturedInputSource) -> Bool
 
 pub fn captured_source_matches(CapturedInputSource, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.BoundPrepared) -> Bool
 

@@ -97,8 +97,21 @@ test "physical DAG retains linear Relation family chains in one task" {
       10000,
     ).unwrap()
     assert_eq(@strategy.graph_task_count(graph), tasks)
-    assert_eq(@strategy.graph_task_selected_step(graph, task), None)
-    assert_eq(@strategy.graph_task_prefix_end(graph, task), None)
+    assert_eq(
+      @strategy.graph_task_interval(graph, task).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some(
+        (
+          0,
+          @lower.node_count(
+            @lower.bound_preparation(
+              @strategy.graph_task_owner(graph, task).unwrap(),
+            ),
+          ),
+        ),
+      ),
+    )
     assert_true(@strategy.graph_ordered_inputs_complete(graph))
   }
 }

@@ -5,7 +5,21 @@ test "nest output feeds a checked unnest filter task" {
   )
   let graph = @strategy.captured_dag_graph(run)
   assert_eq(@strategy.graph_task_count(graph), 7)
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), None)
+  assert_eq(
+    @strategy.graph_task_interval(graph, 4).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some(
+      (
+        0,
+        @lower.node_count(
+          @lower.bound_preparation(
+            @strategy.graph_task_owner(graph, 4).unwrap(),
+          ),
+        ),
+      ),
+    ),
+  )
   @strategy.stop_captured_dag(run)
   for task in 0..<7 {
     @strategy.close_captured_task_output(run, task)

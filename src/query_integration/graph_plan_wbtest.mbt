@@ -164,10 +164,25 @@ test "current Graph and external TRAIL starts split before Relation filter" {
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_task_count(graph), 9)
   assert_eq(@strategy.graph_task_unit_index(graph, 7), Some(1))
-  assert_eq(@strategy.graph_task_selected_step(graph, 6), Some(2))
-  assert_eq(@strategy.graph_task_selected_step(graph, 7), Some(3))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 6).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((2, 3)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 7).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((3, 4)),
+  )
   assert_eq(@strategy.graph_task_input_count(graph, 7), Some(2))
-  assert_eq(@strategy.graph_task_selected_step(graph, 8), Some(4))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 8).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((4, 5)),
+  )
 }
 
 ///|
@@ -184,7 +199,12 @@ test "external Relation-selected subgraph keeps both checked input ports" {
   ).unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_task_count(graph), 10)
-  assert_eq(@strategy.graph_task_selected_step(graph, 7), Some(3))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 7).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((3, 4)),
+  )
   assert_eq(@strategy.graph_task_input_count(graph, 7), Some(2))
   let domain_at = fn(task : Int32) {
     let owner = @strategy.graph_task_owner(graph, task).unwrap()
@@ -283,7 +303,14 @@ test "retained external Relation selector keeps its fused task and original prod
   )
   // Both plans bind separate Values producers, keep the selector fused and
   // give each step of the subsequent Carrier consumer its own task.
-  let task_steps = [Some(0), Some(1), None, Some(0), Some(1), Some(2)]
+  let task_intervals = [
+    (0, 1),
+    (1, 2),
+    (0, @lower.node_count(@lower.bound_preparation(owners[1]))),
+    (0, 1),
+    (1, 2),
+    (2, 3),
+  ]
   let task_stages = [0, 0, 1, 2, 2, 2]
   let task_operations = [1, 1, 10, 5, 11, 5]
   let ports = [
@@ -298,8 +325,13 @@ test "retained external Relation selector keeps its fused task and original prod
   for selected in [graph, bounded] {
     assert_true(physical_equal(@strategy.graph_program(selected), program))
     assert_eq(@strategy.graph_task_count(selected), 6)
-    for task, step in task_steps {
-      assert_eq(@strategy.graph_task_selected_step(selected, task), step)
+    for task, interval in task_intervals {
+      assert_eq(
+        @strategy.graph_task_interval(selected, task).map(value => {
+          (value.first, value.end)
+        }),
+        Some(interval),
+      )
       assert_eq(
         @strategy.graph_task_unit_index(selected, task),
         Some(task_stages[task]),

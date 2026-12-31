@@ -54,10 +54,12 @@ test "split keyed Content graph keeps the actual public output target" {
       @strategy.graph_task_input_count(graph, value.task)
       .unwrap_or(-1)
       .to_string() +
-      ", selected=" +
-      @strategy.graph_task_selected_step(graph, value.task)
-      .unwrap_or(-1)
-      .to_string() +
+      ", interval=" +
+      @debug.to_string(
+        @strategy.graph_task_interval(graph, value.task).map(interval => {
+          (interval.first, interval.end)
+        }),
+      ) +
       ", terminal=" +
       terminal.to_string() +
       ", terminal_node=" +

@@ -24,7 +24,8 @@ pub fn graph_task_interval(graph : CheckedDAG, task : Int32) -> TaskInterval? {
 }
 
 ///|
-fn task_interval_is_full_unit(graph : CheckedDAG, task : Int32) -> Bool {
+/// Whether the compiler can use the Task owner as a whole checked Unit.
+pub fn graph_task_covers_unit(graph : CheckedDAG, task : Int32) -> Bool {
   guard graph_task_interval(graph, task) is Some(interval) &&
     graph.owners.get(task) is Some(owner) else {
     return false

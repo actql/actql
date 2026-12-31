@@ -90,8 +90,10 @@ test "complete pure compilation construction covers direct ordered and repeated-
         fail("The measured Fragment must name one original Plan node")
       }
       assert_compilation_shape_covers(fragment.fragment_geometry, original)
-      if @strategy.graph_task_selected_step(value.graph, task) is None &&
-        @strategy.graph_task_prefix_end(value.graph, task) is None {
+      let interval = @strategy.graph_task_interval(value.graph, task).unwrap()
+      let owner = @strategy.graph_task_owner(value.graph, task).unwrap()
+      if interval.first == 0 &&
+        interval.end == @lower.node_count(@lower.bound_preparation(owner)) {
         let pipeline = @canonical.object_field(original, "pipeline").unwrap()
         assert_compilation_shape_covers(fragment.pipeline_geometry, pipeline)
       }

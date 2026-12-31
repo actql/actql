@@ -22,7 +22,12 @@ test "formal Delta application Plan retains exact mixed input roles and runtime 
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_task_count(graph), 5)
   assert_eq(@strategy.graph_task_input_count(graph, 3), Some(2))
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(3))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((3, 4)),
+  )
   assert_eq(@strategy.graph_task_operation_count(graph, 3), Some(5))
   // Profile selection is static, while every data/resource obligation remains
   // on the same checked occurrence for execution. Neither is an admission ACK.

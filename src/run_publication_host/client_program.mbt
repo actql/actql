@@ -2577,19 +2577,31 @@ fn compile_effect_free_checked_client_program(
 fn client_program_acquisition_prefix(
   program : @checked.CheckedProgram,
 ) -> Int32 {
-  let identity = @checked.source_identity(program)
   let mut prefix = 0
   for stage in 0..<@checked.unit_count(program) {
-    // Count only the existing independent Direct Stage shape. The graph
-    // constructor still validates every original acquisition, control edge,
-    // ordered port and work bound; this scalar census admits no execution.
-    guard @checked.unit_pipeline(program, stage) is Some(pipeline) &&
-      @pipeline.input_count(pipeline) == 1 &&
-      @context.program_identity_stage_requests(identity, stage)
-      is Some(requests) &&
-      @acquisition.pipeline_requests_count(requests) == 1 &&
-      @acquisition.pipeline_request_at(requests, 0)
-      is Some(@acquisition.Direct(_, _)) else {
+    // Classify only the existing independent Direct Stage shape. A checked
+    // declaration with no use remains in the adoption inventory.
+    let pipeline = @checked.unit_pipeline(program, stage).unwrap()
+    let mut direct = 0
+    let mut independent = true
+    for input in 0..<@pipeline.input_count(pipeline) {
+      guard @checked.unit_input_completeness(program, stage, input)
+        is Some({ binding: @checked.Source(original), .. }) &&
+        @checked.source_execution_subject(original).request
+        is @acquisition.Direct(_, _) else {
+        independent = false
+        break
+      }
+      if !@strategy_view.checked_direct_source_has_no_receiving_use(
+          program, original,
+        ) {
+        direct += 1
+        if direct > 1 {
+          break
+        }
+      }
+    }
+    if !independent || direct != 1 {
       break
     }
     prefix += 1
@@ -2662,7 +2674,11 @@ pub fn client_program_requires_staged_direct_sources(
     let source = @checked.source_execution_at(program, index).unwrap()
     if @checked.source_execution_kind(source) is @checked.CarrierResponse {
       let subject = @checked.source_execution_subject(source)
-      if subject.stage >= prefix && subject.request is @acquisition.Direct(_, _) {
+      if subject.stage >= prefix &&
+        subject.request is @acquisition.Direct(_, _) &&
+        !@strategy_view.checked_direct_source_has_no_receiving_use(
+          program, source,
+        ) {
         late_direct = true
         break
       }

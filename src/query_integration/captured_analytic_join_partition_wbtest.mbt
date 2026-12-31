@@ -14,7 +14,9 @@ test "captured Relation with independent Values roots selects its bounded analyt
   let graph = @strategy.captured_dag_graph(run)
   let mut selected_analytics = 0
   for task in 0..<@strategy.graph_task_count(graph) {
-    if @strategy.graph_task_selected_step(graph, task) is Some(step) {
+    if @strategy.checked_task_independent_operation(graph, task)
+      is Some(interval) {
+      let step = interval.first
       let owner = @strategy.graph_task_owner(graph, task).unwrap()
       let node = @lower.node_at(@lower.bound_preparation(owner), step).unwrap()
       if @lower.payload(node) is @lower.Analytic(_) {

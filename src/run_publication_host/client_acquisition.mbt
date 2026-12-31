@@ -476,7 +476,10 @@ fn client_publication_policy_covers_source_responses(
     let response = match @checked.source_execution_kind(original) {
       @checked.CarrierResponse =>
         @checked.source_execution_subject(original).request
-        is @acquisition.Direct(_, _)
+        is @acquisition.Direct(_, _) &&
+        !@strategy_view.checked_direct_source_has_no_receiving_use(
+          program, original,
+        )
       @checked.KeyedResponse(_) => true
       _ => false
     }

@@ -86,11 +86,12 @@ test "physical DAG retains fused session and segments Relation consumers" {
     ).unwrap()
     let selected = []
     for task in 0..<@strategy.graph_task_count(physical) {
-      if @strategy.graph_task_selected_step(physical, task) is Some(step) {
-        selected.push((task, step))
+      if @strategy.checked_task_independent_operation(physical, task)
+        is Some(interval) {
+        selected.push((task, interval.first))
         assert_eq(
           @strategy.graph_task_target(physical, task),
-          Some(@pipeline.Step(step)),
+          Some(@pipeline.Step(interval.first)),
         )
       }
     }
@@ -133,8 +134,9 @@ test "physical DAG segments typed Carrier and Relation operation edges" {
   ).unwrap()
   let selected = []
   for task in 0..<@strategy.graph_task_count(physical) {
-    if @strategy.graph_task_selected_step(physical, task) is Some(step) {
-      selected.push((task, step))
+    if @strategy.checked_task_independent_operation(physical, task)
+      is Some(interval) {
+      selected.push((task, interval.first))
     }
   }
   assert_eq(selected.map(pair => pair.1), [0, 1, 2])
@@ -164,9 +166,18 @@ test "physical DAG selects current MATCH before Relation filter and preserves th
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 7)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 2), None)
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(2))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 4).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((2, 3)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
   assert_true(
     @strategy.prepare_checked_dag(program, owners, 6, 10000)
@@ -197,8 +208,12 @@ test "physical DAG splits selected Carrier transforms before Relation filter" {
       10000,
     ).unwrap()
     assert_eq(@strategy.graph_task_count(graph), 8)
-    assert_eq(@strategy.graph_task_prefix_end(graph, 2), None)
-    assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
+    assert_eq(
+      @strategy.graph_task_interval(graph, 3).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((1, 2)),
+    )
     assert_true(@strategy.graph_ordered_inputs_complete(graph))
   }
 }
@@ -217,8 +232,18 @@ test "physical DAG splits finite-list ranking before Relation filter" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 7)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 3), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 4).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_eq(@strategy.graph_task_input_count(graph, 3), Some(2))
   assert_eq(@strategy.graph_task_input_count(graph, 4), Some(1))
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
@@ -242,8 +267,21 @@ test "physical DAG keeps mixed nearest inputs in one fused task" {
       10000,
     ).unwrap()
     assert_eq(@strategy.graph_task_count(graph), 6)
-    assert_eq(@strategy.graph_task_selected_step(graph, 3), None)
-    assert_eq(@strategy.graph_task_prefix_end(graph, 3), None)
+    assert_eq(
+      @strategy.graph_task_interval(graph, 3).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some(
+        (
+          0,
+          @lower.node_count(
+            @lower.bound_preparation(
+              @strategy.graph_task_owner(graph, 3).unwrap(),
+            ),
+          ),
+        ),
+      ),
+    )
     assert_eq(@strategy.graph_task_input_count(graph, 3), Some(2))
     let nearest_edges = []
     for edge_index in 0..<@strategy.graph_data_count(graph) {
@@ -284,9 +322,24 @@ test "physical DAG selects Events as-of with a retained secondary Relation" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 8)
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(1))
-  assert_eq(@strategy.graph_task_selected_step(graph, 5), Some(2))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 4).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 5).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((2, 3)),
+  )
   assert_eq(@strategy.graph_task_input_count(graph, 5), Some(2))
   let asof_edges = []
   for edge_index in 0..<@strategy.graph_data_count(graph) {
@@ -342,9 +395,18 @@ test "physical DAG splits selected nearest before Relation filter" {
       10000,
     ).unwrap()
     assert_eq(@strategy.graph_task_count(graph), 7)
-    assert_eq(@strategy.graph_task_prefix_end(graph, 3), Some(0))
-    assert_eq(@strategy.graph_task_selected_step(graph, 3), None)
-    assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(1))
+    assert_eq(
+      @strategy.graph_task_interval(graph, 3).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((0, 1)),
+    )
+    assert_eq(
+      @strategy.graph_task_interval(graph, 4).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((1, 2)),
+    )
     assert_eq(@strategy.graph_task_input_count(graph, 3), Some(2))
     assert_eq(@strategy.graph_task_input_count(graph, 4), Some(1))
     let nearest_edges = []
@@ -385,8 +447,18 @@ test "physical DAG splits selected Events sequence before Relation filter" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 7)
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(2))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 4).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((2, 3)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -440,8 +512,21 @@ test "physical DAG keeps bounded cross join and filter in one task" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 6)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 3), None)
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), None)
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some(
+      (
+        0,
+        @lower.node_count(
+          @lower.bound_preparation(
+            @strategy.graph_task_owner(graph, 3).unwrap(),
+          ),
+        ),
+      ),
+    ),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -459,8 +544,18 @@ test "physical DAG separates bounded values from Relation filter" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 5)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 1), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -478,8 +573,18 @@ test "physical DAG separates bounded values from Relation assertion" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 5)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 1), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -497,8 +602,18 @@ test "physical DAG separates bounded values from unique assertion" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 5)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 1), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -517,8 +632,18 @@ test "physical DAG separates bounded values from select take and derive" {
       10000,
     ).unwrap()
     assert_eq(@strategy.graph_task_count(graph), 5)
-    assert_eq(@strategy.graph_task_prefix_end(graph, 1), Some(0))
-    assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
+    assert_eq(
+      @strategy.graph_task_interval(graph, 1).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((0, 1)),
+    )
+    assert_eq(
+      @strategy.graph_task_interval(graph, 2).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((1, 2)),
+    )
     assert_true(@strategy.graph_ordered_inputs_complete(graph))
   }
 }
@@ -538,7 +663,12 @@ test "physical DAG separates independent bounded Relation branches" {
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 7)
   for step in 0..<4 {
-    assert_eq(@strategy.graph_task_selected_step(graph, step + 1), Some(step))
+    assert_eq(
+      @strategy.graph_task_interval(graph, step + 1).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((step, step + 1)),
+    )
   }
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
@@ -559,7 +689,12 @@ test "physical DAG retains both append input occurrences after values split" {
     ).unwrap()
     assert_eq(@strategy.graph_task_count(graph), 6)
     for step in 0..<3 {
-      assert_eq(@strategy.graph_task_selected_step(graph, step + 1), Some(step))
+      assert_eq(
+        @strategy.graph_task_interval(graph, step + 1).map(interval => {
+          (interval.first, interval.end)
+        }),
+        Some((step, step + 1)),
+      )
     }
     let sources = []
     for edge in 0..<@strategy.graph_data_count(graph) {
@@ -595,7 +730,12 @@ test "physical DAG splits two values before bounded cross join" {
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 6)
   for step in 0..<3 {
-    assert_eq(@strategy.graph_task_selected_step(graph, step + 1), Some(step))
+    assert_eq(
+      @strategy.graph_task_interval(graph, step + 1).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((step, step + 1)),
+    )
   }
   let sources = []
   for edge in 0..<@strategy.graph_data_count(graph) {
@@ -622,7 +762,12 @@ test "physical DAG selects distinct inputs before same-stage cross join" {
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 8)
   for step in 0..<5 {
-    assert_eq(@strategy.graph_task_selected_step(graph, step + 1), Some(step))
+    assert_eq(
+      @strategy.graph_task_interval(graph, step + 1).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((step, step + 1)),
+    )
   }
   let sources = []
   for edge in 0..<@strategy.graph_data_count(graph) {
@@ -649,9 +794,24 @@ test "physical DAG separates bounded values from sort and take" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 6)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 1), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(2))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((2, 3)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -669,8 +829,18 @@ test "physical DAG splits an indexed Relation input before take" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 6)
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_eq(@strategy.graph_task_target(graph, 2), Some(@pipeline.Step(0)))
   assert_eq(@strategy.graph_task_target(graph, 3), Some(@pipeline.Step(1)))
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
@@ -690,9 +860,24 @@ test "physical DAG splits unary Relation steps after bounded values" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 7)
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(2))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 4).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((2, 3)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -710,8 +895,18 @@ test "physical DAG splits a chain of bounded Relation Stages" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 7)
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 4).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -729,7 +924,12 @@ test "physical DAG splits supplied Relation rows into bounded tasks" {
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 7)
   for step in 0..<4 {
-    assert_eq(@strategy.graph_task_selected_step(graph, step + 1), Some(step))
+    assert_eq(
+      @strategy.graph_task_interval(graph, step + 1).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((step, step + 1)),
+    )
   }
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
@@ -748,8 +948,18 @@ test "physical DAG separates bounded values from distinct" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 5)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 1), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -768,10 +978,30 @@ test "physical DAG splits imported full join sources at distinct" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 8)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 1), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
-  assert_eq(@strategy.graph_task_prefix_end(graph, 3), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 3).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 4).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
 
@@ -790,7 +1020,12 @@ test "physical DAG selects both branches of a same-stage equality join" {
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 10)
   for step in 0..<7 {
-    assert_eq(@strategy.graph_task_selected_step(graph, step + 1), Some(step))
+    assert_eq(
+      @strategy.graph_task_interval(graph, step + 1).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((step, step + 1)),
+    )
   }
   let sources = []
   for edge in 0..<@strategy.graph_data_count(graph) {
@@ -826,8 +1061,18 @@ test "physical DAG selects keyed count after an internal Values producer" {
     10000,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 5)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 1), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(1))
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((0, 1)),
+  )
+  assert_eq(
+    @strategy.graph_task_interval(graph, 2).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some((1, 2)),
+  )
   let edges = []
   for index in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, index).unwrap()
@@ -1156,12 +1401,16 @@ fn captured_graph_local(
       ).unwrap()
   }
   let generated = task_test_generated(owner)
-  let generated = match
-    @strategy.graph_task_selected_step(@strategy.captured_dag_graph(run), task) {
-    Some(step) =>
-      @execution.select_generated_sequence_step(generated, step).unwrap()
-    None => generated
-  }
+  let interval = @strategy.graph_task_interval(
+    @strategy.captured_dag_graph(run),
+    task,
+  ).unwrap()
+  let generated = @execution.borrow_generated_task_interval(
+    generated,
+    @execution.generated_sequence_owner(generated),
+    interval.first,
+    interval.end,
+  ).unwrap()
   let prepared = @local_connector.local_fixed_compute_candidate(
     @connector.capability_registration_at(registry, 0).unwrap(),
     request,

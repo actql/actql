@@ -62,8 +62,10 @@ fn checked_debug_relation_dag(
       binary_relation_consumer = true
     }
   }
-  Some(relation_only &&
-    (values_roots > 1 || (values_roots > 0 && binary_relation_consumer)))
+  Some(
+    relation_only &&
+    (values_roots > 1 || (values_roots > 0 && binary_relation_consumer)),
+  )
 }
 
 ///|
@@ -173,8 +175,10 @@ fn checked_receipt_boundary(
 ) -> Int32? raise CarrierWorkStop {
   guard unit < graph.captured_prefix &&
     @context.program_identity_stage_requests(
-      @checked.source_identity(graph.program), unit,
-    ) is Some(requests) else {
+      @checked.source_identity(graph.program),
+      unit,
+    )
+    is Some(requests) else {
     return None
   }
   let prepared = @lower.bound_preparation(graph.owners[unit])
@@ -183,7 +187,7 @@ fn checked_receipt_boundary(
     @lower.node_at(prepared, 0) is Some(first) &&
     @lower.node_input_target(first, 0) is Some(@pipeline.Input(input)) &&
     @checked.unit_input_completeness(graph.program, unit, input)
-      is Some({ binding: @checked.Source(original), .. }) else {
+    is Some({ binding: @checked.Source(original), .. }) else {
     return None
   }
   let source = @checked.source_execution_subject(original)
@@ -208,11 +212,12 @@ fn checked_receipt_boundary(
     return None
   }
   carrier_work(work, amount=@ports.count(results))
-  match @acquisition.checked_filter_select(
-    @acquisition.pipeline_requests_uses(requests),
-    source.input,
-    start_work - work.val,
-  ) {
+  match
+    @acquisition.checked_filter_select(
+      @acquisition.pipeline_requests_uses(requests),
+      source.input,
+      start_work - work.val,
+    ) {
     Ok(Some({ select_index, .. })) => Some(select_index + 1)
     _ => None
   }
@@ -303,7 +308,8 @@ fn checked_task_partitions(
       let node = @lower.node_at(prepared, consumer).unwrap()
       for operand in 0..<@lower.node_input_count(node) {
         carrier_work(work)
-        if @lower.node_input_target(node, operand) is Some(@pipeline.Step(producer)) &&
+        if @lower.node_input_target(node, operand)
+          is Some(@pipeline.Step(producer)) &&
           producer < first {
           boundaries[producer + 1] = true
         }
@@ -351,7 +357,7 @@ fn original_data_edge(
 ) -> DataEdge? raise CarrierWorkStop {
   for edge in graph.data {
     carrier_work(work)
-    if edge.consumer == stage && edge.input == input {
+    if edge.consumer == stage && edge.source_input == Some(input) {
       return Some(edge)
     }
   }
@@ -367,7 +373,7 @@ fn original_supplied_slot(
 ) -> LocalInputSlot? raise CarrierWorkStop {
   for slot in graph.supplied_slots {
     carrier_work(work)
-    if slot.consumer == stage && slot.input == input {
+    if slot.consumer == stage && slot.source_input == input {
       return Some(slot)
     }
   }
@@ -451,10 +457,12 @@ fn expand_internal_carrier_tasks_with_work(
   let targets = []
   let task_inputs : Array[Array[TaskInputOrigin]] = []
   let task_intervals : Array[TaskInterval] = []
-  let input_layouts : Array[TaskInputLayout] = []
   let operations : Array[Array[TaskOperationRequirement]] = []
   let numeric : Array[Array[TaskNumericObservation]] = []
-  let add_task = fn(interval : TaskInterval, capture : Bool) -> Bool raise CarrierWorkStop {
+  let add_task = fn(
+    interval : TaskInterval,
+    capture : Bool,
+  ) -> Bool raise CarrierWorkStop {
     if owners.length() >= max_tasks {
       return false
     }
@@ -485,7 +493,6 @@ fn expand_internal_carrier_tasks_with_work(
     // ports even when the execution binding is established after selection.
     let declared = partitions[unit].length() == 1
     task_inputs.push(if declared { graph.task_inputs[unit] } else { [] })
-    input_layouts.push(if declared { DeclaredPorts } else { OperandPorts })
     true
   }
   // Independent original acquisitions keep their checked leading positions.
@@ -526,7 +533,7 @@ fn expand_internal_carrier_tasks_with_work(
   for consumer, interval in task_intervals {
     carrier_work(work)
     let unit = interval.unit
-    if input_layouts[consumer] is DeclaredPorts {
+    if partitions[unit].length() == 1 {
       continue
     }
     let prepared = @lower.bound_preparation(owners[consumer])
@@ -573,11 +580,19 @@ fn expand_internal_carrier_tasks_with_work(
                 source_input: Some(input),
                 operation_input: position,
               })
-            } else if original_supplied_slot(graph, unit, input, work) is Some(_) {
+            } else if original_supplied_slot(graph, unit, input, work)
+              is Some(_) {
               supplied_slots.push({
-                consumer, input: slot, source_input: input, operation_input: position,
+                consumer,
+                input: slot,
+                source_input: input,
+                operation_input: position,
               })
-            } else if !(@checked.unit_input_completeness(graph.program, unit, input)
+            } else if !(@checked.unit_input_completeness(
+                graph.program,
+                unit,
+                input,
+              )
               is Some({ binding: @checked.Source(_), .. })) {
               return Err(MissingProducer(unit, input))
             }
@@ -603,16 +618,20 @@ fn expand_internal_carrier_tasks_with_work(
     carrier_work(work)
     for requirement in graph.operations[stage] {
       carrier_work(work)
-      let task = stage_tasks[stage][
-        if partitions[stage].length() == 1 { 0 } else { requirement.site.step }
-      ]
+      let task = stage_tasks[stage][if partitions[stage].length() == 1 {
+          0
+        } else {
+          requirement.site.step
+        }]
       operations[task].push(requirement)
     }
     for observation in graph.numeric[stage] {
       carrier_work(work)
-      let task = stage_tasks[stage][
-        if partitions[stage].length() == 1 { 0 } else { observation.step }
-      ]
+      let task = stage_tasks[stage][if partitions[stage].length() == 1 {
+          0
+        } else {
+          observation.step
+        }]
       numeric[task].push(observation)
     }
   }
@@ -639,8 +658,12 @@ fn expand_internal_carrier_tasks_with_work(
     targets,
     task_inputs,
     task_intervals,
-    input_layouts,
-    task_outputs: index_checked_task_outputs(owners.length(), data, results, work),
+    task_outputs: index_checked_task_outputs(
+      owners.length(),
+      data,
+      results,
+      work,
+    ),
     data,
     supplied_slots,
     source_decisions: SourceDecisionsPending,

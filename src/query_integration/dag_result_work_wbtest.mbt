@@ -60,7 +60,21 @@ test "original DAG spends obligation inventory without relying on expansion" {
   )
   assert_eq(@strategy.graph_task_count(graph), 1)
   assert_eq(@strategy.graph_task_operation_count(graph, 0), Some(1))
-  assert_eq(@strategy.graph_task_selected_step(graph, 0), None)
+  assert_eq(
+    @strategy.graph_task_interval(graph, 0).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some(
+      (
+        0,
+        @lower.node_count(
+          @lower.bound_preparation(
+            @strategy.graph_task_owner(graph, 0).unwrap(),
+          ),
+        ),
+      ),
+    ),
+  )
   assert_eq(@strategy.graph_result_count(graph), 1)
   assert_eq(@strategy.graph_data_count(graph), 0)
 }

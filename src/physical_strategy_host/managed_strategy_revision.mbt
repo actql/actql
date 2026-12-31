@@ -173,13 +173,9 @@ pub fn recheck_restored_query_decisions(
 ) -> Result[Unit, RunIssue] {
   for task, original in run.original_sources {
     if original is Some(source) &&
-      @query.captured_query_source_step(
-        source,
-        @checked.source_identity(run.graph.program_value()),
-        run.graph.owners_at(task).unwrap(),
-      )
-      is Some(_) {
+      @query.captured_source_is_query_receipt(source) {
       guard !run.stopped &&
+        captured_source_matches_checked_slot(run.graph, task, source) &&
         captured_query_receipt_decision(run, task, source)
         is Ok(RestoredQuerySource(operations)) else {
         return Err(ForeignCapture)

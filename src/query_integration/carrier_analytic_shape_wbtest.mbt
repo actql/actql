@@ -91,19 +91,37 @@ fn check_carrier_analytic_shape(
     @strategy.prepare_checked_dag(program, owners, 10, expected_work),
   )
   assert_eq(@strategy.graph_task_count(graph), expected_operations.length() + 1)
-  assert_eq(@strategy.graph_task_selected_step(graph, 0), None)
+  assert_eq(
+    @strategy.graph_task_interval(graph, 0).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some(
+      (
+        0,
+        @lower.node_count(
+          @lower.bound_preparation(
+            @strategy.graph_task_owner(graph, 0).unwrap(),
+          ),
+        ),
+      ),
+    ),
+  )
   assert_eq(@strategy.graph_task_operation_count(graph, 0), Some(0))
   assert_true(
     physical_equal(@strategy.graph_task_owner(graph, 0).unwrap(), owners[0]),
   )
   for step, operation_count in expected_operations {
     let task = step + 1
-    assert_eq(@strategy.graph_task_selected_step(graph, task), Some(step))
+    assert_eq(
+      @strategy.graph_task_interval(graph, task).map(interval => {
+        (interval.first, interval.end)
+      }),
+      Some((step, step + 1)),
+    )
     assert_eq(
       @strategy.graph_task_target(graph, task),
       Some(@pipeline.Step(step)),
     )
-    assert_eq(@strategy.graph_task_prefix_end(graph, task), None)
     assert_eq(
       @strategy.graph_task_operation_count(graph, task),
       Some(operation_count),
@@ -201,8 +219,21 @@ test "later analytic classification sees a Carrier output after the analytic" {
     @strategy.prepare_checked_dag(program, owners, 10, 52),
   )
   assert_eq(@strategy.graph_task_count(graph), 2)
-  assert_eq(@strategy.graph_task_selected_step(graph, 1), None)
-  assert_eq(@strategy.graph_task_prefix_end(graph, 1), None)
+  assert_eq(
+    @strategy.graph_task_interval(graph, 1).map(interval => {
+      (interval.first, interval.end)
+    }),
+    Some(
+      (
+        0,
+        @lower.node_count(
+          @lower.bound_preparation(
+            @strategy.graph_task_owner(graph, 1).unwrap(),
+          ),
+        ),
+      ),
+    ),
+  )
   assert_eq(@strategy.graph_task_operation_count(graph, 1), Some(20))
   assert_eq(@strategy.graph_task_target(graph, 1), Some(@pipeline.Step(5)))
   assert_eq(@strategy.graph_result_task(graph, 0), Some(1))
