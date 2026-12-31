@@ -320,8 +320,8 @@ fn advance_native_observed_state_validation(
 }
 
 ///|
-fn NativePreparedCapturedRunPublication::run_state_observation_inputs(
-  self : NativePreparedCapturedRunPublication,
+fn NativeRunStateCandidateOriginal::run_state_observation_inputs(
+  self : NativeRunStateCandidateOriginal,
 ) -> Result[
   (
     @publication.PublicationContract,
@@ -330,45 +330,30 @@ fn NativePreparedCapturedRunPublication::run_state_observation_inputs(
   ),
   NativeRunStateCandidateIssue,
 ] {
-  let service = self.service
-  let evidence = self.evidence
+  let (definition, original_request) = self.original_publication()
   match
-    authorize(
-      service,
-      self.intent,
-      evidence.run_definition,
-      self.preparation.request,
-      "request",
-      None,
-      observing_committed=true,
-    ) {
+    self.authorize_observation(definition, original_request, "request", None) {
     Ok(_) => ()
-    Err(issue) => return Err(Publication(issue))
+    Err(issue) => return Err(issue)
   }
-  if self.cancelled {
+  if self.cancelled() {
     return Err(Publication(AccessDenied))
   }
-  let index = match
-    service.store.with_publication_read(fn(read) {
-      read.inspect_committed_publication(
-        self.intent.namespace_id,
-        self.intent.authority_scope_cid,
-        @publication.publication_contract_identity(evidence.run_definition),
-        service.max_wire_bytes,
-        service.max_nodes,
-        service.max_depth,
-      )
-    }) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(Unavailable)
-    Err(issue) => return Err(Publication(Store(issue)))
+  let index = match self.read_committed_index(definition) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  let projected = match @publication.project_public_index_read(index) {
+  let projected = match self {
+    EffectFree(_) => @publication.project_public_index_read(index)
+    Effectful(_) => @publication.project_publication_index_audit(index)
+  }
+  let projected = match projected {
     Ok(value) => value
     Err(issue) => return Err(Publication(Projection(issue)))
   }
+  let store = self.service().store
   let stored_request = match
-    service.store.read_publication_contract(
+    store.read_publication_contract(
       "publication_request",
       projected.publication_request_cid,
     ) {
@@ -376,7 +361,7 @@ fn NativePreparedCapturedRunPublication::run_state_observation_inputs(
     Err(issue) => return Err(Publication(Store(issue)))
   }
   let stored_attempt = match
-    service.store.read_publication_contract(
+    store.read_publication_contract(
       "publication_attempt",
       projected.publication_attempt_cid,
     ) {
@@ -384,7 +369,7 @@ fn NativePreparedCapturedRunPublication::run_state_observation_inputs(
     Err(issue) => return Err(Publication(Store(issue)))
   }
   if @publication.publication_contract_identity(stored_request) !=
-    @publication.publication_contract_identity(self.preparation.request) {
+    @publication.publication_contract_identity(original_request) {
     return Err(Publication(CommitConflict))
   }
   Ok((stored_request, stored_attempt, index))
@@ -412,8 +397,9 @@ pub fn NativePreparedCapturedRunPublication::prepare_run_state_candidate(
   }
   let service = self.service
   let evidence = self.evidence
+  let original = NativeRunStateCandidateOriginal::EffectFree(self)
   let (stored_request, stored_attempt, index) = match
-    self.run_state_observation_inputs() {
+    original.run_state_observation_inputs() {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -493,7 +479,7 @@ pub fn NativePreparedCapturedRunPublication::prepare_run_state_candidate(
       return Err(issue)
     }
   }
-  self.candidate_from_validated_metadata(
+  original.candidate_from_validated_metadata(
     validation, owner, stored_request, stored_attempt, index, observed_at, quantum,
     max_rounds,
   )
@@ -539,7 +525,9 @@ pub fn[T, E] NativePreparedCapturedRunPublication::with_run_state_candidate_in_r
       Err(CandidateFailure(issue)) => Err(issue)
     }
   }
-  let (request, attempt, index) = match self.run_state_observation_inputs() {
+  let original = NativeRunStateCandidateOriginal::EffectFree(self)
+  let (request, attempt, index) = match
+    original.run_state_observation_inputs() {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -576,7 +564,7 @@ pub fn[T, E] NativePreparedCapturedRunPublication::with_run_state_candidate_in_r
     fund_read,
     fn(owner, checker) {
       let candidate = match
-        self.candidate_from_validated_metadata(
+        original.candidate_from_validated_metadata(
           checker,
           Some(owner),
           request,
@@ -605,8 +593,8 @@ pub fn[T, E] NativePreparedCapturedRunPublication::with_run_state_candidate_in_r
 }
 
 ///|
-fn NativePreparedCapturedRunPublication::candidate_from_validated_metadata(
-  self : NativePreparedCapturedRunPublication,
+fn NativeRunStateCandidateOriginal::candidate_from_validated_metadata(
+  self : NativeRunStateCandidateOriginal,
   validation : @publication.PublicationCommitPreparation,
   owner : @local.ClientProgramValidation?,
   stored_request : @publication.PublicationContract,
@@ -686,8 +674,8 @@ fn NativePreparedCapturedRunPublication::candidate_from_validated_metadata(
 }
 
 ///|
-fn NativePreparedCapturedRunPublication::finish_observed_run_state(
-  self : NativePreparedCapturedRunPublication,
+fn NativeRunStateCandidateOriginal::finish_observed_run_state(
+  self : NativeRunStateCandidateOriginal,
   validation : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   stored_request : @publication.PublicationContract,
@@ -701,18 +689,16 @@ fn NativePreparedCapturedRunPublication::finish_observed_run_state(
     Ok(_) => ()
     Err(issue) => return Err(Publication(Commit(issue)))
   }
+  let (definition, original_request) = self.original_publication()
   match
-    authorize(
-      self.service,
-      self.intent,
-      self.evidence.run_definition,
-      self.preparation.request,
+    self.authorize_observation(
+      definition,
+      original_request,
       "return_committed",
       Some(index),
-      observing_committed=true,
     ) {
     Ok(_) => ()
-    Err(issue) => return Err(Publication(issue))
+    Err(issue) => return Err(issue)
   }
   if read_fence is Some(fence) {
     match fence() {
@@ -720,36 +706,26 @@ fn NativePreparedCapturedRunPublication::finish_observed_run_state(
       Ok(_) => ()
     }
   }
-  if self.cancelled || !native_state_validation_loan_current(validation, owner) {
+  if self.cancelled() ||
+    !native_state_validation_loan_current(validation, owner) {
     return Err(Publication(AccessDenied))
   }
-  // After all user callbacks, use the actual non-callback Store generation/
-  // lifecycle checks. A callback that retires the Store cannot leak a view.
+  // After all user callbacks, validate the actual Store generation and data.
+  let service = self.service()
   match
-    self.service.store.observe_publication_payload_facts(
-      self.evidence.bindings,
-      self.evidence.binding_schema_wires,
-      self.service.max_wire_bytes,
-      self.service.max_nodes,
-      self.service.max_depth,
+    service.store.observe_publication_payload_facts(
+      self.bindings(),
+      self.binding_schema_wires(),
+      service.max_wire_bytes,
+      service.max_nodes,
+      service.max_depth,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Publication(Store(issue)))
   }
-  let current_index = match
-    self.service.store.with_publication_read(fn(read) {
-      read.inspect_committed_publication(
-        self.intent.namespace_id,
-        self.intent.authority_scope_cid,
-        @publication.publication_contract_identity(self.evidence.run_definition),
-        self.service.max_wire_bytes,
-        self.service.max_nodes,
-        self.service.max_depth,
-      )
-    }) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(Unavailable)
-    Err(issue) => return Err(Publication(Store(issue)))
+  let current_index = match self.read_committed_index(definition) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if @publication.publication_contract_identity(current_index) !=
     @publication.publication_contract_identity(index) {
@@ -771,7 +747,7 @@ fn NativePreparedCapturedRunPublication::finish_observed_run_state(
       Err(issue) => return Err(Publication(Commit(issue)))
     }
     match
-      self.service.store.read_publication_contract(
+      service.store.read_publication_contract(
         @publication.publication_contract_name(original),
         @publication.publication_contract_identity(original),
       ) {
@@ -786,13 +762,13 @@ fn NativePreparedCapturedRunPublication::finish_observed_run_state(
     }
   }
   Ok({
-    definition: self.evidence.run_definition,
+    definition,
     validation,
     preparation: owner,
     view,
     observed_at,
     released: false,
-    pending: EffectFree(self),
+    pending: self,
     request: stored_request,
     attempt: stored_attempt,
     index,
@@ -846,6 +822,62 @@ fn NativeRunStateCandidateOriginal::intent(
   match self {
     EffectFree(value) => value.intent
     Effectful(value) => value.intent
+  }
+}
+
+///|
+fn NativeRunStateCandidateOriginal::original_publication(
+  self : NativeRunStateCandidateOriginal,
+) -> (@publication.PublicationContract, @publication.PublicationContract) {
+  match self {
+    EffectFree(value) =>
+      (value.evidence.run_definition, value.preparation.request)
+    Effectful(value) => (value.evidence.run_definition, value.original_request)
+  }
+}
+
+///|
+fn NativeRunStateCandidateOriginal::authorize_observation(
+  self : NativeRunStateCandidateOriginal,
+  definition : @publication.PublicationContract,
+  request : @publication.PublicationContract,
+  stage : String,
+  index : @publication.PublicationContract?,
+) -> Result[Unit, NativeRunStateCandidateIssue] {
+  // An Effect audit still needs Publisher authorization; only the original
+  // Result read can use the committed-observation authority.
+  authorize(
+    self.service(),
+    self.intent(),
+    definition,
+    request,
+    stage,
+    index,
+    observing_committed=self is EffectFree(_),
+  ).map_err(issue => NativeRunStateCandidateIssue::Publication(issue))
+}
+
+///|
+fn NativeRunStateCandidateOriginal::read_committed_index(
+  self : NativeRunStateCandidateOriginal,
+  definition : @publication.PublicationContract,
+) -> Result[@publication.PublicationContract, NativeRunStateCandidateIssue] {
+  let service = self.service()
+  let intent = self.intent()
+  match
+    service.store.with_publication_read(fn(read) {
+      read.inspect_committed_publication(
+        intent.namespace_id,
+        intent.authority_scope_cid,
+        @publication.publication_contract_identity(definition),
+        service.max_wire_bytes,
+        service.max_nodes,
+        service.max_depth,
+      )
+    }) {
+    Ok(Some(value)) => Ok(value)
+    Ok(None) => Err(Unavailable)
+    Err(issue) => Err(Publication(Store(issue)))
   }
 }
 
