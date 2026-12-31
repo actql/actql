@@ -504,8 +504,8 @@ pub fn bind_client_infer_effect_sibling(
 }
 
 ///|
-/// A dependent Model borrows its producer's provenance. A separate consumer
-/// of the same Lookup binds its own checked ports to the completed original.
+/// A dependent Model borrows its producer's provenance. Other siblings bind
+/// only the Sources and completed Lookup reached by their own checked ports.
 pub fn bind_client_infer_composed_sibling(
   original : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
@@ -518,28 +518,43 @@ pub fn bind_client_infer_composed_sibling(
     client_infer_occurrence_coordinates(occurrence) else {
     return Err(ForeignInput)
   }
-  if original.keyed is Some((_, observed, _)) &&
-    model_effect_keyed_sibling_import_matches(
-      original.occurrence,
-      occurrence,
-      observed.lookup.left.acquisition,
-    ) {
-    return Ok(original)
+  guard checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
+    is Ok(keyed_source) else {
+    return Err(ForeignInput)
+  }
+  if original.keyed is Some((_, observed, _)) {
+    let acquisition = observed.lookup.left.acquisition
+    let subject = @checked.source_execution_subject(acquisition.check)
+    let step = @acquisition.keyed_join_step(acquisition.binding.join)
+    if (
+        keyed_source is None ||
+        keyed_source == Some((subject.stage, subject.input, step))
+      ) &&
+      model_effect_keyed_sibling_import_matches(
+        original.occurrence,
+        occurrence,
+        acquisition,
+      ) {
+      return Ok(original)
+    }
   }
   guard select_client_direct_acquisition_occurrences(occurrence.owner, 1000000)
     is Ok(direct) &&
+    client_direct_acquisition_occurrence_count(direct) ==
+    original.inputs.length() &&
     client_infer_direct_source_ports(occurrence, direct) is Ok(ports) &&
     !ports.is_empty() &&
     client_infer_source_observation_ports(occurrence, direct, ports)
     is Ok(observation_ports) else {
     return Err(ForeignInput)
   }
-  let rebound = match original.keyed {
-    None => None
-    Some((_, observed, observation)) => {
+  let rebound = match (keyed_source, original.keyed) {
+    (None, _) => None
+    (Some(_), Some((_, observed, observation))) => {
       let lookup = observed.lookup
+      // These ports follow the receiving occurrence's edges. The completed
+      // Lookup separately checks the entire original Source inventory.
       guard client_keyed_lookup_task_completed(lookup) &&
-        ports.length() == original.inputs.length() &&
         client_model_keyed_observation_sources_match(
           lookup,
           occurrence,
@@ -555,6 +570,7 @@ pub fn bind_client_infer_composed_sibling(
       }
       Some((name, observed, observation))
     }
+    (Some(_), None) => return Err(UnsupportedBindings)
   }
   Ok({ ..original, occurrence, ports, observation_ports, keyed: rebound, })
 }

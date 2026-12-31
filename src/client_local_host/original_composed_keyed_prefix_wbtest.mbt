@@ -3963,9 +3963,31 @@ async fn original_composed_keyed_consumer(
         )
         is Err(@publication_host.ForeignInput),
       )
+      let from_file = @publication_host.bind_client_infer_composed_sibling(
+        source_closure, second,
+      ).unwrap()
+      assert_true(from_file.keyed is None)
+      assert_eq(from_file.ports, independent.ports)
+      assert_true(
+        @publication_host.client_infer_composed_sources_matches(
+          from_file, second,
+        ),
+      )
+      guard @publication_host.client_infer_composed_source_observations(
+          from_file,
+        )
+        is [file_observation] else {
+        fail("the File sibling must retain only its original Source")
+      }
+      let (file_evidence, file_logical, _, _) = @publication.model_source_observation_originals(
+        file_observation,
+      )
+      assert_true(physical_equal(file_evidence, observations[1]))
+      assert_true(physical_equal(file_logical, logicals[1]))
       assert_true(
         @publication_host.bind_client_infer_composed_sibling(
-          source_closure, second,
+          from_file,
+          model._occurrence,
         )
         is Err(@publication_host.UnsupportedBindings),
       )
