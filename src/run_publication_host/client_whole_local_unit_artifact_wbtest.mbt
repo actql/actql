@@ -544,13 +544,9 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     } else {
       bind_client_infer_composed_sibling(sources, occurrence).unwrap()
     }
-    let prefix = @local_query_time.prepare_client_composed_infer_prefix(
-      prepared,
+    let (prefix, suffix) = @local_query_time.select_installed_model_component(
+      sequences[occurrence.task],
       occurrence,
-      contracts,
-      compiler_registered_values_wire(),
-      fragment_body=fragment,
-      ordered_body=ordered,
     ).unwrap()
     for (staged, exact) in [(true, true), (false, true), (false, false)] {
       if index != 0 && staged {
@@ -699,14 +695,6 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
           )
           call_scope.result_inputs[0] = original
         }
-        let suffix = @local_query_time.prepare_client_composed_infer_suffix(
-          prepared,
-          occurrence,
-          contracts,
-          compiler_registered_values_wire(),
-          fragment_body=fragment,
-          ordered_body=ordered,
-        )
         assert_eq(suffix is Some(_), index == 1)
         whole_model_recorded_outcome_control(
           compiled,

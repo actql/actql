@@ -759,13 +759,16 @@ fn original_composed_keyed_consumer(
     )
     sequence
   } else {
-    prepare_client_composed_infer_prefix(
-      model.graph.owner,
+    select_installed_model_component(
+      prepare_client_local_sequences(
+        model.graph.owner,
+        contracts,
+        source_query_original_values,
+        Some(source_query_original_fragment),
+        None,
+      ).unwrap()[@publication_host.client_infer_occurrence_coordinates(model._occurrence).0],
       model._occurrence,
-      contracts,
-      source_query_original_values,
-      fragment_body=Some(source_query_original_fragment),
-    ).unwrap()
+    ).unwrap().0
   }
   let ledger = match request_parent {
     Some((parent, _, _)) => parent.ledger

@@ -17,18 +17,8 @@ test "Local component keeps composed INFER work deltas and output custody" {
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  let prefix = @input.prepare_client_composed_infer_prefix(
-    prepared,
-    occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-  ).unwrap()
-  let suffix = @input.prepare_client_composed_infer_suffix(
-    prepared,
-    occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-  ).unwrap()
+  let (prefix, suffix) = fixture_model_segments(prepared, occurrence)
+  let suffix = suffix.unwrap()
   let calls = Ref(0)
   let provider = @model.install_model_provider("models/fixture", _ => {
     calls.val += 1

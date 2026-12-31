@@ -188,12 +188,7 @@ fn original_mock_fixture(
       "sha256:" + "a".repeat(64),
       restored_custody,
     ).unwrap()
-    let prefix = @input.prepare_client_composed_infer_prefix(
-      prepared_program,
-      occurrence,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-    ).unwrap()
+    let prefix = fixture_model_segments(prepared_program, occurrence).0
     assert_true(@input.cleanup_client_infer_input(input).unwrap())
     let consumer = @publication_host.claim_client_model_read_preparation(
       read, compiled, definition, plan, 7L, 5L,
@@ -224,12 +219,7 @@ fn original_mock_fixture(
     let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
       prepared_program,
     ).unwrap()
-    let prefix = @input.prepare_client_composed_infer_prefix(
-      prepared_program,
-      occurrence,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-    ).unwrap()
+    let prefix = fixture_model_segments(prepared_program, occurrence).0
     start_original_composed(
       occurrence,
       plan,

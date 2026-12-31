@@ -3196,14 +3196,16 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
     let filter = @lower.sequence_requirements_fragment_for_step(requirements, 0).unwrap()
     assert_eq(filter.logical.max_input_rows, bound.to_int64())
     if bound == 256 {
-      let without_original = prepare_client_composed_infer_prefix(
-        materials.prepared,
+      let without_original = select_installed_model_component(
+        prepare_client_local_sequences(
+          materials.prepared,
+          f.contracts,
+          f.contracts.original.values_body,
+          f.contracts.original.fragment_body,
+          f.contracts.original.ordered_body,
+        ).unwrap()[@publication_host.client_infer_occurrence_coordinates(graph_set[0].occurrence).0],
         graph_set[0].occurrence,
-        f.contracts,
-        f.contracts.original.values_body,
-        fragment_body=f.contracts.original.fragment_body,
-        ordered_body=f.contracts.original.ordered_body,
-      ).unwrap()
+      ).unwrap().0
       let previous = @execution.generated_sequence_requirements(
         without_original, 100,
       ).unwrap()

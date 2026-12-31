@@ -8,12 +8,7 @@ fn original_composed_test_input(
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  let prefix = @input.prepare_client_composed_infer_prefix(
-    prepared,
-    occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-  ).unwrap()
+  let prefix = fixture_model_segments(prepared, occurrence).0
   (occurrence, prefix)
 }
 

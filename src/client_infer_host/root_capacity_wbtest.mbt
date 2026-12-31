@@ -4,12 +4,7 @@ test "caller Ledger does not fund an original Model root before input constructi
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  let prefix = @input.prepare_client_composed_infer_prefix(
-    prepared,
-    occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-  ).unwrap()
+  let prefix = fixture_model_segments(prepared, occurrence).0
   let limits = standard_limits()
   // Retain the existing independent estimate; it is not allocation authority.
   let capacity = keyed_root_capacity(occurrence, prefix, None, limits).unwrap()

@@ -205,12 +205,7 @@ test "shared provider starts with the same effective quantity configuration and 
     let consumer = @publication_host.claim_client_model_read_preparation(
       read, compiled, definition, plan, 7L, 5L,
     ).unwrap()
-    let prefix = @input.prepare_client_composed_infer_prefix(
-      prepared,
-      occurrence,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-    ).unwrap()
+    let prefix = fixture_model_segments(prepared, occurrence).0
     let calls = Ref(0)
     let active = start_original_composed(
       occurrence,

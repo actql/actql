@@ -34,14 +34,16 @@ test "bounded binary obligations use only the same original Model prefix" {
     assets.ordered,
   ).unwrap()
   let prefix_for = fn(original, selected) {
-    prepare_client_composed_infer_prefix(
-      original,
+    select_installed_model_component(
+      prepare_client_local_sequences(
+        original,
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+      ).unwrap()[@publication_host.client_infer_occurrence_coordinates(selected).0],
       selected,
-      contracts,
-      assets.values,
-      fragment_body=Some(assets.fragment),
-      ordered_body=assets.ordered,
-    ).unwrap()
+    ).unwrap().0
   }
   let prefix = prefix_for(prepared, occurrence)
   let sequences = prepare_client_local_sequences(

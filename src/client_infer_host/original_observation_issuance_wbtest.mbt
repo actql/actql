@@ -948,12 +948,7 @@ fn check_two_original_model_observations(
   for index in starts {
     let provider = original_funded_start_provider(calls[index])
     let occurrence = occurrences[index]
-    let prefix = @input.prepare_client_composed_infer_prefix(
-      prepared,
-      occurrence,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-    ).unwrap()
+    let prefix = fixture_model_segments(prepared, occurrence).0
     let consumer = @publication_host.claim_client_model_read_preparation(
       reads[index],
       compiled,

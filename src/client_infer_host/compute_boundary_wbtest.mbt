@@ -51,12 +51,7 @@ test "bounded Compute suffix consumes exact Infer output without redispatch" {
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  let sequence = @input.prepare_client_composed_infer_suffix(
-    prepared,
-    occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-  ).unwrap()
+  let sequence = fixture_model_segments(prepared, occurrence).1.unwrap()
   let limits = standard_limits()
   assert_true(
     @input.start_client_infer_suffix(
@@ -133,12 +128,7 @@ test "Infer execution owns the suffix across completion and cancellation" {
     let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
       prepared,
     ).unwrap()
-    let sequence = @input.prepare_client_composed_infer_suffix(
-      prepared,
-      occurrence,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-    ).unwrap()
+    let sequence = fixture_model_segments(prepared, occurrence).1.unwrap()
     let calls = Ref(0)
     let active = fixture_start(prepared, () => calls.val += 1)
     bind_compute_suffix(active, sequence).unwrap()

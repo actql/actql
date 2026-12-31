@@ -1186,10 +1186,6 @@ pub fn prepare_captured_local_requirements(@run_publication_host.PreparedClientP
 
 pub fn prepare_client_acquired_serialization_prefix(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, query_time? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> @execution_relation.GeneratedSequence?
 
-pub fn prepare_client_composed_infer_prefix(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientInferOccurrence, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
-
-pub fn prepare_client_composed_infer_suffix(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientInferOccurrence, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
-
 pub fn prepare_client_effect_local_sequences(@run_publication_host.PreparedClientEffectComputation, ClientInstalledSequenceContracts, String, String?, String?, task_count? : Int32?) -> Array[@execution_relation.GeneratedSequence]?
 
 pub fn prepare_client_effect_local_sequences_at_query_time(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?) -> Array[@execution_relation.GeneratedSequence]?

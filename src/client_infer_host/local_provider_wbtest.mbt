@@ -4,12 +4,7 @@ test "Model capacity inventory keeps output text wire and measurement simultaneo
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  let prefix = @input.prepare_client_composed_infer_prefix(
-    prepared,
-    occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-  ).unwrap()
+  let prefix = fixture_model_segments(prepared, occurrence).0
   let original = standard_limits()
   // Independent inventory units only, not an operational Model profile or
   // permission to run a provider with these synthetic byte allowances.
@@ -83,18 +78,8 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  let prefix = @input.prepare_client_composed_infer_prefix(
-    prepared,
-    occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-  ).unwrap()
-  let suffix = @input.prepare_client_composed_infer_suffix(
-    prepared,
-    occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-  ).unwrap()
+  let (prefix, suffix) = fixture_model_segments(prepared, occurrence)
+  let suffix = suffix.unwrap()
   let contracts = @relation.admit_relation_registry(
     @canonical.from_json(
       @json.parse(infer_fixture_registry),
@@ -190,12 +175,7 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
   let foreign_occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     foreign_prepared,
   ).unwrap()
-  let foreign_suffix = @input.prepare_client_composed_infer_suffix(
-    foreign_prepared,
-    foreign_occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-  ).unwrap()
+  let foreign_suffix = fixture_model_segments(foreign_prepared, foreign_occurrence).1.unwrap()
   let foreign = @relation.prepare_generated_sequence(
     contracts,
     @relation.generated_prepared_sequence(foreign_suffix),
@@ -360,12 +340,7 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
         @local.Assertion,
       ),
     )
-    let foreign_prefix = @input.prepare_client_composed_infer_prefix(
-      foreign_prepared,
-      foreign_occurrence,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-    ).unwrap()
+    let foreign_prefix = fixture_model_segments(foreign_prepared, foreign_occurrence).0
     let boundary = @publication_host.client_infer_occurrence_coordinates(
         occurrence,
       ).2

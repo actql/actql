@@ -773,14 +773,16 @@ test "original source-free Model Host preserves the guard-distinct graph and off
   let foreign_occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     foreign_prepared,
   ).unwrap()
-  let foreign_prefix = prepare_client_composed_infer_prefix(
-    foreign_prepared,
+  let foreign_prefix = select_installed_model_component(
+    prepare_client_local_sequences(
+      foreign_prepared,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ).unwrap()[@publication_host.client_infer_occurrence_coordinates(foreign_occurrence).0],
     foreign_occurrence,
-    contracts,
-    assets.values,
-    fragment_body=Some(assets.fragment),
-    ordered_body=assets.ordered,
-  ).unwrap()
+  ).unwrap().0
   assert_eq(@execution.generated_sequence_step_count(foreign_prefix), 12)
   assert_false(
     physical_equal(
