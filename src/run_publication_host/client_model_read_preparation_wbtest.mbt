@@ -4,15 +4,17 @@ fn client_model_read_test_run(
 ) -> (ClientCompiledRun, @publication.PublicationContract, ClientInferPlanGraph) {
   let prepared = client_infer_prefix_test_program()
   let plan = client_infer_material_test_graph(prepared)
-  let compilation = issue_prepared_client_infer_compilation(
+  let compilation = issue_prepared_client_multi_infer_compilation(
     prepared,
-    plan,
+    [plan],
     run_materials_manifests(),
+    client_standard_values_sequence_limits(),
     1000,
     1000,
     100000,
     10000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let compiled = issue_client_task_compiled_run(
     prepared,

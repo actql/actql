@@ -80,27 +80,6 @@ pub(all) enum ClientInferPlanGraphIssue {
 }
 
 ///|
-/// Admit an execution-contract body against the ModelTask already installed
-/// in this prepared Program. Neither its dependency references nor current
-/// egress authority are implicitly admitted by this reader.
-pub fn read_prepared_client_infer_model_execution(
-  value : PreparedClientProgram,
-  step : Int32,
-  body : Bytes,
-  expected_cid : String,
-  limits : @environment.Limits,
-  max_work : Int32,
-) -> Result[@environment.ModelExecutionContract, ClientInferPlanGraphIssue] {
-  guard client_infer_metadata_owner(value, 0, step) is Some(owner) &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(_) else {
-    return Err(UnsupportedProgram)
-  }
-  read_client_infer_owner_model_execution(
-    owner, step, body, expected_cid, limits, max_work,
-  )
-}
-
-///|
 fn read_client_infer_owner_model_execution(
   owner : @lower.BoundPrepared,
   step : Int32,
@@ -232,35 +211,6 @@ pub fn client_infer_plan_graph_execution_contract(
   value : ClientInferPlanGraph,
 ) -> @environment.ModelExecutionContract {
   value.execution
-}
-
-///|
-/// Installed source-free compilation uses already admitted dependency bodies.
-/// The checking environment owns the Host capacities; the exact ModelTask
-/// owns its data-handling requirements. These references do not grant egress
-/// permission: the current Host observation and account are admitted separately.
-pub fn issue_installed_client_infer_plan_graph(
-  value : PreparedClientProgram,
-  step : Int32,
-  execution : @environment.ModelExecutionContract,
-  sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
-  issue_prepared_client_infer_plan_graph(
-    value,
-    step,
-    execution,
-    prepared_client_check_environment_cid(value),
-    @environment.model_task_identity(
-      @environment.model_execution_task(execution),
-    ).2,
-    sequence_limits,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
 }
 
 ///|

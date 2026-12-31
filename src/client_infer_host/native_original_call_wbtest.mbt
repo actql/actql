@@ -80,17 +80,15 @@ fn native_original_call_start_with(
     None,
     @publication_host.client_standard_program_preparation_limits(),
   ).unwrap()
-  let execution = @publication_host.read_prepared_client_infer_model_execution(
-    prepared,
-    2,
+  let execution = @publication_host.read_client_infer_occurrence_model_execution(
+    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
     @utf8.encode(native_call_execution),
     native_call_execution_cid,
     { max_bytes: 10000, max_nodes: 1000, max_depth: 30, max_members: 1000, },
     100000,
   ).unwrap()
-  let plan = @publication_host.issue_prepared_client_infer_plan_graph(
-    prepared,
-    2,
+  let plan = @publication_host.issue_prepared_client_composed_infer_plan_graph(
+    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
     execution,
     "sha256:" + "b".repeat(64),
     "sha256:" + "c".repeat(64),

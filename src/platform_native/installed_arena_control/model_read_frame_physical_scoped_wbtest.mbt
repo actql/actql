@@ -43,9 +43,8 @@ fn model_frame_test_run(
   ).unwrap()
   let execution_wire =
     #|{"backoff_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","default_publication":"outcomes","max_attempts_per_slot":2,"max_total_attempts":4,"max_total_cost_units":0,"max_total_duration_ms":1000,"max_total_token_reservation":128,"max_total_wire_bytes":2048,"media_input_contracts":{},"model_task_contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","retry_classification_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","self_cid":"sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da","version":"actql-model-execution-contract/0.1"}
-  let execution = @host.read_prepared_client_infer_model_execution(
-    prepared,
-    2,
+  let execution = @host.read_client_infer_occurrence_model_execution(
+    @host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
     @utf8.encode(execution_wire),
     "sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da",
     { max_bytes: 10000, max_nodes: 1000, max_depth: 30, max_members: 1000, },
@@ -65,9 +64,8 @@ fn model_frame_test_run(
       max_literal_text_bytes: 1000,
     },
   }
-  let plan = @host.issue_prepared_client_infer_plan_graph(
-    prepared,
-    2,
+  let plan = @host.issue_prepared_client_composed_infer_plan_graph(
+    @host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
     execution,
     "sha256:" + "b".repeat(64),
     "sha256:" + "c".repeat(64),
@@ -83,8 +81,17 @@ fn model_frame_test_run(
     1000,
     20,
   ).unwrap()
-  let compilation = @host.issue_prepared_client_infer_compilation(
-    prepared, plan, manifests, 1000, 1000, 100000, 10000, 100,
+  let compilation = @host.issue_prepared_client_multi_infer_compilation(
+    prepared,
+    [plan],
+    manifests,
+    @host.client_standard_values_sequence_limits(),
+    1000,
+    1000,
+    100000,
+    10000,
+    100,
+    source_free_policy=None,
   ).unwrap()
   let compiled = @host.issue_client_task_compiled_run(
     prepared,

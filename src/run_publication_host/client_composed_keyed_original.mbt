@@ -282,7 +282,10 @@ pub fn select_client_effect_composed_model_keyed_acquisition(
   }
   if plan.keyed is Some(component) {
     let original = component.original.fragments.acquisition
-    guard client_keyed_acquisition_matches_effect_program(original, prepared) else {
+    guard client_keyed_acquisition_matches_effect_program(original, prepared) &&
+      checked_keyed_source_original(plan.owner, Some(plan.occurrence), 1000000)
+      is Ok(Some((checked, _))) &&
+      physical_equal(checked, original.check) else {
       return Err(ForeignPipeline)
     }
     return Ok(Some(original))
@@ -299,6 +302,11 @@ pub fn select_client_effect_model_keyed_acquisition(
 ) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
   guard client_infer_occurrence_matches_effect(occurrence, prepared) else {
     return Err(ForeignPipeline)
+  }
+  if client_infer_composed_source_origin(occurrence) is Some(origin) &&
+    client_infer_occurrence_coordinates(origin) !=
+    client_infer_occurrence_coordinates(occurrence) {
+    return Ok(None)
   }
   match checked_keyed_source_coordinates(occurrence.owner, Some(occurrence)) {
     Err(issue) => Err(issue)
@@ -387,6 +395,20 @@ fn checked_keyed_source_coordinates(
       (subject.stage, subject.input, @acquisition.keyed_join_step(pair.1.join))
     })
   })
+}
+
+///|
+/// Check whether this Model reads the exact declared Lookup occurrence.
+/// This borrows no Provider, row, Scope, or right to send.
+pub fn client_infer_occurrence_matches_keyed_source(
+  occurrence : ClientInferOccurrence,
+  keyed : ClientKeyedAcquisition,
+) -> Bool {
+  let owner = occurrence.owner
+  client_keyed_plan_program_matches(keyed, owner) &&
+  checked_keyed_source_original(owner, Some(occurrence), 1000000)
+  is Ok(Some((check, _))) &&
+  physical_equal(check, keyed.check)
 }
 
 ///|
@@ -555,39 +577,6 @@ pub fn borrow_client_original_composed_keyed_ledger(
     sources.length() == originals.length() else {
     return Err(ForeignRun)
   }
-  let whole = []
-  let queries = []
-  for slot, original in originals {
-    guard client_direct_acquisition_occurrence_at(direct, slot)
-      is Some((stage, _, task)) else {
-      return Err(ForeignRun)
-    }
-    match original {
-      WholeSourceOriginal(acquisition) => whole.push(acquisition)
-      QuerySourceOriginal(requirement) => {
-        guard client_direct_acquisition_binding_at(direct, slot)
-          is Some(CaptureTask(selected)) &&
-          selected == task else {
-          return Err(ForeignRun)
-        }
-        queries.push(
-          (
-            @query.query_sequence_requirement(
-              @planning.query_material_owner(
-                @planning.query_requirement_material(requirement),
-              ),
-            ),
-            stage,
-          ),
-        )
-      }
-    }
-  }
-  let graph = if whole.is_empty() {
-    Some(owner.graph)
-  } else {
-    @strategy.prepare_source_inputs_dag(owner.graph, whole, captures=queries).to_option()
-  }
   guard client_model_origin_matches(scope.origin, compiled, definition, plan) &&
     client_compiled_run_matches(compiled, owner) &&
     check_client_compiled_run_definition(compiled, definition) is Ok(_) &&
@@ -595,14 +584,12 @@ pub fn borrow_client_original_composed_keyed_ledger(
     compiled.compilation is Effects(allowed) &&
     physical_equal(allowed.compilation.owner, effect) &&
     physical_equal(keyed.owner, plan.occurrence.preparation) &&
-    client_keyed_acquisition_coordinates(keyed) is Some((stage, task, join)) &&
-    stage == plan.stage &&
-    task == plan.task &&
-    join < plan.source_ordinal &&
-    graph is Some(graph) &&
+    checked_keyed_source_original(owner, Some(plan.occurrence), 1000000)
+    is Ok(Some((check, _))) &&
+    physical_equal(keyed.check, check) &&
     @strategy.graph_keyed_model_plan_inputs_complete(
-      graph,
-      task,
+      owner.graph,
+      plan.task,
       plan.source_ordinal,
     ) &&
     sources.length() == client_direct_acquisition_occurrence_count(direct) else {
@@ -618,7 +605,13 @@ pub fn borrow_client_original_composed_keyed_ledger(
       physical_equal(source, actual) else {
       return Err(ForeignRun)
     }
-    if !client_keyed_source_origin_matches(
+    if (
+        originals[slot] is QuerySourceOriginal(_) &&
+        !(client_direct_acquisition_binding_at(direct, slot)
+        is Some(CaptureTask(selected)) &&
+        selected == task)
+      ) ||
+      !client_keyed_source_origin_matches(
         owner,
         stage,
         input,
@@ -778,9 +771,14 @@ fn client_composed_keyed_original_current(
   client_composed_keyed_original_output(value) is Some(_) &&
   value.host
   .map(host => {
+    guard client_keyed_acquisition_coordinates(value.keyed)
+      is Some((_, task, _)) else {
+      return false
+    }
     client_composed_keyed_host_inputs_match(
       host,
       plan,
+      task,
       scope.ledger,
       value.sources,
       value.host_sources,
@@ -1033,7 +1031,7 @@ fn client_composed_keyed_retained_observation_sources_match(
       client_composed_keyed_original_ledger(original),
     ) &&
     client_composed_keyed_original_model_plan(original) is Some(original_plan) &&
-    client_infer_occurrence_matches_plan(occurrence, original_plan) &&
+    client_infer_occurrence_matches_keyed_source(occurrence, original.keyed) &&
     sources.length() == original.sources.length() &&
     lookup.identity is Some(_) &&
     lookup.holding is Some(holding) &&
@@ -1080,6 +1078,35 @@ fn client_composed_keyed_retained_observation_sources_match(
 }
 
 ///|
+fn client_keyed_lookup_task_completed(lookup : ClientKeyedLookupInput) -> Bool {
+  guard lookup.left.composed is Some(original) &&
+    original.host is Some(host) &&
+    client_keyed_acquisition_coordinates(original.keyed) is Some((_, task, _)) else {
+    return false
+  }
+  @strategy.captured_task_completed(
+    @strategy.captured_effect_run_dag(host),
+    task,
+  )
+}
+
+///|
+fn client_model_keyed_observation_sources_match(
+  lookup : ClientKeyedLookupInput,
+  occurrence : ClientInferOccurrence,
+  sources : Array[@query.CapturedInputSource],
+) -> Bool {
+  if client_keyed_lookup_task_completed(lookup) {
+    client_composed_keyed_retained_observation_sources_match(
+      lookup, occurrence, sources,
+    )
+  } else {
+    client_composed_keyed_lookup_sources_match(lookup, occurrence, sources) &&
+    client_keyed_lookup_input_identity(lookup) is Some(_)
+  }
+}
+
+///|
 // Exact existing response holding on its original live Model census. This is
 // only retained provenance: zero bytes do not erase a live holding, and a
 // foreign Ledger or released holding cannot replace this original obligation.
@@ -1111,7 +1138,13 @@ fn client_composed_keyed_lookup_has_source_producer(
   // callbackful whole-inventory check for every source in this same walk.
   guard lookup.left.composed is Some(original) &&
     client_composed_keyed_original_model_plan(original) is Some(original_plan) &&
-    client_infer_occurrence_matches_plan(occurrence, original_plan) &&
+    (
+      client_infer_occurrence_matches_plan(occurrence, original_plan) ||
+      (
+        client_keyed_lookup_task_completed(lookup) &&
+        client_infer_occurrence_matches_keyed_source(occurrence, original.keyed)
+      )
+    ) &&
     sources.length() == original.sources.length() else {
     return false
   }
@@ -1348,22 +1381,6 @@ pub fn client_composed_keyed_lookup_source_results(
     return None
   }
   Some(results)
-}
-
-///|
-pub fn client_composed_keyed_lookup_input_slot(
-  lookup : ClientKeyedLookupInput,
-  occurrence : ClientInferOccurrence,
-) -> Int32? {
-  guard lookup.left.composed is Some(original) &&
-    client_composed_keyed_lookup_sources_match(
-      lookup,
-      occurrence,
-      original.sources,
-    ) else {
-    return None
-  }
-  original.keyed.composed_model_input_slot()
 }
 
 ///|
@@ -1652,6 +1669,7 @@ pub fn prepare_client_original_composed_keyed_left(
       client_composed_keyed_host_inputs_match(
         original,
         plan,
+        plan.task,
         scope.ledger,
         sources,
         host_sources,
@@ -1774,6 +1792,7 @@ pub fn prepare_client_original_composed_keyed_left(
 pub fn client_composed_keyed_host_inputs_match(
   host : @strategy.CapturedEffectRunDAG,
   plan : ClientInferPlanGraph,
+  task : Int32,
   ledger : @resources.Ledger,
   sources : Array[@query.CapturedInputSource],
   originals : Array[ClientDirectSourceOriginal],
@@ -1786,34 +1805,38 @@ pub fn client_composed_keyed_host_inputs_match(
   ) &&
   inputs.all(input => {
     let (step, port, read) = input
-    let index = @execution.producer_read_input_index(read)
-    if @strategy.captured_dag_graph(run)
-      .supplied_slots_iter()
-      .any(slot => slot.consumer == plan.task && slot.input == index) {
-      @execution.producer_read_matches_operation_input(
-        read,
-        plan.occurrence.preparation,
-        step,
-        port,
+    if @strategy.captured_keyed_prefix_input_matches(
+        run, task, step, port, read,
+      ) {
+      return true
+    }
+    let owner = plan.occurrence.preparation
+    guard @execution.producer_read_matches_operation_input(
+        read, owner, step, port,
       ) &&
+      @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) else {
+      return false
+    }
+    @strategy.captured_dag_graph(run)
+    .supplied_slots_iter()
+    .any(slot => {
+      slot.consumer == task &&
+      (match @strategy.local_input_slot_origin(slot) {
+        @execution.OperationOperand(original_step, original_port) =>
+          original_step == step && original_port == port
+        @execution.DeclaredInput(index) =>
+          @lower.node_input_target(node, port) == Some(@pipeline.Input(index))
+      }) &&
       sources.any(source => {
         @query.captured_source_matches_segment_input(source, read) &&
         @strategy.captured_source_input_original_matches(
           run,
-          plan.task,
-          index,
+          task,
+          slot.input,
           source,
         )
       })
-    } else {
-      @strategy.captured_keyed_prefix_input_matches(
-        @strategy.captured_effect_run_dag(host),
-        plan.task,
-        step,
-        port,
-        read,
-      )
-    }
+    })
   })
 }
 
@@ -2003,9 +2026,12 @@ fn client_composed_keyed_original_output(
     (None, Some(output)) => {
       guard original.host is Some(host) &&
         original.inputs.length() == 1 &&
+        client_keyed_acquisition_coordinates(original.keyed)
+        is Some((_, task, _)) &&
         client_composed_keyed_host_inputs_match(
           host,
           client_composed_keyed_original_model_plan(original).unwrap(),
+          task,
           client_composed_keyed_original_ledger(original),
           original.sources,
           original.host_sources,
@@ -2024,9 +2050,8 @@ fn client_composed_keyed_original_output(
 }
 
 ///|
-/// A first keyed JOIN can consume the original imported Result directly. Its
-/// input is already a completed producer; no empty prefix, synthetic Step,
-/// provider execution, reservation or replacement output is constructed.
+/// Borrow the Lookup Task's completed left input from the checked receiving
+/// operand. The Model scope authenticates this use of its Source evidence.
 pub fn prepare_client_original_composed_keyed_host_input_left(
   scope : ClientModelReadScope,
   compiled : ClientCompiledRun,
@@ -2038,17 +2063,14 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
   sequence : @execution.GeneratedSequence,
   max_entries : Int32,
   max_name_bytes : Int32,
-) -> Result[ClientKeyedLeftRead?, ClientKeyedRequestIssue] {
+  borrow_managed : @strategy.CapturedManagedRelationRead?,
+) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
+  let run = @strategy.captured_effect_run_dag(host)
+  let graph = @strategy.captured_dag_graph(run)
   guard client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
-    task == plan.task &&
     physical_equal(@execution.generated_sequence_owner(sequence), keyed.owner) &&
-    @lower.node_at(@lower.bound_preparation(keyed.owner), join) is Some(node) else {
+    bound_client_keyed_source_port(keyed, graph) is Some((acquisition, _, _)) else {
     return Err(ForeignLeft)
-  }
-  let input = match @lower.node_input_target(node, 0) {
-    Some(@pipeline.Step(_)) => return Ok(None)
-    Some(@pipeline.Input(input)) => input
-    _ => return Err(ForeignLeft)
   }
   let (ledger, captures, sources) = match
     borrow_client_original_composed_keyed_input_captures(
@@ -2063,51 +2085,22 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
     Ok(value) => value
     Err(_) => return Err(ForeignLeft)
   }
-  let run = @strategy.captured_effect_run_dag(host)
-  let read = match
-    @strategy.captured_effect_keyed_edge_input(
-      host,
-      task,
-      model_step=plan.source_ordinal,
+  guard @strategy.borrow_bound_keyed_left_input(
+      run,
+      acquisition,
       max_entries,
       max_name_bytes,
-      input_index=input,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignLeft)
-  }
-  guard client_captured_source_originals(captures) is Some(originals) else {
+      borrow_managed~,
+    )
+    is Ok(read) &&
+    @execution.producer_read_original_output(read) is Some(output) &&
+    client_captured_source_originals(captures) is Some(originals) else {
     return Err(ForeignLeft)
   }
   let inputs = [(join, 0, read)]
   guard client_composed_keyed_host_inputs_match(
-    host, plan, ledger, sources, originals, inputs,
+    host, plan, task, ledger, sources, originals, inputs,
   ) else {
-    return Err(ForeignLeft)
-  }
-  let graph = @strategy.captured_dag_graph(run)
-  let mut output = @execution.producer_read_original_output(read)
-  let mut matched = false
-  for index in 0..<@strategy.graph_data_count(graph) {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    if @strategy.data_edge_consumer(edge) == task &&
-      @strategy.data_edge_input(edge) == input {
-      if matched {
-        return Err(ForeignLeft)
-      }
-      matched = true
-      if output is Some(_) {
-        continue
-      }
-      output = @strategy.captured_task_output(
-        run,
-        @strategy.data_edge_producer(edge),
-        @strategy.data_edge_target(edge),
-      )
-    }
-  }
-  guard output is Some(output) &&
-    @execution.producer_read_matches_completed_output(read, output) else {
     return Err(ForeignLeft)
   }
   let original : ClientComposedKeyedOriginal = {
@@ -2132,21 +2125,19 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
   guard client_composed_keyed_original_current(original) else {
     return Err(ForeignLeft)
   }
-  Ok(
-    Some({
-      acquisition: keyed,
-      source: None,
-      composed: Some(original),
-      read,
-      requests: 0L,
-      attempts: 0L,
-      request_bytes: 0L,
-      response_bytes: 0L,
-      decoded_bytes: 0L,
-      started_ms: None,
-      observed_ms: 0L,
-      lookup_issue: None,
-      assembly_started: false,
-    }),
-  )
+  Ok({
+    acquisition: keyed,
+    source: None,
+    composed: Some(original),
+    read,
+    requests: 0L,
+    attempts: 0L,
+    request_bytes: 0L,
+    response_bytes: 0L,
+    decoded_bytes: 0L,
+    started_ms: None,
+    observed_ms: 0L,
+    lookup_issue: None,
+    assembly_started: false,
+  })
 }

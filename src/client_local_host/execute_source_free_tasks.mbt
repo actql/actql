@@ -340,7 +340,12 @@ pub fn execute_retained_effect_local_tasks_guarded(
     })
   }
   open_retained_effect_local_tasks_guarded(
-    setup, captured, finalization_quantum, max_finalization_rounds, require_current,
+    setup,
+    captured,
+    finalization_quantum,
+    max_finalization_rounds,
+    require_current,
+    acquire_input=(_, _) => None,
   ).bind(drive_local_task_execution_scope)
 }
 
@@ -353,6 +358,10 @@ pub fn open_retained_effect_local_tasks_guarded(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
+  acquire_input~ : (Int32, @strategy.CapturedManagedRelationRead) -> (async () -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ] noraise)?,
   scheduled_model~ : LocalScheduledModelDriver? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   cleanup_ready~ : (() -> Bool)? = None,
@@ -379,7 +388,13 @@ pub fn open_retained_effect_local_tasks_guarded(
     carrier_storage~,
     cleanup_ready~,
     first~,
-    prepare_source_receipt=(_, _) => Ok(None),
+    prepare_source_receipt=(task, borrow) => {
+      Ok(
+        acquire_input(task, borrow).map(receive => {
+          async fn() noraise { receive().map(_ => InputsSupplied) }
+        }),
+      )
+    },
     retained_effect=Some(captured),
   )
 }
@@ -799,8 +814,7 @@ pub fn prepare_installed_pending_source_scope(
       if receives {
         complete_installed_pending_source_capture(
           owner, run, task, acquisition, receipt,
-        )
-        .map_err(refuse_capture)
+        ).map_err(refuse_capture)
       } else {
         // A Model can require the original Source evidence before the Source
         // has a ready consumer. Retain the receipt without committing that Task.

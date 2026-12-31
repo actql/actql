@@ -55,7 +55,6 @@ priv struct NativeModelLookupOccurrence {
   keyed : @host.ClientKeyedAcquisition
   mut lookup : @host.ClientKeyedLookupInput?
   mut physical : (String, String)?
-  mut prefix : @local.ClientOriginalComposedKeyedPrefix?
   mut entries : (NativeClientMockModelWork, Int32, Int32)?
   mut dependencies : Array[@publication.CapturedEffectDependencyBody]?
   mut identity : @host.ClientKeyedLookupRequestIdentity?
@@ -68,7 +67,12 @@ fn NativeLocalFileEffectWork::model_lookup(
 ) -> NativeModelLookupOccurrence? {
   self.model_lookups
   .iter()
-  .find_first(item => physical_equal(item.graph, graph))
+  .find_first(item => {
+    @host.client_infer_occurrence_matches_keyed_source(
+      graph.occurrence,
+      item.keyed,
+    )
+  })
 }
 
 ///|
@@ -88,12 +92,23 @@ fn effect_model_lookup_material(
       Ok(Some(keyed)) if @host.client_infer_plan_native_keyed_read_profile(
           graph,
         )
-        is Some(_) &&
+        is Some(profile) &&
         @host.client_keyed_acquisition_coordinates(keyed)
-        is Some((stage, owner, step)) &&
-        @host.client_infer_occurrence_coordinates(graph.occurrence).0 == owner => {
+        is Some((stage, owner, step)) => {
         let at = (stage, owner, step)
-        if !occurrences.any(previous => previous.at == at) {
+        if occurrences.iter().find_first(previous => previous.at == at)
+          is Some(previous) {
+          guard physical_equal(
+              @host.client_keyed_acquisition_check(previous.keyed),
+              @host.client_keyed_acquisition_check(keyed),
+            ) &&
+            @host.client_infer_plan_native_keyed_read_profile(previous.graph)
+            is Some(original_profile) &&
+            @publication.publication_contract_identity(original_profile) ==
+            @publication.publication_contract_identity(profile) else {
+            return Err(())
+          }
+        } else {
           occurrences.push({
             at,
             model: index,
@@ -101,7 +116,6 @@ fn effect_model_lookup_material(
             keyed,
             lookup: None,
             physical: None,
-            prefix: None,
             entries: None,
             dependencies: None,
             identity: None,

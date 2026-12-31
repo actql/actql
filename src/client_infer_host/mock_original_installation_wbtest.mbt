@@ -96,9 +96,10 @@ fn original_mock_fixture(
   let execution_materials = @environment.model_mock_execution_materials(
     profile, normalized, limits,
   ).unwrap()
-  let execution = @publication_host.read_prepared_client_infer_model_execution(
-    prepared_program,
-    2,
+  let execution = @publication_host.read_client_infer_occurrence_model_execution(
+    @publication_host.prepared_client_composed_infer_occurrence(
+      prepared_program,
+    ).unwrap(),
     @utf8.encode(execution_materials.0),
     execution_materials.1,
     limits.bodies,
@@ -119,9 +120,10 @@ fn original_mock_fixture(
     installation, execution, dependencies,
   ).unwrap()
   |> ignore
-  let plan = @publication_host.issue_prepared_client_infer_plan_graph(
-    prepared_program,
-    2,
+  let plan = @publication_host.issue_prepared_client_composed_infer_plan_graph(
+    @publication_host.prepared_client_composed_infer_occurrence(
+      prepared_program,
+    ).unwrap(),
     execution,
     "sha256:" + "b".repeat(64),
     "sha256:" + "c".repeat(64),

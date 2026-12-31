@@ -191,8 +191,17 @@ fn original_prefix_execution_fixture(
     1000,
     20,
   ).unwrap()
-  let compilation = @publication_host.issue_prepared_client_infer_compilation(
-    prepared, plan, manifests, 1000, 1000, 1000000, 100000, 100,
+  let compilation = @publication_host.issue_prepared_client_multi_infer_compilation(
+    prepared,
+    [plan],
+    manifests,
+    @publication_host.client_standard_values_sequence_limits(),
+    1000,
+    1000,
+    1000000,
+    100000,
+    100,
+    source_free_policy=None,
   ).unwrap()
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,

@@ -1201,19 +1201,18 @@ fn original_composed_keyed_consumer(
     )
     let before = @resources.ledger_usage(ledger)
     let left = @publication_host.prepare_client_original_composed_keyed_host_input_left(
-        scope,
-        model.compiled,
-        model.definition,
-        model.graph,
-        keyed,
-        closed_inputs,
-        host,
-        prefix,
-        10000,
-        10000,
-      )
-      .unwrap()
-      .unwrap()
+      scope,
+      model.compiled,
+      model.definition,
+      model.graph,
+      keyed,
+      closed_inputs,
+      host,
+      prefix,
+      10000,
+      10000,
+      None,
+    ).unwrap()
     assert_true(
       @strategy.captured_next_task_has_prepared_input(captured_run, 0),
     )

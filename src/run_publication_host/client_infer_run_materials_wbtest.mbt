@@ -252,8 +252,8 @@ fn composed_infer_run_materials_fixture() -> (
     client_standard_program_preparation_limits(),
   ).unwrap()
   assert_eq(prepared_client_captured_prefix_count(prepared), 2)
-  assert_eq(prepared_client_infer_step(prepared), None)
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  assert_eq(client_infer_occurrence_coordinates(occurrence), (3, 2, 3))
   let bounds = run_materials_limits()
   let graph = issue_installed_client_composed_infer_plan_graph(
     occurrence,

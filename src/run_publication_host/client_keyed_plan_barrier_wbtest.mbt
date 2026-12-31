@@ -344,6 +344,46 @@ fn client_keyed_plan_test_inputs(
 }
 
 ///|
+test "independent Model tasks share the same checked Lookup occurrence" {
+  let (environment, _) = client_keyed_plan_test_environment(plural=true)
+  let document =
+    #|{"version":"actql/0.1","id":"shared-lookup-models","stages":[{"id":"listing","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},{"id":"main","inputs":{"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}},"listed":{"result":{"stage":"listing","result":"rows"}}},"steps":[{"from":"listed","filter":"id <> ''","as":"left"},{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"},{"from":"joined","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"first"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"second"}],"results":{"first":{"from":"first","fields":["id","outcome"]},"second":{"from":"second","fields":["id","outcome"]}}}],"results":{"first":{"from":{"stage":"main","result":"first"}},"second":{"from":{"stage":"main","result":"second"}}}}
+  let prepared = prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  guard prepared_client_composed_infer_occurrences(prepared)
+    is Some([first, second]) else {
+    fail("both independent Model tasks must belong to the checked Program")
+  }
+  assert_eq((first.stage, first.step, second.stage, second.step), (1, 3, 1, 4))
+  assert_true(first.task < second.task)
+  let path = prepared.graph
+    .checked_source_lineage(second.stage, @pipeline.Step(second.step), 1000000)
+    .unwrap()
+  assert_false(path.reaches_step(first.stage, first.step))
+  let shared = select_client_single_keyed_acquisition(prepared)
+    .unwrap()
+    .unwrap()
+  assert_true(client_infer_occurrence_matches_keyed_source(first, shared))
+  assert_true(client_infer_occurrence_matches_keyed_source(second, shared))
+  let (elsewhere, first_lookup, _) = client_keyed_plan_test_inputs(
+    plural=true,
+    independent=Some((true, true)),
+  )
+  let other = prepared_client_composed_infer_occurrences(elsewhere.owner).unwrap()[1]
+  assert_false(
+    client_infer_occurrence_matches_keyed_source(other, first_lookup),
+  )
+  assert_false(
+    client_infer_occurrence_matches_keyed_source(second, first_lookup),
+  )
+}
+
+///|
 test "actual checked left lookup and joined Fragments retain genuine ports and runtime policy without fake completed input" {
   let (occurrence, keyed, profile) = client_keyed_plan_test_inputs()
   let input = prepare_client_keyed_plan_fragment_inputs(

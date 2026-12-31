@@ -294,8 +294,17 @@ fn acquired_serialization_generation_fixture(
   }
   let compilation = match model_plan {
     Some(plan) =>
-      @publication_host.issue_prepared_client_infer_compilation(
-        prepared, plan, manifests, 1000, 1000, 1000000, 100000, 100,
+      @publication_host.issue_prepared_client_multi_infer_compilation(
+        prepared,
+        [plan],
+        manifests,
+        @publication_host.client_standard_values_sequence_limits(),
+        1000,
+        1000,
+        1000000,
+        100000,
+        100,
+        source_free_policy=None,
       ).unwrap()
     None =>
       @publication_host.issue_prepared_client_serialization_compilation(

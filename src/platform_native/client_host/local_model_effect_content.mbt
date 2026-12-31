@@ -49,6 +49,14 @@ fn model_effect_content_binding(
 }
 
 ///|
+type NativeModelKeyedCapture = async (
+  @strategy.CapturedEffectRunDAG,
+  Int32,
+  NativeModelLookupOccurrence,
+  @strategy.CapturedManagedRelationRead,
+) -> Unit raise Error
+
+///|
 /// Capture checked keyed Content for the accepted Model using its original File
 /// sources and Store. Each durable activation and page belongs to that Work.
 fn[ScopeIssue] NativeLocalFileEffectWork::model_content_capture(
@@ -71,7 +79,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::model_content_capture(
   adoption_cid : String,
   completed : String,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-) -> (async (@strategy.CapturedEffectRunDAG) -> Unit raise Error)? raise Error {
+) -> NativeModelKeyedCapture? raise Error {
   guard self.model_lookups.is_empty() &&
     effect_model_lookup_material(self.first.materials) is Ok(items) else {
     refuse_model_effect_content("LocalOriginalModelContentUnavailable")
@@ -80,25 +88,37 @@ fn[ScopeIssue] NativeLocalFileEffectWork::model_content_capture(
     return None
   }
   self.model_lookups = items
-  Some(async fn(host) raise Error {
-    for offset, item in items {
-      guard scopes.get(item.model) is Some(scope) &&
-        self.first._retained_models.get(item.model) is Some(original) &&
-        physical_equal(original.graph, item.graph) &&
-        item.lookup is None else {
-        refuse_model_effect_content("LocalOriginalModelContentUnavailable")
-      }
-      let start = work.lookup_entries
-        .map(entries => entries.length())
-        .unwrap_or(0)
-      self.capture_model_content_in_original_read(
-        journal, run, scope, host, item, offset, work, store, installation, record_bytes,
-        files, live, connection, adoption_cid, completed, ports,
-      )
-      if work.lookup_entries is Some(entries) {
-        item.entries = Some((work, start, entries.length()))
-      }
+  Some(async fn(host, offset, item, borrow_managed) raise Error {
+    guard items.get(offset) is Some(selected) &&
+      physical_equal(selected, item) &&
+      scopes.get(item.model) is Some(scope) &&
+      self.first._retained_models.get(item.model) is Some(original) &&
+      physical_equal(original.graph, item.graph) &&
+      item.lookup is None else {
+      refuse_model_effect_content("LocalOriginalModelContentUnavailable")
     }
+    let start = work.lookup_entries
+      .map(entries => entries.length())
+      .unwrap_or(0)
+    self.capture_model_content_in_original_read(
+      journal, run, scope, host, item, offset, work, store, installation, record_bytes,
+      files, live, connection, adoption_cid, completed, ports, borrow_managed,
+    )
+    if work.lookup_entries is Some(entries) {
+      item.entries = Some((work, start, entries.length()))
+    }
+    ports.with_request(journal, () => {
+      guard item.lookup is Some(lookup) &&
+        @local.bind_installed_effect_managed_keyed_host(
+          run,
+          host,
+          lookup,
+          item.graph,
+        )
+        is Ok(_) else {
+        refuse_model_effect_content("LocalOriginalContentAssemblyUnavailable")
+      }
+    })
   })
 }
 
@@ -126,6 +146,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   adoption_cid : String,
   source_completed_at : String,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
+  borrow_managed : @strategy.CapturedManagedRelationRead,
 ) -> Unit raise Error {
   let keyed = item.keyed
   let first = self.first
@@ -164,6 +185,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       host,
       limits.input.rows.operation_entries,
       limits.identity.wire.max_bytes,
+      Some(borrow_managed),
     ).unwrap_or_else(() => {
       refuse_model_effect_content("LocalOriginalModelKeyedLeftUnavailable")
     })
@@ -183,74 +205,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
         raise NativeLocalFileEffectContentIssue::Model(
           "LocalSourceAuthorizationUnavailable", issue,
         )
-    }
-  }
-  let left = match left {
-    Some(left) => left
-    None => {
-      let prefix = ports.with_request(journal, () => {
-        @local.start_installed_original_composed_keyed_host_prefix(
-          run,
-          scope,
-          compiled,
-          first.definition,
-          item.graph,
-          keyed,
-          inputs,
-          host,
-          limits.input,
-          limits.measurement,
-        ).unwrap_or_else(() => {
-          refuse_model_effect_content("LocalOriginalModelPrefixUnavailable")
-        })
-      })
-      item.prefix = Some(prefix)
-      let mut done = false
-      while !done {
-        // The prefix borrows completed inputs. Retain the existing current
-        // Source check at the common prefix quantum.
-        for selected in first._retained_sources {
-          match selected._retained_reader {
-            Rows(binding) => authorize(selected._retained_source, binding.view)
-            Files(file, listing) => {
-              let binding = file._retained_listings
-                .iter()
-                .find_first(pair => physical_equal(pair.0, listing))
-                .unwrap_or_else(() => {
-                  refuse_model_effect_content("LocalOriginalSourceUnavailable")
-                }).1
-              authorize(selected._retained_source, binding.listing)
-            }
-          }
-        }
-        done = ports.with_request(journal, () => {
-          match
-            @local.advance_client_original_composed_keyed_prefix(prefix, 31) {
-            Ok(@compute_local.Complete(_, ..)) => true
-            Ok(@compute_local.Continue(..)) => false
-            _ => {
-              if @local.client_original_composed_keyed_prefix_workspace_failure(
-                  prefix,
-                )
-                is Some(issue) {
-                raise NativeLocalDirectFileEffectIssue::Execution(
-                  @local.Driver(issue),
-                )
-              }
-              refuse_model_effect_content("LocalOriginalModelPrefixUnavailable")
-            }
-          }
-        })
-      }
-      ports.with_request(journal, () => {
-        @local.complete_client_original_composed_keyed_prefix(
-          prefix,
-          limits.input.rows.operation_entries,
-          limits.identity.wire.max_bytes,
-        ).unwrap_or_else(() => {
-          refuse_model_effect_content("LocalOriginalModelKeyedLeftUnavailable")
-        })
-      })
     }
   }
   let (lookup, rows, binding_wire, response_bytes) = ports.with_request(

@@ -1336,6 +1336,7 @@ fn combined_source_unit_completed_fixture(
           client_composed_keyed_host_inputs_match(
             run,
             infers[0],
+            occurrence.task,
             ledger,
             captures,
             [WholeSourceOriginal(right.2), WholeSourceOriginal(left.2)],
@@ -1346,6 +1347,7 @@ fn combined_source_unit_completed_fixture(
           client_composed_keyed_host_inputs_match(
             run,
             infers[0],
+            occurrence.task,
             ledger,
             captures,
             [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
@@ -1356,6 +1358,7 @@ fn combined_source_unit_completed_fixture(
           client_composed_keyed_host_inputs_match(
             run,
             infers[0],
+            occurrence.task,
             ledger,
             [captures[1], captures[0]],
             [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
@@ -1374,6 +1377,7 @@ fn combined_source_unit_completed_fixture(
           client_composed_keyed_host_inputs_match(
             run,
             infers[0],
+            occurrence.task,
             foreign,
             captures,
             [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
@@ -1384,6 +1388,7 @@ fn combined_source_unit_completed_fixture(
           client_composed_keyed_host_inputs_match(
             run,
             infers[0],
+            occurrence.task,
             ledger,
             captures,
             [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],

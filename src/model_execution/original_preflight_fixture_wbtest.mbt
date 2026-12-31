@@ -36,10 +36,13 @@ fn original_preflight_fixture(
     None,
     @publication_host.client_standard_program_preparation_limits(),
   ).unwrap()
-  let infer_step = 2
-  let owner = @publication_host.client_infer_prefix_owner(
-    prepared, 0, infer_step,
+  let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
+    prepared,
   ).unwrap()
+  let (_, _, infer_step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
   let node = @lower.node_at(@lower.bound_preparation(owner), infer_step).unwrap()
   guard @lower.payload(node) is @lower.Infer(infer) &&
     @lower.node_input_target(node, 0) is Some(target) else {
@@ -51,9 +54,8 @@ fn original_preflight_fixture(
     #|{"backoff_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","default_publication":"outcomes","max_attempts_per_slot":2,"max_total_attempts":4,"max_total_cost_units":0,"max_total_duration_ms":1000,"max_total_token_reservation":128,"max_total_wire_bytes":4000,"media_input_contracts":{},"model_task_contract_cid":"TASK","retry_classification_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","version":"actql-model-execution-contract/0.1"}
   let unsigned = unsigned.replace(old="TASK", new=task_cid)
   let identity = "sha256:" + @sha.hex(@utf8.encode(unsigned))
-  let execution = @publication_host.read_prepared_client_infer_model_execution(
-    prepared,
-    infer_step,
+  let execution = @publication_host.read_client_infer_occurrence_model_execution(
+    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
     @utf8.encode(
       unsigned.replace(
         old="\"version\":",
@@ -65,9 +67,8 @@ fn original_preflight_fixture(
     100000,
   ).unwrap()
   let sequence_limits = @publication_host.client_standard_values_sequence_limits()
-  let plan = @publication_host.issue_prepared_client_infer_plan_graph(
-    prepared,
-    infer_step,
+  let plan = @publication_host.issue_prepared_client_composed_infer_plan_graph(
+    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
     execution,
     "sha256:" + "b".repeat(64),
     "sha256:" + "c".repeat(64),
@@ -83,8 +84,17 @@ fn original_preflight_fixture(
     10000,
     100,
   ).unwrap()
-  let compilation = @publication_host.issue_prepared_client_infer_compilation(
-    prepared, plan, manifests, 1000, 10000, 1000000, 100000, 100,
+  let compilation = @publication_host.issue_prepared_client_multi_infer_compilation(
+    prepared,
+    [plan],
+    manifests,
+    @publication_host.client_standard_values_sequence_limits(),
+    1000,
+    10000,
+    1000000,
+    100000,
+    100,
+    source_free_policy=None,
   ).unwrap()
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,

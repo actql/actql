@@ -67,9 +67,8 @@ test "generated Content and Infer share checked Plan components without syntheti
   // admit provider bodies, media transport or current egress authority.
   let execution_wire =
     #|{"backoff_contract_cid":"sha256:739f886f72a9d0393470b92ccc3eb6a3a00f0616ed2d6f61df714f429de99d56","default_publication":"outcomes","max_attempts_per_slot":1,"max_total_attempts":1,"max_total_cost_units":0,"max_total_duration_ms":500,"max_total_token_reservation":33,"max_total_wire_bytes":133072,"media_input_contracts":{"document":"sha256:03213e7e836021f73b99d57eb5ea5855cd8430cd85b4a4079a8d92eede531507"},"model_task_contract_cid":"sha256:836444f3888092768af981447509670f2efc05bc047bf2665a951603c93b160d","retry_classification_contract_cid":"sha256:0c53e62a9c01afcf23a2036a06dd0b5e47653e943cae76d48bee1c84c11efb90","self_cid":"sha256:4393328509ccd287c21d7cc029062dd0f5833907fcdd81d4adf33ef493950097","version":"actql-model-execution-contract/0.1"}
-  let execution = @publication_host.read_prepared_client_infer_model_execution(
-    prepared,
-    step,
+  let execution = @publication_host.read_client_infer_occurrence_model_execution(
+    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
     @utf8.encode(execution_wire),
     "sha256:4393328509ccd287c21d7cc029062dd0f5833907fcdd81d4adf33ef493950097",
     { max_bytes: 100000, max_nodes: 10000, max_depth: 100, max_members: 10, },
@@ -128,8 +127,17 @@ test "generated Content and Infer share checked Plan components without syntheti
     10000,
     100,
   ).unwrap()
-  let compilation = @publication_host.issue_prepared_client_infer_compilation(
-    prepared, graph, manifests, 1000, 1000, 100000, 10000, 100,
+  let compilation = @publication_host.issue_prepared_client_multi_infer_compilation(
+    prepared,
+    [graph],
+    manifests,
+    @publication_host.client_standard_values_sequence_limits(),
+    1000,
+    1000,
+    100000,
+    10000,
+    100,
+    source_free_policy=None,
   ).unwrap()
   assert_true(
     @publication_host.client_task_compilation_serialization(compilation)
@@ -1583,7 +1591,6 @@ test "serialized Infer cancellation and mapping exhaustion preserve generation c
 fn generated_original_startup_plan(
   prepared : @publication_host.PreparedClientProgram,
 ) -> @publication_host.ClientInferPlanGraph raise {
-  let step = 3
   let policy = @publication_host.admit_source_free_result_policy_body(
     "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563", "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
     10000, 1000, 20,
@@ -1613,9 +1620,8 @@ fn generated_original_startup_plan(
   // admit provider bodies, media transport or current egress authority.
   let execution_wire =
     #|{"backoff_contract_cid":"sha256:739f886f72a9d0393470b92ccc3eb6a3a00f0616ed2d6f61df714f429de99d56","default_publication":"outcomes","max_attempts_per_slot":1,"max_total_attempts":1,"max_total_cost_units":0,"max_total_duration_ms":500,"max_total_token_reservation":33,"max_total_wire_bytes":133072,"media_input_contracts":{"document":"sha256:03213e7e836021f73b99d57eb5ea5855cd8430cd85b4a4079a8d92eede531507"},"model_task_contract_cid":"sha256:836444f3888092768af981447509670f2efc05bc047bf2665a951603c93b160d","retry_classification_contract_cid":"sha256:0c53e62a9c01afcf23a2036a06dd0b5e47653e943cae76d48bee1c84c11efb90","self_cid":"sha256:4393328509ccd287c21d7cc029062dd0f5833907fcdd81d4adf33ef493950097","version":"actql-model-execution-contract/0.1"}
-  let execution = @publication_host.read_prepared_client_infer_model_execution(
-    prepared,
-    step,
+  let execution = @publication_host.read_client_infer_occurrence_model_execution(
+    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
     @utf8.encode(execution_wire),
     "sha256:4393328509ccd287c21d7cc029062dd0f5833907fcdd81d4adf33ef493950097",
     { max_bytes: 100000, max_nodes: 10000, max_depth: 100, max_members: 10, },

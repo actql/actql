@@ -206,8 +206,6 @@ test "Model original graph parts keep tighter codec bounds and refuse foreign or
 ///|
 test "composed INFER selects its checked JOIN task rather than task zero" {
   let prepared = client_composed_infer_test_program()
-  // The existing one-task component selection remains scoped to its input.
-  assert_eq(prepared_client_infer_step(prepared), None)
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   assert_eq(client_infer_occurrence_coordinates(occurrence), (3, 2, 2))
   assert_true(client_infer_occurrence_matches(occurrence, prepared))

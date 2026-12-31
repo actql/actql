@@ -8,20 +8,30 @@ test "Infer compilation reaches the shared Run owner with the checked barrier" {
         "[\"id\",\"outcome\",\"value\"]"
       },
     )
-    assert_eq(prepared_client_infer_target_name(prepared, 2), Some("captured"))
-    let graph = client_infer_material_test_graph(prepared)
-    let compilation = issue_prepared_client_infer_compilation(
+    let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+    assert_eq(client_infer_occurrence_target_name(occurrence), Some("captured"))
+    let graph = issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+      run_materials_limits().sequence,
+      100000,
+      10000,
+      100,
+    ).unwrap()
+    let compilation = issue_prepared_client_multi_infer_compilation(
       prepared,
-      graph,
+      [graph],
       run_materials_manifests(),
+      client_standard_values_sequence_limits(),
       1000,
       1000,
       100000,
       10000,
       100,
+      source_free_policy=None,
     ).unwrap()
     assert_true(
-      client_task_compilation_infer(compilation) is Some(selected) &&
+      client_task_compilation_infers(compilation) is [selected] &&
       physical_equal(selected, graph),
     )
     assert_eq(client_task_compilation_result_names(compilation), ["answer"])
@@ -62,10 +72,23 @@ test "Infer compilation reaches the shared Run owner with the checked barrier" {
       10000,
       100,
     ).unwrap()
+    let aoa = @json.parse(
+      "[{\"logical_cid\":\"" +
+      graph.input_fragment_cid +
+      "\",\"node_id\":\"" +
+      graph.input.node_id +
+      "\"}]",
+    )
+    let expected_aoa = @canonical.cid_value(
+      @canonical.from_json(aoa, 1000, 100, 10000),
+      10000,
+      1000,
+      100,
+    )
     assert_true(
       @canonical.object_field(compiled, "aoa_logical_cid")
       is Some(@canonical.String(actual)) &&
-      actual == graph.input_fragment_cid,
+      actual == expected_aoa,
     )
     let admitted = issue_client_task_compiled_run(
       prepared,
@@ -122,7 +145,7 @@ test "Infer compilation reaches the shared Run owner with the checked barrier" {
       Some(("data_policy", policy_cid, policy_wire)),
     )
     assert_true(
-      client_compiled_run_infer(admitted) is Some(selected) &&
+      client_compiled_run_infers(admitted) is [selected] &&
       physical_equal(selected, graph),
     )
     let definition = issue_client_compiled_run_definition(
@@ -199,17 +222,19 @@ test "Infer compilation reaches the shared Run owner with the checked barrier" {
       projected,
     )
     assert_true(
-      issue_prepared_client_infer_compilation(
+      issue_prepared_client_multi_infer_compilation(
         client_infer_prefix_test_program(),
-        graph,
+        [graph],
         run_materials_manifests(),
+        client_standard_values_sequence_limits(),
         1000,
         1000,
         100000,
         10000,
         100,
+        source_free_policy=None,
       )
-      is Err(ForeignInferOwner),
+      is Err(Graph(UnsupportedGraph)),
     )
   }
 }

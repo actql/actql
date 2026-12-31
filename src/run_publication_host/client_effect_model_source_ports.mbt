@@ -235,9 +235,18 @@ fn model_effect_keyed_sibling_import_matches(
   sibling : ClientInferOccurrence,
   keyed : ClientKeyedAcquisition,
 ) -> Bool {
-  guard original.stage < sibling.stage &&
+  guard original.task < sibling.task &&
     client_infer_composed_source_origin_matches(original, sibling) else {
     return false
+  }
+  if original.stage == sibling.stage {
+    return checked_keyed_source_original(
+        original.owner,
+        Some(original),
+        1000000,
+      )
+      is Ok(Some((check, _))) &&
+      physical_equal(check, keyed.check)
   }
   let program = @strategy.graph_program(original.owner.graph)
   for
@@ -265,9 +274,7 @@ pub fn client_infer_composed_sources_needs_keyed_result(
   sources : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
 ) -> Bool {
-  sources.keyed is Some(_) &&
-  client_infer_occurrence_coordinates(sources.occurrence) !=
-  client_infer_occurrence_coordinates(occurrence)
+  sources.keyed is Some(_) && sources.occurrence.stage != occurrence.stage
 }
 
 ///|

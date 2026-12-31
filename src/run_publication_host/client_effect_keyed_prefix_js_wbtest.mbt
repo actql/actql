@@ -790,6 +790,7 @@ fn prepare_split_keyed_compute_host(
       256,
       100000,
       () => true,
+      acquire_input=(_, _) => None,
     )
   }
   (execute, open_scope, input.row, sequences)

@@ -530,6 +530,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
       256,
       100000,
       execution_current,
+      acquire_input=(_, _) => None,
       scheduled_model=Some(driver),
     ) {
     Ok(value) => value

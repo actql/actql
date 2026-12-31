@@ -86,7 +86,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     @publication_store.Store,
   ) -> @local.LocalModelDispatchRefusal? raise Error,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-  capture_keyed : (async (@strategy.CapturedEffectRunDAG) -> Unit raise Error)?,
+  capture_keyed : NativeModelKeyedCapture?,
   waiting : ((NativeClientMockModelWork, (Error) -> Unit) -> Result[
     @local.LocalScheduledModelStep,
     @local.LocalValuesExecutionIssue,
@@ -201,6 +201,23 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       256,
       100000,
       current,
+      acquire_input=(task, borrow_managed) => {
+        guard capture_keyed is Some(capture) else { return None }
+        for offset, item in self.model_lookups {
+          if item.at.1 == task {
+            return Some(async fn() noraise {
+              capture(captured, offset, item, borrow_managed) catch {
+                issue => {
+                  report(issue)
+                  return Err(@local.Compute(issue))
+                }
+              }
+              Ok(())
+            })
+          }
+        }
+        None
+      },
       scheduled_model=Some(driver),
       carrier_storage=snapshots.map(ports => ports.0),
       cleanup_ready=Some(() => {
@@ -341,31 +358,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
           }
           if index != next_model {
             raise NativeLocalFileEffectModelIssue::PlanUnavailable
-          }
-          if index == 0 {
-            // A managed producer's completed bridge is staged by the same
-            // import pin. The keyed prefix can now read that original input.
-            if capture_keyed is Some(capture) {
-              capture(captured)
-            }
-          }
-          // Only the current Task can borrow its own completed lookup. The
-          // immutable holdings for later Tasks precede the first Checkpoint.
-          if self.model_lookup(work.graph) is Some(item) {
-            ports.with_request(journal, () => {
-              guard item.lookup is Some(lookup) &&
-                @local.bind_installed_effect_managed_keyed_host(
-                  run,
-                  captured,
-                  lookup,
-                  work.graph,
-                )
-                is Ok(_) else {
-                refuse_model_effect_content(
-                  "LocalOriginalContentAssemblyUnavailable",
-                )
-              }
-            })
           }
           if index != 0 {
             let input = first_input.require_original_effect_model_source_input()

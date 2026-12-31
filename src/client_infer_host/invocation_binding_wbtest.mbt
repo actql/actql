@@ -27,15 +27,17 @@ fn invocation_fixture_compiled(
   } else {
     active.plan.unwrap()
   }
-  let compilation = @publication_host.issue_prepared_client_infer_compilation(
+  let compilation = @publication_host.issue_prepared_client_multi_infer_compilation(
     active.prepared.unwrap(),
-    plan,
+    [plan],
     manifests,
+    @publication_host.client_standard_values_sequence_limits(),
     1000,
     10000,
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let compiled = @publication_host.issue_client_task_compiled_run(
     active.prepared.unwrap(),

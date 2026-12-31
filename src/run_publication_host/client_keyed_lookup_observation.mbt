@@ -14,6 +14,28 @@ pub fn issue_client_keyed_lookup_observation(
   authority_scope_cid : String,
   observed_at : String,
 ) -> Result[ClientKeyedLookupObservation, ClientKeyedRequestIssue] {
+  if client_keyed_lookup_task_completed(lookup) {
+    guard lookup.left.composed is Some(original) &&
+      client_composed_keyed_original_model_plan(original) is Some(plan) &&
+      client_model_keyed_observation_sources_match(
+        lookup,
+        plan.occurrence,
+        original.sources,
+      ) &&
+      lookup.identity_receipt is Some(receipt) &&
+      lookup.native_completion is Some(completed) &&
+      authority_scope_cid == completed.authority_scope_cid else {
+      return Err(Assembly("observation_unavailable"))
+    }
+    return Ok({
+      lookup,
+      input: completed.input,
+      source: completed.source,
+      logical_relation_cid: @execution.logical_relation_cid(
+        @execution.completed_relation_export_identity(receipt),
+      ),
+    })
+  }
   let read = match finish_client_keyed_lookup_input(lookup) {
     Ok(value) => value
     Err(issue) => return Err(issue)

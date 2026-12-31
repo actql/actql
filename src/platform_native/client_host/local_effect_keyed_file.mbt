@@ -243,11 +243,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
   let unavailable = NativeLocalFileEffectAcquisitionIssue::InputUnavailable
   let (host, captured) = ports.with_request(journal, () => {
     let (host, captured, _) = match
-      @local.open_installed_effect_managed_host(
-        run,
-        self.first.bound,
-        sources,
-      ) {
+      @local.open_installed_effect_managed_host(run, self.first.bound, sources) {
       Ok(Some(value)) => value
       Ok(None) => raise unavailable
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
@@ -269,7 +265,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
   }
   captures.append(self.acquisition.captured_inputs)
   let dag = @strategy.captured_effect_run_dag(captured)
-  guard @host.bound_client_keyed_source_port(keyed, @strategy.captured_dag_graph(dag))
+  guard @host.bound_client_keyed_source_port(
+      keyed,
+      @strategy.captured_dag_graph(dag),
+    )
     is Some((_, slot, _)) else {
     raise unavailable
   }
@@ -296,7 +295,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
       }
       match
         @local.open_retained_effect_local_tasks_guarded(
-          host, captured, 256, 100000, execution_current,
+          host,
+          captured,
+          256,
+          100000,
+          execution_current,
+          acquire_input=(_, _) => None,
         ) {
         Ok(value) => value
         Err(issue) => {

@@ -716,18 +716,6 @@ pub fn NativeLocalFileEffectWork::close_request(
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  for item in self.model_lookups {
-    guard item.prefix is Some(prefix) else { continue }
-    let original = @local.client_original_composed_keyed_prefix_execution(
-      prefix,
-    )
-    @local.cancel_client_serialization_prefix(original) |> ignore
-    match @local.cleanup_client_serialization_prefix(original) {
-      Err(_) => return Ok(false)
-      Ok(false) => return Ok(false)
-      Ok(true) => item.prefix = None
-    }
-  }
   for read in self.keyed_reads {
     match
       read.release((original, _) => {

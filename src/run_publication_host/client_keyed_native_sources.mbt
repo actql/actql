@@ -569,9 +569,18 @@ pub fn client_keyed_native_source_evidence(
   lookup : ClientKeyedLookupInput,
   index : Int32,
 ) -> ClientKeyedNativeSourceEvidence? {
-  guard client_keyed_native_left_identity(lookup) is Some(_) else {
-    return None
+  let current = if client_keyed_lookup_task_completed(lookup) {
+    lookup.left.composed is Some(original) &&
+    client_composed_keyed_original_model_plan(original) is Some(plan) &&
+    client_model_keyed_observation_sources_match(
+      lookup,
+      plan.occurrence,
+      original.sources,
+    )
+  } else {
+    client_keyed_native_left_identity(lookup) is Some(_)
   }
+  guard current else { return None }
   guard lookup.native_sources is Some(state) else { return None }
   state.sources.get(index)
 }

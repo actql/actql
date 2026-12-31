@@ -33,15 +33,17 @@ fn original_serialization_test_run(
     100000,
     100,
   ).unwrap()
-  let compilation = issue_prepared_client_infer_compilation(
+  let compilation = issue_prepared_client_multi_infer_compilation(
     owner,
-    plan,
+    [plan],
     run_materials_manifests(),
+    client_standard_values_sequence_limits(),
     1000,
     1000,
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let compiled = issue_client_task_compiled_run(
     owner,

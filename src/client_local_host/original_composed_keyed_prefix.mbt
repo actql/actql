@@ -892,7 +892,7 @@ pub fn start_installed_original_composed_keyed_host_prefix(
         return Err(Unavailable)
       }
       if !@publication_host.client_composed_keyed_host_inputs_match(
-          host, plan, ledger, sources, host_sources, inputs,
+          host, plan, task, ledger, sources, host_sources, inputs,
         ) {
         return Err(Unavailable)
       }
@@ -1017,8 +1017,9 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(
   host : @strategy.CapturedEffectRunDAG,
   max_entries : Int32,
   max_name_bytes : Int32,
+  borrow_managed : @strategy.CapturedManagedRelationRead?,
 ) -> Result[
-  @publication_host.ClientKeyedLeftRead?,
+  @publication_host.ClientKeyedLeftRead,
   @publication_host.ClientKeyedRequestIssue,
 ] {
   guard !owner.source_free_opening &&
@@ -1032,13 +1033,14 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(
     selected.model is Some(model) &&
     physical_equal(model.compiled, compiled) &&
     physical_equal(model.definition, definition) &&
-    prepared_installed_effect_model_sequence(selected, plan) is Ok(sequence) &&
+    prepared_installed_effect_model_sequence(selected, plan) is Ok(_) &&
+    selected.sequences.get(at.1) is Some(sequence) &&
     owner.source_free_captured is Some(run) &&
     physical_equal(run, @strategy.captured_effect_run_dag(host)) else {
     return Err(@publication_host.ForeignLeft)
   }
   @publication_host.prepare_client_original_composed_keyed_host_input_left(
     scope, compiled, definition, plan, keyed, rows, host, sequence, max_entries,
-    max_name_bytes,
+    max_name_bytes, borrow_managed,
   )
 }

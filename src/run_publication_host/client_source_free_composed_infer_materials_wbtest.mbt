@@ -28,7 +28,7 @@ fn source_free_composed_infer_materials_fixture() -> (
     source_free_policy=None,
   ).unwrap()
   assert_true(compilation.infer is None)
-  assert_eq(prepared_client_infer_step(prepared), Some(2))
+  assert_eq(client_infer_occurrence_coordinates(occurrence), (1, 0, 2))
   let compiled = issue_client_task_compiled_run(
     prepared,
     compilation,

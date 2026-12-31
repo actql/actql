@@ -277,12 +277,11 @@ pub fn admit_client_infer_composed_sources_owned(
     (Some(value), Some((expected, _))) => {
       let acquisition = value.lookup.left.acquisition
       guard physical_equal(acquisition.check, expected) &&
-        client_composed_keyed_lookup_sources_match(
+        client_model_keyed_observation_sources_match(
           value.lookup,
           occurrence,
           captures,
         ) &&
-        client_keyed_lookup_observation_wires(value) is Some(_) &&
         acquisition.composed_model_input_slot() is Some(source_input) &&
         @planning.keyed_source_evidence_facts(acquisition.facts) is Some(facts) else {
         return Err(ForeignInput)
@@ -444,29 +443,14 @@ pub fn client_infer_composed_sources_matches(
         Ok(None) => ()
         _ => return false
       }
-    Some((_, keyed, _)) => {
-      let inherited_host = client_infer_occurrence_coordinates(original) !=
-        client_infer_occurrence_coordinates(occurrence) &&
-        keyed.lookup.left.composed
-        .map(value => value.host is Some(_))
-        .unwrap_or(false)
-      if inherited_host {
-        if !client_composed_keyed_retained_observation_sources_match(
-            keyed.lookup,
-            original,
-            value.inputs.map(input => input.source),
-          ) {
-          return false
-        }
-      } else if !client_composed_keyed_lookup_sources_match(
+    Some((_, keyed, _)) =>
+      if !client_model_keyed_observation_sources_match(
           keyed.lookup,
           original,
           value.inputs.map(input => input.source),
-        ) ||
-        client_keyed_lookup_observation_wires(keyed) is None {
+        ) {
         return false
       }
-    }
   }
   true
 }
@@ -736,7 +720,14 @@ pub fn client_infer_composed_keyed_lookup(
     client_infer_occurrence_coordinates(occurrence) {
     return None
   }
-  value.keyed.map(entry => entry.1.lookup)
+  value.keyed.bind(entry => {
+    let lookup = entry.1.lookup
+    if client_keyed_lookup_task_completed(lookup) {
+      None
+    } else {
+      Some(lookup)
+    }
+  })
 }
 
 ///|
