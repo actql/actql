@@ -3,6 +3,19 @@ fn original_input_capacity_run(
   prepared : @publication_host.PreparedClientProgram,
   plan : @publication_host.ClientInferPlanGraph,
 ) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
+  let compiled = original_input_capacity_compiled(prepared, plan)
+  let definition = @publication_host.issue_client_compiled_run_definition(
+    compiled, "original-input", "run", "2026-10-12T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  (compiled, definition)
+}
+
+///|
+fn original_input_capacity_compiled(
+  prepared : @publication_host.PreparedClientProgram,
+  plan : @publication_host.ClientInferPlanGraph,
+  sequence_limits~ : @lower.SequenceLimits = @publication_host.client_standard_values_sequence_limits(),
+) -> @publication_host.ClientCompiledRun {
   let manifests = @publication_host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),
     @environment.compiler_barrier_contract_manifest_wire(),
@@ -10,29 +23,32 @@ fn original_input_capacity_run(
     10000,
     100,
   ).unwrap()
-  let compilation = @publication_host.issue_prepared_client_multi_infer_compilation(
+  let construction = @publication_host.measure_prepared_client_model_compilation_construction(
     prepared,
     [plan],
     manifests,
-    @publication_host.client_standard_values_sequence_limits(),
-    1000,
-    10000,
-    1000000,
-    100000,
-    100,
-    source_free_policy=None,
+    sequence_limits,
+    {
+      ..@publication_host.client_standard_pure_compilation_limits(),
+      max_executable_plan_bytes: 1000000,
+    },
   ).unwrap()
-  let compiled = @publication_host.issue_client_task_compiled_run(
+  let compilation = @publication_host.issue_measured_client_multi_infer_compilation(
+    prepared,
+    [plan],
+    manifests,
+    sequence_limits,
+    construction,
+    source_free_policy=None,
+    nodes_out=None,
+  ).unwrap()
+  @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,
     "sha256:" + "a".repeat(64),
     "sha256:" + "b".repeat(64),
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let definition = @publication_host.issue_client_compiled_run_definition(
-    compiled, "original-input", "run", "2026-10-12T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  (compiled, definition)
 }
 
 ///|

@@ -331,13 +331,17 @@ fn build_client_keyed_native_source_evidence(
     is Some(document_controls) else {
     return Err(Assembly("capacity_overflow"))
   }
-  let constructed = with_keyed_protocol_construction(
+  let constructed = with_measured_keyed_protocol_construction(
     lookup,
-    max_bytes,
     7L,
     max_nodes,
     max_depth,
-    fn(_) {
+    order_fields,
+    document_controls,
+    funding => {
+      let before_body = (bytes, nodes, depth) => {
+        funding.before_evidence(bytes, nodes, depth)
+      }
       guard !lookup.closed &&
         lookup.left.lookup_issue is None &&
         lookup.native_left_identity is Some(same) &&
@@ -355,6 +359,7 @@ fn build_client_keyed_native_source_evidence(
               identity,
               input,
               task~,
+              before_body~,
             )
           Query(requirement) =>
             issue_captured_source_input_logical(
@@ -363,10 +368,12 @@ fn build_client_keyed_native_source_evidence(
               identity,
               requirement,
               task~,
+              before_body~,
             )
         }) {
         Ok(value) => value
-        Err(issue) => return Err(SourceLogical(issue))
+        Err(issue) =>
+          return Err(funding.refusal.unwrap_or(SourceLogical(issue)))
       }
       guard (match original {
           Whole(input) => @planning.source_acquisition_evidence_facts(input)
@@ -389,9 +396,11 @@ fn build_client_keyed_native_source_evidence(
               authority,
               facts.source_data_policy_cid,
               observed_at,
+              before_body~,
             ) {
             Ok(value) => value
-            Err(issue) => return Err(SourceObservation(issue))
+            Err(issue) =>
+              return Err(funding.refusal.unwrap_or(SourceObservation(issue)))
           }
         }
         LiveQuery(row, acquisition) => {
@@ -411,9 +420,11 @@ fn build_client_keyed_native_source_evidence(
               authority,
               facts.source_data_policy_cid,
               observed_at,
+              before_body~,
             ) {
             Ok(value) => value
-            Err(issue) => return Err(SourceObservation(issue))
+            Err(issue) =>
+              return Err(funding.refusal.unwrap_or(SourceObservation(issue)))
           }
         }
         BorrowedQuery(row, issue) => {
@@ -430,6 +441,7 @@ fn build_client_keyed_native_source_evidence(
               authority,
               facts.source_data_policy_cid,
               observed_at,
+              before_body,
             )
             is Some(value) &&
             @publication.admit_completed_source_observation_binding(
@@ -444,7 +456,7 @@ fn build_client_keyed_native_source_evidence(
               max_depth,
             )
             is Ok(_) else {
-            return Err(ForeignLeft)
+            return Err(funding.refusal.unwrap_or(ForeignLeft))
           }
           value
         }
@@ -452,31 +464,11 @@ fn build_client_keyed_native_source_evidence(
           guard @publication.run_evidence_value_json(logical) == saved_logical else {
             return Err(ForeignLeft)
           }
-          let mut refusal : ClientKeyedRequestIssue? = None
-          guard restore_client_invocation_source_evidence(
-              saved_evidence,
-              max_bytes,
-              max_nodes,
-              max_depth,
-              extra => {
-                match
-                  keyed_lookup_body_grow(
-                    lookup,
-                    lookup.retained_bytes,
-                    lookup.execution_bytes,
-                    extra,
-                    None,
-                  ) {
-                  Ok(_) => true
-                  Err(issue) => {
-                    refusal = Some(issue)
-                    false
-                  }
-                }
-              },
+          guard admit_client_invocation_source_evidence(
+              saved_evidence, max_bytes, max_nodes, max_depth, before_body,
             )
             is Some(value) else {
-            return Err(refusal.unwrap_or(ForeignLeft))
+            return Err(funding.refusal.unwrap_or(ForeignLeft))
           }
           guard @publication.admit_model_source_observation(
               value,
@@ -494,25 +486,19 @@ fn build_client_keyed_native_source_evidence(
           value
         }
       }
-      let request_document = match original {
-        Query(requirement) =>
-          @planning.query_material_request(
-            @planning.query_requirement_material(requirement),
-          )
-        Whole(input) =>
-          match
-            @acquisition.parameterized_request_canonical_document(
-              @acquisition.source_acquisition_request(input),
-              max_bytes,
-              max_nodes,
-              max_depth,
-            ) {
-            Ok(value) => value
-            Err(issue) => return Err(Wire(issue))
-          }
+      let (request_document, request_cid) = match
+        funding.issue_request(
+          original,
+          max_bytes,
+          max_nodes,
+          max_depth,
+          Assembly("native_source_request_encoding"),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
-      // The final Ref-emission callback may retire the original. No derived
-      // artifact follows it without retaining that original current observation.
+      // Source issuance and reservation can return through the original
+      // current observer. Revalidate that original before deriving contracts.
       guard client_keyed_left_available(lookup.left) &&
         !lookup.closed &&
         lookup.left.lookup_issue is None &&
@@ -520,35 +506,27 @@ fn build_client_keyed_native_source_evidence(
         state.sources.length() == index else {
         return Err(Assembly("retired_native_source_metadata"))
       }
-      let request_cid = match
-        @sha.text_hex(@encode.document_text(request_document)) {
-        Ok(hash) => "sha256:" + hash
-        Err(_) => return Err(Assembly("native_source_request_encoding"))
-      }
-      let source_retention = match
-        @publication.issue_result_retention_for_data_policy(
-          retention,
-          facts.source_data_policy_cid,
-          max_bytes,
-          max_nodes,
-          max_depth,
+      match
+        funding.reserve_source_contracts(
+          identity, logical, observation, retention, max_bytes, max_nodes, max_depth,
         ) {
-        Ok(value) => value
-        Err(issue) => return Err(Identity(@publication.Contract(issue)))
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
       }
-      let (relation, ordering, scope) = match
-        @publication.issue_captured_source_input_relation(
+      let (relation, ordering, scope, source_retention) = match
+        issue_keyed_captured_source_contracts(
+          identity,
           logical,
           observation,
           request_cid,
-          @query.captured_source_relation_row_count(identity),
-          source_retention,
+          facts.source_data_policy_cid,
+          retention,
           max_bytes,
           max_nodes,
           max_depth,
         ) {
         Ok(value) => value
-        Err(issue) => return Err(Identity(issue))
+        Err(issue) => return Err(issue)
       }
       let result = {
         identity,
@@ -565,9 +543,16 @@ fn build_client_keyed_native_source_evidence(
       Ok(
         keyed_protocol_built(
           result,
-          contracts=[relation, ordering, scope, source_retention],
+          contracts=if physical_equal(source_retention, retention) {
+            [relation, ordering, scope]
+          } else {
+            [relation, ordering, scope, source_retention]
+          },
           evidence=[logical, observation],
-          texts=[@encode.document_text(request_document), request_cid],
+          texts=match original {
+            Query(_) => []
+            Whole(_) => [@encode.document_text(request_document), request_cid]
+          },
         ),
       )
     },
@@ -576,8 +561,6 @@ fn build_client_keyed_native_source_evidence(
       state.source_identity = None
       Ok(())
     },
-    copies=7,
-    extra_controls=document_controls,
   )
   let result = match constructed {
     Ok(settled) => settled.value
@@ -670,52 +653,33 @@ pub fn prepare_client_keyed_native_left_relation(
     native_left_relation_phase(lookup, state, composed.sources.length()) else {
     return Err(Assembly("incomplete_native_left_sources"))
   }
-  // All Source logical/observation issuers above admitted complete original
-  // captures. Never reinterpret unknown/partial external envelopes as complete.
-  // The declared-file consumer borrows already-retained Source bodies. Price
-  // its next closed envelopes from those original wires/CIDs, not the policy
-  // ceiling. Native's selected caller keeps its existing codec geometry.
-  let writer_bytes = if @publication.read_profile_uses_installed_rows(
-      component.profile,
-    ) {
-    let mut units = issuer.length().to_int64() +
-      policy.cid.length().to_int64() +
-      @publication.publication_contract_json(retention).length().to_int64() +
-      left.producer_contract_cid.length().to_int64() +
-      left.logical_value_cid.length().to_int64() +
-      left.relation_schema_cid.length().to_int64() +
-      left.computation_contract_cid.length().to_int64() +
-      client_request_authority_scope_cid(request).length().to_int64()
-    for source in state.sources {
-      let borrowed_units = @publication.publication_contract_json(
-          source.relation,
-        )
-        .length()
-        .to_int64() +
-        @publication.publication_contract_json(source.scope).length().to_int64()
-      guard @execution.checked_preparation_add_product(
-          units, borrowed_units, 1L,
-        )
-        is Some(next) else {
-        return Err(Assembly("capacity_overflow"))
-      }
-      units = next
-    }
-    guard @execution.checked_preparation_add_product(4096L, units, 6L)
-      is Some(bytes) else {
-      return Err(Assembly("capacity_overflow"))
-    }
-    Int64::min(bytes, max_bytes.to_int64()).to_int()
-  } else {
-    max_bytes
+  // The union borrows the already admitted, single-Source request entries.
+  // Fund its temporary index (including CID sort keys) from their actual count.
+  let source_count = state.sources.length().to_int64()
+  guard @execution.checked_preparation_add_product(0L, source_count, 230L)
+    is Some(sort_text) &&
+    @execution.preparation_representation_cost({
+      record_headers: 12L + 10L * source_count,
+      reference_slots: 32L + 14L * source_count,
+      scalar_words: 16L + 8L * source_count,
+      owned_utf16_units: sort_text,
+      owned_wire_bytes: 0L,
+    })
+    is Some(controls) else {
+    return Err(Assembly("capacity_overflow"))
   }
-  let constructed = with_keyed_protocol_construction(
+  let constructed = with_measured_keyed_protocol_construction(
     lookup,
-    writer_bytes,
-    state.sources.length().to_int64(),
+    source_count,
     max_nodes,
     max_depth,
-    fn(_) {
+    16,
+    controls,
+    funding => {
+      let before_body = (name, shape) => funding.before_contract(name, shape)
+      let before_occurrence = (bytes, nodes, depth) => {
+        funding.before_evidence(bytes, nodes, depth)
+      }
       guard native_left_relation_original(
           lookup,
           state,
@@ -732,23 +696,24 @@ pub fn prepare_client_keyed_native_left_relation(
       let scope = match
         @publication.issue_combined_acquisition_scope(
           state.sources.map(value => value.scope),
-          writer_bytes,
+          max_bytes,
           max_nodes,
           max_depth,
+          before_body=Some(before_body),
         ) {
         Ok(value) => value
-        Err(issue) => return Err(Identity(issue))
+        Err(issue) => return Err(funding.refusal.unwrap_or(Identity(issue)))
       }
       let selected_retention = match
-        @publication.issue_result_retention_for_data_policy(
+        funding.issue_retention(
           retention,
           policy.cid,
-          writer_bytes,
+          max_bytes,
           max_nodes,
           max_depth,
         ) {
         Ok(value) => value
-        Err(issue) => return Err(Identity(@publication.Contract(issue)))
+        Err(issue) => return Err(issue)
       }
       // Derivation inputs are a sorted distinct CID set (artifacts.md), while
       // state.sources and the checked computation retain every actual occurrence.
@@ -776,12 +741,13 @@ pub fn prepare_client_keyed_native_left_relation(
           policy.cid,
           issuer,
           client_request_authority_scope_cid(request),
-          writer_bytes,
+          max_bytes,
           max_nodes,
           max_depth,
+          before_body=before_occurrence,
         ) {
         Ok(value) => value
-        Err(issue) => return Err(Derivation(issue))
+        Err(issue) => return Err(funding.refusal.unwrap_or(Derivation(issue)))
       }
       let artifact = match
         @publication.issue_computed_input_relation(
@@ -790,29 +756,30 @@ pub fn prepare_client_keyed_native_left_relation(
           selected_retention,
           left.rows,
           "complete",
-          writer_bytes,
+          max_bytes,
           max_nodes,
           max_depth,
+          before_body=Some(before_body),
         ) {
         Ok(value) => value
-        Err(issue) => return Err(Identity(issue))
+        Err(issue) => return Err(funding.refusal.unwrap_or(Identity(issue)))
       }
       let result = { artifact, ordering, scope, retention: selected_retention, }
-      Ok(
-        keyed_protocol_built(result, contracts=[
-          artifact,
-          scope,
-          selected_retention,
-          @publication.result_ordering_evidence_contract(ordering),
-          @publication.result_ordering_derivation_contract(ordering),
-        ]),
-      )
+      let contracts = [
+        artifact,
+        scope,
+        @publication.result_ordering_evidence_contract(ordering),
+        @publication.result_ordering_derivation_contract(ordering),
+      ]
+      if !physical_equal(retention, selected_retention) {
+        contracts.push(selected_retention)
+      }
+      Ok(keyed_protocol_built(result, contracts~))
     },
     result => {
       state.relation = Some(result)
       Ok(())
     },
-    copies=5,
   )
   let result = match constructed {
     Ok(settled) => settled.value
@@ -909,6 +876,7 @@ pub(all) enum ClientLookupSourceOrigin {
       String,
       String,
       String,
+      (Int32, Int32, Int32) -> Bool,
     ) -> @publication.RunEvidenceValue?,
   )
   LiveWhole(@row_host.RowSourceCapture, @row_host.RowInputAcquisition)

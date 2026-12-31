@@ -183,6 +183,10 @@ pub fn open_source_free_local_tasks_guarded(
   cleanup_ready~ : (() -> Bool)? = None,
   scheduled_model~ : LocalScheduledModelDriver? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
+  prepare_task~ : ((Int32, LocalTaskPreparation) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ])? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -200,6 +204,7 @@ pub fn open_source_free_local_tasks_guarded(
     cleanup_ready~,
     scheduled_model~,
     carrier_storage~,
+    prepare_task~,
   )
 }
 
@@ -1693,8 +1698,11 @@ fn[Output] prepare_local_tasks_guarded(
       })
     }
     let commit_original = fn() -> Result[Unit, LocalValuesExecutionFailure] {
-      match (operations.settle)() {
-        Ok(_) => task.settled = true
+      let input_return = match (operations.settle)() {
+        Ok(value) => {
+          task.settled = true
+          value
+        }
         Err(issue) => return Err(reject_task(Driver(issue)))
       }
       if !current() {
@@ -1719,6 +1727,7 @@ fn[Output] prepare_local_tasks_guarded(
         @strategy.acknowledge_captured_local_relation_copies(
           run,
           index,
+          input_return,
           operations.inputs,
           transfer => (transfer.graph_input, transfer.input),
         )

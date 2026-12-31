@@ -520,7 +520,7 @@ test "serialized Model original reconstruction retains the Content component" {
         Err(_) => Err(Compilation(Encoding))
         Ok(value) => {
           construction.val = Some(value)
-          Ok(())
+          Ok(value)
         }
       }
     }),

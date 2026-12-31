@@ -841,7 +841,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     native_local_request_provider_factory(),
     (index, _, prefix, suffix) => component(index, prefix, suffix),
     { occurrences, sources: receiving, },
-    terminal_content=content.map(original => original.model_ports()),
+    terminal_content=content.map(original => original.ports()),
   ) catch {
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }
@@ -993,7 +993,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
     Err(issue) => return Err(refuse(SourceWork(Normalization(issue))))
   }
   let observation = publisher.original_publication_observation(
-    reference,
+    () => publisher.atomic_values_terminal(reference),
     work.start.publication_clock(),
     () => @env.now().to_double(),
     work.returned_source_credentials,

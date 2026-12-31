@@ -71,6 +71,29 @@ pub fn restore_client_invocation_source_evidence(
   max_depth : Int32,
   reserve : (Int64) -> Bool raise?,
 ) -> @publication.RunEvidenceValue? raise? {
+  admit_client_invocation_source_evidence(
+    wire,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    (bytes, nodes, _) => {
+      guard invocation_source_growth(bytes, nodes, max_bytes, max_nodes)
+        is Some(extra) else {
+        return false
+      }
+      reserve(extra)
+    },
+  )
+}
+
+///|
+fn admit_client_invocation_source_evidence(
+  wire : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  reserve : (Int32, Int32, Int32) -> Bool raise?,
+) -> @publication.RunEvidenceValue? raise? {
   let limit = @publication.SourceCapture.limit()
   guard max_bytes > 0 &&
     max_nodes > 0 &&
@@ -81,9 +104,8 @@ pub fn restore_client_invocation_source_evidence(
       max_nodes=limit,
       max_depth~,
     )
-    is Some((bytes, _, nodes, _)) &&
-    invocation_source_growth(bytes, nodes, max_bytes, max_nodes) is Some(extra) &&
-    reserve(extra) &&
+    is Some((bytes, _, nodes, depth)) &&
+    reserve(bytes, nodes, depth) &&
     @publication.admit_run_evidence_value(
       "source_evidence",
       wire,

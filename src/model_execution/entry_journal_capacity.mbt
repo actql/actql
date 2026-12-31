@@ -185,8 +185,11 @@ pub fn inspect_model_call_recovery(
 ///|
 /// A candidate has no durable Entry in this verified prefix. The original
 /// Entry Write still has to admit the call before physical dispatch.
-pub fn ModelCallRecoveryInventory::send_mask(self : Self) -> FixedArray[Bool] {
-  FixedArray::makei(self.slots, slot => slot >= self.entered_slots)
+pub fn ModelCallRecoveryInventory::allows_new_entry(
+  self : Self,
+  slot : Int32,
+) -> Bool {
+  slot >= self.entered_slots && slot < self.slots
 }
 
 ///|

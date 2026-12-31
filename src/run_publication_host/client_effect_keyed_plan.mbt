@@ -198,7 +198,9 @@ fn client_composed_keyed_original_model_plan(
 fn client_composed_keyed_original_component(
   value : ClientComposedKeyedOriginal,
 ) -> ClientKeyedPlanComponent? {
-  client_composed_keyed_original_model_plan(value).bind(plan => plan.keyed)
+  client_composed_keyed_original_model_plan(value).bind(plan => {
+    plan.keyed.map(value => value.component)
+  })
 }
 
 ///|

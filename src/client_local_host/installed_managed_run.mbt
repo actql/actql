@@ -352,6 +352,49 @@ fn installed_managed_owner_shape_supported(
 }
 
 ///|
+/// Borrow the exact selected source-free plan for Local scheduling and Result
+/// export. This reads only the admitted Plan and does not quote it again.
+pub fn installed_source_free_requirements_original(
+  value : ClientInstalledManagedRun,
+  request : @publication_host.ClientRequestIdentity,
+  prepared : @publication_host.PreparedClientProgram,
+) -> (
+  ClientLocalRequirements,
+  ClientInstalledSequenceContracts,
+  String,
+  String?,
+  String?,
+)? {
+  guard value.original is Some(original) &&
+    physical_equal(original, value) &&
+    physical_equal(value.request, request) &&
+    value.ledger is Some(_) &&
+    value.preparation is Some(PureManaged(_, admitted)) &&
+    physical_equal(admitted, prepared) &&
+    value.source_free_preparation is Some(plan) &&
+    plan.owner is Pure(owner) && physical_equal(owner, prepared) &&
+    plan.configuration is Some(_) else {
+    return None
+  }
+  let requirements = ClientLocalRequirements::{
+    prepared,
+    registry: plan.installed_contracts,
+    values: plan.values_body,
+    fragment: plan.fragment_body,
+    ordered: plan.ordered_body,
+    sequences: plan.sequences,
+    capacity_plan: plan.capacity_plan,
+    capacity: {
+      limits: plan.limits,
+      provider_retained: plan.provider_retained_bytes,
+      provider_execution: plan.provider_execution_bytes,
+      simultaneous: None,
+    },
+  }
+  Some((requirements, plan.installed_contracts, plan.values_body, plan.fragment_body, plan.ordered_body))
+}
+
+///|
 /// Retain the actual selected module before its Run exists. The caller must
 /// already fund factory/module/control construction on its original initial
 /// preparation; the returned execution limits do not pay for that overlap.
@@ -390,6 +433,7 @@ pub fn prepare_installed_managed_source_free_with_contracts(
         fragment_body,
         ordered_body,
         BuiltModels([]),
+        NoEffectContent,
         query_time~,
         source_free_max_work~,
         compilation_limits~,
@@ -661,7 +705,7 @@ fn installed_managed_run_requirements_owned(
     }
     let original = match
       prepare_installed_zero_acquisition_plan(
-        owner, installed_contracts, values_body, fragment_body, ordered_body, models,
+        owner, installed_contracts, values_body, fragment_body, ordered_body, models, NoEffectContent,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -1248,6 +1292,7 @@ fn prepare_installed_managed_run_ledger_owned(
             fragment_body,
             ordered_body,
             CheckedModels(occurrences),
+            NoEffectContent,
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)

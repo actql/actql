@@ -65,6 +65,7 @@ test "Content Effect Plan retains an original pre-generation branch and its capt
     codec.max_nodes,
     codec.max_depth,
     None,
+    measured.geometry.executable_plan,
   )
   let plan = match plan {
     Ok(value) => value

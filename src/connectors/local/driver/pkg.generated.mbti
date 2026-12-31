@@ -293,7 +293,7 @@ pub struct LocalManagedDispatchOperations[T] {
   cumulative_provider_work : () -> Result[Int64, @local.ManagedProviderWorkIssue]
   prepare_finalization : (T, Int64, () -> Bool) -> Result[Unit, LocalDispatchIssue]
   advance_finalization : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
-  settle : () -> Result[Unit, LocalDispatchIssue]
+  settle : () -> Result[@physical_strategy_host.ManagedRelationInputCustody, LocalDispatchIssue]
   complete : (T, Int64, () -> Bool) -> Result[@execution_relation.ManagedCompletedOutput[T], LocalDispatchIssue]
   complete_carrier : () -> Result[@execution_relation.CarrierManagedCompletedOutput, LocalDispatchIssue]
   output_rows : () -> Int32

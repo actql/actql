@@ -46,6 +46,7 @@ fn original_io_consumer_fixture(
     capacity~,
     profile~,
     prepare_original=Some(active => {
+      invocation_fixture_compiled(active, run_id~) |> ignore
       let (ledger, read) = original_preparation_test_read(
         active,
         quantities=Some(active.quantity_capacity.unwrap().limits),
@@ -53,7 +54,6 @@ fn original_io_consumer_fixture(
         // records as well as every original attempt.
         reservation_slots=slots + 3,
         holding_slots=slots,
-        run_id~,
       )
       bind_original_model_preparation(active, read, 100L, 5L).unwrap()
       original.val = Some((ledger, read))

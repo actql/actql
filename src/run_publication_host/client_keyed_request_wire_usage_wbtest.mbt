@@ -33,8 +33,12 @@ test "planned Request history retains exact original encoder bytes and nodes wit
     )
     assert_true(history.wire_bytes > wire.length())
     assert_true(history.wire_nodes < history.wire_bytes)
+    assert_true(
+      history.wire_depth > 0 && history.wire_depth < history.wire_nodes,
+    )
     assert_eq(lookup.selected_wire_bytes, 0)
     assert_eq(lookup.selected_wire_nodes, 0)
+    assert_eq(lookup.selected_wire_depth, 0)
   }
   assert_eq(lookup.known.length(), 2)
   assert_eq(lookup.max_work, 1000000)

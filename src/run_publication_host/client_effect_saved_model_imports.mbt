@@ -68,12 +68,13 @@ fn saved_model_imported_observation_matches(
 fn saved_model_retained_result_matches(
   scope : ClientInferCallScope,
   saved : ClientInferSavedCallScope,
-  index : Int32,
+  ordinal : Int32,
   artifact : ClientEffectLocalResultArtifact,
   manifest : ClientEffectLocalManifest,
 ) -> Bool {
   artifact.custody is AcquiredUnit(_) &&
   scope.saved_origin is Some(original) &&
+  model_effect_direct_result_position(scope, ordinal) is Some(index) &&
   scope.original_result_inputs.get(index) is Some(bound) &&
   scope.result_inputs.get(index) is Some(current) &&
   physical_equal(bound, current) &&
@@ -86,7 +87,7 @@ fn saved_model_retained_result_matches(
     saved,
     scope.plan.occurrence,
     scope.plan,
-    index,
+    ordinal,
     artifact,
     manifest,
   )
@@ -94,7 +95,7 @@ fn saved_model_retained_result_matches(
 
 ///|
 priv enum SavedModelImports {
-  PinnedImports(ClientEffectImportedEvidence)
+  PinnedImports(ClientEffectImportedEvidence, @execution.CompletedOutput)
   BoundPorts(
     Int32,
     (Int32) -> (ClientEffectLocalResultArtifact, ClientEffectLocalManifest)?,
@@ -139,7 +140,7 @@ fn issue_saved_model_acquisition(
   let current = () => {
     saved_model_imported_scope_matches(compiled, scope, saved) &&
     (match stage {
-      PinnedImports(imports) =>
+      PinnedImports(imports, _) =>
         imports.custody is EffectInputs(inputs) &&
         @strategy.captured_effect_inputs_match_computation(inputs, owner.graph)
       BoundPorts(_, _) => client_infer_result_input_inventory_current(scope)
@@ -161,13 +162,15 @@ fn issue_saved_model_acquisition(
           count,
           invocation_unit.definition,
           index => {
-            guard port(index) is Some((artifact, manifest)) &&
+            guard model_effect_direct_result_position(scope, index)
+              is Some(position) &&
+              port(index) is Some((artifact, manifest)) &&
               saved_model_retained_result_matches(
                 scope, saved, index, artifact, manifest,
               ) else {
               return None
             }
-            scope.original_result_inputs.get(index)
+            scope.original_result_inputs.get(position)
           },
           current,
           max_bytes,
@@ -188,78 +191,18 @@ fn issue_saved_model_acquisition(
       }
       (bound, scopes, relations)
     }
-    PinnedImports(imports) => {
-      guard physical_equal(imports.owner, owner) &&
-        client_effect_local_invocation_matches(imports.invocation, owner, unit) &&
-        imports.observations.length() == count &&
-        saved.result_inputs.length() == count &&
-        imports.custody is EffectInputs(inputs) &&
-        @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) &&
+    PinnedImports(imports, output) => {
+      guard imports.custody is EffectInputs(inputs) &&
         @strategy.captured_effect_inputs_run_definition_cid(inputs) ==
         Some(@publication.publication_contract_identity(saved.definition)) else {
         return Err(Invocation(ForeignCapturedInput))
       }
-      let seen : Map[String, Bool] = Map([])
-      for index in 0..<imports.observations.length() {
-        let observed = imports.observations[index]
-        let producer = @strategy.captured_effect_result_import_producer(
-          observed.captured,
-        )
-        let interface = @strategy.captured_effect_result_import_interface(
-          observed.captured,
-        )
-        let producer_stage = @strategy.captured_effect_local_result_stage(
-          producer,
-        )
-        guard observed.artifact.source
-          is ResultSource(borrow, result_definition) &&
-          physical_equal(observed.owner, owner) &&
-          effect_result_import_custody_matches(
-            observed.custody,
-            imports.custody,
-            owner,
-          ) &&
-          client_effect_local_artifact_matches_inputs(observed.artifact, inputs) &&
-          @strategy.captured_effect_result_import_matches(
-            observed.captured,
-            inputs,
-            unit,
-            producer,
-          ) &&
-          @strategy.captured_any_result_borrows_share_view(
-            borrow,
-            @strategy.captured_effect_local_result_borrow(producer),
-          ) &&
-          client_effect_local_result_definition_matches(
-            result_definition,
-            owner,
-            producer_stage,
-            interface.result_name,
-          ) &&
-          client_effect_local_manifest_matches(
-            observed.manifest,
-            owner,
-            observed.artifact.invocation,
-            observed.manifest.artifacts,
-          ) &&
-          !seen.contains(interface.input_name) else {
-          return Err(Invocation(ForeignResultImport))
-        }
-        guard @checked.unit_result_import_at(program, unit, index)
-          is Some(expected) &&
-          expected.input_name == interface.input_name &&
-          saved_model_retained_result_matches(
-            scope,
-            saved,
-            index,
-            observed.artifact,
-            observed.manifest,
-          ) else {
-          return Err(Invocation(ForeignResultImport))
-        }
-        // The actual captured producer/interface/borrow determines this position.
-        // A name, count, equal logical row set or CID never substitutes for it.
-        seen[interface.input_name] = true
+      guard model_effect_captured_imports_match(
+        owner, scope, imports, output, max_depth, max_nodes,
+      ) else {
+        return Err(Invocation(ForeignResultImport))
+      }
+      for observed in imports.observations {
         observations.push(observed.cid)
       }
 
@@ -288,7 +231,7 @@ fn issue_saved_model_acquisition(
     return Err(Invocation(ForeignCapturedInput))
   }
   match stage {
-    PinnedImports(original) =>
+    PinnedImports(original, _) =>
       if !(original.custody is EffectInputs(inputs) &&
         original.observations.all(observed => {
           client_effect_local_artifact_matches_inputs(observed.artifact, inputs)

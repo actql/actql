@@ -1,11 +1,10 @@
 ///|
+let invocation_fixture_policy_wire =
+  #|{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}
+
+///|
 fn invocation_fixture_policy_cid() -> String {
-  "sha256:" +
-  @sha.hex(
-    @utf8.encode(
-      "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
-    ),
-  )
+  "sha256:" + @sha.hex(@utf8.encode(invocation_fixture_policy_wire))
 }
 
 ///|
@@ -48,10 +47,13 @@ fn invocation_fixture_compiled(
   ).unwrap()
   // Source-free Result retention uses an explicit Host policy original, not
   // the Model's egress contract. Keep unknown output provenance unchanged.
-  let policy_wire = "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}"
-  let policy_cid = invocation_fixture_policy_cid()
   let compiled = @publication_host.with_client_infer_result_policy(
-    compiled, policy_cid, policy_wire, 16384, 1024, 20,
+    compiled,
+    invocation_fixture_policy_cid(),
+    invocation_fixture_policy_wire,
+    16384,
+    1024,
+    20,
   ).unwrap()
   let definition = @publication_host.issue_client_compiled_run_definition(
     compiled, "infer-scope", run_id, "2026-10-02T00:00:00.000Z", "2099-01-01T00:00:00.000Z",

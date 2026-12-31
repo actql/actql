@@ -100,7 +100,7 @@ fn original_129_snapshot_start(
   token_reservation : Int64,
   duration_ms : Int64,
   quantities : @resources.QuantityAmounts?,
-) -> (Execution, @resources.Ledger, @publication_host.ClientModelReadConsumer) raise {
+) -> (Execution, @resources.Ledger, @publication_host.ClientModelReadConsumer, @relation.GeneratedSequence) raise {
   let rows = Array::makei(129, i => {
     "{\"id\":\"r" + i.to_string() + "\",\"text\":\"hello\"}"
   })
@@ -127,17 +127,17 @@ fn original_129_snapshot_start(
     source=document,
     environment_wire=fixture_canonical(environment_wire),
   )
-  let sequence = {
-    ..@publication_host.client_standard_values_sequence_limits(),
-    max_rows: 129,
-  }
-  let plan = call_identity_plan(
-    prepared,
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  // Reuse the admitted 129-row sequence budget for both compilation stages.
+  let sequence = @publication_host.prepared_client_values_sequence_limits(prepared)
+  assert_eq(sequence.max_rows, 129)
+  let plan = fixture_checked_model_plan(
+    occurrence,
     attempts=258,
     token_reservation~,
     duration_ms~,
     wire_bytes=8583144L,
-    sequence_limits=Some(sequence),
+    sequence~,
   )
   let base = standard_limits()
   let ledger_limits : @resources.LedgerLimits = {
@@ -167,13 +167,12 @@ fn original_129_snapshot_start(
     output_rows: 129,
     identity: { ..base.identity, rows: 129, },
   }
-  let (compiled, _) = original_input_capacity_run(prepared, plan)
   // This fixture also publishes original observations. Select the genuine
   // source-free Result policy before issuing any Read/Scope/Run identity,
   // exactly as the existing original observation fixture does.
   let policy_wire = "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}"
   let compiled = @publication_host.with_client_infer_result_policy(
-    compiled,
+    original_input_capacity_compiled(prepared, plan, sequence_limits=sequence),
     invocation_fixture_policy_cid(),
     policy_wire,
     16384,
@@ -195,41 +194,11 @@ fn original_129_snapshot_start(
   let consumer = @publication_host.claim_client_model_read_preparation(
     read, compiled, definition, plan, 7L, 5L,
   ).unwrap()
-  let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-    prepared,
-  ).unwrap()
-  // The compatibility fixture helper selects100 rows. This explicitly
-  // bounded Host fixture instead prepares129 on the SAME checked owner via
-  // its existing low-level sequence constructor. The Values-only row selector
-  // is deliberately not used to reinterpret an INFER Program or grant bytes.
-  let semantic = @lower.prepare_sequence_prefix(
-    @publication_host.client_infer_occurrence_preparation(occurrence),
-    1,
-    sequence,
-  ).unwrap()
-  let contracts = @relation.admit_relation_registry(
-    @canonical.from_json(
-      @json.parse(infer_fixture_registry),
-      10000,
-      100,
-      100000,
-    ),
-    @canonical.from_json(@json.parse(infer_fixture_values), 10000, 100, 100000),
-    { max_body_bytes: 100000, max_body_nodes: 10000, max_body_depth: 100, },
-  ).unwrap()
-  let prefix = @relation.prepare_generated_sequence(
-    contracts,
-    semantic,
-    [],
-    [],
-    100000,
-    10000,
-  ).unwrap()
   let active = start_original_composed(
     occurrence,
     plan,
     prefix,
-    [],
+    fixture_checked_model_input(prepared, occurrence, limits),
     provider,
     limits,
     compiled,
@@ -241,7 +210,7 @@ fn original_129_snapshot_start(
     4194304L,
     input_body_read=Some(read),
   ).unwrap()
-  (active, ledger, consumer)
+  (active, ledger, consumer, prefix)
 }
 
 ///|
@@ -254,9 +223,10 @@ fn original_129_snapshot_fixture(
   @resources.Ledger,
   @publication_host.ClientModelReadConsumer,
   Ref[Int32],
+  @relation.GeneratedSequence,
 ) raise {
   let calls = Ref(0)
-  let (active, ledger, consumer) = original_129_snapshot_start(
+  let (active, ledger, consumer, prefix) = original_129_snapshot_start(
     original_funded_start_provider(calls),
     token_reservation,
     duration_ms,
@@ -320,12 +290,12 @@ fn original_129_snapshot_fixture(
     call_scope_snapshot(active).unwrap(),
     active.identity_body.unwrap().snapshot.unwrap(),
   )
-  (active, ledger, consumer, calls)
+  (active, ledger, consumer, calls, prefix)
 }
 
 ///|
 test "one129 prepared call inventory retains its prefunded snapshot without any provider invocation" {
-  let (active, ledger, consumer, calls) = original_129_snapshot_fixture()
+  let (active, ledger, consumer, calls, _) = original_129_snapshot_fixture()
   assert_true(cancel(active))
   assert_true(fixture_finish(active, initial_work=active.work) is Stopped(..))
   assert_true(cleanup(active).unwrap())

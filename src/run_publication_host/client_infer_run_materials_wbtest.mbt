@@ -979,7 +979,7 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
   })
   let manifests = run_materials_manifests()
   let limits = {
-    ..client_infer_materials_compilation_limits(bounds),
+    ..client_run_material_compilation_limits(bounds),
     max_facts: 4096,
     max_witnesses: 8192,
   }

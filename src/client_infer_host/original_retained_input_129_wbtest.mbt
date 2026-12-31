@@ -39,43 +39,8 @@ fn original_129_restore_read(
 }
 
 ///|
-fn original_129_restoring_prefix(
-  fresh : Execution,
-) -> @relation.GeneratedSequence raise {
-  let limits = {
-    ..@publication_host.client_standard_values_sequence_limits(),
-    max_rows: 129,
-  }
-  let owner = @publication_host.client_infer_occurrence_preparation(
-    fresh.occurrence,
-  )
-  let semantic = @lower.prepare_sequence_prefix(owner, 1, limits).unwrap()
-  let contracts = @relation.admit_relation_registry(
-    @canonical.from_json(
-      @json.parse(infer_fixture_registry),
-      10000,
-      100,
-      100000,
-    ),
-    @canonical.from_json(@json.parse(infer_fixture_values), 10000, 100, 100000),
-    { max_body_bytes: 100000, max_body_nodes: 10000, max_body_depth: 100, },
-  ).unwrap()
-  let retained = @lower.node_id(
-    @lower.node_at(@lower.bound_preparation(owner), 1).unwrap(),
-  )
-  @relation.prepare_generated_sequence(
-    contracts,
-    semantic,
-    [],
-    [retained],
-    100000,
-    10000,
-  ).unwrap()
-}
-
-///|
 test "original129 retained input roundtrip keeps legacy100 and foreign current small budget guards" {
-  let (fresh, fresh_ledger, fresh_consumer, fresh_calls) = original_129_snapshot_fixture()
+  let (fresh, fresh_ledger, fresh_consumer, fresh_calls, prefix) = original_129_snapshot_fixture()
   // A flat two-column relation has depth2 regardless of its row count. The
   // content identity tuple's fourth field is rows, never an encoding depth.
   let receipt = @relation.completed_relation_identity_scan_body_receipt(
@@ -113,7 +78,6 @@ test "original129 retained input roundtrip keeps legacy100 and foreign current s
   let descriptor = @input.client_infer_retained_input_export_descriptor(
     exported,
   )
-  let prefix = original_129_restoring_prefix(fresh)
   let current = Ref(true)
   let saved = @publication_host.read_client_infer_saved_call_scope(
     bound.compiled,
@@ -174,12 +138,31 @@ test "original129 retained input roundtrip keeps legacy100 and foreign current s
     ),
     129,
   )
-  let before_mask = @resources.ledger_usage(ledger).reserved_retention_bytes
-  assert_eq(prepare_original_restored_send_mask(active).unwrap(), 129)
+  let before_mask = @resources.ledger_usage(ledger)
+  let wrong_count = @model.model_call_recovery_inventory(128, None, _ => {
+    Ok((None, 0L))
+  }).unwrap()
   assert_true(
-    @resources.ledger_usage(ledger).reserved_retention_bytes > before_mask,
+    restrict_model_send_slots(active, wrong_count) is Err(InvalidAdvance),
   )
-  restrict_model_send_slots(active, Array::make(129, false)).unwrap()
+  assert_eq(@resources.ledger_usage(ledger), before_mask)
+  let inventory = @model.model_call_recovery_inventory(
+    129,
+    Some((129L, 258L)),
+    _ => Ok((Some(true), 1L)),
+  ).unwrap()
+  restrict_model_send_slots(active, inventory).unwrap()
+  let funded = @resources.ledger_usage(ledger)
+  assert_true(
+    funded.reserved_retention_bytes > before_mask.reserved_retention_bytes,
+  )
+  assert_true(
+    funded.reserved_execution_bytes > before_mask.reserved_execution_bytes,
+  )
+  assert_true(
+    restrict_model_send_slots(active, inventory) is Err(InvalidAdvance),
+  )
+  assert_eq(@resources.ledger_usage(ledger), funded)
   bind_dispatch_admission(active, fresh.dispatch_admission.unwrap()).unwrap()
   let mut ready = false
   for _ in 0..<200000 {
@@ -209,7 +192,7 @@ test "original129 retained input roundtrip keeps legacy100 and foreign current s
 
 ///|
 test "materialization witness refuses Ref0 tinyRead foreign completion and unquoted binding" {
-  let (fresh, fresh_ledger, fresh_consumer, calls) = original_129_snapshot_fixture()
+  let (fresh, fresh_ledger, fresh_consumer, calls, _) = original_129_snapshot_fixture()
   let input = @model.prepared_model_input(prepared_call_set(fresh).unwrap()).unwrap()
   let scope = fresh.call_scope.unwrap()
   let identity = fresh.identity.unwrap()

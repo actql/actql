@@ -123,6 +123,7 @@ pub fn issue_native_host_source_evidence(
   authority_scope_cid : String,
   effective_data_policy_cid : String,
   observed_at : String,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication.RunEvidenceValue, NativeSourceEvidenceIssue] {
   if !native_host_source_capture_identity_matches(capture, identity) {
     return Err(ObservationMismatch)
@@ -139,6 +140,7 @@ pub fn issue_native_host_source_evidence(
     observed_at,
     capture.run.capability_contract_cid,
     @duckdb_query.duckdb_native_observation_cid(capture.observation),
+    before_body?,
   )
 }
 
@@ -153,6 +155,7 @@ pub fn issue_broad_host_source_evidence(
   authority_scope_cid : String,
   effective_data_policy_cid : String,
   observed_at : String,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication.RunEvidenceValue, NativeSourceEvidenceIssue] {
   if !broad_host_source_capture_identity_matches(capture, identity) ||
     !physical_equal(context.requirement, capture.run.configuration.requirement) {
@@ -167,6 +170,7 @@ pub fn issue_broad_host_source_evidence(
     observed_at,
     @planning.query_evidence_contract_identity(),
     @duckdb_query.duckdb_broad_observation_cid(capture.observation),
+    before_body?,
   )
 }
 
@@ -182,6 +186,7 @@ fn issue_verified_host_source_evidence(
   observed_at : String,
   capability_contract_cid : String,
   observation_cid : String,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication.RunEvidenceValue, NativeSourceEvidenceIssue] {
   let members = context.members
   let facts = context.facts
@@ -212,10 +217,7 @@ fn issue_verified_host_source_evidence(
   let (schema_cid, capability_cid) = @environment.connector_source_evidence_member_cids(
     members,
   )
-  let writer = @encode.writer(16384, 256, 16) catch {
-    issue => return Err(Encoding(issue))
-  }
-  let body = try {
+  let emit = writer => {
     @encode.begin_object(writer)
     for
       (key, value) in [
@@ -249,6 +251,22 @@ fn issue_verified_host_source_evidence(
     @encode.end_array(writer)
     @encode.end_object(writer)
     @encode.end_object(writer)
+  }
+  if before_body is Some(reserve) {
+    let (bytes, nodes, depth) = @publication.measure_run_evidence_body(
+      "source_evidence", 16384, 256, 16, emit,
+    ) catch {
+      issue => return Err(Encoding(issue))
+    }
+    if !reserve(bytes, nodes, depth) {
+      return Err(Encoding(@encode.OutputLimit))
+    }
+  }
+  let writer = @encode.writer(16384, 256, 16) catch {
+    issue => return Err(Encoding(issue))
+  }
+  let body = try {
+    emit(writer)
     @encode.finish(writer)
   } catch {
     issue => return Err(Encoding(issue))

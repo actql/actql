@@ -66,6 +66,7 @@ test "Business child cleanup retries the same failed physical entry after origin
     request_parent: None,
     request_body: None,
     request_run: None,
+    scheduled_terminal_content: None,
     terminal_content_selected: false,
     terminal_content_custody: None,
     file: @local_host.NativeLocalFileRun::new(),

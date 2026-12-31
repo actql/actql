@@ -922,7 +922,7 @@ test "original proof returns only measured construction backing after settlement
     released,
     @model.PhysicalResponse(response),
     start_original=Some(() => {
-      let (active, ledger, consumer) = original_129_snapshot_start(
+      let (active, ledger, consumer, _) = original_129_snapshot_start(
         @model.install_async_model_provider("models/fixture").unwrap(),
         65536L,
         129000L,
@@ -1019,7 +1019,7 @@ test "original proof returns only measured construction backing after settlement
 ///|
 test "a synchronous settlement returns its original proof construction backing once" {
   let calls = Ref(0)
-  let (active, ledger, consumer) = original_129_snapshot_start(
+  let (active, ledger, consumer, _) = original_129_snapshot_start(
     original_funded_start_provider(calls),
     65536L,
     129000L,

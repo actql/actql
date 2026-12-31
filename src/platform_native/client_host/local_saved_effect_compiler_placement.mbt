@@ -84,11 +84,14 @@ fn prepare_saved_effect_compiler_placement(
   input : @host.ClientEffectCompilationConstructionInput,
   limits : @host.ClientValuesRunMaterialsLimits,
   report : (NativeLocalSavedEffectPlacementIssue) -> Unit,
-) -> Result[Unit, @host.ClientEffectRunMaterialsIssue] {
+) -> Result[
+  @host.ClientEffectCompilationConstruction,
+  @host.ClientEffectRunMaterialsIssue,
+] {
   let mut measurement_peak = @execution.execution_capacity_execution_bytes(
     original_capacity,
   )
-  let (geometry, compiler) = match
+  let (measured, compiler) = match
     @local.measure_effect_model_recovery_compiler(
       input,
       native_local_request_compilation_manifests(),
@@ -129,6 +132,7 @@ fn prepare_saved_effect_compiler_placement(
     }
     Ok(value) => value
   }
+  let geometry = @host.client_effect_compilation_construction_geometry(measured)
   guard @execution.add_execution_capacity(original_capacity, compiler)
     is Some(overlap) &&
     @execution.execution_capacity(
@@ -154,7 +158,7 @@ fn prepare_saved_effect_compiler_placement(
       report(PlacementEntry(issue))
       Err(Compilation(Encoding))
     }
-    Ok(_) => Ok(())
+    Ok(_) => Ok(measured)
   }
 }
 

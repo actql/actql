@@ -140,6 +140,7 @@ test "installed Effect quotes the checked 200-row Values demand for Compute" {
     Some(source_query_original_fragment),
     None,
     BuiltModels([]),
+    NoEffectContent,
   ).unwrap()
   assert_eq(original.capacity_plan.admitted_rows, 200)
 }

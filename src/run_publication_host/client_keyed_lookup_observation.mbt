@@ -165,6 +165,7 @@ fn build_keyed_lookup_source_observation(
   snapshot : String,
   authority_scope_cid : String,
   observed_at : String,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
   ClientKeyedRequestIssue,
@@ -187,6 +188,7 @@ fn build_keyed_lookup_source_observation(
       logical_cid,
       schema_cid,
       source.source_contract_cid,
+      before_body?,
     ) {
     Ok(value) => value
     Err(_) => return Err(Assembly("logical_evidence"))
@@ -195,19 +197,22 @@ fn build_keyed_lookup_source_observation(
     members,
   )
   let evidence = match
-    @publication.seal_completed_source_observation({
-      input,
-      source_ref: source.source_ref,
-      source_contract_cid: source.source_contract_cid,
-      schema_evidence_cid: schema_cid,
-      capability_evidence_cid: capability_cid,
-      authority_scope_cid,
-      source_data_policy_cid: source.source_data_policy_cid,
-      data_classification: source.data_classification,
-      source_view_contract_cid: source.source_view_contract_cid,
-      observed_at,
-      snapshot_ref: snapshot,
-    }) {
+    @publication.seal_completed_source_observation(
+      {
+        input,
+        source_ref: source.source_ref,
+        source_contract_cid: source.source_contract_cid,
+        schema_evidence_cid: schema_cid,
+        capability_evidence_cid: capability_cid,
+        authority_scope_cid,
+        source_data_policy_cid: source.source_data_policy_cid,
+        data_classification: source.data_classification,
+        source_view_contract_cid: source.source_view_contract_cid,
+        observed_at,
+        snapshot_ref: snapshot,
+      },
+      before_body?,
+    ) {
     Ok(value) => value
     Err(_) => return Err(Assembly("source_evidence"))
   }

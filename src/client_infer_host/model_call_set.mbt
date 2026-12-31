@@ -200,27 +200,92 @@ pub fn stopped_attempt_slot(active : Execution, index : Int32) -> Int32? {
 }
 
 ///|
-/// Historical slot fences only remove send eligibility. Actual saved/unknown
-/// proofs must still be admitted against the completed fixed inventory later.
+/// The verified Journal prefix only removes send eligibility. Fund both
+/// copies on the started original Read before making the first one. Saved
+/// responses and unknown attempts still undergo their original proof checks.
 pub fn restrict_model_send_slots(
   active : Execution,
-  eligible : Array[Bool],
-) -> Result[Unit, InvocationBindingIssue] {
-  if !active.durable_calls ||
-    active.reclaimed ||
-    active.cancelled ||
-    active.advancing ||
-    !(active.phase is Input) ||
-    !execution_input_unadvanced(active) ||
-    active.model_send_mask is Some(_) ||
-    (
-      eligible.length() > 128 &&
-      !original_restored_send_mask_current(active, eligible.length())
-    ) {
-    return Err(IncompleteExecution)
+  inventory : @model.ModelCallRecoveryInventory,
+) -> Result[Unit, Issue] {
+  guard active.durable_calls &&
+    !active.reclaimed &&
+    !active.cancelled &&
+    !active.advancing &&
+    execution_input_unadvanced(active) &&
+    active.model_send_mask is None &&
+    active.identity_body is Some(body) else {
+    return Err(InvalidAdvance)
   }
-  active.model_send_mask = Some(eligible.copy())
+  let count = inventory.slots
+  active.advancing = true
+  defer {
+    active.advancing = false
+  }
+  guard restored_model_send_originals_match(active, count) else {
+    return Err(InvalidAdvance)
+  }
+  guard @relation.preparation_array_representation(
+      2L,
+      2L * count.to_int64(),
+      true,
+    )
+    is Some(arrays) &&
+    @relation.preparation_representation_cost({
+      ..arrays,
+      record_headers: arrays.record_headers + 12L,
+      reference_slots: arrays.reference_slots + 24L,
+      scalar_words: arrays.scalar_words + 16L,
+    })
+    is Some(bytes) &&
+    @relation.execution_capacity(bytes, bytes) is Some(next) else {
+    return Err(InvalidAdvance)
+  }
+  match grow_original_infer_facts_span(active, next) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard restored_model_send_originals_match(active, count) &&
+    active.identity_body is Some(current) &&
+    physical_equal(current, body) &&
+    !active.cancelled &&
+    !active.reclaimed &&
+    execution_input_unadvanced(active) else {
+    return Err(InvalidAdvance)
+  }
+  active.model_send_mask = Some(
+    Array::makei(count, slot => inventory.allows_new_entry(slot)),
+  )
   Ok(())
+}
+
+///|
+fn restored_model_send_originals_match(
+  active : Execution,
+  count : Int32,
+) -> Bool {
+  guard count >= 0 &&
+    active.original_preparation is Some(original) &&
+    original.read is Claimed(_) &&
+    active.run_binding is Some(bound) &&
+    active.plan is Some(plan) else {
+    return false
+  }
+  // A saved input already has a checked extent. A successor may still be
+  // computing its input; Model startup compares its actual row count to the
+  // verified Journal inventory before any eligible slot can be sent.
+  match active.saved_call_scope {
+    None => true
+    Some(saved) =>
+      @input.client_infer_completed_input(active.input) is Some(input) &&
+      @relation.completed_row_count(input) == count &&
+      @publication_host.client_infer_saved_call_scope_matches_originals(
+        saved,
+        bound.compiled,
+        bound.definition,
+        active.occurrence,
+        plan,
+      )
+  }
 }
 
 ///|

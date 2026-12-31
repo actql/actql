@@ -160,11 +160,7 @@ test "checked Result dependency construction covers projection scratch and graph
     prepared,
     run_materials_manifests(),
     run_materials_limits().sequence,
-    1000,
-    1000,
-    1000000,
-    100000,
-    100,
+    { ..client_standard_pure_compilation_limits(), max_witnesses: 1000, },
   ).unwrap()
   assert_eq(measured.projections.filter(p => p.root == (0, 0, 0)).length(), 1)
   assert_eq(measured.projections.filter(p => p.root != (0, 0, 0)).length(), 1)

@@ -171,3 +171,42 @@ pub fn captured_effect_result_import_local_unit_producer(
   }
   Some(producer)
 }
+
+///|
+/// The actual loan supplies the Run and producer. The original completed
+/// Model output must descend from the exact task which received this port.
+pub fn captured_effect_result_import_consumed_by_model(
+  value : CapturedEffectResultImport,
+  graph : CheckedDAG,
+  model_task : Int32,
+  output : @execution.CompletedOutput,
+  import_edge : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Bool {
+  let run = match value.custody {
+    PreviewInputs(inputs) => {
+      guard inputs.live else { return false }
+      inputs.run.captured
+    }
+    RetainedUnits(consumer, producer) => {
+      guard captured_effect_local_unit_inputs_match_run(consumer, producer.run) &&
+        captured_effect_local_unit_inputs_match_run(producer, consumer.run) else {
+        return false
+      }
+      consumer.run.captured
+    }
+  }
+  guard @graph.graph_data_at(run.graph, import_edge) is Some(edge) &&
+    edge.producer == value.producer.task &&
+    @graph.graph_task_unit_index(run.graph, edge.consumer) ==
+    Some(value.consumer) else {
+    return false
+  }
+  let port = @execution.managed_result_occurrence_port(
+    captured_any_result_borrow_occurrence(value.producer.borrow),
+  )
+  captured_model_output_consumed_result_import(
+    run, graph, model_task, output, import_edge, port, max_depth, max_work,
+  )
+}

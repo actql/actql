@@ -802,12 +802,10 @@ pub fn NativeClientMockModelWork::open(
       }),
     )
     if self.resumption.bind(resumed => resumed.inventory()) is Some(inventory) {
-      let mask = inventory.inventory.send_mask()
       mock_model_require(
-        @infer.restrict_model_send_slots(
-          active,
-          Array::makei(mask.length(), slot => mask[slot]),
-        ).map_err(issue => NativeClientMockModelIssue::Binding(issue)),
+        @infer.restrict_model_send_slots(active, inventory.inventory).map_err(issue => {
+          NativeClientMockModelIssue::Model(issue)
+        }),
       )
     }
     let execution = @host.client_infer_plan_graph_execution_contract(self.graph)

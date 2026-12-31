@@ -243,6 +243,8 @@ pub fn parameterized_keyed_request_work(ParameterizedKeyedRequest) -> Int32
 
 pub fn parameterized_keyed_static_request_document(ParameterizedKeyedRequest, Int32, Int32, Int32) -> Result[@encode_core.EncodedDocument, RequestWireIssue]
 
+pub fn parameterized_keyed_static_request_geometry(ParameterizedKeyedRequest, Int32, Int32, Int32) -> Result[@encode_core.EncodingConstructionGeometry, RequestWireIssue]
+
 pub fn parameterized_keyed_static_request_wire(ParameterizedKeyedRequest, Int32, Int32, Int32) -> Result[String, RequestWireIssue]
 
 pub fn parameterized_request(ParameterizedRequest) -> DirectRequest

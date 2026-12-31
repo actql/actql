@@ -80,6 +80,7 @@ test "closed text UNION keeps its checked finite demand through installed prepar
     Some(assets.fragment),
     assets.ordered,
     BuiltModels([]),
+    NoEffectContent,
   ).to_option()
   println(
     "GENERAL_CAPACITY text rows=\{plan.execution.rows.max_rows} proven=4 nodes=\{plan.values.max_nodes} tasks=\{tasks} ports=\{ports} provider=\{provider} imports=\{imports} exports=\{exports} metadata=\{plan.metadata_retained_bytes} retained=\{retained} accepted=\{original is Some(_)}",
@@ -328,6 +329,7 @@ test "closed nested value demand keeps the original bounded rectangle instead of
       Some(assets.fragment),
       assets.ordered,
       BuiltModels([]),
+      NoEffectContent,
     )
     .to_option()
     .unwrap()
@@ -504,6 +506,7 @@ test "Decimal SUM CTE keeps its original checked source through the Local Plan" 
       Some(assets.fragment),
       assets.ordered,
       BuiltModels([]),
+      NoEffectContent,
     )
     .to_option()
     .unwrap()

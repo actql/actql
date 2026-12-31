@@ -314,7 +314,7 @@ test "Whole Source snapshots restore exact original Inputs and execute the same 
       }
     }
     assert_true(finalized)
-    (original.settle)().unwrap()
+    let _ = (original.settle)().unwrap()
     let completed = (original.complete)(task, original.storage_bytes, () => {
       output_live.val
     }).unwrap()

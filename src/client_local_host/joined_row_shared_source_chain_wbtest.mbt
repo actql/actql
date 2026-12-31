@@ -255,7 +255,7 @@ test "shared acquired CTE joined rows keep full parents and original Ledger thro
       }
     }
     assert_true(finalized)
-    (operations.settle)().unwrap()
+    let _ = (operations.settle)().unwrap()
     current.settled = true
     current.completed = Some(
       (operations.complete)(task, operations.storage_bytes, () => {

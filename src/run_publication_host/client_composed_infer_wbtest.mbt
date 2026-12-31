@@ -2415,7 +2415,7 @@ test "composed Model construction geometry covers original repeated edges Result
       components,
       run_materials_manifests(),
       bounds.sequence,
-      client_infer_materials_compilation_limits(bounds),
+      client_run_material_compilation_limits(bounds),
     ).unwrap()
     let count = Ref(-1L)
     let compiled = issue_measured_client_multi_infer_compilation(
@@ -2473,7 +2473,7 @@ test "composed Model measurement retains foreign inventory refusal and bounded c
       components,
       run_materials_manifests(),
       bounds.sequence,
-      client_infer_materials_compilation_limits(bounds),
+      client_run_material_compilation_limits(bounds),
     )
   }
   assert_true(
@@ -2503,7 +2503,7 @@ test "composed Model measurement retains foreign inventory refusal and bounded c
   ).unwrap()
   let one_short = original.usage.nodes - 1
   let count = Ref(-1L)
-  let limits = client_infer_materials_compilation_limits(bounds)
+  let limits = client_run_material_compilation_limits(bounds)
   let geometry = measure_prepared_client_model_compilation_construction(
     prepared,
     [component],

@@ -235,7 +235,7 @@ test "small actual output completes on tight original retention despite large de
     }
   }
   assert_true(finished)
-  (operations.settle)().unwrap()
+  let _ = (operations.settle)().unwrap()
   task.settled = true
   let completed = (operations.complete)(
     payload.val.unwrap(),

@@ -109,43 +109,18 @@ fn prepare_native_keyed_lookup_completion(
   // accounting/receipt emit only fixed field spellings, bounded numeric counts
   // and CID references per original; actual time/issuer text is quoted here.
   // Preserve the Native codec policy; do not allocate the declared wire ceiling.
-  let codec_bytes = if @publication.read_profile_uses_installed_rows(
-      component.profile,
-    ) {
-    let text = issuer.length().to_int64() +
-      started_at.length().to_int64() +
-      recorded_at.length().to_int64() +
-      @publication.publication_contract_json(left.scope).length().to_int64() +
-      client_keyed_acquisition_source_evidence_facts(original.keyed)
-      .map(facts => facts.source_ref.length().to_int64())
-      .unwrap_or(0L)
-    guard @execution.checked_preparation_add_product(
-        8192L,
-        order.length().to_int64(),
-        4096L,
-      )
-      is Some(fixed) &&
-      @execution.checked_preparation_add_product(fixed, text, 6L) is Some(bound) else {
-      return Err(Assembly("capacity_overflow"))
-    }
-    Int64::min(bound, max_bytes.to_int64()).to_int()
-  } else {
-    max_bytes
-  }
-  // Existing protocol workspace plus the actual original-pair/sort inventory.
-  // The two bounded writers allocate at most max_bytes each; they never build
-  // an unbounded intermediate JSON array before applying the wire ceiling.
-  let constructed = with_keyed_protocol_construction(
+  let constructed = with_measured_keyed_protocol_construction(
     lookup,
-    codec_bytes,
     4L * order.length().to_int64() + 4L,
     max_nodes,
     max_depth,
-    fn(_) {
+    20,
+    0L,
+    funding => {
       let result = match
         build_native_keyed_lookup_completion(
           lookup, original, component, request, left, identity, batch, started_at,
-          recorded_at, issuer, elapsed, codec_bytes, max_nodes, max_depth,
+          recorded_at, issuer, elapsed, max_bytes, max_nodes, max_depth, funding,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -171,20 +146,22 @@ fn prepare_native_keyed_lookup_completion(
         is Some(_) else {
         return Err(Assembly("native_lookup_correspondence"))
       }
+      let contracts = [
+        result.accounting,
+        result.receipt,
+        result.relation,
+        result.evidence,
+        @publication.result_ordering_evidence_contract(result.ordering),
+        @publication.result_ordering_derivation_contract(result.ordering),
+      ]
+      if !physical_equal(left.retention, result.retention) {
+        contracts.push(result.retention)
+      }
       Ok(
-        keyed_protocol_built(
-          result,
-          contracts=[
-            result.accounting,
-            result.receipt,
-            result.relation,
-            result.retention,
-            result.evidence,
-            @publication.result_ordering_evidence_contract(result.ordering),
-            @publication.result_ordering_derivation_contract(result.ordering),
-          ],
-          evidence=[result.input, result.source],
-        ),
+        keyed_protocol_built(result, contracts~, evidence=[
+          result.input,
+          result.source,
+        ]),
       )
     },
     result => {
@@ -192,7 +169,6 @@ fn prepare_native_keyed_lookup_completion(
       lookup.left.observed_ms = now_ms
       Ok(())
     },
-    copies=10,
   )
   let result = match constructed {
     Ok(settled) => settled.value
@@ -227,6 +203,7 @@ fn build_native_keyed_lookup_completion(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  funding : KeyedSourceProtocolFunding,
 ) -> Result[ClientKeyedNativeCompletion, ClientKeyedRequestIssue] {
   let entries : Array[
     (ClientKeyedNativeActivation, ClientKeyedNativeCapturedPage),
@@ -307,86 +284,86 @@ fn build_native_keyed_lookup_completion(
       @publication.publication_contract_identity(b.0.slot),
     )
   })
-  let accounting_body = try {
-    let w = @encode.writer(max_bytes, max_nodes, max_depth)
-    @encode.begin_object(w)
-    @encode.key(w, "attempts")
-    @encode.begin_array(w)
-    for (activation, _) in entries {
-      let usage = activation.usage
-      @encode.begin_object(w)
-      @encode.key(w, "call_slot_cid")
-      @encode.string_value(
-        w,
-        @publication.publication_contract_identity(activation.slot),
-      )
-      @encode.key(w, "dispatched")
-      @encode.bool_value(w, true)
-      @encode.key(w, "duration_ms")
-      @encode.number_value(
-        w,
-        (usage.observed_ms - usage.started_ms).to_double(),
-      )
-      @encode.key(w, "network_attempt")
-      @encode.number_value(w, 1.0)
-      @encode.key(w, "redirect_count")
-      @encode.number_value(w, 0.0)
-      @encode.key(w, "request_bytes")
-      @encode.number_value(w, usage.request_bytes.to_double())
-      @encode.key(w, "reserved_decoded_bytes")
-      @encode.number_value(w, activation.reserved_decoded_bytes.to_double())
-      @encode.key(w, "reserved_duration_ms")
-      @encode.number_value(w, activation.reserved_duration_ms.to_double())
-      @encode.key(w, "reserved_wire_bytes")
-      @encode.number_value(w, activation.reserved_wire_bytes.to_double())
-      @encode.key(w, "response_decoded_bytes")
-      @encode.number_value(w, usage.response_decoded_bytes.to_double())
-      @encode.key(w, "response_wire_bytes")
-      @encode.number_value(w, usage.response_wire_bytes.to_double())
-      @encode.key(w, "usage_final")
-      @encode.bool_value(w, true)
-      @encode.key(w, "usage_resolution_event_cid")
-      @encode.null_value(w)
-      @encode.end_object(w)
-    }
-    @encode.end_array(w)
-    @encode.key(w, "authority_scope_cid")
-    @encode.string_value(w, client_request_authority_scope_cid(request))
-    @encode.key(w, "barrier_cid")
-    @encode.string_value(w, barrier)
-    @encode.key(w, "batch_plan_cid")
-    @encode.string_value(w, batch_cid)
-    @encode.key(w, "elapsed_ms")
-    @encode.number_value(w, elapsed.to_double())
-    @encode.key(w, "input_relation_artifact_cid")
-    @encode.string_value(w, input)
-    @encode.key(w, "issuer_id")
-    @encode.string_value(w, issuer)
-    @encode.key(w, "previous_accounting_cid")
-    @encode.null_value(w)
-    @encode.key(w, "recorded_at")
-    @encode.string_value(w, recorded_at)
-    @encode.key(w, "totals")
-    @encode.begin_object(w)
-    @encode.key(w, "network_attempts")
-    @encode.number_value(w, entries.length().to_double())
-    @encode.key(w, "request_bytes")
-    @encode.number_value(w, request_bytes.to_double())
-    @encode.key(w, "response_decoded_bytes")
-    @encode.number_value(w, decoded_bytes.to_double())
-    @encode.key(w, "response_wire_bytes")
-    @encode.number_value(w, wire_bytes.to_double())
-    @encode.end_object(w)
-    @encode.key(w, "version")
-    @encode.string_value(w, "actql-lookup-accounting-evidence/0.1")
-    @encode.end_object(w)
-    @encode.finish(w)
-  } catch {
-    _ => return Err(Assembly("native_accounting_encoding"))
-  }
   let accounting = match
-    native_lookup_seal(
-      "lookup_accounting", accounting_body, max_bytes, max_nodes, max_depth,
+    funding.issue_native_contract(
+      "lookup_accounting",
+      Assembly("native_accounting_encoding"),
+      max_bytes,
+      max_nodes,
+      max_depth,
+      w => {
+        @encode.begin_object(w)
+        @encode.key(w, "attempts")
+        @encode.begin_array(w)
+        for (activation, _) in entries {
+          let usage = activation.usage
+          @encode.begin_object(w)
+          @encode.key(w, "call_slot_cid")
+          @encode.string_value(
+            w,
+            @publication.publication_contract_identity(activation.slot),
+          )
+          @encode.key(w, "dispatched")
+          @encode.bool_value(w, true)
+          @encode.key(w, "duration_ms")
+          @encode.number_value(
+            w,
+            (usage.observed_ms - usage.started_ms).to_double(),
+          )
+          @encode.key(w, "network_attempt")
+          @encode.number_value(w, 1.0)
+          @encode.key(w, "redirect_count")
+          @encode.number_value(w, 0.0)
+          @encode.key(w, "request_bytes")
+          @encode.number_value(w, usage.request_bytes.to_double())
+          @encode.key(w, "reserved_decoded_bytes")
+          @encode.number_value(w, activation.reserved_decoded_bytes.to_double())
+          @encode.key(w, "reserved_duration_ms")
+          @encode.number_value(w, activation.reserved_duration_ms.to_double())
+          @encode.key(w, "reserved_wire_bytes")
+          @encode.number_value(w, activation.reserved_wire_bytes.to_double())
+          @encode.key(w, "response_decoded_bytes")
+          @encode.number_value(w, usage.response_decoded_bytes.to_double())
+          @encode.key(w, "response_wire_bytes")
+          @encode.number_value(w, usage.response_wire_bytes.to_double())
+          @encode.key(w, "usage_final")
+          @encode.bool_value(w, true)
+          @encode.key(w, "usage_resolution_event_cid")
+          @encode.null_value(w)
+          @encode.end_object(w)
+        }
+        @encode.end_array(w)
+        @encode.key(w, "authority_scope_cid")
+        @encode.string_value(w, client_request_authority_scope_cid(request))
+        @encode.key(w, "barrier_cid")
+        @encode.string_value(w, barrier)
+        @encode.key(w, "batch_plan_cid")
+        @encode.string_value(w, batch_cid)
+        @encode.key(w, "elapsed_ms")
+        @encode.number_value(w, elapsed.to_double())
+        @encode.key(w, "input_relation_artifact_cid")
+        @encode.string_value(w, input)
+        @encode.key(w, "issuer_id")
+        @encode.string_value(w, issuer)
+        @encode.key(w, "previous_accounting_cid")
+        @encode.null_value(w)
+        @encode.key(w, "recorded_at")
+        @encode.string_value(w, recorded_at)
+        @encode.key(w, "totals")
+        @encode.begin_object(w)
+        @encode.key(w, "network_attempts")
+        @encode.number_value(w, entries.length().to_double())
+        @encode.key(w, "request_bytes")
+        @encode.number_value(w, request_bytes.to_double())
+        @encode.key(w, "response_decoded_bytes")
+        @encode.number_value(w, decoded_bytes.to_double())
+        @encode.key(w, "response_wire_bytes")
+        @encode.number_value(w, wire_bytes.to_double())
+        @encode.end_object(w)
+        @encode.key(w, "version")
+        @encode.string_value(w, "actql-lookup-accounting-evidence/0.1")
+        @encode.end_object(w)
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -415,62 +392,62 @@ fn build_native_keyed_lookup_completion(
       order
     }
   })
-  let receipt_body = try {
-    let w = @encode.writer(max_bytes, max_nodes, max_depth)
-    @encode.begin_object(w)
-    @encode.key(w, "attempts")
-    emit_native_completed_lookup_attempts(entries, w)
-    @encode.key(w, "barrier_cid")
-    @encode.string_value(w, barrier)
-    @encode.key(w, "batch_plan_cid")
-    @encode.string_value(w, batch_cid)
-    @encode.key(w, "input_relation_artifact_cid")
-    @encode.string_value(w, input)
-    @encode.key(w, "lifecycle_evidence")
-    @encode.begin_array(w)
-    // Sort our exact original references before issuance; incoming sealed
-    // bodies must already have this order and are never silently repaired.
-    for (kind, cid) in lifecycle {
-      @encode.begin_object(w)
-      @encode.key(w, "cid")
-      @encode.string_value(w, cid)
-      @encode.key(w, "kind")
-      @encode.string_value(w, kind)
-      @encode.end_object(w)
-    }
-    @encode.end_array(w)
-    @encode.key(w, "previous_receipt_cid")
-    @encode.null_value(w)
-    @encode.key(w, "recorded_at")
-    @encode.string_value(w, recorded_at)
-    @encode.key(w, "request_key_set_cid")
-    @encode.string_value(
-      w,
-      @publication.publication_contract_identity(identity.keys),
-    )
-    @encode.key(w, "source_request_egress_admission_cid")
-    @encode.null_value(w)
-    @encode.key(w, "started_at")
-    @encode.string_value(w, started_at)
-    @encode.key(w, "state")
-    @encode.string_value(w, "succeeded")
-    @encode.key(w, "version")
-    @encode.string_value(w, "actql-lookup-attempt-receipt/0.1")
-    @encode.end_object(w)
-    @encode.finish(w)
-  } catch {
-    _ => return Err(Assembly("native_attempt_receipt_encoding"))
-  }
   let receipt = match
-    native_lookup_seal(
-      "acquisition_attempt_receipt", receipt_body, max_bytes, max_nodes, max_depth,
+    funding.issue_native_contract(
+      "acquisition_attempt_receipt",
+      Assembly("native_attempt_receipt_encoding"),
+      max_bytes,
+      max_nodes,
+      max_depth,
+      w => {
+        @encode.begin_object(w)
+        @encode.key(w, "attempts")
+        emit_native_completed_lookup_attempts(entries, w)
+        @encode.key(w, "barrier_cid")
+        @encode.string_value(w, barrier)
+        @encode.key(w, "batch_plan_cid")
+        @encode.string_value(w, batch_cid)
+        @encode.key(w, "input_relation_artifact_cid")
+        @encode.string_value(w, input)
+        @encode.key(w, "lifecycle_evidence")
+        @encode.begin_array(w)
+        // Sort our exact original references before issuance; incoming sealed
+        // bodies must already have this order and are never silently repaired.
+        for (kind, cid) in lifecycle {
+          @encode.begin_object(w)
+          @encode.key(w, "cid")
+          @encode.string_value(w, cid)
+          @encode.key(w, "kind")
+          @encode.string_value(w, kind)
+          @encode.end_object(w)
+        }
+        @encode.end_array(w)
+        @encode.key(w, "previous_receipt_cid")
+        @encode.null_value(w)
+        @encode.key(w, "recorded_at")
+        @encode.string_value(w, recorded_at)
+        @encode.key(w, "request_key_set_cid")
+        @encode.string_value(
+          w,
+          @publication.publication_contract_identity(identity.keys),
+        )
+        @encode.key(w, "source_request_egress_admission_cid")
+        @encode.null_value(w)
+        @encode.key(w, "started_at")
+        @encode.string_value(w, started_at)
+        @encode.key(w, "state")
+        @encode.string_value(w, "succeeded")
+        @encode.key(w, "version")
+        @encode.string_value(w, "actql-lookup-attempt-receipt/0.1")
+        @encode.end_object(w)
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   build_native_keyed_lookup_relation_evidence(
     lookup, component, request, left, identity, batch, entries, accounting, receipt,
-    recorded_at, issuer, max_bytes, max_nodes, max_depth,
+    recorded_at, issuer, max_bytes, max_nodes, max_depth, funding,
   )
 }
 
@@ -478,7 +455,7 @@ fn build_native_keyed_lookup_completion(
 fn emit_native_completed_lookup_attempts(
   entries : Array[(ClientKeyedNativeActivation, ClientKeyedNativeCapturedPage)],
   w : @encode.Writer,
-) -> Unit raise {
+) -> Unit raise @encode.EncodeFailure {
   @encode.begin_array(w)
   for (activation, page) in entries {
     @encode.begin_object(w)

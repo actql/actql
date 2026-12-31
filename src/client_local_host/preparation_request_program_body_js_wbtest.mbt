@@ -408,10 +408,23 @@ test "artifact reservation derives from original constructor bodies rather than 
     prepared,
   )
   let tight = @publication_host.measure_prepared_client_pure_compilation_construction(
-    prepared, manifests, sequence, 1000, 10000, 1000000, 100000, 100,
+    prepared,
+    manifests,
+    sequence,
+    @publication_host.client_standard_pure_compilation_limits(),
   ).unwrap()
   let roomy = @publication_host.measure_prepared_client_pure_compilation_construction(
-    prepared, manifests, sequence, 2000, 20000, 2000000, 200000, 200,
+    prepared,
+    manifests,
+    sequence,
+    {
+      max_facts: 2000,
+      max_witnesses: 20000,
+      max_wire_bytes: 2000000,
+      max_executable_plan_bytes: 2000000,
+      max_nodes: 200000,
+      max_depth: 200,
+    },
   ).unwrap()
   assert_true(tight == { ..roomy, limits: tight.limits, })
   let actual = program_artifact_construction_extents(tight).unwrap()
@@ -2226,6 +2239,7 @@ test "ordinary Core constructor retains work origin while equal legacy limits re
     Some(assets.fragment),
     assets.ordered,
     BuiltModels([]),
+    NoEffectContent,
   ).unwrap()
   let legacy = attach_installed_compute_configuration(prepared, legacy, true, _ => {
     []

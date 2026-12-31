@@ -121,6 +121,55 @@ fn run_evidence_value(
 }
 
 ///|
+/// Measure the same body before its writer runs, including the registered
+/// self-CID field added by sealing. The measured value carries no authority.
+pub fn measure_run_evidence_body(
+  name : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
+) -> (Int32, Int32, Int32) raise @encode.EncodeFailure {
+  guard run_evidence_identity_field(name) is Some(field) else {
+    raise @encode.InvalidStructure
+  }
+  measure_sealed_protocol_body(field, max_bytes, max_nodes, max_depth, emit)
+}
+
+///|
+fn measure_sealed_protocol_body(
+  field : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
+) -> (Int32, Int32, Int32) raise @encode.EncodeFailure {
+  let writer = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
+  errdefer @encode.cancel_writer(writer)
+  emit(writer)
+  let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer)
+  guard sealed_protocol_body_usage(field, bytes, nodes, depth) is Some(usage) else {
+    raise @encode.OutputLimit
+  }
+  usage
+}
+
+///|
+fn sealed_protocol_body_usage(
+  field : String,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> (Int32, Int32, Int32)? {
+  // One comma, the quoted key, a colon and the quoted 71-byte CID.
+  let seal = 77 + field.length()
+  if bytes > 2147483647 - seal || nodes == 2147483647 {
+    return None
+  }
+  Some((bytes + seal, nodes + 1, depth))
+}
+
+///|
 /// Establish a closed embedded value and its self identity from a body that
 /// omits exactly the registered identity field.
 pub fn seal_run_evidence_value(

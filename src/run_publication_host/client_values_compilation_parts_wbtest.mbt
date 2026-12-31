@@ -28,6 +28,7 @@ test "Values compilation parts retain the original checked components without re
     100000,
     10000,
     100,
+    (100000, 10000, 100),
   ).unwrap()
   let compiled = finish_client_task_compilation(
     prepared, plan, template, graph, 100000, 10000, 100,
@@ -96,6 +97,7 @@ test "Values compilation parts reject a CID-equal foreign checked owner" {
     100000,
     10000,
     100,
+    (100000, 10000, 100),
   ).unwrap()
   let compiled = finish_client_task_compilation(
     prepared, plan, template, graph, 100000, 10000, 100,

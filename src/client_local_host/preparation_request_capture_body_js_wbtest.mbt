@@ -1126,7 +1126,7 @@ test "captured Event Program reserves its original first task on the same finite
         }
       }
       assert_true(finalized)
-      (operations.settle)().unwrap()
+      let _ = (operations.settle)().unwrap()
       let completed = (operations.complete)(task, operations.storage_bytes, () => {
         output_live.val
       }).unwrap()

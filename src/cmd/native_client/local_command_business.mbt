@@ -56,6 +56,7 @@ priv struct LocalCommandBusinessOriginal {
   ]?
   mut request_body : @local_host.NativeClientSubmittedRequestBody?
   mut request_run : @local_values.ClientInstalledManagedRun?
+  mut scheduled_terminal_content : @local_host.NativeLocalScheduledContent?
   mut terminal_content_selected : Bool
   mut terminal_content_custody : @local_store.CapturedContentCustody?
   file : @local_host.NativeLocalFileRun
@@ -366,7 +367,11 @@ fn LocalCommandPreparationOriginal::close_business_execution(
   }
   if !business.file.close_after_execution(
       business.request_run,
-      () => business.request_run = None,
+      () => {
+        business.request_run = None
+        business.scheduled_terminal_content = None
+        business.terminal_content_selected = false
+      },
       before_entry=() => {
         guard business.request_parent is Some(parent) else { return true }
         match @local_values.abort_request_preparation_after_cleanup(parent) {

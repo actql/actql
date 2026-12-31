@@ -730,6 +730,8 @@ pub fn emit_bound_model_scope_originals(BoundModelInvocationScope, String, @enco
 
 pub fn emit_content_serialization_options(ContentSerializationProfile, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
+pub fn emit_publication_contract_body(String, Int32, Int32, Int32, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[PublicationContract, PublicationContractIssue]
+
 pub fn empty_initial_input_artifact_set_cid() -> String
 
 pub fn empty_normalization_journal_retained_layout() -> EmptyNormalizationJournalLayout
@@ -826,7 +828,7 @@ pub fn issue_complete_local_result_artifact(String, String, ResultOrderingEviden
 
 pub fn issue_complete_result_artifact(PublicationContract, PublicationContract, ResultOrderingEvidence, PublicationContract, Int64, Int32, Int32, Int32) -> Result[PublicationContract, ResultArtifactIssuanceIssue]
 
-pub fn issue_computed_input_relation(ResultOrderingEvidence, PublicationContract, PublicationContract, Int32, String, Int32, Int32, Int32) -> Result[PublicationContract, AcquisitionRelationIssue]
+pub fn issue_computed_input_relation(ResultOrderingEvidence, PublicationContract, PublicationContract, Int32, String, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_confirmed_cancelled_unpublished_run_state_wire(String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
@@ -884,7 +886,7 @@ pub fn issue_effectful_final_run_receipt_view(PublicationContract, PublicationCo
 
 pub fn issue_empty_acquisition_scope(Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
-pub fn issue_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int32, Int32, Int32) -> Result[PublicationContract, PublicationContractIssue]
+pub fn issue_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int32, Int32, Int32, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[PublicationContract, PublicationContractIssue]
 
 pub fn issue_generated_content_reference(GeneratedContentReference, @value_admission.ReferenceIssuer, @value_admission.ReferenceLimits) -> Result[@value_admission.CheckedValue, GeneratedContentReferenceIssue]
 
@@ -894,25 +896,25 @@ pub fn issue_interactive_entry_breakpoint_profile(RunEvidenceValue, Int32, (Int3
 
 pub fn issue_interactive_relation_sample_admission(PublicationContract, PublicationContract, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, String, String, String, Int32, Int32, Int32, expected_breakpoint_map_cid? : String) -> Result[(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue), RunEvidenceValueIssue]
 
-pub fn issue_keyed_source_acquisition_scope(String, String, PublicationContract, Int32, Int32, Int32) -> Result[PublicationContract, AcquisitionRelationIssue]
+pub fn issue_keyed_source_acquisition_scope(String, String, PublicationContract, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_local_debug_resume_receipt(PublicationContract, RunEvidenceValue, String, Int32, String, Int32, Int32, Int32) -> Result[RunEvidenceValue, RunControlReadIssue]
 
 pub fn issue_local_effect_write_confirmation_receipt(PublicationContract, RunEvidenceValue, String, Int32, String, Int32, Int32, Int32) -> Result[RunEvidenceValue, RunControlReadIssue]
 
-pub fn issue_local_result_occurrence_evidence(String, String, String, String, Array[String], String, String, String, String, Int32, Int32, Int32) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue]
+pub fn issue_local_result_occurrence_evidence(String, String, String, String, Array[String], String, String, String, String, Int32, Int32, Int32, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue]
 
 pub fn issue_local_sdk_result_read_selection(String, String, scope? : LocalSDKResultReadScope, principal? : String, connection? : String, accepted_run_policy? : Bool, capacity? : LocalSDKResultReadCapacity) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue]
 
 pub fn issue_lookup_request_key_set(String, String, Array[(String, @value_contract.Contract)], Array[Array[@value_admission.CheckedValue]], Int32, Int32, Int32) -> Result[PublicationContract, AcquisitionRelationIssue]
 
-pub fn issue_lookup_request_key_set_with_order(String, String, Array[(String, @value_contract.Contract)], Array[Array[@value_admission.CheckedValue]], Int32, Int32, Int32) -> Result[(PublicationContract, Array[Int32]), AcquisitionRelationIssue]
+pub fn issue_lookup_request_key_set_with_order(String, String, Array[(String, @value_contract.Contract)], Array[Array[@value_admission.CheckedValue]], Int32, Int32, Int32, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[(PublicationContract, Array[Int32]), AcquisitionRelationIssue]
 
 pub fn issue_manifest_read_grant(PublicationContract, PublicationContract, String, String, String, Int64, Int32, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
 pub fn issue_model_raw_response(BoundModelRawCapturePolicy, BoundModelInvocationScope, Int32, RunEvidenceValue, RunEvidenceValue, String, Int32, Int32, Bool, String) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
-pub fn issue_native_file_lookup_batch_plan(String, PublicationContract, PublicationContract, Int32, Int32, Int32) -> Result[PublicationContract, PublicationContractIssue]
+pub fn issue_native_file_lookup_batch_plan(String, PublicationContract, PublicationContract, Int32, Int32, Int32, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[PublicationContract, PublicationContractIssue]
 
 pub fn issue_native_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int32, Int32, Int32) -> Result[PublicationContract, PublicationContractIssue]
 
@@ -1018,7 +1020,11 @@ pub fn measure_complete_result_manifest_wire(Array[String], Array[Int64], max_wi
 
 pub fn measure_model_http_failed_run_state_wire(String, String, Array[String]) -> Result[String, RunStateIssue]
 
+pub fn measure_publication_contract_body(String, Int32, Int32, Int32, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure) -> (Int32, Int32, Int32) raise @encode_core.EncodeFailure
+
 pub fn measure_run_definition_body(RunPublicationAdmission, String, String, String, String, String, Int32, Int32, Int32) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]
+
+pub fn measure_run_evidence_body(String, Int32, Int32, Int32, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure) -> (Int32, Int32, Int32) raise @encode_core.EncodeFailure
 
 pub fn measure_run_evidence_identity(@encode_core.Writer, String) -> Bool raise @encode_core.EncodeFailure
 
@@ -1368,6 +1374,8 @@ pub fn publication_contract_representation_extent(PublicationContract, Int32, In
 
 pub fn publication_contract_run_definition_scope(PublicationContract) -> String?
 
+pub fn publication_contract_sealed_usage(String, @encode_core.EncodingConstructionGeometry) -> (Int32, Int32, Int32)?
+
 pub fn publication_contract_wire_usage(PublicationContract) -> (Int32, Int32, Int32)?
 
 pub fn publication_evidence_workspace(Int32) -> Int32
@@ -1640,9 +1648,9 @@ pub fn saved_run_definition_validation_construction(Int32) -> @decode_shape.Coll
 
 pub fn saved_run_template_environment(RunEvidenceValue, PublicationContract, String, String) -> String?
 
-pub fn seal_completed_file_listing_observation(CompletedSourceObservationBody, Int32, Array[CompletedFileListingReportRow], max_bytes? : Int32) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
+pub fn seal_completed_file_listing_observation(CompletedSourceObservationBody, Int32, Array[CompletedFileListingReportRow], max_bytes? : Int32, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
-pub fn seal_completed_source_observation(CompletedSourceObservationBody) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
+pub fn seal_completed_source_observation(CompletedSourceObservationBody, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
 pub fn seal_model_journal_entry_identity(BoundModelInvocationScope, ModelJournalEntryIdentityFacts, Int32, Int32, Int32) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 

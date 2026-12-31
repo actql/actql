@@ -22,7 +22,7 @@ pub struct ClientInferPlanGraph {
 
   // Same issuer-owned component arrays and completed writer facts. They are
   // never exposed as caller-mutable DATA or reconstructed from saved wire.
-  priv keyed : ClientKeyedPlanComponent?
+  priv keyed : ClientModelLookupGraph?
   priv mut direct_occurrences : Result[
     ClientDirectAcquisitionOccurrences,
     ClientDirectAcquisitionOccurrenceIssue,
@@ -419,7 +419,7 @@ fn client_infer_required_profiles(
 pub fn client_infer_plan_native_keyed_read_profile(
   value : ClientInferPlanGraph,
 ) -> @publication.PublicationContract? {
-  value.keyed.map(component => component.profile)
+  value.keyed.map(value => value.component.profile)
 }
 
 ///|
@@ -428,13 +428,13 @@ pub fn client_infer_plan_native_keyed_read_profile(
 pub fn client_infer_plan_native_keyed_acquisition(
   value : ClientInferPlanGraph,
 ) -> ClientKeyedAcquisition? {
-  value.keyed.map(component => component.original.fragments.acquisition)
+  value.keyed.map(value => value.component.original.fragments.acquisition)
 }
 
 ///|
 /// The checked receiver retained by this Model's Lookup component.
 pub fn client_infer_plan_lookup_task(value : ClientInferPlanGraph) -> Int32? {
-  value.keyed.map(component => component.original.fragments.task)
+  value.keyed.map(value => value.component.original.fragments.task)
 }
 
 ///|
@@ -555,7 +555,14 @@ fn issue_client_infer_plan_graph_for_occurrence(
           issue_client_keyed_plan_component(
             original, max_wire_bytes, max_nodes, max_depth,
           ) {
-          Ok(value) => value
+          Ok(component) =>
+            match
+              prepare_client_model_lookup_graph(
+                component, max_wire_bytes, max_nodes, max_depth,
+              ) {
+              Some(graph) => graph
+              None => return Err(Encoding)
+            }
           Err(issue) => return Err(issue)
         },
       )

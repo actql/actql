@@ -408,11 +408,9 @@ priv enum NativeResultCursorIssue {
 }
 
 ///|
-/// The same allowance pays both the original identity pass and the verified
-/// Store replay. An exhausted cursor may only close its already-complete rows.
+/// Drive the admitted Result cursor and observe cancellation in both the
+/// identity and Store replay phases.
 fn native_result_next(
-  remaining : Ref[Int32]?,
-  complete : () -> Result[Bool, @publication_host.PublicationOutputExportIssue],
   cancellation : NativeSaveCancellation,
   advance : (Int32, Int32) -> (
     @execution.CompletedOutputExportAdvance?,
@@ -422,15 +420,9 @@ fn native_result_next(
   ),
   encoded_bytes~ : (() -> Int32)? = None,
 ) -> Result[String?, NativeResultCursorIssue] {
-  let mut prior_bytes = if encoded_bytes is Some(read) { read() } else { 0 }
-  while true {
-    let quantum = match remaining {
-      Some(work) => Int32::min(32, work.val)
-      None => 32
-    }
-    if quantum <= 0 {
-      break
-    }
+  let initial_bytes = if encoded_bytes is Some(read) { read() } else { 0 }
+  for prior_bytes = initial_bytes {
+    let quantum = 32
     let rows_until_observation = if cancellation.observe is Some(_) {
       cancellation.cadence.remaining_advances()
     } else {
@@ -440,22 +432,13 @@ fn native_result_next(
     if used < 0 || used > quantum {
       return Err(NativeResultCursorWorkLimit)
     }
-    if remaining is Some(work) {
-      work.val -= used
-    }
     if issue is Some(cause) {
       return Err(NativeResultCursorFailure(cause))
     }
     // Both phases count completed rows; only the identity pass counts
     // canonical bytes here. The replay counts successful writes separately.
-    let bytes = if encoded_bytes is Some(read) {
-      let total = read()
-      let progress = total - prior_bytes
-      prior_bytes = total
-      progress
-    } else {
-      0
-    }
+    let total_bytes = encoded_bytes.map(read => read()).unwrap_or(prior_bytes)
+    let bytes = total_bytes - prior_bytes
     if cancellation.check(bytes, rows, incomplete_work=used) is Err(issue) {
       return Err(NativeResultCursorCancellation(issue))
     }
@@ -471,11 +454,7 @@ fn native_result_next(
     if used == 0 {
       return Err(NativeResultCursorWorkLimit)
     }
-  }
-  match complete() {
-    Ok(true) => Ok(None)
-    Ok(false) => Err(NativeResultCursorWorkLimit)
-    Err(issue) => Err(NativeResultCursorFailure(issue))
+    continue total_bytes
   }
 }
 
@@ -504,7 +483,6 @@ pub fn persist_publication_output_native(
   max_nodes : Int32,
   max_depth : Int32,
   publication~ : @local.ClientProgramPublication? = None,
-  work_remaining~ : Ref[Int32]? = None,
   save_cancellation~ : (() -> Result[Bool, @store.NativePublicationStoreIssue])? = None,
 ) -> Result[NativePublishedOutput, NativePublicationOutputIssue] {
   if max_wire_bytes < 1 ||
@@ -568,8 +546,8 @@ pub fn persist_publication_output_native(
     None
   }
   let saved = persist_native_result_rows(
-    store, output, context, max_wire_bytes, max_nodes, max_depth, publication, work_remaining,
-    cancellation, staging,
+    store, output, context, max_wire_bytes, max_nodes, max_depth, publication, cancellation,
+    staging,
   )
   match (saved, staging) {
     (Err(primary), Some(staged)) =>
@@ -602,7 +580,6 @@ fn persist_native_result_rows(
   max_nodes : Int32,
   max_depth : Int32,
   publication : @local.ClientProgramPublication?,
-  work_remaining : Ref[Int32]?,
   cancellation : NativeSaveCancellation,
   staging : @store.NativeStagedResult?,
 ) -> Result[NativePublishedOutput, NativePublicationOutputIssue] {
@@ -632,8 +609,6 @@ fn persist_native_result_rows(
   let mut identified = false
   while !identified {
     let next = native_result_next(
-      work_remaining,
-      () => output.rows_complete(),
       cancellation,
       (quantum, rows) => {
         output.advance_whole_rows(quantum, rows, fund_references~)
@@ -817,12 +792,9 @@ fn persist_native_result_rows(
       }
     }
     let replay_chunk = () => {
-      native_result_next(
-        work_remaining,
-        () => replay.rows_complete(),
-        cancellation,
-        (quantum, rows) => replay.advance_whole_rows(quantum, rows),
-      )
+      native_result_next(cancellation, (quantum, rows) => {
+        replay.advance_whole_rows(quantum, rows)
+      })
     }
     let tail = () => {
       cancellation

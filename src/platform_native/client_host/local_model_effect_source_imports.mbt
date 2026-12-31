@@ -325,9 +325,9 @@ fn NativeLocalFileEffectWork::prepare_keyed_model_effect_source_imports(
 }
 
 ///|
-// The saved Model borrowed these Query Results from this same captured DAG.
+// Lend the Query Results from the same captured DAG as the original Model.
 // Reuse their producer custody and the original member's construction fund.
-fn NativeLocalFileEffectWork::prepare_restored_model_effect_source_imports(
+fn NativeLocalFileEffectWork::prepare_original_model_effect_result_imports(
   self : Self,
   held : NativeLocalEffectProposals,
   consumer : Int32,

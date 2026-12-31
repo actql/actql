@@ -127,6 +127,38 @@ test "completed listing report codec fixed null bytes and identity" {
 }
 
 ///|
+test "completed listing evidence measures its exact sealed wire before issuing it" {
+  let fields = listing_report_codec_fields("connector://gcs/dev/files#records")
+  let rows = [
+    listing_report_codec_row(
+      Some("Text/Plain;Label=\"é\""),
+      Some("text/plain;label=\"é\""),
+    ),
+  ]
+  let measurements = []
+  let value = seal_completed_file_listing_observation(fields, 1, rows, before_body=(
+    bytes,
+    nodes,
+    depth,
+  ) => {
+    measurements.push((bytes, nodes, depth))
+    true
+  }).unwrap()
+  assert_eq(measurements.length(), 1)
+  assert_eq(measurements.get(0), run_evidence_value_wire_usage(value))
+  let prepaid = seal_completed_file_listing_observation(fields, 1, rows).unwrap()
+  assert_eq(run_evidence_value_json(value), run_evidence_value_json(prepaid))
+  assert_true(
+    seal_completed_file_listing_observation(fields, 1, rows, before_body=(
+      _,
+      _,
+      _,
+    ) => false)
+    is Err(RunEvidenceEncoding),
+  )
+}
+
+///|
 test "completed listing report codec fixed nfd bytes and identity" {
   let value = seal_completed_file_listing_observation(
     listing_report_codec_fields("connector://gcs/dev/files#records"),

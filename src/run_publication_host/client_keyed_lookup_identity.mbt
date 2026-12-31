@@ -63,6 +63,7 @@ fn build_client_keyed_lookup_request_identity(
   max_nodes : Int32,
   max_depth : Int32,
   retain_order : Bool,
+  funding? : KeyedSourceProtocolFunding,
 ) -> Result[
   (ClientKeyedLookupRequestIdentity, Array[Int32]),
   ClientKeyedRequestIssue,
@@ -119,6 +120,9 @@ fn build_client_keyed_lookup_request_identity(
       max_bytes,
       max_nodes,
       max_depth,
+      before_body?=funding.map(value => {
+        (bytes, nodes, depth) => value.before_evidence(bytes, nodes, depth)
+      }),
     )
   } else {
     @publication.issue_lookup_request_key_set(
@@ -133,10 +137,26 @@ fn build_client_keyed_lookup_request_identity(
   }
   let (keys, order) = match issued {
     Ok(value) => value
-    Err(issue) => return Err(Identity(issue))
+    Err(issue) =>
+      return Err(
+        funding.bind(value => value.refusal).unwrap_or(Identity(issue)),
+      )
   }
   if retain_order && (lookup.closed || lookup.left.lookup_issue is Some(_)) {
     return Err(Assembly("retired_publication_input"))
+  }
+  if funding is Some(owner) {
+    let shape = match
+      @acquisition.parameterized_keyed_static_request_geometry(
+        template, max_bytes, max_nodes, max_depth,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Wire(issue))
+    }
+    match owner.reserve_request(shape) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   let static_document = match
     @acquisition.parameterized_keyed_static_request_document(
@@ -172,9 +192,15 @@ fn build_client_keyed_lookup_request_identity(
       max_bytes,
       max_nodes,
       max_depth,
+      before_body=funding.map(value => {
+        (name, shape) => value.before_contract(name, shape)
+      }),
     ) {
     Ok(scope) => scope
-    Err(issue) => return Err(Identity(issue))
+    Err(issue) =>
+      return Err(
+        funding.bind(value => value.refusal).unwrap_or(Identity(issue)),
+      )
   }
   Ok(
     (
@@ -359,56 +385,51 @@ fn prepare_keyed_lookup_request_metadata(
   let slots = role_count.to_int64() * lookup.known.length().to_int64() +
     role_count.to_int64() +
     lookup.known.length().to_int64()
-  let metadata_bytes = if @acquisition.parameterized_keyed_request_field_count(
-      template,
-    ) ==
-    0 {
-    // The selected canonical file request has only correlation roles. Their
-    // contracts are already inside this admitted request-schema member; every
-    // actual typed value is already in the SAME retained full request wire.
-    // Bound those existing bytes/counts, not the policy output ceiling, and
-    // neither emit the Request again nor walk its Value/schema tree to quote.
-    let selected = @acquisition.selected_contract(
-      @acquisition.keyed_request_input(request),
-    )
-    let schema = @environment.reference_contract(
-      @environment.source_request_reference(selected),
-    )
-    let (schema_bytes, _) = @environment.member_usage(
-      @environment.contract_member(schema),
-    )
-    let mut bound = 4096L +
-      6L * schema_bytes.to_int64() +
-      128L * role_count.to_int64()
-    for (wire, _, _) in lookup.known {
-      guard @execution.checked_preparation_add_product(
-          bound,
-          wire.length().to_int64(),
-          6L,
-        )
-        is Some(next) else {
-        return Err(Assembly("capacity_overflow"))
-      }
-      bound = next
+  // Typed key preparation sorts the actual selected occurrences before any
+  // contract is emitted. Charge their borrowed vectors and key text; the
+  // following issue calls independently measure each canonical writer.
+  let fields = @acquisition.parameterized_keyed_request_field_count(template)
+  let mut key_text = 0L
+  for (_, _, saved) in lookup.known {
+    guard saved is Some(history) &&
+      @execution.checked_preparation_add_product(
+        key_text,
+        history.wire_bytes.to_int64(),
+        3L,
+      )
+      is Some(next) else {
+      return Err(Assembly("missing_request_history"))
     }
-    Int64::min(bound, max_bytes.to_int64()).to_int()
-  } else {
-    // Preserve the existing static-Request constructor until its own retained
-    // static document supplies a corresponding measured construction demand.
-    max_bytes
+    key_text = next
   }
-  with_keyed_protocol_construction(
+  guard @execution.preparation_representation_cost({
+      record_headers: 16L + 5L * slots,
+      reference_slots: 32L + 8L * slots,
+      scalar_words: 16L + 4L * slots,
+      owned_utf16_units: key_text,
+      owned_wire_bytes: 0L,
+    })
+    is Some(controls) else {
+    return Err(Assembly("capacity_overflow"))
+  }
+  with_measured_keyed_protocol_construction(
     lookup,
-    metadata_bytes,
     slots,
     max_nodes,
     max_depth,
-    fn(_) {
+    fields,
+    controls,
+    funding => {
       // The existing builder retains static documents on this original and
       // returns the identity/order into the managed returning frame.
       let (identity, order) = match
         build_client_keyed_lookup_request_identity(
-          lookup, max_bytes, max_nodes, max_depth, true,
+          lookup,
+          max_bytes,
+          max_nodes,
+          max_depth,
+          true,
+          funding~,
         ) {
         Ok(value) => value
         Err(issue) => {
@@ -435,8 +456,6 @@ fn prepare_keyed_lookup_request_metadata(
         Ok(())
       }
     },
-    // Retained EncodedDocument1H1R3W + Some1H1R1W. Text stays borrowed.
-    extra_controls=if lookup.native_read_profile is Some(_) { 80L } else { 0L },
   ).map(settled => settled.value)
 }
 

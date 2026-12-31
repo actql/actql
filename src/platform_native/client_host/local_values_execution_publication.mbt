@@ -354,7 +354,7 @@ async fn[E] NativePurePublication::stage_values(
     input.fragment_body,
     input.ordered_body,
     requirements,
-    model_content=None,
+    content=None,
     managed~,
     publisher=Some(publisher),
     debug_start=policy.debug_resume.map(requested => {
@@ -1140,7 +1140,7 @@ pub(all) enum NativeLocalPublicationObservation {
 /// The Store decides whether the Result and original Run state share a commit.
 fn NativeLocalPublisherBinding::original_publication_observation(
   self : Self,
-  reference : NativeClientSubmissionReference,
+  terminal : () -> NativeAtomicValuesTerminal,
   now : () -> String,
   retained_at : () -> Double,
   returned_source_credentials : Array[
@@ -1148,7 +1148,7 @@ fn NativeLocalPublisherBinding::original_publication_observation(
   ],
 ) -> NativeLocalPublicationObservation {
   if self.store.uses_combined_publication() {
-    Atomic(self.atomic_values_terminal(reference))
+    Atomic(terminal())
   } else {
     SavedRead(now, retained_at, returned_source_credentials)
   }

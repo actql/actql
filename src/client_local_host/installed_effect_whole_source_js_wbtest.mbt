@@ -248,7 +248,7 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
       }
     }
     assert_true(finalized)
-    (original.settle)().unwrap()
+    let _ = (original.settle)().unwrap()
     let completed = (original.complete)(
       task,
       original.storage_bytes,

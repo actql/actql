@@ -132,6 +132,33 @@ fn NativeLocalScheduledContent::finish_captured_generation(
 }
 
 ///|
+fn NativeLocalScheduledContent::finish_source_free_generation(
+  self : Self,
+  work : NativeClientValuesWork,
+  publisher : NativeLocalPublisherBinding,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  guard work.terminal_content is Some(original) &&
+    physical_equal(original, self) &&
+    physical_equal(work.compiled, self.compiled) &&
+    physical_equal(work.start.request(), publisher.request) &&
+    physical_equal(work.definition, publisher.definition) else {
+    return Err(ModelContent(TerminalContentOriginal))
+  }
+  let owner : NativeScheduledContentOwner[Unit] = SourceFreeRequest(work, retain)
+  try {
+    self.finish_generation(
+      publisher, owner,
+      () => work.require_current() is Ok(_) && publisher.current(),
+    )
+    Ok(())
+  } catch {
+    NativeScheduledContentSourceStop(issue) => Err(issue)
+    _ => Err(ModelContent(TerminalContentOriginal))
+  }
+}
+
+///|
 priv struct NativeFileModelContentResult {
   task : Int32
   target : @pipeline_typing.Target

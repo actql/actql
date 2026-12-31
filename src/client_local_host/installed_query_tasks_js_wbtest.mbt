@@ -3522,7 +3522,7 @@ fn placed_join_fixture(
         break
       }
     }
-    (original.settle)().unwrap()
+    let _ = (original.settle)().unwrap()
     task.settled = true
     let completed = (original.complete)(index, original.storage_bytes, () => {
       retained.val

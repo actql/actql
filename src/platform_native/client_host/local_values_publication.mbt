@@ -97,17 +97,23 @@ pub fn NativeClientValuesWork::publication_invocation(
     if self.publication_invocation is Some(original) {
       return Ok(original)
     }
-    let invocation = match
-      @local.issue_program_publication_invocation(
-        owner,
-        self.prepared,
-        self.compiled,
-        self.definition,
-        policy,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-      ) {
+    let issued = match self.terminal_content {
+      None =>
+        @local.issue_program_publication_invocation(
+          owner, self.prepared, self.compiled, self.definition, policy,
+          max_wire_bytes, max_nodes, max_depth,
+        )
+      Some(content) => {
+        guard content.generation is Some(generation) else {
+          return Err(BindingMismatch)
+        }
+        @local.issue_scheduled_source_free_content_invocation(
+          owner, self.prepared, self.compiled, self.definition, self.run,
+          generation, max_wire_bytes, max_nodes, max_depth,
+        )
+      }
+    }
+    let invocation = match issued {
       Ok(value) => value
       Err(issue) => return Err(Preparation(issue))
     }
@@ -537,7 +543,19 @@ pub fn NativeClientValuesWork::prepare_local_publication(
       guard !@host.client_compiled_run_has_infers(self.compiled) else {
         return Err(BindingMismatch)
       }
-      (None, [], [])
+      let generated = match self.terminal_content {
+        None => []
+        Some(content) => {
+          guard content.generation is Some(generation) &&
+            @host.client_serialization_generation_capture_for(
+              generation, self.compiled, self.definition,
+            ) is Some(original) else {
+            return Err(BindingMismatch)
+          }
+          [original]
+        }
+      }
+      (None, [], generated)
     }
     Some(leader) => {
       guard self.publication_invocation is Some((observation, invocation)) &&

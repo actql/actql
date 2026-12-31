@@ -723,10 +723,10 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
     Some(assets.fragment),
     assets.ordered,
     requirements,
-    model_content=self.reads.bind(reads => {
+    content=self.reads.bind(reads => {
       self.terminal.val.bind(terminal => {
         retain_publication.map(retain => {
-          (reads, self.works, terminal.publisher, retain)
+          ModelContentRun(reads, self.works, terminal.publisher, retain)
         })
       })
     }),

@@ -604,44 +604,96 @@ fn[P] issue_client_keyed_plan_component_data(
 }
 
 ///|
-fn client_keyed_plan_edges(
+priv struct ClientModelLookupGraph {
+  component : ClientKeyedPlanComponent
+  left_node : @canonical.CanonicalValue
+  barrier_node : @canonical.CanonicalValue
+  joined_node : @canonical.CanonicalValue
+  edges : Array[ClientKeyedPlanEdge]
+}
+
+///|
+fn prepare_client_model_lookup_graph(
   component : ClientKeyedPlanComponent,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Array[@canonical.CanonicalValue]? {
-  let edges = []
-  for
-    (source, destination, port) in [
-      (component.left, component.barrier, "input_0"),
-      (component.left, component.joined, component.original.fragments.left_port),
-      (
-        component.barrier,
-        component.joined,
-        component.original.fragments.right_port,
-      ),
-    ] {
-    let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
-      _ => return None
-    }
-    emit_client_compilation_data_edge(
-      writer,
-      "relation",
-      source.output_contract_cid,
-      source.node_id,
-      source.output_port,
-      destination.node_id,
-      port,
-      (cid, writer) => @encode.string_value(writer, cid),
-    ) catch {
-      _ => return None
-    }
-    let wire = @encode.finish(writer) catch { _ => return None }
-    guard parse_plan_identity_value(wire, max_wire_bytes, max_nodes, max_depth)
-      is Some(edge) else {
-      return None
-    }
-    edges.push(edge)
+) -> ClientModelLookupGraph? {
+  guard parse_plan_identity_value(
+      component.left.wire,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    )
+    is Some(left_node) &&
+    parse_plan_identity_value(
+      component.barrier.wire,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    )
+    is Some(barrier_node) &&
+    parse_plan_identity_value(
+      component.joined.wire,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    )
+    is Some(joined_node) else {
+    return None
   }
-  Some(edges)
+  Some({
+    component,
+    left_node,
+    barrier_node,
+    joined_node,
+    edges: client_keyed_plan_edges(component),
+  })
+}
+
+///|
+priv struct ClientKeyedPlanEdge {
+  source : ClientTaskFragmentNode
+  destination : String
+  port : String
+}
+
+///|
+fn client_keyed_plan_edges(
+  component : ClientKeyedPlanComponent,
+) -> Array[ClientKeyedPlanEdge] {
+  [
+    {
+      source: component.left,
+      destination: component.barrier.node_id,
+      port: "input_0",
+    },
+    {
+      source: component.left,
+      destination: component.joined.node_id,
+      port: component.original.fragments.left_port,
+    },
+    {
+      source: component.barrier,
+      destination: component.joined.node_id,
+      port: component.original.fragments.right_port,
+    },
+  ]
+}
+
+///|
+fn emit_client_keyed_plan_edge(
+  writer : @encode.Writer,
+  edge : ClientKeyedPlanEdge,
+) -> Unit raise @encode.EncodeFailure {
+  emit_client_compilation_data_edge(
+    writer,
+    edge.source.output_carrier,
+    edge.source.output_contract_cid,
+    edge.source.node_id,
+    edge.source.output_port,
+    edge.destination,
+    edge.port,
+    (value, writer) => @encode.string_value(writer, value),
+  )
 }

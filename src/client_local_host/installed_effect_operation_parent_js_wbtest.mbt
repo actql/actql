@@ -1377,7 +1377,7 @@ fn unknown_effect_capture_controls(
       }
     }
     assert_true(finalized)
-    (operations.settle)().unwrap()
+    let _ = (operations.settle)().unwrap()
     let completed = (operations.complete)(task, operations.storage_bytes, () => {
       output_live.val
     }).unwrap()

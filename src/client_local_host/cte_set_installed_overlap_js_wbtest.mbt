@@ -180,7 +180,7 @@ test "set expression keeps original tasks beside measured installed execution ov
       }
     }
     assert_true(finalized)
-    (operations.settle)().unwrap()
+    let _ = (operations.settle)().unwrap()
     current.settled = true
     current.completed = Some(
       (operations.complete)(task, operations.storage_bytes, () => {
@@ -400,7 +400,7 @@ test "nested set startup keeps full parents and original Ledger through final cl
       }
     }
     assert_true(finalized)
-    (operations.settle)().unwrap()
+    let _ = (operations.settle)().unwrap()
     current.settled = true
     current.completed = Some(
       (operations.complete)(task, operations.storage_bytes, () => {

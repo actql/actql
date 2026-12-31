@@ -1185,19 +1185,12 @@ pub fn[E] measure_effect_model_recovery_compiler(
   unavailable : E,
 ) -> Result[
   (
-    @publication_host.ClientPureCompilationConstruction,
+    @publication_host.ClientEffectCompilationConstruction,
     @execution.ExecutionCapacity,
   ),
   E,
 ] {
-  let bounds : @publication_host.ClientPureCompilationLimits = {
-    max_facts: limits.max_sequence_steps,
-    max_witnesses: limits.max_sequence_work,
-    max_wire_bytes: limits.max_evidence_bytes,
-    max_executable_plan_bytes: limits.max_evidence_bytes,
-    max_nodes: limits.max_evidence_nodes,
-    max_depth: limits.max_evidence_depth,
-  }
+  let bounds = @publication_host.client_run_material_compilation_limits(limits)
   let storage = @publication_host.prepared_client_effect_measurement_storage(
     original, bounds,
   )
@@ -1216,7 +1209,7 @@ pub fn[E] measure_effect_model_recovery_compiler(
   guard request_model_recovery_compiler_capacity(geometry) is Some(capacity) else {
     return Err(unavailable)
   }
-  Ok((geometry, capacity))
+  Ok((measured, capacity))
 }
 
 ///|

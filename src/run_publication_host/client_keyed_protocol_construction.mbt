@@ -75,6 +75,21 @@ fn[T] with_keyed_protocol_construction(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  with_keyed_protocol_phase(phase, max_nodes, max_depth, build, adopt)
+}
+
+///|
+fn[T] with_keyed_protocol_phase(
+  phase : KeyedProtocolConstruction,
+  max_nodes : Int32,
+  max_depth : Int32,
+  build : (KeyedProtocolConstruction) -> Result[
+    KeyedProtocolBuilt[T],
+    ClientKeyedRequestIssue,
+  ],
+  adopt : (T) -> Result[Unit, ClientKeyedRequestIssue],
+) -> Result[SettledKeyedProtocolMetadata[T], ClientKeyedRequestIssue] {
+  let lookup = phase.lookup
   lookup.growing = true
   defer {
     lookup.growing = false

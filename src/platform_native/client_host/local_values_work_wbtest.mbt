@@ -52,7 +52,7 @@ fn open_native_client_local_values_work(
     max_finalization_rounds,
     current,
     backing~,
-    model_content=None,
+    content=None,
     original_access~,
     requirements~,
     managed~,

@@ -120,8 +120,15 @@ pub fn issue_prepared_client_task_executable_plan(
   max_depth : Int32,
 ) -> Result[ClientTaskExecutablePlan, ClientValuesExecutablePlanIssue] {
   issue_prepared_client_task_plan_parts(
-    value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
-    max_nodes, max_depth,
+    value,
+    manifests,
+    sequence_limits,
+    max_facts,
+    max_witnesses,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    (max_wire_bytes, max_nodes, max_depth),
   ).map(parts => {
     // Only the private compilation path consumes these reader originals.
     parts.0.plan.read_originals = None
@@ -143,6 +150,7 @@ fn issue_prepared_client_task_plan_parts(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  plan_codec : (Int32, Int32, Int32),
   plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[
   (ClientTaskExecutablePlan, @publication.RunEvidenceValue, ClientTaskPlanGraph),
@@ -194,7 +202,7 @@ fn issue_prepared_client_task_plan_parts(
     max_wire_bytes,
     max_nodes,
     max_depth,
-    (max_wire_bytes, max_nodes, max_depth),
+    plan_codec,
     result_plans=graph.result_plans,
     plan_encoding_nodes_out~,
   ).map(plan => ({ plan, }, template, graph))

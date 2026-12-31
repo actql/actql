@@ -174,14 +174,25 @@ pub fn issue_local_result_occurrence_evidence(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue] {
   if !valid_cid(local_definition_cid) {
     return Err(IssuanceInvalidIdentity)
   }
   issue_occurrence_evidence_for_producer(
-    local_definition_cid, logical_value_cid, result_schema_cid, computation_contract_cid,
-    input_relation_cids, scope_cid, effective_data_policy_cid, issuer_id, authority_scope_cid,
-    max_wire_bytes, max_nodes, max_depth,
+    local_definition_cid,
+    logical_value_cid,
+    result_schema_cid,
+    computation_contract_cid,
+    input_relation_cids,
+    scope_cid,
+    effective_data_policy_cid,
+    issuer_id,
+    authority_scope_cid,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    before_body?,
   )
 }
 
@@ -199,6 +210,7 @@ fn issue_occurrence_evidence_for_producer(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue] {
   if issuer_id.is_empty() {
     return Err(IssuanceEmptyIssuer)
@@ -216,14 +228,27 @@ fn issue_occurrence_evidence_for_producer(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let emit = writer => {
+    emit_derivation_evidence_body(
+      producer_cid, logical_value_cid, result_schema_cid, computation_contract_cid,
+      inputs, scope_cid, effective_data_policy_cid, issuer_id, authority_scope_cid,
+      writer,
+    )
+  }
+  if before_body is Some(reserve) {
+    let (bytes, nodes, depth) = measure_publication_contract_body(
+      "derivation_evidence", max_wire_bytes, max_nodes, max_depth, emit,
+    ) catch {
+      _ => return Err(IssuanceEncoding)
+    }
+    if !reserve(bytes, nodes, depth) {
+      return Err(IssuanceEncoding)
+    }
+  }
   let derivation_writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(IssuanceEncoding)
   }
-  emit_derivation_evidence_body(
-    producer_cid, logical_value_cid, result_schema_cid, computation_contract_cid,
-    inputs, scope_cid, effective_data_policy_cid, issuer_id, authority_scope_cid,
-    derivation_writer,
-  ) catch {
+  emit(derivation_writer) catch {
     _ => return Err(IssuanceEncoding)
   }
   let derivation_body = @encode.finish(derivation_writer) catch {
@@ -236,14 +261,23 @@ fn issue_occurrence_evidence_for_producer(
     Ok(value) => value
     Err(issue) => return Err(IssuanceContract(issue))
   }
+  let emit = writer => {
+    emit_ordering_evidence_body(producer_cid, derivation.identity, writer)
+  }
+  if before_body is Some(reserve) {
+    let (bytes, nodes, depth) = measure_publication_contract_body(
+      "ordering_evidence", max_wire_bytes, max_nodes, max_depth, emit,
+    ) catch {
+      _ => return Err(IssuanceEncoding)
+    }
+    if !reserve(bytes, nodes, depth) {
+      return Err(IssuanceEncoding)
+    }
+  }
   let ordering_writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(IssuanceEncoding)
   }
-  emit_ordering_evidence_body(
-    producer_cid,
-    derivation.identity,
-    ordering_writer,
-  ) catch {
+  emit(ordering_writer) catch {
     _ => return Err(IssuanceEncoding)
   }
   let ordering_body = @encode.finish(ordering_writer) catch {

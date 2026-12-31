@@ -123,13 +123,43 @@ pub fn parameterized_request_canonical_geometry(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry, RequestWireIssue] {
+  canonical_request_fields_geometry(
+    request.fields,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+/// Measure the existing static Request writer of the same checked Lookup.
+pub fn parameterized_keyed_static_request_geometry(
+  value : ParameterizedKeyedRequest,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[@encode.EncodingConstructionGeometry, RequestWireIssue] {
+  canonical_request_fields_geometry(
+    value.fields,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+fn canonical_request_fields_geometry(
+  fields : Array[ParameterizedRequestField],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[@encode.EncodingConstructionGeometry, RequestWireIssue] {
   let writer = @encode.construction_measuring_writer(
     max_bytes, max_nodes, max_depth,
   ) catch {
     issue => return Err(Encoding(issue))
   }
-  match
-    emit_bound_request_fields(canonical_request_fields(request.fields), writer) {
+  match emit_bound_request_fields(canonical_request_fields(fields), writer) {
     Err(issue) => {
       @encode.cancel_writer(writer)
       return Err(issue)

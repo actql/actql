@@ -120,20 +120,21 @@ pub fn issue_keyed_source_acquisition_scope(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if key_set.name != "request_key_set" ||
     contract_string(key_set, "source_view_contract_cid") !=
     Some(source_contract_cid) {
     return Err(WrongScope)
   }
-  issue_source_request_acquisition_scope(
-    source_contract_cid,
-    request_values_cid,
-    Some(key_set.identity),
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
+  seal_acquisition_scope_entries(max_bytes, max_nodes, max_depth, before_body, writer => {
+    emit_acquisition_scope_entry(
+      writer,
+      source_contract_cid,
+      Some(request_values_cid),
+      Some(key_set.identity),
+    )
+  })
 }
 
 ///|
@@ -229,6 +230,7 @@ pub fn issue_computed_input_relation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if scope.name != "acquisition_scope" ||
     contract_string(evidence.derivation, "scope_cid") != Some(scope.identity) {
@@ -256,6 +258,7 @@ pub fn issue_computed_input_relation(
     max_bytes,
     max_nodes,
     max_depth,
+    before_body~,
   )
 }
 

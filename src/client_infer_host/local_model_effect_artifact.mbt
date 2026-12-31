@@ -110,7 +110,7 @@ pub fn issue_original_local_model_unit_acquired_evidence(
     value.observations,
     scope,
     value.root.held.owner.composed_sources,
-    Captured(original_imports),
+    Captured(original_imports.map(inputs => (inputs, value.root.held.output))),
     retention,
     max_bytes,
     max_nodes,

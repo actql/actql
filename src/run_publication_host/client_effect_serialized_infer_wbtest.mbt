@@ -681,6 +681,7 @@ test "one terminal Content producer keeps a plural Model inventory and rejects a
     limits.max_nodes,
     limits.max_depth,
     None,
+    (limits.max_wire_bytes, limits.max_nodes, limits.max_depth),
   ).unwrap()
   assert_eq(compilation.compiled.infers.length(), 2)
   assert_true(compilation.compiled.serialization is Some(_))

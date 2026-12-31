@@ -24,11 +24,7 @@ test "complete pure compilation construction covers direct ordered and repeated-
       value,
       run_materials_manifests(),
       limits,
-      1000,
-      10000,
-      1000000,
-      100000,
-      100,
+      client_standard_pure_compilation_limits(),
     ).unwrap()
     assert_eq(
       measured.fragments.length(),
@@ -127,11 +123,7 @@ test "complete pure construction retains nominal codec and fact refusals" {
       value,
       run_materials_manifests(),
       limits,
-      0,
-      10000,
-      1000000,
-      100000,
-      100,
+      { ..client_standard_pure_compilation_limits(), max_facts: 0, },
     )
     is Err(InvalidLimits),
   )
@@ -140,11 +132,7 @@ test "complete pure construction retains nominal codec and fact refusals" {
       value,
       run_materials_manifests(),
       limits,
-      1000,
-      10000,
-      1,
-      100000,
-      100,
+      { ..client_standard_pure_compilation_limits(), max_wire_bytes: 1, },
     )
     is Err(_),
   )
@@ -153,11 +141,7 @@ test "complete pure construction retains nominal codec and fact refusals" {
       value,
       run_materials_manifests(),
       limits,
-      1,
-      10000,
-      1000000,
-      100000,
-      100,
+      { ..client_standard_pure_compilation_limits(), max_facts: 1, },
     )
     is Err(Facts(Limits(BudgetExceeded))),
   )

@@ -36,7 +36,7 @@ pub fn abort_captured_managed_transfer(CapturedDAG, ManagedTransfer, Bool) -> Re
 
 pub fn abort_resident_transfer(CapturedDAG, ResidentTransfer) -> Result[Unit, RunIssue]
 
-pub fn[T, R] acknowledge_captured_local_relation_copies(CapturedDAG, Int32, FixedArray[R], (R) -> (Int32, @execution_relation.ManagedProducerRead[T])) -> Unit
+pub fn[T, R] acknowledge_captured_local_relation_copies(CapturedDAG, Int32, ManagedRelationInputCustody, FixedArray[R], (R) -> (Int32, @execution_relation.ManagedProducerRead[T])) -> Unit
 
 pub fn acknowledge_captured_relation_sample_start(CapturedDAG, CapturedTaskBoundaryHooks, String, String, Int32) -> Result[Unit, CapturedTaskControlIssue]
 
@@ -327,6 +327,8 @@ pub fn captured_effect_proposal_plan_mapping_geometry(CapturedEffectProposalPlan
 pub fn captured_effect_proposal_plan_staged_rows(CapturedEffectProposalPlan) -> Int32?
 
 pub fn captured_effect_published_store_binding(CapturedEffectInputs, Int32, Int32) -> Result[@check_environment.StoreCommandBinding?, CapturedEffectProposalIssue]
+
+pub fn captured_effect_result_import_consumed_by_model(CapturedEffectResultImport, @physical_strategy.CheckedDAG, Int32, @execution_relation.CompletedOutput, Int32, Int32, Int32) -> Bool
 
 pub fn captured_effect_result_import_consumer(CapturedEffectResultImport) -> Int32
 
@@ -1718,6 +1720,11 @@ pub(all) enum ManagedFailureRuntimeAction {
   FailureSettleOperations
   FailureRefreshCleanup
   FailureFinished
+}
+
+pub(all) enum ManagedRelationInputCustody {
+  InputsReturned
+  InputsRetained
 }
 
 pub(all) struct ManagedStrategyEstimate {

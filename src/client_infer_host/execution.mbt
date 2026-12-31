@@ -1879,6 +1879,20 @@ fn infer_model_defaults(
 let infer_input_work : Int32 = 20000000
 
 ///|
+let infer_max_mapped_value_bytes : Int64 = 10000L
+
+///|
+let infer_identity_wire_bytes : Int32 = 500000
+
+///|
+fn infer_mapping_live_value_bytes(items : Int32, retained : Int64) -> Int64 {
+  Int64::min(
+    retained,
+    Int64::max(100000L, infer_max_mapped_value_bytes * items.to_int64()),
+  )
+}
+
+///|
 fn infer_execution_limits(
   input_rows : Int32,
   model : @model.ModelExecutionLimits,
@@ -1890,7 +1904,6 @@ fn infer_execution_limits(
     max_depth: 100,
     max_work: infer_input_work,
   }
-  let max_mapped_value_bytes = 10000L
   let retained_bytes = @input.client_local_preparation_initial_limits(
       @input.client_local_resource_policy(),
     ).unwrap().retained_bytes
@@ -1925,10 +1938,9 @@ fn infer_execution_limits(
       },
       logical: {
         max_input_rows: items.to_int64(),
-        max_value_bytes: max_mapped_value_bytes,
-        max_live_value_bytes: Int64::min(
-          retained_bytes,
-          Int64::max(100000L, max_mapped_value_bytes * items.to_int64()),
+        max_value_bytes: infer_max_mapped_value_bytes,
+        max_live_value_bytes: infer_mapping_live_value_bytes(
+          items, retained_bytes,
         ),
         max_work: values.max_work.to_int64(),
       },
@@ -1943,7 +1955,7 @@ fn infer_execution_limits(
       wire: {
         max_columns: 100,
         max_order_work: 10000,
-        max_bytes: 500000,
+        max_bytes: infer_identity_wire_bytes,
         max_nodes: 20000,
         max_depth: 100,
       },

@@ -1604,7 +1604,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
         native_local_request_provider_factory(),
         native_sources=Some(capacities),
         components_factory~,
-        terminal_content=content.map(run => run.model_ports()),
+        terminal_content=content.map(run => run.ports()),
       )
       self.sources = Some(sources)
       self.model_content = content
@@ -1642,7 +1642,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_values_model_module(
     0,
     native_local_request_provider_factory(),
     components_factory~,
-    terminal_content=content.map(run => run.model_ports()),
+    terminal_content=content.map(run => run.ports()),
   )
   self.model_content = content
   selected

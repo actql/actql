@@ -86,58 +86,59 @@ pub fn issue_file_lookup_transport(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   guard file_read_profile_contract_bindings(profile)
     is Some((source, request, response)) else {
     return Err(InvalidField("native_file_read_profile"))
   }
-  let body = try {
-    let w = @encode.writer(max_bytes, max_nodes, max_depth)
-    @encode.begin_object(w)
-    for
-      (key, value) in [
-        ("adapter_contract_cid", profile.identity),
-        ("request_schema_cid", request),
-        ("response_schema_cid", response),
-        ("source_view_contract_cid", source),
-        ("version", "actql-lookup-transport-plan/0.1"),
-      ] {
-      @encode.key(w, key)
-      @encode.string_value(w, value)
-    }
-    @encode.key(w, "static_request_values")
-    @encode.emit_document(w, static_request)
-    @encode.key(w, "batching")
-    @encode.begin_object(w)
-    @encode.key(w, "kind")
-    @encode.string_value(w, "single")
-    @encode.key(w, "max_keys_per_batch")
-    @encode.number_value(w, 1.0)
-    @encode.end_object(w)
-    @encode.key(w, "pagination")
-    @encode.begin_object(w)
-    @encode.key(w, "kind")
-    @encode.string_value(w, "none")
-    @encode.key(w, "max_pages_per_batch")
-    @encode.number_value(w, 1.0)
-    @encode.key(w, "token_contract")
-    @encode.null_value(w)
-    @encode.end_object(w)
-    @encode.key(w, "retry")
-    @encode.begin_object(w)
-    @encode.key(w, "max_network_attempts_per_request")
-    @encode.number_value(w, 1.0)
-    @encode.key(w, "retryable_error_codes")
-    @encode.begin_array(w)
-    @encode.end_array(w)
-    @encode.end_object(w)
-    @encode.end_object(w)
-    @encode.finish(w)
-  } catch {
-    _ => return Err(Encoding)
-  }
-  seal_publication_contract(
-    "native_file_lookup_transport", body, max_bytes, max_nodes, max_depth,
+  emit_publication_contract_body(
+    "native_file_lookup_transport",
+    max_bytes,
+    max_nodes,
+    max_depth,
+    w => {
+      @encode.begin_object(w)
+      for
+        (key, value) in [
+          ("adapter_contract_cid", profile.identity),
+          ("request_schema_cid", request),
+          ("response_schema_cid", response),
+          ("source_view_contract_cid", source),
+          ("version", "actql-lookup-transport-plan/0.1"),
+        ] {
+        @encode.key(w, key)
+        @encode.string_value(w, value)
+      }
+      @encode.key(w, "static_request_values")
+      @encode.emit_document(w, static_request)
+      @encode.key(w, "batching")
+      @encode.begin_object(w)
+      @encode.key(w, "kind")
+      @encode.string_value(w, "single")
+      @encode.key(w, "max_keys_per_batch")
+      @encode.number_value(w, 1.0)
+      @encode.end_object(w)
+      @encode.key(w, "pagination")
+      @encode.begin_object(w)
+      @encode.key(w, "kind")
+      @encode.string_value(w, "none")
+      @encode.key(w, "max_pages_per_batch")
+      @encode.number_value(w, 1.0)
+      @encode.key(w, "token_contract")
+      @encode.null_value(w)
+      @encode.end_object(w)
+      @encode.key(w, "retry")
+      @encode.begin_object(w)
+      @encode.key(w, "max_network_attempts_per_request")
+      @encode.number_value(w, 1.0)
+      @encode.key(w, "retryable_error_codes")
+      @encode.begin_array(w)
+      @encode.end_array(w)
+      @encode.end_object(w)
+      @encode.end_object(w)
+    },
+    before_body?,
   )
 }
 

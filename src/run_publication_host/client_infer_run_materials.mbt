@@ -72,7 +72,7 @@ pub fn admit_client_infer_run_materials(
       }
     }
   }
-  let compilation_limits = client_infer_materials_compilation_limits(limits)
+  let compilation_limits = client_run_material_compilation_limits(limits)
   guard prepared_client_model_measurement_storage(
       input.prepared,
       graphs,
@@ -116,20 +116,6 @@ pub fn admit_client_infer_run_materials(
       input, compilation, expected_run_definition_cid, limits, evidence,
     )
   })
-}
-
-///|
-fn client_infer_materials_compilation_limits(
-  limits : ClientValuesRunMaterialsLimits,
-) -> ClientPureCompilationLimits {
-  {
-    max_facts: limits.max_sequence_steps,
-    max_witnesses: limits.max_sequence_work,
-    max_wire_bytes: limits.max_evidence_bytes,
-    max_executable_plan_bytes: limits.preparation.checking.compilation.artifacts.bytes,
-    max_nodes: limits.max_evidence_nodes,
-    max_depth: limits.max_evidence_depth,
-  }
 }
 
 ///|

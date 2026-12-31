@@ -957,6 +957,52 @@ fn infer_scope_expected_direct_sources(
 }
 
 ///|
+// Read only names addressed directly to the original INFER Task.
+fn read_saved_infer_scope_result_inputs(
+  occurrence : ClientInferOccurrence,
+  wire : @canonical.CanonicalValue?,
+) -> Result[
+  (Array[(String, String, String)], Set[String]),
+  ClientInferCallScopeIssue,
+] {
+  let result_inputs : Array[(String, String, String)] = []
+  let result_names : Set[String] = Set([])
+  let ports : Set[String] = Set([])
+  for index in 0..<client_infer_occurrence_result_import_bound(occurrence) {
+    if client_infer_direct_result_interface(occurrence, index) is Some(port) {
+      guard !ports.contains(port.input_name) else { return Err(ForeignInput) }
+      ports.insert(port.input_name)
+    }
+  }
+  match wire {
+    None => if !ports.is_empty() { return Err(ForeignInput) }
+    Some(@canonical.Array(values)) => {
+      let entries = @canonical.array_values(values)
+      guard !entries.is_empty() && entries.length() == ports.length() else {
+        return Err(ForeignInput)
+      }
+      for entry in entries {
+        guard @canonical.object_field_count(entry) == Some(3) &&
+          infer_scope_string(entry, "name") is Some(name) &&
+          ports.contains(name) &&
+          !result_names.contains(name) &&
+          infer_scope_string(entry, "result_artifact_cid") is Some(artifact) &&
+          valid_client_request_cid(artifact) &&
+          infer_scope_string(entry, "producer_local_manifest_cid")
+          is Some(manifest) &&
+          valid_client_request_cid(manifest) else {
+          return Err(ForeignInput)
+        }
+        result_names.insert(name)
+        result_inputs.push((name, artifact, manifest))
+      }
+    }
+    Some(_) => return Err(ForeignInput)
+  }
+  Ok((result_inputs, result_names))
+}
+
+///|
 /// Re-admit historical source observations without a fresh acquisition or a
 /// completed ObservationSet. The Host callback must authenticate the exact
 /// original Run/scope snapshot and keep its durable holding available.
@@ -1011,45 +1057,13 @@ pub fn read_client_infer_saved_call_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let result_inputs : Array[(String, String, String)] = []
-  let result_names : Map[String, Bool] = Map([])
-  match @canonical.object_field(snapshot, "result_inputs") {
-    None => ()
-    Some(@canonical.Array(values)) => {
-      let entries = @canonical.array_values(values)
-      let program = @strategy.graph_program(occurrence.owner.graph)
-      guard @checked.unit_result_import_count(program, occurrence.stage)
-        is Some(count) &&
-        !entries.is_empty() &&
-        entries.length() == count else {
-        return Err(ForeignInput)
-      }
-      let ports : Map[String, Bool] = Map([])
-      for index in 0..<count {
-        guard @checked.unit_result_import_at(program, occurrence.stage, index)
-          is Some(port) &&
-          !ports.contains(port.input_name) else {
-          return Err(ForeignInput)
-        }
-        ports[port.input_name] = true
-      }
-      for entry in entries {
-        guard @canonical.object_field_count(entry) == Some(3) &&
-          infer_scope_string(entry, "name") is Some(name) &&
-          ports.contains(name) &&
-          !result_names.contains(name) &&
-          infer_scope_string(entry, "result_artifact_cid") is Some(artifact) &&
-          valid_client_request_cid(artifact) &&
-          infer_scope_string(entry, "producer_local_manifest_cid")
-          is Some(manifest) &&
-          valid_client_request_cid(manifest) else {
-          return Err(ForeignInput)
-        }
-        result_names[name] = true
-        result_inputs.push((name, artifact, manifest))
-      }
-    }
-    Some(_) => return Err(ForeignInput)
+  let (result_inputs, result_names) = match
+    read_saved_infer_scope_result_inputs(
+      occurrence,
+      @canonical.object_field(snapshot, "result_inputs"),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let sources = @canonical.array_values(source_values)
   // This mirrors the live Scope's all-Result input arm. The authenticated

@@ -88,6 +88,7 @@ pub fn issue_row_source_evidence(
   authority_scope_cid : String,
   effective_data_policy_cid : String,
   observed_at : String,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication.RunEvidenceValue, RowHostIssue] {
   let context = acquisition.context
   match row_capture_source(capture) {
@@ -152,9 +153,10 @@ pub fn issue_row_source_evidence(
       rows.length(),
       rows,
       max_bytes=reports.wire_limit,
+      before_body?,
     ).map_err(issue => SourceEvidence(Evidence(issue)))
   }
-  @publication.seal_completed_source_observation(fields).map_err(issue => {
+  @publication.seal_completed_source_observation(fields, before_body?).map_err(issue => {
     SourceEvidence(Evidence(issue))
   })
 }
@@ -172,6 +174,7 @@ pub fn issue_row_input_source_evidence(
   authority_scope_cid : String,
   effective_data_policy_cid : String,
   observed_at : String,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication.RunEvidenceValue, RowHostIssue] {
   let preparation = acquisition.preparation
   let source = match row_capture_source(capture) {
@@ -230,9 +233,10 @@ pub fn issue_row_input_source_evidence(
       rows.length(),
       rows,
       max_bytes=reports.wire_limit,
+      before_body?,
     ).map_err(issue => SourceEvidence(Evidence(issue)))
   }
-  @publication.seal_completed_source_observation(fields).map_err(issue => {
+  @publication.seal_completed_source_observation(fields, before_body?).map_err(issue => {
     SourceEvidence(Evidence(issue))
   })
 }

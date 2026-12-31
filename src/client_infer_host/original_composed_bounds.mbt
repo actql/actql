@@ -62,6 +62,8 @@ pub fn prepared_composed_bounds(
   let items = Int32::min(model.max_items, model.ledger.attempts)
   let component = model.ledger
   let task = @environment.model_execution_task(contract)
+  // Startup retains the mapping and its identity workspace while attempts
+  // and proofs are prepared on the same Model component.
   guard @input.client_local_preparation_initial_limits(policy) is Some(physical) &&
     @model.durable_model_attempt_retained_bytes(
       task,
@@ -77,13 +79,14 @@ pub fn prepared_composed_bounds(
     )
     is Some(item_retained) &&
     @relation.checked_preparation_add_product(
-      component.retained_bytes,
+      component.retained_bytes +
+      infer_mapping_live_value_bytes(items, physical.retained_bytes),
       item_retained,
       1L,
     )
     is Some(retained) &&
     @relation.checked_preparation_add_product(
-      component.execution_bytes,
+      component.execution_bytes + infer_identity_wire_bytes.to_int64(),
       proof_execution,
       1L,
     )

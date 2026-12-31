@@ -34,6 +34,54 @@ pub fn issue_program_publication_invocation(
 }
 
 ///|
+/// Publish Content from the original scheduled source-free task. The admitted
+/// graph and exact generation are required before claiming the invocation.
+pub fn issue_scheduled_source_free_content_invocation(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  captured : @strategy.CapturedDAG,
+  generation : @publication_host.ClientSerializationGeneration,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.PublicationContract),
+  ClientClosedValuesPreparationIssue,
+] {
+  guard owner.source_free_captured is Some(original) &&
+    physical_equal(original, captured) &&
+    !@publication_host.prepared_client_has_checked_sources(prepared) &&
+    installed_managed_run_compilation_original(owner, prepared)
+    is Some(@publication_host.Tasks(compilation)) &&
+    @publication_host.client_compiled_run_matches_tasks(
+      compiled, prepared, compilation,
+    ) &&
+    compilation.infers.is_empty() &&
+    compilation.serialization is Some(component) &&
+    @strategy.captured_task_completed(captured, component.task) &&
+    @publication_host.client_serialization_generation_capture_for(
+      generation, compiled, definition,
+    ) is Some(_) else {
+    return Err(ForeignOriginal)
+  }
+  match begin_program_publication_invocation(owner, prepared, compiled, definition) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  @publication_host.issue_client_serialization_invocation(
+    compiled, definition, generation, max_wire_bytes, max_nodes, max_depth,
+  )
+  .map_err(issue => ClientClosedValuesPreparationIssue::PublicationInvocation(issue))
+  .map(pair => {
+    owner.publication_definition = Some(definition)
+    owner.publication_invocation = Some(pair.1)
+    pair
+  })
+}
+
+///|
 fn begin_program_publication_invocation(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,

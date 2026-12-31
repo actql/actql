@@ -117,7 +117,7 @@ fn managed_scalar_snapshot_barrier(cancel_on_release : Bool) -> Unit raise {
       }
     }
     assert_true(finished)
-    (operations.settle)().unwrap()
+    let _ = (operations.settle)().unwrap()
     task.settled = true
     task.completed = Some(
       (operations.complete)(1, operations.storage_bytes, () => payload.val).unwrap(),

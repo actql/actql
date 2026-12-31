@@ -13,6 +13,54 @@ fn original_composed_test_input(
 }
 
 ///|
+// The checked Task owns the component. Named Result roots are issued by the
+// enclosing compilation, after it has linked the checked producer edges.
+fn fixture_checked_model_plan(
+  occurrence : @publication_host.ClientInferOccurrence,
+  attempts~ : Int32 = 4,
+  wire_bytes~ : Int64 = 133072L,
+  token_reservation~ : Int64 = 128L,
+  duration_ms~ : Int64 = 1000L,
+  sequence~ : @lower.SequenceLimits = @publication_host.client_standard_values_sequence_limits(),
+) -> @publication_host.ClientInferPlanGraph {
+  @publication_host.issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    call_identity_execution_contract(
+      occurrence, attempts, wire_bytes, token_reservation, duration_ms,
+    ),
+    sequence,
+    100000,
+    10000,
+    100,
+  ).unwrap()
+}
+
+///|
+fn fixture_checked_model_input(
+  prepared : @publication_host.PreparedClientProgram,
+  occurrence : @publication_host.ClientInferOccurrence,
+  limits : Limits,
+) -> Array[@local.ManagedProviderInput] {
+  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
+  let completed = fixture_completed_model_predecessor(
+    prepared, occurrence, limits,
+  )
+  let bound = @relation.bind_completed_operation_input(
+    owner, step, 0, owner, completed,
+  ).unwrap()
+  let read = @relation.prepare_producer_read(
+    owner,
+    bound,
+    limits.input.rows.metadata_entries,
+    @publication_host.client_standard_values_sequence_limits().max_name_bytes,
+  ).unwrap()
+  [@local.managed_provider_relation_input(read)]
+}
+
+///|
 fn original_composed_test_release(
   ledger : @resources.Ledger,
   consumer : @publication_host.ClientModelReadConsumer,
@@ -45,7 +93,7 @@ test "original composed entry retains one consumer through actual rows and input
     ] {
     let prepared = fixture_prepared(source=document)
     let (occurrence, prefix) = original_composed_test_input(prepared)
-    let plan = call_identity_plan(prepared)
+    let plan = fixture_checked_model_plan(occurrence)
     let limits = standard_limits()
     let calls = Ref(0)
     let provider = original_funded_start_provider(calls)
@@ -60,7 +108,7 @@ test "original composed entry retains one consumer through actual rows and input
       occurrence,
       plan,
       prefix,
-      [],
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
@@ -107,7 +155,7 @@ test "original composed entry retains one consumer through actual rows and input
 test "original composed entry rejects another occurrence or plan without consuming its read" {
   let prepared = fixture_prepared()
   let (occurrence, prefix) = original_composed_test_input(prepared)
-  let plan = call_identity_plan(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -119,7 +167,7 @@ test "original composed entry rejects another occurrence or plan without consumi
   ).unwrap()
   let other = fixture_prepared()
   let (foreign_occurrence, foreign_prefix) = original_composed_test_input(other)
-  let foreign_plan = call_identity_plan(other)
+  let foreign_plan = fixture_checked_model_plan(foreign_occurrence)
   let before = @resources.ledger_usage(ledger)
   for
     (actual_occurrence, actual_prefix, actual_plan) in [
@@ -159,7 +207,7 @@ test "original composed entry rejects another occurrence or plan without consumi
 test "original composed input failure retains the entered consumer and forbids replacement start" {
   let prepared = fixture_prepared()
   let (occurrence, prefix) = original_composed_test_input(prepared)
-  let plan = call_identity_plan(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -177,7 +225,7 @@ test "original composed input failure retains the entered consumer and forbids r
       occurrence,
       plan,
       foreign_prefix,
-      [],
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
@@ -202,7 +250,7 @@ test "original composed input failure retains the entered consumer and forbids r
       occurrence,
       plan,
       prefix,
-      [],
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
@@ -230,7 +278,7 @@ test "original composed input failure retains the entered consumer and forbids r
 test "original composed entry refuses an unfunded envelope before input then accepts only once" {
   let prepared = fixture_prepared()
   let (occurrence, prefix) = original_composed_test_input(prepared)
-  let plan = call_identity_plan(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -246,7 +294,7 @@ test "original composed entry refuses an unfunded envelope before input then acc
       occurrence,
       plan,
       prefix,
-      [],
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
@@ -269,7 +317,7 @@ test "original composed entry refuses an unfunded envelope before input then acc
     occurrence,
     plan,
     prefix,
-    [],
+    fixture_checked_model_input(prepared, occurrence, limits),
     provider,
     limits,
     compiled,
@@ -285,7 +333,7 @@ test "original composed entry refuses an unfunded envelope before input then acc
       occurrence,
       plan,
       prefix,
-      [],
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
@@ -319,7 +367,7 @@ fn original_restored_composed_test_saved(
   @publication_host.ClientInferSavedCallScope,
   @input.ClientInferRetainedInputExport,
 ) raise {
-  let (input, _, scope, binding) = call_identity_fixture(prepared)
+  let (input, _, scope, binding) = call_identity_fixture_with_plan(prepared, plan)
   let completed = @input.client_infer_completed_input(input).unwrap()
   let exported = @input.export_client_infer_retained_input(completed, binding).unwrap()
   let saved = @publication_host.read_client_infer_saved_call_scope(
@@ -339,7 +387,7 @@ fn original_restored_composed_test_saved(
 test "original restored composed entry retains authenticated input on the same one-shot consumer" {
   let prepared = fixture_prepared()
   let (occurrence, prefix) = original_composed_test_input(prepared)
-  let plan = call_identity_plan(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -376,6 +424,7 @@ test "original restored composed entry retains authenticated input on the same o
     5L,
     100L,
     5L,
+    input_body_read=Some(read),
   ).unwrap()
   guard active.original_preparation.unwrap().read is Claimed(retained) else {
     abort("same original consumer required")
@@ -383,8 +432,14 @@ test "original restored composed entry retains authenticated input on the same o
   assert_true(physical_equal(retained, consumer))
   assert_true(physical_equal(active.saved_call_scope.unwrap(), saved))
   assert_true(physical_equal(active.run_binding.unwrap().compiled, compiled))
-  assert_eq(@resources.ledger_usage(ledger), before)
-  restrict_model_send_slots(active, [false]).unwrap()
+  assert_eq(
+    @resources.ledger_usage(ledger).live_reservations,
+    before.live_reservations,
+  )
+  let inventory = @model.model_call_recovery_inventory(1, Some((1L, 2L)), _ => {
+    Ok((Some(true), 1L))
+  }).unwrap()
+  restrict_model_send_slots(active, inventory).unwrap()
   for _ in 0..<5000 {
     if active.rows is Some(_) {
       break
@@ -404,7 +459,7 @@ test "original restored composed entry retains authenticated input on the same o
 test "original restored composed entry refuses a foreign saved Run before consuming read" {
   let prepared = fixture_prepared()
   let (occurrence, prefix) = original_composed_test_input(prepared)
-  let plan = call_identity_plan(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -462,7 +517,7 @@ test "original restored composed entry refuses a foreign saved Run before consum
 test "original restored composed input refusal retains entered read without replacement or send" {
   let prepared = fixture_prepared()
   let (occurrence, prefix) = original_composed_test_input(prepared)
-  let plan = call_identity_plan(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -542,7 +597,7 @@ test "original restored composed input refusal retains entered read without repl
 test "original composed producer work remains consumed before input and suffix progress" {
   let prepared = fixture_prepared()
   let (occurrence, prefix) = original_composed_test_input(prepared)
-  let plan = call_identity_plan(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -556,7 +611,7 @@ test "original composed producer work remains consumed before input and suffix p
     occurrence,
     plan,
     prefix,
-    [],
+    fixture_checked_model_input(prepared, occurrence, limits),
     provider,
     limits,
     compiled,
@@ -590,7 +645,7 @@ test "original composed producer work remains consumed before input and suffix p
 test "original composed producer work cannot renew an exhausted input allowance" {
   let prepared = fixture_prepared()
   let (occurrence, prefix) = original_composed_test_input(prepared)
-  let plan = call_identity_plan(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -605,7 +660,7 @@ test "original composed producer work cannot renew an exhausted input allowance"
       occurrence,
       plan,
       prefix,
-      [],
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
@@ -627,7 +682,7 @@ test "original composed producer work cannot renew an exhausted input allowance"
 test "original composed cancelled input retires prior work without Model dispatch" {
   let prepared = fixture_prepared()
   let (occurrence, prefix) = original_composed_test_input(prepared)
-  let plan = call_identity_plan(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -641,7 +696,7 @@ test "original composed cancelled input retires prior work without Model dispatc
     occurrence,
     plan,
     prefix,
-    [],
+    fixture_checked_model_input(prepared, occurrence, limits),
     provider,
     limits,
     compiled,

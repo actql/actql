@@ -737,8 +737,8 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
     NativeLocalScheduledContent::new(run.compiled, component.task)
   })
   let terminal_content = if scheduled_content is Some(content) {
-    let provider = @local.prepare_request_captured_terminal_provider(
-      parent, input, prepared, original_run, contracts, content.model_ports(),
+    let provider = @local.prepare_request_terminal_content_provider(
+      parent, input, prepared, original_run, contracts, content.ports(),
     ) catch {
       issue => return Err(refuse(Capture(false, issue)))
     }

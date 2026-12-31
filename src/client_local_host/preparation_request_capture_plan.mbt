@@ -21,9 +21,9 @@ pub type ClientInstalledCaptureRun = (
 )
 
 ///|
-/// Retain the terminal consumer on the same Request before selecting its
-/// Direct and Lookup inputs for the normal captured scheduler.
-pub fn[I] prepare_request_captured_terminal_provider(
+/// Retain the checked terminal consumer on the same Request before its
+/// task module is installed.
+pub fn[I] prepare_request_terminal_content_provider(
   owner : ClientRequestPreparation[I],
   input : I,
   prepared : @publication_host.PreparedClientProgram,
@@ -56,6 +56,59 @@ pub fn[I] prepare_request_captured_terminal_provider(
   }
   owner.phase = ProgramPlanReserved
   provider
+}
+
+
+///|
+/// Install the checked terminal task on the original source-free module.
+/// The output provider uses the same preparation, quote and borrower as a
+/// captured terminal task.
+pub fn[I] prepare_request_source_free_terminal_module(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  original_run : ClientInstalledCaptureRun,
+  contracts : ClientInstalledSequenceContracts,
+  ports : ClientTerminalModelContentPorts,
+  provider_factory : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider],
+) -> Unit raise ClientRequestCapturePlanIssue {
+  guard owner.compiled_program is Some(prepared) &&
+    owner.program_source_free is None &&
+    owner.program_captured is None &&
+    !@publication_host.prepared_client_has_checked_sources(prepared) &&
+    owner.program_domain_compilation_inputs
+    is Some(RequestSerializationCompilation(manifests, compilation_limits, _, _)) &&
+    owner.program_compilation is Some(@publication_host.Tasks(compilation)) else {
+    raise Module(Preparation(ForeignOriginal))
+  }
+  let terminal = prepare_request_terminal_content_provider(
+    owner, input, prepared, original_run, contracts, ports,
+  )
+  let installed = contracts.original
+  let original = prepare_installed_zero_acquisition_plan(
+    Pure(prepared),
+    contracts,
+    installed.values_body,
+    installed.fragment_body,
+    installed.ordered_body,
+    BuiltModels([]),
+    BoundPureContent(terminal.component),
+  ).map_err(issue => ClientRequestCapturePlanIssue::Plan(issue)).unwrap_or_error()
+  let provider_factory = installed_content_provider_factory(provider_factory, Some(terminal))
+  let plan = attach_installed_compute_configuration(
+    prepared, original, false, provider_factory,
+    work_policy=SourceFreeInstallation,
+  ).map_err(issue => ClientRequestCapturePlanIssue::Plan(issue)).unwrap_or_error()
+  plan.compilation = Some(@publication_host.Tasks(compilation))
+  owner.program_source_free = Some(plan)
+  prepare_request_program_module_body(
+    owner, input, contracts,
+    manifests~,
+    compilation_limits~,
+    retained_output=false,
+    provider_factory~,
+  ) catch {
+    issue => raise Module(issue)
+  }
 }
 
 ///|

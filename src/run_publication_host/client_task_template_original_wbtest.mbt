@@ -11,6 +11,7 @@ test "task compilation keeps its same-construction admitted template" {
     100000,
     10000,
     100,
+    (100000, 10000, 100),
   ).unwrap()
   let compiled = finish_client_task_compilation(
     prepared, plan, original, graph, 100000, 10000, 100,

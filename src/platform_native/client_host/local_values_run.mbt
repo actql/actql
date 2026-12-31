@@ -1010,11 +1010,7 @@ pub(all) struct NativeLocalSpecialRun[Output, Failure] {
 pub fn native_local_terminal_serialization_occurrence(
   prepared : @host.PreparedClientProgram,
 ) -> (Int32, Int32)? {
-  guard (
-      @host.prepared_client_has_checked_sources(prepared) ||
-      @strategy.graph_task_count(@host.prepared_client_graph(prepared)) == 1
-    ) &&
-    !@strategy.graph_program_has_effects(@host.prepared_client_graph(prepared)) &&
+  guard !@strategy.graph_program_has_effects(@host.prepared_client_graph(prepared)) &&
     @host.prepared_client_composed_infer_occurrences(prepared) is Some(infers) &&
     infers.is_empty() else {
     return None

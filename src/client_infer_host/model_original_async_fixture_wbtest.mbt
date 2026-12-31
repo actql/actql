@@ -19,6 +19,7 @@ test "original async fixture keeps its preconfigured read Ledger through Unknown
     release,
     @model.PhysicalUnknown({ input_tokens: None, output_tokens: None, }),
     prepare_original=Some(active => {
+      invocation_fixture_compiled(active) |> ignore
       let (ledger, read) = original_preparation_test_read(
         active,
         quantities=Some(active.quantity_capacity.unwrap().limits),

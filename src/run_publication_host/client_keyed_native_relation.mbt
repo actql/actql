@@ -16,6 +16,7 @@ fn build_native_keyed_lookup_relation_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  funding : KeyedSourceProtocolFunding,
 ) -> Result[ClientKeyedNativeCompletion, ClientKeyedRequestIssue] {
   guard lookup.identity_receipt is Some(output) &&
     lookup.native_left_receipt is Some(input) &&
@@ -51,6 +52,9 @@ fn build_native_keyed_lookup_relation_evidence(
   }
   let policy = component.original.output_policy.cid
   let authority_scope_cid = client_request_authority_scope_cid(request)
+  let before_body = (bytes, nodes, depth) => {
+    funding.before_evidence(bytes, nodes, depth)
+  }
   let (source_input, captured_source) = match
     build_keyed_lookup_source_observation(
       lookup,
@@ -65,12 +69,13 @@ fn build_native_keyed_lookup_relation_evidence(
       ).0,
       authority_scope_cid,
       recorded_at,
+      before_body~,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(funding.refusal.unwrap_or(issue))
   }
   let retention = match
-    @publication.issue_result_retention_for_data_policy(
+    funding.issue_retention(
       left.retention,
       policy,
       max_bytes,
@@ -78,7 +83,7 @@ fn build_native_keyed_lookup_relation_evidence(
       max_depth,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Identity(@publication.Contract(issue)))
+    Err(issue) => return Err(issue)
   }
   let ordering = match
     @publication.issue_local_result_occurrence_evidence(
@@ -98,83 +103,87 @@ fn build_native_keyed_lookup_relation_evidence(
       max_bytes,
       max_nodes,
       max_depth,
+      before_body~,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Derivation(issue))
-  }
-  let relation_body = try {
-    let w = @encode.writer(max_bytes, max_nodes, max_depth)
-    @encode.begin_object(w)
-    @encode.key(w, "actual_completeness")
-    @encode.string_value(w, "complete")
-    @encode.key(w, "actual_row_count")
-    @encode.number_value(
-      w,
-      @execution.completed_relation_export_measurement(output).row_count.to_double(),
-    )
-    @encode.key(w, "effective_data_policy_cid")
-    @encode.string_value(w, policy)
-    @encode.key(w, "effective_retention_policy_cid")
-    @encode.string_value(
-      w,
-      @publication.publication_contract_identity(retention),
-    )
-    @encode.key(w, "logical_value_cid")
-    @encode.string_value(
-      w,
-      @execution.logical_relation_cid(
-        @execution.completed_relation_export_identity(output),
-      ),
-    )
-    @encode.key(w, "observation_scope_cid")
-    @encode.string_value(
-      w,
-      @publication.publication_contract_identity(identity.scope),
-    )
-    @encode.key(w, "ordering_evidence_cid")
-    @encode.string_value(
-      w,
-      @publication.publication_contract_identity(
-        @publication.result_ordering_evidence_contract(ordering),
-      ),
-    )
-    @encode.key(w, "producer_contract_cid")
-    @encode.string_value(w, component.original.output_contract_cid)
-    @encode.key(w, "provenance_evidence")
-    @encode.begin_array(w)
-    @encode.begin_object(w)
-    @encode.key(w, "cid")
-    @encode.string_value(w, @publication.publication_contract_identity(receipt))
-    @encode.key(w, "kind")
-    @encode.string_value(w, "attempt_receipt")
-    @encode.end_object(w)
-    @encode.begin_object(w)
-    @encode.key(w, "cid")
-    @encode.string_value(
-      w,
-      @publication.run_evidence_value_identity(captured_source),
-    )
-    @encode.key(w, "kind")
-    @encode.string_value(w, "source")
-    @encode.end_object(w)
-    @encode.end_array(w)
-    @encode.key(w, "relation_schema_cid")
-    @encode.string_value(
-      w,
-      @execution.relation_schema_cid(
-        @execution.completed_relation_export_schema_identity(output),
-      ),
-    )
-    @encode.key(w, "version")
-    @encode.string_value(w, "actql-acquisition-relation/0.1")
-    @encode.end_object(w)
-    @encode.finish(w)
-  } catch {
-    _ => return Err(Assembly("native_lookup_relation_encoding"))
+    Err(issue) => return Err(funding.refusal.unwrap_or(Derivation(issue)))
   }
   let relation = match
-    native_lookup_seal(
-      "acquisition_relation", relation_body, max_bytes, max_nodes, max_depth,
+    funding.issue_native_contract(
+      "acquisition_relation",
+      Assembly("native_lookup_relation_encoding"),
+      max_bytes,
+      max_nodes,
+      max_depth,
+      w => {
+        @encode.begin_object(w)
+        @encode.key(w, "actual_completeness")
+        @encode.string_value(w, "complete")
+        @encode.key(w, "actual_row_count")
+        @encode.number_value(
+          w,
+          @execution.completed_relation_export_measurement(output).row_count.to_double(),
+        )
+        @encode.key(w, "effective_data_policy_cid")
+        @encode.string_value(w, policy)
+        @encode.key(w, "effective_retention_policy_cid")
+        @encode.string_value(
+          w,
+          @publication.publication_contract_identity(retention),
+        )
+        @encode.key(w, "logical_value_cid")
+        @encode.string_value(
+          w,
+          @execution.logical_relation_cid(
+            @execution.completed_relation_export_identity(output),
+          ),
+        )
+        @encode.key(w, "observation_scope_cid")
+        @encode.string_value(
+          w,
+          @publication.publication_contract_identity(identity.scope),
+        )
+        @encode.key(w, "ordering_evidence_cid")
+        @encode.string_value(
+          w,
+          @publication.publication_contract_identity(
+            @publication.result_ordering_evidence_contract(ordering),
+          ),
+        )
+        @encode.key(w, "producer_contract_cid")
+        @encode.string_value(w, component.original.output_contract_cid)
+        @encode.key(w, "provenance_evidence")
+        @encode.begin_array(w)
+        @encode.begin_object(w)
+        @encode.key(w, "cid")
+        @encode.string_value(
+          w,
+          @publication.publication_contract_identity(receipt),
+        )
+        @encode.key(w, "kind")
+        @encode.string_value(w, "attempt_receipt")
+        @encode.end_object(w)
+        @encode.begin_object(w)
+        @encode.key(w, "cid")
+        @encode.string_value(
+          w,
+          @publication.run_evidence_value_identity(captured_source),
+        )
+        @encode.key(w, "kind")
+        @encode.string_value(w, "source")
+        @encode.end_object(w)
+        @encode.end_array(w)
+        @encode.key(w, "relation_schema_cid")
+        @encode.string_value(
+          w,
+          @execution.relation_schema_cid(
+            @execution.completed_relation_export_schema_identity(output),
+          ),
+        )
+        @encode.key(w, "version")
+        @encode.string_value(w, "actql-acquisition-relation/0.1")
+        @encode.end_object(w)
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -193,79 +202,84 @@ fn build_native_keyed_lookup_relation_evidence(
         "complete"
       }
   }
-  let evidence_body = try {
-    let w = @encode.writer(max_bytes, max_nodes, max_depth)
-    @encode.begin_object(w)
-    @encode.key(w, "attempt_receipt_cid")
-    @encode.string_value(w, @publication.publication_contract_identity(receipt))
-    @encode.key(w, "attempts")
-    emit_native_completed_lookup_attempts(entries, w)
-    @encode.key(w, "barrier_cid")
-    @encode.string_value(w, component.barrier.logical_cid)
-    @encode.key(w, "batch_plan_cid")
-    @encode.string_value(w, @publication.publication_contract_identity(batch))
-    @encode.key(w, "effective_output_data_policy_cid")
-    @encode.string_value(w, policy)
-    @encode.key(w, "effective_request_data_policy_cid")
-    @encode.string_value(w, component.original.request_policy_cid)
-    @encode.key(w, "excluded_null_key_row_count")
-    @encode.number_value(w, (lookup.rows - requests.length()).to_double())
-    @encode.key(w, "input_content_ref_cids")
-    @encode.begin_array(w)
-    for cid in content_cids {
-      @encode.string_value(w, cid)
-    }
-    @encode.end_array(w)
-    @encode.key(w, "input_relation_artifact_cid")
-    @encode.string_value(
-      w,
-      @publication.publication_contract_identity(left.artifact),
-    )
-    @encode.key(w, "lookup_for_requested_keys")
-    @encode.string_value(w, "complete")
-    @encode.key(w, "observed_at")
-    @encode.string_value(w, recorded_at)
-    @encode.key(w, "request_input_data_policy_cids")
-    @encode.begin_array(w)
-    for
-      index in 0..<@checked.effective_policy_source_count(
-        component.original.policies.request,
-      ) {
+  funding
+  .issue_native_contract(
+    "lookup_evidence",
+    Assembly("native_lookup_evidence_encoding"),
+    max_bytes,
+    max_nodes,
+    max_depth,
+    w => {
+      @encode.begin_object(w)
+      @encode.key(w, "attempt_receipt_cid")
       @encode.string_value(
         w,
-        @checked.effective_policy_source_at(
-          component.original.policies.request,
-          index,
-        ).unwrap(),
+        @publication.publication_contract_identity(receipt),
       )
-    }
-    @encode.end_array(w)
-    @encode.key(w, "request_key_set_cid")
-    @encode.string_value(
-      w,
-      @publication.publication_contract_identity(identity.keys),
-    )
-    @encode.key(w, "source_request_egress_admission_cid")
-    @encode.null_value(w)
-    @encode.key(w, "source_view_contract_cid")
-    @encode.string_value(w, source)
-    @encode.key(w, "upstream_candidate_extent")
-    @encode.string_value(w, extent)
-    @encode.key(w, "validated_lookup_relation_cid")
-    @encode.string_value(
-      w,
-      @publication.publication_contract_identity(relation),
-    )
-    @encode.key(w, "version")
-    @encode.string_value(w, "actql-lookup-evidence/0.1")
-    @encode.end_object(w)
-    @encode.finish(w)
-  } catch {
-    _ => return Err(Assembly("native_lookup_evidence_encoding"))
-  }
-  native_lookup_seal(
-    "lookup_evidence", evidence_body, max_bytes, max_nodes, max_depth,
-  ).map(evidence => {
+      @encode.key(w, "attempts")
+      emit_native_completed_lookup_attempts(entries, w)
+      @encode.key(w, "barrier_cid")
+      @encode.string_value(w, component.barrier.logical_cid)
+      @encode.key(w, "batch_plan_cid")
+      @encode.string_value(w, @publication.publication_contract_identity(batch))
+      @encode.key(w, "effective_output_data_policy_cid")
+      @encode.string_value(w, policy)
+      @encode.key(w, "effective_request_data_policy_cid")
+      @encode.string_value(w, component.original.request_policy_cid)
+      @encode.key(w, "excluded_null_key_row_count")
+      @encode.number_value(w, (lookup.rows - requests.length()).to_double())
+      @encode.key(w, "input_content_ref_cids")
+      @encode.begin_array(w)
+      for cid in content_cids {
+        @encode.string_value(w, cid)
+      }
+      @encode.end_array(w)
+      @encode.key(w, "input_relation_artifact_cid")
+      @encode.string_value(
+        w,
+        @publication.publication_contract_identity(left.artifact),
+      )
+      @encode.key(w, "lookup_for_requested_keys")
+      @encode.string_value(w, "complete")
+      @encode.key(w, "observed_at")
+      @encode.string_value(w, recorded_at)
+      @encode.key(w, "request_input_data_policy_cids")
+      @encode.begin_array(w)
+      for
+        index in 0..<@checked.effective_policy_source_count(
+          component.original.policies.request,
+        ) {
+        @encode.string_value(
+          w,
+          @checked.effective_policy_source_at(
+            component.original.policies.request,
+            index,
+          ).unwrap(),
+        )
+      }
+      @encode.end_array(w)
+      @encode.key(w, "request_key_set_cid")
+      @encode.string_value(
+        w,
+        @publication.publication_contract_identity(identity.keys),
+      )
+      @encode.key(w, "source_request_egress_admission_cid")
+      @encode.null_value(w)
+      @encode.key(w, "source_view_contract_cid")
+      @encode.string_value(w, source)
+      @encode.key(w, "upstream_candidate_extent")
+      @encode.string_value(w, extent)
+      @encode.key(w, "validated_lookup_relation_cid")
+      @encode.string_value(
+        w,
+        @publication.publication_contract_identity(relation),
+      )
+      @encode.key(w, "version")
+      @encode.string_value(w, "actql-lookup-evidence/0.1")
+      @encode.end_object(w)
+    },
+  )
+  .map(evidence => {
     accounting,
     receipt,
     relation,

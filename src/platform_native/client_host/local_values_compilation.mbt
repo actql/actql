@@ -174,6 +174,12 @@ pub(all) enum NativeLocalComputationRequestIssue {
 }
 
 ///|
+pub struct NativeLocalAdoptedComputation {
+  managed : @local.ClientInstalledManagedRun
+  content : NativeLocalScheduledContent?
+}
+
+///|
 /// Transfer the checked computation's Request after its physical Source Plan
 /// is ready. Terminal serialization and ordinary Values use the same compiled
 /// Run selected by the common acceptance.
@@ -189,26 +195,28 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
   source_free_max_work~ : Int32? = None,
   requirements~ : @local.ClientLocalRequirements? = None,
 ) -> Result[
-  @local.ClientInstalledManagedRun,
+  NativeLocalAdoptedComputation,
   NativeLocalComputationRequestIssue,
 ] {
   if captured {
-    return admit_original_local_capture_request(owner, request, body, returned).map_err(issue => {
-        ComputationCaptureRequest(issue)
-      },
-    )
+    return admit_original_local_capture_request(owner, request, body, returned)
+    .map(managed => { managed, content: None })
+    .map_err(issue => ComputationCaptureRequest(issue))
   }
-  if @host.client_compiled_run_serialization(self.compiled) is Some(_) {
+  if @host.client_compiled_run_serialization(self.compiled) is Some(component) {
+    let content = NativeLocalScheduledContent::new(self.compiled, component.task)
     return adopt_original_terminal_content_request(
       owner,
       input,
       request,
       self.compiled,
       self.definition,
+      contracts,
+      content,
       body,
       returned,
-
-    ).map_err(issue => ComputationTerminalRequest(issue))
+    ).map(managed => { managed, content: Some(content) })
+    .map_err(issue => ComputationTerminalRequest(issue))
   }
   adopt_original_local_values_request(
     owner,
@@ -218,7 +226,8 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
     self,
     source_free_max_work~,
     requirements~,
-  ).map_err(issue => ComputationValuesRequest(issue))
+  ).map(managed => { managed, content: None })
+  .map_err(issue => ComputationValuesRequest(issue))
 }
 
 ///|
@@ -351,34 +360,29 @@ fn[I] adopt_original_terminal_content_request(
   request : @host.ClientRequestIdentity,
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
+  contracts : @local.ClientInstalledSequenceContracts,
+  content : NativeLocalScheduledContent,
   body : NativeClientSubmittedRequestBody?,
   returned : () -> Unit,
 ) -> Result[@local.ClientInstalledManagedRun, NativeLocalTerminalRequestIssue] {
-  guard body is Some(holder) &&
-    @local.prepare_request_terminal_serialization_plan(
-      owner,
-      input,
-      request,
-      compiled,
-      definition,
-
-    )
-    is Ok(plan) else {
-    return if body is None {
-      Err(TerminalRequestOriginal)
-    } else {
-      Err(TerminalRequestPlan)
-    }
-  }
-  if @local.complete_request_serialization_preparation(owner, input, plan)
-    is Err(issue) {
-    return Err(TerminalRequestComplete(issue))
+  guard body is Some(holder) else { return Err(TerminalRequestOriginal) }
+  @local.prepare_request_source_free_terminal_module(
+    owner,
+    input,
+    (request, compiled, definition),
+    contracts,
+    content.ports(),
+    local_request_provider_factory,
+  ) catch {
+    @local.Plan(_) => return Err(TerminalRequestPlan)
+    @local.Limits(issue) => return Err(TerminalRequestLimits(issue))
+    @local.Module(issue) => return Err(TerminalRequestCompilation(issue))
   }
   match return_native_client_submitted_request_body(holder) {
     Ok(_) => returned()
     Err(issue) => return Err(TerminalRequestBodyReturn(issue))
   }
-  @local.begin_request_content_managed_run(owner, request).map_err(issue => {
+  @local.begin_request_program_managed_run(owner, request).map_err(issue => {
     TerminalRequestRun(issue)
   })
 }

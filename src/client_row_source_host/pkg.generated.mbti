@@ -225,11 +225,11 @@ pub fn grow_row_run_response_construction_capacity(RowRunResponseBorrow, @execut
 
 pub fn installed_row_read_profile_construction_inventory(RowDeclaration, String) -> (@execution_relation.PreparationRepresentationUnits, @execution_relation.PreparationRepresentationUnits)?
 
-pub fn issue_row_input_source_evidence(RowInputAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
+pub fn issue_row_input_source_evidence(RowInputAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
 
 pub fn issue_row_listing_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
 
-pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
+pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
 
 pub fn keyed_row_acquisition_target(RowKeyedAcquisition) -> Result[(String, Array[String]), RowHostIssue]
 

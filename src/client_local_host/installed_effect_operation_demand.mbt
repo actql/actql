@@ -731,7 +731,7 @@ pub fn prepare_installed_effect_managed_source_plan(
           fragment_body,
           ordered_body,
           models,
-          content~,
+          content_shape,
           query_time=invocation,
         ) {
         Ok(value) => value

@@ -161,7 +161,10 @@ test "Model recovery keeps a partially recorded call out of the send mask" {
   assert_eq(inventory.entered_slots, 2)
   assert_eq(inventory.observed_rows, 3L)
   assert_true(inventory.unresolved)
-  assert_eq(inventory.send_mask(), [false, false, true])
+  assert_eq(
+    Array::makei(inventory.slots, slot => inventory.allows_new_entry(slot)),
+    [false, false, true],
+  )
 }
 
 ///|
@@ -171,7 +174,10 @@ test "Model recovery distinguishes a three-slot saved prefix from missing eviden
   }).unwrap()
   assert_eq(inventory.entered_slots, 1)
   assert_false(inventory.unresolved)
-  assert_eq(inventory.send_mask(), [false, true, true])
+  assert_eq(
+    Array::makei(inventory.slots, slot => inventory.allows_new_entry(slot)),
+    [false, true, true],
+  )
   let mismatched = model_call_recovery_inventory(3, Some((27L, 3L)), slot => {
     Ok(if slot == 0 { (Some(true), 16L) } else { (None, 0L) })
   })

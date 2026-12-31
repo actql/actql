@@ -270,7 +270,10 @@ pub struct LocalManagedDispatchOperations[T] {
     LocalManagedAdvance,
     LocalDispatchIssue,
   ]
-  settle : () -> Result[Unit, LocalDispatchIssue]
+  settle : () -> Result[
+    @strategy.ManagedRelationInputCustody,
+    LocalDispatchIssue,
+  ]
   complete : (T, Int64, () -> Bool) -> Result[
     @execution.ManagedCompletedOutput[T],
     LocalDispatchIssue,
@@ -923,7 +926,9 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     is Some(sequence) else {
     return Err(Configuration(InvalidLimits))
   }
-  guard @execution.generated_task_completion_preparation(sequence, owner, origins)
+  guard @execution.generated_task_completion_preparation(
+      sequence, owner, origins,
+    )
     is Some(completion) else {
     return Err(Execution(ForeignCandidate))
   }
@@ -3455,9 +3460,9 @@ pub fn[T] start_local_managed_dispatch(
         (!failed_or_stopped && carrier.val is Some(_) && !snapshot_ready.val) {
         return Err(Configuration(InvalidLimits))
       }
-      @strategy.settle_task_execution(setup.run, execution, true).map_err(issue => {
-        Execution(Physical(issue))
-      })
+      @strategy.settle_task_execution(setup.run, execution, true)
+      .map(_ => local_managed_input_return(provider_execution.val))
+      .map_err(issue => Execution(Physical(issue)))
     },
     complete: fn(payload, storage_bytes, available) {
       guard finalization_ready.val &&

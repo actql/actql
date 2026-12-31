@@ -286,8 +286,8 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
   }
   let compilation = compile(graphs).unwrap()
   let compiled = compilation.compiled
-  let first = graphs[0].keyed.unwrap()
-  let second = graphs[1].keyed.unwrap()
+  let first = graphs[0].keyed.unwrap().component
+  let second = graphs[1].keyed.unwrap().component
   assert_true(
     physical_equal(
       first.original.fragments.acquisition.check,
@@ -311,7 +311,7 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
   for index, graph in restored {
     assert_eq(graph.graph.wire, graphs[index].graph.wire)
     assert_eq(
-      graph.keyed.unwrap().barrier.logical_cid,
+      graph.keyed.unwrap().component.barrier.logical_cid,
       first.barrier.logical_cid,
     )
   }
@@ -331,7 +331,10 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
     ] {
     // Both Models refer to the same Lookup, so the Plan still has one node.
     // The compiler must compare that node's issued body with the original.
-    let substituted = graphs.map(graph => { ..graph, keyed: Some(changed), })
+    let substituted = graphs.map(graph => {
+      let lookup = graph.keyed.unwrap()
+      { ..graph, keyed: Some({ ..lookup, component: changed, }), }
+    })
     assert_true(compile(substituted) is Err(Compilation(ForeignInferOwner)))
   }
 }

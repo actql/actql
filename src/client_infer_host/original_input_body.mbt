@@ -7,7 +7,6 @@ struct OriginalInferIdentityBody {
   mut retained : Int64
   mut execution : Int64
   mut snapshot : String?
-  mut send_mask_funded : Int32
   mut input_materialization : @input.ClientInferInputMaterialization?
 }
 
@@ -53,7 +52,6 @@ fn prepare_original_infer_identity_body(
       retained: r,
       execution: e,
       snapshot: None,
-      send_mask_funded: -1,
       input_materialization: None,
     }),
   )

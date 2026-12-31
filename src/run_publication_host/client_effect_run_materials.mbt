@@ -78,7 +78,7 @@ pub fn admit_client_effect_run_materials(
     ClientEffectComputationIssue,
   ])? = None,
   before_compilation~ : ((ClientEffectCompilationConstructionInput) -> Result[
-    Unit,
+    ClientEffectCompilationConstruction,
     ClientEffectRunMaterialsIssue,
   ])?,
   before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)?,
@@ -349,15 +349,58 @@ pub fn admit_client_effect_run_materials(
         Ok(selection) => selection
         Err(issue) => return Err(Compilation(issue))
       }
-      if before_compilation is Some(prepare) {
-        match
-          prepare({ selection, normalization: normalization_profile, sequence, }) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
+      let original_limits = client_run_material_compilation_limits(limits)
+      let (plan_codec, bindings) = match before_compilation {
+        Some(prepare) => {
+          let input : ClientEffectCompilationConstructionInput = {
+            selection,
+            normalization: normalization_profile,
+            sequence,
+          }
+          let measured = match prepare(input) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+          let codec = measured.geometry.limits
+          guard physical_equal(measured.input, input) &&
+            codec.max_executable_plan_bytes <=
+            original_limits.max_executable_plan_bytes &&
+            {
+              ..codec,
+              max_executable_plan_bytes: original_limits.max_executable_plan_bytes,
+            } ==
+            original_limits else {
+            return Err(Binding(ForeignCompilation))
+          }
+          (measured.geometry.executable_plan, measured.geometry.model_bindings)
+        }
+        None => {
+          // Wire-only callers supply no reservation for a larger Plan.
+          // Intersect the adopted codec with their existing writer ceiling.
+          let codec = adopted_client_executable_plan_codec(
+            selection.program,
+            (
+              Int32::min(
+                original_limits.max_executable_plan_bytes,
+                original_limits.max_wire_bytes,
+              ),
+              original_limits.max_nodes,
+              original_limits.max_depth,
+            ),
+          )
+          let bindings = match
+            prepare_client_task_model_bindings(
+              selection.program,
+              selection.models(),
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(Compilation(Graph(issue)))
+          }
+          (codec, bindings)
         }
       }
       match
-        issue_selected_client_effect_compilation(
+        issue_bound_client_effect_compilation(
           selection,
           manifests,
           sequence,
@@ -367,6 +410,8 @@ pub fn admit_client_effect_run_materials(
           limits.max_evidence_nodes,
           limits.max_evidence_depth,
           normalization_profile,
+          plan_codec,
+          bindings,
         ) {
         Ok(value) => value
         Err(issue) => return Err(Compilation(issue))

@@ -125,6 +125,7 @@ fn client_pure_measurement_storage_owned(
   let mut component_count = components.length().to_int64()
   let mut content_fragments = 0L
   let mut content_inputs = 0L
+  let mut lookup_occurrences = 0L
   for component in components {
     guard client_infer_graph_original_parts(
         component, value, 2147483647, 2147483647, 2147483647,
@@ -146,6 +147,21 @@ fn client_pure_measurement_storage_owned(
     }
     component_nodes = next_nodes
     component_edges = next_edges
+    if component.keyed is Some(keyed) {
+      // The ordinary task slot already accounts for the joined node.
+      lookup_occurrences += 1L
+      component_nodes += 2L
+      component_edges += keyed.edges.length().to_int64()
+      let source = keyed.component.original.fragments
+      for index in 0..<@strategy.graph_data_count(graph) {
+        guard @strategy.graph_data_at(graph, index) is Some(edge) else {
+          return None
+        }
+        if edge.consumer == source.task && edge.input == source.left_input {
+          component_edges += 1L
+        }
+      }
+    }
   }
   let borrowed = match content {
     BorrowedCompilerContent(original) => Some(original)
@@ -299,7 +315,13 @@ fn client_pure_measurement_storage_owned(
     @execution.checked_preparation_add_product(references, tasks, 3L)
     is Some(references) &&
     @execution.checked_preparation_add_product(references, profile, 1L)
-    is Some(references) else {
+    is Some(references) &&
+    @execution.checked_preparation_add_product(
+      references, lookup_occurrences, 4L,
+    )
+    is Some(references) &&
+    @execution.checked_preparation_add_product(records, lookup_occurrences, 2L)
+    is Some(records) else {
     return None
   }
   // fragments, Results, projections, names, graph nodes/edges/roots, three
@@ -309,10 +331,14 @@ fn client_pure_measurement_storage_owned(
     is Some(arrays) &&
     @execution.checked_preparation_add_product(arrays, profile, 1L)
     is Some(arrays) &&
+    @execution.checked_preparation_add_product(arrays, lookup_occurrences, 4L)
+    is Some(arrays) &&
     @execution.checked_preparation_add_product(0L, measured_fragments, 2L)
     is Some(items) &&
     @execution.checked_preparation_add_product(items, tasks, 2L) is Some(items) &&
     @execution.checked_preparation_add_product(items, component_count, 1L)
+    is Some(items) &&
+    @execution.checked_preparation_add_product(items, lookup_occurrences, 7L)
     is Some(items) &&
     @execution.checked_preparation_add_product(items, component_nodes, 1L)
     is Some(items) &&
@@ -367,12 +393,10 @@ fn client_pure_measurement_storage_owned(
       reference_items: items,
       scalar_arrays: 1L,
       scalar_items: results,
-      maps: if content_fragments > 0L {
-        2L
-      } else {
-        1L
-      },
+      // Model selection, draft Lookup groups, expanded Lookup tasks, and left destinations.
+      maps: 4L + (if content_fragments > 0L { 1L } else { 0L }),
       map_entries: component_count +
+      3L * lookup_occurrences +
       (if content_fragments > 0L { content_fragments + 2L } else { 0L }),
     })
     is Some(collections) else {

@@ -94,25 +94,6 @@ fn bind_client_keyed_captured_source_metadata(
   guard keyed_captured_source_evidence_facts(original) is Some(facts) else {
     return Err(Assembly("missing_captured_source_facts"))
   }
-  let request_bound = match original {
-    Query(requirement) =>
-      @encode.document_bytes(
-        @planning.query_material_request(
-          @planning.query_requirement_material(requirement),
-        ),
-      )
-    Whole(acquisition) => {
-      let original = @acquisition.source_acquisition_request(acquisition)
-      // The selected unfiltered file Source has an empty typed Request. Its
-      // required durable document is exactly {}, without a Value/Ref walk.
-      // Existing nonempty request encoding retains its original codec limit.
-      if @acquisition.parameterized_request_field_count(original) == 0 {
-        2
-      } else {
-        max_bytes
-      }
-    }
-  }
   let order_fields = match original {
     Query(_) => 0
     Whole(acquisition) =>
@@ -145,26 +126,14 @@ fn bind_client_keyed_captured_source_metadata(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
-  guard @execution.checked_preparation_add_product(
-      4096L,
-      @publication.publication_contract_json(retention).length().to_int64() +
-      facts.source_ref.length().to_int64() +
-      @publication.run_evidence_value_json(logical).length().to_int64() +
-      @publication.run_evidence_value_json(observation).length().to_int64() +
-      request_bound.to_int64(),
-      6L,
-    )
-    is Some(bound) else {
-    return Err(Assembly("capacity_overflow"))
-  }
-  let bytes = Int64::min(bound, max_bytes.to_int64()).to_int()
-  let constructed = with_keyed_protocol_construction(
+  let constructed = with_measured_keyed_protocol_construction(
     lookup,
-    bytes,
     7L,
     max_nodes,
     max_depth,
-    fn(_) {
+    order_fields,
+    controls,
+    funding => {
       guard !lookup.closed &&
         lookup.left.lookup_issue is None &&
         lookup.planned_requests is None &&
@@ -206,22 +175,16 @@ fn bind_client_keyed_captured_source_metadata(
         Ok(_) => ()
         Err(_) => return Err(Assembly("foreign_captured_source_observation"))
       }
-      let document = match original {
-        Query(requirement) =>
-          @planning.query_material_request(
-            @planning.query_requirement_material(requirement),
-          )
-        Whole(acquisition) =>
-          match
-            @acquisition.parameterized_request_canonical_document(
-              @acquisition.source_acquisition_request(acquisition),
-              request_bound,
-              max_nodes,
-              max_depth,
-            ) {
-            Ok(value) => value
-            Err(issue) => return Err(Wire(issue))
-          }
+      let (document, request_cid) = match
+        funding.issue_request(
+          original,
+          max_bytes,
+          max_nodes,
+          max_depth,
+          Assembly("captured_source_request_encoding"),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
       // The original nonempty Request emitter may observe a Ref. No new protocol
       // body follows a reentered/retired original; an empty request invokes none.
@@ -232,16 +195,12 @@ fn bind_client_keyed_captured_source_metadata(
         state.sources.length() == index else {
         return Err(Assembly("retired_captured_source_metadata"))
       }
-      let request_cid = match original {
-        Query(requirement) =>
-          @planning.query_material_cids(
-            @planning.query_requirement_material(requirement),
-          ).0
-        Whole(_) =>
-          match @sha.text_hex(@encode.document_text(document)) {
-            Ok(value) => "sha256:" + value
-            Err(_) => return Err(Assembly("captured_source_request_encoding"))
-          }
+      match
+        funding.reserve_source_contracts(
+          identity, logical, observation, retention, max_bytes, max_nodes, max_depth,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
       }
       let (relation, ordering, scope, source_retention) = match
         issue_keyed_captured_source_contracts(
@@ -251,7 +210,7 @@ fn bind_client_keyed_captured_source_metadata(
           request_cid,
           facts.source_data_policy_cid,
           retention,
-          bytes,
+          max_bytes,
           max_nodes,
           max_depth,
         ) {
@@ -273,9 +232,13 @@ fn bind_client_keyed_captured_source_metadata(
       Ok(
         keyed_protocol_built(
           result,
-          contracts=[relation, ordering, scope, source_retention],
+          contracts=if physical_equal(source_retention, retention) {
+            [relation, ordering, scope]
+          } else {
+            [relation, ordering, scope, source_retention]
+          },
           texts=match original {
-            Query(_) => [request_cid]
+            Query(_) => []
             Whole(_) => [@encode.document_text(document), request_cid]
           },
         ),
@@ -286,8 +249,6 @@ fn bind_client_keyed_captured_source_metadata(
       state.source_identity = None
       Ok(())
     },
-    copies=5,
-    extra_controls=controls,
   )
   let result = match constructed {
     Ok(settled) => settled.value

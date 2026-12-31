@@ -23,8 +23,7 @@ pub fn select_client_effect_composed_model_keyed_acquisition(
   guard client_infer_occurrence_matches_effect(plan.occurrence, prepared) else {
     return Err(ForeignPipeline)
   }
-  if plan.keyed is Some(component) {
-    let original = component.original.fragments.acquisition
+  if client_infer_plan_native_keyed_acquisition(plan) is Some(original) {
     guard client_keyed_acquisition_matches_effect_program(original, prepared) &&
       checked_keyed_source_original(plan.owner, Some(plan.occurrence), 1000000)
       is Ok(Some((checked, _))) &&

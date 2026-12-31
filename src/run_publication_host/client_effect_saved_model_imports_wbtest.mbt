@@ -23,6 +23,7 @@ fn issue_source_free_model_client_effect_evidence(
     max_bytes,
     max_nodes,
     max_depth,
+    None,
     saved_scope,
     before_body,
   )
@@ -254,6 +255,55 @@ test "saved Model imported Source join rejects another actual capture with equal
     saved_model_imported_observation_matches(saved, right.4, right.3),
   )
   assert_false(saved_model_imported_observation_matches(saved, left.4, right.3))
+}
+
+///|
+test "saved Model Scope reads only the direct Result name from two Unit imports" {
+  let document =
+    #|{"version":"actql/0.1","id":"saved-direct-result","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"hello"}]},"as":"seed_rows"},{"from":"seed_rows","assert_rows":{"unique_by":["id"]},"as":"checked"}],"results":{"rows":{"from":"checked","fields":["id","text"]}}},{"id":"classify","inputs":{"ancestor_rows":{"result":{"stage":"seed","result":"rows"}},"direct_rows":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"ancestor_rows","select":["id"],"as":"side"},{"from":"direct_rows","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"from":"inferred","join":{"with":"side","kind":"inner","max_output_rows":2,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","outcome":"left.outcome","value":"left.value"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"classify","result":"rows"}}}}
+  let prepared = client_composed_infer_test_program(authored=Some(document))
+  let graph = prepared_client_graph(prepared)
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  assert_eq(client_infer_occurrence_result_import_bound(occurrence), 2)
+  assert_eq(client_infer_occurrence_result_import_count(occurrence), 1)
+  // The first declaration belongs to the neighboring Task.
+  assert_true(client_infer_direct_result_interface(occurrence, 0) is None)
+  assert_eq(
+    client_infer_direct_result_interface(occurrence, 1).map(port => {
+      port.input_name
+    }),
+    Some("direct_rows"),
+  )
+  let side_task = @strategy.graph_stage_operation_task(
+    graph,
+    occurrence.stage,
+    0,
+  ).unwrap()
+  assert_true(
+    client_graph_unit_result_import_edge(graph, side_task, 0) is Some(_),
+  )
+  let result_cid = "sha256:" + "b".repeat(64)
+  let manifest_cid = "sha256:" + "c".repeat(64)
+  let entry =
+    $|{"name":"direct_rows","result_artifact_cid":"\{result_cid}","producer_local_manifest_cid":"\{manifest_cid}"}
+  let read = body => {
+    read_saved_infer_scope_result_inputs(
+      occurrence,
+      parse_plan_identity_value(body, 10000, 1000, 20),
+    )
+  }
+  let (saved, names) = read("[" + entry + "]").unwrap()
+  assert_eq(saved, [("direct_rows", result_cid, manifest_cid)])
+  assert_eq(names.length(), 1)
+  assert_true(names.contains("direct_rows"))
+  assert_true(
+    read_saved_infer_scope_result_inputs(occurrence, None) is Err(ForeignInput),
+  )
+  assert_true(read("[]") is Err(ForeignInput))
+  let side = entry.replace(old="direct_rows", new="ancestor_rows")
+  assert_true(read("[" + side + "]") is Err(ForeignInput))
+  assert_true(read("[" + entry + "," + side + "]") is Err(ForeignInput))
+  assert_true(read("[" + entry + "," + entry + "]") is Err(ForeignInput))
 }
 
 ///|

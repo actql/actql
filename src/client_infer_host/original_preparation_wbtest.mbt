@@ -1,4 +1,42 @@
 ///|
+fn original_preparation_test_start(
+  calls : Ref[Int32],
+  limits~ : Limits = standard_limits(),
+) -> Execution {
+  let prepared = fixture_prepared(
+    source=infer_fixture_program.replace(
+      old="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"}]",
+      new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
+    ),
+  )
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence, attempts=2)
+  let compiled = @publication_host.with_client_infer_result_policy(
+    original_input_capacity_compiled(prepared, plan),
+    invocation_fixture_policy_cid(),
+    invocation_fixture_policy_wire,
+    16384,
+    1024,
+    20,
+  ).unwrap()
+  let definition = @publication_host.issue_client_compiled_run_definition(
+    compiled, "infer-scope", "infer-run", "2026-10-02T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let active = start_composed(
+    occurrence,
+    plan,
+    prefix,
+    fixture_checked_model_input(prepared, occurrence, limits),
+    original_funded_start_provider(calls),
+    limits,
+  ).unwrap()
+  // The cases below exercise the explicit original-read bind and handoff.
+  // Keep it independent of constructing and binding the checked Run.
+  bind_run(active, compiled, definition).unwrap()
+  active
+}
+
+///|
 // Independent synthetic grants test the original caller and custody, not a
 // physical byte census, adopted normal profile or durable Store authentication.
 fn original_preparation_test_read(
@@ -8,9 +46,8 @@ fn original_preparation_test_read(
   spent_planning~ : Bool = false,
   quantities~ : @resources.QuantityAmounts? = None,
   holding_slots~ : Int32 = 2,
-  run_id~ : String = "infer-run",
 ) -> (@resources.Ledger, @publication_host.ClientModelReadPreparation) {
-  let (compiled, definition) = invocation_fixture_compiled(active, run_id~)
+  let { compiled, definition, } = active.run_binding.unwrap()
   let ledger = @resources.create_ledger(ledger_limits).unwrap()
   if quantities is Some(amounts) {
     @resources.configure_quantities(ledger, amounts).unwrap()
@@ -50,7 +87,7 @@ fn original_preparation_test_release(
 ///|
 test "original preparation actual Identity keeps same Ledger and Model owns used seal cleanup" {
   let calls = Ref(0)
-  let active = contract_capacity_start(calls, 2, 133072L)
+  let active = original_preparation_test_start(calls)
   let (ledger, read) = original_preparation_test_read(
     active,
     spent_planning=true,
@@ -109,7 +146,7 @@ test "original preparation actual Identity keeps same Ledger and Model owns used
 ///|
 test "original preparation refused start retains unused seal until exact input cleanup" {
   let calls = Ref(0)
-  let active = contract_capacity_start(calls, 2, 133072L)
+  let active = original_preparation_test_start(calls)
   // A different installed Ledger limit is not repaired by reissuing a Ledger.
   let (ledger, read) = original_preparation_test_read(active, ledger_limits={
     ..active.limits.model.ledger,
@@ -150,7 +187,7 @@ test "original preparation refused start retains unused seal until exact input c
 ///|
 test "original preparation grant refusal preserves original read without an escaped seal" {
   let calls = Ref(0)
-  let active = contract_capacity_start(calls, 2, 133072L)
+  let active = original_preparation_test_start(calls)
   let (ledger, read) = original_preparation_test_read(active)
   let before = @resources.ledger_usage(ledger)
   bind_original_model_preparation(
@@ -179,10 +216,9 @@ test "original preparation grant refusal preserves original read without an esca
 ///|
 test "original preparation rejects foreign and repeated binding before any handoff" {
   let calls = Ref(0)
-  let active = contract_capacity_start(calls, 2, 133072L)
-  let other = contract_capacity_start(calls, 2, 133072L)
+  let active = original_preparation_test_start(calls)
+  let other = original_preparation_test_start(calls)
   let (ledger, read) = original_preparation_test_read(other)
-  invocation_fixture_compiled(active) |> ignore
   let before = @resources.ledger_usage(ledger)
   assert_true(
     bind_original_model_preparation(active, read, 100L, 5L)
@@ -208,7 +244,7 @@ test "original preparation rejects foreign and repeated binding before any hando
 ///|
 test "original preparation exhausted token inventory refuses before send and retains cleanup" {
   let calls = Ref(0)
-  let active = contract_capacity_start(calls, 2, 133072L)
+  let active = original_preparation_test_start(calls)
   // Two records hold read and seal, leaving no record for a physical attempt.
   // Keep this independent refusal: spare bytes do not create inventory slots.
   let (ledger, read) = original_preparation_test_read(
@@ -243,7 +279,7 @@ test "original proof retention one byte short refuses before any Entry or send" 
         ledger: { ..base.model.ledger, retained_bytes: retained, },
       },
     }
-    let active = contract_capacity_start(calls, 2, 133072L, limits~)
+    let active = original_preparation_test_start(calls, limits~)
     let (ledger, read) = original_preparation_test_read(active)
     require_model_call_entry(active).unwrap()
     bind_original_model_preparation(active, read, 100L, 5L).unwrap()
@@ -288,7 +324,7 @@ test "original proof retention one byte short refuses before any Entry or send" 
 test "original preparation keeps all prepared rows for full and partial false masks" {
   for mask in [[false, false], [true, false]] {
     let calls = Ref(0)
-    let active = contract_capacity_start(calls, 2, 133072L)
+    let active = original_preparation_test_start(calls)
     let (ledger, read) = original_preparation_test_read(active)
     active.durable_calls = true
     active.model_send_mask = Some(mask)

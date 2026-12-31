@@ -40,12 +40,10 @@ fn client_funded_infer_inventory(
       return Err(Input(MaterialsConstructionRefused("model_inventory")))
     }
     units = next
-    if graph.keyed is Some(keyed) {
+    if client_infer_plan_native_keyed_read_profile(graph) is Some(profile) {
       guard @execution.checked_preparation_add_product(
           units,
-          @publication.publication_contract_json(keyed.profile)
-          .length()
-          .to_int64(),
+          @publication.publication_contract_json(profile).length().to_int64(),
           1L,
         )
         is Some(next) else {
@@ -99,8 +97,8 @@ fn client_funded_infer_inventory(
       )
       @encode.key(writer, "execution_contract_json")
       @encode.string_value(writer, body)
-      if graph.keyed is Some(component) {
-        let kind = @publication.publication_contract_name(component.profile)
+      if client_infer_plan_native_keyed_read_profile(graph) is Some(profile) {
+        let kind = @publication.publication_contract_name(profile)
         guard kind == "native_file_content_read" ||
           kind == "declared_file_content_read" ||
           kind == "installed_row_source_read" else {
@@ -109,7 +107,7 @@ fn client_funded_infer_inventory(
         @encode.key(writer, "native_read_profile")
         @encode.string_value(
           writer,
-          @publication.publication_contract_json(component.profile),
+          @publication.publication_contract_json(profile),
         )
         @encode.key(writer, "native_read_profile_kind")
         @encode.string_value(writer, kind)

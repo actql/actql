@@ -5,11 +5,11 @@
 fn keyed_lookup_plan_storage(occurrences : Int32, keys : Int32) -> Int64? {
   guard @shape.collection_construction_extent({
       // Per occurrence: Request1H3R4W/accounting Some1H1R1W/map tuple1H1R1W.
-      // Per key: cache tuple1H3R/history1H4R2W/history Some1H1R1W.
-      // The two history words are the original encoder's byte/node facts.
+      // Per key: cache tuple1H3R/history1H4R3W/history Some1H1R1W.
+      // The three history words are the original encoder's byte/node/depth facts.
       records: 3L * occurrences.to_int64() + 3L * keys.to_int64(),
       record_references: 5L * occurrences.to_int64() + 8L * keys.to_int64(),
-      record_words: 6L * occurrences.to_int64() + 3L * keys.to_int64(),
+      record_words: 6L * occurrences.to_int64() + 4L * keys.to_int64(),
       reference_arrays: 2L,
       reference_items: occurrences.to_int64() + keys.to_int64(),
       scalar_arrays: 0L,
@@ -230,6 +230,7 @@ pub fn retain_client_keyed_lookup_planned_request(
           request,
           wire_bytes: state.selected_wire_bytes,
           wire_nodes: state.selected_wire_nodes,
+          wire_depth: state.selected_wire_depth,
           _retained_capture: None,
           _retained_activation: None,
           _retained_native_page: None,
@@ -242,6 +243,7 @@ pub fn retain_client_keyed_lookup_planned_request(
   state.selected_request = None
   state.selected_wire_bytes = 0
   state.selected_wire_nodes = 0
+  state.selected_wire_depth = 0
   Ok(())
 }
 
@@ -276,6 +278,7 @@ pub fn client_keyed_lookup_planned_request(
   state.selected_key = Some(key)
   state.selected_wire_bytes = history.wire_bytes
   state.selected_wire_nodes = history.wire_nodes
+  state.selected_wire_depth = history.wire_depth
   state.selected_index = Some(if read is Some(_) { slot } else { -1 })
   Ok(request)
 }
@@ -400,13 +403,14 @@ pub fn prepare_client_keyed_native_batch_plan(
     is Some(controls) else {
     return Err(Assembly("native_batch_plan_capacity"))
   }
-  with_keyed_protocol_construction(
+  with_measured_keyed_protocol_construction(
     state,
-    max_bytes,
     keys.length().to_int64(),
     max_nodes,
     max_depth,
-    fn(_) {
+    8,
+    controls,
+    funding => {
       // This measured nested walk visits actual key/occurrence controls, not
       // provider Values or a policy quota. Spend work before constructing output.
       let work = keys.length().to_int64() * requests.length().to_int64()
@@ -422,9 +426,15 @@ pub fn prepare_client_keyed_native_batch_plan(
           max_bytes,
           max_nodes,
           max_depth,
+          before_body=(bytes, nodes, depth) => {
+            funding.before_evidence(bytes, nodes, depth)
+          },
         ) {
         Ok(value) => value
-        Err(issue) => return Err(Identity(@publication.Contract(issue)))
+        Err(issue) =>
+          return Err(
+            funding.refusal.unwrap_or(Identity(@publication.Contract(issue))),
+          )
       }
       let order = []
       for slot in keys {
@@ -446,7 +456,6 @@ pub fn prepare_client_keyed_native_batch_plan(
       state.planned_dispatch_order = Some(pair.1)
       Ok(())
     },
-    extra_controls=controls,
   ).map(settled => settled.value.0)
 }
 

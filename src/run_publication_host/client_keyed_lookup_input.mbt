@@ -7,6 +7,7 @@ priv struct ClientKeyedResponseHistory {
   request : ClientKeyedRequest
   wire_bytes : Int32
   wire_nodes : Int32
+  wire_depth : Int32
   mut _retained_capture : @row_host.RowKeyedSourceCapture?
   mut _retained_activation : ClientKeyedNativeActivation?
   mut _retained_native_page : ClientKeyedNativePageState?
@@ -69,6 +70,7 @@ struct ClientKeyedLookupInput {
   mut selected_key : String?
   mut selected_wire_bytes : Int32
   mut selected_wire_nodes : Int32
+  mut selected_wire_depth : Int32
   mut selected_index : Int32?
   mut completed : @execution.CapturedRows?
   mut read : @execution.SuppliedRelationRead?
@@ -95,7 +97,7 @@ fn keyed_lookup_layout_capacity(
       // Original left receipt/identity and optional Source cache fields, plus
       // consumed identity work. The Native-only cache body is funded on use.
       // Their later Some/token payloads are funded before construction below.
-      // Two selected-wire scalar facts and one transient measured-extent
+      // Three selected-wire scalar facts and one transient measured-extent
       // tuple/Some (H2/R3/W1) coexist at dependency admission. The old
       // selected key slot itself is unchanged; no Request gains a field.
       // One active synchronous protocol construction additionally owns its
@@ -106,7 +108,7 @@ fn keyed_lookup_layout_capacity(
       // uses a transient result cell while checking the captured responses.
       record_headers: 17L,
       reference_slots: 49L,
-      scalar_words: 20L,
+      scalar_words: 21L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
@@ -288,6 +290,7 @@ fn start_client_keyed_lookup_input_owned(
     selected_key: None,
     selected_wire_bytes: 0,
     selected_wire_nodes: 0,
+    selected_wire_depth: 0,
     selected_index: None,
     completed: None,
     read: None,
@@ -338,7 +341,7 @@ fn keyed_lookup_request_wire(
     match @acquisition.advance_keyed_request_wire(cursor) {
       @acquisition.WireContinue => ()
       @acquisition.WireFragment(fragment) => wire += fragment
-      @acquisition.WireComplete(bytes, nodes, _) => {
+      @acquisition.WireComplete(bytes, nodes, depth) => {
         if state.closed ||
           state.left.lookup_issue is Some(_) ||
           !client_keyed_request_matches_acquisition(
@@ -352,6 +355,7 @@ fn keyed_lookup_request_wire(
         // selected Request is transferred to the already-funded history.
         state.selected_wire_bytes = bytes
         state.selected_wire_nodes = nodes
+        state.selected_wire_depth = depth
         return Ok(wire)
       }
       @acquisition.WireFailed(issue) => return Err(Wire(issue))
@@ -640,6 +644,7 @@ pub fn reuse_client_keyed_lookup_response(
   state.selected_key = None
   state.selected_wire_bytes = 0
   state.selected_wire_nodes = 0
+  state.selected_wire_depth = 0
   state.selected_index = None
   state.selected_key_position = -1
   Ok(())
@@ -767,7 +772,7 @@ pub fn begin_client_keyed_lookup_response(
       (if planned_slot >= 0 {
         1L + (if capture is Some(_) { 1L } else { 0L })
       } else {
-        request_layout.scalar_words + 9L
+        request_layout.scalar_words + 10L
       }),
       owned_utf16_units: if planned_slot >= 0 {
         0L
@@ -825,6 +830,7 @@ pub fn begin_client_keyed_lookup_response(
       request,
       wire_bytes: state.selected_wire_bytes,
       wire_nodes: state.selected_wire_nodes,
+      wire_depth: state.selected_wire_depth,
       _retained_capture: capture,
       _retained_activation: None,
       _retained_native_page: None,
@@ -847,6 +853,7 @@ pub fn begin_client_keyed_lookup_response(
   state.selected_key = None
   state.selected_wire_bytes = 0
   state.selected_wire_nodes = 0
+  state.selected_wire_depth = 0
   state.selected_index = None
   Ok(())
 }
@@ -1355,6 +1362,7 @@ pub fn cleanup_client_keyed_lookup_input(
   state.selected_key = None
   state.selected_wire_bytes = 0
   state.selected_wire_nodes = 0
+  state.selected_wire_depth = 0
   state.selected_index = None
   state.selected_key_position = -1
   if state.input is Some(input) &&

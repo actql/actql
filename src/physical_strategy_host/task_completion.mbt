@@ -65,6 +65,9 @@ fn commit_task_output(
   if run.done[task] {
     return Err(ForeignCandidate)
   }
+  // Commit the original parent borrows before clearing the active input
+  // slots. A copied input remains a borrow until the actual consumer has
+  // returned it, even when this task's output is already complete.
   run.resources[task] = Some({
     holding,
     release_confirmed: fn() { true },

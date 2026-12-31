@@ -67,6 +67,7 @@ priv struct InstalledLocalSubmission {
   )?
   publication_store : InstalledLocalStoreAccess
   mut managed : @client.ClientInstalledManagedRun?
+  mut scheduled_terminal_content : @installed_host.NativeLocalScheduledContent?
   mut work : @installed_host.NativeClientValuesWork?
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
   mut registered_target : @installed_host.NativeLocalRegisteredEffectTarget?
@@ -156,6 +157,12 @@ fn[T] require_installed_local_submission(
 }
 
 ///|
+fn InstalledLocalSubmission::forget_managed(self : Self) -> Unit {
+  self.managed = None
+  self.scheduled_terminal_content = None
+}
+
+///|
 fn InstalledLocalSubmission::close(
   self : Self,
   observe_published_stop? : (@installed_host.NativeStoppedRun) -> Unit,
@@ -188,7 +195,7 @@ fn InstalledLocalSubmission::close(
       .close_operation()
       .bind(_ => {
         self.file
-        .close_request_scope(self.scope, self.managed, () => self.managed = None)
+        .close_request_scope(self.scope, self.managed, () => self.forget_managed())
         .map_err(issue => RequestScope(issue))
       })
     },
@@ -299,7 +306,7 @@ fn InstalledLocalSubmission::close_work(
               Managed(issue)
             }),
           )
-          self.managed = None
+          self.forget_managed()
         }
       }
     }
@@ -380,7 +387,7 @@ fn InstalledLocalSubmission::close_request(
         @installed_host.close_original_local_values_request_payload(
           self.managed,
           self.parent,
-          () => self.managed = None,
+          () => self.forget_managed(),
         ).map_err(issue => Request(issue)),
       )
       self.parent = None
@@ -1234,9 +1241,10 @@ fn InstalledLocalSubmission::adopt_run(
         )
         .map_err(installed_local_computation_request_issue),
       )
-      self.managed = Some(original)
+      self.managed = Some(original.managed)
+      self.scheduled_terminal_content = original.content
       self.parent = None
-      Ok(original)
+      Ok(original.managed)
     } catch {
       InstalledLocalSubmissionStop(issue) => Err(issue)
     }
@@ -1831,12 +1839,11 @@ async fn InstalledLocalSubmission::run_computation(
         }
       },
     }
-    let special = if selected is Some(TerminalContent(normalization)) {
+    let special = if selected is Some(TerminalContent(_)) {
       Some(
         self.original_terminal_content_execution(
           journal,
           prepared,
-          normalization,
           input,
           contracts,
           runtime_assets.0.result_policy,
@@ -2916,6 +2923,7 @@ fn new_installed_local_submission(
     read_metadata: None,
     publication_store: local_store_access(),
     managed: None,
+    scheduled_terminal_content: None,
     model: installed_local_model_ownership(),
     file: @installed_host.NativeLocalFileRun::new(),
     work: None,
@@ -2966,7 +2974,6 @@ fn InstalledLocalSubmission::original_terminal_content_execution(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   prepared : @host.PreparedClientProgram,
-  normalization : @host.ClientLocalNormalization,
   input : InstalledLocalSubmissionInput,
   contracts : @client.ClientInstalledSequenceContracts,
   result_policy : String,
@@ -3004,30 +3011,39 @@ fn InstalledLocalSubmission::original_terminal_content_execution(
     model_http_installations: [][:],
     model_project_source: None,
     prepare: (_, _, _) => {
-      guard self.managed is Some(managed) else { return Err(Configuration) }
+      guard self.managed is Some(managed) &&
+        self.scheduled_terminal_content is Some(content) else {
+        return Err(Configuration)
+      }
       Ok(execution => {
-        ports
-        .authoring_evidence(prepared)
-        .bind(authoring => {
-          journal
-          .publish_original_terminal_content(
-            execution,
-            prepared,
-            managed,
-            @installed_host.native_client_submitted_intent_reference(
-              selection.original,
-            ),
-            selection.attempt,
-            selection.result_payload_bytes,
-            normalization,
-            authoring,
-            () => ports.publication_time(),
-            ports.clock,
-            ports.retain,
-          )
-          .map_err(issue => self.publication_issue(issue))
-          .bind(saved => (ports.finish)(execution.accepted, saved, None))
-        })
+        let authoring = match ports.authoring_evidence(prepared) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        journal
+        .publish_original_terminal_content(
+          execution,
+          prepared,
+          managed,
+          content,
+          @installed_host.native_client_submitted_intent_reference(
+            selection.original,
+          ),
+          selection.attempt,
+          selection.result_payload_bytes,
+          authoring,
+          () => ports.publication_time(),
+          ports.clock,
+          ports.retain,
+          opened => {
+            match opened {
+              Ok(work) => self.work = Some(work)
+              Err(issue) => self.work_failure = Some(issue)
+            }
+          },
+        )
+        .map_err(issue => self.publication_issue(issue))
+        .bind(saved => (ports.finish)(execution.accepted, saved, None))
       })
     },
   }

@@ -20,7 +20,7 @@ struct ClientEffectModelAcquiredEvidence {
 /// Before a receiving task runs, only its already-bound producer ports
 /// exist. The final publication instead borrows the pinned import inventory.
 pub(all) enum ClientEffectModelUnitInputs {
-  Captured(ClientEffectImportedEvidence?)
+  Captured((ClientEffectImportedEvidence, @execution.CompletedOutput)?)
   Bound(
     Int32,
     (Int32) -> (ClientEffectLocalResultArtifact, ClientEffectLocalManifest)?,
@@ -56,7 +56,7 @@ pub fn issue_effect_model_unit_acquisition(
     Bound(_, _) => None
   }
   let result = match (root.saved_origin, sources, inputs) {
-    (Some(saved), _, Captured(Some(original))) =>
+    (Some(saved), _, Captured(Some((original, output)))) =>
       issue_saved_model_acquisition(
         compiled,
         root,
@@ -66,7 +66,7 @@ pub fn issue_effect_model_unit_acquisition(
         max_bytes,
         max_nodes,
         max_depth,
-        PinnedImports(original),
+        PinnedImports(original, output),
         funded,
         models,
       )
@@ -89,15 +89,22 @@ pub fn issue_effect_model_unit_acquisition(
         compiled, root, model, models, source, retention, max_bytes, max_nodes, max_depth,
         imports, saved, funded,
       )
-    (saved, None, Captured(None) | Bound(_, _)) =>
+    (saved, None, _) =>
       issue_original_source_free_model_acquisition(
         compiled, root, model, models, retention, max_bytes, max_nodes, max_depth,
-        saved, funded,
+        imports, saved, funded,
       )
-    _ => Err(Invocation(ForeignCapturedInput))
   }
   guard observations.current() && observations.matches_original_roots(root) else {
     return Err(Invocation(ForeignCapturedInput))
+  }
+  if imports is Some((original, _)) &&
+    !client_effect_imported_evidence_current(
+      original,
+      original.owner,
+      original.custody,
+    ) {
+    return Err(Invocation(ForeignResultImport))
   }
   result.map(acquired => { observations, acquired, })
 }
@@ -142,6 +149,7 @@ fn issue_original_source_free_model_acquisition(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  imports : (ClientEffectImportedEvidence, @execution.CompletedOutput)?,
   saved_scope : ClientInferSavedCallScope?,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[
@@ -179,12 +187,16 @@ fn issue_original_source_free_model_acquisition(
   let funded = before_body.map(fund => {
     (kind, geometry) => fund(kind, geometry) && current()
   })
-  let scope_imports = match
-    live_model_scope_imports(
-      compiled, call_scope, max_bytes, max_nodes, max_depth, funded,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let scope_imports = if imports is None {
+    match
+      live_model_scope_imports(
+        compiled, call_scope, max_bytes, max_nodes, max_depth, funded,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    []
   }
   let invocation = match
     issue_model_effect_local_invocation(
@@ -196,6 +208,7 @@ fn issue_original_source_free_model_acquisition(
       max_bytes,
       max_nodes,
       max_depth,
+      imports=imports.map(value => (value.0, None, value.1)),
       scope_imports~,
       before_body=funded,
     ) {
@@ -205,12 +218,16 @@ fn issue_original_source_free_model_acquisition(
         Invocation(if current() { issue } else { ForeignCapturedInput }),
       )
   }
-  let (scopes, import_relations) = match
-    model_scope_relations(
-      scope_imports, max_bytes, max_nodes, max_depth, funded,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let (scopes, import_relations) = match imports {
+    Some((original, _)) => ([original.scope], original.relations)
+    None =>
+      match
+        model_scope_relations(
+          scope_imports, max_bytes, max_nodes, max_depth, funded,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
   guard scopes.all(source_free_effect_result_scope_matches) else {
     return Err(Relation(@publication.WrongScope))
@@ -247,7 +264,7 @@ fn issue_original_model_acquisition(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imports : ClientEffectImportedEvidence?,
+  imports : (ClientEffectImportedEvidence, @execution.CompletedOutput)?,
   saved_scope : ClientInferSavedCallScope?,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[
@@ -340,7 +357,7 @@ fn issue_original_model_acquisition(
         guard call_scope.plan.keyed is None &&
           (
             keyed_from_scope ||
-            imports.map(value => model_effect_imported_keyed(value, sources)) ==
+            imports.map(value => model_effect_imported_keyed(value.0, sources)) ==
             Some(true)
           ) else {
           return Err(Invocation(ForeignResultImport))
@@ -376,7 +393,7 @@ fn issue_original_model_acquisition(
       max_bytes,
       max_nodes,
       max_depth,
-      imports=imports.map(value => (value, sources)),
+      imports=imports.map(value => (value.0, Some(sources), value.1)),
       scope_imports~,
       scope_sources=Some(sources),
       keyed_from_scope~,
@@ -424,7 +441,7 @@ fn issue_original_model_acquisition(
     }
     if imports
       .map(original => {
-        model_effect_imported_source(original, sources.inputs[index])
+        model_effect_imported_source(original.0, sources.inputs[index])
       })
       .unwrap_or(false) {
       continue
@@ -441,7 +458,7 @@ fn issue_original_model_acquisition(
     direct
   }
   let import_relations = match imports {
-    Some(original) => {
+    Some((original, _)) => {
       scopes.push(original.scope)
       original.relations
     }

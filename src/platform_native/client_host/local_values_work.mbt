@@ -256,11 +256,7 @@ fn prepare_native_client_local_values_work(
   max_finalization_rounds : Int32,
   current : () -> Bool,
   backing~ : @resources.Ledger,
-  model_content~ : (
-    NativeLocalModelReadOwnership,
-    NativeLocalPublisherBinding,
-    (NativeLocalValuesPublicationStage) -> Unit,
-  )?,
+  content~ : NativeLocalValuesContentRun?,
   original_access~ : NativeLocalValuesOriginalAccess? = None,
   requirements~ : @local.ClientLocalRequirements,
   managed~ : @local.ClientInstalledManagedRun? = None,
@@ -286,13 +282,30 @@ fn prepare_native_client_local_values_work(
       !compilation.infers.is_empty()
     _ => false
   }
-  let terminal_content = model_content.bind(value => value.0.terminal_content)
-  let content_task = match compiled.compilation {
-    @host.Tasks(compilation) => native_file_model_content_task(compilation)
-    _ => None
+  let terminal_content = match content {
+    Some(SourceFreeContent(original, _, _)) => Some(original)
+    Some(ModelContentRun(reads, _, _, _)) => reads.terminal_content
+    None => None
+  }
+  let source_free_terminal = content is Some(SourceFreeContent(_, _, _))
+  let content_task = if source_free_terminal {
+    guard !model && !@host.prepared_client_has_checked_sources(prepared) &&
+      !@host.client_compiled_run_has_infers(compiled) &&
+      managed is Some(owner) &&
+      @local.installed_managed_run_compilation_original(owner, prepared)
+      is Some(@host.Tasks(original)) &&
+      @host.client_compiled_run_matches_tasks(compiled, prepared, original) else {
+      return Err(local_values_work_failure(Configuration))
+    }
+    original.serialization.map(component => component.task)
+  } else {
+    match compiled.compilation {
+      @host.Tasks(compilation) => native_file_model_content_task(compilation)
+      _ => None
+    }
   }
   if content_task != terminal_content.map(content => content.task) ||
-    (terminal_content is Some(_) && !model) {
+    (terminal_content is Some(_) && !model && !source_free_terminal) {
     return Err(local_values_work_failure(Configuration))
   }
   let graph_snapshots = @host.prepared_client_has_graph_task_output(prepared)
@@ -510,8 +523,8 @@ fn prepare_native_client_local_values_work(
     publication: None,
   }
   let scheduled_model = match
-    (terminal_content, model_content, scheduled_model) {
-    (Some(content), Some((reads, publisher, retain)), Some(driver)) =>
+    (terminal_content, content, scheduled_model) {
+    (Some(content), Some(ModelContentRun(reads, _, publisher, retain)), Some(driver)) =>
       Some(
         content.with_model_driver(driver, () => {
           content.finish_model_generation(
@@ -523,12 +536,29 @@ fn prepare_native_client_local_values_work(
               work.require_current() is Ok(_) &&
               publisher.current()
             },
-            capacity => work.fund_terminal_model_content(capacity),
+            capacity => work.fund_scheduled_content(capacity),
             retain,
           )
         }),
       )
+    (Some(content), Some(SourceFreeContent(_, publisher, retain)), None) =>
+      Some(content.with_model_driver((_, _) => None, () => {
+        content.finish_source_free_generation(work, publisher, retain)
+      }))
     _ => scheduled_model
+  }
+  let program = @strategy.graph_program(@strategy.captured_dag_graph(run))
+  let has_result_inputs = for unit in 0..<@checked.unit_count(program) {
+    if @checked.unit_result_import_count(program, unit).unwrap_or(0) > 0 {
+      break true
+    }
+  } nobreak {
+    false
+  }
+  let result_inputs : NativeValuesResultInputs? = if has_result_inputs {
+    Some({ edges: None, units: Map([]) })
+  } else {
+    None
   }
   let tasks = @local.open_source_free_local_tasks_guarded(
     setup,
@@ -545,6 +575,15 @@ fn prepare_native_client_local_values_work(
     scheduled_model~,
     relation_commit=samples.map(driver => index => driver.sample_hook(index)),
     carrier_storage=snapshots.map(ports => ports.0),
+    prepare_task=managed.bind(owner => {
+      result_inputs.map(inputs => {
+        (task, selected) => {
+          work.stage_result_inputs(
+            owner, task, selected, inputs, finalization_quantum, max_finalization_rounds,
+          )
+        }
+      })
+    }),
     cleanup_ready=original_access.map(access => {
       () => {
         access.cleanup_entered() &&
@@ -553,7 +592,8 @@ fn prepare_native_client_local_values_work(
         .map(ports => {
           ports.1.retry_cleanup_in_original_operation(access.operation)
         })
-        .unwrap_or(true)
+        .unwrap_or(true) &&
+        result_inputs.map(close_native_values_result_inputs).unwrap_or(true)
       }
     }),
   )
@@ -587,7 +627,7 @@ fn NativeClientValuesWork::original_prepared_capacity(
 }
 
 ///|
-fn NativeClientValuesWork::model_dependency_funding(
+fn NativeClientValuesWork::dependency_funding(
   self : Self,
 ) -> Result[
   @resources.PreparationDependencyFunding[@host.PreparedClientProgram],
@@ -607,7 +647,7 @@ fn NativeClientValuesWork::model_dependency_funding(
 
 ///|
 // This quote coexists with the still-live terminal generator and writer.
-fn NativeClientValuesWork::fund_terminal_model_content(
+fn NativeClientValuesWork::fund_scheduled_content(
   self : Self,
   capacity : @execution.ExecutionCapacity,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
@@ -653,7 +693,10 @@ pub fn NativeClientValuesWork::publication_limits(
   max_payload_bytes : Int32,
 ) -> (@execution.RetainedRowDecodeLimits, @host.PublicationOutputExportLimits)? {
   guard self.requirements is Some(original) else { return None }
-  original.publication_limits(self.prepared, max_payload_bytes)
+  original.publication_limits(self.prepared, max_payload_bytes).map(pair => {
+    let (rows, limits) = pair
+    (rows, self.terminal_content.bind(content => content.result_limits).unwrap_or(limits))
+  })
 }
 
 ///|

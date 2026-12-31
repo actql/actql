@@ -147,11 +147,12 @@ pub fn measure_prepared_client_effect_compilation_construction(
     Some(original) =>
       [(client_effect_normalization_inventory_profile(original).0, ())]
   }
+  // Retain the same expanded Lookup nodes, edges, and left destinations for issuance.
   measure_prepared_client_compilation_construction_owned(
     value,
     manifests,
     input.sequence,
-    { ..limits, max_executable_plan_bytes: limits.max_wire_bytes, },
+    limits,
     components,
     content,
     effect=Some(owner),

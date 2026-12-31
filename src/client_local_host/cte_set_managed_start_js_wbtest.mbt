@@ -152,7 +152,7 @@ test "set expression starts its first task beside the original whole Source" {
     }
   }
   assert_true(finalized)
-  (operations.settle)().unwrap()
+  let _ = (operations.settle)().unwrap()
   let completed = (operations.complete)(0, operations.storage_bytes, () => {
     output_live.val
   }).unwrap()

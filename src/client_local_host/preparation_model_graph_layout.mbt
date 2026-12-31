@@ -38,6 +38,11 @@ fn model_graph_construction_cost(
     }
     scratch = compilation_scratch_max(scratch, peak)
   }
+  // Lookup nodes survive with the same Model component until final graph emission.
+  for body in value.lookup_nodes {
+    held.push(body)
+    active.push(body)
+  }
   // Graph arrays retain these parsed originals, including the barrier node.
   for body in value.nodes {
     held.push(body)
@@ -64,15 +69,15 @@ fn model_graph_construction_cost(
     active.push(plan)
   }
   let mut retained : @execution.PreparationRepresentationUnits = {
-    // EncodedDocument retains one original String and three writer counts,
-    // not a parsed JSON tree. Its String is already in the wires inventory.
+    // The Lookup holder, barrier document and three internal edge records.
+    // The original wire is already included in the wire inventory above.
     record_headers: if value.lookup is Some(_) {
-      1L
+      5L
     } else {
       0L
     },
     reference_slots: if value.lookup is Some(_) {
-      1L
+      15L
     } else {
       0L
     },

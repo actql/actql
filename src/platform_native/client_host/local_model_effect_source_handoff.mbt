@@ -43,10 +43,10 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
       )
     })
     .unwrap_or(false)
-  if imports == 0 {
-    if needs_keyed_result {
-      require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
-    }
+  if imports == 0 && needs_keyed_result {
+    require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
+  }
+  if @host.client_infer_occurrence_result_import_bound(occurrence) == 0 {
     return
   }
   guard self.effect_capture is Some(captured) else {
@@ -55,6 +55,9 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
   self.materialize_preconsumer_effect_units(
     run, captured, held, work, retention, report,
   )
+  if imports == 0 {
+    return
+  }
   let active = require_model_effect_step(work.borrow_opened_original_model())
   for index in 0..<@host.client_infer_occurrence_result_import_bound(occurrence) {
     guard @host.client_infer_occurrence_result_import_at(occurrence, index)
@@ -259,8 +262,10 @@ fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
   let (host, captured, _) = @local.open_installed_effect_managed_host(
-    run, self.first.bound, sources,
-  )
+      run,
+      self.first.bound,
+      sources,
+    )
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
     .require_original_effect_model_source_input()

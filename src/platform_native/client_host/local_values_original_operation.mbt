@@ -659,6 +659,23 @@ fn values_original_current(
 }
 
 ///|
+/// An installed Content task borrows the original Work for its checked
+/// Source-free or Model predecessor.
+pub(all) enum NativeLocalValuesContentRun {
+  SourceFreeContent(
+    NativeLocalScheduledContent,
+    NativeLocalPublisherBinding,
+    (NativeLocalValuesPublicationStage) -> Unit,
+  )
+  ModelContentRun(
+    NativeLocalModelReadOwnership,
+    Array[NativeClientMockModelWork],
+    NativeLocalPublisherBinding,
+    (NativeLocalValuesPublicationStage) -> Unit,
+  )
+}
+
+///|
 /// The trusted coordinator has admitted the same business installation before
 /// durable Submission/Run work. Borrow its actual entered execution Ledger;
 /// neither a caller Ledger nor a static preparation allowance selects this path.
@@ -676,12 +693,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
   fragment_body : String?,
   ordered_body : String?,
   requirements : @local.ClientLocalRequirements,
-  model_content~ : (
-    NativeLocalModelReadOwnership,
-    Array[NativeClientMockModelWork],
-    NativeLocalPublisherBinding,
-    (NativeLocalValuesPublicationStage) -> Unit,
-  )?,
+  content~ : NativeLocalValuesContentRun?,
   managed~ : @local.ClientInstalledManagedRun? = None,
   publisher~ : NativeLocalPublisherBinding? = None,
   debug_start~ : NativeLocalDebugStart? = None,
@@ -712,7 +724,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
     ordered_body,
     rounds,
     requirements~,
-    model_content~,
+    content~,
     managed~,
     publisher~,
     debug_start~,
@@ -745,12 +757,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   ordered_body : String?,
   max_finalization_rounds : Int32,
   requirements~ : @local.ClientLocalRequirements,
-  model_content~ : (
-    NativeLocalModelReadOwnership,
-    Array[NativeClientMockModelWork],
-    NativeLocalPublisherBinding,
-    (NativeLocalValuesPublicationStage) -> Unit,
-  )?,
+  content~ : NativeLocalValuesContentRun?,
   managed~ : @local.ClientInstalledManagedRun? = None,
   publisher~ : NativeLocalPublisherBinding? = None,
   debug_start~ : NativeLocalDebugStart? = None,
@@ -828,7 +835,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     max_finalization_rounds,
     () => access.current(),
     backing=ledger,
-    model_content=model_content.map(value => (value.0, value.2, value.3)),
+    content~,
     original_access=Some(access),
     requirements~,
     managed~,
@@ -845,7 +852,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
       ] = @local.drive_scheduled_local_tasks(
         original_tasks.tasks,
         task => {
-          guard model_content is Some((reads, works, _, _)) else {
+          guard content is Some(ModelContentRun(reads, works, _, _)) else {
             return Ok(())
           }
           guard reads.model_index_for_task(task) is Ok(selected) else {
@@ -861,7 +868,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
           let original = original_tasks.work
           let dag = original.run
           original
-          .model_dependency_funding()
+          .dependency_funding()
           .map_err(issue => NativeClientMockModelIssue::Start(issue))
           .bind(funding => {
             work.stage_model_output_dependencies(
@@ -890,7 +897,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
         progress is Err((_, Some(Egress(reason)))) &&
         native_model_egress_refusal(reason) is Some(refusal) &&
         failure.task is Some(task) &&
-        model_content is Some((reads, _, _, _)) &&
+        content is Some(ModelContentRun(reads, _, _, _)) &&
         reads.model_index_for_task(task) is Ok(Some(index)) &&
         reads.graphs().get(index) is Some(graph) {
         let (_, stage, step) = @host.client_infer_occurrence_coordinates(

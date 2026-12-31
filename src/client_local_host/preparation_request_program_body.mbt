@@ -401,7 +401,17 @@ pub fn[I] complete_request_program_preparation(
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.program_model is None &&
     plan.owner is Pure(prepared) &&
-    installed_managed_run_purpose_supported(prepared) else {
+    (
+      installed_managed_run_purpose_supported(prepared) ||
+      (
+        owner.program_domain_compilation_inputs
+        is Some(RequestSerializationCompilation(_, _, contracts, original)) &&
+        physical_equal(plan.installed_contracts, contracts) &&
+        plan.compilation is Some(@publication_host.Tasks(compilation)) &&
+        compilation.serialization is Some(component) &&
+        physical_equal(component, original)
+      )
+    ) else {
     return Err(WrongPhase)
   }
   complete_request_program_preparation_owned(owner, input, plan)
@@ -703,14 +713,25 @@ fn[I] retain_request_program_module_inputs(
     @local.ManagedProvider,
   ],
 ) -> @publication_host.PreparedClientProgram raise ClientRequestProgramPlanIssue {
-  let captured_content = match (owner.program_domain_compilation_inputs, captured) {
-    (Some(RequestSerializationCompilation(_, _, original_contracts, component)), Some(plan)) =>
+  let terminal_content = match owner.program_domain_compilation_inputs {
+    Some(RequestSerializationCompilation(_, _, original_contracts, component)) => {
+      let selected = match captured {
+        Some(plan) => plan.serialization
+        None =>
+          owner.program_source_free.bind(plan => {
+            match plan.compilation {
+              Some(@publication_host.Tasks(compilation)) => compilation.serialization
+              _ => None
+            }
+          })
+      }
       physical_equal(contracts, original_contracts) &&
-      plan.serialization is Some(selected) && physical_equal(selected, component)
+      selected is Some(original) && physical_equal(original, component)
+    }
     _ => false
   }
   if owner.program_model is Some(_) ||
-    (owner.program_domain_compilation_inputs is Some(_) && !captured_content) ||
+    (owner.program_domain_compilation_inputs is Some(_) && !terminal_content) ||
     owner.program_body_attempted ||
     owner.program_artifact_work is Some(_) ||
     owner.program_artifact_work_issue is Some(_) {
@@ -728,7 +749,7 @@ fn[I] retain_request_program_module_inputs(
     owner.compiled_program is Some(prepared) else {
     raise Preparation(ForeignOriginal)
   }
-  if !captured_content && !installed_managed_run_purpose_supported(prepared) {
+  if !terminal_content && !installed_managed_run_purpose_supported(prepared) {
     raise Installed(Unsupported)
   }
   match (owner.program_captured, captured) {
@@ -1177,14 +1198,7 @@ fn[I] prepare_request_compilation_owned(
             )
           None =>
             @publication_host.measure_prepared_client_pure_compilation_construction(
-              prepared,
-              manifests,
-              sequence,
-              limits.max_facts,
-              limits.max_witnesses,
-              limits.max_wire_bytes,
-              limits.max_nodes,
-              limits.max_depth,
+              prepared, manifests, sequence, limits,
             )
         }) {
         Err(issue) => raise Construction(issue)
@@ -1307,29 +1321,21 @@ fn[I] prepare_request_compilation_owned(
       .map(value => @publication_host.ClientRunCompilation::Tasks(value))
       .map_err(issue => TaskCompilation(issue))
     Some(RequestSerializationCompilation(_, _, _, component)) =>
-      @publication_host.observe_prepared_client_serialization_plan_encoding(
+      @publication_host.issue_measured_client_serialization_compilation(
         prepared,
         component,
         manifests,
-        limits.max_facts,
-        limits.max_witnesses,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
+        geometry,
         nodes_out=owner.program_artifact_plan_encoding_nodes,
       )
       .map(value => @publication_host.ClientRunCompilation::Tasks(value))
       .map_err(issue => TaskCompilation(issue))
     None =>
-      @publication_host.observe_prepared_client_task_plan_encoding(
+      @publication_host.issue_measured_client_task_compilation(
         prepared,
         manifests,
         sequence,
-        limits.max_facts,
-        limits.max_witnesses,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
+        geometry,
         nodes_out=owner.program_artifact_plan_encoding_nodes,
       )
       .map(value => @publication_host.ClientRunCompilation::Tasks(value))

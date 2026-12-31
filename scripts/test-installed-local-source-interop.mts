@@ -79,12 +79,14 @@ const largeModelApprovalEntry = selection === '--project-model-approval-large-fi
   extra.length === 1 && (extra[0] === 'cli' || extra[0] === 'sdk') ? extra[0] : undefined;
 const engineAcceptanceOutput = selection === '--engine-public-acceptance' &&
   extra.length === 1 && (extra[0] === 'result' || extra[0] === 'store') ? extra[0] : undefined;
+const engineAcceptanceRows = [1, 200, 400, 1000] as const;
+const internalResultRows = ([100, 128, 129, ...engineAcceptanceRows] as const).find(rows => String(rows) === extra[1]);
 const internalResult = selection === '--engine-internal-result' &&
-  (extra.length === 2 || (extra.length === 3 && extra[1] === '100' &&
-    (extra[2] === 'later-source' || extra[2] === 'same-unit'))) &&
+  (extra.length === 2 || (extra.length === 3 &&
+    (extra[2] === 'same-unit' || (internalResultRows === 100 && extra[2] === 'later-source')))) &&
   (extra[0] === 'cli' || extra[0] === 'local' || extra[0] === 'https') &&
-  (extra[1] === '1' || extra[1] === '100' || extra[1] === '1000')
-  ? {transport: extra[0], rows: extra[1] === '1' ? 1 : extra[1] === '100' ? 100 : 1000,
+  internalResultRows !== undefined
+  ? {transport: extra[0], rows: internalResultRows,
     ...(extra[2] === 'same-unit' ? {sameUnit: true as const} : {}),
     ...(extra[2] === 'later-source' ? {sourceAfterInfer: true as const} : {})} as const : undefined;
 const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
@@ -113,7 +115,8 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--model-csv-publication-in-process' ||
     selection === '--interop-with-installed-run-shapes' ||
     selection === '--joined-https-model-lease' ||
-    selection === '--saved-result-read-geometry' || selection === '--local-file-predicates' ||
+    selection === '--saved-result-read-geometry' || selection === '--ordered-result-dependencies-sdk' ||
+    selection === '--local-file-predicates' ||
     selection === '--project-listing-union-content' || selection === '--pure-lookup-consumers' ||
     selection === '--pure-lookup-model-resume'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
@@ -3469,6 +3472,20 @@ const run = async () => {
   }
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded');
+  if (selection === 'ordered-result-dependencies') {
+    assert.equal(state.control.physical_stop, 'confirmed');
+    assert.equal(starts, phase === 'submit' ? 1 : 0);
+    const results = {};
+    for (const name of ['first', 'second']) {
+      const selected = execution.result(name);
+      results[name] = {
+        rows: await selected.all(),
+        artifact: (await selected.describe()).resultArtifactCid,
+      };
+    }
+    console.log(JSON.stringify({ref: execution.ref, runId: state.run_id, starts, results}));
+    return;
+  }
   if (geometryCase) {
     assert.equal(state.control.physical_stop, 'confirmed');
     assert.equal(starts, phase === 'submit' ? 1 : 0);
@@ -3604,7 +3621,7 @@ async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: st
   return {directory, configurationDirectory, program, run, env};
 }
 
-async function checkOrderedResultDependencies() {
+async function checkOrderedResultDependencies(entry: 'cli' | 'sdk' = 'cli') {
   const directory = join(scratch.path, 'ordered-result-dependencies');
   const names = ['first', 'second'];
   const source = await writeFiniteValuesOperatorFixture({
@@ -3632,11 +3649,41 @@ async function checkOrderedResultDependencies() {
   const program = join(directory, 'program.json');
   await writeFile(program, JSON.stringify({version: 'actql/0.1', id: 'ordered-result-dependencies', stages, results}));
   native('adopt', ['adopt', '--json']);
+  const expectedRows = [['first', [1, 2]], ['second', [2, 1]]] as const;
+  if (entry === 'sdk') {
+    type OrderedResults = {
+      ref: RunReference;
+      runId: string;
+      starts: number;
+      results: Record<string, {rows: {id: number}[]; artifact: string}>;
+    };
+    const sdk = (phase: 'submit' | 'read') =>
+      child(['--input-type=module', '-e', terminalContentOperation, directory, 'local',
+        phase, program, names[0], 'ordered-result-dependencies'],
+      consumer, env, 'ordered-result-dependencies-sdk-' + phase);
+    const submitted = sdk('submit');
+    const before = JSON.parse(submitted.stdout) as OrderedResults;
+    assert.equal(before.starts, 1);
+    for (const [name, expected] of expectedRows) {
+      assert.deepEqual(before.results[name].rows, expected.map(id => ({id})));
+      assert.match(before.results[name].artifact, /^sha256:[0-9a-f]{64}$/u);
+    }
+    assert.notEqual(before.results.first.artifact, before.results.second.artifact);
+    await rename(program, program + '.withheld');
+    const read = sdk('read');
+    assert.notEqual(read.pid, submitted.pid);
+    const cold = JSON.parse(read.stdout) as OrderedResults;
+    assert.equal(cold.starts, 0);
+    assert.deepEqual(cold.ref, before.ref);
+    assert.equal(cold.runId, before.runId);
+    assert.deepEqual(cold.results, before.results);
+    return;
+  }
   const execution = native('submit', ['run', program, '--format', 'json', '--json']);
   const state = JSON.parse(execution.stdout);
   assert.equal(state.status, 'succeeded');
   assert.equal(state.control.physical_stop, 'confirmed');
-  for (const [name, expected] of [['first', [1, 2]], ['second', [2, 1]]] as const) {
+  for (const [name, expected] of expectedRows) {
     const read = native(name, ['result', state.run_id, '--result', name, '--format', 'jsonl']);
     assert.notEqual(read.pid, execution.pid);
     assert.deepEqual(read.stdout.trimEnd().split('\n').map(line => JSON.parse(line).id), expected);
@@ -5998,8 +6045,7 @@ const sharedLookupModelResultProgram = (() => {
 })();
 
 type EngineAcceptanceTransport = 'cli' | 'local' | 'https';
-const engineAcceptanceRows = [1, 200, 400, 1000] as const;
-type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number] | 100;
+type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number] | 100 | 128 | 129;
   internalResult?: true;
   sameUnit?: true;
   sourceAfterInfer?: true;
@@ -8200,6 +8246,8 @@ try {
     if (failures.length) throw new AggregateError(failures, 'Installed Project File STORE checks failed');
   } else if (selection === '--joined-https-model-lease') {
     await checkJoinedHttpsSecondLease(modelContext);
+  } else if (selection === '--ordered-result-dependencies-sdk') {
+    await checkOrderedResultDependencies('sdk');
   } else if (selection === '--saved-result-read-geometry') {
     const checks = await Promise.allSettled([checkSavedResultReadGeometry(), checkOrderedResultDependencies()]);
     const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);

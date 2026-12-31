@@ -269,8 +269,16 @@ fn issue_client_effect_compilation_internal(
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   select_client_effect_compiler(owner, infer, infers, source_free_policy).bind(selection => {
     issue_selected_client_effect_compilation(
-      selection, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
-      max_nodes, max_depth, normalization_profile,
+      selection,
+      manifests,
+      sequence_limits,
+      max_facts,
+      max_witnesses,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      normalization_profile,
+      (max_wire_bytes, max_nodes, max_depth),
     )
   })
 }
@@ -286,6 +294,31 @@ fn issue_selected_client_effect_compilation(
   max_nodes : Int32,
   max_depth : Int32,
   normalization_profile : ClientEffectNormalizationInventory?,
+  plan_codec : (Int32, Int32, Int32),
+) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
+  prepare_client_task_model_bindings(selection.program, selection.models())
+  .map_err(issue => ClientEffectCompilationIssue::Graph(issue))
+  .bind(bindings => {
+    issue_bound_client_effect_compilation(
+      selection, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
+      max_nodes, max_depth, normalization_profile, plan_codec, bindings,
+    )
+  })
+}
+
+///|
+fn issue_bound_client_effect_compilation(
+  selection : ClientEffectCompilerSelection,
+  manifests : ClientCompilationManifests,
+  sequence_limits : @lower.SequenceLimits,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  normalization_profile : ClientEffectNormalizationInventory?,
+  plan_codec : (Int32, Int32, Int32),
+  bindings : ClientTaskModelBindings,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   let { owner, program: value, infer, infers, content, } = selection
   if normalization_profile is Some(inventory) &&
@@ -416,7 +449,7 @@ fn issue_selected_client_effect_compilation(
     Err(issue) => return Err(issue)
   }
   let task_graph = match
-    issue_client_task_plan_graph(
+    issue_bound_client_task_plan_graph(
       value,
       sequence_limits,
       max_wire_bytes,
@@ -424,9 +457,9 @@ fn issue_selected_client_effect_compilation(
       max_depth,
       true,
       roots,
-      infer~,
-      infers~,
-      serialization~,
+      selection.models(),
+      bindings,
+      serialization,
     ) {
     Ok(graph) => graph
     Err(issue) => return Err(Graph(issue))
@@ -469,7 +502,7 @@ fn issue_selected_client_effect_compilation(
       max_wire_bytes,
       max_nodes,
       max_depth,
-      (max_wire_bytes, max_nodes, max_depth),
+      plan_codec,
       required_profiles~,
       result_plans=task_graph.result_plans,
     ) {

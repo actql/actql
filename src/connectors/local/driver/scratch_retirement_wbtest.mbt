@@ -205,6 +205,7 @@ test "completed provider scratch keeps its same pending cleanup owner" {
   )
   assert_true(detached.val)
   assert_true(provider.val is Some(same) && physical_equal(same, owner))
+  assert_true(local_managed_input_return(provider.val) is InputsRetained)
   assert_false(@local.cleanup_managed_provider(owner).unwrap())
   assert_eq(work.val, Ok(0L))
   // A later cancellation does not turn this scratch fact into full cleanup.
@@ -217,4 +218,5 @@ test "completed provider scratch keeps its same pending cleanup owner" {
     release_local_managed_provider_scratch(provider, detached, false, work),
   )
   assert_true(provider.val is None)
+  assert_true(local_managed_input_return(provider.val) is InputsReturned)
 }

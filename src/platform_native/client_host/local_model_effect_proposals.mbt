@@ -316,16 +316,25 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             observe_native_model_unit_funding_failure(issue)
             report(issue)
           }
-          let imports : @infer.ModelResultImports = if held.imports is None &&
-            !root_scope.result_inputs.is_empty() &&
-            root.held.owner.saved_call_scope is Some(saved) {
-            self.prepare_restored_model_effect_source_imports(
+          let occurrence = acquisition_root.graph.occurrence
+          let declared = @host.client_infer_occurrence_result_import_bound(
+            occurrence,
+          )
+          let saved = root.held.owner.saved_call_scope
+          if held.imports is None &&
+            declared > 0 &&
+            (
+              saved is Some(_) ||
+              @host.client_infer_occurrence_result_import_count(occurrence) <
+              declared
+            ) {
+            self.prepare_original_model_effect_result_imports(
               held,
               @host.client_infer_plan_graph_coordinates(acquisition_root.graph).1,
               work._retained_limits.output_work,
               report_funding,
             )
-            guard held.imports is Some(bound) else {
+            guard held.imports is Some(_) else {
               raise NativeLocalEffectProposalStop::ImportsUnavailable
             }
             // The synchronous import writers have returned. Keep their issued
@@ -334,9 +343,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             .yield_returned_workspace()
             .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
             .require_native_local_effect_proposal(report)
-            RestoredImports(saved, bound)
-          } else {
-            LiveImports(held.imports)
+          }
+          let imports : @infer.ModelResultImports = match
+            (saved, held.imports) {
+            (Some(saved), Some(bound)) => RestoredImports(saved, bound)
+            _ => LiveImports(held.imports)
           }
           let mut inventory_workspace = 0L
           let before_inventory = Some(source_slots => {

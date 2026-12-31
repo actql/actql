@@ -40,7 +40,7 @@ pub fn native_run_publication_store_commit_access(@publication_store.Store) -> N
 
 pub fn persist_effectful_result_snapshot_native(@publication_store.Store, @actql/actql/run_publication.CapturedResultSnapshot, NativeEffectfulSnapshotOutputContext, @actql/actql/run_publication.PublicationContract, String, String, Int32, Int32, Int32, schema_original? : @actql/actql/run_publication.CapturedEffectDependencyBody?, save_service? : NativeRunPublicationService?) -> Result[NativePublishedEffectfulResult, NativePublicationOutputIssue]
 
-pub fn persist_publication_output_native(@publication_store.Store, @run_publication_host.PublicationOutputExport, NativePublicationOutputContext, Int32, Int32, Int32, publication? : @client_local_host.ClientProgramPublication?, work_remaining? : @ref.Ref[Int32]?, save_cancellation? : (() -> Result[Bool, @publication_store.NativePublicationStoreIssue])?) -> Result[NativePublishedOutput, NativePublicationOutputIssue]
+pub fn persist_publication_output_native(@publication_store.Store, @run_publication_host.PublicationOutputExport, NativePublicationOutputContext, Int32, Int32, Int32, publication? : @client_local_host.ClientProgramPublication?, save_cancellation? : (() -> Result[Bool, @publication_store.NativePublicationStoreIssue])?) -> Result[NativePublishedOutput, NativePublicationOutputIssue]
 
 pub fn prepare_captured_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, converted_outputs? : Array[@execution_relation.CompletedOutput?]) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
@@ -49,8 +49,6 @@ pub fn prepare_effect_free_run_publication_native(NativeRunPublicationService, @
 pub fn prepare_effectful_run_publication_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, NativeRunPublicationOccurrence, Array[String]) -> Result[NativeEffectfulRunPublicationPreparation, NativeRunPublicationIssue]
 
 pub fn prepare_exported_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[@run_publication_host.PublicationOutputExport], Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, publication? : @client_local_host.ClientProgramPublication?, content? : Array[@actql/actql/run_publication.BoundContentGeneration], after_all_results_sealed? : (() -> Unit)?, records? : (@actql/actql/run_publication.CommittedPublicationLimits, NativePublicationRecordFunding)?) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
-
-pub fn prepare_native_terminal_serialization_publication(NativeRunPublicationService, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, NativeTerminalSerializationRunContext, Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, @client_local_host.ClientSerializationOutputDemand, Int32, source_evidence? : Array[@actql/actql/run_publication.RunEvidenceValue]) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
 pub fn prepare_recovered_effectful_run_state_candidate(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, @actql/actql/run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
 
@@ -92,9 +90,6 @@ pub(all) enum NativeCapturedRunPublicationPreparationIssue {
 
 pub(all) enum NativeCapturedRunPublicationPrimaryIssue {
   InvalidCapturedRun
-  TerminalInvocation(@client_local_host.ClientClosedValuesPreparationIssue)
-  TerminalResult(@run_publication_host.ClientResultTransformationIssue)
-  TerminalWorkLimit
   Export(@run_publication_host.PublicationOutputExportIssue)
   Publication(NativeRunPublicationIssue)
   Output(Int32, NativePublicationOutputIssue)
@@ -333,14 +328,6 @@ pub(all) enum NativeRunStateCandidateIssue {
   ValidationLimit
   Publication(NativeRunPublicationIssue)
   State(@actql/actql/run_publication.ObservedPublicationRunStateIssue)
-}
-
-pub(all) struct NativeTerminalSerializationRunContext {
-  definition : @actql/actql/run_publication.PublicationContract
-  normalization_journal : @actql/actql/run_publication.RunEvidenceValue
-  binding_names : Array[String]
-  binding_digests : Array[String]
-  authoring : @actql/actql/run_publication.RunEvidenceValue
 }
 
 // Type aliases

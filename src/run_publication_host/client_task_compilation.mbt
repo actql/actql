@@ -67,29 +67,6 @@ pub fn issue_prepared_client_task_compilation(
   max_depth : Int32,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   issue_prepared_client_task_compilation_owned(
-    value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
-    max_nodes, max_depth,
-  )
-}
-
-///|
-/// Run the original compiler once and overwrite this invocation's private
-/// output with final Executable Plan hash/text VALUE-NODE debits. The output
-/// remains observable on typed failure or synchronous unwind; it is not a
-/// Resource grant, original-binding proof, byte count or full compiler work.
-pub fn observe_prepared_client_task_plan_encoding(
-  value : PreparedClientProgram,
-  manifests : ClientCompilationManifests,
-  sequence_limits : @lower.SequenceLimits,
-  max_facts : Int32,
-  max_witnesses : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  nodes_out~ : Ref[Int64],
-) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
-  nodes_out.val = 0L
-  issue_prepared_client_task_compilation_owned(
     value,
     manifests,
     sequence_limits,
@@ -98,6 +75,33 @@ pub fn observe_prepared_client_task_plan_encoding(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    (max_wire_bytes, max_nodes, max_depth),
+  )
+}
+
+///|
+/// Issue the unchanged compiler artifacts with their original per-codec bounds.
+/// The final writer uses the Plan dimensions that funded this construction.
+/// The work observation records only the final writer's value nodes.
+pub fn issue_measured_client_task_compilation(
+  value : PreparedClientProgram,
+  manifests : ClientCompilationManifests,
+  sequence_limits : @lower.SequenceLimits,
+  construction : ClientPureCompilationConstruction,
+  nodes_out~ : Ref[Int64],
+) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
+  nodes_out.val = 0L
+  let limits = construction.limits
+  issue_prepared_client_task_compilation_owned(
+    value,
+    manifests,
+    sequence_limits,
+    limits.max_facts,
+    limits.max_witnesses,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    construction.executable_plan,
     plan_encoding_nodes_out=Some(nodes_out),
   )
 }
@@ -112,6 +116,7 @@ fn issue_prepared_client_task_compilation_owned(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  plan_codec : (Int32, Int32, Int32),
   plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   let (plan, template, graph) = match
@@ -124,6 +129,7 @@ fn issue_prepared_client_task_compilation_owned(
       max_wire_bytes,
       max_nodes,
       max_depth,
+      plan_codec,
       plan_encoding_nodes_out~,
     ) {
     Ok(parts) => parts
@@ -308,7 +314,11 @@ fn finish_client_task_compilation(
   }
   for graph in retained {
     if graph.keyed is Some(component) &&
-      !client_compiled_lookup_original_matches(value, graph_value, component) {
+      !client_compiled_lookup_original_matches(
+        value,
+        graph_value,
+        component.component,
+      ) {
       return Err(ForeignInferOwner)
     }
   }

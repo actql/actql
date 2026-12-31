@@ -103,6 +103,7 @@ test "closed Carrier facts configure every original task without replacing provi
       Some(assets.fragment),
       assets.ordered,
       BuiltModels([]),
+      NoEffectContent,
     ).unwrap()
     assert_eq(original.sequences.length(), tasks)
     assert_true(original.limits.retained_bytes <= 536870912L)

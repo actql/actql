@@ -447,6 +447,7 @@ test "closed UNNEST metadata uses original proven demand independently of the Ho
         Some(assets.fragment),
         assets.ordered,
         BuiltModels([]),
+        NoEffectContent,
       )
       is Ok(_),
     )

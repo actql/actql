@@ -117,34 +117,14 @@ pub fn prepare_client_keyed_native_activation(
     owned_utf16_units: 24L,
     owned_wire_bytes: 0L,
   }).unwrap()
-  let writer_bytes = if @publication.read_profile_uses_installed_rows(profile) {
-    // The original encoded Request is already retained by this plan. Only
-    // its actual subtree and the closed issuer/envelope Strings are next;
-    // a large accepted codec ceiling is not an allocation request.
-    let units = wire.length().to_int64() +
-      issuer_id.length().to_int64() +
-      @publication.publication_contract_json(profile).length().to_int64() +
-      @publication.publication_contract_identity(batch).length().to_int64() +
-      @publication.publication_contract_identity(transport).length().to_int64() +
-      source.length().to_int64() +
-      schema.length().to_int64() +
-      client_request_authority_scope_cid(client_request).length().to_int64() +
-      component.barrier.logical_cid.length().to_int64()
-    guard @execution.checked_preparation_add_product(4096L, units, 6L)
-      is Some(bytes) else {
-      return Err(Assembly("capacity_overflow"))
-    }
-    Int64::min(bytes, max_bytes.to_int64()).to_int()
-  } else {
-    max_bytes
-  }
-  let constructed = with_keyed_protocol_construction(
+  let constructed = with_measured_keyed_protocol_construction(
     state,
-    writer_bytes,
     3L,
     max_nodes,
     max_depth,
-    fn(_) {
+    16,
+    controls,
+    funding => {
       let policy = match keyed_lookup_observation(request, now_ms) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -185,72 +165,106 @@ pub fn prepare_client_keyed_native_activation(
       // the original typed encoder output already retained by this SAME request
       // plan; it is neither caller JSON nor a capability reconstructed from a key.
       let transport_cid = @publication.publication_contract_identity(transport)
-      let body = "{\"continuation\":null,\"request_schema_cid\":\"" +
+      let prefix = "{\"continuation\":null,\"request_schema_cid\":\"" +
         schema +
-        "\",\"request_values\":" +
-        wire +
-        ",\"source_view_contract_cid\":\"" +
+        "\",\"request_values\":"
+      let suffix = ",\"source_view_contract_cid\":\"" +
         source +
         "\",\"transport_plan_cid\":\"" +
         transport_cid +
         "\",\"version\":\"actql-lookup-semantic-request/0.1\"}"
+      let bytes = history.wire_bytes.to_int64() +
+        prefix.length().to_int64() +
+        suffix.length().to_int64()
+      // Root object and five envelope values surround this same measured
+      // Request subtree. The final self_cid adds one 85-byte member.
+      guard bytes <= 2147483647L - 85L &&
+        history.wire_nodes <= 2147483640 &&
+        history.wire_depth < 2147483647 &&
+        funding.before_evidence(
+          bytes.to_int() + 85,
+          history.wire_nodes + 7,
+          history.wire_depth + 1,
+        ) else {
+        return Err(funding.refusal.unwrap_or(Assembly("capacity_overflow")))
+      }
       let semantic_request = match
         native_lookup_seal(
-          "native_file_lookup_request", body, writer_bytes, max_nodes, max_depth,
+          "native_file_lookup_request",
+          prefix + wire + suffix,
+          max_bytes,
+          max_nodes,
+          max_depth,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
       let batch_cid = @publication.publication_contract_identity(batch)
-      let slot_body = "{\"batch_index\":" +
-        batch_index.to_string() +
-        ",\"batch_plan_cid\":\"" +
-        batch_cid +
-        "\",\"page_index\":0,\"semantic_request_cid\":\"" +
-        @publication.publication_contract_identity(semantic_request) +
-        "\",\"version\":\"actql-lookup-call-slot/0.1\"}"
       let slot = match
-        native_lookup_seal(
-          "native_file_lookup_call_slot", slot_body, writer_bytes, max_nodes, max_depth,
+        funding.issue_native_contract(
+          "native_file_lookup_call_slot",
+          Assembly("native_call_slot_encoding"),
+          max_bytes,
+          max_nodes,
+          max_depth,
+          writer => {
+            @encode.begin_object(writer)
+            @encode.key(writer, "batch_index")
+            @encode.number_value(writer, batch_index.to_double())
+            @encode.key(writer, "batch_plan_cid")
+            @encode.string_value(writer, batch_cid)
+            @encode.key(writer, "page_index")
+            @encode.number_value(writer, 0.0)
+            @encode.key(writer, "semantic_request_cid")
+            @encode.string_value(
+              writer,
+              @publication.publication_contract_identity(semantic_request),
+            )
+            @encode.key(writer, "version")
+            @encode.string_value(writer, "actql-lookup-call-slot/0.1")
+            @encode.end_object(writer)
+          },
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      let activation_body = try {
-        let writer = @encode.writer(writer_bytes, max_nodes, max_depth)
-        @encode.begin_object(writer)
-        for
-          (name, value) in [
-            (
-              "authority_scope_cid",
-              client_request_authority_scope_cid(client_request),
-            ),
-            ("barrier_cid", component.barrier.logical_cid),
-            ("batch_plan_cid", batch_cid),
-            ("call_slot_cid", @publication.publication_contract_identity(slot)),
-            ("deadline", deadline),
-            ("issuer_id", issuer_id),
-            ("recorded_at", recorded_at),
-            ("version", "actql-lookup-attempt-activation/0.1"),
-          ] {
-          @encode.key(writer, name)
-          @encode.string_value(writer, value)
-        }
-        @encode.key(writer, "network_attempt")
-        @encode.number_value(writer, 1.0)
-        @encode.key(writer, "previous_activation_cid")
-        @encode.null_value(writer)
-        @encode.key(writer, "previous_attempt_event_cid")
-        @encode.null_value(writer)
-        @encode.end_object(writer)
-        @encode.finish(writer)
-      } catch {
-        _ => return Err(Assembly("native_activation_encoding"))
-      }
       let activation = match
-        native_lookup_seal(
-          "native_file_lookup_activation", activation_body, writer_bytes, max_nodes,
+        funding.issue_native_contract(
+          "native_file_lookup_activation",
+          Assembly("native_activation_encoding"),
+          max_bytes,
+          max_nodes,
           max_depth,
+          writer => {
+            @encode.begin_object(writer)
+            for
+              (name, value) in [
+                (
+                  "authority_scope_cid",
+                  client_request_authority_scope_cid(client_request),
+                ),
+                ("barrier_cid", component.barrier.logical_cid),
+                ("batch_plan_cid", batch_cid),
+                (
+                  "call_slot_cid",
+                  @publication.publication_contract_identity(slot),
+                ),
+                ("deadline", deadline),
+                ("issuer_id", issuer_id),
+                ("recorded_at", recorded_at),
+                ("version", "actql-lookup-attempt-activation/0.1"),
+              ] {
+              @encode.key(writer, name)
+              @encode.string_value(writer, value)
+            }
+            @encode.key(writer, "network_attempt")
+            @encode.number_value(writer, 1.0)
+            @encode.key(writer, "previous_activation_cid")
+            @encode.null_value(writer)
+            @encode.key(writer, "previous_attempt_event_cid")
+            @encode.null_value(writer)
+            @encode.end_object(writer)
+          },
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -305,8 +319,6 @@ pub fn prepare_client_keyed_native_activation(
       history._retained_activation = Some(result)
       Ok(())
     },
-    extra_controls=controls,
-    copies=3,
   )
   let result = match constructed {
     Ok(settled) => settled.value

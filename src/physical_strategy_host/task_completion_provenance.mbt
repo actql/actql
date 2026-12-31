@@ -280,8 +280,23 @@ fn captured_completion_derives_from(
   max_depth : Int32,
   max_work : Int32,
 ) -> Bool {
+  captured_completion_reaches_task(
+    run, task, original, last, max_depth, max_work,
+  ) &&
+  captured_recorded_output_matches(run, original, output)
+}
+
+///|
+fn captured_completion_reaches_task(
+  run : CapturedDAG,
+  task : Int32,
+  original : Int32,
+  last : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Bool {
   if task == original {
-    return captured_recorded_output_matches(run, original, output)
+    return true
   }
   let reached : Map[Int32, Int32] = Map([(task, max_depth)])
   let mut work = max_work
@@ -295,7 +310,7 @@ fn captured_completion_derives_from(
       continue
     }
     if edge.producer == original {
-      return captured_recorded_output_matches(run, original, output)
+      return true
     }
     let remaining = remaining - 1
     if reached.get(edge.producer).unwrap_or(0) < remaining {
@@ -303,6 +318,45 @@ fn captured_completion_derives_from(
     }
   }
   false
+}
+
+///|
+/// Prove consumption at an upstream receiver of this original Model output.
+/// A Unit declaration or a materialized output cannot certify a read by itself.
+fn captured_model_output_consumed_result_import(
+  run : CapturedDAG,
+  graph : CheckedDAG,
+  model_task : Int32,
+  output : @execution.CompletedOutput,
+  import_edge : Int32,
+  original_port : @ports.ResultPort,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Bool {
+  guard !run.stopped &&
+    run.failure is None &&
+    max_depth > 0 &&
+    max_work > 0 &&
+    @graph.graph_has_original_task_bindings(run.graph, graph) &&
+    run.done.get(model_task) == Some(true) &&
+    captured_recorded_output_matches(run, model_task, output) &&
+    @graph.graph_task_unit_index(run.graph, model_task) is Some(unit) &&
+    @graph.graph_result_input_port(run.graph, import_edge) is Ok(Some(port)) &&
+    physical_equal(port, original_port) &&
+    captured_completed_edge_matches(run, import_edge) is Some(edge) &&
+    edge.consumer < model_task &&
+    run.done[edge.consumer] &&
+    @graph.graph_task_unit_index(run.graph, edge.consumer) == Some(unit) else {
+    return false
+  }
+  captured_completion_reaches_task(
+    run,
+    model_task,
+    edge.consumer,
+    @graph.graph_data_count(run.graph) - 1,
+    max_depth,
+    max_work,
+  )
 }
 
 ///|

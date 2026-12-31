@@ -1346,6 +1346,67 @@ pub fn seal_publication_contract(
 }
 
 ///|
+/// The same contract's measurement includes its canonical self-CID member.
+pub fn publication_contract_sealed_usage(
+  name : String,
+  body : @encode.EncodingConstructionGeometry,
+) -> (Int32, Int32, Int32)? {
+  guard contract_spec(name) is Some(spec) else { return None }
+  sealed_protocol_body_usage(spec.identity, body.bytes, body.nodes, body.depth)
+}
+
+///|
+/// Measure a contract body without constructing its wire or its self CID.
+pub fn measure_publication_contract_body(
+  name : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
+) -> (Int32, Int32, Int32) raise @encode.EncodeFailure {
+  guard contract_spec(name) is Some(spec) else {
+    raise @encode.InvalidStructure
+  }
+  measure_sealed_protocol_body(
+    spec.identity,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    emit,
+  )
+}
+
+///|
+/// The same bounded emitter supplies the dimensions and the sealed wire.
+/// The optional observer borrows an existing construction reservation.
+pub fn emit_publication_contract_body(
+  name : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
+  before_body? : (Int32, Int32, Int32) -> Bool,
+) -> Result[PublicationContract, PublicationContractIssue] {
+  let wire = try {
+    if before_body is Some(reserve) {
+      let (bytes, nodes, depth) = measure_publication_contract_body(
+        name, max_bytes, max_nodes, max_depth, emit,
+      )
+      if !reserve(bytes, nodes, depth) {
+        return Err(Encoding)
+      }
+    }
+    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
+    errdefer @encode.cancel_writer(writer)
+    emit(writer)
+    @encode.finish(writer)
+  } catch {
+    _ => return Err(Encoding)
+  }
+  seal_publication_contract(name, wire, max_bytes, max_nodes, max_depth)
+}
+
+///|
 /// Same-owner canonical material. Text callers still parse and admit their
 /// original wire before entering this unchanged sealing sequence.
 fn seal_publication_material(

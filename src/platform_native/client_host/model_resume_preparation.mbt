@@ -761,11 +761,13 @@ fn[Input] prepare_native_saved_effect_model_request(
               NativeSavedModelCompilerIssue::SavedEffectMaterials(
                 Compilation(Encoding),
               ),
-            ).bind(result => charge(Some(result.1)))
-            if record(funded) {
-              Ok(())
-            } else {
-              Err(Compilation(Encoding))
+            ).bind(result => charge(Some(result.1)).map(_ => result.0))
+            match funded {
+              Ok(geometry) => Ok(geometry)
+              Err(issue) => {
+                construction_issue.val = Some(issue)
+                Err(Compilation(Encoding))
+              }
             }
           },
         )
@@ -1453,7 +1455,7 @@ pub fn[Input, Providers] admit_original_recovered_model_work(
         0,
         native_local_request_provider_factory(),
         (index, _, prefix, suffix) => component(index, prefix, suffix),
-        terminal_content=reads.terminal_content.map(value => value.model_ports()),
+        terminal_content=reads.terminal_content.map(value => value.ports()),
       ),
     ) catch {
       issue => Err(RecoveredModelModule(issue))

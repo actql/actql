@@ -130,3 +130,13 @@ fn release_local_managed_provider_scratch(
     Err(_) => false
   }
 }
+
+///|
+fn local_managed_input_return(
+  provider : @local.ManagedProviderExecution?,
+) -> @strategy.ManagedRelationInputCustody {
+  match provider {
+    None => InputsReturned
+    Some(_) => InputsRetained
+  }
+}

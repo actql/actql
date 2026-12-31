@@ -990,6 +990,8 @@ pub fn installed_source_construction_capacity(Int64, Int64, Int64, Int64, Int64,
 
 pub fn installed_source_count(@decode_core.ObjectView, String) -> Int32 raise InstalledSourceSettingsIssue
 
+pub fn installed_source_free_requirements_original(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram) -> (ClientLocalRequirements, ClientInstalledSequenceContracts, String, String?, String?)?
+
 pub fn installed_source_inspection_construction_capacity(@execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity
 
 pub fn installed_source_integer(@decode_core.ObjectView, String, maximum? : Int64) -> Int64 raise InstalledSourceSettingsIssue
@@ -1084,6 +1086,8 @@ pub fn[I] issue_request_model_run_materials(ClientRequestPreparation[I], I, @run
 
 pub fn[I] issue_request_whole_file_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
 
+pub fn issue_scheduled_source_free_content_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, @run_publication_host.ClientSerializationGeneration, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), ClientClosedValuesPreparationIssue]
+
 pub fn local_compute_rates(Int64, Int32, Int32, per_row_ms? : Int64, per_wire_byte_ms? : Int64, per_pair_ms? : Int64) -> LocalComputeRates
 
 pub fn local_task_preparation_matches(LocalTaskPreparation, @physical_strategy_host.CapturedDAG, Int32) -> Bool
@@ -1104,7 +1108,7 @@ pub fn[I] lower_request_published_query(ClientRequestPreparation[I], I, @client_
 
 pub fn mark_installed_effect_operation_transfer_uncertain(ClientInstalledEffectOperationBorrow, Int64) -> Result[Unit, ClientInstalledManagedRunIssue]
 
-pub fn[E] measure_effect_model_recovery_compiler(@run_publication_host.ClientEffectCompilationConstructionInput, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], E) -> Result[(@run_publication_host.ClientPureCompilationConstruction, @execution_relation.ExecutionCapacity), E]
+pub fn[E] measure_effect_model_recovery_compiler(@run_publication_host.ClientEffectCompilationConstructionInput, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], E) -> Result[(@run_publication_host.ClientEffectCompilationConstruction, @execution_relation.ExecutionCapacity), E]
 
 pub fn[E] measure_model_recovery_capacity(ModelRecoveryMaterialKind, Int32, (Int32) -> String, Int32, (Int64) -> Result[Unit, E], E) -> Result[@execution_relation.ExecutionCapacity, E]
 
@@ -1140,7 +1144,7 @@ pub fn open_source_free_local_retained_host(@run_publication_host.PreparedClient
 
 pub fn open_source_free_local_retained_host_on_ledger(@run_publication_host.PreparedClientProgram, @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, requirements? : ClientLocalRequirements?) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
-pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, relation_commit? : ((Int32) -> ((@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput?) -> Unit)?)?, cleanup_ready? : (() -> Bool)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, relation_commit? : ((Int32) -> ((@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput?) -> Unit)?)?, cleanup_ready? : (() -> Bool)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, prepare_task? : ((Int32, LocalTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn[I] original_checked_input_visible(ClientRequestPreparation[I], ((String, String, String, String) -> Bool)?, structured_order? : Bool) -> Bool
 
@@ -1366,8 +1370,6 @@ pub fn[I] prepare_request_acquired_serialization_graph(ClientRequestPreparation[
 
 pub fn[I] prepare_request_capture_module_body(ClientRequestPreparation[I], I, ClientInstalledManagedCapturePlan, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, dispatch_materials? : ClientCapturedTaskMaterialsSelection?) -> Unit raise ClientRequestProgramPlanIssue
 
-pub fn[I] prepare_request_captured_terminal_provider(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract), ClientInstalledSequenceContracts, ClientTerminalModelContentPorts) -> ClientInstalledContentProvider raise ClientRequestCapturePlanIssue
-
 pub fn[I] prepare_request_computation_check_preparation(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, @decode_core.Cursor?, Array[@pipeline_check_context.StageCapacityInput], @run_publication_host.ClientProgramPreparationLimits, @run_publication_host.ClientEffectComputationLimits, source_catalog? : @program_check.PreparedSourceCatalog?, source_preparation? : @stage_parameters.Source?) -> Result[ClientProgramCheckPreparation[I, Unit], ClientRequestPreparationIssue]
 
 pub fn[I] prepare_request_computation_policy_subjects(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, @program_check.CompileLimits) -> Int32 raise ClientRequestTerminalIssue
@@ -1468,9 +1470,13 @@ pub fn[I] prepare_request_serialization_output_limits(ClientRequestPreparation[I
 
 pub fn[I] prepare_request_serialization_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.ExecutionCapacity?, whole_plan? : ClientInstalledManagedCapturePlan?) -> Result[ClientInstalledManagedSerializationPreparation, ClientInstalledManagedRunIssue]
 
+pub fn[I] prepare_request_source_free_terminal_module(ClientRequestPreparation[I], I, (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract), ClientInstalledSequenceContracts, ClientTerminalModelContentPorts, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> Unit raise ClientRequestCapturePlanIssue
+
 pub fn[I] prepare_request_source_input(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, String) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I, T] prepare_request_submitted_intent(ClientRequestPreparation[I], I, T, @source_value.JsonDataReader[T]) -> Result[String, ClientRequestPreparationIssue]
+
+pub fn[I] prepare_request_terminal_content_provider(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract), ClientInstalledSequenceContracts, ClientTerminalModelContentPorts) -> ClientInstalledContentProvider raise ClientRequestCapturePlanIssue
 
 pub fn[I] prepare_request_terminal_serialization_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, whole_plan? : ClientInstalledManagedCapturePlan?) -> Result[ClientInstalledManagedSerializationPreparation, ClientInstalledManagedRunIssue]
 

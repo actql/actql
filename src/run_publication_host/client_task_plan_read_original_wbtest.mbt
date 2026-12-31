@@ -15,6 +15,7 @@ fn task_plan_read_original_fixture() -> (
     100000,
     10000,
     100,
+    (100000, 10000, 100),
   ).unwrap()
   (owner, plan, template, graph)
 }

@@ -30,8 +30,9 @@ pub(all) struct CompletedSourceObservationBody {
 /// A selected-key observation does not imply a full provider snapshot.
 pub fn seal_completed_source_observation(
   fields : CompletedSourceObservationBody,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
-  seal_completed_source_observation_owned(fields, None)
+  seal_completed_source_observation_owned(fields, None, before_body?)
 }
 
 ///|
@@ -146,6 +147,7 @@ pub fn seal_completed_file_listing_observation(
   row_count : Int32,
   rows : Array[CompletedFileListingReportRow],
   max_bytes~ : Int32 = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   if row_count < 0 || row_count != rows.length() {
     return Err(RunEvidenceReferenceMismatch("file_listing_reports.row_count"))
@@ -153,7 +155,12 @@ pub fn seal_completed_file_listing_observation(
   if max_bytes <= 0 {
     return Err(RunEvidenceEncoding)
   }
-  seal_completed_source_observation_owned(fields, Some(rows), max_bytes~)
+  seal_completed_source_observation_owned(
+    fields,
+    Some(rows),
+    max_bytes~,
+    before_body?,
+  )
 }
 
 ///|
@@ -161,6 +168,7 @@ fn seal_completed_source_observation_owned(
   fields : CompletedSourceObservationBody,
   listing : Array[CompletedFileListingReportRow]?,
   max_bytes~ : Int32 = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   let input = fields.input
   if input.name != "source_input_logical" ||
@@ -182,73 +190,48 @@ fn seal_completed_source_observation_owned(
   } else {
     max_bytes
   }
+  if before_body is Some(reserve) {
+    let (size, count, depth) = measure_run_evidence_body(
+      "source_evidence",
+      bytes,
+      nodes,
+      COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
+      writer => emit_completed_source_observation(writer, fields, listing),
+    ) catch {
+      @encode.OutputLimit if listing is Some(_) =>
+        return Err(FileListingEvidenceCapacity)
+      _ => return Err(RunEvidenceEncoding)
+    }
+    if !reserve(size, count, depth) {
+      return Err(RunEvidenceEncoding)
+    }
+  }
+  if listing is Some(rows) {
+    for index, row in rows {
+      if row.row_ordinal != index || !valid_contract_cid(row.resource_ref_cid) {
+        return Err(RunEvidenceReferenceMismatch("file_listing_reports.row"))
+      }
+      match (row.reported_media_type, row.media_type) {
+        (None, None) => ()
+        (Some(reported), Some(projected)) =>
+          if @contract.normalize_content_media_type_case(reported, 16384) !=
+            Ok(projected) {
+            return Err(
+              RunEvidenceReferenceMismatch("file_listing_reports.media_type"),
+            )
+          }
+        _ =>
+          return Err(
+            RunEvidenceReferenceMismatch("file_listing_reports.report"),
+          )
+      }
+    }
+  }
   let writer = @encode.writer(bytes, nodes, COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH) catch {
     _ => return Err(RunEvidenceEncoding)
   }
   let body = try {
-    @encode.begin_object(writer)
-    for
-      (key, value) in [
-        ("version", "actql-source-evidence/0.1"),
-        ("source_ref", fields.source_ref),
-        ("input_logical_cid", input.identity),
-        ("source_contract_cid", fields.source_contract_cid),
-        ("schema_evidence_cid", fields.schema_evidence_cid),
-        ("capability_evidence_cid", fields.capability_evidence_cid),
-        ("authority_scope_cid", fields.authority_scope_cid),
-        ("source_data_policy_cid", fields.source_data_policy_cid),
-        ("effective_data_policy_cid", fields.source_data_policy_cid),
-        ("data_classification", fields.data_classification),
-        ("source_view_contract_cid", fields.source_view_contract_cid),
-        ("output_carrier", "relation"),
-        ("read_mode", "snapshot"),
-        ("observed_at", fields.observed_at),
-        ("snapshot_ref", fields.snapshot_ref),
-        ("completeness", "complete"),
-        ("consistency_level", "read_committed"),
-      ] {
-      @encode.key(writer, key)
-      @encode.string_value(writer, value)
-    }
-    @encode.key(writer, "ordering_evidence")
-    @encode.begin_object(writer)
-    @encode.key(writer, "stable")
-    @encode.bool_value(writer, false)
-    @encode.key(writer, "keys")
-    @encode.begin_array(writer)
-    @encode.end_array(writer)
-    @encode.end_object(writer)
-    if listing is Some(rows) {
-      @encode.key(writer, "file_listing_reports")
-      @encode.begin_object(writer)
-      @encode.key(writer, "row_count")
-      @encode.number_value(writer, rows.length().to_double())
-      @encode.key(writer, "rows")
-      @encode.begin_array(writer)
-      for index, row in rows {
-        if row.row_ordinal != index || !valid_contract_cid(row.resource_ref_cid) {
-          return Err(RunEvidenceReferenceMismatch("file_listing_reports.row"))
-        }
-        match (row.reported_media_type, row.media_type) {
-          (None, None) => ()
-          (Some(reported), Some(projected)) =>
-            if @contract.normalize_content_media_type_case(reported, 16384) !=
-              Ok(projected) {
-              return Err(
-                RunEvidenceReferenceMismatch("file_listing_reports.media_type"),
-              )
-            }
-          _ =>
-            return Err(
-              RunEvidenceReferenceMismatch("file_listing_reports.report"),
-            )
-        }
-        emit_completed_file_listing_report_row(writer, row)
-      }
-      @encode.end_array(writer)
-      @encode.end_object(writer)
-    }
-    @encode.end_object(writer)
+    emit_completed_source_observation(writer, fields, listing)
     @encode.finish(writer)
   } catch {
     @encode.OutputLimit if listing is Some(_) =>
@@ -268,6 +251,60 @@ fn seal_completed_source_observation_owned(
       Err(RunEvidenceEncoding)
     }
   })
+}
+
+///|
+fn emit_completed_source_observation(
+  writer : @encode.Writer,
+  fields : CompletedSourceObservationBody,
+  listing : Array[CompletedFileListingReportRow]?,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  for
+    (key, value) in [
+      ("version", "actql-source-evidence/0.1"),
+      ("source_ref", fields.source_ref),
+      ("input_logical_cid", fields.input.identity),
+      ("source_contract_cid", fields.source_contract_cid),
+      ("schema_evidence_cid", fields.schema_evidence_cid),
+      ("capability_evidence_cid", fields.capability_evidence_cid),
+      ("authority_scope_cid", fields.authority_scope_cid),
+      ("source_data_policy_cid", fields.source_data_policy_cid),
+      ("effective_data_policy_cid", fields.source_data_policy_cid),
+      ("data_classification", fields.data_classification),
+      ("source_view_contract_cid", fields.source_view_contract_cid),
+      ("output_carrier", "relation"),
+      ("read_mode", "snapshot"),
+      ("observed_at", fields.observed_at),
+      ("snapshot_ref", fields.snapshot_ref),
+      ("completeness", "complete"),
+      ("consistency_level", "read_committed"),
+    ] {
+    @encode.key(writer, key)
+    @encode.string_value(writer, value)
+  }
+  @encode.key(writer, "ordering_evidence")
+  @encode.begin_object(writer)
+  @encode.key(writer, "stable")
+  @encode.bool_value(writer, false)
+  @encode.key(writer, "keys")
+  @encode.begin_array(writer)
+  @encode.end_array(writer)
+  @encode.end_object(writer)
+  if listing is Some(rows) {
+    @encode.key(writer, "file_listing_reports")
+    @encode.begin_object(writer)
+    @encode.key(writer, "row_count")
+    @encode.number_value(writer, rows.length().to_double())
+    @encode.key(writer, "rows")
+    @encode.begin_array(writer)
+    for row in rows {
+      emit_completed_file_listing_report_row(writer, row)
+    }
+    @encode.end_array(writer)
+    @encode.end_object(writer)
+  }
+  @encode.end_object(writer)
 }
 
 ///|

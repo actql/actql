@@ -82,7 +82,7 @@ pub fn measure_prepared_client_serialization_compilation_construction(
   measure_client_compilation_final_construction(
     value,
     manifests,
-    { ..limits, max_executable_plan_bytes: limits.max_wire_bytes, },
+    limits,
     [],
     [],
     results,
@@ -93,5 +93,6 @@ pub fn measure_prepared_client_serialization_compilation_construction(
     graph_edges.map(unknown_client_compilation_geometry),
     graph_roots.map(unknown_client_compilation_geometry),
     [("actql-content/0.1", ())],
+    { models: Map([]), lookups: Map([]), left_destinations: Map([]), },
   )
 }

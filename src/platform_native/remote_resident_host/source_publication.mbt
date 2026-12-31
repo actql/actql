@@ -381,6 +381,7 @@ fn issue_resident_acquired_query_evidence(
   policy : String,
   captured_at : String,
   context? : @duckdb_host.NativeSourceEvidenceContext,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[
   @publication.RunEvidenceValue,
   @duckdb_host.NativeSourceEvidenceIssue,
@@ -394,11 +395,25 @@ fn issue_resident_acquired_query_evidence(
     match original.capture {
       NativeReceipt(receipt) =>
         @duckdb_host.issue_native_host_source_evidence(
-          receipt, context, identity, logical, scope, policy, captured_at,
+          receipt,
+          context,
+          identity,
+          logical,
+          scope,
+          policy,
+          captured_at,
+          before_body?,
         )
       BroadReceipt(receipt) =>
         @duckdb_host.issue_broad_host_source_evidence(
-          receipt, context, identity, logical, scope, policy, captured_at,
+          receipt,
+          context,
+          identity,
+          logical,
+          scope,
+          policy,
+          captured_at,
+          before_body?,
         )
     }
   })
@@ -421,6 +436,7 @@ pub fn ResidentOpenedSourceInput::query_publication_evidence(
   policy : String,
   captured_at : String,
   context? : @duckdb_host.NativeSourceEvidenceContext,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[
   @publication.RunEvidenceValue,
   ResidentSourcePublicationObservationIssue,
@@ -433,5 +449,6 @@ pub fn ResidentOpenedSourceInput::query_publication_evidence(
     policy,
     captured_at,
     context?,
+    before_body?,
   ).map_err(issue => Evidence(issue))
 }

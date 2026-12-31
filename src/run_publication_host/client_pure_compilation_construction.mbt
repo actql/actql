@@ -27,6 +27,7 @@ pub(all) struct ClientPureCompilationConstruction {
   witnesses : ClientPublicationWitnessGeometry
   fact_manifest : (Int32, Int32, Int32)
   executable_plan : (Int32, Int32, Int32)
+  model_bindings : ClientTaskModelBindings
 }
 
 ///|
@@ -53,6 +54,21 @@ pub fn client_standard_pure_compilation_limits() -> ClientPureCompilationLimits 
     max_nodes: 100000,
     max_depth: 100,
   }
+}
+
+///|
+// The existing constructor can only use the checked Program's adopted
+// artifact ceiling and its own established envelope.
+fn adopted_client_executable_plan_codec(
+  value : PreparedClientProgram,
+  envelope : (Int32, Int32, Int32),
+) -> (Int32, Int32, Int32) {
+  let (bytes, nodes, depth) = prepared_client_artifact_limits(value)
+  (
+    Int32::min(bytes, envelope.0),
+    Int32::min(nodes, envelope.1),
+    Int32::min(depth, envelope.2),
+  )
 }
 
 ///|
@@ -95,24 +111,13 @@ pub fn measure_prepared_client_pure_compilation_construction(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int32,
-  max_witnesses : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+  limits : ClientPureCompilationLimits,
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
   measure_prepared_client_compilation_construction_owned(
     value,
     manifests,
     sequence_limits,
-    {
-      max_facts,
-      max_witnesses,
-      max_wire_bytes,
-      max_executable_plan_bytes: max_wire_bytes,
-      max_nodes,
-      max_depth,
-    },
+    limits,
     [],
     NoCompilerContent,
   )
@@ -132,16 +137,6 @@ pub fn measure_prepared_client_model_compilation_construction(
     select_client_terminal_model_content_output(value, components, None) {
     Ok(content) => content
     Err(issue) => return Err(TaskGraph(issue))
-  }
-  let (artifact_bytes, _, _) = @checked.checked_program_artifact_limits(
-    @strategy.graph_program(value.graph),
-  )
-  let limits = {
-    ..limits,
-    max_executable_plan_bytes: Int32::min(
-      limits.max_executable_plan_bytes,
-      artifact_bytes,
-    ),
   }
   measure_prepared_client_compilation_construction_owned(
     value, manifests, sequence_limits, limits, components, content,
@@ -185,7 +180,6 @@ fn measure_prepared_client_compilation_construction_owned(
     ) {
     return Err(TaskGraph(UnsupportedGraph))
   }
-  let by_task : Map[Int32, ClientInferPlanGraph] = Map([])
   if !components.is_empty() {
     guard prepared_client_composed_infer_occurrences(value) is Some(occurrences) &&
       occurrences.length() == components.length() else {
@@ -194,12 +188,14 @@ fn measure_prepared_client_compilation_construction_owned(
     for index in 0..<components.length() {
       let component = components[index]
       if !physical_equal(component.owner, value) ||
-        !client_infer_occurrence_matches_plan(occurrences[index], component) ||
-        by_task.contains(component.task) {
+        !client_infer_occurrence_matches_plan(occurrences[index], component) {
         return Err(TaskGraph(UnsupportedGraph))
       }
-      by_task[component.task] = component
     }
+  }
+  let bindings = match prepare_client_task_model_bindings(value, components) {
+    Err(issue) => return Err(TaskGraph(issue))
+    Ok(bindings) => bindings
   }
   let fragments : Array[ClientTaskFragmentConstruction] = []
   let borrowed_inputs : Array[(Int32, Int32, Int32)] = []
@@ -286,7 +282,7 @@ fn measure_prepared_client_compilation_construction_owned(
       terminal_content = Some((geometry, policy))
       continue
     }
-    let original = match (by_task.get(task), compiler_content) {
+    let original = match (bindings.models.get(task), compiler_content) {
       (Some(model), _) => {
         if !model.graph.transformations.is_empty() {
           return Err(TaskGraph(UnsupportedGraph))
@@ -351,6 +347,30 @@ fn measure_prepared_client_compilation_construction_owned(
       outputs.push((output.node_id, output.output_port, output.output_carrier))
       continue
     }
+    if bindings.lookups.get(task) is Some(lookup) {
+      try {
+        for node in lookup.nodes {
+          let writer = @encode.construction_measuring_writer(
+            max_wire_bytes, max_nodes, max_depth,
+          )
+          @canonical.emit_value(node, writer)
+          graph_nodes.push(finish_client_compilation_measurement(writer))
+        }
+        for edge in lookup.edges {
+          let writer = @encode.construction_measuring_writer(
+            max_wire_bytes, max_nodes, max_depth,
+          )
+          emit_client_keyed_plan_edge(writer, edge)
+          graph_edges.push(finish_client_compilation_measurement(writer))
+        }
+      } catch {
+        _ => return Err(Encoding)
+      }
+      let joined = lookup.joined
+      outputs.push((joined.node_id, joined.output_port, joined.output_carrier))
+      inputs.push(joined.node_id)
+      continue
+    }
     let fragment = match
       measure_prepared_client_task_fragment_construction(
         value, task, sequence_limits, max_wire_bytes, max_nodes, max_depth,
@@ -385,7 +405,7 @@ fn measure_prepared_client_compilation_construction_owned(
       Ok(value) => value
       Err(issue) => return Err(Material(ResultPlan(issue)))
     }
-    let (producer_node, producer_port) = match by_task.get(task) {
+    let (producer_node, producer_port) = match bindings.models.get(task) {
       Some(component) => {
         guard client_infer_result_producer(
             component.occurrence,
@@ -522,20 +542,22 @@ fn measure_prepared_client_compilation_construction_owned(
           (client_compilation_result_input_node_id(index), port)
         }
       }
-      let writer = @encode.construction_measuring_writer(
-        2147483647, 2147483647, 2147483647,
-      )
-      emit_client_compilation_data_edge(
-        writer,
-        source_carrier,
-        (),
-        source_node,
-        source_port,
-        destination,
-        input_name,
-        measure_client_fragment_cid,
-      )
-      graph_edges.push(finish_client_compilation_measurement(writer))
+      let mut redirected = false
+      for left in client_task_lookup_left_consumers(bindings, edge) {
+        graph_edges.push(
+          measure_client_task_graph_edge(
+            source_carrier, source_node, source_port, left, input_name,
+          ),
+        )
+        redirected = true
+      }
+      if !redirected {
+        graph_edges.push(
+          measure_client_task_graph_edge(
+            source_carrier, source_node, source_port, destination, input_name,
+          ),
+        )
+      }
       if compiler_content is CompilerContent(selected) &&
         selected.task == @strategy.data_edge_consumer(edge) &&
         content_inputs is Some(external) {
@@ -566,6 +588,7 @@ fn measure_prepared_client_compilation_construction_owned(
       graph_edges,
       graph_roots,
       profiles,
+      bindings,
       borrowed_input_geometry~,
       terminal_content~,
       effect_plans~,
@@ -574,6 +597,30 @@ fn measure_prepared_client_compilation_construction_owned(
   } catch {
     _ => Err(Encoding)
   }
+}
+
+///|
+fn measure_client_task_graph_edge(
+  carrier : String,
+  source : String,
+  source_port : String,
+  destination : String,
+  input : String,
+) -> ClientMeasuredCompilationGeometry raise @encode.EncodeFailure {
+  let writer = @encode.construction_measuring_writer(
+    2147483647, 2147483647, 2147483647,
+  )
+  emit_client_compilation_data_edge(
+    writer,
+    carrier,
+    (),
+    source,
+    source_port,
+    destination,
+    input,
+    measure_client_fragment_cid,
+  )
+  finish_client_compilation_measurement(writer)
 }
 
 ///|
@@ -594,6 +641,7 @@ fn measure_client_compilation_final_construction(
   graph_edges : Array[ClientMeasuredCompilationGeometry],
   graph_roots : Array[ClientMeasuredCompilationGeometry],
   required_profiles : Array[(String, Unit)],
+  model_bindings : ClientTaskModelBindings,
   borrowed_input_geometry~ : Array[@encode.EncodingConstructionGeometry?] = [],
   terminal_content~ : (
     ClientSerializationGraphConstruction,
@@ -602,6 +650,11 @@ fn measure_client_compilation_final_construction(
   effect_plans~ : Array[(String, String)] = [],
   effect_targets~ : @encode.EncodingConstructionGeometry? = None,
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
+  let plan_codec = adopted_client_executable_plan_codec(
+    value,
+    (limits.max_executable_plan_bytes, limits.max_nodes, limits.max_depth),
+  )
+  let limits = { ..limits, max_executable_plan_bytes: plan_codec.0, }
   let { max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth, .. } = limits
   try {
     let nodes = measure_client_compilation_array(graph_nodes)
@@ -745,10 +798,11 @@ fn measure_client_compilation_final_construction(
       fact_manifest: fact_manifest.usage,
       executable_plan: client_compilation_successful_geometry(
         executable_plan.usage,
-        limits.max_executable_plan_bytes,
-        max_nodes,
-        max_depth,
+        plan_codec.0,
+        plan_codec.1,
+        plan_codec.2,
       ),
+      model_bindings,
     })
   } catch {
     _ => Err(Encoding)

@@ -67,8 +67,7 @@ fn local_captured_publication_failure_message(
         refusal.available.to_int64(),
         refusal.limit.to_int64(),
       )
-    TerminalInvocation(issue)
-    | Output(_, Preparation(issue))
+    Output(_, Preparation(issue))
     | Assembly(Preparation(issue))
     | Publication(Preparation(Owner(issue))) =>
       local_publication_byte_message(message, issue)
@@ -154,9 +153,6 @@ fn local_publication_primary_tags(
 ) -> Int64 {
   match issue {
     InvalidCapturedRun => 1L
-    TerminalInvocation(_) => 6L
-    TerminalResult(_) => 7L
-    TerminalWorkLimit => 8L
     Export(original) => {
       emit(13, local_publication_export_tag(original))
       2L

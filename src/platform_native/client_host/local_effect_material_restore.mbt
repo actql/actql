@@ -16,7 +16,7 @@ fn restore_original_effect_material_packet(
   ])? = None,
   before_typed_environment~ : (@execution.PreparationRepresentationUnits) -> Bool,
   before_compilation~ : (@host.ClientEffectCompilationConstructionInput) -> Result[
-    Unit,
+    @host.ClientEffectCompilationConstruction,
     @host.ClientEffectRunMaterialsIssue,
   ],
   retained_submission_input~ : @host.ClientEffectRetainedSubmissionInput? = None,

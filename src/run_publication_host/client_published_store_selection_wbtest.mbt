@@ -159,7 +159,7 @@ test "saved published STORE measures the original terminal Content compiler with
     max_facts: defaults.max_sequence_steps,
     max_witnesses: defaults.max_sequence_work,
     max_wire_bytes: defaults.max_evidence_bytes,
-    max_executable_plan_bytes: defaults.max_evidence_bytes,
+    max_executable_plan_bytes: defaults.preparation.checking.compilation.artifacts.bytes,
     max_nodes: defaults.max_evidence_nodes,
     max_depth: defaults.max_evidence_depth,
   }
@@ -196,6 +196,7 @@ test "saved published STORE measures the original terminal Content compiler with
     limits.max_nodes,
     limits.max_depth,
     None,
+    geometry.executable_plan,
   ).unwrap()
   assert_true(
     physical_equal(
@@ -229,25 +230,94 @@ test "saved published STORE measures the original terminal Content compiler with
   let mut restored_construction = None
   let original_run = @publication.publication_contract_identity(definition)
   let (_, _, effect_limits) = local_update_normalization_fixture()
-  let restored = admit_client_effect_run_materials(
-    saved,
+  let restore = (
+    run_limits : ClientValuesRunMaterialsLimits,
+    before_compilation,
+  ) => {
+    admit_client_effect_run_materials(
+      saved,
+      original_run,
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+      manifests,
+      run_limits.with_sequence(CheckedValues),
+      effect_limits,
+      expected_request=Some(request),
+      graph=false,
+      before_typed_environment=None,
+      before_compilation~,
+    )
+  }
+  let bytes = @utf8.encode(compiled.compiled.plan.plan.wire).length()
+  let wire_only = restore(defaults, None).unwrap()
+  assert_eq(
+    wire_only.compilation.compiled.plan.plan.wire,
+    compiled.compiled.plan.plan.wire,
+  )
+  assert_eq(
+    @publication.publication_contract_identity(wire_only.run_definition),
     original_run,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-    manifests,
-    defaults.with_sequence(CheckedValues),
-    effect_limits,
-    expected_request=Some(request),
-    graph=false,
-    before_typed_environment=None,
-    before_compilation=Some(input => {
+  )
+  let cap = bytes => {
+    let preparation = defaults.preparation
+    let checking = preparation.checking
+    let compilation = checking.compilation
+    {
+      ..defaults,
+      preparation: {
+        ..preparation,
+        checking: {
+          ..checking,
+          compilation: {
+            ..compilation,
+            artifacts: { ..compilation.artifacts, bytes, },
+          },
+        },
+      },
+    }
+  }
+  let exact_wire_only = restore(cap(bytes), None).unwrap()
+  assert_eq(
+    exact_wire_only.compilation.compiled.plan.plan.wire,
+    compiled.compiled.plan.plan.wire,
+  )
+  assert_true(restore(cap(bytes - 1), None) is Err(Compilation(Plan(Encoding))))
+  let restored = restore(
+    defaults,
+    Some(input => {
       measure_prepared_client_effect_compilation_construction(
-        input, manifests, limits,
+        input,
+        manifests,
+        { ..limits, max_executable_plan_bytes: bytes, },
       )
-      .map(construction => restored_construction = Some(construction))
+      .map(construction => {
+        restored_construction = Some(construction)
+        construction
+      })
       .map_err(_ => Compilation(Encoding))
     }),
   ).unwrap()
+  assert_true(
+    restore(
+      defaults,
+      Some(input => {
+        measure_prepared_client_effect_compilation_construction(
+          input,
+          manifests,
+          { ..limits, max_executable_plan_bytes: bytes - 1, },
+        ).map_err(_ => Compilation(Encoding))
+      }),
+    )
+    is Err(Compilation(Plan(Encoding))),
+  )
+  assert_true(
+    restore(defaults, Some(_ => Ok(restored_construction.unwrap())))
+    is Err(Binding(ForeignCompilation)),
+  )
+  assert_eq(
+    restored.compilation.compiled.plan.plan.cid,
+    compiled.compiled.plan.plan.cid,
+  )
   assert_eq(
     @publication.publication_contract_identity(restored.run_definition),
     original_run,

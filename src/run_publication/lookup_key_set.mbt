@@ -55,10 +55,18 @@ pub fn issue_lookup_request_key_set_with_order(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[(PublicationContract, Array[Int32]), AcquisitionRelationIssue] {
   build_lookup_request_key_set(
-    source_view_contract_cid, request_schema_cid, roles, tuples, max_bytes, max_nodes,
-    max_depth, true,
+    source_view_contract_cid,
+    request_schema_cid,
+    roles,
+    tuples,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    true,
+    before_body?,
   )
 }
 
@@ -72,6 +80,7 @@ fn build_lookup_request_key_set(
   max_nodes : Int32,
   max_depth : Int32,
   retain_order : Bool,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[(PublicationContract, Array[Int32]), AcquisitionRelationIssue] {
   if roles.is_empty() ||
     roles.length() > max_nodes ||
@@ -125,10 +134,7 @@ fn build_lookup_request_key_set(
     ordered.sort_by((a, b) => compare_lookup_key_orders(a.0, b.0))
     []
   }
-  let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
-    _ => return Err(Encoding)
-  }
-  let body = try {
+  let emit = writer => {
     @encode.begin_object(writer)
     @encode.key(writer, "key_roles")
     @encode.begin_array(writer)
@@ -170,6 +176,22 @@ fn build_lookup_request_key_set(
     @encode.key(writer, "version")
     @encode.string_value(writer, "actql-lookup-key-set/0.1")
     @encode.end_object(writer)
+  }
+  if before_body is Some(reserve) {
+    let (bytes, nodes, depth) = measure_publication_contract_body(
+      "request_key_set", max_bytes, max_nodes, max_depth, emit,
+    ) catch {
+      _ => return Err(Encoding)
+    }
+    if !reserve(bytes, nodes, depth) {
+      return Err(Encoding)
+    }
+  }
+  let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
+    _ => return Err(Encoding)
+  }
+  let body = try {
+    emit(writer)
     @encode.finish(writer)
   } catch {
     _ => return Err(Encoding)

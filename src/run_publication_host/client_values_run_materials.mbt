@@ -910,3 +910,17 @@ fn client_run_materials_normalization_wire(
     },
   )
 }
+
+///|
+pub fn[S] client_run_material_compilation_limits(
+  limits : ClientRunMaterialsLimits[S],
+) -> ClientPureCompilationLimits {
+  {
+    max_facts: limits.max_sequence_steps,
+    max_witnesses: limits.max_sequence_work,
+    max_wire_bytes: limits.max_evidence_bytes,
+    max_executable_plan_bytes: limits.preparation.checking.compilation.artifacts.bytes,
+    max_nodes: limits.max_evidence_nodes,
+    max_depth: limits.max_evidence_depth,
+  }
+}

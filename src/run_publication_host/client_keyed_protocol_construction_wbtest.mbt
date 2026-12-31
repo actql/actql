@@ -627,3 +627,55 @@ test "keyed identity scan preserves original body and work after a scratch slice
     }
   }
 }
+
+///|
+test "measured Source evidence reuses constructor workspace on the original Lookup" {
+  let (lookup, cleanup) = keyed_wire_usage_fixture()
+  defer assert_true(cleanup())
+  let basis = (lookup.retained_bytes, lookup.execution_bytes)
+  let phase = grow_keyed_lookup_protocol_metadata(lookup, 0, 7L).unwrap()
+  let funding : KeyedSourceProtocolFunding = {
+    phase,
+    measurement: 0L,
+    retained: 0L,
+    refusal: None,
+  }
+  let (large_retained, large_workspace) = keyed_source_protocol_document_capacity(
+    20000, 120, 8,
+  ).unwrap()
+  let (small_retained, small_workspace) = keyed_source_protocol_document_capacity(
+    300, 8, 3,
+  ).unwrap()
+  let visits = []
+  with_keyed_protocol_phase(
+    phase,
+    64,
+    8,
+    fn(_) {
+      for (bytes, nodes, depth) in [(20000, 120, 8), (300, 8, 3)] {
+        if !funding.before_evidence(bytes, nodes, depth) {
+          return Err(funding.refusal.unwrap())
+        }
+        visits.push((lookup.retained_bytes, lookup.execution_bytes))
+      }
+      Ok(keyed_protocol_built((), texts=["retained"]))
+    },
+    _ => Ok(()),
+  ).unwrap()
+  |> ignore
+  assert_eq(visits, [
+    (
+      basis.0 + phase.controls + large_retained,
+      basis.1 + phase.controls + large_retained + large_workspace,
+    ),
+    (
+      basis.0 + phase.controls + large_retained + small_retained,
+      basis.1 +
+      phase.controls +
+      large_retained +
+      Int64::max(large_workspace, small_retained + small_workspace),
+    ),
+  ])
+  assert_true(lookup.execution_bytes < visits[1].1)
+  assert_true(lookup.retained_bytes > basis.0)
+}

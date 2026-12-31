@@ -707,7 +707,7 @@ pub struct ModelCallRecoveryInventory {
   unresolved : Bool
   observed_rows : Int64
 }
-pub fn ModelCallRecoveryInventory::send_mask(Self) -> FixedArray[Bool]
+pub fn ModelCallRecoveryInventory::allows_new_entry(Self, Int32) -> Bool
 
 pub struct ModelCallSettlement {
   owner : ModelExecution

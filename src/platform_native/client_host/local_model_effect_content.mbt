@@ -300,10 +300,16 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
                     authority,
                     policy,
                     at,
+                    before_body,
                   ) => {
                     origin
                     .query_publication_evidence(
-                      identity, logical, authority, policy, at,
+                      identity,
+                      logical,
+                      authority,
+                      policy,
+                      at,
+                      before_body~,
                     )
                     .to_option()
                   }),

@@ -10,6 +10,7 @@ pub struct ClientInferGraphConstruction {
   barrier : (Int32, Int32, Int32)
   node : (Int32, Int32, Int32)
   output_contract : (Int32, Int32, Int32)
+  lookup_nodes : Array[(Int32, Int32, Int32)]
   lookup : ((Int32, Int32, Int32), (Int32, Int32, Int32))?
   nodes : Array[(Int32, Int32, Int32)]
   edges : Array[(Int32, Int32, Int32)]
@@ -208,6 +209,11 @@ pub fn measure_installed_client_composed_infer_graph_construction(
     let projections : Array[ClientResultGraphConstruction] = []
     let results : Array[(Int32, Int32, Int32)] = []
     let producers : Array[(Int32, String, String)] = []
+    let lookup_nodes = match (keyed_fragments, lookup) {
+      (Some((left, joined)), Some((_, barrier))) =>
+        [left.fragment, barrier, joined.fragment]
+      _ => []
+    }
     if keyed_fragments is Some((left, joined)) {
       // These originals coexist with the Model component. Their fragment and
       // lookup accounting remains in this preparation; the enclosing graph
@@ -358,6 +364,7 @@ pub fn measure_installed_client_composed_infer_graph_construction(
       node: barrier_node,
       output_contract,
       lookup,
+      lookup_nodes,
       nodes,
       edges,
       roots,

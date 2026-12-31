@@ -456,11 +456,7 @@ test "read-only listing UNION with a content key retains the original deferred c
       prepared,
       run_materials_manifests(),
       prepared_client_values_sequence_limits(prepared),
-      limits.max_facts,
-      limits.max_witnesses,
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
+      limits,
     )
     is Ok(_),
   )

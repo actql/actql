@@ -178,7 +178,7 @@ test "set expression complete task chain keeps original Source and duplicate res
       }
     }
     assert_true(finalized)
-    (operations.settle)().unwrap()
+    let _ = (operations.settle)().unwrap()
     current.settled = true
     current.completed = Some(
       (operations.complete)(task, operations.storage_bytes, () => {

@@ -34,6 +34,7 @@ pub fn issue_native_file_lookup_batch_plan(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   guard valid_contract_cid(barrier_cid) &&
     keys.name == "request_key_set" &&
@@ -45,36 +46,36 @@ pub fn issue_native_file_lookup_batch_plan(
     lookup_request_key_set_tuple_count(keys) is Some(count) else {
     return Err(InvalidField("native_file_lookup_originals"))
   }
-  let body = try {
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
-    @encode.begin_object(writer)
-    @encode.key(writer, "barrier_cid")
-    @encode.string_value(writer, barrier_cid)
-    @encode.key(writer, "batches")
-    @encode.begin_array(writer)
-    for index in 0..<count {
+  emit_publication_contract_body(
+    "native_file_lookup_batch_plan",
+    max_bytes,
+    max_nodes,
+    max_depth,
+    writer => {
       @encode.begin_object(writer)
-      @encode.key(writer, "batch_index")
-      @encode.number_value(writer, index.to_double())
-      @encode.key(writer, "key_indices")
+      @encode.key(writer, "barrier_cid")
+      @encode.string_value(writer, barrier_cid)
+      @encode.key(writer, "batches")
       @encode.begin_array(writer)
-      @encode.number_value(writer, index.to_double())
+      for index in 0..<count {
+        @encode.begin_object(writer)
+        @encode.key(writer, "batch_index")
+        @encode.number_value(writer, index.to_double())
+        @encode.key(writer, "key_indices")
+        @encode.begin_array(writer)
+        @encode.number_value(writer, index.to_double())
+        @encode.end_array(writer)
+        @encode.end_object(writer)
+      }
       @encode.end_array(writer)
+      @encode.key(writer, "request_key_set_cid")
+      @encode.string_value(writer, keys.identity)
+      @encode.key(writer, "transport_plan_cid")
+      @encode.string_value(writer, transport.identity)
+      @encode.key(writer, "version")
+      @encode.string_value(writer, "actql-lookup-batch-plan/0.1")
       @encode.end_object(writer)
-    }
-    @encode.end_array(writer)
-    @encode.key(writer, "request_key_set_cid")
-    @encode.string_value(writer, keys.identity)
-    @encode.key(writer, "transport_plan_cid")
-    @encode.string_value(writer, transport.identity)
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-lookup-batch-plan/0.1")
-    @encode.end_object(writer)
-    @encode.finish(writer)
-  } catch {
-    _ => return Err(Encoding)
-  }
-  seal_publication_contract(
-    "native_file_lookup_batch_plan", body, max_bytes, max_nodes, max_depth,
+    },
+    before_body?,
   )
 }

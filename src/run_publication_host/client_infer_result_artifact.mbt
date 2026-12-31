@@ -414,6 +414,24 @@ pub fn client_infer_result_artifact_input_binding(
 }
 
 ///|
+// Resolve the checked interface only when the original port reaches this Task.
+fn client_infer_direct_result_interface(
+  occurrence : ClientInferOccurrence,
+  index : Int32,
+) -> @checked.BuiltResultInterface? {
+  let graph = occurrence.owner.graph
+  guard client_graph_unit_result_import_edge(graph, occurrence.task, index)
+    is Some(_) else {
+    return None
+  }
+  @checked.unit_result_import_at(
+    @strategy.graph_program(graph),
+    occurrence.stage,
+    index,
+  )
+}
+
+///|
 /// Checked import cardinality only; this grants no Artifact or input borrow.
 pub fn client_infer_occurrence_result_import_count(
   occurrence : ClientInferOccurrence,
@@ -421,12 +439,7 @@ pub fn client_infer_occurrence_result_import_count(
   let imports = client_infer_occurrence_result_import_bound(occurrence)
   let mut count = 0
   for index in 0..<imports {
-    if client_graph_unit_result_import_edge(
-        occurrence.owner.graph,
-        occurrence.task,
-        index,
-      )
-      is Some(_) {
+    if client_infer_direct_result_interface(occurrence, index) is Some(_) {
       count += 1
     }
   }

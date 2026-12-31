@@ -377,7 +377,8 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
         stop("LocalRequestRunUnavailable")
     }
     // Retain the original Run before any scope/current return can fail.
-    business.request_run = Some(run)
+    business.request_run = Some(run.managed)
+    business.scheduled_terminal_content = run.content
     business.request_parent = None
     business.request_initial = None
     business.request_input = None

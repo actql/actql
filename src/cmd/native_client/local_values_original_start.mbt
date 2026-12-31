@@ -467,12 +467,10 @@ fn LocalCommandBusinessPreparation::special_run_execution(
         let run = { ..installation, retention, }
         if model is None {
           guard owner.request_run is Some(managed) &&
+            owner.scheduled_terminal_content is Some(content) &&
             !owner.terminal_content_selected else {
             stop("LocalBusinessOriginalUnavailable")
           }
-          let normalization = self.normalization.unwrap_or_else(() => {
-            stop("LocalOriginalNormalizationNotInstalled")
-          })
           return Ok(execution => {
             try {
               let authoring = self.publication_authoring(prepared)
@@ -484,10 +482,10 @@ fn LocalCommandBusinessPreparation::special_run_execution(
                 execution,
                 prepared,
                 managed,
+                content,
                 reference,
                 attempt,
                 run.result_payload_bytes,
-                normalization,
                 authoring,
                 local_utc_now,
                 () => @env.now().to_double(),
@@ -496,6 +494,12 @@ fn LocalCommandBusinessPreparation::special_run_execution(
                     native_timing_begin(4)
                     commit_timed.val = true
                   })
+                },
+                opened => {
+                  match opened {
+                    Ok(work) => owner.values_work = Some(work)
+                    Err(failure) => owner.values_failure = Some(failure)
+                  }
                 },
               )
               .map(local_saved_run_reply)

@@ -18,6 +18,7 @@ pub fn issue_captured_source_input_logical(
   identity : @query.CapturedSourceRelationIdentity,
   requirement : @planning.QueryRequirement,
   task~ : Int32 = 0,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   let program = @checked.source_identity(@strategy.graph_program(graph))
   guard graph.is_capture_task(task) &&
@@ -45,7 +46,7 @@ pub fn issue_captured_source_input_logical(
   let rows = @query.captured_source_relation_logical_cid(identity)
   let schema = @query.captured_source_relation_schema_cid(identity)
   let source_contract = @planning.query_requirement_source(requirement).1
-  seal_client_source_input_logical(rows, schema, source_contract)
+  seal_client_source_input_logical(rows, schema, source_contract, before_body?)
 }
 
 ///|
@@ -58,6 +59,7 @@ pub fn issue_captured_whole_source_input_logical(
   identity : @query.CapturedSourceRelationIdentity,
   acquisition : @acquisition.SourceAcquisition,
   task~ : Int32 = 0,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   issue_source_acquisition_logical(
     graph,
@@ -66,6 +68,7 @@ pub fn issue_captured_whole_source_input_logical(
     acquisition,
     task,
     allow_ordered=false,
+    before_body,
   )
 }
 
@@ -86,6 +89,7 @@ pub fn issue_selected_source_logical(
     acquisition,
     task,
     allow_ordered=true,
+    None,
   )
 }
 
@@ -96,6 +100,7 @@ fn issue_source_acquisition_logical(
   identity : @query.CapturedSourceRelationIdentity,
   acquisition : @acquisition.SourceAcquisition,
   task : Int32,
+  before_body : ((Int32, Int32, Int32) -> Bool)?,
   allow_ordered~ : Bool,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   let program = @checked.source_identity(@strategy.graph_program(graph))
@@ -120,6 +125,7 @@ fn issue_source_acquisition_logical(
     @query.captured_source_relation_logical_cid(identity),
     @query.captured_source_relation_schema_cid(identity),
     facts.source_contract_cid,
+    before_body?,
   )
 }
 
@@ -130,33 +136,29 @@ fn seal_client_source_input_logical(
   rows : String,
   schema : String,
   source_contract : String,
+  before_body? : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   let order = "{\"stable\":false,\"keys\":[]}"
+  if before_body is Some(reserve) {
+    let (bytes, nodes, depth) = @publication.measure_run_evidence_body(
+      "source_input_logical",
+      4096,
+      128,
+      16,
+      writer => {
+        emit_client_source_input_logical(writer, rows, schema, source_contract)
+      },
+    ) catch {
+      issue => return Err(Encoding(issue))
+    }
+    if !reserve(bytes, nodes, depth) {
+      return Err(Encoding(@encode.OutputLimit))
+    }
+  }
   let writer = @encode.writer(4096, 128, 16) catch {
     issue => return Err(Encoding(issue))
   }
-  try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-source-input-logical/0.1")
-    @encode.key(writer, "logical_relation_cid")
-    @encode.string_value(writer, rows)
-    @encode.key(writer, "relation_schema_cid")
-    @encode.string_value(writer, schema)
-    @encode.key(writer, "source_contract_cid")
-    @encode.string_value(writer, source_contract)
-    @encode.key(writer, "completeness")
-    @encode.string_value(writer, "complete")
-    @encode.key(writer, "ordering_evidence")
-    @encode.begin_object(writer)
-    @encode.key(writer, "stable")
-    @encode.bool_value(writer, false)
-    @encode.key(writer, "keys")
-    @encode.begin_array(writer)
-    @encode.end_array(writer)
-    @encode.end_object(writer)
-    @encode.end_object(writer)
-  } catch {
+  emit_client_source_input_logical(writer, rows, schema, source_contract) catch {
     issue => return Err(Encoding(issue))
   }
   let body = @encode.finish(writer) catch {
@@ -176,6 +178,35 @@ fn seal_client_source_input_logical(
     Ok(_) => Ok(evidence)
     Err(issue) => Err(Admission(issue))
   }
+}
+
+///|
+fn emit_client_source_input_logical(
+  writer : @encode.Writer,
+  rows : String,
+  schema : String,
+  source_contract : String,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "version")
+  @encode.string_value(writer, "actql-source-input-logical/0.1")
+  @encode.key(writer, "logical_relation_cid")
+  @encode.string_value(writer, rows)
+  @encode.key(writer, "relation_schema_cid")
+  @encode.string_value(writer, schema)
+  @encode.key(writer, "source_contract_cid")
+  @encode.string_value(writer, source_contract)
+  @encode.key(writer, "completeness")
+  @encode.string_value(writer, "complete")
+  @encode.key(writer, "ordering_evidence")
+  @encode.begin_object(writer)
+  @encode.key(writer, "stable")
+  @encode.bool_value(writer, false)
+  @encode.key(writer, "keys")
+  @encode.begin_array(writer)
+  @encode.end_array(writer)
+  @encode.end_object(writer)
+  @encode.end_object(writer)
 }
 
 ///|

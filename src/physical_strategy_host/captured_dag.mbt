@@ -2373,16 +2373,27 @@ pub fn[T] captured_releasable_managed_producers_into(
 }
 
 ///|
+/// A confirmed output can still have an original consumer with a live
+/// dependency on its producer. The retained task owns that dependency
+/// until the actual input return or the task's confirmed cleanup.
+pub(all) enum ManagedRelationInputCustody {
+  InputsReturned
+  InputsRetained
+}
+
+///|
 /// The original Local consumer has finished copying these exact Relation
 /// inputs and committed its own independent output. Preserve a parent's
 /// retention if any of this consumer's inputs still use its original backing.
 pub fn[T, R] acknowledge_captured_local_relation_copies(
   run : CapturedDAG,
   consumer : Int32,
+  custody : ManagedRelationInputCustody,
   copies : FixedArray[R],
   read : (R) -> (Int32, @execution.ManagedProducerRead[T]),
 ) -> Unit {
-  guard consumer >= 0 &&
+  guard custody is InputsReturned &&
+    consumer >= 0 &&
     consumer < run.done.length() &&
     task_done(run, consumer) &&
     managed_task_output_reference(run, consumer) is Some(_) &&
@@ -2427,8 +2438,7 @@ pub fn[T] close_consumed_captured_local_producer(
     producer < run.done.length() &&
     captured_managed_producer_releasable(run, producer) &&
     managed_task_output_reference(run, producer) is Some(reference) &&
-    @execution.managed_completed_reference_matches(reference, output) &&
-    !captured_task_has_retention_borrowers(run, producer) else {
+    @execution.managed_completed_reference_matches(reference, output) else {
     return false
   }
   @execution.close_consumed_managed_output(output)
@@ -2446,8 +2456,7 @@ pub fn captured_local_carrier_release_ready(
   !run.graph.is_capture_task(producer) &&
   producer < run.done.length() &&
   carrier_managed_task_output_reference(run, producer) is Some(_) &&
-  captured_managed_producer_releasable(run, producer) &&
-  !captured_task_has_retention_borrowers(run, producer)
+  captured_managed_producer_releasable(run, producer)
 }
 
 ///|
@@ -2479,7 +2488,7 @@ fn captured_managed_producer_releasable(
       }
     }
   }
-  has_consumer
+  has_consumer && !captured_task_has_retention_borrowers(run, producer)
 }
 
 ///|

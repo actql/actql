@@ -726,6 +726,35 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
 }
 
 ///|
+// Whole Model inputs and ordinary Local tasks select the exact same checked
+// Result occurrence. A producer Task can own several distinct named views.
+fn native_completed_unit_result_input_index(
+  pins : @strategy.CapturedCompletedUnitResults,
+  port : @results.ResultPort,
+) -> Result[Int32, @strategy.RunIssue] {
+  let mut matched = None
+  for index in 0..<@strategy.captured_completed_unit_result_count(pins) {
+    guard @strategy.captured_completed_unit_result_at(pins, index)
+      is Some(borrow) else {
+      return Err(MissingOutput)
+    }
+    if physical_equal(
+        port,
+        @execution.managed_result_occurrence_port(
+          @strategy.captured_any_result_borrow_occurrence(borrow),
+        ),
+      ) {
+      guard matched is None else { return Err(ForeignCandidate) }
+      matched = Some(index)
+    }
+  }
+  match matched {
+    Some(index) => Ok(index)
+    None => Err(MissingOutput)
+  }
+}
+
+///|
 fn NativeClientRelationFileWork::stage_model_result_dependencies(
   self : Self,
   managed : @local.ClientInstalledManagedRun,
@@ -805,29 +834,17 @@ fn NativeClientRelationFileWork::stage_model_result_dependencies(
     guard producer.issued is Some((artifacts, manifest)) else {
       return Err(native_whole_model_binding_issue(ReceiverReader))
     }
-    let mut matched = None
-    for result_index, original in producer.results {
-      guard original.handoff() is Some(handoff) &&
-        @strategy.captured_completed_unit_result_export_original(
-          handoff,
-          producer.pins,
-          result_index,
-        )
-        is Some((port, _)) else {
-        return Err(native_whole_model_binding_issue(ReceiverReader))
-      }
-      guard @strategy_view.graph_result_input_port(graph, edge)
-        is Ok(Some(actual)) else {
-        return Err(native_whole_model_binding_issue(ReceiverReader))
-      }
-      if physical_equal(actual, port) {
-        guard matched is None else {
-          return Err(native_whole_model_binding_issue(ReceiverReader))
-        }
-        matched = Some((result_index, handoff))
-      }
-    }
-    guard matched is Some((result_index, handoff)) &&
+    guard @strategy_view.graph_result_input_port(graph, edge) is Ok(Some(port)) &&
+      native_completed_unit_result_input_index(producer.pins, port)
+      is Ok(result_index) &&
+      producer.results.get(result_index).bind(value => value.handoff())
+      is Some(handoff) &&
+      @strategy.captured_completed_unit_result_export_original(
+        handoff,
+        producer.pins,
+        result_index,
+      )
+      is Some(_) &&
       @strategy.retain_captured_completed_unit_result_input(
         handoff, edge, max_entries, 65536,
       )

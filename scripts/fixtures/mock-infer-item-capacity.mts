@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 
 export const mockInferItemCases = [
+  {name: 'plain-1', count: 1, join: false, maxItems: null, sent: 1},
   {name: 'plain-100', count: 100, join: false, maxItems: null, sent: 100},
   {name: 'join-100', count: 100, join: true, maxItems: null, sent: 100},
   {name: 'plain-101', count: 101, join: false, maxItems: null, sent: 101},

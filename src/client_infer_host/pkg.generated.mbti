@@ -258,8 +258,6 @@ pub fn prepare_original_local_model_unit_observation(LocalModelObservation, Arra
 
 pub fn prepare_original_model_captured_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool, evaluation? : ClientPreparedModelEvaluationInput?) -> Result[CapturedModelInput, @client_local_host.ClientInferRetainedInputIssue]
 
-pub fn prepare_original_restored_send_mask(Execution) -> Result[Int32, Issue]
-
 pub fn prepare_preconsumer_model_unit_observation(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> @run_publication.CapturedEffectDependencyBody?
 
 pub fn prepare_preconsumer_whole_model_unit_observation(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @physical_strategy_host.CapturedDAG, @physical_strategy_host.CapturedCompletedUnitResultHandoff, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> @run_publication.CapturedEffectDependencyBody?
@@ -296,7 +294,7 @@ pub fn reserve_original_infer_publication_capacity(Execution, Int64, Int64) -> R
 
 pub fn restoring(Execution) -> Bool
 
-pub fn restrict_model_send_slots(Execution, Array[Bool]) -> Result[Unit, InvocationBindingIssue]
+pub fn restrict_model_send_slots(Execution, @model_execution.ModelCallRecoveryInventory) -> Result[Unit, Issue]
 
 pub fn sealing_observation(Execution) -> Bool
 

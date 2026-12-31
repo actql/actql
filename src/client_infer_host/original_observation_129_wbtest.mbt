@@ -25,7 +25,7 @@ fn original_129_finish(active : Execution) -> Poll raise {
 // Same real prepared129 inventory, configured Task/attempt/token policy and
 // deterministic Core provider. No actual installed or real-LLM acceptance.
 test "original same Model publication capacity issues all129 completed slots within the exact reservation" {
-  let (active, ledger, consumer, calls) = original_129_snapshot_fixture(
+  let (active, ledger, consumer, calls, _) = original_129_snapshot_fixture(
     durable_calls=false,
     token_reservation=65536L,
     duration_ms=129000L,
@@ -138,7 +138,7 @@ test "original same Model publication capacity issues all129 completed slots wit
 
 ///|
 test "cancelled129 retains pre-send proof funding until actual stopped traces and cleanup" {
-  let (active, ledger, consumer, calls) = original_129_snapshot_fixture(
+  let (active, ledger, consumer, calls, _) = original_129_snapshot_fixture(
     durable_calls=false,
     token_reservation=65536L,
     duration_ms=129000L,

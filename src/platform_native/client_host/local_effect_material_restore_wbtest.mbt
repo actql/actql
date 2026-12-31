@@ -39,7 +39,13 @@ fn NativeLocalHostConnection::restore_submitted_effect_material_original(
     effect_limits,
     graph=self.graph_snapshot_store_selected(),
     before_typed_environment=_ => true,
-    before_compilation=_ => Ok(()),
+    before_compilation=input => {
+      @host.measure_prepared_client_effect_compilation_construction(
+        input,
+        manifests,
+        @host.client_run_material_compilation_limits(limits),
+      ).map_err(_ => @host.Compilation(Encoding))
+    },
   )
   // Recheck current original Host/adoption/Account and immutable custody after
   // the pure restore, including before returning a material refusal. Control

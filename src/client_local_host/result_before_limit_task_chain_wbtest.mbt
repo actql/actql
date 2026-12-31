@@ -262,7 +262,7 @@ test "Result before LIMIT retains both original outputs through the actual task 
       }
     }
     assert_true(finalized)
-    (operations.settle)().unwrap()
+    let _ = (operations.settle)().unwrap()
     current.settled = true
     current.completed = Some(
       (operations.complete)(task, operations.storage_bytes, () => {

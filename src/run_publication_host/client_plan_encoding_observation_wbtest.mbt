@@ -12,16 +12,20 @@ test "original Task Plan writer debits preserve bytes and retain closing-byte fa
     max_depth: 100,
   }).unwrap()
   let expected = 2L * parsed.usage.nodes.to_int64() - 1L
+  let bytes = @utf8.encode(original.wire).length()
+  let limits = {
+    ..client_standard_pure_compilation_limits(),
+    max_executable_plan_bytes: bytes,
+  }
+  let exact = measure_prepared_client_pure_compilation_construction(
+    value, manifests, sequence, limits,
+  ).unwrap()
   let observed = Ref(-1L)
-  let actual = observe_prepared_client_task_plan_encoding(
+  let actual = issue_measured_client_task_compilation(
       value,
       manifests,
       sequence,
-      1000,
-      10000,
-      1000000,
-      100000,
-      100,
+      exact,
       nodes_out=observed,
     ).unwrap().plan.plan
   assert_eq(actual.wire, original.wire)
@@ -31,17 +35,18 @@ test "original Task Plan writer debits preserve bytes and retain closing-byte fa
   // A distinct standalone invocation overwrites its observation output,
   // never a Resource allowance. One byte short rejects the final closing
   // brace after every value node was visited; count != completion proof.
-  let short = @utf8.encode(original.wire).length() - 1
+  let short = measure_prepared_client_pure_compilation_construction(
+    value,
+    manifests,
+    sequence,
+    { ..limits, max_executable_plan_bytes: bytes - 1, },
+  ).unwrap()
   assert_true(
-    observe_prepared_client_task_plan_encoding(
+    issue_measured_client_task_compilation(
       value,
       manifests,
       sequence,
-      1000,
-      10000,
       short,
-      100000,
-      100,
       nodes_out=observed,
     )
     is Err(Plan(Encoding)),

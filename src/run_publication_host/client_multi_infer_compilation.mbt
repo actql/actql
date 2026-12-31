@@ -14,19 +14,24 @@ pub fn issue_prepared_client_multi_infer_compilation(
   max_depth : Int32,
   source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
-  issue_prepared_client_multi_infer_compilation_owned(
-    value,
-    components,
-    manifests,
-    sequence_limits,
-    max_facts,
-    max_witnesses,
-    max_wire_bytes,
-    (max_wire_bytes, max_nodes, max_depth),
-    max_nodes,
-    max_depth,
-    source_free_policy~,
-  )
+  prepare_client_task_model_bindings(value, components)
+  .map_err(issue => ClientTaskCompilationIssue::Graph(issue))
+  .bind(bindings => {
+    issue_prepared_client_multi_infer_compilation_owned(
+      value,
+      components,
+      manifests,
+      sequence_limits,
+      max_facts,
+      max_witnesses,
+      max_wire_bytes,
+      (max_wire_bytes, max_nodes, max_depth),
+      max_nodes,
+      max_depth,
+      bindings,
+      source_free_policy~,
+    )
+  })
 }
 
 ///|
@@ -56,6 +61,7 @@ pub fn issue_measured_client_multi_infer_compilation(
     construction.executable_plan,
     limits.max_nodes,
     limits.max_depth,
+    construction.model_bindings,
     source_free_policy~,
     plan_encoding_nodes_out=nodes_out,
   )
@@ -85,6 +91,7 @@ fn issue_prepared_client_multi_infer_compilation_owned(
   plan_codec : (Int32, Int32, Int32),
   max_nodes : Int32,
   max_depth : Int32,
+  bindings : ClientTaskModelBindings,
   source_free_policy~ : @publication.CapturedEffectDependencyBody?,
   plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
@@ -107,6 +114,7 @@ fn issue_prepared_client_multi_infer_compilation_owned(
       max_wire_bytes,
       max_nodes,
       max_depth,
+      bindings,
       source_free_policy~,
     ) {
     Ok(graph) => graph

@@ -11,7 +11,6 @@ fn issue_single_model_client_effect_acquired_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imports~ : ClientEffectImportedEvidence? = None,
   saved_scope~ : ClientInferSavedCallScope? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
@@ -28,7 +27,7 @@ fn issue_single_model_client_effect_acquired_evidence(
     max_bytes,
     max_nodes,
     max_depth,
-    imports,
+    None,
     saved_scope,
     before_body,
   )

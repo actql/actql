@@ -439,7 +439,7 @@ fn prepare_installed_zero_acquisition_plan(
   fragment_body : String?,
   ordered_body : String?,
   models : ClientInstalledModelShape,
-  content~ : ClientInstalledEffectContentPreparation? = None,
+  content : ClientInstalledContentShape,
   source_free_max_work~ : Int32? = None,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
@@ -458,7 +458,7 @@ fn prepare_installed_zero_acquisition_plan(
   if !installed_managed_owner_shape_supported(
       owner,
       models,
-      installed_effect_content_shape(content),
+      content,
     ) ||
     @strategy.graph_captured_prefix(graph) != 0 ||
     !@strategy.graph_source_free_inputs_complete(graph) {
@@ -493,7 +493,10 @@ fn prepare_installed_zero_acquisition_plan(
       sequences,
       client_local_owner_sequence_limits(owner).max_rows,
       0,
-      content~,
+      content=match content {
+        BoundEffectContent(effect) => Some(effect)
+        _ => None
+      },
       source_free_max_work~,
     ) {
     Ok(quote) => quote

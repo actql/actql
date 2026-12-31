@@ -332,31 +332,14 @@ fn build_client_keyed_native_captured_page(
   if logical_bytes > 16777216 || schema_bytes > 16777216 - logical_bytes {
     return Err(Assembly("native_page_dependency_limit"))
   }
-  let codec_bytes = if state.native_read_profile
-    .map(@publication.read_profile_uses_installed_rows)
-    .unwrap_or(false) {
-    let units = @publication.publication_contract_json(raw.metadata)
-      .length()
-      .to_int64() +
-      activation.issuer_id.length().to_int64() +
-      recorded_at.length().to_int64() +
-      response_schema.length().to_int64() +
-      barrier.length().to_int64()
-    guard @execution.checked_preparation_add_product(4096L, units, 6L)
-      is Some(bound) else {
-      return Err(Assembly("capacity_overflow"))
-    }
-    Int64::min(bound, max_bytes.to_int64()).to_int()
-  } else {
-    max_bytes
-  }
-  let constructed = with_keyed_protocol_construction(
+  let constructed = with_measured_keyed_protocol_construction(
     state,
-    codec_bytes,
     2L,
     max_nodes,
     max_depth,
-    fn(_) {
+    16,
+    controls,
+    funding => {
       guard @row_host.keyed_row_capture_matches_request(
           capture,
           request.request,
@@ -383,84 +366,86 @@ fn build_client_keyed_native_captured_page(
       let authority = client_request_authority_scope_cid(
         activation.client_request,
       )
-      let event_body = try {
-        let writer = @encode.writer(codec_bytes, max_nodes, max_depth)
-        @encode.begin_object(writer)
-        for
-          (name, text) in [
-            ("version", "actql-lookup-attempt-event/0.1"),
-            ("barrier_cid", barrier),
-            ("batch_plan_cid", batch),
-            ("call_slot_cid", slot),
-            ("recorded_at", recorded_at),
-            ("outcome", "captured"),
-            ("raw_response_artifact_cid", raw_cid),
-            ("issuer_id", activation.issuer_id),
-            ("authority_scope_cid", authority),
-          ] {
-          @encode.key(writer, name)
-          @encode.string_value(writer, text)
-        }
-        @encode.key(writer, "network_attempt")
-        @encode.number_value(writer, 1.0)
-        for name in ["previous_event_cid", "runtime_error_cid", "failure_code"] {
-          @encode.key(writer, name)
-          @encode.null_value(writer)
-        }
-        @encode.end_object(writer)
-        @encode.finish(writer)
-      } catch {
-        _ => return Err(Assembly("native_capture_event_encoding"))
-      }
       let event = match
-        native_lookup_seal(
-          "native_file_lookup_attempt_event", event_body, codec_bytes, max_nodes,
+        funding.issue_native_contract(
+          "native_file_lookup_attempt_event",
+          Assembly("native_capture_event_encoding"),
+          max_bytes,
+          max_nodes,
           max_depth,
+          writer => {
+            @encode.begin_object(writer)
+            for
+              (name, text) in [
+                ("version", "actql-lookup-attempt-event/0.1"),
+                ("barrier_cid", barrier),
+                ("batch_plan_cid", batch),
+                ("call_slot_cid", slot),
+                ("recorded_at", recorded_at),
+                ("outcome", "captured"),
+                ("raw_response_artifact_cid", raw_cid),
+                ("issuer_id", activation.issuer_id),
+                ("authority_scope_cid", authority),
+              ] {
+              @encode.key(writer, name)
+              @encode.string_value(writer, text)
+            }
+            @encode.key(writer, "network_attempt")
+            @encode.number_value(writer, 1.0)
+            for
+              name in [
+                "previous_event_cid", "runtime_error_cid", "failure_code",
+              ] {
+              @encode.key(writer, name)
+              @encode.null_value(writer)
+            }
+            @encode.end_object(writer)
+          },
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
       let page_cid = @execution.logical_relation_cid(logical)
-      let adoption_body = try {
-        let writer = @encode.writer(codec_bytes, max_nodes, max_depth)
-        @encode.begin_object(writer)
-        for
-          (name, text) in [
-            ("version", "actql-lookup-page-adoption/0.1"),
-            ("barrier_cid", barrier),
-            ("batch_plan_cid", batch),
-            ("call_slot_cid", slot),
-            ("activation_cid", activation_cid),
-            (
-              "capture_event_cid",
-              @publication.publication_contract_identity(event),
-            ),
-            ("raw_response_artifact_cid", raw_cid),
-            ("response_schema_cid", response_schema),
-            ("page_value_cid", page_cid),
-            ("recorded_at", recorded_at),
-            ("issuer_id", activation.issuer_id),
-            ("authority_scope_cid", authority),
-          ] {
-          @encode.key(writer, name)
-          @encode.string_value(writer, text)
-        }
-        @encode.key(writer, "network_attempt")
-        @encode.number_value(writer, 1.0)
-        for name in ["previous_adoption_cid", "next_token"] {
-          @encode.key(writer, name)
-          @encode.null_value(writer)
-        }
-        @encode.key(writer, "terminal")
-        @encode.bool_value(writer, true)
-        @encode.end_object(writer)
-        @encode.finish(writer)
-      } catch {
-        _ => return Err(Assembly("native_page_adoption_encoding"))
-      }
       let adoption = match
-        native_lookup_seal(
-          "native_file_lookup_adoption", adoption_body, codec_bytes, max_nodes, max_depth,
+        funding.issue_native_contract(
+          "native_file_lookup_adoption",
+          Assembly("native_page_adoption_encoding"),
+          max_bytes,
+          max_nodes,
+          max_depth,
+          writer => {
+            @encode.begin_object(writer)
+            for
+              (name, text) in [
+                ("version", "actql-lookup-page-adoption/0.1"),
+                ("barrier_cid", barrier),
+                ("batch_plan_cid", batch),
+                ("call_slot_cid", slot),
+                ("activation_cid", activation_cid),
+                (
+                  "capture_event_cid",
+                  @publication.publication_contract_identity(event),
+                ),
+                ("raw_response_artifact_cid", raw_cid),
+                ("response_schema_cid", response_schema),
+                ("page_value_cid", page_cid),
+                ("recorded_at", recorded_at),
+                ("issuer_id", activation.issuer_id),
+                ("authority_scope_cid", authority),
+              ] {
+              @encode.key(writer, name)
+              @encode.string_value(writer, text)
+            }
+            @encode.key(writer, "network_attempt")
+            @encode.number_value(writer, 1.0)
+            for name in ["previous_adoption_cid", "next_token"] {
+              @encode.key(writer, name)
+              @encode.null_value(writer)
+            }
+            @encode.key(writer, "terminal")
+            @encode.bool_value(writer, true)
+            @encode.end_object(writer)
+          },
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -485,8 +470,6 @@ fn build_client_keyed_native_captured_page(
       partial.result = Some(result)
       Ok(())
     },
-    copies=3,
-    extra_controls=controls,
   )
   let result = match constructed {
     Ok(settled) => settled.value

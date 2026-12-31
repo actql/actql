@@ -64,15 +64,9 @@ fn model_frame_test_run(
       max_literal_text_bytes: 1000,
     },
   }
-  let plan = @host.issue_prepared_client_composed_infer_plan_graph(
-    @host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
-    execution,
-    "sha256:" + "b".repeat(64),
-    "sha256:" + "c".repeat(64),
-    bounds,
-    100000,
-    10000,
-    100,
+  let occurrence = @host.prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let plan = @host.issue_installed_client_composed_infer_plan_graph(
+    occurrence, execution, bounds, 100000, 10000, 100,
   ).unwrap()
   let manifests = @host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),
@@ -81,17 +75,28 @@ fn model_frame_test_run(
     1000,
     20,
   ).unwrap()
-  let compilation = @host.issue_prepared_client_multi_infer_compilation(
+  let sequence_limits = @host.client_standard_values_sequence_limits()
+  let construction = @host.measure_prepared_client_model_compilation_construction(
     prepared,
     [plan],
     manifests,
-    @host.client_standard_values_sequence_limits(),
-    1000,
-    1000,
-    100000,
-    10000,
-    100,
+    sequence_limits,
+    {
+      ..@host.client_standard_pure_compilation_limits(),
+      max_witnesses: 1000,
+      max_wire_bytes: 100000,
+      max_executable_plan_bytes: 100000,
+      max_nodes: 10000,
+    },
+  ).unwrap()
+  let compilation = @host.issue_measured_client_multi_infer_compilation(
+    prepared,
+    [plan],
+    manifests,
+    sequence_limits,
+    construction,
     source_free_policy=None,
+    nodes_out=None,
   ).unwrap()
   let compiled = @host.issue_client_task_compiled_run(
     prepared,

@@ -100,6 +100,7 @@ fn prepare_installed_mock_model_source_free_with_contracts(
       fragment_body,
       ordered_body,
       BuiltModels(compilation.infers),
+      NoEffectContent,
       query_time~,
     ) {
     Err(issue) => return Err(issue)

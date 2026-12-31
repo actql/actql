@@ -398,8 +398,8 @@ async fn InstalledLocalSubmission::run_original_model(
           Some(assets.fragment),
           assets.ordered,
           requirements,
-          model_content=Some(
-            (
+          content=Some(
+            @installed_host.ModelContentRun(
               reads,
               self.model.work,
               publisher,

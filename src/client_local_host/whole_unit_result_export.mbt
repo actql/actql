@@ -42,10 +42,21 @@ pub fn prepare_local_unit_result_export(
     is Some(_) &&
     @strategy.captured_completed_unit_results_match(results, selected.run, unit)
   }
+  let graph = @strategy.captured_dag_graph(selected.run)
+  let capacity_plan = match
+    (owner.captured_preparation, owner.source_free_preparation) {
+    (Some(plan), _) if physical_equal(plan.graph, graph) =>
+      Some(plan.capacity_plan)
+    (_, Some(plan)) if plan.owner is Pure(original) &&
+      physical_equal(original, prepared) &&
+      physical_equal(@publication_host.prepared_client_graph(original), graph) =>
+      Some(plan.capacity_plan)
+    _ => None
+  }
   guard quantum > 0 &&
     max_rounds > 0 &&
     current() &&
-    owner.captured_preparation is Some(plan) &&
+    capacity_plan is Some(plan) &&
     @strategy.captured_completed_unit_result_at(results, index) is Some(borrow) else {
     return Err(ForeignOriginal)
   }
@@ -55,8 +66,8 @@ pub fn prepare_local_unit_result_export(
     return Err(ForeignOriginal)
   }
   guard client_node_publication_limits_original(
-      plan.capacity_plan.exports.wire.max_bytes,
-      plan.capacity_plan,
+      plan.exports.wire.max_bytes,
+      plan,
     )
     is Some(limits) else {
     return Err(Capacity)
@@ -65,7 +76,7 @@ pub fn prepare_local_unit_result_export(
       borrow,
     ) {
     guard @strategy.graph_stage_target_task(
-        plan.graph,
+        graph,
         unit,
         @results.port_target(port),
       )
@@ -83,8 +94,8 @@ pub fn prepare_local_unit_result_export(
         producer.completed,
         material,
         occurrence,
-        plan.capacity_plan.exports.wire.max_columns,
-        plan.capacity_plan.exports.wire.max_bytes,
+        plan.exports.wire.max_columns,
+        plan.exports.wire.max_bytes,
       )
       is Some((geometry, _)) else {
       return Err(Capacity)
@@ -102,7 +113,7 @@ pub fn prepare_local_unit_result_export(
     return Err(ForeignOriginal)
   }
   guard local_whole_producer_result_limits(
-      plan.capacity_plan,
+      plan,
       limits,
       port,
       managed

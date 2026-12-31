@@ -72,32 +72,42 @@ test "serialization final writer observation keeps original Plan and typed failu
     { max_input_bytes: 100000, max_nodes: 10000, max_depth: 100, },
   ).unwrap()
   let expected = 2L * parsed.usage.nodes.to_int64() - 1L
+  let bytes = @utf8.encode(original.plan.plan.wire).length()
+  let limits : ClientPureCompilationLimits = {
+    max_facts: 1000,
+    max_witnesses: 1000,
+    max_wire_bytes: 100000,
+    max_executable_plan_bytes: bytes,
+    max_nodes: 10000,
+    max_depth: 100,
+  }
+  let exact = measure_prepared_client_serialization_compilation_construction(
+    owner, component, manifests, limits,
+  ).unwrap()
   let observed = Ref(-1L)
-  let actual = observe_prepared_client_serialization_plan_encoding(
+  let actual = issue_measured_client_serialization_compilation(
     owner,
     component,
     manifests,
-    1000,
-    1000,
-    100000,
-    10000,
-    100,
+    exact,
     nodes_out=observed,
   ).unwrap()
   assert_eq(actual.plan.plan.wire, original.plan.plan.wire)
   assert_eq(actual.plan.plan.cid, original.plan.plan.cid)
   assert_true(physical_equal(actual.serialization.unwrap(), component))
   assert_eq(observed.val, expected)
+  let short = measure_prepared_client_serialization_compilation_construction(
+    owner,
+    component,
+    manifests,
+    { ..limits, max_executable_plan_bytes: bytes - 1, },
+  ).unwrap()
   assert_true(
-    observe_prepared_client_serialization_plan_encoding(
+    issue_measured_client_serialization_compilation(
       owner,
       component,
       manifests,
-      1000,
-      1000,
-      @utf8.encode(original.plan.plan.wire).length() - 1,
-      10000,
-      100,
+      short,
       nodes_out=observed,
     )
     is Err(Plan(Encoding)),

@@ -423,7 +423,10 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
           input, manifests, codec,
         )
       })
-      .map(measured => construction = Some(measured))
+      .map(measured => {
+        construction = Some(measured)
+        measured
+      })
       .map_err(_ => Compilation(Encoding))
     }),
     graph=false,

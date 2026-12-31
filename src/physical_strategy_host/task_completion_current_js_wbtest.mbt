@@ -130,13 +130,18 @@ fn task_completion_fixture_graph(
     ).unwrap()
     @lower.bind_parameters(lowered, None, max_parameters=4, max_name_bytes=4096).unwrap()
   })
-  prepare_checked_dag(
-    checked,
-    owners,
-    tasks.unwrap_or(stages),
-    10000,
-    source_free_root=true,
-  ).unwrap()
+  match tasks {
+    Some(max_tasks) =>
+      prepare_checked_debug_dag(
+        checked,
+        owners,
+        max_tasks,
+        10000,
+        source_free_root=true,
+      ).unwrap()
+    None =>
+      prepare_checked_dag(checked, owners, stages, 10000, source_free_root=true).unwrap()
+  }
 }
 
 ///|
@@ -530,6 +535,106 @@ test "completed JOIN keeps both exact producer ports through the same proof" {
 ///|
 let task_completion_same_unit_join_program =
   #|{"version":"actql/0.1","id":"boundary.ready-operation-lineage","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"a"},{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"b"},{"from":"a","join":{"kind":"inner","with":"b","on":[{"left":"n","right":"n"}],"select":{"n":"left.n"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+
+///|
+test "a Model Unit's upstream import requires the committed receiving edge of its original output" {
+  let program =
+    #|{"version":"actql/0.1","id":"boundary.upstream-import","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"rows"}],"results":{"rows":{"from":"rows","fields":["n"]},"sibling":{"from":"rows","fields":["n"]}}},{"id":"main","inputs":{"original":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"original","select":["n"],"as":"received"},{"from":"received","select":["n"],"as":"answer"}],"results":{"rows":{"from":"answer","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}},"sibling":{"from":{"stage":"seed","result":"sibling"}}}}
+  let graph = task_completion_fixture_graph(program~, stages=2, tasks=Some(3))
+  let load = task_completion_fixture_require(task_completion_fixture_url())
+  let ledger = @resources.create_ledger({
+    planning_work: 10000,
+    attempts: 3,
+    holdings: 3,
+    transfer_bytes: 4096L,
+    retained_bytes: 262144L,
+    execution_bytes: 262144L,
+  }).unwrap()
+  let run = open_source_free_dag(graph, ledger).unwrap()
+  retain_completion_receipts_for_fixture(run)
+  let commit = (task, output) => {
+    let reservation = @resources.reserve_attempt(ledger, 0L, 64L, 32L).unwrap()
+    let holding = @resources.retain_allocation(ledger, reservation, 64L).unwrap()
+    @resources.consume_reserved_attempt(ledger, reservation).unwrap()
+    commit_materialized_task_output(
+      run,
+      task,
+      output,
+      holding,
+      ForeignCandidate,
+      reservation,
+      64L,
+      0L,
+    ).unwrap()
+  }
+  let seed = task_completion_fixture_output(load, graph)
+  commit(0, seed)
+  let receiving = captured_task_input(run, 1, 16, 4096).unwrap()
+  let targets = [@pipeline.Step(0), @pipeline.Step(1)]
+  let completion = task_completion_fixture_sequence(
+    load,
+    graph,
+    1,
+    [receiving],
+    targets,
+  )
+  let receive = @execution.completed_output(completion, targets[0]).unwrap()
+  let suffix = @execution.completed_output(completion, targets[1]).unwrap()
+  let anchor = (task, output, read) => {
+    @execution.anchor_completed_output_task_inputs(
+      output,
+      graph_task_owner(graph, task).unwrap(),
+      graph_task_target(graph, task).unwrap(),
+      graph_task_input_origins(graph, task).unwrap(),
+      [@execution.fixed_completed_relation_read(read)],
+    ).unwrap()
+  }
+  let receiver = anchor(1, receive, receiving)
+  commit(1, receiver)
+  let input = captured_task_input(run, 2, 16, 4096).unwrap()
+  let model_output = anchor(2, suffix, input)
+  let import_edge = @graph.graph_data_at(graph, 0).unwrap()
+  guard @graph.graph_result_input_port(graph, 0) is Ok(Some(port)) else {
+    fail("missing original imported Result port")
+  }
+  let sibling_index = for index in 0..<graph_result_count(graph) {
+    if graph_result_name(graph, index) == Some("sibling") {
+      break index
+    }
+  } nobreak {
+    fail("missing sibling Result port")
+  }
+  let sibling_port = @execution.managed_result_occurrence_port(
+    graph_result_occurrence(graph, sibling_index).unwrap(),
+  )
+  assert_eq(graph_result_task(graph, sibling_index), Some(import_edge.producer))
+  assert_eq(@ports.port_target(sibling_port), @ports.port_target(port))
+  assert_false(physical_equal(sibling_port, port))
+  let check = (task, output, edge) => {
+    captured_model_output_consumed_result_import(
+      run, graph, task, output, edge, port, 4, 10,
+    )
+  }
+  assert_false(check(2, model_output, 0))
+  commit(2, model_output)
+  assert_true(check(2, model_output, 0))
+  assert_false(
+    captured_model_output_consumed_result_import(
+      run, graph, 2, model_output, 0, sibling_port, 4, 10,
+    ),
+  )
+  assert_false(check(2, model_output, 1))
+  assert_false(check(2, receiver, 0))
+  assert_false(check(1, receiver, 0))
+  let original = run.lifetimes[1].completion.unwrap()
+  run.lifetimes[1].completion = Some({ ..original, committed_inputs: None, })
+  assert_false(check(2, model_output, 0))
+  run.lifetimes[1].completion = Some(original)
+  assert_true(retire_captured_task_outputs(run))
+  assert_false(check(2, model_output, 0))
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
+}
 
 ///|
 test "ready and active operations prove model lineage from the exact DAG ports" {

@@ -444,20 +444,10 @@ fn grow_keyed_dependency_body(
       return Err(Assembly("live_dependency_cursor"))
     }
   }
-  guard @execution.execution_capacity_inventory_bytes([
-      { unit: ValueNodeSlots, count: nodes.to_int64(), copies: 3, },
-      { unit: DecodedTextBytes, count: bytes.to_int64(), copies: 3, },
-      { unit: CanonicalWireBytes, count: bytes.to_int64(), copies: 4, },
-      { unit: QuotedBytes, count: keyed_dependency_member_bytes, copies: 1, },
-    ])
-    is Some(retained) &&
-    @execution.execution_capacity_inventory_add(
-      retained,
-      CursorRootSlots,
-      depth.to_int64() + 1L,
-      2,
+  guard keyed_protocol_codec_capacity(
+      bytes, nodes, depth, keyed_dependency_member_bytes,
     )
-    is Some(execution) else {
+    is Some((retained, execution)) else {
     return Err(Assembly("capacity_overflow"))
   }
   let (available_r, available_e) = match serial {
@@ -533,4 +523,30 @@ fn grow_keyed_dependency_body(
       Ok(())
     }
   }
+}
+
+///|
+fn keyed_protocol_codec_capacity(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  wrapper_bytes : Int64,
+) -> (Int64, Int64)? {
+  guard @execution.execution_capacity_inventory_bytes([
+      { unit: ValueNodeSlots, count: nodes.to_int64(), copies: 3, },
+      { unit: DecodedTextBytes, count: bytes.to_int64(), copies: 3, },
+      { unit: CanonicalWireBytes, count: bytes.to_int64(), copies: 4, },
+      { unit: QuotedBytes, count: wrapper_bytes, copies: 1, },
+    ])
+    is Some(retained) &&
+    @execution.execution_capacity_inventory_add(
+      retained,
+      CursorRootSlots,
+      depth.to_int64() + 1L,
+      2,
+    )
+    is Some(execution) else {
+    return None
+  }
+  Some((retained, execution))
 }

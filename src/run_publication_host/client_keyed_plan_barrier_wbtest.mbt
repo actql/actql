@@ -441,7 +441,7 @@ test "independent Model tasks share the same checked Lookup occurrence" {
     is Some(@canonical.Array(edges)) else {
     fail("same-Unit original Lookup consumers must have one compiled Plan")
   }
-  let lookup = graphs[0].keyed.unwrap()
+  let lookup = graphs[0].keyed.unwrap().component
   assert_true(
     client_compiled_lookup_original_matches(prepared, combined, lookup),
   )
@@ -832,6 +832,38 @@ test "keyed Model whole graph preserves one imported Result from two original So
     Err(ContractMismatch) => fail("joined graph:contract_mismatch")
     Err(Encoding) => fail("joined graph:encoding")
   }
+  let limits = client_standard_pure_compilation_limits()
+  let sequence = client_standard_values_sequence_limits()
+  let components = [graph]
+  let geometry = measure_prepared_client_model_compilation_construction(
+    occurrence.owner,
+    components,
+    run_materials_manifests(),
+    sequence,
+    limits,
+  ).unwrap()
+  let charged = Ref(0L)
+  let compiled = issue_measured_client_multi_infer_compilation(
+    occurrence.owner,
+    components,
+    run_materials_manifests(),
+    sequence,
+    geometry,
+    source_free_policy=None,
+    nodes_out=Some(charged),
+  ).unwrap()
+  let plan = @source.parse_json_bytes_measured(
+    @utf8.encode(compiled.plan.plan.wire),
+    {
+      max_input_bytes: limits.max_wire_bytes,
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+    },
+  ).unwrap()
+  assert_true(plan.usage.input_bytes <= geometry.executable_plan.0)
+  assert_true(plan.usage.nodes <= geometry.executable_plan.1)
+  assert_true(plan.usage.depth <= geometry.executable_plan.2)
+  assert_eq(charged.val, 2L * plan.usage.nodes.to_int64() - 1L)
 }
 
 ///|
@@ -1026,7 +1058,7 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
     construction=Some(construction),
     keyed_native_read=Some((keyed, profile)),
   ).unwrap()
-  assert_eq(model.keyed.unwrap().original.fragments.task, source_task)
+  assert_eq(client_infer_plan_lookup_task(model).unwrap(), source_task)
   assert_eq(model.input.output_port, "received")
   let issued = issue_installed_client_composed_infer_plan_graph(
     occurrence,
@@ -1247,7 +1279,7 @@ test "independent same-Unit Lookup is still pending at the earlier Model approva
   assert_true(first_lookup < first.task && first.task < later_lookup)
   assert_true(later_lookup < second.task)
   let coordinates = models.map(model => {
-    let acquisition = model.keyed.unwrap().original.fragments.acquisition
+    let acquisition = client_infer_plan_native_keyed_acquisition(model).unwrap()
     client_keyed_acquisition_coordinates(acquisition).unwrap()
   })
   assert_eq(coordinates, [(first.stage, first_lookup, 1), (second.stage, later_lookup, 4)])

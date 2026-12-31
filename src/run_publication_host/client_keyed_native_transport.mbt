@@ -68,23 +68,29 @@ fn prepare_client_keyed_native_transport(
     lookup.native_static_request is Some(document) else {
     return Err(Assembly("missing_native_transport_originals"))
   }
-  let (_, nodes, _) = @encode.document_usage(document)
-  // Reuse the same bounded protocol-metadata recipe with the actual static
-  // subtree nodes,16 envelope values,16 field names and the final CID pair.
-  with_keyed_protocol_construction(
+  with_measured_keyed_protocol_construction(
     lookup,
-    max_bytes,
-    34L + nodes.to_int64(),
+    34L,
     max_nodes,
     max_depth,
-    fn(_) {
+    16,
+    0L,
+    funding => {
       match
         @publication.issue_file_lookup_transport(
-          profile, document, max_bytes, max_nodes, max_depth,
+          profile,
+          document,
+          max_bytes,
+          max_nodes,
+          max_depth,
+          before_body=(bytes, nodes, depth) => {
+            funding.before_evidence(bytes, nodes, depth)
+          },
         ) {
         Ok(transport) =>
           Ok(keyed_protocol_built(transport, contracts=[transport]))
-        Err(issue) => Err(Identity(@publication.Contract(issue)))
+        Err(issue) =>
+          Err(funding.refusal.unwrap_or(Identity(@publication.Contract(issue))))
       }
     },
     transport => {
