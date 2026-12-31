@@ -5677,6 +5677,7 @@ const engineAcceptanceRows = [1, 200, 400, 1000] as const;
 type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number];
   outcome: 'success' | 'cancel' | 'capacity' | 'reply-loss' | 'revoked'};
 const engineRowName = (id: number) => 'engine-row-' + id;
+const engineComputedTextSuffix = ':computed';
 
 type ModelUnitImportCase = {
   entry: 'cli' | 'sdk';
@@ -5716,7 +5717,12 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly, accepta
         max_bytes: Buffer.byteLength('{"outcome":"ok"}\n') * acceptance.rows - Number(acceptance.outcome === 'capacity')},
     },
   } : step);
-  const firstSteps = [{from: 'original', select: ['id', 'text'], as: 'input'}, ...modelSteps];
+  const firstInput = acceptance ? [
+    {from: 'original', derive: {model_text: {concat_strict: [{field: 'text'}, {literal: engineComputedTextSuffix}]}},
+      as: 'computed'},
+    {from: 'computed', select: ['id', {text: 'model_text'}], as: 'input'},
+  ] : [{from: 'original', select: ['id', 'text'], as: 'input'}];
+  const firstSteps = [...firstInput, ...modelSteps];
   const first = {
     ...main,
     inputs: {original: {result: {stage: middle.at(-1)?.id ?? 'seed', result: 'rows'}}},
@@ -6066,11 +6072,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const {messages} = JSON.parse(wire);
         const {text} = JSON.parse(messages[1].content);
         assert(typeof text === 'string');
-        const id = Number(text.slice('engine-row-'.length));
-        assert(Number.isSafeInteger(id) && id >= 1 && id <= acceptance.rows && engineRowName(id) === text,
+        const match = /^engine-row-([1-9][0-9]*):computed$/u.exec(text);
+        assert(match, 'INFER must receive the value produced by the local computed column');
+        const id = Number(match[1]);
+        assert(Number.isSafeInteger(id) && id >= 1 && id <= acceptance.rows,
           'The filtered-out CSV row must never be sent');
         assert(!acceptedInputs.has(text), 'An already entered Model input must never be sent again');
-        checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, text);
+        checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, engineRowName(id) + engineComputedTextSuffix);
         acceptedInputs.add(text);
       } else checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, modelInput);
       if (acceptance?.outcome === 'reply-loss') {
