@@ -2076,7 +2076,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.equal(rest[0]!.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER,
     '${{ runner.temp }}/phase2-source-consumer');
   const interop = phase2.steps.filter(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs')
-    && !step.if?.includes("matrix.scope == 'acceptance'"));
+    && /matrix\.scope == '(?:interop|source-runs)'/u.test(step.if ?? ''));
   assert.match(phase2.steps[installed]!.run!,
     /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
   const savedGeometry = '--saved-result-read-geometry';
