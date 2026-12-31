@@ -20,6 +20,7 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {nativeCapacityRunRecords} from './fixtures/native-capacity-failed-run.mjs';
 import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
+import {readCommittedRunSourceEvidence} from './fixtures/two-source-public-query.mjs';
 import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
@@ -105,7 +106,8 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-file-listing-capacity' || selection === '--empty-result-consumers' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--adopted-dependent-model-recovery' ||
-    selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
+    selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' ||
+    selection === '--project-csv-bindings' || selection === '--project-csv-sets' ||
     selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
     selection === '--project-shared-lookup-model-imports' ||
@@ -2431,8 +2433,60 @@ async function checkProjectCsvBindings() {
   if (failures.length > 0) throw new AggregateError(failures, 'Installed Project CSV binding checks failed');
 }
 
+async function checkProjectCsvSets() {
+  const reference = join(scratch.path, 'csv-set-duckdb');
+  const available = ['orders', 'payments', 'customers'] as const;
+  const {files} = projectCsvBindingInputs({local: available});
+  await mkdir(reference);
+  await Promise.all(Object.entries(files).map(([file, body]) => writeFile(join(reference, file), body)));
+  const instance = await DuckDBInstance.create(':memory:');
+  const failures: Error[] = [];
+  try {
+    const duckdb = await instance.connect();
+    try {
+      await duckdb.run('CREATE SCHEMA local');
+      for (const table of available) {
+        const path = join(reference, table + '.csv').replaceAll("'", "''");
+        await duckdb.run(`CREATE VIEW local.${table} AS SELECT * FROM read_csv('${path}', all_varchar = true)`);
+      }
+      const left = 'SELECT customer_id AS member, region AS label FROM local.orders';
+      const right = 'SELECT customer_id AS member, region AS label FROM local.payments';
+      const third = "SELECT id AS member, 'east' AS label FROM local.customers";
+      const pair = ['orders', 'payments'] as const;
+      for (const [name, operator] of [
+        ['union-all', 'UNION ALL'], ['union-distinct', 'UNION DISTINCT'],
+        ['intersect', 'INTERSECT DISTINCT'], ['except', 'EXCEPT DISTINCT'],
+      ]) {
+        const set = `${left} ${operator} ${right}`;
+        const cases = [
+          ['two', set, pair],
+          ['three', `${set} ${operator} ${third}`, available],
+          ['repeated', `${set} ${operator} ${left}`, pair],
+          ['filtered', `${left} WHERE region = 'west' ${operator} ${right}`, pair],
+          ['projection', `SELECT customer_id AS member FROM local.orders ${operator}
+            SELECT customer_id AS member FROM local.payments`, pair],
+          ['cte', `WITH combined AS (${set}) SELECT member, label FROM combined`, pair],
+        ] as const;
+        for (const [shape, query, tables] of cases) {
+          const label = `csv-set-${name}-${shape}`;
+          const sql = query + (shape === 'projection' ? ' ORDER BY member' : ' ORDER BY member, label');
+          try {
+            const expected = (await duckdb.runAndReadAll(sql)).getRowObjects();
+            await checkInstalledProjectQuery(label, sql, expected, {local: tables}, true,
+              tables.map(table => `connector://local/${table}#records`));
+          } catch (cause) {
+            failures.push(new Error(label, {cause}));
+          }
+        }
+      }
+    } finally { duckdb.closeSync(); }
+  } finally { instance.closeSync(); }
+  if (failures.length) throw new AggregateError(failures, 'Installed Project CSV set operations');
+}
+
 async function checkInstalledProjectQuery(
   name: string, sql: string, expected: readonly object[], layout: ProjectCsvLayout, checkCli = false,
+  expectedSources?: readonly string[],
 ) {
   const {files, connectors} = projectCsvBindingInputs(layout);
   const project = join(scratch.path, name);
@@ -2483,24 +2537,35 @@ async function checkInstalledProjectQuery(
   const replay = join(project, 'replay.json');
   await writeFile(replay, JSON.stringify(originals), {flag: 'wx'});
   const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  const sourceEvidence = () => originals.map(({ref}) =>
+    readCommittedRunSourceEvidence(directory, ref.runDefinitionCid, Object.keys(files).map(file => join(data, file))));
   try {
     // Result delivery may be recorded, but it must leave the execution decisions intact.
     const decisions = database.prepare(`SELECT record_key, revision, body FROM actql_records
       WHERE namespace = 'client_run_execution_decisions' ORDER BY record_key`);
     const before = decisions.all();
     assert(before.length > 0, name);
+    const acquisitions = expectedSources ? sourceEvidence() : undefined;
+    if (expectedSources && acquisitions) {
+      for (const evidence of acquisitions) {
+        assert.deepEqual(evidence.map(value => value.source_ref).sort(), [...expectedSources].sort(),
+          'Each Run acquires the exact Sources once');
+      }
+    }
     const output = native('result', run.run_id, '--result', 'main', '--format', 'jsonl');
     assert.deepEqual(output.stdout.trim().split('\n').map(line => JSON.parse(line)), expected);
     const cold = sdk('cold', replay);
     assert.notEqual(cold.pid, submitted.pid);
     assert.deepEqual(JSON.parse(cold.stdout), {reopened: 2, rows: expected.length, addedStarts: 0});
     assert.deepEqual(decisions.all(), before, name);
+    if (acquisitions) assert.deepEqual(sourceEvidence(), acquisitions);
   } finally {
     database.close();
   }
   if (checkCli) {
     report.push({case: name, layout, runs: originals.map(({runId}) => runId),
-      rows: expected.length, physicalStop: 'confirmed', coldAddedStarts: 0});
+      rows: expected.length, physicalStop: 'confirmed', coldAddedStarts: 0,
+      ...(expectedSources ? {sourcesPerRun: expectedSources.length} : {})});
   }
 }
 
@@ -8453,6 +8518,8 @@ try {
     await checkProjectModelApproval('csv-int64');
   } else if (selection === '--project-csv-bindings') {
     await checkProjectCsvBindings();
+  } else if (selection === '--project-csv-sets') {
+    await checkProjectCsvSets();
   } else if (selection === '--project-listing-union-content') {
     await checkProjectListingUnionContent();
   } else if (selection === '--pure-lookup-consumers') {
