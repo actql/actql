@@ -32,7 +32,8 @@ import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
 import {countSourceCredentialJournalEntries} from './fixtures/local-file-credential-journal.fixture.mjs';
 import {committedEffectApprovalExit, observeEffectRetirement, readModelApprovalSourceReservations}
   from './fixtures/committed-effect-approval.fixture.mjs';
-import {readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
+import {readModelResponseCommits, readOriginalModelCalls, stopAfterObservedModelCommit}
+  from './fixtures/committed-model-settlement.fixture.mjs';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest, expectedDirectModelResult}
   from './fixtures/direct-model-physical.fixture.mjs';
 import {checkTerminalMockRows, terminalMockScenario}
@@ -111,6 +112,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
     selection === '--project-shared-lookup-model-imports' ||
+    selection === '--project-shared-lookup-model-settlement-cuts' ||
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
     selection === '--model-effect-writer-undeclared' ||
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
@@ -5586,6 +5588,7 @@ import {readFile, rename} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {setTimeout as delay} from 'node:timers/promises';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
@@ -5701,6 +5704,17 @@ async function runPhase() {
   assert.equal(lookup.kind, 'ready');
   const run = await client.attach(lookup.admission.ref);
   const signal = () => AbortSignal.timeout(acceptance?.internalResult ? 60000 : 15000);
+  if (phase === 'settlement-reconcile' || phase === 'settlement-status' || phase === 'settlement-result') {
+    if (phase === 'settlement-reconcile') await run.reconcile({signal: signal()});
+    const state = phase === 'settlement-reconcile' ? await run.wait({signal: signal()}) : await run.status();
+    if (phase !== 'settlement-reconcile') assert.equal(physicalStarts, 0);
+    const results = phase === 'settlement-result' ? {
+      first: await run.result('first').all({signal: signal()}),
+      answer: await run.result('answer').all({signal: signal()}),
+    } : undefined;
+    console.log(JSON.stringify({ref: run.ref, state, results}));
+    return;
+  }
   if (phase === 'cancel-lookup-approval') {
     const waiting = await run.wait({signal: signal()});
     assert.equal(waiting.status, 'waiting_checkpoint');
@@ -5724,7 +5738,7 @@ async function runPhase() {
   if (phase === 'cancel') assert.equal((await run.cancel()).kind, 'accepted');
   if (phase === 'reconcile' || phase === 'resume-settlement' || phase === 'resume-settlement-store') await run.reconcile();
   if (phase === 'submit' || phase === 'approve' || phase === 'advance' || phase === 'approve-effect' ||
-      phase === 'commit' || phase === 'cut-settlement') {
+      phase === 'commit' || phase === 'cut-settlement' || phase === 'settlement-observed-approve') {
     const waiting = await run.wait({signal: signal()});
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     const checkpoint = waiting.checkpoint?.id;
@@ -5755,6 +5769,11 @@ async function runPhase() {
       }
       assert.deepEqual((await client.resolveCheckpoints([answer])).results.map(item => item.status), ['committed']);
       assert.notEqual(phase, 'cut-settlement', 'The Model owner must stop at the durable settlement');
+      if (phase === 'settlement-observed-approve') {
+        await run.wait({signal: signal()});
+        await delay(15000);
+        assert.fail('The external observer must stop the original SDK owner');
+      }
     }
   }
   if (phase === 'advance' || phase === 'resume-settlement-store') {
@@ -6132,6 +6151,22 @@ const sharedLookupModelResultProgram = (() => {
     results: sharedLookupModelStoreProgram.results,
   };
 })();
+
+const settlementCutPaths = ['events.csv', 'first'] as const;
+const sharedLookupSettlementCutProgram = (() => {
+  const [listing, main] = sharedLookupModelResultProgram.stages;
+  return {...sharedLookupModelResultProgram, stages: [{
+    ...listing, inputs: {files: {connector: 'local', resource: 'files', view: 'records',
+      request: {glob: null, paths: settlementCutPaths}}},
+  }, {...main, results: {
+    first: {from: 'first', fields: ['id', 'outcome']},
+    answer: {from: 'second', fields: ['id', 'outcome']},
+  }}]};
+})();
+
+const sharedLookupSettlementCuts = {'after-first': 2, 'during-second': 3, 'after-second': 4} as const;
+type SharedLookupSettlementCut = keyof typeof sharedLookupSettlementCuts;
+type SharedLookupSettlementSelection = `lookup-result-settlement-${SharedLookupSettlementCut}-${'cli' | 'sdk'}`;
 
 function sharedLookupModelImportStoreProgram(receivers: 'direct' | 'mixed') {
   const [listing, main] = sharedLookupModelStoreProgram.stages;
@@ -6683,6 +6718,7 @@ const sharedLookupImportApprovals = [
 type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store'
   | 'lookup-result-cli' | 'lookup-result-sdk'
   | 'lookup-result-two-model-cli' | 'lookup-result-two-model-sdk' | 'lookup-result-cancel-second-sdk'
+  | SharedLookupSettlementSelection
   | typeof csvApprovalSelections[number] | typeof valuesResultSelections[number]
   | typeof filteredCsvApprovals[number]['selection'] | typeof sharedLookupApprovals[number]['selection']
   | typeof sharedLookupImportApprovals[number]['selection']
@@ -6696,8 +6732,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
   const lookupResultEntry = cases.startsWith('lookup-result-') ? (cases.endsWith('-cli') ? 'cli' : 'sdk') : undefined;
   const lookupResult = lookupResultEntry !== undefined;
+  const settlementCut = (Object.keys(sharedLookupSettlementCuts) as SharedLookupSettlementCut[])
+    .find(cut => cases === `lookup-result-settlement-${cut}-${lookupResultEntry}`);
   const cancelSecondLookupModel = cases === 'lookup-result-cancel-second-sdk';
-  const sharedPureLookup = cases.startsWith('lookup-result-two-model-') || cancelSecondLookupModel;
+  const sharedPureLookup = cases.startsWith('lookup-result-two-model-') || cancelSecondLookupModel || settlementCut !== undefined;
   const csvModelEntry = cases === 'csv-cli' ? 'cli' : cases === 'csv-sdk' ? 'sdk' : undefined;
   const csvInt64Only = cases === 'csv-int64';
   const filteredCsv = filteredCsvApprovals.find(({selection}) => selection === cases);
@@ -6726,6 +6764,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   let modelSends = 0, restGets = 0;
   let modelInput = 'first';
   const acceptedInputs = new Set<string>();
+  const settlementInputs = new Set<string>();
+  const expectedSettlementInputs = settlementCutPaths.flatMap(path => [path, path + ':second']);
   const expectedContent = engineResultContent(acceptance);
   const sourceEvidenceCount = acceptance?.sourceAfterInfer ? 2 : 1;
   const expectedContentCid = 'sha256:' + createHash('sha256').update(expectedContent).digest('hex');
@@ -6751,6 +6791,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         assert(!acceptedInputs.has(text), 'An already entered Model input must never be sent again');
         checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, engineRowName(id) + engineComputedTextSuffix);
         acceptedInputs.add(text);
+      } else if (settlementCut !== undefined) {
+        const {messages} = JSON.parse(wire);
+        const {text} = JSON.parse(messages[1].content);
+        assert(expectedSettlementInputs.includes(text), 'Expected the saved Lookup source row and occurrence');
+        assert(!settlementInputs.has(text), 'Each Model input can be sent only once across cut and recovery');
+        checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, text);
+        settlementInputs.add(text);
       } else checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, modelInput);
       if (acceptance?.outcome === 'reply-loss') {
         response.destroy();
@@ -6815,7 +6862,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const signed64 = variant === 'csv-int64';
         const csv = units ? units.input === 'csv' : variant === 'csv' || variant === 'csv-file-store' || sdkOpen || signed64;
         const expectedModelOccurrences = sharedLookup || units?.checkOnly === 'two-models' ? 2 : 1;
-        const expectedModelSends = acceptance?.rows ?? (sharedLookup ? 2 : 1);
+        const expectedModelSends = settlementCut !== undefined ? 4 : acceptance?.rows ?? (sharedLookup ? 2 : 1);
         const sources = valuesStore || valuesResult ? 'csv-file-store' : resident ? 'resident-lookup-file-store'
           : lookup && !declared ? 'lookup-file-store' : large || variant === 'listing' ? 'file-store'
           : variant === 'unused-declared' ? 'declared' : sdkOpen || signed64 ? 'csv-file-store' : variant;
@@ -6911,7 +6958,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : units ? canonicalText(modelUnitImportProgram(units))
           : variant === 'csv' ? csvProgram
           : valuesResult ? canonicalText(twoStageValuesResult ? valuesModelTwoStageResult : valuesModelJsonResult)
-          : sharedPureLookup ? canonicalText(sharedLookupModelResultProgram)
+          : sharedPureLookup ? canonicalText(settlementCut !== undefined
+            ? sharedLookupSettlementCutProgram : sharedLookupModelResultProgram)
           : sharedLookup ? canonicalText(sharedLookupImports
             ? sharedLookupModelImportStoreProgram(sharedLookupImports.receivers) : sharedLookupModelStoreProgram)
           : jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
@@ -6923,6 +6971,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         await writeFile(policyInput, canonicalText({file: basename(program), format, source,
           ...(signedStore || acceptance || sharedPureLookup ? {fixture: {
             modelItems: expectedModelSends, ...(signedStore || acceptance && store ? {storeReview} : {}),
+            ...(settlementCut !== undefined ? {additionalResultNames: ['first']} : {}),
             ...(acceptance ? {engineCsvRows: acceptance.rows} : {}),
             ...(acceptance?.internalResult ? {engineStoreDefaultsFile} : {}),
             ...(acceptance?.sourceAfterInfer ? {secondTable: true} : {}),
@@ -6989,6 +7038,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           if (lookup || large || declared || csv) {
             const input = declared ? 'drive.json' : csv ? 'data/events.csv' : 'data/first';
             await rename(join(project, input), join(project, 'held-first'));
+            if (settlementCut !== undefined) {
+              await rename(join(project, 'data/events.csv'), join(project, 'held-events.csv'));
+            }
             if (acceptance?.sourceAfterInfer) {
               await rename(join(project, 'data/labels.csv'), join(project, 'held-labels'));
             }
@@ -7073,8 +7125,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert(operation.child.pid);
           return {pid: operation.child.pid, value: JSON.parse(stdout), elapsedMs: Math.round(performance.now() - startedAt)};
         };
-        const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
-          '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
+        const nativeArguments = (...args: string[]) => ['--mode', 'local', '--config-root', join(project, 'source'),
+          '--config-file', 'config.json', '--input-root', project, ...args];
+        const native = (...args: string[]) => invoke([cli, ...nativeArguments(...args)], project, 90000);
         const sdkArguments = (phase: string, document: string, checkpoint = '') => ['--input-type=module', '-e',
           projectModelApprovalClient, project, phase, document, journal, String(expectedModelOccurrences),
           sources, storeRefusal, checkpoint, acceptance ? JSON.stringify({...acceptance, key, certificate,
@@ -7214,6 +7267,182 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
           return {firstModelApprovalPid: pid, ...betweenApprovals};
         };
+        const checkSettlementCut = async (cut: SharedLookupSettlementCut, submittedPid: number,
+          runId: string, initialCheckpoint: string, ref: RunReference) => {
+          assert(originals);
+          const snapshot = () => readModelResponseCommits(journal, ref.runDefinitionCid);
+          const count = sharedLookupSettlementCuts[cut];
+          const digest = createHash('sha256').update(source).digest('hex');
+          const assertScopes = (saved: ReturnType<typeof snapshot>, sizes: number[]) => {
+            const scopes = new Map<string, number[]>();
+            for (const {saved: settlement} of saved.calls) {
+              assert(settlement, 'Every entered slot at the stop must have its original response saved');
+              const slots = scopes.get(settlement.scope) ?? [];
+              slots.push(settlement.slot);
+              scopes.set(settlement.scope, slots);
+            }
+            const actual = [...scopes.values()].map(slots => slots.sort((a, b) => a - b))
+              .sort((a, b) => b.length - a.length);
+            assert.deepEqual(actual, sizes.map(size => Array.from({length: size}, (_, slot) => slot)));
+          };
+          const assertCurrent = (state: RunState) => assert.equal(state.run_id, runId);
+          assert.equal(snapshot().calls.length, 0);
+          const approvalArgs = (checkpoint: string) =>
+            ['approve', checkpoint, '--signer', 'direct-model-reviewer', '--wait', '--json'];
+          let checkpoint = initialCheckpoint;
+          let first: ReturnType<typeof snapshot> | undefined;
+          let firstApprovalPid: number | undefined;
+          if (cut !== 'after-first') {
+            const next = entry === 'cli' ? await native(...approvalArgs(checkpoint))
+              : await sdk('advance', reference, checkpoint);
+            firstApprovalPid = next.pid;
+            if (entry === 'cli') {
+              assertCurrent(next.value);
+              assert.deepEqual([next.value.status, next.value.control?.physical_stop, next.value.checkpoint?.kind],
+                ['waiting_checkpoint', 'confirmed', 'model_invocation']);
+            } else {
+              assert.equal(next.value.runId, runId);
+              assert.deepEqual(next.value.ref, ref);
+              assert.equal(next.value.checkpointKind, 'model_invocation');
+            }
+            const nextCheckpoint = entry === 'cli' ? next.value.checkpoint.checkpoint_id : next.value.checkpoint;
+            assert(nextCheckpoint && nextCheckpoint !== checkpoint);
+            checkpoint = nextCheckpoint;
+            first = snapshot();
+            assertScopes(first, [2]);
+            assert.deepEqual([...settlementInputs].sort(), [...settlementCutPaths].sort());
+            assert.deepEqual(lookupOriginals(), originals);
+            await checkUnwritten();
+          }
+          const cliRuntime = entry === 'cli' ? await nativeLocalAdoptionRuntimeForTest(platformPackage) : undefined;
+          if (entry === 'cli') assert(cliRuntime);
+          let last = snapshot();
+          const stopped = await stopAfterObservedModelCommit({
+            executable: entry === 'cli' ? join(platformPackage, 'bin/actql-native-client') : process.execPath,
+            args: entry === 'cli' ? nativeArguments(...approvalArgs(checkpoint))
+              : sdkArguments('settlement-observed-approve', reference, checkpoint),
+            cwd: entry === 'cli' ? project : consumer,
+            env: cliRuntime ? {...env, ACTQL_NATIVE_LOCAL_RUNTIME: cliRuntime} : env,
+            timeout: entry === 'cli' ? 90000 : 30000,
+            observe() {
+              last = snapshot();
+              assert(last.calls.length <= count && last.publicIndex === 0 && last.committedResults === 0,
+                'The original owner passed the selected cut');
+              if (last.calls.length === count && last.calls.every(call => call.saved !== null) &&
+                  last.checkpointId === checkpoint && last.expires !== undefined) return last;
+            },
+          }).catch(async error => {
+            await writeFile(join(project, 'settlement-cut-unreached.json'), JSON.stringify({
+              sourceSha, programSha256: digest, cut, entry, last, modelInputs: [...settlementInputs],
+            }, null, 2) + '\n');
+            throw error;
+          });
+          const frozen = stopped.committed;
+          assert.equal(frozen.runId, runId);
+          assert.equal(frozen.checkpointId, checkpoint);
+          assert.match(String(frozen.resolutionCid), /^sha256:[0-9a-f]{64}$/u);
+          assertScopes(frozen, cut === 'after-first' ? [2] : cut === 'during-second' ? [2, 1] : [2, 2]);
+          if (first) {
+            const frozenCalls = new Map(frozen.calls.map(call => [call.attempt, call]));
+            for (const original of first.calls) assert.deepEqual(frozenCalls.get(original.attempt), original);
+          }
+          const originalInputs = [...settlementInputs].sort();
+          assert.equal(originalInputs.length, count);
+          assert(settlementCutPaths.every(path => settlementInputs.has(path)));
+          const cutEvidence = {sourceSha, programSha256: digest, cut, entry, runId, ref,
+            checkpoint, ownerPid: stopped.pid, observerPid: stopped.observerPid, originalInputs, frozen, lookup: originals};
+          await writeFile(join(project, 'settlement-cut.json'), canonicalText(cutEvidence), {flag: 'wx'});
+          assert.deepEqual(lookupOriginals(), originals);
+          await checkUnwritten();
+          assert(frozen.expires !== undefined);
+          const remaining = frozen.expires - Date.now();
+          assert(remaining < 90000, 'Use the original lease expiry');
+          if (remaining >= 0) await delay(remaining + 1);
+
+          const observed = entry === 'cli' ? await native('status', runId, '--json')
+            : await sdk('settlement-status', reference);
+          const observedState = entry === 'cli' ? observed.value : observed.value.state;
+          assertCurrent(observedState);
+          assert.deepEqual([observedState.status, observedState.control?.physical_stop, observedState.result_available],
+            ['resuming', 'unknown', false]);
+          assert.deepEqual(snapshot().calls, frozen.calls);
+          assert.deepEqual([...settlementInputs].sort(), originalInputs);
+          const reconciled = entry === 'cli' ? await native('reconcile', runId, '--json')
+            : await sdk('settlement-reconcile', reference);
+          const resumed: RunState = reconciled.value.state ?? reconciled.value;
+          assertCurrent(resumed);
+          let secondApprovalPid: number | undefined;
+          if (cut === 'after-first') {
+            assert.deepEqual([resumed.status, resumed.control?.physical_stop, resumed.result_available, resumed.checkpoint?.kind],
+              ['waiting_checkpoint', 'confirmed', false, 'model_invocation']);
+            const second = resumed.checkpoint?.id ??
+              (resumed.checkpoint && 'checkpoint_id' in resumed.checkpoint ? resumed.checkpoint.checkpoint_id : undefined);
+            assert(typeof second === 'string' && second !== initialCheckpoint);
+            assert.deepEqual(snapshot().calls, frozen.calls);
+            assert.deepEqual([...settlementInputs].sort(), originalInputs);
+            const completed = entry === 'cli' ? await native(...approvalArgs(second))
+              : await sdk('approve', reference, second);
+            secondApprovalPid = completed.pid;
+          } else {
+            assert.deepEqual([resumed.status, resumed.control?.physical_stop, resumed.result_available],
+              ['succeeded', 'confirmed', true]);
+          }
+          const final = snapshot();
+          assertScopes(final, [2, 2]);
+          assert.equal(final.publicIndex, 1);
+          assert(final.committedResults > 0);
+          assert.equal(final.runId, runId);
+          for (const original of frozen.calls) {
+            assert.deepEqual(final.calls.find(call => call.attempt === original.attempt), original);
+          }
+          assert.deepEqual([...settlementInputs].sort(), expectedSettlementInputs.toSorted());
+          const firstSendsAfterCut = [...settlementInputs].filter(input => !originalInputs.includes(input)).sort();
+          assert.equal(firstSendsAfterCut.length, 4 - count);
+          assert(firstSendsAfterCut.every(input => input.endsWith(':second')));
+          const coldPids: number[] = [];
+          const cold = await (async () => {
+            if (entry === 'sdk') {
+              const result = await sdk('settlement-result', reference);
+              coldPids.push(result.pid);
+              assert.deepEqual(result.value.ref, ref);
+              return result.value;
+            }
+            const status = await native('status', runId, '--json');
+            coldPids.push(status.pid);
+            const results: Record<string, unknown[]> = {};
+            for (const name of ['first', 'answer']) {
+              const command = execFileAsync(process.execPath,
+                [cli, ...nativeArguments('result', runId, '--result', name, '--format', 'jsonl')],
+                {cwd: project, env, timeout: 90000});
+              const {stdout} = await command;
+              assert(command.child.pid);
+              coldPids.push(command.child.pid);
+              results[name] = stdout.trim().split('\n').map(line => JSON.parse(line));
+            }
+            return {state: status.value, results};
+          })();
+          assertCurrent(cold.state);
+          assert.deepEqual([cold.state.status, cold.state.control?.physical_stop, cold.state.result_available],
+            ['succeeded', 'confirmed', true]);
+          if (cut !== 'after-first') assert.equal(cold.state.revision, resumed.revision);
+          for (const name of ['first', 'answer']) {
+            const expected = settlementCutPaths.map(id => ({id, outcome: 'ok'}));
+            assert.deepEqual(cold.results[name].map((row: unknown) => canonicalText(row)).sort(),
+              expected.map(row => canonicalText(row)).sort());
+          }
+          assert.deepEqual(snapshot(), final);
+          assert.deepEqual(lookupOriginals(), originals);
+          await checkUnwritten();
+          assert.equal(restGets, 0);
+          assert.equal(modelSends - before, 4);
+          assert.ifError(failure);
+          const pids = [submittedPid, firstApprovalPid, stopped.observerPid, stopped.pid, observed.pid, reconciled.pid,
+            secondApprovalPid, ...coldPids].filter(pid => pid !== undefined);
+          assert.equal(new Set(pids).size, pids.length);
+          report.push({case: 'shared-lookup-model-settlement-cut', ...cutEvidence,
+            originalState: observedState, final, coldState: cold.state, coldRows: cold.results, coldPids,
+            firstSendsAfterCut, repeatedSends: 0, additionalLookup: 0, reconcilePid: reconciled.pid});
+        };
         let sharedLookupApproval: Awaited<ReturnType<typeof checkSharedLookupCheckpoint>> | undefined;
         let settlementRestart: {cutPid: number; observerPid: number; saved: ReturnType<typeof readOriginalModelCalls>} | undefined;
         let verifyStoreReviewRetired: ReturnType<ReturnType<typeof observeEffectRetirement>> | undefined;
@@ -7300,6 +7529,12 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
           await withdrawInput();
           let checkpoint = submitted.value.checkpoint.checkpoint_id;
+          if (settlementCut !== undefined) {
+            const original = await native('lookup-submission', '--submission-ref-file', basename(reference));
+            assert.deepEqual([original.value.kind, original.value.phase], ['local_submission_lookup', 'ready']);
+            await checkSettlementCut(settlementCut, submitted.pid, runId, checkpoint, original.value.ref);
+            continue;
+          }
           if (sharedLookup) {
             const next = await native('approve', checkpoint, '--signer', 'direct-model-reviewer', '--wait', '--json');
             assert.equal(next.value.run_id, runId);
@@ -7367,6 +7602,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
           await withdrawInput();
           let modelCheckpoint = submitted.value.checkpoint;
+          if (settlementCut !== undefined) {
+            await checkSettlementCut(settlementCut, submitted.pid, runId, modelCheckpoint, submitted.value.ref);
+            continue;
+          }
           if (sharedLookup) {
             const next = await sdk('advance', reference, modelCheckpoint);
             assert.equal(next.value.runId, runId);
@@ -8539,6 +8778,22 @@ try {
     const failures = results.flatMap((result, index) => result.status === 'rejected'
       ? [new Error(cases[index], {cause: result.reason})] : []);
     if (failures.length) throw new AggregateError(failures, 'Saved Pure Lookup Model checks failed');
+  } else if (selection === '--project-shared-lookup-model-settlement-cuts') {
+    const start = report.length;
+    const failures: Error[] = [];
+    for (const cut of Object.keys(sharedLookupSettlementCuts) as SharedLookupSettlementCut[]) {
+      for (const entry of ['cli', 'sdk'] as const) {
+        const name = `lookup-result-settlement-${cut}-${entry}` as const;
+        try {
+          await checkProjectModelApproval(name);
+        } catch (cause) {
+          failures.push(new Error(name, {cause}));
+        }
+      }
+    }
+    assert.equal(report.length - start + failures.length, 6);
+    if (failures.length) throw new AggregateError(failures, 'Installed shared Lookup settlement cuts failed');
+    assert.equal(new Set(report.slice(start).map(result => (result as {programSha256: string}).programSha256)).size, 1);
   } else if (selection === '--local-file-predicates') {
     await checkLocalFilePredicates(true);
   } else if (selection === '--project-file-cancel-read-race') {

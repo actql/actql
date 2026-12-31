@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
 import {channel} from 'node:diagnostics_channel';
 import type {EventEmitter} from 'node:events';
 import type {Socket} from 'node:net';
 import {mock} from 'node:test';
 import {createHash} from 'node:crypto';
 import type {IncomingMessage} from 'node:http';
-import {setImmediate as nextIoTurn} from 'node:timers/promises';
+import {setImmediate as nextIoTurn, setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
 import type {RunState} from '@actql/sdk';
 
@@ -74,6 +75,107 @@ export function stopAfterCommittedModelSettlement({
     }
     return outcome;
   };
+}
+
+export function readModelResponseCommits(path: string, runDefinitionCid: string) {
+  const database = new DatabaseSync(path, {readOnly: true});
+  try {
+    database.exec('BEGIN');
+    const run = database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS body, json_extract(json_extract(CAST(body AS TEXT),
+      '$.run_definition'), '$.run_id') AS runId FROM actql_records
+      WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .get(runDefinitionCid);
+    assert(typeof run?.runId === 'string' && typeof run.record_key === 'string');
+    const rows = database.prepare(`SELECT original.record_key, original.body, settlement.body AS settlement
+      FROM actql_records AS original LEFT JOIN actql_records AS settlement
+        ON settlement.namespace = 'client_model_call_settlements' AND settlement.record_key = original.record_key
+      WHERE original.namespace = 'client_model_call_originals'
+        AND json_extract(CAST(original.body AS TEXT), '$.run_definition_cid') = ?
+      ORDER BY original.record_key`).all(runDefinitionCid);
+    const calls = rows.map(row => {
+      assert(typeof row.record_key === 'string' && row.body instanceof Uint8Array);
+      assert.match(row.record_key, /^sha256:[0-9a-f]{64}$/u);
+      const original = JSON.parse(Buffer.from(row.body).toString('utf8'));
+      assert.equal(original.request_scope_cid, run.record_key);
+      const digest = (body: Uint8Array) => 'sha256:' + createHash('sha256').update(body).digest('hex');
+      const entry = digest(row.body);
+      assert(Number.isSafeInteger(original.slot) && original.slot >= 0);
+      if (row.settlement === null) return {attempt: row.record_key, entry, slot: original.slot as number, saved: null};
+      assert(row.settlement instanceof Uint8Array);
+      const saved = JSON.parse(Buffer.from(row.settlement).toString('utf8'));
+      assert.equal(saved.run_definition_cid, runDefinitionCid);
+      assert.equal(saved.request_scope_cid, run.record_key);
+      assert.equal(saved.attempt_cid, row.record_key);
+      assert.equal(saved.entry_digest, entry);
+      assert.equal(saved.slot, original.slot);
+      assert.match(saved.scope_cid, /^sha256:[0-9a-f]{64}$/u);
+      assert(Number.isSafeInteger(saved.slot) && saved.slot >= 0);
+      assert(saved.evidence.some(({role}: {role: string}) => role === 'model_slot_capture'));
+      return {attempt: row.record_key, entry, slot: original.slot as number, saved: {
+        scope: saved.scope_cid as string, slot: saved.slot as number, digest: digest(row.settlement),
+      }};
+    });
+    assert(typeof run.body === 'string');
+    const durable = JSON.parse(run.body);
+    const current = typeof durable.checkpoint === 'string' ? JSON.parse(durable.checkpoint) : undefined;
+    const checkpointId = typeof current?.checkpoint === 'string'
+      ? JSON.parse(current.checkpoint).checkpoint_id as string : undefined;
+    const lease = typeof current?.resume_intent === 'string' ? JSON.parse(current.resume_intent) : undefined;
+    const expires = lease?.state === 'claimed' ? Number(lease.lease_expires_ms) : undefined;
+    if (expires !== undefined) assert(Number.isSafeInteger(expires));
+
+    // The fixture owns a fresh Journal and publishes exactly its selected Run.
+    const cardinality = database.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
+    const count = (namespace: string) => {
+      const total = cardinality.get(namespace)?.total;
+      assert(typeof total === 'number' && Number.isSafeInteger(total) && total >= 0);
+      return total;
+    };
+    return {runId: run.runId, revision: Number(run.revision), checkpointId,
+      resolutionCid: current?.resolution_cid as string | undefined, expires, calls, publicIndex: count('public_index'),
+      committedResults: count('committed_result')};
+  } finally {database.close();}
+}
+
+export async function stopAfterObservedModelCommit({executable, args, cwd, env, timeout, observe} : {
+  executable: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; timeout: number;
+  observe(): ReturnType<typeof readModelResponseCommits> | undefined;
+}) {
+  // Both clients use the same external SQLite observer and the exact execution owner.
+  const child = spawn(executable, args, {cwd, env, stdio: 'ignore'});
+  let exited = false;
+  const completed = new Promise<{code?: number | null; signal?: NodeJS.Signals | null; error?: Error}>(resolve => {
+    child.once('error', error => {exited = true; resolve({error});});
+    child.once('close', (code, signal) => {exited = true; resolve({code, signal});});
+  });
+  const deadline = Date.now() + timeout;
+  let committed: ReturnType<typeof observe>;
+  try {
+    while (!exited && Date.now() < deadline) {
+      try {
+        const checked = observe();
+        if (checked && child.kill('SIGKILL')) {
+          committed = checked;
+          break;
+        }
+      } catch (error) {
+        const sqlite = error as {code?: string; errcode?: number};
+        if (sqlite.code !== 'ERR_SQLITE_ERROR' || ![5, 6].includes((sqlite.errcode ?? 0) & 255)) throw error;
+      }
+      await delay(1);
+    }
+  } finally {
+    if (!exited && !committed) child.kill('SIGKILL');
+    await completed;
+  }
+  const {error, code, signal} = await completed;
+  assert.ifError(error);
+  assert(committed, `The original owner missed the settlement COMMIT cut (exit ${code}, signal ${signal})`);
+  assert.equal(signal, 'SIGKILL');
+  assert(child.pid);
+  assert.deepEqual(observe(), committed, 'The saved snapshot must survive the original owner');
+  return {pid: child.pid, observerPid: process.pid, committed};
 }
 
 export function readOriginalModelCalls(path: string, runDefinitionCid: string, count: number,
