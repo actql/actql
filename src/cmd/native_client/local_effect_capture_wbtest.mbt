@@ -392,11 +392,18 @@ test "Native Unit Result row funding keeps its own writer beside its decoder" {
   with_local_effect_prefix_result(fn(captured, inputs, execution) raise {
     let (rows, limits) = @mapped.export_limits()
     let index = @mapped.result_index(inputs, "out")
-    let result_export = execution
-      .prepare_effect_result_export(
-        captured, inputs, index, rows, 100, 10000, limits,
-      )
-      .unwrap()
+    let result_export = @local_values.open_effect_input_result_export(
+      captured,
+      inputs,
+      index,
+      execution.original_result_loans(),
+      rows,
+      100,
+      10000,
+      limits,
+      before_row=None,
+      reserve_row_copy=None,
+    ).unwrap()
     defer result_export.close()
     let preparation = @strategy.captured_effect_local_result_export_preparation(
       result_export.captured_export().unwrap(),

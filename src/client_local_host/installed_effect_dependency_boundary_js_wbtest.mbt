@@ -1101,22 +1101,23 @@ fn dependency_boundary_complete_inventory(
       relations,
     )
   }
-  let managed = execution
-    .prepare_effect_result_export(
-      captured_run,
-      inputs,
-      consumer_index,
-      {
-        max_bytes: 1000000,
-        max_nodes: 100000,
-        max_depth: 64,
-        max_text_bytes: 1000000,
-      },
-      100000,
-      1000000,
-      original_keyed_content_workspace().export_limits,
-    )
-    .unwrap()
+  let managed = open_effect_input_result_export(
+    captured_run,
+    inputs,
+    consumer_index,
+    execution.original_result_loans(),
+    {
+      max_bytes: 1000000,
+      max_nodes: 100000,
+      max_depth: 64,
+      max_text_bytes: 1000000,
+    },
+    100000,
+    1000000,
+    original_keyed_content_workspace().export_limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   let (consumer_export, consumer_receipt, consumer_rows) = dependency_boundary_export(
     managed.captured_export().unwrap(),
   )

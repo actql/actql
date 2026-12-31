@@ -1178,8 +1178,17 @@ fn retained_effect_whole_source_export_control(
         let result = @strategy.captured_effect_local_result_at(inputs, index).unwrap()
         assert_eq(@strategy.captured_effect_local_result_task(result), index)
         let owned = match
-          execution.prepare_effect_result_export(
-            captured, inputs, index, row, 1000, 10000, export_limits,
+          open_effect_input_result_export(
+            captured,
+            inputs,
+            index,
+            execution.original_result_loans(),
+            row,
+            1000,
+            10000,
+            export_limits,
+            before_row=None,
+            reserve_row_copy=None,
           ) {
           Ok(value) => value
           Err(ForeignInput) =>

@@ -219,11 +219,18 @@ pub fn open_export(
     Some(max_batch_bytes) => { ..limits, max_batch_bytes, }
   }
   let index = result_index(inputs, "out")
-  let export_owner = execution
-    .prepare_effect_result_export(
-      captured, inputs, index, rows, 100, 10000, limits,
-    )
-    .unwrap()
+  let export_owner = @client_local_host.open_effect_input_result_export(
+    captured,
+    inputs,
+    index,
+    execution.original_result_loans(),
+    rows,
+    100,
+    10000,
+    limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   let exported = export_owner.captured_export().unwrap()
   let preparation = @strategy.captured_effect_local_result_export_preparation(
     exported,

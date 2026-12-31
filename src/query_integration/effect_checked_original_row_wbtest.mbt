@@ -95,11 +95,18 @@ test "actual Captured Mapping uses only its original typed Result row and curren
     .unwrap()
   let (rows, limits) = @mapped.export_limits()
   let index = @mapped.result_index(inputs, "out")
-  let separate_owner = execution
-    .prepare_effect_result_export(
-      captured, inputs, index, rows, 100, 10000, limits,
-    )
-    .unwrap()
+  let separate_owner = @client_local_host.open_effect_input_result_export(
+    captured,
+    inputs,
+    index,
+    execution.original_result_loans(),
+    rows,
+    100,
+    10000,
+    limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   let separate_export = separate_owner.captured_export().unwrap()
   let foreign_plan = @strategy.prepare_captured_effect_proposal_plan(
     inputs, 0, 10, 10000,
@@ -210,11 +217,18 @@ test "captured Mapping funds original changes and selector before their writers"
   let (captured, inputs, execution) = checked_original_update_execution()
   let (rows, limits) = @mapped.export_limits()
   let index = @mapped.result_index(inputs, "out")
-  let owner = execution
-    .prepare_effect_result_export(
-      captured, inputs, index, rows, 100, 10000, limits,
-    )
-    .unwrap()
+  let owner = @client_local_host.open_effect_input_result_export(
+    captured,
+    inputs,
+    index,
+    execution.original_result_loans(),
+    rows,
+    100,
+    10000,
+    limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   let preparation = @strategy.captured_effect_local_result_export_preparation(
     owner.captured_export().unwrap(),
   )
@@ -361,11 +375,18 @@ test "source-free CREATE funds exact proposal bytes and refuses a cancelled prop
   let (captured, inputs, execution) = @mapped.execute(prepared)
   let (rows, limits) = @mapped.export_limits()
   let result_index = @mapped.result_index(inputs, "out")
-  let owner = execution
-    .prepare_effect_result_export(
-      captured, inputs, result_index, rows, 100, 10000, limits,
-    )
-    .unwrap()
+  let owner = @client_local_host.open_effect_input_result_export(
+    captured,
+    inputs,
+    result_index,
+    execution.original_result_loans(),
+    rows,
+    100,
+    10000,
+    limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   defer {
     owner.close()
     @mapped.close(captured, inputs, execution)

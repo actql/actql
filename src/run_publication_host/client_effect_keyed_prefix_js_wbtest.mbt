@@ -889,11 +889,18 @@ fn check_split_keyed_result_and_writer(
   } nobreak {
     fail("the Writer's private Result is pinned")
   }
-  let private_result = execution
-    .prepare_effect_result_export(
-      captured, pins, index, row_limits, 10000, 20000, result_limits,
-    )
-    .unwrap()
+  let private_result = @local_query_time.open_effect_input_result_export(
+    captured,
+    pins,
+    index,
+    execution.original_result_loans(),
+    row_limits,
+    10000,
+    20000,
+    result_limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   let held = private_result.captured_export().unwrap()
   let pending = @strategy.captured_effect_local_result_export_preparation(held)
   while !@execution.advance_completed_result_relation_export(pending, 256).unwrap().0 {

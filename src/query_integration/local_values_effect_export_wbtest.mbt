@@ -87,11 +87,18 @@ test "Local Values Effect export binds each original local Result and keeps empt
     let (rows, limits) = @mapped.export_limits()
     for name in ["out", "other"] {
       let index = @mapped.result_index(inputs, name)
-      let value = execution
-        .prepare_effect_result_export(
-          captured, inputs, index, rows, 100, 10000, limits,
-        )
-        .unwrap()
+      let value = @client_local_host.open_effect_input_result_export(
+        captured,
+        inputs,
+        index,
+        execution.original_result_loans(),
+        rows,
+        100,
+        10000,
+        limits,
+        before_row=None,
+        reserve_row_copy=None,
+      ).unwrap()
       let exported = value.captured_export().unwrap()
       assert_true(
         @strategy.captured_effect_local_result_export_retained(inputs, exported),
@@ -140,20 +147,47 @@ test "Local Values Effect export refuses a same-byte foreign Run or pin set befo
   let (foreign, foreign_inputs, foreign_execution) = values_effect_export_fixture()
   let (rows, limits) = @mapped.export_limits()
   assert_true(
-    execution.prepare_effect_result_export(
-      foreign, foreign_inputs, 0, rows, 100, 10000, limits,
+    @client_local_host.open_effect_input_result_export(
+      foreign,
+      foreign_inputs,
+      0,
+      execution.original_result_loans(),
+      rows,
+      100,
+      10000,
+      limits,
+      before_row=None,
+      reserve_row_copy=None,
     )
     is Err(@client_local_host.ForeignInput),
   )
   assert_true(
-    execution.prepare_effect_result_export(
-      captured, foreign_inputs, 0, rows, 100, 10000, limits,
+    @client_local_host.open_effect_input_result_export(
+      captured,
+      foreign_inputs,
+      0,
+      execution.original_result_loans(),
+      rows,
+      100,
+      10000,
+      limits,
+      before_row=None,
+      reserve_row_copy=None,
     )
     is Err(@client_local_host.ForeignInput),
   )
   assert_true(
-    execution.prepare_effect_result_export(
-      captured, inputs, -1, rows, 100, 10000, limits,
+    @client_local_host.open_effect_input_result_export(
+      captured,
+      inputs,
+      -1,
+      execution.original_result_loans(),
+      rows,
+      100,
+      10000,
+      limits,
+      before_row=None,
+      reserve_row_copy=None,
     )
     is Err(@client_local_host.MissingResult),
   )
@@ -168,11 +202,18 @@ test "Local Values Effect export observes original alias retirement without clos
   let (captured, inputs, execution) = values_effect_export_fixture()
   let (rows, limits) = @mapped.export_limits()
   let index = @mapped.result_index(inputs, "out")
-  let value = execution
-    .prepare_effect_result_export(
-      captured, inputs, index, rows, 100, 10000, limits,
-    )
-    .unwrap()
+  let value = @client_local_host.open_effect_input_result_export(
+    captured,
+    inputs,
+    index,
+    execution.original_result_loans(),
+    rows,
+    100,
+    10000,
+    limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   let exported = value.captured_export().unwrap()
   let borrow = @strategy.captured_effect_local_result_borrow(
     @strategy.captured_effect_local_result_export_result(exported),
@@ -196,46 +237,83 @@ test "Local Values Effect export keeps original row and field bounds without los
   let (rows, limits) = @mapped.export_limits()
   let index = @mapped.result_index(inputs, "out")
   assert_true(
-    execution.prepare_effect_result_export(
+    @client_local_host.open_effect_input_result_export(
       captured,
       inputs,
       index,
+      execution.original_result_loans(),
       { ..rows, max_bytes: 1, },
       100,
       10000,
       limits,
+      before_row=None,
+      reserve_row_copy=None,
     )
     is Err(@client_local_host.Bridge(_)),
   )
   assert_true(
-    execution.prepare_effect_result_export(
+    @client_local_host.open_effect_input_result_export(
       captured,
       inputs,
       index,
+      execution.original_result_loans(),
       rows,
       100,
       10000,
       { ..limits, max_result_fields: 0, },
+      before_row=None,
+      reserve_row_copy=None,
     )
     is Err(@client_local_host.Export(_)),
   )
-  let value = execution
-    .prepare_effect_result_export(
-      captured, inputs, index, rows, 100, 10000, limits,
-    )
-    .unwrap()
+  let value = @client_local_host.open_effect_input_result_export(
+    captured,
+    inputs,
+    index,
+    execution.original_result_loans(),
+    rows,
+    100,
+    10000,
+    limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   let (receipt, actual) = values_effect_export_test_finish(
     value.captured_export().unwrap(),
   )
   assert_eq(actual, ["{\"value\":1}"])
   @execution.cancel_completed_relation_export_receipt(receipt)
   value.close()
-  @mapped.close(captured, inputs, execution)
   assert_true(
-    execution.prepare_effect_result_export(
-      captured, inputs, index, rows, 100, 10000, limits,
+    @client_local_host.open_effect_input_result_export(
+      captured,
+      inputs,
+      index,
+      @client_local_host.no_local_result_producer(),
+      rows,
+      100,
+      10000,
+      limits,
+      before_row=None,
+      reserve_row_copy=None,
     )
     is Err(@client_local_host.MissingOutput),
+  )
+  @mapped.close(captured, inputs, execution)
+  assert_true(
+    @client_local_host.open_effect_input_result_export(
+      captured,
+      inputs,
+      index,
+      execution.original_result_loans(),
+      rows,
+      100,
+      10000,
+      limits,
+      before_row=None,
+      reserve_row_copy=None,
+    )
+    is Err(@client_local_host.ForeignInput),
   )
 }
 
@@ -378,11 +456,18 @@ test "Result exporter selection keeps Resident bridge ownership and revoked pins
       ),
     ),
   )
-  let managed = execution
-    .prepare_effect_result_export(
-      captured, inputs, index, rows, 100, 10000, limits,
-    )
-    .unwrap()
+  let managed = @client_local_host.open_effect_input_result_export(
+    captured,
+    inputs,
+    index,
+    execution.original_result_loans(),
+    rows,
+    100,
+    10000,
+    limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   let exported = managed.captured_export().unwrap()
   assert_true(
     @strategy.captured_effect_local_result_export_retained(inputs, exported),
@@ -409,11 +494,18 @@ test "Effect export refuses a pin retired inside availability without retiring C
   })
   let (rows, limits) = @mapped.export_limits()
   let index = @mapped.result_index(inputs, "out")
-  let value = execution
-    .prepare_effect_result_export(
-      captured, inputs, index, rows, 100, 10000, limits,
-    )
-    .unwrap()
+  let value = @client_local_host.open_effect_input_result_export(
+    captured,
+    inputs,
+    index,
+    execution.original_result_loans(),
+    rows,
+    100,
+    10000,
+    limits,
+    before_row=None,
+    reserve_row_copy=None,
+  ).unwrap()
   let mut released = false
   retire = Some(() => {
     released = @strategy.release_captured_effect_inputs(inputs)

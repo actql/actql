@@ -103,40 +103,6 @@ fn select_local_result_export_original(
 }
 
 ///|
-/// Export the selected local Result occurrence from the same completed Values
-/// generation. Local Result indexes come from the original captured inventory;
-/// a public Named Result index, equal row bytes or another Run cannot replace it.
-pub fn LocalValuesExecution::prepare_effect_result_export(
-  self : LocalValuesExecution,
-  captured : @strategy.CapturedEffectRunDAG,
-  inputs : @strategy.CapturedEffectInputs,
-  local_result : Int32,
-  row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int32,
-  bridge_max_name_bytes : Int32,
-  limits : @publication_host.PublicationOutputExportLimits,
-  before_row~ : ((String) -> Bool)? = None,
-  reserve_row_copy~ : ((Int64, Int64) -> Bool)? = None,
-) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue] {
-  guard self.available.val else { return Err(MissingOutput) }
-  guard physical_equal(@strategy.captured_effect_run_dag(captured), self.run) else {
-    return Err(ForeignInput)
-  }
-  open_effect_input_result_export(
-    captured,
-    inputs,
-    local_result,
-    self.original_result_loans(),
-    row_limits,
-    bridge_max_entries,
-    bridge_max_name_bytes,
-    limits,
-    before_row~,
-    reserve_row_copy~,
-  )
-}
-
-///|
 /// Use the original Effect input and its producer table to open one export.
 pub fn open_effect_input_result_export(
   captured : @strategy.CapturedEffectRunDAG,
