@@ -863,8 +863,17 @@ export async function runNativeSaveBeforeAllocationCancellationScenario({root, b
   const installation = await run(['init', ...template, project], root);
   assert.equal(installation.signal, null, installation.stderr);
   assert.equal(installation.code, 0, installation.stderr);
-  const command = (args: readonly string[]) => run(args, project);
   const {names, program} = cancellationProgram();
+  return assertNativeSaveBeforeAllocationCancellation({project, binary, environment, run, names, program, headerRace});
+}
+
+async function assertNativeSaveBeforeAllocationCancellation({project, binary, environment, run,
+  names, program, headerRace}: {
+  project: string; binary: string; environment: NodeJS.ProcessEnv;
+  run: (args: readonly string[], cwd: string) => Promise<CommandResult>;
+  names: readonly string[]; program: unknown; headerRace: boolean;
+}) {
+  const command = (args: readonly string[]) => run(args, project);
   const input = 'cancel-save.json', submission = 'original-submission.json', reference = 'original-run.json';
   await writeFile(join(project, input), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
   const args = ['run', input, '--format', 'json', '--json'];
@@ -891,6 +900,7 @@ export async function runNativeSaveBeforeAllocationCancellationScenario({root, b
     assert(entry && typeof entry.record_key === 'string' && entry.revision === 0,
       'a cancellable save must retain its original entry before the first allocation');
     assert.equal(writes.get()!.count, 0);
+    const verifyStarts = observeFileStarts(db, true);
     const indexes = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
     assert.equal(indexes.length, 1);
     await writeFile(join(project, submission), asBody(indexes[0]!.body), {mode: 0o600, flag: 'wx'});
@@ -941,6 +951,7 @@ export async function runNativeSaveBeforeAllocationCancellationScenario({root, b
     }
     const final = json(await command(['--mode', 'local', 'status', ...selector, '--json']));
     assert.deepEqual(final.ref, found.ref);
+    assert.equal(final.state.run_id, found.requestId);
     assert.equal(final.state.status, 'cancelled');
     assert.equal(final.cancellation_requested, true);
     assert.equal(final.state.control?.physical_stop, 'confirmed');
@@ -949,6 +960,7 @@ export async function runNativeSaveBeforeAllocationCancellationScenario({root, b
     assert.equal(writes.get()!.count, 0);
     assert.equal(mark.get(), undefined, 'the terminal Write must retire the save entry');
     assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);
+    verifyStarts();
     return {mode: headerRace ? 'header-race' : 'before-allocation', allocations: 0, results: names.length,
       runId: final.state.run_id, savePid: saving.child.pid, cancelPid: cancel.pid, lookupPid: lookup.pid};
   } finally {
@@ -1245,13 +1257,14 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
 }) {
   const reports = [];
   const fixture = await readFile(new URL('./fixtures/native-file-task-boundary.json', import.meta.url), 'utf8');
-  for (const caseName of ['whole-file', 'whole-set', 'export', 'acquisition'] as const) {
+  for (const caseName of ['whole-file', 'whole-set', 'export', 'acquisition', 'save-header'] as const) {
     const project = join(root, 'file-currentness-' + caseName);
     const init = await run(['init', '--template', 'churn-risk-mock', project], root);
     assert.equal(init.signal, null, init.stderr);
     assert.equal(init.code, 0, init.stderr);
     const program = JSON.parse(fixture);
-    if (caseName === 'export') {
+    const shortProgram = caseName === 'export' || caseName === 'save-header';
+    if (shortProgram) {
       // Keep the real two-stage capture/compute route and its Named Result.
       // The stop cases use the longer chain to expose a kernel yield.
       program.stages.length = 2;
@@ -1262,7 +1275,7 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
     const path = join(project, 'mock/data.json');
     const data = JSON.parse(await readFile(path, 'utf8'));
     const table = data.snowflake.usage_30d;
-    const count = caseName === 'export' ? table.rows.length : 24;
+    const count = shortProgram ? table.rows.length : 24;
     const seed = table.rows;
     table.rows = Array.from({length: count}, (_, index) => ({
       ...seed[index % seed.length],
@@ -1285,7 +1298,7 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       {...main.steps.at(-1), from: 'matched'}];
       program.stages.splice(1, 0, second);
     }
-    if (caseName !== 'export') {
+    if (!shortProgram) {
       const main = program.stages.find((stage: {id: string}) => stage.id === 'main');
       for (const step of main.steps) {
         if (step.from === 'records') step.from = 'ordered';
@@ -1297,6 +1310,15 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
     await writeFile(join(project, file), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
     const {report} = json(await run(['check', file, '--format', 'json', '--json'], project));
     assert.equal(report.runnable.verdict, 'yes');
+    if (caseName === 'save-header') {
+      const saved = await assertNativeSaveBeforeAllocationCancellation({project, binary, environment, run,
+        names: Object.keys(program.results).sort(), program, headerRace: true});
+      assert.deepEqual(await readFile(path, 'utf8'), source);
+      const report = {caseName, ...saved};
+      console.log('ACTQL_NATIVE_FILE_CURRENTNESS ' + JSON.stringify(report));
+      reports.push(report);
+      continue;
+    }
     const database = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
     const observation = caseName === 'whole-file' ? await watchFileAcquisition(path) : undefined;
     const child = stoppedNative(binary, ['run', file, '--format', 'json', '--json'], project, {
