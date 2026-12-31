@@ -88,7 +88,11 @@ pub fn select_client_installed_keyed_source(
 ) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
   select_client_source_keyed_acquisition(KeyedPure(prepared), prepared).bind(value => {
     if value is Some(keyed) &&
-      client_keyed_installed_dag_input(prepared, keyed) is None {
+      @strategy_view.graph_checked_source_lookup_port(
+        prepared.graph,
+        keyed.check,
+      )
+      is None {
       Err(ForeignPipeline)
     } else {
       Ok(value)

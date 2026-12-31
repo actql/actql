@@ -382,9 +382,21 @@ test "saved composed INFER retains both original Sources same graph policy and c
   let original_graph = client_compiled_run_infers(compiled)[0]
   let inverse_graph = client_compiled_run_infers(inverse)[0]
   assert_eq(inverse_graph.graph.wire, original_graph.graph.wire)
+  // Two captured Units precede the separate local JOIN and Model Tasks.
+  // The persisted model must resolve the same actual receiving operation.
+  let original_task = @strategy.graph_stage_operation_task(prepared.graph, 2, 3)
+  assert_eq(original_task, Some(original_graph.task))
+  assert_eq(
+    @strategy.graph_stage_operation_task(restored.prepared.graph, 2, 3),
+    original_task,
+  )
   assert_eq(
     (inverse_graph.task, inverse_graph.stage, inverse_graph.source_ordinal),
-    (2, 2, 3),
+    (original_graph.task, 2, 3),
+  )
+  assert_eq(
+    @strategy.graph_task_target(restored.prepared.graph, inverse_graph.task),
+    Some(@pipeline.Step(3)),
   )
   assert_true(physical_equal(inverse_graph.owner, restored.prepared))
   assert_false(physical_equal(inverse_graph.owner, prepared))

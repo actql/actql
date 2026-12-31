@@ -1470,8 +1470,6 @@ pub fn client_keyed_acquisition_source_evidence_facts(ClientKeyedAcquisition) ->
 
 pub fn client_keyed_direct_acquisition_coordinates(ClientKeyedAcquisition) -> (Int32, Int32, Int32)?
 
-pub fn client_keyed_installed_dag_input(PreparedClientProgram, ClientKeyedAcquisition) -> ClientKeyedDAGInput?
-
 pub fn client_keyed_left_read_rows(ClientKeyedLeftRead) -> Int32?
 
 pub fn client_keyed_lookup_acquisition(ClientKeyedLookupInput) -> ClientKeyedAcquisition
@@ -1523,8 +1521,6 @@ pub fn client_keyed_native_left_relation(ClientKeyedLookupInput) -> ClientKeyedN
 pub fn client_keyed_native_source_evidence(ClientKeyedLookupInput, Int32) -> ClientKeyedNativeSourceEvidence?
 
 pub fn client_keyed_native_source_index(ClientKeyedLookupInput, Int32) -> Int32?
-
-pub fn client_keyed_pending_dag_input(PreparedClientProgram, ClientKeyedAcquisition) -> Int32?
 
 pub fn client_keyed_preview_provenance(ClientKeyedLookupInput, @run_publication.PublicationContract) -> ClientKeyedPreviewProvenance?
 
@@ -6652,12 +6648,6 @@ pub(all) enum ClientKeyedAcquisitionIssue {
   ForeignKeyedJoin
   ForeignPipeline
 }
-
-pub(all) enum ClientKeyedDAGInput {
-  CapturedLeft(Int32)
-  CompletedLeftPrefix(Int32)
-}
-pub fn ClientKeyedDAGInput::task(Self) -> Int32
 
 type ClientKeyedFileLocator
 
