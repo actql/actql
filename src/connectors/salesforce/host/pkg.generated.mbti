@@ -114,7 +114,7 @@ pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> (Array[
 
 pub fn salesforce_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 
-pub fn single_write_request_matches_preview_footprint(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, Int32) -> Bool raise SalesforceEffectRequestRecoveryIssue
+pub fn single_write_request_matches_preview_footprint(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, Int32) -> Result[Bool, @catalog.WriteCollectionRequestIssue]
 
 pub fn site_binding_matches(InstalledSalesforceSite, @catalog.CatalogObservationBinding) -> Bool
 

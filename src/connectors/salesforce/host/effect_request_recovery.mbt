@@ -48,11 +48,16 @@ pub fn recover_effect_preview_single_write_request(
     Err(issue) => raise RecoveryRequest(issue)
   }
   if @publication.effect_preview_member_kind(preview, member_index) !=
-    Some(@catalog.single_write_request_effect_kind(request)) ||
-    !single_write_request_matches_preview_footprint(
+    Some(@catalog.single_write_request_effect_kind(request)) {
+    raise InvalidPreviewRow
+  }
+  match
+    single_write_request_matches_preview_footprint(
       preview, member_index, change_index, request, max_identity_bytes,
     ) {
-    raise InvalidPreviewRow
+    Ok(true) => ()
+    Ok(false) => raise InvalidPreviewRow
+    Err(issue) => raise PreviewFootprint(issue)
   }
   let actual_request_cid = match
     @catalog.single_write_request_cid(
@@ -76,44 +81,46 @@ pub fn single_write_request_matches_preview_footprint(
   row_index : Int32,
   request : @catalog.SingleWriteRequest,
   max_identity_bytes : Int32,
-) -> Bool raise SalesforceEffectRequestRecoveryIssue {
+) -> Result[Bool, @catalog.WriteCollectionRequestIssue] {
   guard @publication.effect_preview_member_footprint(preview, member_index)
     is Some(footprint) else {
-    return false
+    return Ok(false)
   }
   if @publication.effect_preview_row_intended_value_wire(
       preview, member_index, row_index,
     ) !=
     Some(@catalog.single_write_request_value(request)) {
-    return false
+    return Ok(false)
   }
   if @publication.effect_preview_footprint_provider_namespace(footprint) !=
     "salesforce" ||
     @publication.effect_preview_footprint_resource_kind(footprint) !=
     @catalog.single_write_request_resource(request) {
-    return false
+    return Ok(false)
   }
   let boundary = match
     @catalog.single_write_request_boundary_cid(request, max_identity_bytes) {
     Ok(value) => value
-    Err(issue) => raise PreviewFootprint(issue)
+    Err(issue) => return Err(issue)
   }
   if @publication.effect_preview_footprint_provider_boundary_cid(footprint) !=
     boundary {
-    return false
+    return Ok(false)
   }
   let target = match
     @catalog.single_write_request_target_identity(request, max_identity_bytes) {
     Ok(value) => value
-    Err(issue) => raise PreviewFootprint(issue)
+    Err(issue) => return Err(issue)
   }
   match target {
     None =>
-      (
-        @publication.effect_preview_footprint_kind(footprint) == "collection" ||
-        @publication.effect_preview_footprint_kind(footprint) == "opaque"
-      ) &&
-      @publication.effect_preview_footprint_target_count(footprint) == 0
+      Ok(
+        (
+          @publication.effect_preview_footprint_kind(footprint) == "collection" ||
+          @publication.effect_preview_footprint_kind(footprint) == "opaque"
+        ) &&
+        @publication.effect_preview_footprint_target_count(footprint) == 0,
+      )
     Some(target) => {
       if @publication.effect_preview_footprint_kind(footprint) !=
         "exact_targets" ||
@@ -121,7 +128,7 @@ pub fn single_write_request_matches_preview_footprint(
           footprint,
         ) !=
         @catalog.write_target_scheme_cid(target) {
-        return false
+        return Ok(false)
       }
       for
         index in 0..<@publication.effect_preview_footprint_target_count(
@@ -133,18 +140,14 @@ pub fn single_write_request_matches_preview_footprint(
               preview, member_index, row_index,
             )
             is Some(correlation) else {
-            return false
+            return Ok(false)
           }
-          return match
-            @catalog.single_write_request_matches_preview_row_target(
-              request, correlation, max_identity_bytes,
-            ) {
-            Ok(value) => value
-            Err(issue) => raise PreviewFootprint(issue)
-          }
+          return @catalog.single_write_request_matches_preview_row_target(
+            request, correlation, max_identity_bytes,
+          )
         }
       }
-      false
+      Ok(false)
     }
   }
 }

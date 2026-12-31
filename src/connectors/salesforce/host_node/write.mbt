@@ -376,69 +376,12 @@ pub fn salesforce_single_write_request_matches_preview_footprint(
   request : @catalog.SingleWriteRequest,
   max_identity_bytes : Int32,
 ) -> Bool raise SalesforceCatalogBridgeIssue {
-  guard @publication.effect_preview_member_footprint(preview, member_index)
-    is Some(footprint) else {
-    return false
-  }
-  if @publication.effect_preview_row_intended_value_wire(
-      preview, member_index, row_index,
-    ) !=
-    Some(@catalog.single_write_request_value(request)) {
-    return false
-  }
-  if @publication.effect_preview_footprint_provider_namespace(footprint) !=
-    "salesforce" ||
-    @publication.effect_preview_footprint_resource_kind(footprint) !=
-    @catalog.single_write_request_resource(request) {
-    return false
-  }
-  let boundary = salesforce_single_write_request_boundary_cid(
-    request, max_identity_bytes,
-  )
-  if @publication.effect_preview_footprint_provider_boundary_cid(footprint) !=
-    boundary {
-    return false
-  }
   match
-    salesforce_single_write_request_target_identity(request, max_identity_bytes) {
-    None =>
-      (
-        @publication.effect_preview_footprint_kind(footprint) == "collection" ||
-        @publication.effect_preview_footprint_kind(footprint) == "opaque"
-      ) &&
-      @publication.effect_preview_footprint_target_count(footprint) == 0
-    Some(target) => {
-      if @publication.effect_preview_footprint_kind(footprint) !=
-        "exact_targets" ||
-        @publication.effect_preview_footprint_resource_identity_scheme_cid(
-          footprint,
-        ) !=
-        @catalog.write_target_scheme_cid(target) {
-        return false
-      }
-      for
-        index in 0..<@publication.effect_preview_footprint_target_count(
-          footprint,
-        ) {
-        if @publication.effect_preview_footprint_target_cid(footprint, index) ==
-          Some(@catalog.write_target_object_cid(target)) {
-          guard @publication.effect_preview_row_correlation_wire(
-              preview, member_index, row_index,
-            )
-            is Some(correlation) else {
-            return false
-          }
-          return match
-            @catalog.single_write_request_matches_preview_row_target(
-              request, correlation, max_identity_bytes,
-            ) {
-            Ok(value) => value
-            Err(issue) => raise WriteCollectionRequest(issue)
-          }
-        }
-      }
-      false
-    }
+    @salesforce_host.single_write_request_matches_preview_footprint(
+      preview, member_index, row_index, request, max_identity_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise WriteCollectionRequest(issue)
   }
 }
 
