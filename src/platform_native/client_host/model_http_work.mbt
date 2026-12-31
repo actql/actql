@@ -272,7 +272,7 @@ fn prepare_owned_native_client_model_http_work(
       output_receivers.unwrap_or([]),
     ) &&
     installation.originals_for(execution) is Some((provider, _, _)) &&
-    limits.model.max_items > 0 &&
+    limits.model.max_items >= 0 &&
     check_native_model_raw_policy_original(
       installation.run_policy.raw.data,
       @host.client_compiled_run_infer_observation_policy(compiled),
