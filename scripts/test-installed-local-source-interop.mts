@@ -2529,7 +2529,8 @@ async function checkInstalledProjectQuery(
       }
     }
     const output = native('result', run.run_id, '--result', 'main', '--format', 'jsonl');
-    assert.deepEqual(output.stdout.trim().split('\n').map(line => JSON.parse(line)), expected);
+    const jsonl = output.stdout.trim();
+    assert.deepEqual(jsonl === '' ? [] : jsonl.split('\n').map(line => JSON.parse(line)), expected);
     const cold = sdk('cold', replay);
     assert.notEqual(cold.pid, submitted.pid);
     assert.deepEqual(JSON.parse(cold.stdout), {reopened: 2, rows: expected.length, addedStarts: 0});
