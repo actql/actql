@@ -131,27 +131,37 @@ fn captured_control_authorized(
 }
 
 ///|
-// Per-operation capability, not a restriction on legal Programs. In
-// particular a fused prefix, Effect, captured acquisition or raw Input does
-// not acquire a manufactured logical boundary by installing a controller.
+/// The logical operation exposed by an independent Task. Merely having a
+/// terminal operation in a fused interval does not expose its intermediate
+/// output or install a control/observation capability.
+pub fn checked_task_independent_operation(
+  graph : CheckedDAG,
+  task : Int32,
+) -> @graph.TaskInterval? {
+  guard graph_task_interval(graph, task) is Some(interval) &&
+    interval.end - interval.first == 1 &&
+    graph_task_target(graph, task) == Some(@pipeline.Step(interval.first)) else {
+    return None
+  }
+  Some(interval)
+}
+
+///|
 fn independent_control_operation(
   graph : CheckedDAG,
   stage : Int32,
   task : Int32,
   entry~ : Bool = false,
 ) -> Int32? {
-  guard @checked.unit_pipeline(graph_program(graph), stage) is Some(pipeline) &&
-    graph_task_interval(graph, task) is Some(interval) &&
+  guard checked_task_independent_operation(graph, task) is Some(interval) &&
     interval.unit == stage &&
-    interval.end == interval.first + 1 &&
-    graph_task_target(graph, task) == Some(@pipeline.Step(interval.first)) else {
+    @checked.unit_pipeline(graph_program(graph), stage) is Some(pipeline) else {
     return None
   }
-  let selected = interval.first
-  if entry && @pipeline.serialization_order(pipeline, selected) is Some(_) {
+  if entry && @pipeline.serialization_order(pipeline, interval.first) is Some(_) {
     return None
   }
-  Some(selected)
+  Some(interval.first)
 }
 
 ///|

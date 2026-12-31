@@ -124,21 +124,18 @@ fn resident_task_result_definitions(
   task : Int32,
 ) -> Result[Array[String], @publication.PublicationInventoryIssue] {
   let graph = @host.prepared_client_graph(prepared)
-  if task < 0 || task >= @strategy.graph_task_count(graph) {
+  guard @strategy.graph_task_output_ports(graph, task) is Some(ports) else {
     return Err(InvalidTask(task))
   }
   let program = @strategy.graph_program_definition_cid(graph)
   let definitions : Array[String] = []
-  for index in 0..<@strategy.graph_result_count(graph) {
-    if @strategy.graph_result_task(graph, index) == Some(task) {
-      guard @strategy.graph_result_name(graph, index) is Some(name) else {
-        return Err(InvalidIndex)
-      }
-      match @publication.prepare_result_definition(program, name) {
-        Ok(definition) =>
-          definitions.push(@publication.result_definition_cid(definition))
-        Err(issue) => return Err(ResultDefinition(issue))
-      }
+  for port in ports {
+    guard port is TaskNamedOutput(occurrence) else { continue }
+    let name = @execution.managed_result_occurrence_name(occurrence)
+    match @publication.prepare_result_definition(program, name) {
+      Ok(definition) =>
+        definitions.push(@publication.result_definition_cid(definition))
+      Err(issue) => return Err(ResultDefinition(issue))
     }
   }
   Ok(definitions)

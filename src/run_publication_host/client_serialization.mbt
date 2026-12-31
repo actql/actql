@@ -42,16 +42,12 @@ fn[T] client_graph_serialization_occurrences_into(
 ) -> T {
   let occurrences = make()
   for task in 0..<@strategy.graph_task_count(graph) {
-    guard @strategy.graph_task_owner(graph, task) is Some(preparation) else {
+    guard @strategy.graph_task_owner(graph, task) is Some(preparation) &&
+      @strategy.graph_task_interval(graph, task) is Some(interval) else {
       continue
     }
     let pipeline = @lower.pipeline(@lower.bound_preparation(preparation))
-    let count = @pipeline.step_count(pipeline)
-    guard client_task_output_step(graph, task, count) is Some(last) else {
-      continue
-    }
-    let first = @strategy.graph_task_selected_step(graph, task).unwrap_or(0)
-    for step in first..<(last + 1) {
+    for step in interval.first..<interval.end {
       if @pipeline.serialization_order(pipeline, step) is Some(_) {
         append(occurrences, (task, step))
       }
@@ -244,14 +240,9 @@ fn prepare_client_graph_serialization(
   guard @strategy.graph_task_owner(graph, task) is Some(preparation) else {
     return Err(MissingTask)
   }
-  let count = @pipeline.step_count(
-    @lower.pipeline(@lower.bound_preparation(preparation)),
-  )
-  guard client_task_output_step(graph, task, count) is Some(last) else {
-    return Err(OutsideTask)
-  }
-  let first = @strategy.graph_task_selected_step(graph, task).unwrap_or(0)
-  if step < first || step > last {
+  guard @strategy.graph_task_interval(graph, task) is Some(interval) &&
+    step >= interval.first &&
+    step < interval.end else {
     return Err(OutsideTask)
   }
   @lower.prepare_serialization(preparation, step, max_work~).map_err(issue => {

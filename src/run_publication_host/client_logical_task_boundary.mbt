@@ -154,29 +154,18 @@ fn project_client_logical_task_boundary(
   }
   let graph = prepared.graph
   let task = @strategy.captured_task_boundary_task(observed)
-  guard @strategy.graph_task_unit_index(graph, task) is Some(stage) &&
-    @checked.unit_pipeline(@strategy.graph_program(graph), stage)
-    is Some(pipeline) else {
+  guard @strategy.graph_task_interval(graph, task) is Some(interval) else {
     return Err(MissingOriginalOccurrence)
   }
-  let selected = @strategy.graph_task_selected_step(graph, task)
-  let index = match selected {
-    Some(index) => index
-    None => {
-      let count = @pipeline.step_count(pipeline)
-      if count == 0 {
-        return Ok(NotProjected(NoLogicalOperation))
-      }
-      if !(@strategy.graph_task_prefix_end(graph, task) == Some(0) ||
-        (@strategy.graph_task_prefix_end(graph, task) is None && count == 1)) {
-        return Ok(NotProjected(FusedPhysicalTask))
-      }
-      guard @strategy.graph_task_target(graph, task) is Some(@pipeline.Step(0)) else {
-        return Ok(NotProjected(FusedPhysicalTask))
-      }
-      0
-    }
+  if interval.first == interval.end {
+    return Ok(NotProjected(NoLogicalOperation))
   }
+  guard @strategy.checked_task_independent_operation(graph, task)
+    is Some(operation) else {
+    return Ok(NotProjected(FusedPhysicalTask))
+  }
+  let stage = operation.unit
+  let index = operation.first
   if @strategy.graph_stage_operation_task(graph, stage, index) != Some(task) {
     return Err(MissingOriginalOccurrence)
   }
@@ -392,23 +381,10 @@ pub fn index_client_logical_relation_sample_outputs(
         is Some(task) &&
         @strategy.graph_stage_operation_task(graph, stage, ordinal) ==
         Some(task) &&
-        @checked.unit_pipeline(@strategy.graph_program(graph), stage)
-        is Some(pipeline) else {
-        continue
-      }
-      let independent = match @strategy.graph_task_selected_step(graph, task) {
-        Some(selected) => selected == ordinal
-        None =>
-          ordinal == 0 &&
-          (
-            @strategy.graph_task_prefix_end(graph, task) == Some(0) ||
-            (
-              @strategy.graph_task_prefix_end(graph, task) is None &&
-              @pipeline.step_count(pipeline) == 1
-            )
-          )
-      }
-      if !independent {
+        @strategy.checked_task_independent_operation(graph, task)
+        is Some(operation) &&
+        operation.unit == stage &&
+        operation.first == ordinal else {
         continue
       }
       match client_logical_relation_output(step) {

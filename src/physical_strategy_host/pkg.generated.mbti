@@ -628,6 +628,8 @@ pub fn checked_task_identity(@physical_strategy.CheckedTaskReference) -> @physic
 
 pub fn checked_task_identity_snapshot(@physical_strategy.CheckedTaskReference) -> @physical_strategy.CheckedTaskIdentitySnapshot
 
+pub fn checked_task_independent_operation(@physical_strategy.CheckedDAG, Int32) -> @physical_strategy.TaskInterval?
+
 pub fn checked_task_output_matches(@physical_strategy.CheckedTaskReference, @execution_relation.CompletedOutput) -> Bool
 
 pub fn cleanup_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation) -> Result[Bool, CapturedEffectCommandKeyIssue]

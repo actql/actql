@@ -655,24 +655,24 @@ pub(all) enum ClientTaskPipelineIssue {
 }
 
 ///|
-/// The physical task output can be an authored selected step, a retained
-/// prefix end, or the terminal step of an unsplit pipeline.
+/// The checked interval supplies the original terminal operation.
 fn client_task_output_step(
   graph : @strategy.CheckedDAG,
   task : Int32,
   count : Int32,
 ) -> Int32? {
-  if count <= 0 {
+  guard @strategy.graph_task_interval(graph, task) is Some(interval) &&
+    interval.first >= 0 &&
+    interval.first < interval.end &&
+    interval.end <= count else {
     return None
   }
-  let step = @strategy.graph_task_selected_step(graph, task).unwrap_or(
-    @strategy.graph_task_prefix_end(graph, task).unwrap_or(count - 1),
-  )
-  if step < 0 || step >= count {
-    None
-  } else {
-    Some(step)
-  }
+  Some(interval.end - 1)
+}
+
+///|
+fn client_task_input_label(slot : Int32) -> String {
+  "input_" + slot.to_string()
 }
 
 ///|
@@ -985,7 +985,7 @@ fn measure_client_task_pipeline_construction(
         let label = @encode.measuring_writer(
           max_wire_bytes, max_nodes, max_depth,
         )
-        @encode.string_value(label, "input_" + (count - 1).to_string())
+        @encode.string_value(label, client_task_input_label(count - 1))
         @encode.finish_measurement(label)
       }
     } else {
@@ -1330,7 +1330,7 @@ fn[T] emit_client_task_pipeline_body(
         @lower.preparation_carrier_at(prepared, target) is Some(carrier) else {
         return Err(UnsupportedCarrier)
       }
-      @encode.key(writer, "input_" + index.to_string())
+      @encode.key(writer, client_task_input_label(index))
       @encode.begin_object(writer)
       @encode.key(writer, "sort")
       @encode.string_value(writer, client_task_carrier_sort(carrier))
@@ -1526,10 +1526,10 @@ fn construct_client_task_pipeline(
               Some(node) => @lower.node_id(node)
               None => return Err(Encoding)
             }
-          Some(@pipeline.Input(source)) => "input_" + source.to_string()
+          Some(@pipeline.Input(source)) => client_task_input_label(source)
           None => return Err(Encoding)
         }
-        remap.push((original, "input_" + input.to_string()))
+        remap.push((original, client_task_input_label(input)))
       }
     }
     guard @canonical.object_field(body, "steps")
