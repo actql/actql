@@ -491,6 +491,23 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
   assert_eq(primary.direct_read_index(), Some(0))
   assert_eq(decisions.at(lookup).unwrap().direct_read_index(), None)
   assert_eq(late.direct_read_index(), Some(1))
+  let subject = @checked.source_execution_subject(primary.original)
+  let requests = @context.program_identity_stage_requests(
+    subject.owner,
+    subject.stage,
+  ).unwrap()
+  // A projected task cannot switch to the old selector when no decision was
+  // bound. A bound projection can only borrow the same original decision.
+  assert_true(
+    @strategy_view.select_checked_source_acquisition_route(
+      projected,
+      subject.stage,
+      requests,
+      subject.input,
+      1000000,
+    ).0
+    is Err(@acquisition.SourceInput(UnboundRequest)),
+  )
   let reversed = [late.original, primary.original]
   let remapped = @strategy_view.bind_source_decisions(
       graph,
@@ -521,6 +538,16 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
   ])
   assert_true(
     physical_equal(projected.bound_source_decisions().unwrap(), decisions),
+  )
+  assert_true(
+    @strategy_view.select_checked_source_acquisition_route(
+      projected,
+      subject.stage,
+      requests,
+      subject.input,
+      1000000,
+    ).0
+    is Err(@acquisition.SourceInput(UnboundRequest)),
   )
   assert_true(
     @strategy_view.bind_source_decisions(

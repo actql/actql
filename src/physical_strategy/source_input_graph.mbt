@@ -14,7 +14,8 @@ pub fn select_checked_source_acquisition_route(
   ],
   Int32,
 ) {
-  guard @context.program_identity_stage_requests(
+  guard graph.source_decisions is SourceDecisionsPending &&
+    @context.program_identity_stage_requests(
       @checked.source_identity(graph.program),
       stage,
     )
@@ -72,7 +73,8 @@ pub fn prepare_source_input_dag(
   original : CheckedDAG,
   acquisition : @acquisition.SourceAcquisition,
 ) -> Result[CheckedDAG, GraphIssue] {
-  guard original.captured_prefix == 1 &&
+  guard original.source_decisions is SourceDecisionsPending &&
+    original.captured_prefix == 1 &&
     !original.source_free_root &&
     !original.owners.is_empty() &&
     original.original_tasks[0] == 0 &&
@@ -127,7 +129,8 @@ pub fn prepare_source_inputs_dag(
   acquisitions : Array[@acquisition.SourceAcquisition],
   captures~ : Array[(@acquisition.QueryAcquisition, Int32)] = [],
 ) -> Result[CheckedDAG, GraphIssue] {
-  if acquisitions.is_empty() {
+  if !(original.source_decisions is SourceDecisionsPending) ||
+    acquisitions.is_empty() {
     return Err(UnsupportedIncoming(0))
   }
   let targets = original.targets.copy()
