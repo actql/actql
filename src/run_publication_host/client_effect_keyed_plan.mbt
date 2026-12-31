@@ -4,7 +4,6 @@
 pub struct ClientEffectKeyedPlanGraph {
   priv owner : PreparedClientEffectComputation
   priv component : ClientGenericKeyedPlanComponent
-  priv graph_nodes : Array[@canonical.CanonicalValue]
 }
 
 ///|
@@ -94,7 +93,6 @@ pub fn issue_client_effect_keyed_plan_graph(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let nodes = []
   let fragments = [component.left, component.barrier, component.joined]
   for fragment in fragments {
     guard parse_plan_identity_value(
@@ -103,12 +101,11 @@ pub fn issue_client_effect_keyed_plan_graph(
         max_nodes,
         max_depth,
       )
-      is Some(node) else {
+      is Some(_) else {
       return Err(Encoding)
     }
-    nodes.push(node)
   }
-  Ok({ owner: effect, component, graph_nodes: nodes, })
+  Ok({ owner: effect, component, })
 }
 
 ///|
@@ -262,17 +259,6 @@ fn client_composed_keyed_original_identity(
     ModelOrigin(scope, _) => Some(scope.identity)
     SourceEffectOrigin(original) => Some(original.identity)
     SourceReadOrigin(_, _, _, _) => None
-  }
-}
-
-///|
-fn client_composed_keyed_original_graph_nodes(
-  value : ClientComposedKeyedOriginal,
-) -> Array[@canonical.CanonicalValue] {
-  match value.origin {
-    ModelOrigin(_, plan) => plan.graph_nodes
-    SourceEffectOrigin(original) => original.plan.graph_nodes
-    SourceReadOrigin(_, _, _, _) => []
   }
 }
 
