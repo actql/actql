@@ -642,7 +642,7 @@ fn client_request_serialized_infer_construction_fixture() -> (
   ClientInferOccurrence,
   @environment.ModelExecutionContract,
   ClientSerializationPlanGraph,
-) {
+) raise {
   let (_, environment) = client_infer_prefix_test_environment()
   let document =
     #|{"version":"actql/0.1","id":"request-serialized-model-original","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"hello"}]},"as":"input"},{"assert_rows":{"unique_by":["id"]},"as":"unique"},{"serialize":{"format":"jsonl","fields":["id","text"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":128}},"as":"attachment"},{"assert_rows":{"unique_by":["name"]},"as":"unique_attachment"},{"infer":{"contract":"model-task:risk-score.v1","key":"name","input":{"text":{"field":"name"}}},"as":"classified"},{"select":["name","outcome","value"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["name","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
@@ -659,10 +659,15 @@ fn client_request_serialized_infer_construction_fixture() -> (
     occurrence=Some(occurrence),
   )
   let policy = serialization_plan_test_policy()
+  guard prepared_client_serialization_occurrences(prepared) is [(task, step)] else {
+    fail("expected one checked Content occurrence")
+  }
+  assert_true(task > 0)
+  assert_eq(step, 2)
   let component = issue_prepared_client_serialization_plan_component(
     prepared,
-    0,
-    2,
+    task,
+    step,
     policy,
     1,
     128,
