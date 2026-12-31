@@ -316,13 +316,8 @@ pub fn client_serialization_generation_infer_occurrence(
     is Some(_) else {
     return None
   }
-  let occurrence : ClientInferOccurrence = {
-    owner: run.owner,
-    task: plan.task,
-    stage: plan.stage,
-    step: plan.source_ordinal,
-    preparation,
-  }
+  let occurrence = plan.occurrence
+  guard physical_equal(occurrence.preparation, preparation) else { return None }
   if client_infer_occurrence_matches_plan(occurrence, plan) {
     Some(occurrence)
   } else {

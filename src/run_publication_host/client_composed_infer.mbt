@@ -8,6 +8,7 @@ pub struct ClientInferOccurrence {
   stage : Int32
   step : Int32
   preparation : @lower.BoundPrepared
+  priv input_content : @strategy.DataEdge?
 }
 
 ///|
@@ -160,7 +161,12 @@ pub fn[T] prepared_client_composed_infer_occurrences_into(
       stage,
       step,
       preparation,
-    ) => append(selected, { owner, task, stage, step, preparation, })) {
+    ) => {
+      append(
+        selected,
+        checked_client_infer_occurrence(owner, task, stage, step, preparation),
+      )
+    }) {
     Some(selected)
   } else {
     None
@@ -240,11 +246,7 @@ pub fn prepared_client_infer_execution_occurrence(
   step : Int32,
 ) -> ClientInferOccurrence? {
   client_infer_metadata_owner(owner, 0, step).map(preparation => {
-    owner,
-    task: 0,
-    stage: 0,
-    step,
-    preparation,
+    checked_client_infer_occurrence(owner, 0, 0, step, preparation)
   })
 }
 

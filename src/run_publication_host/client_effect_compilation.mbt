@@ -354,6 +354,8 @@ fn issue_selected_client_effect_compilation(
   }
   let serialization = match content {
     NoCompilerContent => None
+    BorrowedCompilerContent(original) =>
+      Some(client_borrowed_serialization_task_component(original))
     CompilerContent(selected) =>
       if selected.model is Some(_) {
         match
@@ -387,7 +389,7 @@ fn issue_selected_client_effect_compilation(
     }
     Some(component) => client_infer_required_profiles(component)
   }
-  if serialization is Some(_) {
+  if content is CompilerContent(_) {
     required_profiles.push(
       (
         "actql-content/0.1",

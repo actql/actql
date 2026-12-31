@@ -147,17 +147,20 @@ fn client_pure_measurement_storage_owned(
     component_nodes = next_nodes
     component_edges = next_edges
   }
-  if serialization is Some(component) {
-    guard components.is_empty() &&
-      client_serialization_graph_original_parts(
+  let borrowed = match content {
+    BorrowedCompilerContent(original) => Some(original)
+    _ => serialization
+  }
+  if borrowed is Some(component) {
+    guard client_serialization_graph_original_parts(
         component, value, 2147483647, 2147483647, 2147483647,
       )
       is Some((nodes, edges, _)) else {
       return None
     }
-    component_nodes = nodes.length().to_int64()
-    component_edges = edges.length().to_int64()
-    component_count = 1L
+    component_nodes += nodes.length().to_int64()
+    component_edges += edges.length().to_int64()
+    component_count += 1L
   }
   let ordinary = tasks - component_count
   if ordinary < 0L {
@@ -212,6 +215,7 @@ fn client_pure_measurement_storage_owned(
   }
   let profile = match content {
     NoCompilerContent => if component_count != 0L { 1L } else { 0L }
+    BorrowedCompilerContent(_) => 2L
     CompilerContent(selected) if selected.model is Some(_) => 2L
     CompilerContent(_) => 1L
   }

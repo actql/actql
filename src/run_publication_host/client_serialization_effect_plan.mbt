@@ -3,7 +3,6 @@
 /// original Effect graph supplies every external producer; internal edges
 /// retain the actual Content barrier and ordinary pure consumer fragments.
 priv struct ClientSerializationTaskComponent {
-  selected : ClientCompilerContentOutput
   serialization : ClientSerializationPlanGraph
   input : ClientTaskFragmentNode
   output : ClientTaskFragmentNode
@@ -42,6 +41,7 @@ priv struct ClientCompilerContentOutput {
 priv enum ClientCompilerContentPlan {
   NoCompilerContent
   CompilerContent(ClientCompilerContentOutput)
+  BorrowedCompilerContent(ClientSerializationPlanGraph)
 }
 
 ///|
@@ -182,6 +182,7 @@ fn issue_client_serialization_effect_plan(
   match select_client_serialization_effect_output(owner, source_free_policy) {
     Err(issue) => Err(issue)
     Ok(NoCompilerContent) => Ok(None)
+    Ok(BorrowedCompilerContent(original)) => Ok(Some(original))
     Ok(CompilerContent(selected)) =>
       issue_selected_client_compiler_content_graph(
         owner, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
@@ -382,7 +383,6 @@ fn issue_client_serialization_effect_component(
     @encode.end_array(writer)
     @encode.end_object(writer)
     Ok({
-      selected,
       serialization,
       input: serialization.input,
       output,

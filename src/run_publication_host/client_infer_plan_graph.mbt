@@ -243,62 +243,41 @@ pub fn issue_installed_client_composed_infer_plan_graph(
     @publication.PublicationContract,
   )? = None,
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
-  let content = checked_client_content_producer(occurrence.owner.graph)
-  if content is UnsupportedContent {
+  let serialization = match construction {
+    Some(original) => original.serialization
+    None if occurrence.input_content is Some(_) &&
+      keyed_native_read is None &&
+      @strategy.graph_program_has_effects(occurrence.owner.graph) =>
+      match
+        issue_client_serialization_effect_plan(
+          occurrence.owner,
+          sequence_limits,
+          max_wire_bytes,
+          max_nodes,
+          max_depth,
+          source_free_policy=None,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Serialization(issue))
+      }
+    None =>
+      match checked_client_content_producer(occurrence.owner.graph) {
+        NoContent | ModelContentOutput(_) => None
+        _ => return Err(UnsupportedProgram)
+      }
+  }
+  if serialization is None &&
+    (
+      occurrence.input_content is Some(_) ||
+      (
+        construction is Some(_) &&
+        !(checked_client_content_producer(occurrence.owner.graph)
+        is (NoContent | ModelContentOutput(_)))
+      )
+    ) {
     return Err(UnsupportedProgram)
   }
-  if keyed_native_read is Some(_) ||
-    construction is Some(_) ||
-    content is ModelContentOutput(_) {
-    // Each Model retains its own checked Graph. The enclosing compilation
-    // binds the dedicated serializer to the selected producer.
-    if !(content is NoContent || content is ModelContentOutput(_)) {
-      return Err(UnsupportedProgram)
-    }
-    return issue_client_infer_plan_graph_for_occurrence(
-      occurrence,
-      execution,
-      prepared_client_check_environment_cid(occurrence.owner),
-      @environment.model_task_identity(
-        @environment.model_execution_task(execution),
-      ).2,
-      sequence_limits,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      1000000,
-      false,
-      construction~,
-      keyed_native_read~,
-    )
-  }
-  if @strategy.graph_program_has_effects(occurrence.owner.graph) {
-    let serialization = match
-      issue_client_serialization_effect_plan(
-        occurrence.owner,
-        sequence_limits,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-        source_free_policy=None,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Serialization(issue))
-    }
-    if serialization is Some(component) {
-      return issue_prepared_client_serialized_infer_plan_graph(
-        occurrence,
-        component,
-        execution,
-        sequence_limits,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-        include_results=false,
-      )
-    }
-  }
-  issue_prepared_client_composed_infer_plan_graph(
+  issue_client_infer_plan_graph_for_occurrence(
     occurrence,
     execution,
     prepared_client_check_environment_cid(occurrence.owner),
@@ -309,7 +288,11 @@ pub fn issue_installed_client_composed_infer_plan_graph(
     max_wire_bytes,
     max_nodes,
     max_depth,
-    include_results=false,
+    1000000,
+    false,
+    serialization~,
+    construction~,
+    keyed_native_read~,
   )
 }
 
@@ -333,7 +316,7 @@ pub fn issue_prepared_client_infer_plan_graph(
     return Err(UnsupportedProgram)
   }
   issue_client_infer_plan_graph_for_occurrence(
-    { owner: value, task: 0, stage: 0, step, preparation: owner, },
+    checked_client_infer_occurrence(value, 0, 0, step, owner),
     execution,
     limits_cid,
     egress_requirements_cid,
@@ -486,6 +469,10 @@ fn issue_client_infer_plan_graph_for_occurrence(
   let owner = occurrence.preparation
   let step = occurrence.step
   let task = occurrence.task
+  if serialization is Some(content) &&
+    !client_infer_content_original_matches(occurrence, content) {
+    return Err(UnsupportedProgram)
+  }
   if construction is Some(original) {
     guard physical_equal(original.occurrence, occurrence) &&
       physical_equal(original.execution, execution) &&
@@ -574,52 +561,25 @@ fn issue_client_infer_plan_graph_for_occurrence(
       )
   }
   let prefix = match
-    (match serialization {
-      Some(component) => {
-        guard physical_equal(component.owner, value) &&
-          physical_equal(@lower.serialization_owner(component.barrier), owner) &&
-          component.task == task &&
-          component.step < step else {
+    (match construction {
+      Some(original) => {
+        guard original.pipeline_inputs.get(0) is Some(input) else {
           return Err(UnsupportedProgram)
         }
-        if component.step + 1 == step {
-          Ok(component.output)
-        } else {
-          match construction {
-            Some(original) => {
-              guard original.pipeline_inputs.get(step - component.step - 2)
-                is Some(input) else {
-                return Err(UnsupportedProgram)
-              }
-              issue_constructed_client_serialized_infer_fragment(
-                occurrence,
-                component,
-                step - 1,
-                input,
-                max_wire_bytes,
-                max_nodes,
-                max_depth,
-              )
-            }
-            None =>
-              issue_client_serialized_infer_compute_fragment(
-                component,
-                step,
-                step - 1,
-                sequence_limits,
-                max_wire_bytes,
-                max_nodes,
-                max_depth,
-              )
-          }
-        }
+        issue_constructed_client_infer_fragment(
+          occurrence,
+          step - 1,
+          input,
+          max_wire_bytes,
+          max_nodes,
+          max_depth,
+        )
       }
       None =>
-        match construction {
-          Some(original) => {
-            guard original.pipeline_inputs.get(0) is Some(input) else {
-              return Err(UnsupportedProgram)
-            }
+        if client_infer_selected_input(occurrence) is Some((_, port)) {
+          prepare_client_infer_selected_input_pipeline(
+            occurrence, port, sequence_limits,
+          ).bind(input => {
             issue_constructed_client_infer_fragment(
               occurrence,
               step - 1,
@@ -628,26 +588,11 @@ fn issue_client_infer_plan_graph_for_occurrence(
               max_nodes,
               max_depth,
             )
-          }
-          None =>
-            if client_infer_selected_input(occurrence) is Some((_, port)) {
-              prepare_client_infer_selected_input_pipeline(
-                occurrence, port, sequence_limits,
-              ).bind(input => {
-                issue_constructed_client_infer_fragment(
-                  occurrence,
-                  step - 1,
-                  input,
-                  max_wire_bytes,
-                  max_nodes,
-                  max_depth,
-                )
-              })
-            } else {
-              issue_client_infer_prefix_fragment_for_owner(
-                owner, task, step, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-              )
-            }
+          })
+        } else {
+          issue_client_infer_prefix_fragment_for_owner(
+            owner, task, step, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+          )
         }
     }) {
     Ok(value) => value
@@ -737,125 +682,11 @@ fn issue_client_infer_plan_graph_for_occurrence(
     }
     let barrier_id = "task_" + task.to_string() + "_infer_" + step.to_string()
     let output_port = @lower.node_id(node)
-    let nodes : Array[@canonical.CanonicalValue] = []
-    if serialization is None {
-      nodes.push(prefix_node)
-    }
+    let nodes : Array[@canonical.CanonicalValue] = [prefix_node]
     let edges : Array[@canonical.CanonicalValue] = []
     let roots : Array[@canonical.CanonicalValue] = []
     let transformations : Array[ClientResultTransformation] = []
     let result_plans : Array[ClientResultPlanIdentity] = []
-    let content_producers : Array[(Int32, String, String, String)] = []
-    if serialization is Some(component) {
-      guard client_serialization_graph_original_parts(
-          component, value, max_wire_bytes, max_nodes, max_depth,
-        )
-        is Some((content_nodes, content_edges, content_roots)) &&
-        content_roots.is_empty() else {
-        return Err(Encoding)
-      }
-      // These opaque component nodes retain the real byte producer and policy,
-      // not a reconstruction from Program JSON or a VALUES metadata substitute.
-      for node in content_nodes {
-        nodes.push(node)
-      }
-      for edge in content_edges {
-        edges.push(edge)
-      }
-      let producers : Array[ClientTaskFragmentNode] = [component.output]
-      content_producers.push(
-        (
-          component.step,
-          component.output.node_id,
-          component.output.output_port,
-          component.output.output_contract_cid,
-        ),
-      )
-      for next in (component.step + 1)..<step {
-        let fragment = if next == step - 1 {
-          prefix
-        } else {
-          let selected = match construction {
-            Some(original) => {
-              guard original.pipeline_inputs.get(next - component.step - 1)
-                is Some(input) else {
-                return Err(UnsupportedProgram)
-              }
-              issue_constructed_client_serialized_infer_fragment(
-                occurrence, component, next, input, max_wire_bytes, max_nodes, max_depth,
-              )
-            }
-            None =>
-              issue_client_serialized_infer_compute_fragment(
-                component, step, next, sequence_limits, max_wire_bytes, max_nodes,
-                max_depth,
-              )
-          }
-          match selected {
-            Ok(value) => value
-            Err(issue) => return Err(Input(issue))
-          }
-        }
-        guard parse_plan_identity_value(
-            fragment.wire,
-            max_wire_bytes,
-            max_nodes,
-            max_depth,
-          )
-          is Some(node) else {
-          return Err(Encoding)
-        }
-        nodes.push(node)
-        guard @lower.node_at(@lower.bound_preparation(owner), next)
-          is Some(consumer) else {
-          return Err(UnsupportedProgram)
-        }
-        for port in 0..<@lower.node_input_count(consumer) {
-          guard @lower.node_input_target(consumer, port)
-            is Some(@pipeline.Step(source)) &&
-            @lower.node_at(@lower.bound_preparation(owner), source)
-            is Some(source_node) else {
-            return Err(UnsupportedProgram)
-          }
-          let mut producer : ClientTaskFragmentNode? = None
-          for candidate in producers {
-            if candidate.output_port == @lower.node_id(source_node) {
-              producer = Some(candidate)
-            }
-          }
-          guard producer is Some(producer) else {
-            return Err(UnsupportedProgram)
-          }
-          let edge = "{\"carrier\":\"relation\",\"contract_cid\":\"" +
-            producer.output_contract_cid +
-            "\",\"from\":{\"node_id\":\"" +
-            producer.node_id +
-            "\",\"port\":\"" +
-            producer.output_port +
-            "\"},\"to\":{\"node_id\":\"" +
-            fragment.node_id +
-            "\",\"port\":\"input_" +
-            port.to_string() +
-            "\"}}"
-          guard parse_plan_identity_value(
-              edge, max_wire_bytes, max_nodes, max_depth,
-            )
-            is Some(edge) else {
-            return Err(Encoding)
-          }
-          edges.push(edge)
-        }
-        producers.push(fragment)
-        content_producers.push(
-          (
-            next,
-            fragment.node_id,
-            fragment.output_port,
-            fragment.output_contract_cid,
-          ),
-        )
-      }
-    }
     let node_writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
     emit_client_barrier_node_body(
       node_writer,
@@ -898,11 +729,6 @@ fn issue_client_infer_plan_graph_for_occurrence(
       (step - 1, prefix.node_id, prefix.output_port, prefix.output_contract_cid),
       (step, barrier_id, output_port, output_contract_cid),
     ]
-    for producer in content_producers {
-      if producer.0 != step - 1 {
-        producers.push(producer)
-      }
-    }
     let mut output : ClientTaskFragmentNode = {
       wire: barrier_wire,
       node_id: barrier_id,
@@ -915,10 +741,7 @@ fn issue_client_infer_plan_graph_for_occurrence(
       let fragment = match
         (match construction {
           Some(original) => {
-            let index = match original.serialization {
-              Some(component) => next - component.step - 2
-              None => next - step
-            }
+            let index = next - step
             guard original.pipeline_inputs.get(index) is Some(input) else {
               return Err(UnsupportedProgram)
             }
@@ -928,15 +751,8 @@ fn issue_client_infer_plan_graph_for_occurrence(
           }
           None =>
             issue_client_infer_compute_fragment(
-              owner,
-              task,
-              step,
-              next,
-              sequence_limits,
-              max_wire_bytes,
-              max_nodes,
+              owner, task, step, next, sequence_limits, max_wire_bytes, max_nodes,
               max_depth,
-              serialization_boundary=serialization.map(value => value.step),
             )
         }) {
         Ok(fragment) => fragment

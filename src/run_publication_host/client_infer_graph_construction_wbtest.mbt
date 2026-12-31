@@ -695,7 +695,15 @@ test "serialized Model construction retains the original Content producer and it
   ).unwrap()
   assert_true(physical_equal(construction.serialization.unwrap(), component))
   let original_input = construction.pipeline_inputs[0]
-  let original_emission = original_input.emission.unwrap()
+  assert_true(component.task < occurrence.task)
+  assert_eq(
+    client_infer_input_content_coordinates(occurrence),
+    Some((component.task, component.step)),
+  )
+  guard client_infer_selected_input(occurrence) is Some((_, port)) else {
+    fail("Expected the original receiving operand")
+  }
+  assert_eq(original_input.output, port)
   let mappings = construction.mappings
   let calls = Ref(0)
   let graph = issue_client_infer_plan_graph_for_occurrence(
@@ -720,9 +728,7 @@ test "serialized Model construction retains the original Content producer and it
   ).unwrap()
   assert_eq(calls.val, 0)
   assert_true(physical_equal(construction.mappings, mappings))
-  assert_true(
-    physical_equal(original_input.emission.unwrap(), original_emission),
-  )
+  assert_eq(graph.input.node_id, client_infer_input_fragment_id(occurrence))
   assert_true(physical_equal(graph.serialization.unwrap(), component))
   let original = issue_prepared_client_serialized_infer_plan_graph(
     occurrence, component, execution, limits, 100000, 10000, 100,
@@ -747,7 +753,7 @@ test "serialized Model construction retains the original Content producer and it
 
 ///|
 test "serialized Model construction rejects a foreign Content owner or a substituted equal component before issuance" {
-  let (_, occurrence, execution, component) = client_request_serialized_infer_construction_fixture()
+  let (prepared, occurrence, execution, component) = client_request_serialized_infer_construction_fixture()
   let (_, _, _, foreign) = client_request_serialized_infer_construction_fixture()
   let limits = client_standard_values_sequence_limits()
   assert_true(
@@ -762,6 +768,34 @@ test "serialized Model construction rejects a foreign Content owner or a substit
     )
     is Err(UnsupportedProgram),
   )
+  assert_true(
+    prepared_client_infer_graph_measurement_storage(
+      occurrence,
+      serialization=Some(foreign),
+    )
+    is None,
+  )
+  assert_true(
+    prepared_client_infer_graph_measurement_storage(
+      occurrence,
+      serialization=Some(component),
+    )
+    is Some(_),
+  )
+  let equal = issue_prepared_client_serialization_plan_component(
+    prepared,
+    component.task,
+    component.step,
+    component.policy,
+    1,
+    128,
+    10000,
+    limits,
+    100000,
+    10000,
+    100,
+  ).unwrap()
+  assert_eq(equal.graph.wire, component.graph.wire)
   let construction = measure_installed_client_composed_infer_graph_construction(
     occurrence,
     execution,
@@ -775,6 +809,19 @@ test "serialized Model construction rejects a foreign Content owner or a substit
     issue_prepared_client_serialized_infer_plan_graph(
       occurrence,
       foreign,
+      execution,
+      limits,
+      100000,
+      10000,
+      100,
+      construction=Some(construction),
+    )
+    is Err(UnsupportedProgram),
+  )
+  assert_true(
+    issue_prepared_client_serialized_infer_plan_graph(
+      occurrence,
+      equal,
       execution,
       limits,
       100000,

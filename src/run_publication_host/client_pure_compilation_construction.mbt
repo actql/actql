@@ -277,18 +277,36 @@ fn measure_prepared_client_compilation_construction_owned(
       terminal_content = Some((geometry, policy))
       continue
     }
-    if by_task.get(task) is Some(component) {
-      guard client_infer_graph_original_parts(
-          component, value, max_wire_bytes, max_nodes, max_depth,
+    let original = match (by_task.get(task), compiler_content) {
+      (Some(model), _) => {
+        if !model.graph.transformations.is_empty() {
+          return Err(TaskGraph(UnsupportedGraph))
+        }
+        Some(
+          (
+            client_infer_graph_original_parts(
+              model, value, max_wire_bytes, max_nodes, max_depth,
+            ),
+            model.input,
+            model.output,
+          ),
         )
-        is Some((nodes, edges, roots)) &&
-        roots.is_empty() &&
-        component.graph.transformations.is_empty() else {
-        return Err(TaskGraph(UnsupportedGraph))
       }
-      let input = match component.serialization {
-        Some(serialization) => serialization.input
-        None => component.input
+      (None, BorrowedCompilerContent(content)) if task == content.task =>
+        Some(
+          (
+            client_serialization_graph_original_parts(
+              content, value, max_wire_bytes, max_nodes, max_depth,
+            ),
+            content.input,
+            content.output,
+          ),
+        )
+      _ => None
+    }
+    if original is Some((parts, input, output)) {
+      guard parts is Some((nodes, edges, roots)) && roots.is_empty() else {
+        return Err(TaskGraph(UnsupportedGraph))
       }
       let mut input_geometry = None
       try {
@@ -321,13 +339,7 @@ fn measure_prepared_client_compilation_construction_owned(
       borrowed_inputs.push(geometry.usage)
       borrowed_input_geometry.push(geometry.shape)
       inputs.push(input.node_id)
-      outputs.push(
-        (
-          component.output.node_id,
-          component.output.output_port,
-          component.output.output_carrier,
-        ),
-      )
+      outputs.push((output.node_id, output.output_port, output.output_carrier))
       continue
     }
     let fragment = match
