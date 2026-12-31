@@ -1213,7 +1213,7 @@ pub fn graph_task_original_output_target(
       }
       target
     }
-    Err(_) =>
+    Err(SourceDecisionsNotBound) =>
       if graph.is_capture_task(task) {
         // The static capture graph has no route binding. Its original
         // acquisition terminates at the prepared task's checked output.
@@ -1221,6 +1221,7 @@ pub fn graph_task_original_output_target(
       } else {
         None
       }
+    Err(_) => None
   }
 }
 
