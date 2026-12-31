@@ -1417,3 +1417,221 @@ test "Native canonical adoption binds the installed GitHub Effect originals" {
     crypto.close_checked().unwrap()
   })
 }
+
+///|
+fn[T] with_named_submission_witness(observe : (@filesystem.Root) -> T) -> T {
+  let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
+  let root = @filesystem.open_root_in_current_read_context_with_custody(
+    top,
+    256,
+    private_root=true,
+  ).unwrap()
+  defer root.close().unwrap()
+  observe(root)
+}
+
+///|
+fn named_fixture_foreign_reference() -> NativeClientSubmissionReference {
+  with_named_submission_witness(root => {
+    let (wire, _) = local_adoption_read(root, "named-foreign-reference", 4096L).unwrap()
+    admit_native_client_submission_reference(@utf8.decode_lossy(wire)).unwrap()
+  })
+}
+
+///|
+test "Native installed named submission uses its adopted actor and survives an expired original Read" {
+  with_canonical_saved_policy_resources(fixture => {
+    canonical_saved_policy_read(fixture, "named-foreign-installation", false, capture => {
+      let (principal, connection) = @host.client_local_product_default_control()
+      let scope = capture
+        .authority_scope_cid_in_original_read(principal, connection)
+        .unwrap()
+      let epoch = capture
+        .issue_epoch_in_original_read(principal, connection, scope, 1000.0)
+        .unwrap()
+      let reference = prepare_native_client_submission_reference(
+        epoch, "foreign",
+      ).unwrap()
+      with_named_submission_witness(root => {
+        local_adoption_write(
+          root,
+          "named-foreign-reference",
+          @utf8.encode(reference.wire),
+        ).unwrap()
+        |> ignore
+      })
+    })
+    let name = "public-name"
+    let intent = submitted_test_intent("SELECT 1 AS n")
+    let changed = submitted_test_intent("SELECT 2 AS n")
+    let expired_at = @host.client_local_product_sdk_settings().journal_ttl_ms +
+      2000.0
+    canonical_saved_policy_read(fixture, "named-original-installation", false, capture => {
+      let policy = capture
+        .bind_adopted_sdk_run_policy_for_submission_in_original_read(
+          local_source_answer=None,
+        )
+        .unwrap()
+      let (actor, connection) = policy.subjects()
+      let namespace_id = policy.sdk_publication_store().unwrap().namespace_id
+      let scope = policy.scope
+      let database = capture.original_host().unwrap().database
+      let epoch = capture
+        .issue_epoch_in_original_read(actor, connection, scope, 1000.0)
+        .unwrap()
+      let reference = prepare_native_client_submission_reference(
+        epoch, "candidate",
+      ).unwrap()
+      let before = database
+        .read("client_submission_epoch", "authority")
+        .unwrap()
+      assert_true(
+        capture.resolve_local_submission_name_in_original_read(
+          policy,
+          name,
+          intent,
+          Some(reference),
+          "sha256:" + "0".repeat(64),
+          1001.0,
+        )
+        is Err(Journal(AuthorizationDenied)),
+      )
+      let denied = database
+        .read("client_submission_epoch", "authority")
+        .unwrap()
+      assert_true(
+        denied.revision == before.revision && denied.body == before.body,
+      )
+      assert_true(
+        database.scan_after("client_submission_names", "")
+        is Err(@sqlite.NotFound),
+      )
+      let foreign = named_fixture_foreign_reference()
+      assert_true(
+        capture.resolve_local_submission_name_in_original_read(
+          policy,
+          name,
+          intent,
+          Some(foreign),
+          scope,
+          1001.0,
+        )
+        is Err(Journal(Epoch(Unverifiable))),
+      )
+      assert_true(
+        database.scan_after("client_submission_names", "")
+        is Err(@sqlite.NotFound),
+      )
+      guard capture.resolve_local_submission_name_in_original_read(
+          policy,
+          name,
+          intent,
+          Some(reference),
+          scope,
+          1002.0,
+        )
+        is Ok(NamedSubmission(true, original)) else {
+        abort("the adopted name did not bind its original")
+      }
+      let stored = database.scan_after("client_submission_names", "").unwrap()
+      let row = @host.decode_client_submitted_name_row(stored.body).unwrap()
+      let (key, stored_scope, request_id, intent_cid) = @host.client_submitted_name_binding_fields(
+        row.binding,
+      )
+      assert_eq(
+        @host.client_submitted_name_key_fields(key),
+        (namespace_id, actor, name),
+      )
+      assert_eq(stored_scope, scope)
+      assert_eq(request_id, reference.request_id)
+      assert_eq(intent_cid, @host.client_submitted_intent_cid(intent))
+      assert_true(
+        capture.resolve_local_submission_name_in_original_read(
+          policy,
+          name,
+          changed,
+          Some(foreign),
+          scope,
+          1003.0,
+        )
+        is Err(Journal(ChangedIntent)),
+      )
+      with_named_submission_witness(root => {
+        let witness = @utf8.encode(
+          reference.wire + "\n" + original.revision.to_string(),
+        )
+        local_adoption_write(root, "named-original-reference", witness).unwrap()
+        |> ignore
+      })
+      // Advance the installed Journal past the original epoch before close.
+      capture
+      .issue_epoch_in_original_read(actor, connection, scope, expired_at)
+      .unwrap()
+      |> ignore
+      assert_true(
+        @scope.submission_epoch_validity(reference.epoch.body, expired_at)
+        is Ok(@scope.Expired),
+      )
+    })
+    canonical_saved_policy_read(fixture, "named-original-installation", true, capture => {
+      let policy = capture
+        .bind_adopted_sdk_run_policy_for_submission_in_original_read(
+          local_source_answer=None,
+        )
+        .unwrap()
+      let scope = policy.scope
+      let database = capture.original_host().unwrap().database
+      let before = database
+        .read("client_submission_epoch", "authority")
+        .unwrap()
+      guard capture.resolve_local_submission_name_in_original_read(
+          policy,
+          name,
+          intent,
+          None,
+          scope,
+          expired_at + 1.0,
+        )
+        is Ok(NamedSubmission(false, observed)) else {
+        abort("the adopted Read did not recover the original name")
+      }
+      let after = database.read("client_submission_epoch", "authority").unwrap()
+      assert_true(
+        after.revision == before.revision && after.body == before.body,
+      )
+      let foreign = named_fixture_foreign_reference()
+      guard capture.resolve_local_submission_name_in_original_read(
+          policy,
+          name,
+          intent,
+          Some(foreign),
+          scope,
+          expired_at + 2.0,
+        )
+        is Ok(NamedSubmission(false, submitted)) else {
+        abort("a foreign candidate displaced the original name")
+      }
+      with_named_submission_witness(root => {
+        let (expected, _) = local_adoption_read(
+          root, "named-original-reference", 4096L,
+        ).unwrap()
+        for original in [observed, submitted] {
+          let witness = @utf8.encode(
+            original.reference.wire + "\n" + original.revision.to_string(),
+          )
+          guard witness == expected && original.run_admission is None else {
+            abort("the retained reference or revision changed")
+          }
+        }
+      })
+      assert_true(
+        database.scan_after("client_runs", "") is Err(@sqlite.NotFound),
+      )
+      let stored = database.scan_after("client_submission_names", "").unwrap()
+      assert_true(
+        database.scan_after("client_submission_names", stored.key)
+        is Err(@sqlite.NotFound),
+      )
+    })
+  })
+}

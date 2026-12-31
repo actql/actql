@@ -331,7 +331,7 @@ test "original named startup routes its transaction census and HMAC through the 
   )
   let intent = submitted_test_intent("SELECT 1 AS n")
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -339,7 +339,6 @@ test "original named startup routes its transaction census and HMAC through the 
       intent,
       Some(reference),
       "sha256:" + "a".repeat(64),
-      true,
       1001.0,
     )
     is Ok(NamedSubmission(true, _)),
