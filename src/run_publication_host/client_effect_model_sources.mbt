@@ -208,3 +208,50 @@ fn build_model_effect_direct_sources(
   }
   Ok(entries)
 }
+
+///|
+fn model_effect_lookup_completion_current(
+  lookup : ClientKeyedLookupInput,
+  completed : ClientKeyedNativeCompletion,
+) -> Bool {
+  client_keyed_lookup_native_completion(lookup)
+  .map(original => physical_equal(original, completed))
+  .unwrap_or(false)
+}
+
+///|
+// The fulfilled Lookup is attached to a checked occurrence in this exact Run.
+// Both initial and restored Unit issuers borrow its one completed observation.
+fn original_model_effect_lookup(
+  compiled : ClientCompiledRun,
+  scope : ClientInferCallScope,
+  occurrence : ClientInferOccurrence,
+  name : String,
+  observation : ClientKeyedLookupObservation,
+  admitted : @publication.ModelSourceObservation,
+) -> Result[
+  (ClientKeyedLookupInput, ClientKeyedNativeCompletion, ClientInferPlanGraph),
+  ClientEffectLocalInvocationIssue,
+] {
+  let lookup = observation.lookup
+  if lookup.closed || lookup.left.lookup_issue is Some(_) {
+    return Err(ForeignCapturedInput)
+  }
+  guard client_keyed_lookup_native_completion(lookup) is Some(completed) else {
+    return Err(MissingCapturedInput)
+  }
+  guard lookup.left.composed is Some(original) &&
+    physical_equal(original.compiled, compiled) &&
+    client_composed_keyed_original_model_plan(original) is Some(plan) &&
+    client_infer_occurrence_matches_plan(occurrence, plan) else {
+    return Err(ForeignCapturedInput)
+  }
+  guard scope.named_sources.any(entry => {
+      entry.0 == name && physical_equal(entry.1, admitted)
+    }) &&
+    physical_equal(observation.source, completed.source) &&
+    physical_equal(observation.input, completed.input) else {
+    return Err(ForeignSourceObservation)
+  }
+  Ok((lookup, completed, plan))
+}
