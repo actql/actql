@@ -39,12 +39,12 @@ export const effectInventoryPrograms = [
   'missing-mapping-refusal', 'foreign-mapping-refusal', 'mixed-multistage-approved', 'waiting-cancellation',
   'lost-reply', 'singular-control', 'reviewer-metadata',
 ] as const;
-export type PackedEffectInventoryProgram = typeof effectInventoryPrograms[number] | 'forward-alpha';
+export type PackedEffectInventoryProgram = typeof effectInventoryPrograms[number] | 'forward-alpha' | 'lost-reply-with-applied-peer';
 export const effectObservationPrograms = [
   'forward-alpha', 'waiting-cancellation', 'lost-reply',
 ] as const satisfies readonly PackedEffectInventoryProgram[];
 export function isEffectInventoryProgram(name: string): name is PackedEffectInventoryProgram {
-  return name === 'forward-alpha' || effectInventoryPrograms.some(program => program === name);
+  return name === 'forward-alpha' || name === 'lost-reply-with-applied-peer' || effectInventoryPrograms.some(program => program === name);
 }
 type CapturedRow = Readonly<{node_id: string; comment: string}>;
 type Mapping = Readonly<{target: unknown; mappingRef: string}>;
@@ -115,7 +115,7 @@ type Site = Omit<Awaited<ReturnType<typeof openInventoryProvider>>, 'api' | 'ori
   signer: Omit<Signer, 'authorityScopeCid'>;
   reviewer?: Omit<Signer, 'authorityScopeCid'>;
   reopenOriginal(): Promise<void>;
-  verifyCold(saved: SavedRun, rows: readonly CapturedRow[], markers: readonly string[]): Promise<{receipts: string[]; separateProcess: boolean; mode: 'local'}>;
+  verifyCold(saved: SavedRun, expected: ColdEffectOutcome, markers: readonly string[]): Promise<{receipts: string[]; separateProcess: boolean; mode: 'local'}>;
   suspendAfterApproval(checkpoint: CheckpointSummary): void;
   starts(): readonly RunReference[];
   setReviewerResolveCurrent(allowed: boolean): void;
@@ -189,7 +189,9 @@ async function openInventoryProvider(publishEffect: AcceptancePorts['publishEffe
   }
 }
 
-type ColdRead = Readonly<{directory: string; saved: SavedRun; rows: readonly CapturedRow[]}>;
+type ColdEffectOutcome = Readonly<{status: 'succeeded'; rows: readonly CapturedRow[]}> |
+  Readonly<{status: 'needs_reconciliation'}>;
+type ColdRead = Readonly<{directory: string; saved: SavedRun; expected: ColdEffectOutcome}>;
 
 function publishedMembers(directory: string, ref: RunReference) {
   const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
@@ -229,9 +231,67 @@ function publishedMembers(directory: string, ref: RunReference) {
   } finally { journal.close(); }
 }
 
+function partiallyAppliedMembers(directory: string, ref: RunReference) {
+  const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const history = journal.prepare(`SELECT entry.record_key AS key, entry.revision,
+        CAST(entry.body AS TEXT) AS entry
+      FROM actql_records AS entry JOIN actql_records AS run ON run.namespace = 'client_runs'
+        AND run.record_key = json_extract(CAST(entry.body AS TEXT), '$.logical_request_scope_cid')
+      WHERE entry.namespace = 'client_effect_ledger_entries'
+        AND json_extract(json_extract(CAST(run.body AS TEXT), '$.request'), '$.authority_scope_cid') = ?
+        AND json_extract(json_extract(CAST(run.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
+      ORDER BY entry.record_key`).all(ref.authorityScopeCid, ref.runDefinitionCid);
+    const entries = history.map(({entry}) => {
+      assert(typeof entry === 'string');
+      return JSON.parse(entry);
+    });
+    assert.equal(entries.length, 6, 'Each original member has exactly one Prepared, Dispatching, and final Entry');
+    const byState = (state: 'unknown' | 'applied') => {
+      const heads = entries.filter(entry => entry.state === state);
+      assert.equal(heads.length, 1, state);
+      const [head] = heads;
+      const dispatch = entries.find(entry => entry.self_cid === head.prior_entry_cid);
+      const prepared = entries.find(entry => entry.self_cid === dispatch?.prior_entry_cid);
+      assert.equal(dispatch?.state, 'dispatching');
+      assert.equal(prepared?.state, 'prepared');
+      assert.equal(prepared.prior_entry_cid, null);
+      for (const key of ['logical_request_scope_cid', 'logical_item_locator_cid', 'original_membership_cid',
+        'effect_preview_cid', 'dispatch_key']) {
+        assert.equal(dispatch[key], head[key], key);
+        assert.equal(prepared[key], head[key], key);
+      }
+      assert.deepEqual([prepared.attempt_sequence, dispatch.attempt_sequence, head.attempt_sequence], [0, 1, 1]);
+      return {head, dispatch};
+    };
+    const unknown = byState('unknown');
+    const applied = byState('applied');
+    assert.notEqual(unknown.head.original_membership_cid, applied.head.original_membership_cid);
+    assert.notEqual(unknown.head.logical_item_locator_cid, applied.head.logical_item_locator_cid);
+    assert.equal(unknown.head.effect_preview_cid, applied.head.effect_preview_cid);
+    assert.equal(unknown.head.outcome_receipt_cid, null);
+    const receipts = journal.prepare(`SELECT record_key AS key, revision, CAST(body AS TEXT) AS receipt
+      FROM actql_records WHERE namespace = 'client_effect_row_receipt'
+        AND json_extract(CAST(body AS TEXT), '$.dispatch_entry_cid') IN (?, ?)
+      ORDER BY record_key`).all(unknown.dispatch.self_cid, applied.dispatch.self_cid);
+    assert.equal(receipts.length, 1, 'Only the applied peer has a row receipt');
+    const [row] = receipts;
+    assert(typeof row.key === 'string' && typeof row.receipt === 'string');
+    const receipt = JSON.parse(row.receipt);
+    assert.match(row.key, /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(row.key, applied.head.outcome_receipt_cid);
+    assert.equal(row.key, receipt.receipt_cid);
+    assert.equal(receipt.dispatch_entry_cid, applied.dispatch.self_cid);
+    assert.equal(receipt.effect_preview_cid, applied.head.effect_preview_cid);
+    assert.equal(receipt.typed_outcome.state, 'applied');
+    const digest = createHash('sha256').update(JSON.stringify({history, receipts})).digest('hex');
+    return {receipts: [row.key], markers: [unknown.dispatch.dispatch_key, applied.dispatch.dispatch_key], digest};
+  } finally { journal.close(); }
+}
+
 // Read the HTTPS Run through the installed Local SDK in another process.
 // It has the same adopted operator and no provider credentials to lend.
-async function coldRead({directory, saved, rows}: ColdRead) {
+async function coldRead({directory, saved, expected}: ColdRead) {
   const {connect} = await import('@actql/node');
   let requests = 0;
   const client = await connect({mode: 'local', durability: 'durable', installation: {directory,
@@ -240,11 +300,16 @@ async function coldRead({directory, saved, rows}: ColdRead) {
     const run = await original(client, saved);
     const status = await run.status();
     assert.equal(status.run_id, saved.runId);
-    assert.equal(status.status, 'succeeded');
-    assert.deepEqual(await run.result('answer').all(), rows);
+    assert.equal(status.status, expected.status);
+    if (expected.status === 'succeeded') assert.deepEqual(await run.result('answer').all(), expected.rows);
+    else {
+      assert.deepEqual(status.next_action, {effects: ['comment'], kind: 'reconcile'});
+      assert.equal(status.result_available, false);
+    }
   } finally { await client.close(); }
   assert.equal(requests, 0);
-  return {pid: process.pid, ...publishedMembers(directory, saved.runRef)};
+  const evidence = expected.status === 'succeeded' ? publishedMembers : partiallyAppliedMembers;
+  return {pid: process.pid, evidence: evidence(directory, saved.runRef)};
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--cold-read') {
@@ -259,7 +324,7 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
   const opened: Awaited<ReturnType<typeof openInventoryProvider>>[] = [];
   const priorHome = process.env.HOME;
   try {
-    for (const provider of providers) opened.push(await openInventoryProvider(publishEffect, root, provider, loseReply && provider === beta));
+    for (const provider of providers) opened.push(await openInventoryProvider(publishEffect, root, provider, loseReply && provider.name === beta.name));
     assert.equal(new Set(opened.map(site => site.journalIdentity)).size, providers.length, 'each Site retains its own credential journal');
     assert.equal(new Set(opened.map(site => site.mapping.mappingRef)).size, providers.length);
     assert.equal(new Set(opened.map(site => site.mappingCid)).size, providers.length);
@@ -362,17 +427,18 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
           }
         }
       }
-      async function verifyCold(saved: SavedRun, rows: readonly CapturedRow[], markers: readonly string[]) {
-        const published = publishedMembers(selected.directory, saved.runRef);
-        assert.deepEqual(published.markers, [...markers].sort());
-        const data: ColdRead = {directory: selected.directory, saved, rows};
+      async function verifyCold(saved: SavedRun, expected: ColdEffectOutcome, markers: readonly string[]) {
+        const snapshot = expected.status === 'succeeded' ? publishedMembers : partiallyAppliedMembers;
+        const before = snapshot(selected.directory, saved.runRef);
+        assert.deepEqual(before.markers, expected.status === 'succeeded' ? [...markers].sort() : markers);
+        const data: ColdRead = {directory: selected.directory, saved, expected};
         const {stdout} = await promisify(execFile)(process.execPath,
           [fileURLToPath(import.meta.url), '--cold-read', JSON.stringify(data)],
           {encoding: 'utf8', timeout: 30_000});
         const cold = JSON.parse(stdout);
         assert.ok(Number.isSafeInteger(cold.pid) && cold.pid > 0 && cold.pid !== process.pid);
-        assert.deepEqual({receipts: cold.receipts, markers: cold.markers}, published);
-        return {receipts: published.receipts, separateProcess: true, mode: 'local' as const};
+        assert.deepEqual(cold.evidence, before);
+        return {receipts: before.receipts, separateProcess: true, mode: 'local' as const};
       }
       const sites = opened.map(({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults}) =>
         ({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults, signer, reviewer,
@@ -621,7 +687,8 @@ async function approved(site: Site, body: string, lost: boolean,
     assert.equal(state.status, expectedStatus, JSON.stringify(state));
     if (lost) {
       assert.deepEqual(state.next_action, {effects: ['comment'], kind: 'reconcile'});
-      assert.equal(site.unconsumedFaults(), 0);
+      assert.equal(state.result_available, false);
+      assert.deepEqual(members.map(member => member.unconsumedFaults()), members.map(() => 0));
     } else assert.deepEqual(await run.result('answer').all(), rows);
     if (cli) assert.deepEqual(await cli.observe({...connection, runRef: saved.runRef, operation: 'read'}), rows);
   });
@@ -634,7 +701,8 @@ async function approved(site: Site, body: string, lost: boolean,
   const completed = observations();
   await site.reopenOriginal();
   await readOriginal(false);
-  const cold = members.length > 1 ? await site.verifyCold(saved, rows, markers) : undefined;
+  const cold = members.length > 1 ? await site.verifyCold(saved, lost
+    ? {status: 'needs_reconciliation'} : {status: 'succeeded', rows}, markers) : undefined;
   assert.deepEqual(observations(), completed, 'Cold reread never replays the original Effect or borrows credentials');
   const sends = completed.reduce((total, value, index) => total + value.sends - sentBefore[index], 0);
   return {...saved, rows, occurrenceMarker: markers[0], sends, coldProviderRequests: 0,
@@ -653,13 +721,14 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
     setDefaultCACertificates([...originalCAs, tls.ca.toString('utf8')]);
     const cli = name === 'reviewer-handoff' ? ports.cliHandoff : undefined;
     const metadata = name === 'reviewer-metadata';
-    const mixed = name === 'mixed-multistage-approved';
+    const mixedLost = name === 'lost-reply-with-applied-peer';
+    const mixed = name === 'mixed-multistage-approved' || mixedLost;
     const plural = name !== 'singular-control' && name !== 'reviewer-handoff' && !metadata && name !== 'foreign-mapping-refusal';
     // The authored row names one node. Each independent HTTPS origin owns
     // that identifier in its own repository and validates its own subject.
     const providers = mixed ? [{...beta, subjectId: alpha.subjectId}, alpha] :
       name.endsWith('-refusal') || name === 'waiting-cancellation' || name === 'lost-reply' ? [beta, alpha] : [alpha, beta];
-    const result = await withInventorySites(ports, root, providers, tls, name === 'lost-reply', cli !== undefined || metadata, plural,
+    const result = await withInventorySites(ports, root, providers, tls, name === 'lost-reply' || mixedLost, cli !== undefined || metadata, plural,
       async (sites, selectedFiles, oppositeOrder) => {
         const selectedProvider = name === 'beta-both-positions' || name === 'lost-reply' ? beta : alpha;
         const site = sites.find(candidate => candidate.provider === selectedProvider);
@@ -670,7 +739,10 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
         let metadataEvidence;
         if (metadata) metadataEvidence = await reviewerMetadata(site, ports.connect);
         else if (name.endsWith('-refusal')) await refuse(sites, name === 'foreign-mapping-refusal');
-        else if (mixed) runs.push(await approved(site, 'must never be sent', false, undefined, undefined, sites));
+        else if (mixed) {
+          const body = mixedLost ? 'beta lost reply' : 'must never be sent';
+          runs.push(await approved(site, body, mixedLost, undefined, undefined, sites));
+        }
         else if (name === 'waiting-cancellation') await cancelled(site);
         else {
           const body = name === 'lost-reply' ? 'beta lost reply' :
