@@ -420,7 +420,7 @@ fn[ScopeIssue] NativeLocalScheduledContent::driver(
   journal : NativeLocalJournalCapture,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   publisher : () -> NativeLocalPublisherBinding raise Error,
-  original : NativeFileEffectContentInput,
+  original : () -> NativeFileEffectContentInput raise Error,
   current : () -> Bool,
   report : (Error) -> Unit,
 ) -> @local.LocalScheduledModelDriver {
@@ -442,7 +442,7 @@ fn[ScopeIssue] NativeLocalScheduledContent::driver(
           try {
             self.finish_generation(
               publisher(),
-              BorrowRequest(journal, ports, original),
+              BorrowRequest(journal, ports, original()),
               current,
             )
             Ok(())
@@ -462,9 +462,8 @@ fn[ScopeIssue] NativeLocalScheduledContent::driver(
 /// Lend the existing task scheduler the Content settlement on its same Task.
 /// Compute quotes and polls in the original Request. Store I/O runs after the
 /// task returned that Request to its existing Read owner.
-async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
+async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
   self : Self,
-  content : NativeLocalScheduledContent,
   journal : NativeLocalJournalCapture,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
@@ -472,23 +471,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
   run : @local.ClientInstalledManagedRun,
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   captured : @strategy.CapturedEffectRunDAG,
-  direct : NativeLocalFileEffectEvidence,
+  receive_lookup : (Int32, @strategy.CapturedManagedRelationRead) -> (async () -> Unit raise Error)?,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   current : () -> Bool,
 ) -> @local.LocalValuesExecution raise Error {
   let unavailable = NativeLocalDirectFileEffectIssue::Evidence(Coverage)
-  guard journal.opening is JournalAcquired(original_host) &&
-    self.store_content is Some(selected) &&
-    physical_equal(selected, content) else {
-    raise unavailable
-  }
-  let publisher = bind_file_effect_content_publisher(
-    original_host,
-    operation,
-    store,
-    policy,
-    self.first,
-  )
   let mut failure : Error? = None
   let in_request = fn(action : () -> Unit) {
     try {
@@ -501,16 +488,38 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
       }
     }
   }
-  let driver = content.driver(
-    journal,
-    ports,
-    () => publisher,
-    Acquired(direct),
-    current,
-    issue => failure = Some(issue),
-  )
+  let driver = self.store_content.map(content => {
+    content.driver(
+      journal,
+      ports,
+      () => {
+        guard journal.opening is JournalAcquired(original_host) else {
+          raise unavailable
+        }
+        bind_file_effect_content_publisher(
+          original_host,
+          operation,
+          store,
+          policy,
+          self.first,
+        )
+      },
+      () => {
+        guard self.direct_sources is Some(direct) else { raise unavailable }
+        Acquired(direct)
+      },
+      current,
+      issue => failure = Some(issue),
+    )
+  })
   let execution_current = () => {
+    current() &&
     (ports.execution_current)() &&
+    self.direct_sources
+    .map(evidence => {
+      evidence.captures.all(@execution_query.captured_source_available)
+    })
+    .unwrap_or(true) &&
     @local.check_installed_effect_managed_run(
       run,
       self._retained_prepared,
@@ -530,8 +539,20 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
       256,
       100000,
       execution_current,
-      acquire_input=(_, _) => None,
-      scheduled_model=Some(driver),
+      acquire_input=(task, borrow_managed) => {
+        receive_lookup(task, borrow_managed).map(receive => {
+          async fn() noraise {
+            receive() catch {
+              issue => {
+                failure = Some(issue)
+                return Err(@local.Compute(issue))
+              }
+            }
+            Ok(())
+          }
+        })
+      },
+      scheduled_model=driver,
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -542,7 +563,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
     }
   }
   let (task_turn, boundary_turn) = file_effect_task_request_turns(
-    task => task == content.task,
+    task => {
+      self.store_content.map(content => task == content.task).unwrap_or(false)
+    },
     in_request,
   )
   let outcome : Result[
@@ -569,8 +592,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
     }
   }
   self.suffix = Some(execution)
+  guard self.store_content is Some(content) else { return execution }
   ports.with_request(journal, () => {
     guard content.generation is Some(generation) &&
+      self.direct_sources is Some(direct) &&
       direct._retained_values_publication is None else {
       raise unavailable
     }

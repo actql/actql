@@ -13,10 +13,17 @@ fn keyed_work_original_sequence(
   let (stage, task, step) = client_effect_keyed_plan_graph_coordinates(plan)
   let fragment = Some(assets.fragment)
   let contracts = @local_query_time.prepare_installed_sequence_contracts(
-    assets.registry, assets.values, fragment, assets.ordered,
+    assets.registry,
+    assets.values,
+    fragment,
+    assets.ordered,
   ).unwrap()
   let sequences = @local_query_time.prepare_client_effect_local_sequences(
-    prepared, contracts, assets.values, fragment, assets.ordered,
+    prepared,
+    contracts,
+    assets.values,
+    fragment,
+    assets.ordered,
   ).unwrap()
   let graph = @strategy.checked_effect_computation_graph(prepared.graph)
   assert_eq(
@@ -24,6 +31,71 @@ fn keyed_work_original_sequence(
     Some(task),
   )
   sequences[task]
+}
+
+///|
+// Use the same bound receiving port as the installed Source-only Effect.
+fn prepare_keyed_work_bound_left(
+  parent : ClientEffectKeyedOriginal,
+  allowed : ClientEffectAllowedRun,
+  original : @acquisition.SourceAcquisition,
+  row : @row_host.RowCapturedInput,
+  generated : @execution.GeneratedSequence,
+) -> (ClientKeyedLeftRead, @strategy.CapturedEffectRunDAG) raise {
+  let prepared = parent.prepared
+  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
+  let direct = select_client_effect_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  guard client_direct_acquisition_occurrence_at(direct, 0)
+    is Some((_, _, source_task)) else {
+    fail("original Whole Source occurrence")
+  }
+  let owner = @strategy.graph_task_owner(graph, source_task).unwrap()
+  let assessment = @planning.assess_checked_source_pushdown(
+    WholeInputRoute(original),
+    owner,
+    None,
+    {
+      work: 1000000,
+      bindings: 100,
+      name_bytes: 20000,
+      expression: client_standard_values_sequence_limits().expressions,
+    },
+  ).unwrap()
+  let reads : Array[@strategy_view.PlannedSourceRead] = [
+    OriginalRead(original, assessment),
+  ]
+  let (physical, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let source = @row_host.row_captured_input_source(row).unwrap()
+  let bound = bind_client_effect_compiled_run(
+    prepared,
+    allowed,
+    parent.definition,
+  ).unwrap()
+  let host = @strategy.open_source_inputs_effect_run_dag(
+    prepared_client_effect_run_graph(bound),
+    physical,
+    [source],
+    parent.ledger,
+  ).unwrap()
+  let captures = @row_host.borrow_dag_row_captured_inputs(
+    [row],
+    parent.ledger,
+    10000,
+  ).unwrap()
+  (
+    prepare_client_effect_bound_keyed_left(
+      parent,
+      host,
+      captures,
+      generated,
+      10000,
+      10000,
+      None,
+    ).unwrap(),
+    host,
+  )
 }
 
 ///|
@@ -256,14 +328,11 @@ fn keyed_work_original_fixture(
     @planning.source_acquisition_evidence_facts(original).unwrap().source_data_policy_cid,
     "2026-11-15T00:00:01.000Z",
   ).unwrap()
-  let lookup = start_client_effect_keyed_capture_lookup_input(
-    parent,
-    [rows],
-    10000,
-    10000,
-    1000000,
-    max_work,
-    source_sequence=Some(generated),
+  let (left, host) = prepare_keyed_work_bound_left(
+    parent, allowed, original, rows, generated,
+  )
+  let lookup = start_client_effect_keyed_prefix_lookup_input(
+    parent, left, 1000000, max_work, max_work,
   ).unwrap()
   if completion {
     prepare_client_effect_keyed_generic_source_metadata(
@@ -294,6 +363,11 @@ fn keyed_work_original_fixture(
       }
     }
     if !complete {
+      return false
+    }
+    let dag = @strategy.captured_effect_run_dag(host)
+    @strategy.stop_captured_dag(dag)
+    if !@strategy.retire_captured_task_outputs(dag) {
       return false
     }
     stopped.val = true

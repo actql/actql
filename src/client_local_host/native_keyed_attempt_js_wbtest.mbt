@@ -5,7 +5,7 @@
 
 ///|
 #cfg(target="js")
-test "Native content caller retains the exact keyed Request tuple without another current observation" {
+async test "Native content caller retains the exact keyed Request tuple without another current observation" {
   let current_calls = Ref(0)
   let observed = Ref(false)
   original_composed_keyed_consumer(
@@ -91,7 +91,7 @@ test "Native content caller retains the exact keyed Request tuple without anothe
 
 ///|
 #cfg(target="js")
-test "Native keyed caller spends its original attempt before bytes and retains the same managed read" {
+async test "Native keyed caller spends its original attempt before bytes and retains the same managed read" {
   original_composed_keyed_consumer(
     native_keyed=true,
     prepare_parent=Some((wire, selected_environment) => {
@@ -124,7 +124,7 @@ test "Native keyed caller spends its original attempt before bytes and retains t
 
 ///|
 #cfg(target="js")
-test "Native keyed caller reentrant start retirement retains the actual unfinished child" {
+async test "Native keyed caller reentrant start retirement retains the actual unfinished child" {
   let observe : Ref[(() -> Unit)?] = Ref(None)
   let attempted = Ref(0)
   let retained = Ref(true)
@@ -180,7 +180,7 @@ test "Native keyed caller reentrant start retirement retains the actual unfinish
 
 ///|
 #cfg(target="js")
-test "Native keyed managed caller uses one predispatch original plan through Model input and retirement" {
+async test "Native keyed managed caller uses one predispatch original plan through Model input and retirement" {
   original_composed_keyed_consumer(
     native_keyed=true,
     pre_dispatch_plan=true,
@@ -214,7 +214,7 @@ test "Native keyed managed caller uses one predispatch original plan through Mod
 
 ///|
 #cfg(target="js")
-test "Native keyed transport keeps the checked implementation on its original managed plan" {
+async test "Native keyed transport keeps the checked implementation on its original managed plan" {
   original_composed_keyed_consumer(
     native_keyed=true,
     pre_dispatch_plan=true,
@@ -249,7 +249,7 @@ test "Native keyed transport keeps the checked implementation on its original ma
 
 ///|
 #cfg(target="js")
-test "Native keyed activation retains the original first attempt and refuses duplicate preparation" {
+async test "Native keyed activation retains the original first attempt and refuses duplicate preparation" {
   original_composed_keyed_consumer(
     native_keyed=true,
     native_activation=true,
@@ -285,7 +285,7 @@ test "Native keyed activation retains the original first attempt and refuses dup
 
 ///|
 #cfg(target="js")
-test "Native keyed activation Source live reentry preserves the first returned original" {
+async test "Native keyed activation Source live reentry preserves the first returned original" {
   original_composed_keyed_consumer(
     whole=true,
     restored=true,
@@ -298,7 +298,7 @@ test "Native keyed activation Source live reentry preserves the first returned o
 
 ///|
 #cfg(target="js")
-test "Native original left identity Source live reentry preserves the first returned original" {
+async test "Native original left identity Source live reentry preserves the first returned original" {
   original_composed_keyed_consumer(
     whole=true,
     restored=true,
@@ -311,7 +311,7 @@ test "Native original left identity Source live reentry preserves the first retu
 
 ///|
 #cfg(target="js")
-test "Native original left identity Source live planning reentry preserves the original plan" {
+async test "Native original left identity Source live planning reentry preserves the original plan" {
   original_composed_keyed_consumer(
     whole=true,
     restored=true,

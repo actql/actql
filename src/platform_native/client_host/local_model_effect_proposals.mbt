@@ -21,7 +21,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   }
   let report = ports.report_proposal
   let selected = self.model_lookup(acquisition_root.graph)
-  let own_lookup = selected.bind(item => item.lookup)
+  let own_lookup = selected.bind(item => item.holding.val)
   let has_result_imports = @host.client_infer_occurrence_result_import_count(
       acquisition_root.graph.occurrence,
     ) >
@@ -188,7 +188,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     }
     held.construction = Some(construction)
     for item in self.model_lookups {
-      guard item.lookup is Some(lookup) else {
+      guard item.holding.val is Some(lookup) else {
         refuse_model_effect_input("LocalOriginalModelKeyedPlanUnavailable")
       }
       // Borrow the original checked requests once for the shared capture.
@@ -356,7 +356,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         )
 
         for item in self.model_lookups {
-          guard item.lookup is Some(lookup) else {
+          guard item.holding.val is Some(lookup) else {
             refuse_model_effect_input("LocalOriginalModelKeyedPlanUnavailable")
           }
           let physical_source = item.physical

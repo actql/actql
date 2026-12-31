@@ -459,39 +459,10 @@ pub fn open_installed_effect_managed_host(
 }
 
 ///|
-pub fn open_installed_effect_managed_keyed_host(
-  owner : ClientInstalledManagedRun,
-  bound : @publication_host.PreparedClientEffectRun,
-  sources : Array[@query.CapturedInputSource],
-  keyed : @publication_host.ClientKeyedLookupInput,
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedEffectRunDAG,
-    Array[@execution.GeneratedSequence],
-  )?,
-  ClientInstalledManagedRunIssue,
-] {
-  if owner.source_free_opening || owner.source_free_captured is Some(_) {
-    return Err(AlreadyBound)
-  }
-  owner.source_free_opening = true
-  let opened = select_installed_effect_managed_host(
-    owner,
-    bound,
-    sources.copy(),
-    keyed=Some(keyed),
-  )
-  owner.source_free_opening = false
-  opened
-}
-
-///|
 fn select_installed_effect_managed_host(
   owner : ClientInstalledManagedRun,
   bound : @publication_host.PreparedClientEffectRun,
   sources : Array[@query.CapturedInputSource],
-  keyed~ : @publication_host.ClientKeyedLookupInput? = None,
   source_results~ : Array[
     (
       Int32,
@@ -555,7 +526,6 @@ fn select_installed_effect_managed_host(
     sources,
     plan,
     ledger,
-    keyed~,
     source_results~,
   )
 }
@@ -601,7 +571,6 @@ fn open_installed_effect_managed_host_original(
   sources : Array[@query.CapturedInputSource],
   plan : ClientInstalledEffectManagedPlan,
   ledger : @resources.Ledger,
-  keyed~ : @publication_host.ClientKeyedLookupInput? = None,
   source_results~ : Array[
     (
       Int32,
@@ -626,59 +595,23 @@ fn open_installed_effect_managed_host_original(
       original_graph,
     ) ||
     !installed_effect_managed_limits_fit(owner, plan, ledger) ||
-    (@strategy.graph_has_checked_sources(graph) && graph.bound_source_decisions() is Err(_)) ||
-    !installed_effect_inputs_match_originals(plan, sources) ||
-    (!source_results.is_empty() && keyed is Some(_)) {
+    (
+      @strategy.graph_has_checked_sources(graph) &&
+      graph.bound_source_decisions() is Err(_)
+    ) ||
+    !installed_effect_inputs_match_originals(plan, sources) {
     return Err(ForeignOriginal)
   }
   if plan.keyed_original is Some(original) &&
     !@publication_host.client_effect_keyed_original_current(original) {
     return Err(ForeignOriginal)
   }
-  let mut source_results = source_results
-  let keyed_read = match keyed {
-    None => None
-    Some(lookup) => {
-      match plan.model {
-        None => {
-          guard plan.keyed_original is Some(original) &&
-            @publication_host.client_effect_keyed_lookup_matches_parent(
-              lookup, original, ledger,
-            ) &&
-            @publication_host.client_effect_keyed_lookup_sources_match(
-              lookup, original, sources,
-            ) else {
-            return Err(ForeignOriginal)
-          }
-        }
-        Some(model) => {
-          guard @publication_host.client_composed_keyed_lookup_matches_model_parent(
-              lookup, model.compiled, model.definition, model.graph, ledger,
-            ) &&
-            @publication_host.client_composed_keyed_lookup_sources_match(
-              lookup, model._occurrence, sources,
-            ) else {
-            return Err(ForeignOriginal)
-          }
-          guard @publication_host.client_composed_keyed_lookup_source_results(
-              lookup, model._occurrence,
-            ) is Some(results) else {
-            return Err(ForeignOriginal)
-          }
-          source_results = results
-        }
-      }
-      guard @publication_host.bound_client_keyed_source_port(
-          @publication_host.client_keyed_lookup_acquisition(lookup), graph,
-        ) is Some((acquisition, _, _)) &&
-        @publication_host.finish_client_keyed_lookup_input(lookup) is Ok(read) else {
-        return Err(ForeignOriginal)
-      }
-      Some((acquisition, read))
-    }
-  }
   let opened = @strategy.open_source_inputs_effect_run_dag(
-    checked, graph, sources, ledger, keyed=keyed_read, source_results~,
+    checked,
+    graph,
+    sources,
+    ledger,
+    source_results~,
   )
   let captured = match opened {
     Err(_) => return Err(Unsupported)
@@ -695,7 +628,6 @@ fn open_installed_effect_managed_host_original(
     0L,
     0L,
     0L,
-
   )
   match require_installed_managed_run(owner) {
     Err(issue) => {
@@ -732,7 +664,8 @@ pub fn bind_installed_effect_managed_keyed_source_host(
     @publication_host.bound_client_keyed_source_port(
       @publication_host.client_keyed_lookup_acquisition(lookup),
       plan.graph,
-    ) is Some((acquisition, _, _)) &&
+    )
+    is Some((acquisition, _, _)) &&
     @publication_host.finish_client_keyed_lookup_input(lookup) is Ok(read) else {
     return Err(ForeignOriginal)
   }
@@ -765,8 +698,10 @@ pub fn bind_installed_effect_managed_keyed_host(
     ) &&
     physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
     @publication_host.bound_client_keyed_source_port(
-      @publication_host.client_keyed_lookup_acquisition(lookup), plan.graph,
-    ) is Some((acquisition, _, _)) &&
+      @publication_host.client_keyed_lookup_acquisition(lookup),
+      plan.graph,
+    )
+    is Some((acquisition, _, _)) &&
     @publication_host.finish_client_keyed_lookup_input(lookup) is Ok(read) else {
     return Err(ForeignOriginal)
   }

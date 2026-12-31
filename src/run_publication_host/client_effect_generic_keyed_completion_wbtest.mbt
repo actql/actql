@@ -50,10 +50,16 @@ test "installed identity RowSource retains distinct Whole and keyed static reque
 }
 
 ///|
+test "bound Source-only Effect retains its failed lookup start without another reservation" {
+  run_original_source_completion(false, refuse_start=true)
+}
+
+///|
 fn run_original_source_completion(
   installed_rows : Bool,
   distinct_requests~ : Bool = false,
   listing_extent~ : Bool = false,
+  refuse_start~ : Bool = false,
 ) -> Unit raise {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
     whole=true,
@@ -217,14 +223,41 @@ fn run_original_source_completion(
     @planning.source_acquisition_evidence_facts(original).unwrap().source_data_policy_cid,
     "2026-11-15T00:00:01.000Z",
   ).unwrap()
-  let lookup = start_client_effect_keyed_capture_lookup_input(
-    parent,
-    [rows],
-    10000,
-    10000,
-    1000000,
-    1000000,
-    source_sequence=Some(generated),
+  let (left, host) = prepare_keyed_work_bound_left(
+    parent, allowed, original, rows, generated,
+  )
+  let dag = @strategy.captured_effect_run_dag(host)
+  if refuse_start {
+    let before = @resources.ledger_usage(ledger)
+    assert_true(
+      start_client_effect_keyed_prefix_lookup_input(parent, left, 0, 100, 100)
+      is Err(Assembly(_)),
+    )
+    assert_true(parent.started)
+    assert_true(
+      client_effect_keyed_capture_start_construction_inventory(parent, 1)
+      is None,
+    )
+    assert_true(
+      start_client_effect_keyed_prefix_lookup_input(
+        parent, left, 4096, 100, 100,
+      )
+      is Err(ForeignLeft),
+    )
+    assert_eq(@resources.ledger_usage(ledger), before)
+    assert_true(@query.captured_source_available(source))
+    @strategy.stop_captured_dag(dag)
+    assert_true(@strategy.retire_captured_task_outputs(dag))
+    stopped.val = true
+    @row_host.close_accounted_row_run(run).unwrap()
+    assert_true(
+      @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
+    )
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+    return
+  }
+  let lookup = start_client_effect_keyed_prefix_lookup_input(
+    parent, left, 1000000, 1000000, 1000000,
   ).unwrap()
   assert_true(client_keyed_left_source_matches(lookup.left, source))
   assert_true(client_effect_keyed_lookup_matches_parent(lookup, parent, ledger))
@@ -251,7 +284,7 @@ fn run_original_source_completion(
   let foreign_source = @row_host.row_capture_source(foreign_capture).unwrap()
   assert_false(client_keyed_left_source_matches(lookup.left, foreign_source))
   assert_false(
-    client_keyed_left_source_matches({ ..lookup.left, source: None, }, source),
+    client_keyed_left_source_matches({ ..lookup.left, composed: None, }, source),
   )
   assert_false(
     client_keyed_left_source_matches(
@@ -362,6 +395,8 @@ fn run_original_source_completion(
     }
     assert_true(cleaned)
     assert_true(parent.generic is None)
+    @strategy.stop_captured_dag(dag)
+    assert_true(@strategy.retire_captured_task_outputs(dag))
     stopped.val = true
     @row_host.close_accounted_row_run(run).unwrap()
     assert_true(
@@ -545,6 +580,8 @@ fn run_original_source_completion(
   assert_eq(returned.attempts, before_cleanup.attempts)
   assert_true(returned.holdings > 0)
   assert_true(@row_host.row_capture_source(capture) is Ok(_))
+  @strategy.stop_captured_dag(dag)
+  assert_true(@strategy.retire_captured_task_outputs(dag))
   stopped.val = true
   @row_host.close_accounted_row_run(run).unwrap()
   assert_eq(@resources.ledger_usage(ledger).holdings, 0)

@@ -1661,28 +1661,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     is Some((started, completed, source_access)) else {
     return accepted
   }
-  let completed = if self.keyed_file is Some(selected) {
-    guard source_access is Some(access) else {
-      raise NativeLocalDirectFileEffectIssue::Unavailable
-    }
-    self.capture_keyed_file_in_original_read(
-      selected,
-      journal,
-      operation,
-      store,
-      policy,
-      run,
-      start,
-      access,
-      installation.retention,
-      completed,
-      ports,
-    )
-    (ports.clock)()
-  } else {
-    completed
+  guard self.keyed_file is None || source_access is Some(_) else {
+    raise NativeLocalDirectFileEffectIssue::Unavailable
   }
-  let (host, captured, direct) = self.capture_direct_effect_in_original_read(
+  let (host, captured) = self.capture_direct_effect_in_original_read(
     journal,
     run,
     installation,
@@ -1711,8 +1693,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   )
   ports.with_request(journal, () => {
     if registered is Some(_) &&
-      self.keyed_task_scope is None &&
-      (source is Some(_) || direct.captures.is_empty()) {
+      (
+        source is Some(_) ||
+        self.direct_sources
+        .map(held => held.captures.is_empty())
+        .unwrap_or(false)
+      ) {
       guard operation.install_registered_effect_execution_decision_recorder(
         start,
         policy,
@@ -1725,23 +1711,52 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       }
     }
   })
-  let execution = match self.store_content {
-    Some(content) =>
-      self.execute_store_content_capture(
-        content, journal, operation, store, policy, run, host, captured, direct,
-        ports, current,
+  let receive_lookup = (task, borrow_managed) => {
+    guard self.keyed_file is Some(selected) &&
+      source_access is Some(access) &&
+      @host.bound_client_keyed_source_port(
+        selected.site.acquisition,
+        @strategy.captured_dag_graph(
+          @strategy.captured_effect_run_dag(captured),
+        ),
       )
-    None =>
-      ports.with_request(journal, () => {
-        self.execute_direct_effect_capture(
-          run,
-          host,
-          captured,
-          direct,
-          ports.execution_current,
-          ports.clock,
-        )
-      })
+      is Some((_, slot, _)) &&
+      slot.consumer == task else {
+      return None
+    }
+    Some(async fn() {
+      self.capture_keyed_file_in_original_read(
+        selected,
+        journal,
+        operation,
+        store,
+        policy,
+        run,
+        start,
+        access,
+        installation.retention,
+        (started, completed),
+        captured,
+        Some(borrow_managed),
+        ports,
+      )
+    })
+  }
+  let execution_current = () => {
+    current() &&
+    source_access
+    .map(access => {
+      access.require_registered_effect_current(start, ports.owner_current)
+      is Ok(_)
+    })
+    .unwrap_or(true)
+  }
+  let execution = self.execute_direct_effect_capture(
+    journal, operation, store, policy, run, host, captured, receive_lookup, ports,
+    execution_current,
+  )
+  guard self.direct_sources is Some(direct) else {
+    raise NativeLocalDirectFileEffectIssue::Evidence(Coverage)
   }
   let (proposals, observation, invocation, limits) = ports.with_request(
     journal,
@@ -2230,37 +2245,34 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedEffectRunDAG,
-  NativeLocalFileEffectEvidence,
 ) raise Error {
   let (started, completed) = source_time
   let bound = self.first.bound
-  let (host, captured, direct) = ports.with_request(journal, () => {
-    let (host, captured) = match (self.effect_host, self.effect_capture) {
-      (Some(host), Some(captured)) if self.lookup is Some(_) &&
-        self.keyed_file is Some(_) => (host, captured)
-      (None, None) =>
-        match
-          self.first.open_file_effect_source_host(
-            run,
-            bound,
-            self.acquisition.captured_inputs,
-            restored=self.acquisition.restored_queries,
-            keyed=self.lookup,
-          ) {
-          Ok(value) => value
-          Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
-        }
-      _ => raise NativeLocalDirectFileEffectIssue::Unavailable
+  let (host, captured) = ports.with_request(journal, () => {
+    guard self.effect_host is None && self.effect_capture is None else {
+      raise NativeLocalDirectFileEffectIssue::Unavailable
+    }
+    let (host, captured) = match
+      self.first.open_file_effect_source_host(
+        run,
+        bound,
+        self.acquisition.captured_inputs,
+        restored=self.acquisition.restored_queries,
+      ) {
+      Ok(value) => value
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
     }
     self.effect_host = Some(host)
     self.effect_capture = Some(captured)
+    guard self.acquisition.retain_restored_effect_sources(captured) else {
+      raise NativeLocalDirectFileEffectIssue::Unavailable
+    }
+    if self.keyed_file is Some(_) {
+      return (host, captured)
+    }
     // Opening the checked DAG already proved that a zero-input capture is
     // source-free. The selected Effect connector does not affect this proof.
-    let evidence = if self.lookup is Some(lookup) {
-      self.issue_keyed_file_source_evidence(
-        run, captured, lookup, started, completed,
-      )
-    } else if self.acquisition.captured_inputs.is_empty() &&
+    let evidence = if self.acquisition.captured_inputs.is_empty() &&
       self.acquisition.restored_queries.is_empty() {
       guard installation.source_free is Some(values) else {
         raise NativeLocalDirectFileEffectIssue::Evidence(Coverage)
@@ -2279,54 +2291,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
       )
     }
     match evidence {
-      Ok(direct) => (host, captured, direct)
+      Ok(_) => (host, captured)
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
     }
   })
   require_started()
-  (host, captured, direct)
-}
-
-///|
-/// Retain the completed original computation before any member-specific
-/// capture. A failed task leaves its existing cleanup on the same work.
-fn NativeLocalFileEffectWork::execute_direct_effect_capture(
-  self : Self,
-  run : @local.ClientInstalledManagedRun,
-  host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  captured : @strategy.CapturedEffectRunDAG,
-  direct : NativeLocalFileEffectEvidence,
-  current : () -> Bool,
-  clock : () -> String,
-) -> @local.LocalValuesExecution raise Error {
-  let current_execution = () => {
-    current() && direct.captures.all(@execution_query.captured_source_available)
-  }
-  let outcome = match self.keyed_task_scope {
-    Some(scope) => {
-      self.keyed_task_scope = None
-      @local.drive_local_task_execution_scope(scope)
-    }
-    None =>
-      self.first.drive_file_effect_tasks(
-        run,
-        host,
-        captured,
-        current_execution,
-        start_time=Some(clock),
-      )
-  }
-  let execution = match outcome {
-    Ok(execution) => {
-      self.suffix = Some(execution)
-      execution
-    }
-    Err(failure) => {
-      self.suffix_failure = Some(failure)
-      raise NativeLocalDirectFileEffectIssue::Execution(
-        @local.local_values_execution_failure_issue(failure),
-      )
-    }
-  }
-  execution
+  (host, captured)
 }

@@ -3,6 +3,7 @@
 // Currentness and physical installation are component ports, not public ACKs.
 fn keyed_capture_parent_fixture(
   current~ : () -> Bool = () => true,
+  computed_left~ : Bool = false,
 ) -> (
   ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
@@ -25,6 +26,14 @@ fn keyed_capture_parent_fixture(
   ).unwrap()
   let document =
     #|{"version":"actql/0.1","id":"keyed-parent","stages":[{"id":"read","inputs":{"contents":{"connector":"content-fixture","resource":"contents"},"files":{"connector":"content-fixture","resource":"files"}},"steps":[{"from":"files","filter":"name IS NOT NULL","as":"matched"},{"from":"matched","select":["name","resource","version"],"as":"selected"},{"join":{"left":"selected","with":"contents","kind":"inner","on":[{"left":"resource","right":"resource"},{"left":"version","right":"version"}],"select":{"name":"left.name","content":"right.content"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["name","content"]}}}],"results":{"rows":{"from":{"stage":"read","result":"rows"}}}}
+  let document = if computed_left {
+    document.replace(
+      old="{\"join\":{\"left\":\"selected\"",
+      new="{\"from\":\"selected\",\"derive\":{\"resource_key\":{\"field\":\"resource\"}},\"as\":\"derived\"},{\"join\":{\"left\":\"derived\"",
+    )
+  } else {
+    document
+  }
   let (parent, child, _, input) = registration_parent_fixture(
     current~,
     text=document,
@@ -52,8 +61,12 @@ fn keyed_capture_parent_fixture(
   let keyed = @publication_host.select_client_installed_keyed_source(prepared)
     .unwrap()
     .unwrap()
-  let (stage, source, _) = @publication_host.client_keyed_direct_acquisition_coordinates(
-    keyed,
+  let direct = @publication_host.select_client_direct_acquisition_occurrences(
+    prepared,
+    @publication_host.client_standard_program_preparation_limits().max_graph_work,
+  ).unwrap()
+  let (stage, source, _) = @publication_host.client_direct_acquisition_occurrence_at(
+    direct, 0,
   ).unwrap()
   let contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
@@ -94,6 +107,41 @@ fn keyed_capture_parent_fixture(
   complete_request_capture_preparation(parent, input, plan).unwrap()
   let owner = begin_request_capture_managed_run(parent, request).unwrap()
   (parent, owner, plan, declaration, keyed)
+}
+
+///|
+fn keyed_capture_parent_compiled(
+  prepared : @publication_host.PreparedClientProgram,
+) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
+  let limits = @publication_host.client_standard_pure_compilation_limits()
+  let manifests = @publication_host.admit_client_compilation_manifests(
+    @environment.compiler_grammar_manifest_wire(),
+    @environment.compiler_barrier_contract_manifest_wire(),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let compilation = @publication_host.issue_prepared_client_task_compilation(
+    prepared,
+    manifests,
+    @publication_host.prepared_client_values_sequence_limits(prepared),
+    limits.max_facts,
+    limits.max_witnesses,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let compiled = @publication_host.issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = @publication_host.issue_client_compiled_run_definition(
+    compiled, "local", "keyed-parent", "2026-12-30T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  (compiled, definition)
 }
 
 ///|
@@ -257,6 +305,7 @@ test "managed keyed Host retains the original configuration and rejects a foreig
     @strategy.borrow_bound_keyed_left_input(
       dag,
       lookup_index,
+      _ => None,
       1000,
       4096,
       borrow_managed=None,
@@ -267,6 +316,7 @@ test "managed keyed Host retains the original configuration and rejects a foreig
     @strategy.borrow_bound_keyed_left_input(
       dag,
       left_index,
+      _ => None,
       1000,
       4096,
       borrow_managed=None,
@@ -287,6 +337,7 @@ test "managed keyed Host retains the original configuration and rejects a foreig
   let borrowed = @strategy.borrow_bound_keyed_left_input(
     dag,
     lookup_index,
+    _ => None,
     1000,
     4096,
     borrow_managed=None,
@@ -294,6 +345,7 @@ test "managed keyed Host retains the original configuration and rejects a foreig
   let same = @strategy.borrow_bound_keyed_left_input(
     dag,
     lookup_index,
+    _ => None,
     1000,
     4096,
     borrow_managed=None,
@@ -308,10 +360,21 @@ test "managed keyed Host retains the original configuration and rejects a foreig
   assert_false(
     @strategy.captured_keyed_prefix_input_matches(dag, task, join, 1, borrowed),
   )
-  let source = @row_source_host.row_capture_source(capture).unwrap()
+  let (compiled, definition) = keyed_capture_parent_compiled(plan.prepared)
   let make_left = () => {
-    @publication_host.prepare_client_keyed_capture_left_read(
-      keyed, source, 1000, 4096,
+    @publication_host.prepare_client_query_bound_keyed_left(
+      plan.prepared,
+      compiled,
+      definition,
+      keyed,
+      dag,
+      lookup_index,
+      [@row_source_host.row_capture_input(capture).unwrap()],
+      _ => None,
+      sequences[slot.consumer],
+      1000,
+      4096,
+      _ => None,
     ).unwrap()
   }
   let foreign = @resources.create_ledger(
@@ -375,6 +438,7 @@ test "managed keyed Host retains the original configuration and rejects a foreig
     @strategy.borrow_bound_keyed_left_input(
       dag,
       lookup_index,
+      _ => None,
       1000,
       4096,
       borrow_managed=None,
@@ -393,7 +457,19 @@ test "managed keyed Host retains the original configuration and rejects a foreig
 
 ///|
 async test "installed task scope awaits the original keyed input before starting Compute" {
-  let (parent, owner, plan, declaration, keyed) = keyed_capture_parent_fixture()
+  drive_keyed_capture_parent(computed_left=false)
+}
+
+///|
+async test "installed Pure Lookup borrows its completed Compute left without another Direct receipt" {
+  drive_keyed_capture_parent(computed_left=true)
+}
+
+///|
+async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
+  let (parent, owner, plan, declaration, keyed) = keyed_capture_parent_fixture(
+    computed_left~,
+  )
   let (setup, run, _) = open_installed_managed_pending_capture_host(
     owner,
     plan.prepared,
@@ -403,43 +479,32 @@ async test "installed task scope awaits the original keyed input before starting
   let events : Array[String] = []
   let opened = Ref(None)
   let lookup = Ref(None)
-  let task = @publication_host.client_keyed_pending_dag_input(
-    plan.prepared,
+  let graph = @strategy.captured_dag_graph(run)
+  let (lookup_index, slot, decisions) = @publication_host.bound_client_keyed_source_port(
+    keyed, graph,
+  ).unwrap()
+  let task = slot.consumer
+  guard decisions.lookup_left_acquisitions(lookup_index) is Some([left_index]) &&
+    decisions.at(left_index) is Some({ delivery: Completed(source, _), .. }) else {
+    fail("expected the original Direct receipt")
+  }
+  let (_, _, join) = @publication_host.client_keyed_acquisition_coordinates(
     keyed,
   ).unwrap()
-  assert_true(
-    @publication_host.client_keyed_installed_dag_input(plan.prepared, keyed)
-    is Some(@publication_host.CapturedLeft(captured)) &&
-    captured == task,
-  )
-  let limits = @publication_host.client_standard_pure_compilation_limits()
-  let manifests = @publication_host.admit_client_compilation_manifests(
-    @environment.compiler_grammar_manifest_wire(),
-    @environment.compiler_barrier_contract_manifest_wire(),
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-  ).unwrap()
-  let compilation = @publication_host.issue_prepared_client_task_compilation(
-    plan.prepared,
-    manifests,
-    @publication_host.prepared_client_values_sequence_limits(plan.prepared),
-    limits.max_facts,
-    limits.max_witnesses,
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-  ).unwrap()
-  let compiled = @publication_host.issue_client_task_compiled_run(
-    plan.prepared,
-    compilation,
-    "sha256:" + "a".repeat(64),
-    "sha256:" + "b".repeat(64),
-    "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  let definition = @publication_host.issue_client_compiled_run_definition(
-    compiled, "local", "keyed-parent", "2026-12-30T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
-  ).unwrap()
+  let left_edge = graph
+    .data_iter()
+    .find_first(edge => {
+      @strategy.data_edge_consumer(edge) == task &&
+      @strategy.data_edge_operation_input(edge) == Some((join, 0))
+    })
+    .unwrap()
+  let predecessor = @strategy.data_edge_producer(left_edge)
+  if computed_left {
+    assert_true(source.task < predecessor)
+  } else {
+    assert_eq(predecessor, source.task)
+  }
+  let (compiled, definition) = keyed_capture_parent_compiled(plan.prepared)
   let receive : async (
     @publication_host.ClientKeyedLeftRead,
     Array[@row_source_host.RowSourceCapture],
@@ -450,7 +515,8 @@ async test "installed task scope awaits the original keyed input before starting
   ] noraise = async fn(left, captures, ledger) noraise {
     @async.pause()
     guard events == ["direct"] &&
-      @strategy.captured_task_completed(run, 0) &&
+      @strategy.captured_task_completed(run, source.task) &&
+      @strategy.captured_task_completed(run, predecessor) &&
       @strategy.next_captured_task(run) == Some(task) &&
       physical_equal(@strategy.captured_dag_ledger(run), ledger) &&
       captures is [capture] &&
@@ -476,7 +542,7 @@ async test "installed task scope awaits the original keyed input before starting
     () => true,
     async fn(slot, original, ledger) noraise {
       @async.pause()
-      guard slot.task == 0 &&
+      guard slot.task == source.task &&
         physical_equal(original, owner) &&
         physical_equal(parent.ledger, ledger) else {
         return Err(Fenced)
@@ -493,8 +559,6 @@ async test "installed task scope awaits the original keyed input before starting
       acquisition: keyed,
       compiled,
       definition,
-      retain_cleanup: _ => (),
-      yield_turn: () => true,
       receive,
       refuse: _ => Fenced,
     }),
@@ -512,17 +576,6 @@ async test "installed task scope awaits the original keyed input before starting
   assert_eq(executed.rows().unwrap(), [])
   assert_eq(events, ["direct", "keyed"])
   assert_true(@strategy.captured_task_completed(run, task))
-  let graph = @strategy.captured_dag_graph(run)
-  let decisions = graph.bound_source_decisions().unwrap()
-  let lookup_index = graph
-    .task_source_decisions(task)
-    .unwrap()
-    .iter()
-    .find_first(index => {
-      decisions.at(index) is Some(decision) &&
-      decision.delivery is @graph.Lookup(_, _, _)
-    })
-    .unwrap()
   assert_true(
     @publication_host.complete_client_keyed_lookup_dag_input(
       lookup.val.unwrap(),

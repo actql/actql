@@ -1774,6 +1774,7 @@ pub fn captured_task_input(
 pub fn borrow_bound_keyed_left_input(
   run : CapturedDAG,
   acquisition : Int32,
+  source_at : (Int32) -> @query.CapturedInputSource?,
   max_entries : Int32,
   max_name_bytes : Int32,
   borrow_managed~ : CapturedManagedRelationRead?,
@@ -1794,6 +1795,39 @@ pub fn borrow_bound_keyed_left_input(
     left != right.input else {
     return Err(ForeignCapture)
   }
+  // A whole Source supplied directly at the left port is already held by
+  // this DAG. Borrow that read through the same receiving-task fence.
+  guard run.graph.task_source_decisions(task) is Ok(receiving) else {
+    return Err(ForeignCapture)
+  }
+  for selected in receiving {
+    if decisions.at(selected) is Some(original) &&
+      original.direct_read_index() is Some(index) &&
+      original.delivery is @graph.Supply(ports) &&
+      ports.any(port => port.consumer == task && port.input == left) {
+      let supplied = match
+        captured_supplied_task_input(run, task, input_index=left) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard source_at(index) is Some(source) &&
+        @query.captured_source_original_input_read(source) is Some(read) &&
+        @execution.supplied_relation_read_same_binding(supplied, read) &&
+        captured_source_input_original_matches(run, task, left, source) else {
+        return Err(ForeignCapture)
+      }
+      let original = @query.restrict_captured_source(source, () => {
+        !run.stopped && run.lifetimes[task].live
+      })
+      return @query.bind_captured_source_operation(original, owner, join, 0)
+        .map_err(issue => Capture(issue))
+        .bind(bound => {
+          @execution.prepare_producer_read(
+            owner, bound, max_entries, max_name_bytes,
+          ).map_err(issue => Read(issue))
+        })
+    }
+  }
   captured_task_input(
     run,
     task,
@@ -1801,52 +1835,6 @@ pub fn borrow_bound_keyed_left_input(
     max_name_bytes,
     input_index=left,
     borrow_managed~,
-  )
-}
-
-///|
-/// Only the original ready consumer may prepare its lookup keys. This does
-/// not grant task activation or advance the scheduler to a later task.
-pub fn captured_effect_keyed_inputs_ready(
-  host : CapturedEffectRunDAG,
-  task : Int32,
-  model_step : Int32,
-) -> Bool {
-  let run = host.captured
-  next_captured_task(run) is Some(next) &&
-  (
-    next == task ||
-    graph_keyed_model_plan_inputs_complete(run.graph, task, model_step)
-  ) &&
-  task >= 0 &&
-  task < run.graph.owners_count() &&
-  !task_done(run, task) &&
-  run.managed_selections[task] is None &&
-  dependency_task_ready(run.graph, index => task_done(run, index), task)
-}
-
-///|
-pub fn captured_effect_keyed_edge_input(
-  host : CapturedEffectRunDAG,
-  task : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-  input_index~ : Int32,
-  model_step~ : Int32,
-  data_index~ : Int32 = -1,
-  borrow_managed~ : CapturedManagedRelationRead? = None,
-) -> Result[@execution.ProducerRead, RunIssue] {
-  guard captured_effect_keyed_inputs_ready(host, task, model_step) else {
-    return Err(NotReady)
-  }
-  borrow_completed_task_input(
-    host.captured,
-    task,
-    max_entries,
-    max_name_bytes,
-    input_index,
-    data_index,
-    borrow_managed,
   )
 }
 
@@ -3289,7 +3277,13 @@ pub fn captured_keyed_prefix_input_matches(
 ) -> Bool {
   guard !run.stopped &&
     run.graph.owners_at(task) is Some(owner) &&
-    @graph.graph_task_operation_receiving_slot(run.graph, task, owner, step, port)
+    @graph.graph_task_operation_receiving_slot(
+      run.graph,
+      task,
+      owner,
+      step,
+      port,
+    )
     is Some(slot) &&
     run.inputs.get(task).bind(ports => ports.get(slot)).bind(value => value)
     is Some(original) &&

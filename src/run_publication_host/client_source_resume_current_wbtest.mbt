@@ -655,6 +655,18 @@ test "A mixed acquisition prefix resumes only the same held Whole and pending Qu
   let prior = "sha256:" + "6".repeat(64)
   let submission = "sha256:" + "7".repeat(64)
   let interval = ("2026-11-12T01:00:00.000Z", "2026-11-12T01:00:01.000Z")
+  // Source approval must name a pending Direct occurrence. A saved Whole
+  // capture can be lent to Lookup, but it cannot mint another Source approval
+  // after the Run's only Direct occurrence has already been captured.
+  assert_true(
+    issue_client_effect_source_read_continuation(
+      prepared_scopes[:1].to_owned(),
+      submission,
+      [prior],
+      Some(interval),
+    )
+    is Err(InvalidMaterial),
+  )
   let continuation = issue_client_effect_source_read_continuation(
     prepared_scopes,
     submission,

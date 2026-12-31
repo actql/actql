@@ -22,44 +22,72 @@ fn client_source_keyed_composed_prefix_current(
   original : ClientComposedKeyedOriginal,
   run : @strategy.CapturedDAG,
 ) -> Bool {
-  guard bound_client_keyed_source_port(original.keyed, @strategy.captured_dag_graph(run))
+  guard bound_client_keyed_source_port(
+      original.keyed,
+      @strategy.captured_dag_graph(run),
+    )
     is Some((lookup_index, _, decisions)) &&
     decisions.lookup_left_acquisitions(lookup_index) is Some(left) &&
-    left.length() == original.sources.length() &&
     physical_equal(
       @strategy.captured_dag_ledger(run),
       client_composed_keyed_original_ledger(original),
     ) else {
     return false
   }
+  if original.origin is SourceEffectOrigin(_) &&
+    original.sources.length() !=
+    @row_host.row_captured_inputs_count(original.captures) {
+    return false
+  }
   if original.origin is SourceReadOrigin(_, saved_run, saved_index) &&
-    (!physical_equal(saved_run, run) || saved_index != lookup_index) {
+    (
+      !physical_equal(saved_run, run) ||
+      saved_index != lookup_index ||
+      left.length() != original.sources.length()
+    ) {
     return false
   }
   for index, acquisition in left {
     guard decisions.at(acquisition) is Some(decision) else { return false }
-    let source = original.sources[index]
-    let matches = match decision.delivery {
-      @strategy_view.Completed(port, _) =>
-        @strategy.captured_task_source_matches(run, port.task, source)
-      @strategy_view.Supply(ports) |
-      @strategy_view.OrderedCandidate({ supply: ports, .. }) =>
-        ports.any(port => {
-          @strategy.captured_source_input_original_matches(
-            run,
-            port.consumer,
-            port.input,
-            source,
-            after_completion=@strategy.captured_task_completed(run, port.consumer),
-          )
-        })
-      @strategy_view.Lookup(_, _, _) => false
+    let source_index = match original.origin {
+      SourceEffectOrigin(_) => decision.direct_read_index()
+      _ => Some(index)
     }
-    if !matches {
+    guard source_index.bind(index => original.sources.get(index))
+      is Some(source) else {
+      return false
+    }
+    if !client_bound_direct_source_matches(run, decision, source) {
       return false
     }
   }
   client_keyed_composed_prefix_available(original, run)
+}
+
+///|
+// Both Lookup custody checks use the receiver slots from the bound delivery.
+// The declared Source index and the downstream Model task are separate.
+fn client_bound_direct_source_matches(
+  run : @strategy.CapturedDAG,
+  decision : @strategy_view.SourceDecision,
+  source : @query.CapturedInputSource,
+) -> Bool {
+  match decision.delivery {
+    @strategy_view.Completed(port, _) =>
+      @strategy.captured_task_source_matches(run, port.task, source)
+    @strategy_view.Supply(ports)
+    | @strategy_view.OrderedCandidate({ supply: ports, .. }) =>
+      ports.any(port => {
+        @strategy.captured_source_input_original_matches(
+          run,
+          port.consumer,
+          port.input,
+          source,
+          after_completion=@strategy.captured_task_completed(run, port.consumer),
+        )
+      })
+    @strategy_view.Lookup(_, _, _) => false
+  }
 }
 
 ///|
@@ -76,172 +104,61 @@ fn client_keyed_composed_prefix_available(
 }
 
 ///|
-pub fn prepare_client_effect_keyed_prefix_inputs(
+/// Borrow the checked left port and its original Direct lineage while the
+/// receiving Effect Task waits for its bound Lookup.
+pub fn prepare_client_effect_bound_keyed_left(
   parent : ClientEffectKeyedOriginal,
   host : @strategy.CapturedEffectRunDAG,
+  captures : @row_host.RowCapturedInputs,
   sequence : @execution.GeneratedSequence,
   max_entries : Int32,
   max_name_bytes : Int32,
-  borrow_managed~ : @strategy.CapturedManagedRelationRead?,
-) -> Result[
-  Array[(Int32, Int32, @execution.ProducerRead)],
-  ClientKeyedRequestIssue,
-] {
+  borrow_managed : @strategy.CapturedManagedRelationRead?,
+) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
   let run = @strategy.captured_effect_run_dag(host)
   let graph = client_effect_program_view(parent.prepared).graph
   guard client_effect_keyed_original_available(parent) &&
     !parent.started &&
     @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
-    bound_client_keyed_source_port(parent.keyed, @strategy.captured_dag_graph(run)) is Some((_, slot, _)) &&
+    bound_client_keyed_source_port(
+      parent.keyed,
+      @strategy.captured_dag_graph(run),
+    )
+    is Some(_) &&
     physical_equal(@strategy.captured_dag_ledger(run), parent.ledger) else {
     return Err(ForeignLeft)
   }
-  prepare_keyed_prefix_inputs(
-    parent.keyed,
-    run,
-    slot,
-    sequence,
-    max_entries,
-    max_name_bytes,
-    borrow_managed~,
-  ).bind(inputs => {
-    if client_effect_keyed_original_available(parent) {
-      Ok(inputs)
-    } else {
-      Err(ForeignLeft)
+  let count = @row_host.row_captured_inputs_count(captures)
+  let sources = Array(capacity=count)
+  for index in 0..<count {
+    guard @row_host.row_captured_inputs_source_at(captures, index)
+      is Some(source) else {
+      return Err(ForeignLeft)
     }
-  })
-}
-
-///|
-pub fn prepare_client_source_keyed_prefix_inputs(
-  keyed : ClientKeyedAcquisition,
-  run : @strategy.CapturedDAG,
-  lookup : Int32,
-  sequence : @execution.GeneratedSequence,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-  borrow_managed~ : @strategy.CapturedManagedRelationRead?,
-) -> Result[
-  Array[(Int32, Int32, @execution.ProducerRead)],
-  ClientKeyedRequestIssue,
-] {
-  let graph = @strategy.captured_dag_graph(run)
-  guard keyed.program is KeyedPure(prepared) &&
-    @strategy_view.graph_has_original_task_bindings(graph, prepared.graph) &&
-    bound_client_keyed_source_port(keyed, @strategy.captured_dag_graph(run)) is Some((selected, slot, _)) &&
-    selected == lookup else {
-    return Err(ForeignLeft)
+    sources.push(source)
   }
-  prepare_keyed_prefix_inputs(
-    keyed, run, slot, sequence, max_entries, max_name_bytes, borrow_managed~,
-  )
-}
-
-///|
-fn prepare_keyed_prefix_inputs(
-  keyed : ClientKeyedAcquisition,
-  run : @strategy.CapturedDAG,
-  slot : @strategy_view.LocalInputSlot,
-  sequence : @execution.GeneratedSequence,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-  borrow_managed~ : @strategy.CapturedManagedRelationRead?,
-) -> Result[
-  Array[(Int32, Int32, @execution.ProducerRead)],
-  ClientKeyedRequestIssue,
-] {
-  let graph = @strategy.captured_dag_graph(run)
-  guard client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
-    slot.consumer == task &&
-    @strategy.graph_task_owner(graph, task) is Some(owner) &&
-    physical_equal(owner, keyed.owner) &&
-    @strategy.next_captured_task(run) == Some(task) &&
-    physical_equal(@execution.generated_sequence_owner(sequence), keyed.owner) &&
-    @lower.node_at(@lower.bound_preparation(keyed.owner), join) is Some(node) &&
-    @lower.node_input_target(node, 0) is Some(@pipeline.Step(left)) &&
-    @execution.generated_sequence_step_index_at(
-      sequence,
-      @execution.generated_sequence_step_count(sequence) - 1,
-    ) ==
-    Some(left) else {
-    return Err(ForeignLeft)
-  }
-  let inputs = []
-  for position in 0..<@execution.generated_sequence_step_count(sequence) {
-    let step = @execution.generated_sequence_step_index_at(sequence, position).unwrap()
-    let node = @lower.node_at(@lower.bound_preparation(keyed.owner), step).unwrap()
-    for port in 0..<@lower.node_input_count(node) {
-      match @lower.node_input_target(node, port) {
-        Some(@pipeline.Step(previous)) if previous < step => ()
-        Some(@pipeline.Input(input)) if input != slot.input => {
-          let read = match
-            @strategy.captured_task_input(
-              run,
-              task,
-              max_entries,
-              max_name_bytes,
-              input_index=input,
-              borrow_managed~,
-            ) {
-            Ok(value) => value
-            Err(_) => return Err(ForeignLeft)
-          }
-          inputs.push((step, port, read))
-        }
-        _ => return Err(ForeignLeft)
-      }
-    }
-  }
-  guard !inputs.is_empty() else { return Err(ForeignLeft) }
-  Ok(inputs)
-}
-
-///|
-pub fn prepare_client_effect_keyed_prefix_left(
-  parent : ClientEffectKeyedOriginal,
-  host : @strategy.CapturedEffectRunDAG,
-  rows : Array[@row_host.RowCapturedInput],
-  sequence : @execution.GeneratedSequence,
-  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
-  output : @execution.CompletedOutput,
-  prefix : @resources.Reservation,
-  prefix_work : Int64,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
-  let run = @strategy.captured_effect_run_dag(host)
-  let graph = client_effect_program_view(parent.prepared).graph
-  guard !parent.started &&
-    client_effect_keyed_original_available(parent) &&
-    @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
-    @resources.original_borrowed_reservation_available(
-      parent.identity,
-      parent.ledger,
-      prefix,
-    ) else {
-    return Err(ForeignLeft)
-  }
-  prepare_client_source_keyed_prefix_left(
+  prepare_bound_client_keyed_left(
     SourceEffectOrigin(parent),
     parent.compiled,
     parent.definition,
     parent.keyed,
-    Some(host),
+    captures,
+    sources,
+    [],
     run,
-    rows,
+    Some(host),
+    index => sources.get(index),
     sequence,
-    inputs,
-    output,
-    prefix,
-    prefix_work,
     max_entries,
     max_name_bytes,
+    borrow_managed,
   )
 }
 
 ///|
-pub fn prepare_client_query_keyed_prefix_left(
+/// Lend the checked left port to the Pure Lookup on its original bound Run.
+/// The captured task table owns computed predecessors through Lookup return.
+pub fn prepare_client_query_bound_keyed_left(
   prepared : PreparedClientProgram,
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
@@ -249,131 +166,40 @@ pub fn prepare_client_query_keyed_prefix_left(
   run : @strategy.CapturedDAG,
   lookup_index : Int32,
   rows : Array[@row_host.RowCapturedInput],
+  source_at : (Int32) -> @query.CapturedInputSource?,
   sequence : @execution.GeneratedSequence,
-  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
-  output : @execution.CompletedOutput,
-  prefix : @resources.Reservation,
-  prefix_work : Int64,
   max_entries : Int32,
   max_name_bytes : Int32,
+  borrow_managed : @strategy.CapturedManagedRelationRead,
 ) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
+  let graph = @strategy.captured_dag_graph(run)
+  let ledger = @strategy.captured_dag_ledger(run)
   guard client_compiled_run_matches(compiled, prepared) &&
     check_client_compiled_run_definition(compiled, definition) is Ok(_) &&
     client_keyed_acquisition_matches_program(keyed, prepared) &&
-    @resources.reservation_available(@strategy.captured_dag_ledger(run), prefix) else {
+    @strategy_view.graph_has_original_task_bindings(graph, prepared.graph) &&
+    bound_client_keyed_source_port(keyed, graph) is Some((selected, _, _)) &&
+    selected == lookup_index &&
+    @row_host.borrow_dag_row_captured_inputs(rows, ledger, max_entries)
+    is Some(captures) else {
     return Err(ForeignLeft)
   }
-  prepare_client_source_keyed_prefix_left(
+  let sources = rows.filter_map(@row_host.row_captured_input_source)
+  guard sources.length() == rows.length() else { return Err(ForeignLeft) }
+  prepare_bound_client_keyed_left(
     SourceReadOrigin(prepared, run, lookup_index),
     compiled,
     definition,
     keyed,
-    None,
+    captures,
+    sources,
+    [],
     run,
-    rows,
+    None,
+    source_at,
     sequence,
-    inputs,
-    output,
-    prefix,
-    prefix_work,
     max_entries,
     max_name_bytes,
+    Some(borrow_managed),
   )
-}
-
-///|
-fn prepare_client_source_keyed_prefix_left(
-  origin : ClientComposedKeyedOrigin,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  keyed : ClientKeyedAcquisition,
-  host : @strategy.CapturedEffectRunDAG?,
-  run : @strategy.CapturedDAG,
-  rows : Array[@row_host.RowCapturedInput],
-  sequence : @execution.GeneratedSequence,
-  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
-  output : @execution.CompletedOutput,
-  prefix : @resources.Reservation,
-  prefix_work : Int64,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
-  let sources = rows.filter_map(@row_host.row_captured_input_source)
-  guard sources.length() == rows.length() &&
-    prefix_work >= 0L &&
-    client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
-    @row_host.borrow_dag_row_captured_inputs(
-      rows,
-      @strategy.captured_dag_ledger(run),
-      max_entries,
-    )
-    is Some(captures) &&
-    inputs.all(input => {
-      @strategy.captured_keyed_prefix_input_matches(
-        run,
-        task,
-        input.0,
-        input.1,
-        input.2,
-      )
-    }) &&
-    @execution.retain_completed_segment_inputs(
-      output, sequence, inputs, max_entries,
-    )
-    is Some(completed) &&
-    @execution.bind_completed_operation_input(
-      keyed.owner,
-      join,
-      0,
-      keyed.owner,
-      output,
-    )
-    is Ok(bound) else {
-    return Err(ForeignLeft)
-  }
-  let read = match
-    @execution.prepare_producer_read(
-      keyed.owner,
-      bound,
-      max_entries,
-      max_name_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Read(issue))
-  }
-  let original : ClientComposedKeyedOriginal = {
-    origin,
-    compiled,
-    definition,
-    keyed,
-    sources,
-    captures,
-    sequence,
-    inputs,
-    completed: Some(completed),
-    direct_output: None,
-    prefix: Some(prefix),
-    prefix_work,
-    producers: NoProducers,
-    host,
-    host_sources: [],
-  }
-  guard client_composed_keyed_original_current(original) else {
-    return Err(ForeignLeft)
-  }
-  Ok({
-    acquisition: keyed,
-    source: None,
-    composed: Some(original),
-    read,
-    requests: 0L,
-    attempts: 0L,
-    request_bytes: 0L,
-    response_bytes: 0L,
-    decoded_bytes: 0L,
-    started_ms: None,
-    observed_ms: 0L,
-    lookup_issue: None,
-    assembly_started: false,
-  })
 }

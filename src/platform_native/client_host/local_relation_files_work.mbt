@@ -724,7 +724,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     } else {
       let held = Array(capacity=count)
       for index in 0..<count {
-        match capture_at(index).bind(capture => capture.original_input(ledger)) {
+        match
+          capture_at(index).bind(capture => capture.original_input(ledger)) {
           Ok(input) => held.push(input)
           Err(issue) => return Err(issue)
         }
@@ -742,9 +743,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       )
       .bind(evidence => {
         owner.whole_evidence = Some(evidence)
-        owner.admit_managed_whole_model_sources(
-          graphs, inputs, evidence,
-        )
+        owner.admit_managed_whole_model_sources(graphs, inputs, evidence)
       })
     let model_failure = Ref(None)
     model_failure_holder = Some(model_failure)
@@ -810,7 +809,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         issue,
         access=Some(access.base),
         entry=Some(entry),
-        failed_acquisition=failed_start(issue, None, owner.placed_execution, true),
+        failed_acquisition=failed_start(
+          issue,
+          None,
+          owner.placed_execution,
+          true,
+        ),
         cleanup=Some(() => owner.close_children()),
       ),
     )
@@ -879,8 +883,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       acquisition: plan.acquisition,
       compiled,
       definition,
-      retain_cleanup: retain_physical_child,
-      yield_turn,
       receive: async fn(left, captures, ledger) noraise {
         guard start is FirstValuesStart(first) else {
           acquisition_failure = Some((FileWorkSourceBinding, None))

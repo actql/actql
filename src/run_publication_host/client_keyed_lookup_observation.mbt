@@ -23,18 +23,17 @@ pub fn issue_client_keyed_lookup_observation(
         original.sources,
       ) &&
       lookup.identity_receipt is Some(receipt) &&
-      lookup.native_completion is Some(completed) &&
-      authority_scope_cid == completed.authority_scope_cid else {
+      lookup.native_completion is Some(completed) else {
       return Err(Assembly("observation_unavailable"))
     }
-    return Ok({
+    return native_keyed_lookup_observation(
       lookup,
-      input: completed.input,
-      source: completed.source,
-      logical_relation_cid: @execution.logical_relation_cid(
+      completed,
+      authority_scope_cid,
+      @execution.logical_relation_cid(
         @execution.completed_relation_export_identity(receipt),
       ),
-    })
+    )
   }
   let read = match finish_client_keyed_lookup_input(lookup) {
     Ok(value) => value
@@ -85,15 +84,9 @@ pub fn issue_client_keyed_lookup_observation(
     )
   }
   if lookup.native_completion is Some(completed) {
-    if authority_scope_cid != completed.authority_scope_cid {
-      return Err(Assembly("foreign_native_observation_authority"))
-    }
-    return Ok({
-      lookup,
-      input: completed.input,
-      source: completed.source,
-      logical_relation_cid: logical_cid,
-    })
+    return native_keyed_lookup_observation(
+      lookup, completed, authority_scope_cid, logical_cid,
+    )
   }
   if lookup.left.composed is Some(original) &&
     original.origin is SourceEffectOrigin(parent) &&
@@ -114,6 +107,24 @@ pub fn issue_client_keyed_lookup_observation(
     Err(issue) => return Err(issue)
   }
   Ok({ lookup, input, source, logical_relation_cid: logical_cid, })
+}
+
+///|
+fn native_keyed_lookup_observation(
+  lookup : ClientKeyedLookupInput,
+  completed : ClientKeyedNativeCompletion,
+  authority_scope_cid : String,
+  logical_relation_cid : String,
+) -> Result[ClientKeyedLookupObservation, ClientKeyedRequestIssue] {
+  guard authority_scope_cid == completed.authority_scope_cid else {
+    return Err(Assembly("foreign_native_observation_authority"))
+  }
+  Ok({
+    lookup,
+    input: completed.input,
+    source: completed.source,
+    logical_relation_cid,
+  })
 }
 
 ///|

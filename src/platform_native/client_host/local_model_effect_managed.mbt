@@ -171,7 +171,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
             self.first,
           )
         },
-        Model(producer, run, self._retained_plan, captured),
+        () => Model(producer, run, self._retained_plan, captured),
         () => current() && (ports.execution_current)(),
         report,
       ),
@@ -225,7 +225,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
           guard capture_keyed is Some(capture) &&
             pending().all(port => {
               self.model_lookups.any(item => {
-                item.lookup is None &&
+                item.holding.val is None &&
                 selected(item) is Some((index, slot, _)) &&
                 index == port.0 &&
                 physical_equal(slot, port.1)
@@ -234,7 +234,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
             return Err(@local.UnsupportedGraph)
           }
           for offset, item in self.model_lookups {
-            guard item.lookup is None &&
+            guard item.holding.val is None &&
               selected(item) is Some((_, slot, _)) && !supplied(slot.input) else {
               continue
             }
@@ -643,7 +643,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
       let authority = @host.client_request_authority_scope_cid(work.request)
       let keyed = self
         .model_lookup(work.graph)
-        .bind(item => item.lookup)
+        .bind(item => item.holding.val)
         .map(lookup => {
           @host.issue_client_keyed_lookup_observation(
             lookup,

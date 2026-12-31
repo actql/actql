@@ -88,13 +88,16 @@ fn[ScopeIssue] NativeLocalFileEffectWork::model_content_capture(
     return None
   }
   self.model_lookups = items
+  for item in items {
+    self.lookup_holdings.push(item.holding)
+  }
   Some(async fn(host, offset, item, borrow_managed) raise Error {
     guard items.get(offset) is Some(selected) &&
       physical_equal(selected, item) &&
       scopes.get(item.model) is Some(scope) &&
       self.first._retained_models.get(item.model) is Some(original) &&
       physical_equal(original.graph, item.graph) &&
-      item.lookup is None else {
+      item.holding.val is None else {
       refuse_model_effect_content("LocalOriginalModelContentUnavailable")
     }
     let start = work.lookup_entries
@@ -108,7 +111,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::model_content_capture(
       item.entries = Some((work, start, entries.length()))
     }
     ports.with_request(journal, () => {
-      guard item.lookup is Some(lookup) &&
+      guard item.holding.val is Some(lookup) &&
         @local.bind_installed_effect_managed_keyed_host(
           run,
           host,
@@ -234,7 +237,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       ).unwrap_or_else(() => {
         refuse_model_effect_content("LocalOriginalModelKeyedLookupUnavailable")
       })
-      item.lookup = Some(lookup)
+      item.holding.val = Some(lookup)
       match
         @host.prepare_client_keyed_native_left_identity(
           lookup,

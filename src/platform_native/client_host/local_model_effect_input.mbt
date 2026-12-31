@@ -59,7 +59,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
       source_completed_at,
       self.model_lookups
       .last()
-      .bind(item => item.lookup)
+      .bind(item => item.holding.val)
       .bind(@host.client_model_lookup_replayed_at)
       .unwrap_or(entered_at),
       keyed=!self.model_lookups.is_empty(),
@@ -143,7 +143,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
 ) -> @host.ClientInferComposedSources? raise NativeLocalFileEffectModelIssue {
   let own_lookup = self
     .model_lookup(self.model_graph())
-    .bind(item => item.lookup)
+    .bind(item => item.holding.val)
   let captures = self.acquisition.captured_inputs
   let restored = self.acquisition.restored_queries
   let count = captures.length() + restored.length()

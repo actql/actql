@@ -2,7 +2,7 @@
 // One joined physical Source component on the actual README Request/Plan.
 // The metadata authority and future UPDATE provider remain explicit ports;
 // neither is an ordinary CLI/Account/Journal/Model-send qualification.
-test "Native README metadata returns completed codec workspace before both keyed captures" {
+async test "Native README metadata returns completed codec workspace before both keyed captures" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_METADATA_REMAINDER"), Some("1"))
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_CONTENT_LOOKUPS"), Some("2"))
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_CAPTURED_PAGE"), Some("1"))
@@ -16,7 +16,7 @@ test "Native README metadata returns completed codec workspace before both keyed
 }
 
 ///|
-test "Native original README joins its two physical Sources and original keyed Content Store" {
+async test "Native original README joins its two physical Sources and original keyed Content Store" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
@@ -27,7 +27,7 @@ test "Native original README joins its two physical Sources and original keyed C
 }
 
 ///|
-test "Native original README retains both keyed Content originals for its Model input" {
+async test "Native original README retains both keyed Content originals for its Model input" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_CONTENT_LOOKUPS"), Some("2"))
   native_project_mock_model_backed_read(
     false,
@@ -39,7 +39,7 @@ test "Native original README retains both keyed Content originals for its Model 
 }
 
 ///|
-test "Native README keyed capture preserves original raw snapshot after ContentRef projection" {
+async test "Native README keyed capture preserves original raw snapshot after ContentRef projection" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_RAW_SNAPSHOT"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -51,7 +51,7 @@ test "Native README keyed capture preserves original raw snapshot after ContentR
 }
 
 ///|
-test "Native README dispatches original keyed requests in canonical batch order" {
+async test "Native README dispatches original keyed requests in canonical batch order" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_BATCH_PLAN"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -65,7 +65,7 @@ test "Native README dispatches original keyed requests in canonical batch order"
 ///|
 // Explicit physical Source component: these prepared originals are not
 // Journal persistence, durable admission or an ordinary dispatch qualification.
-test "Native README prepares one first activation for each original canonical key" {
+async test "Native README prepares one first activation for each original canonical key" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_ACTIVATION"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -78,7 +78,7 @@ test "Native README prepares one first activation for each original canonical ke
 
 ///|
 // Actual Source/Store component, not Journal persistence or ordinary authority.
-test "Native README retains original raw Store custody before keyed Content page admission" {
+async test "Native README retains original raw Store custody before keyed Content page admission" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_RAW_STORE"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -90,7 +90,7 @@ test "Native README retains original raw Store custody before keyed Content page
 }
 
 ///|
-test "Native raw Store refusal prevents a keyed page and keeps its original cleanup child" {
+async test "Native raw Store refusal prevents a keyed page and keeps its original cleanup child" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_RAW_STORE_REFUSAL"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -102,7 +102,7 @@ test "Native raw Store refusal prevents a keyed page and keeps its original clea
 }
 
 ///|
-test "Native original left Relation identity retains its actual completed prefix before dispatch" {
+async test "Native original left Relation identity retains its actual completed prefix before dispatch" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_LEFT_IDENTITY"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -116,7 +116,7 @@ test "Native original left Relation identity retains its actual completed prefix
 ///|
 // Actual two-Source capture and Model-input component. The authority and
 // retention ports remain explicit; this is not an ordinary Journal/Model send.
-test "Native README reuses original Source evidence in its left Relation and Model input" {
+async test "Native README reuses original Source evidence in its left Relation and Model input" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_SOURCE_ARTIFACTS"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -128,7 +128,7 @@ test "Native README reuses original Source evidence in its left Relation and Mod
 }
 
 ///|
-test "Native README records actual per attempt bytes and finality without refund on retirement" {
+async test "Native README records actual per attempt bytes and finality without refund on retirement" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_ATTEMPT_USAGE"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -140,7 +140,7 @@ test "Native README records actual per attempt bytes and finality without refund
 }
 
 ///|
-test "Native raw Store refusal retains actual per attempt usage and unresolved finality" {
+async test "Native raw Store refusal retains actual per attempt usage and unresolved finality" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_ATTEMPT_USAGE"), Some("1"))
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_RAW_STORE_REFUSAL"), Some("1"))
   native_project_mock_model_backed_read(
@@ -155,7 +155,7 @@ test "Native raw Store refusal retains actual per attempt usage and unresolved f
 ///|
 // Actual Source/Store page binding and metadata only. The durable Host
 // transaction and ordinary CLI remain separate qualification boundaries.
-test "Native README binds each actual captured page to its original activation before adoption" {
+async test "Native README binds each actual captured page to its original activation before adoption" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_CAPTURED_PAGE"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -169,7 +169,7 @@ test "Native README binds each actual captured page to its original activation b
 ///|
 // Actual original Source/Store attempts and protocol closure. Journal COMMIT,
 // Model execution, Preview and ordinary CLI acceptance are separate scopes.
-test "Native README lookup receipt retains every original attempt and measured usage" {
+async test "Native README lookup receipt retains every original attempt and measured usage" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_LOOKUP_COMPLETION"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -183,7 +183,7 @@ test "Native README lookup receipt retains every original attempt and measured u
 ///|
 // Actual completed Source/Store provenance enters the same dependency decoder
 // used by Effect publication. This is not Model/Preview or Journal acceptance.
-test "Native completed Lookup bodies enter strict Effect dependency admission" {
+async test "Native completed Lookup bodies enter strict Effect dependency admission" {
   assert_eq(
     @env.get_env_var("ACTQL_TEST_NATIVE_LOOKUP_DEPENDENCIES"),
     Some("1"),
@@ -201,7 +201,7 @@ test "Native completed Lookup bodies enter strict Effect dependency admission" {
 // This uses the same actual checked two-Source prefix, keyed file Store and
 // completed attempts. The distinct fixture supplies real policy leaf bodies;
 // old metadata-only cases keep their original placeholder CIDs unchanged.
-test "Native original Lookup closes dependency graph over exact Carrier and Catalog bodies" {
+async test "Native original Lookup closes dependency graph over exact Carrier and Catalog bodies" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_LOOKUP_CLOSURE"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -336,7 +336,7 @@ fn native_lookup_raw_store_metadata(
 }
 
 ///|
-test "Native README Source originals retain the keyed Model closure" {
+async test "Native README Source originals retain the keyed Model closure" {
   assert_eq(
     @env.get_env_var("ACTQL_TEST_NATIVE_MODEL_SOURCE_CLOSURE"),
     Some("1"),
@@ -353,7 +353,7 @@ test "Native README Source originals retain the keyed Model closure" {
 }
 
 ///|
-test "Native README original file Effect Plan admits actual operations before children" {
+async test "Native README original file Effect Plan admits actual operations before children" {
   assert_eq(@env.get_env_var("ACTQL_TEST_NATIVE_EFFECT_PLAN_ONLY"), Some("1"))
   native_project_mock_model_backed_read(
     false,
@@ -377,7 +377,16 @@ fn[T, E] Result::native_content_join_stage(
 }
 
 ///|
-fn native_mock_readme_content_join(
+priv struct NativeScopedLookupModelInput {
+  mut check : ((
+    @execution.GeneratedSequence,
+    Array[@local_compute.ManagedProviderInput],
+  ) -> Unit raise)?
+  mut result : Result[Unit, Error]?
+}
+
+///|
+async fn native_mock_readme_content_join(
   facility : NativeMockReadmeRequestFacility,
   original : LocalProjectMockDeclarations,
   prepared : @run_host.PreparedClientEffectComputation,
@@ -385,7 +394,7 @@ fn native_mock_readme_content_join(
   inputs : @local_host.NativeRegisteredEffectInputs,
   contracts : @local_values.ClientInstalledSequenceContracts,
   graph : @run_host.ClientInferPlanGraph,
-) -> Unit raise {
+) -> Unit {
   let occurrence = graph.occurrence
   let limits = @infer.prepared_composed_bounds(occurrence, graph).native_content_join_stage(
     "original prepared Model bounds",
@@ -514,6 +523,10 @@ fn native_mock_readme_content_join(
   let evidence_contract = @env.get_env_var(
     "ACTQL_TEST_NATIVE_EVIDENCE_CONTRACT",
   ).unwrap()
+  let model_input : NativeScopedLookupModelInput = {
+    check: None,
+    result: None,
+  }
   let plan = @local_values.prepare_installed_effect_managed_source_plan(
     prepared,
     first.request,
@@ -531,15 +544,30 @@ fn native_mock_readme_content_join(
     // This is the actual preparation-owned Run entrance: runtime children
     // reserve on its SAME finite Ledger, rather than requiring a legacy
     // whole-Run maximum quote before those original children exist.
-    provider_factory=capacity => {
+    provider_factory=_ => {
       [
-        @local_compute.managed_provider(_ => true, _ => Some(capacity), (
-          _,
-          _,
-          _,
-          _,
-          _,
-        ) => Err(@compute_sdk.ComputeUnsupported)),
+        @infer.composed_local_provider(
+          occurrence,
+          limits,
+          (sequence, inputs) => {
+            if model_input.check is Some(check_input) {
+              model_input.result = Some(
+                try {
+                  assert_true(model_input.result is None)
+                  check_input(sequence, inputs)
+                  Ok(())
+                } catch {
+                  issue => Err(issue)
+                },
+              )
+            }
+            // This white-box observes the actual managed inputs. Stop before
+            // creating a Model execution or applying any Effect.
+            Err(@infer.InvalidAdvance)
+          },
+          _ => @compute_sdk.ComputeUnsupported,
+          PrepaidModel,
+        ),
       ]
     },
   ).native_content_join_plan()
@@ -555,13 +583,17 @@ fn native_mock_readme_content_join(
   ).native_content_join_stage("same Request Plan completion")
   // The existing Native caller returned its SAME input body borrow before
   // this Plan construction; adoption consumes that original parent.
-  native_mock_readme_content_join_adopt(
-    facility, original, prepared, first, graph, compiled, scope, limits,
-  )
+  @async.with_task_group(group => {
+    native_mock_readme_content_join_adopt(
+      group, facility, original, prepared, first, graph, compiled, scope, limits,
+      model_input,
+    )
+  })
 }
 
 ///|
-fn native_mock_readme_content_join_adopt(
+async fn native_mock_readme_content_join_adopt(
+  group : @async.TaskGroup,
   facility : NativeMockReadmeRequestFacility,
   original : LocalProjectMockDeclarations,
   prepared : @run_host.PreparedClientEffectComputation,
@@ -570,7 +602,8 @@ fn native_mock_readme_content_join_adopt(
   compiled : @run_host.ClientCompiledRun,
   scope : @run_host.ClientModelReadScope,
   limits : @infer.Limits,
-) -> Unit raise {
+  model_input : NativeScopedLookupModelInput,
+) -> Unit {
   let owner = @local_values.begin_request_effect_model_managed_run(
     facility.parent,
     first.request,
@@ -744,59 +777,84 @@ fn native_mock_readme_content_join_adopt(
     )
     .unwrap()
     .unwrap()
-  let prefix_result = @local_values.start_installed_original_composed_keyed_input_prefix(
-    owner,
-    scope,
-    compiled,
-    first.definition,
-    graph,
-    keyed,
-    captures,
-    limits.input,
-    limits.measurement,
-  )
-  let prefix = match prefix_result {
-    Ok(value) => value
-    Err(issue) => {
-      let label = match issue {
-        @local_values.Unavailable => "Unavailable"
-        @local_values.Original(value) => "Original: " + @debug.to_string(value)
-        @local_values.Physical(value) => "Physical: " + @debug.to_string(value)
-        @local_values.Provider(_) => "Provider"
-        @local_values.Capture(
-          @query.Binding(@execution.ProducerBindingMismatch),
-        ) => "Capture: ProducerBindingMismatch"
-        @local_values.Capture(@query.Binding(@execution.ProducerOwnerMismatch)) =>
-          "Capture: ProducerOwnerMismatch"
-        @local_values.Capture(@query.Binding(@execution.ProducerTargetMismatch)) =>
-          "Capture: ProducerTargetMismatch"
-        @local_values.Capture(_) => "Capture"
-        @local_values.ProducerRead(_) => "ProducerRead"
-      }
-      fail("same two Source prefix: " + label)
-    }
-  }
-  let mut done = false
-  for _ in 0..<100000 {
-    match
-      @local_values.advance_client_original_composed_keyed_prefix(prefix, 31).native_content_join_stage(
-        "same prefix advance",
-      ) {
-      @local_compute.Complete(_, ..) => {
-        done = true
-        break
-      }
-      @local_compute.Continue(..) => ()
-      _ => fail("original prefix did not complete")
-    }
-  }
-  assert_true(done)
-  let left = @local_values.complete_client_original_composed_keyed_prefix(
-    prefix, 10000, 4096,
-  ).native_content_join_stage("original keyed left")
   let ledger = facility.arena
     .borrow_domain_retained_execution_ledger(facility.physical)
     .unwrap()
+  let sources = captures.map(input => {
+    @row_host.row_captured_input_source(input).unwrap()
+  })
+  let (host, captured, _) = @local_values.open_installed_effect_managed_host(
+      owner,
+      first.bound,
+      sources,
+    )
+    .native_content_join_stage("same Native installed Effect DAG")
+    .unwrap()
+  let run = @strategy.captured_effect_run_dag(captured)
+  let checked = @strategy.captured_dag_graph(run)
+  let (_, lookup_slot, _) = @run_host.bound_client_keyed_source_port(
+    keyed, checked,
+  ).unwrap()
+  let left_ready = @async.Semaphore::Semaphore(1, initial_value=0)
+  let response_ready = @async.Semaphore::Semaphore(1, initial_value=0)
+  let held_left : Ref[@run_host.ClientKeyedLeftRead?] = Ref(None)
+  let accepted_lookup : Ref[@run_host.ClientKeyedLookupInput?] = Ref(None)
+  let task_progress = @local_values.open_retained_effect_local_tasks_guarded(
+    host,
+    captured,
+    31,
+    100000,
+    () => true,
+    acquire_input=(task, borrow) => {
+      if task != lookup_slot.consumer {
+        return None
+      }
+      Some(async fn() noraise {
+        let left = @local_values.prepare_installed_original_composed_keyed_host_input_left(
+          owner,
+          scope,
+          compiled,
+          first.definition,
+          graph,
+          keyed,
+          captures,
+          captured,
+          10000,
+          4096,
+          Some(borrow),
+        )
+        guard left is Ok(original) else {
+          return Err(@local_values.UnsupportedGraph)
+        }
+        held_left.val = Some(original)
+        left_ready.release()
+        response_ready.acquire()
+        guard accepted_lookup.val is Some(lookup) else {
+          return Err(@local_values.Fenced)
+        }
+        @local_values.bind_installed_effect_managed_keyed_host(
+          owner, captured, lookup, graph,
+        ).map_err(_ => @local_values.UnsupportedGraph)
+      })
+    },
+  ).unwrap()
+  let drive = group.spawn(async fn() {
+    let outcome = @local_values.drive_scheduled_local_tasks(
+      task_progress,
+      _ => (Ok(()) : Result[Unit, Unit]),
+      () => 0.0,
+      () => true,
+    )
+    if held_left.val is None {
+      left_ready.release()
+    }
+    outcome
+  })
+  left_ready.acquire()
+  guard held_left.val is Some(left) else {
+    let _ = drive.wait()
+    fail("the Native Effect scheduler did not reach its bound Lookup receiver")
+  }
   let requests = if @env.get_env_var("ACTQL_TEST_NATIVE_CONTENT_LOOKUPS") ==
     Some("2") {
     2
@@ -2151,22 +2209,6 @@ fn native_mock_readme_content_join_adopt(
       }
     }
     assert_eq(content_values, 2)
-    // Borrow the original Plan's sequence, never compile or prepare a second
-    // prefix. The completed lookup supplies its SAME checked left/right reads.
-    let selected = @local_values.installed_effect_managed_operation_plan(
-      owner,
-      prepared,
-      first.request,
-    ).native_content_join_stage("original Model Plan sequence owner")
-    let sequence = @local_values.prepared_installed_effect_model_sequence(
-      selected, graph,
-    ).native_content_join_stage("retained original Model sequence")
-    assert_true(
-      physical_equal(
-        sequence,
-        @local_values.prepared_installed_effect_model_sequence(selected, graph).unwrap(),
-      ),
-    )
     let model_lookup = if collect_closure {
       let selected_sources = captures.map(value => {
         @row_host.row_captured_input_source(value).unwrap()
@@ -2270,66 +2312,96 @@ fn native_mock_readme_content_join_adopt(
     } else {
       lookup
     }
-    let model_input = @local_values.start_client_composed_infer_input(
-      graph.occurrence,
-      sequence,
-      [],
-      limits.input,
-      limits.measurement,
-      limits.mapping,
-      keyed=Some(model_lookup),
-    ).native_content_join_stage("same original keyed Model input")
-    let mut mapped = None
-    for _ in 0..<100000 {
-      match
-        @local_values.advance_client_infer_input(model_input, 31).native_content_join_stage(
-          "actual keyed Model mapping",
-        ) {
-        @local_values.Complete(rows, ..) => {
-          mapped = Some(rows)
-          break
-        }
-        @local_values.Continue(..) => ()
-        _ => fail("original keyed Model mapping did not complete")
-      }
-    }
-    let rows = mapped.unwrap()
-    assert_eq(@execution.prepared_infer_rows_count(rows), 2)
-    for row in 0..<2 {
-      let expected_key = if row == 0 { "006Acme" } else { "006Globex" }
-      guard @execution.prepared_infer_rows_key(rows, row, 0).unwrap().value
-        is @admitted.Text(key) else {
-        fail("original sole Model key")
-      }
-      assert_eq(key, expected_key)
-      let mut notes = 0
-      let mut stage = 0
-      let mut next = 0
-      for field in 0..<3 {
+    assert_true(physical_equal(model_lookup, lookup))
+    model_input.check = Some((sequence, inputs) => {
+      let mapping = @local_values.start_client_composed_infer_input(
+        graph.occurrence,
+        sequence,
+        inputs,
+        limits.input,
+        limits.measurement,
+        limits.mapping,
+      ).native_content_join_stage("same original keyed Model input")
+      let mut mapped = None
+      for _ in 0..<100000 {
         match
-          @execution.prepared_infer_rows_value(rows, row, field).unwrap().value {
-          @admitted.Reference(reference) => {
-            assert_true(
-              @admitted.reference_content_metadata(reference)
-              is Some(("text/plain", _)),
-            )
-            assert_true(@admitted.reference_available(reference))
-            notes += 1
+          @local_values.advance_client_infer_input(mapping, 31).native_content_join_stage(
+            "actual keyed Model mapping",
+          ) {
+          @local_values.Complete(rows, ..) => {
+            mapped = Some(rows)
+            break
           }
-          @admitted.Null if row == 0 => next += 1
-          @admitted.Text(text) if text ==
-            (if row == 0 { "Proposal" } else { "Negotiation" }) => stage += 1
-          @admitted.Text("Legal review") if row == 1 => next += 1
-          _ => fail("original typed README Model input")
+          @local_values.Continue(..) => ()
+          _ => fail("original keyed Model mapping did not complete")
         }
       }
-      assert_eq((notes, stage, next), (1, 1, 1))
-    }
-    assert_true(
-      @local_values.cleanup_client_infer_input(model_input).native_content_join_stage(
-        "same Model input cleanup",
-      ),
+      let rows = mapped.unwrap()
+      assert_eq(@execution.prepared_infer_rows_count(rows), 2)
+      for row in 0..<2 {
+        let expected_key = if row == 0 { "006Acme" } else { "006Globex" }
+        guard @execution.prepared_infer_rows_key(rows, row, 0).unwrap().value
+          is @admitted.Text(key) else {
+          fail("original sole Model key")
+        }
+        assert_eq(key, expected_key)
+        let mut notes = 0
+        let mut stage = 0
+        let mut next = 0
+        for field in 0..<3 {
+          match
+            @execution.prepared_infer_rows_value(rows, row, field).unwrap().value {
+            @admitted.Reference(reference) => {
+              assert_true(
+                @admitted.reference_content_metadata(reference)
+                is Some(("text/plain", _)),
+              )
+              assert_true(@admitted.reference_available(reference))
+              notes += 1
+            }
+            @admitted.Null if row == 0 => next += 1
+            @admitted.Text(text) if text ==
+              (if row == 0 { "Proposal" } else { "Negotiation" }) => stage += 1
+            @admitted.Text("Legal review") if row == 1 => next += 1
+            _ => fail("original typed README Model input")
+          }
+        }
+        assert_eq((notes, stage, next), (1, 1, 1))
+      }
+      assert_true(
+        @local_values.cleanup_client_infer_input(mapping).native_content_join_stage(
+          "same Model input cleanup",
+        ),
+      )
+    })
+    accepted_lookup.val = Some(lookup)
+  }
+  // The other scenarios stop at a partial or refused physical Lookup. Only
+  // the finished right input can be supplied to the waiting task.
+  response_ready.release()
+  guard drive.wait() is Err((failure, None)) else {
+    fail("the Native fixture ran past the intended Model input boundary")
+  }
+  if accepted_lookup.val is Some(_) {
+    let (model_task, _, _) = @run_host.client_infer_occurrence_coordinates(
+      graph.occurrence,
     )
+    assert_eq(
+      @local_values.local_values_execution_failure_task(failure),
+      Some(model_task),
+    )
+    match model_input.result {
+      Some(Ok(_)) => ()
+      Some(Err(issue)) => raise issue
+      None =>
+        fail("the Model provider did not receive its original managed inputs")
+    }
+  } else {
+    assert_true(
+      @local_values.local_values_execution_failure_issue(failure)
+      is @local_values.Fenced,
+    )
+    assert_true(model_input.result is None)
   }
   if left_identity is Some(identity) {
     if raw_refusal {
@@ -2438,9 +2510,7 @@ fn native_mock_readme_content_join_adopt(
     }
   }
   assert_true(
-    @local_values.cleanup_client_serialization_prefix(
-      @local_values.client_original_composed_keyed_prefix_execution(prefix),
-    ).unwrap(),
+    @local_values.retry_local_values_execution_failure_cleanup(failure),
   )
   for index, (_, close) in native_children {
     let mut closed = false
@@ -2707,7 +2777,7 @@ fn Result::native_source_logical_stage(
 }
 
 ///|
-test "Native original whole Source Unit evidence preserves original captures and retired refusal" {
+async test "Native original whole Source Unit evidence preserves original captures and retired refusal" {
   assert_eq(
     @env.get_env_var("ACTQL_TEST_NATIVE_SOURCE_UNIT_EVIDENCE"),
     Some("1"),

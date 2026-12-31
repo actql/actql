@@ -82,7 +82,7 @@ pub fn bind_checked_effect_run_dag(@physical_strategy.CheckedEffectComputationDA
 
 pub fn bind_operational_profile_template(String, PolicyRequest) -> Result[String, SearchIssue]
 
-pub fn borrow_bound_keyed_left_input(CapturedDAG, Int32, Int32, Int32, borrow_managed~ : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[@execution_relation.ProducerRead, RunIssue]
+pub fn borrow_bound_keyed_left_input(CapturedDAG, Int32, (Int32) -> @execution_query.CapturedInputSource?, Int32, Int32, borrow_managed~ : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[@execution_relation.ProducerRead, RunIssue]
 
 pub fn borrow_captured_any_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, Int32) -> Result[CapturedAnyResultBorrow, RunIssue]
 
@@ -243,10 +243,6 @@ pub fn captured_effect_inputs_run_definition_cid(CapturedEffectInputs) -> String
 pub fn captured_effect_inputs_share_view(CapturedEffectInputs, Int32, Int32) -> Bool
 
 pub fn captured_effect_inputs_shared_capacity_current(CapturedEffectInputs, @physical_resources.SharedCapacity) -> Bool
-
-pub fn captured_effect_keyed_edge_input(CapturedEffectRunDAG, Int32, Int32, Int32, input_index~ : Int32, model_step~ : Int32, data_index? : Int32, borrow_managed? : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[@execution_relation.ProducerRead, RunIssue]
-
-pub fn captured_effect_keyed_inputs_ready(CapturedEffectRunDAG, Int32, Int32) -> Bool
 
 pub fn captured_effect_keyed_supplied_input_matches(CapturedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Bool
 

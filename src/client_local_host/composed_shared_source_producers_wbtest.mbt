@@ -3,22 +3,22 @@
 // normal Model input. Imported completions preserve the original occurrence;
 // a different source slot and a retired lookup are not substitutes.
 #cfg(target="js")
-test "keyed and Model share the original completed Source producers without replay" {
+async test "keyed and Model share the original completed Source producers without replay" {
   composed_shared_source_custody()
 }
 
 ///|
 #cfg(target="js")
-test "restored Source custody binds the same completed producer without reopening its read" {
+async test "restored Source custody binds the same completed producer without reopening its read" {
   composed_shared_source_custody(restored=true)
 }
 
 ///|
 #cfg(target="js")
-fn composed_shared_source_custody(
+async fn composed_shared_source_custody(
   restored~ : Bool = false,
   initial_identity_policy~ : Bool = false,
-) -> Unit raise {
+) -> Unit {
   original_composed_keyed_consumer(
     whole=true,
     shared_source_producers=true,
@@ -50,6 +50,6 @@ fn composed_shared_source_custody(
 
 ///|
 #cfg(target="js")
-test "initial managed identity policy accepts exact imported Source completions once" {
+async test "initial managed identity policy accepts exact imported Source completions once" {
   composed_shared_source_custody(initial_identity_policy=true)
 }
