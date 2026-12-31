@@ -873,16 +873,26 @@ fn select_installed_entry_breakpoint(
   if earliest == tasks {
     return Ok(None)
   }
-  let operation = @strategy.graph_task_selected_step(graph, earliest).unwrap_or(
-    0,
-  )
   guard outputs.get(earliest) is Some((selected, _, _)) &&
-    @strategy.graph_task_unit_index(graph, earliest) is Some(stage) &&
-    @strategy.checked_task_control_operation_task(graph, stage, operation) ==
+    @strategy.graph_task_interval(graph, earliest) is Some(interval) &&
+    @strategy.checked_task_control_operation_task(
+      graph,
+      interval.unit,
+      interval.first,
+    ) ==
     Some(earliest) else {
     return Err(SampleProfileNotSelected)
   }
-  Ok(Some((stage, operation, selected, ReadOnlyArray::from_array(marks))))
+  Ok(
+    Some(
+      (
+        interval.unit,
+        interval.first,
+        selected,
+        ReadOnlyArray::from_array(marks),
+      ),
+    ),
+  )
 }
 
 ///|

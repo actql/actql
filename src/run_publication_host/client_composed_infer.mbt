@@ -164,7 +164,7 @@ fn visit_checked_client_infer_occurrences(
 ) -> Bool {
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @strategy.graph_task_owner(graph, task) is Some(preparation) &&
-      @strategy.graph_task_unit_index(graph, task) is Some(stage) else {
+      @strategy.graph_task_interval(graph, task) is Some(interval) else {
       return false
     }
     let count = @pipeline.step_count(
@@ -178,12 +178,13 @@ fn visit_checked_client_infer_occurrences(
       }
       continue
     }
-    guard client_task_output_step(graph, task, count) is Some(last) else {
+    if interval.first < 0 ||
+      interval.first >= interval.end ||
+      interval.end > count {
       return false
     }
-    let first = @strategy.graph_task_selected_step(graph, task).unwrap_or(0)
     let mut model_found = false
-    for step in first..<(last + 1) {
+    for step in interval.first..<interval.end {
       guard @lower.node_at(@lower.bound_preparation(preparation), step)
         is Some(node) else {
         return false
@@ -194,7 +195,7 @@ fn visit_checked_client_infer_occurrences(
         if model_found {
           return false
         }
-        visit(task, stage, step, preparation)
+        visit(task, interval.unit, step, preparation)
         model_found = true
       }
     }

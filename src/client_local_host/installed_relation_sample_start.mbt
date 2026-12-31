@@ -855,19 +855,16 @@ pub fn continue_installed_relation_sample_debug_to_breakpoint(
     }
   }
   guard selected < tasks &&
-    @strategy.graph_task_unit_index(graph, selected) is Some(stage) else {
+    @strategy.graph_task_interval(graph, selected) is Some(interval) else {
     return Err(SampleStartControl(@strategy.BoundaryUnavailable(-1)))
   }
-  let operation = @strategy.graph_task_selected_step(graph, selected).unwrap_or(
-    0,
-  )
   advance_installed_relation_sample_control(
     profile,
     captured,
     account,
     principal,
     connection,
-    @strategy.ResumeBefore(stage, operation),
+    @strategy.ResumeBefore(interval.unit, interval.first),
     expected_revision=control_revision,
     acknowledge_breakpoint=() => acknowledge(selected_step),
   )

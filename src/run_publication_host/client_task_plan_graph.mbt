@@ -1,35 +1,21 @@
 ///|
-/// Resolve the checked consumer port without reconstructing a Plan in callers.
+/// The graph owns both the original operand and its slot in the receiving
+/// Task. They can differ when consecutive operations share one Task.
 fn client_task_edge_input(
   graph : @strategy.CheckedDAG,
   edge : @strategy.DataEdge,
 ) -> (String, @carrier.Carrier)? {
-  let consumer = @strategy.data_edge_consumer(edge)
-  match @strategy.graph_task_selected_step(graph, consumer) {
-    Some(step) =>
-      match @strategy.data_edge_operation_input(edge) {
-        Some((source_step, position)) =>
-          if source_step == step && position == @strategy.data_edge_input(edge) {
-            @strategy.graph_task_owner(graph, consumer)
-            .map(@lower.bound_preparation)
-            .bind(prepared => {
-              @lower.node_at(prepared, step)
-              .bind(node => @lower.node_input_target(node, position))
-              .bind(target => @lower.preparation_carrier_at(prepared, target))
-            })
-            .map(carrier => ("input_" + position.to_string(), carrier))
-          } else {
-            None
-          }
-        None => None
-      }
-    None =>
-      @strategy.graph_task_owner(graph, consumer).bind(owner => {
-        @pipeline.input_at(
-          @lower.pipeline(@lower.bound_preparation(owner)),
-          @strategy.data_edge_input(edge),
-        )
-      })
+  guard @strategy.graph_task_owner(graph, edge.consumer) is Some(owner) else {
+    return None
+  }
+  let prepared = @lower.bound_preparation(owner)
+  match @strategy.data_edge_input_origin(edge) {
+    OperationOperand(step, operand) =>
+      @lower.node_at(prepared, step)
+      .bind(node => @lower.node_input_target(node, operand))
+      .bind(target => @lower.preparation_carrier_at(prepared, target))
+      .map(carrier => (client_task_input_label(edge.input), carrier))
+    DeclaredInput(input) => @pipeline.input_at(@lower.pipeline(prepared), input)
   }
 }
 
