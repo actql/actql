@@ -87,6 +87,12 @@ fn prepare_retained_task_projection_owned(
   selected.push(consumer)
   slots[consumer] = task
   targets.push(original.targets[consumer])
+  let data = data.map(edge => { ..edge, consumer: task, })
+  let results = original.results
+    .filter(result => result.task == consumer)
+    .map(result => { ..result, task, })
+  let task_outputs = empty_checked_task_outputs(selected.length())
+  record_checked_task_output_ports(task_outputs, data, results)
   let graph : CheckedDAG = {
     program: original.program,
     source_free_root: false,
@@ -101,15 +107,14 @@ fn prepare_retained_task_projection_owned(
     input_counts: selected.map(index => original.input_counts[index]),
     task_extents: selected.map(index => original.task_extents[index]),
     source_decisions: source_decisions_for_projection(original),
-    data: data.map(edge => { ..edge, consumer: task, }),
+    data,
+    task_outputs,
     serialization_models: original.serialization_models,
     supplied_slots: [],
     control,
     operations: selected.map(index => original.operations[index]),
     numeric: selected.map(index => original.numeric[index]),
-    results: original.results
-    .filter(result => result.task == consumer)
-    .map(result => { ..result, task, }),
+    results,
   }
   Ok({ original, graph, producer, consumer, target, })
 }

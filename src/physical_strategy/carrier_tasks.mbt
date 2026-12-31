@@ -1410,7 +1410,12 @@ fn expand_internal_carrier_tasks_with_work(
     }
   }
   if !any_segmentable {
-    return Ok(graph)
+    return Ok({
+      ..graph,
+      task_outputs: index_checked_task_outputs(
+        stages, graph.data, graph.results, work,
+      ),
+    })
   }
   let stage_tasks : Array[Array[Int32]] = Array::makei(stages, _ => [])
   let expanded = Array::make(stages, false)
@@ -1641,6 +1646,7 @@ fn expand_internal_carrier_tasks_with_work(
     targets,
     input_counts,
     task_extents,
+    task_outputs: index_checked_task_outputs(owners.length(), data, results, work),
     data,
     supplied_slots,
     source_decisions: SourceDecisionsPending,
