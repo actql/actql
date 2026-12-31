@@ -198,7 +198,10 @@ fn graph_direct_plan_slots(graph : CheckedDAG) -> Array[LocalInputSlot]? {
     }
     let receiving = stage_declared_source_ports(graph, subject.stage, input)
     if receiving.is_empty() {
-      return None
+      guard checked_direct_source_has_no_receiving_use(graph, check) else {
+        return None
+      }
+      continue
     }
     for port in receiving {
       if graph.is_capture_task(port.consumer) {

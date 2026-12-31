@@ -21,6 +21,8 @@ pub fn bind_checked_effect_run_dag(CheckedEffectComputationDAG, @effect_program_
 
 pub fn bind_source_decisions(CheckedDAG, ArrayView[SourceDecisionInput], ArrayView[@program_check.SourceExecution], Int32) -> Result[CheckedDAG, SourceDecisionIssue]
 
+pub fn checked_direct_source_has_no_receiving_use(CheckedDAG, @program_check.SourceExecution) -> Bool
+
 pub fn checked_effect_computation_graph(CheckedEffectComputationDAG) -> CheckedDAG
 
 pub fn checked_effect_computation_owner(CheckedEffectComputationDAG) -> @program_check.EffectProgramStaticCandidate

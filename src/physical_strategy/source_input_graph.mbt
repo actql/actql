@@ -65,6 +65,49 @@ pub fn select_checked_source_acquisition_route(
 }
 
 ///|
+/// The declaration remains in the checked Program and its adoption inventory.
+/// A declaration can omit a physical read only if neither an authored use
+/// nor the receiving Task's declared input contract needs it.
+pub fn checked_direct_source_has_no_receiving_use(
+  graph : CheckedDAG,
+  check : @checked.SourceExecution,
+) -> Bool {
+  let subject = @checked.source_execution_subject(check)
+  let identity = @checked.source_identity(graph.program)
+  guard @checked.source_execution_kind(check) is @checked.CarrierResponse &&
+    subject.request is @acquisition.Direct(mode, request) &&
+    physical_equal(subject.owner, identity) &&
+    @context.program_identity_stage_requests(identity, subject.stage)
+    is Some(requests) &&
+    @acquisition.pipeline_request_at(requests, subject.input)
+    is Some(@acquisition.Direct(original_mode, original_request)) &&
+    physical_equal(mode, original_mode) &&
+    physical_equal(request, original_request) &&
+    @acquisition.pipeline_use_count(
+      @acquisition.pipeline_requests_uses(requests),
+      subject.input,
+    ) ==
+    Some(0) &&
+    @checked.unit_pipeline(graph.program, subject.stage) is Some(pipeline) &&
+    @pipeline.lookup(
+      pipeline,
+      @acquisition.declaration(subject.source).input_name,
+    )
+    is Some(@pipeline.Input(input)) &&
+    @checked.unit_input_completeness(graph.program, subject.stage, input)
+    is Some({ binding: @checked.Source(original), .. }) &&
+    physical_equal(original, check) &&
+    graph.stage_tasks.get(subject.stage).bind(tasks => tasks.get(0))
+    is Some(first) else {
+    return false
+  }
+  // The original whole-Unit Task keeps every declared input at its
+  // declaration index. Segmented Tasks use only authored operation operands.
+  graph_task_input_origin_at(graph, first, input) !=
+  Some(@execution.DeclaredInput(input))
+}
+
+///|
 /// Bind complete Direct inputs to their original task/input coordinates. Task
 /// numbering and all authored operations remain those of the checked graph.
 /// A local generator can precede a receiving task without a captured prefix.

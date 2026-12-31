@@ -107,7 +107,8 @@ fn select_client_direct_acquisition_occurrences_owned(
       client_direct_acquisition_occurrence_coordinate(
         prepared, check, remaining,
       ) {
-      Ok(value) => value
+      Ok(Some(value)) => value
+      Ok(None) => continue
       Err(issue) => return Err(issue)
     }
     let subject = @checked.source_execution_subject(check)
@@ -161,7 +162,7 @@ fn client_direct_acquisition_occurrence_coordinate(
   check : @checked.SourceExecution,
   remaining : Ref[Int32],
 ) -> Result[
-  ClientDirectAcquisitionBinding,
+  ClientDirectAcquisitionBinding?,
   ClientDirectAcquisitionOccurrenceIssue,
 ] {
   let graph = prepared.graph
@@ -235,9 +236,13 @@ fn client_direct_acquisition_occurrence_coordinate(
   }
   if source_input {
     guard target is @pipeline.Input(port) else { return Err(UnsupportedShape) }
-    Ok(SupplyPort(task, port))
+    if @strategy_view.checked_direct_source_has_no_receiving_use(graph, check) {
+      Ok(None)
+    } else {
+      Ok(Some(SupplyPort(task, port)))
+    }
   } else {
-    Ok(CaptureTask(task))
+    Ok(Some(CaptureTask(task)))
   }
 }
 
@@ -290,9 +295,13 @@ pub fn bind_client_source_decisions(
     let subject = @checked.source_execution_subject(original)
     let read_plan = match @checked.source_execution_kind(original) {
       @checked.CarrierResponse if subject.request is @acquisition.Direct(_, _) => {
-        guard slots.get((subject.stage, subject.input)) is Some(index) &&
-          physical_equal(direct.checks[index], original) else {
-          return Err(MissingSourceDecision(occurrence))
+        guard slots.get((subject.stage, subject.input)) is Some(index) else {
+          // The checked binder validates omitted declarations against
+          // their original input uses before exposing any physical read.
+          continue
+        }
+        guard physical_equal(direct.checks[index], original) else {
+          return Err(ForeignDirectSourceReads)
         }
         reads[index]
       }

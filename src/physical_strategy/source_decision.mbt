@@ -475,7 +475,12 @@ pub fn bind_source_decisions(
       if !is_source_decision_original(original) {
         continue
       }
-      guard by_occurrence.get(index) is Some(input) else {
+      let input = by_occurrence.get(index)
+      if checked_direct_source_has_no_receiving_use(graph, original) {
+        guard input is None else { return Err(ForeignSourcePort(index)) }
+        continue
+      }
+      guard input is Some(input) else {
         return Err(MissingSourceDecision(index))
       }
       guard bind_source_delivery(graph, input, inputs.length(), work)
