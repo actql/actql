@@ -198,8 +198,16 @@ fn Store::prepare_model_raw_payload_in_scope(
     cid +
     "\",\"version\":\"actql-native-model-evidence-custody/0.1\"}"
   prepare_private_effect_custody(
-    self, holding, "model_raw_response", cid, wire, "model_evidence_custody", "model-evidence",
-    terminal, crypto, key,
+    self,
+    holding,
+    "model_raw_response",
+    cid,
+    wire,
+    "model_evidence_custody",
+    MODEL_EVIDENCE_RESERVATION_PREFIX,
+    terminal,
+    crypto,
+    key,
   )
 }
 
@@ -449,7 +457,7 @@ fn Store::prepare_model_evidence_custody_in_scope(
     cid,
     @publication.run_evidence_value_json(original),
     "model_evidence_custody",
-    "model-evidence",
+    MODEL_EVIDENCE_RESERVATION_PREFIX,
     terminal,
     crypto,
     key,
@@ -1035,14 +1043,15 @@ fn PrivateEffectEvidenceCustody::retire_model_evidence_parts(
       self
       .model_evidence_capacity_after_cleanup(rows, bytes, objects)
       .bind(capacity => {
+        let reservation = model_evidence_holding_reservation(self.holding)
         parts
-        .read(rows, self.holding)
+        .read(rows, reservation)
         .bind(envelope => {
           self
           .authenticate_private_evidence_envelope(envelope)
           .bind(_ => {
             parts
-            .remove(write, self.holding, envelope)
+            .remove(write, reservation, envelope)
             .bind(_ => {
               write
               .remove_exact_with_body_extent(

@@ -61,7 +61,7 @@ async test "private Effect Capture COMMIT preserves its exact custody for an unc
     for index in 0..<2 {
       let part = store.database.read(
         effect_capture_parts_namespace,
-        holding + ":" + index.to_string(),
+        "effect-capture:" + holding + ":" + index.to_string(),
       )
       match
         @env.get_env_var(
@@ -246,7 +246,7 @@ async test "private Effect Capture COMMIT preserves its exact custody for an unc
     for index in 0..<2 {
       let part = store.database.read(
         effect_capture_parts_namespace,
-        holding + ":" + index.to_string(),
+        "effect-capture:" + holding + ":" + index.to_string(),
       )
       if committed && split {
         let row = part.unwrap()

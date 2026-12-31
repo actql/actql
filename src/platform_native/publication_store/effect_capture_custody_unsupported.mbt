@@ -119,14 +119,6 @@ pub fn NativePublicationRead::read_effect_preview_original_wire(
 }
 
 ///|
-pub fn EffectPreviewReadExtent::fits_review_bound(
-  _self : EffectPreviewReadExtent,
-  _maximum : Int32,
-) -> Bool {
-  false
-}
-
-///|
 pub fn NativePublicationRead::read_effect_review_checkpoint_wire(
   _read : NativePublicationRead,
   _cid : String,

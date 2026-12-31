@@ -91,7 +91,6 @@ pub fn EffectPreviewCustody::retry_cleanup(Self) -> Result[Bool, NativePublicati
 pub fn EffectPreviewCustody::same_binding(Self, Self) -> Bool
 
 type EffectPreviewReadExtent
-pub fn EffectPreviewReadExtent::fits_review_bound(Self, Int32) -> Bool
 
 type EffectSourceCustody
 pub fn EffectSourceCustody::begin_payload(Self) -> Result[PayloadWriter, NativePublicationStoreIssue]

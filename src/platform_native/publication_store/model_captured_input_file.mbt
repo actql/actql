@@ -174,7 +174,7 @@ fn Store::open_model_evidence_envelope_at_row(
     }
     ModelEvidenceParts(parts) => {
       guard body == parts.encode() else { return Err(StateCollision) }
-      parts.read(rows, address)
+      parts.read(rows, model_evidence_holding_reservation(address))
     }
   }
 }

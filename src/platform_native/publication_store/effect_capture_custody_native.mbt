@@ -65,7 +65,7 @@ fn prepare_private_effect_custody(
     reservation_objects: 1L,
     preparation: None,
     terminal: @utf8.encode(terminal),
-    capacity_key: step_prefix + ":" + holding,
+    capacity_key: private_evidence_reservation_name(step_prefix, holding),
     table,
     holding,
     kind,
@@ -574,21 +574,6 @@ fn NativePublicationRead::read_effect_preview_original_bytes(
     read.rows,
     projection_cid=Some(extent.projection_cid),
   )
-}
-
-///|
-/// Reject an oversized encrypted projection before copying it. The caller
-/// still checks the exact UTF-8 size after authenticating the padded envelope.
-pub fn EffectPreviewReadExtent::fits_review_bound(
-  self : Self,
-  maximum : Int32,
-) -> Bool {
-  @publication.private_evidence_record_bytes(
-    maximum,
-    extent=@publication.StoreRecord(maximum),
-  )
-  is Some(envelope) &&
-  self.physical.envelope_bytes() <= envelope
 }
 
 ///|
@@ -1102,16 +1087,7 @@ fn PrivateEffectEvidenceCustody::read(
           .check_reservation(
             store_read.read_capacity("publication_payload", self.capacity_key),
           )
-          .bind(_ => {
-            parts.read(
-              store_read,
-              private_effect_part_address(
-                self.table,
-                self.holding,
-                self.capacity_key,
-              ),
-            )
-          }) {
+          .bind(_ => parts.read(store_read, self.capacity_key)) {
           Ok(envelope) => envelope
           Err(issue) => return Err(issue)
         }
@@ -1333,14 +1309,7 @@ fn PrivateEffectEvidenceCustody::retry_cleanup(
       allocation_prepare(self.store, self.step_prefix + "-before-cleanup", () => {
         // self.read authenticated this exact locator and envelope.
         parts
-        .read(
-          read,
-          private_effect_part_address(
-            self.table,
-            self.holding,
-            self.capacity_key,
-          ),
-        )
+        .read(read, self.capacity_key)
         .bind(envelope => {
           parts.retire_in_transaction(
             store_write,

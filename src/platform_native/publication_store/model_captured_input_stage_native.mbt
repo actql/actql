@@ -2,6 +2,16 @@
 const MODEL_EVIDENCE_CUSTODY : String = "model_evidence_custody"
 
 ///|
+const MODEL_EVIDENCE_RESERVATION_PREFIX : String = "model-evidence"
+
+///|
+// The Store accounts for Model Evidence in one aggregate reservation.
+// Each holding still has its own custody reservation name for its parts.
+fn model_evidence_holding_reservation(holding : String) -> String {
+  private_evidence_reservation_name(MODEL_EVIDENCE_RESERVATION_PREFIX, holding)
+}
+
+///|
 /// Stages the fixed input in the original Write and returns the exact successor
 /// for COMMIT observation. Its pending name survives until a later observation.
 /// The caller supplies the original Run guard and owns COMMIT or rollback.
@@ -159,7 +169,7 @@ fn Store::stage_model_evidence_parts(
         .insert_with_locator(
           write,
           (MODEL_EVIDENCE_CUSTODY, address),
-          address,
+          model_evidence_holding_reservation(address),
           envelope,
         )
         .map(body => {

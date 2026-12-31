@@ -333,7 +333,6 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
           .decode_private_evidence_parts_bounded(locator, 65536)
           .unwrap()
           .unwrap()
-        let address = private_effect_part_address(table, holding, reservation)
         let count = effect_capture_part_count(
           parts.reference.bytes,
           parts.part_bytes,
@@ -341,7 +340,10 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
         assert_true(count > 1)
         for index in 0..<count {
           selected_holds.push(
-            (effect_capture_parts_namespace, address + ":" + index.to_string()),
+            (
+              effect_capture_parts_namespace,
+              reservation + ":" + index.to_string(),
+            ),
           )
         }
       }
@@ -484,8 +486,6 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
         wrong_key,
         missing,
         continuation_wire,
-        fits,
-        undersized,
         restored,
         mismatched_projection,
       ) = reopened
@@ -523,8 +523,6 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
               persisted, authoring, preview_wire_cid,
             )
             .unwrap()
-          let fits = extent.fits_review_bound(bytes.length())
-          let undersized = extent.fits_review_bound(bytes.length() - 3)
           let restored = read
             .read_effect_preview_original_bytes(extent, crypto, key)
             .unwrap()
@@ -538,8 +536,7 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
           )
           Ok(
             (
-              checkpoint_wire, wrong_key, missing, continuation_wire, fits, undersized,
-              restored, mismatched_projection,
+              checkpoint_wire, wrong_key, missing, continuation_wire, restored, mismatched_projection,
             ),
           )
         })
@@ -548,8 +545,6 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
       assert_true(wrong_key is Err(PrivateEvidence(_)))
       assert_true(missing is Ok(None))
       assert_eq(continuation_wire, continuation)
-      assert_true(fits)
-      assert_false(undersized)
       assert_eq(restored, bytes)
       assert_true(mismatched_projection is Err(StateCollision))
       let entry = counted_standalone_publication_read(Ref(0))
@@ -864,6 +859,7 @@ fn native_exact_capture_read_and_retirement(
     original.run_definition,
     authority,
   ).unwrap()
+  let reservation = "effect-capture:" + holding
   let layout = store.effect_capture_custody_construction(wire).unwrap()
   let record_bytes = if split {
     layout.envelope_bytes.to_int64() - 1L
@@ -911,17 +907,14 @@ fn native_exact_capture_read_and_retirement(
       is Err(@sqlite.NotFound),
     )
     assert_true(
-      short.database.read_capacity(
-        "publication_payload",
-        "effect-capture:" + holding,
-      )
+      short.database.read_capacity("publication_payload", reservation)
       is Err(@sqlite.NotFound),
     )
     for index in 0..<2 {
       assert_true(
         short.database.read(
           effect_capture_parts_namespace,
-          holding + ":" + index.to_string(),
+          reservation + ":" + index.to_string(),
         )
         is Err(@sqlite.NotFound),
       )
@@ -953,12 +946,16 @@ fn native_exact_capture_read_and_retirement(
     },
   )
   if split {
+    assert_true(
+      store.database.read(effect_capture_parts_namespace, holding + ":0")
+      is Err(@sqlite.NotFound),
+    )
     assert_eq(usage.reserved_bytes, total_bytes)
     let first = store.database
-      .read(effect_capture_parts_namespace, holding + ":0")
+      .read(effect_capture_parts_namespace, reservation + ":0")
       .unwrap()
     let second = store.database
-      .read(effect_capture_parts_namespace, holding + ":1")
+      .read(effect_capture_parts_namespace, reservation + ":1")
       .unwrap()
     assert_eq(first.body.length().to_int64(), record_bytes)
     assert_eq(second.body.length(), 1)
@@ -1050,7 +1047,7 @@ fn native_exact_capture_read_and_retirement(
       assert_true(
         reopened.database.read(
           effect_capture_parts_namespace,
-          holding + ":" + index.to_string(),
+          reservation + ":" + index.to_string(),
         )
         is Err(@sqlite.NotFound),
       )

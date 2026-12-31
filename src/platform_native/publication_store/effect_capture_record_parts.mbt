@@ -122,18 +122,11 @@ fn Store::publication_storage_wire_limit(self : Store) -> Int32 {
 }
 
 ///|
-// The historical Capture and Model parts already use their holding address.
-// Other holdings use the reservation address, which includes the original
-// role and separates Checkpoint, Review and continuation with the same CID.
-fn private_effect_part_address(
-  table : String,
+fn private_evidence_reservation_name(
+  prefix : String,
   holding : String,
-  reservation : String,
 ) -> String {
-  match table {
-    "effect_capture_custody" | MODEL_EVIDENCE_CUSTODY => holding
-    _ => reservation
-  }
+  prefix + ":" + holding
 }
 
 ///|
@@ -197,12 +190,7 @@ fn Store::insert_private_effect_envelope(
       bytes: envelope.length(),
       digest: @sha.hex(envelope),
     })
-    parts.insert_with_locator(
-      write,
-      (table, holding),
-      private_effect_part_address(table, holding, reservation),
-      envelope,
-    )
+    parts.insert_with_locator(write, (table, holding), reservation, envelope)
   } else {
     match
       write.insert_with_body_extent(
@@ -321,11 +309,7 @@ fn PrivateEffectRecordExtent::read(
   guard row.body == parts.encode() else { return Err(StateCollision) }
   parts
   .check_reservation(read.read_capacity("publication_payload", reservation))
-  .bind(_ => {
-    parts
-    .read(read, private_effect_part_address(table, holding, reservation))
-    .map(envelope => (row, envelope))
-  })
+  .bind(_ => parts.read(read, reservation).map(envelope => (row, envelope)))
 }
 
 ///|
@@ -461,11 +445,11 @@ fn PrivateEvidenceRecordParts::insert_with_locator(
   self : Self,
   write : @sqlite.NativeStoreWrite,
   locator_key : (String, String),
-  holding : String,
+  reservation : String,
   envelope : Bytes,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   self
-  .insert(write, holding, envelope)
+  .insert(write, reservation, envelope)
   .bind(_ => {
     let locator = self.encode()
     match
@@ -486,10 +470,10 @@ fn PrivateEvidenceRecordParts::insert_with_locator(
 fn PrivateEvidenceRecordParts::insert(
   self : Self,
   write : @sqlite.NativeStoreWrite,
-  holding : String,
+  reservation : String,
   envelope : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.visit(holding, (key, start, finish) => {
+  self.visit(reservation, (key, start, finish) => {
     match
       write.insert_with_body_extent(
         effect_capture_parts_namespace,
@@ -507,12 +491,12 @@ fn PrivateEvidenceRecordParts::insert(
 ///|
 fn PrivateEvidenceRecordParts::visit(
   self : Self,
-  holding : String,
+  reservation : String,
   visit : (String, Int32, Int32) -> Result[Unit, NativePublicationStoreIssue],
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let count = effect_capture_part_count(self.reference.bytes, self.part_bytes)
   for index in 0..<count {
-    let key = holding + ":" + index.to_string()
+    let key = reservation + ":" + index.to_string()
     let start = index * self.part_bytes
     let end = start + self.part_bytes.min(self.reference.bytes - start)
     if visit(key, start, end) is Err(issue) {
@@ -525,7 +509,7 @@ fn PrivateEvidenceRecordParts::visit(
 ///|
 fn PrivateEvidenceRecordParts::check_end(
   self : Self,
-  holding : String,
+  reservation : String,
   header : (String, String) -> Result[
     @sqlite.NativeJournalHeader,
     @sqlite.NativeSqliteIssue,
@@ -533,7 +517,10 @@ fn PrivateEvidenceRecordParts::check_end(
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let count = effect_capture_part_count(self.reference.bytes, self.part_bytes)
   match
-    header(effect_capture_parts_namespace, holding + ":" + count.to_string()) {
+    header(
+      effect_capture_parts_namespace,
+      reservation + ":" + count.to_string(),
+    ) {
     Err(@sqlite.NotFound) => Ok(())
     Ok(_) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
@@ -544,10 +531,10 @@ fn PrivateEvidenceRecordParts::check_end(
 fn PrivateEvidenceRecordParts::read(
   self : Self,
   read : @sqlite.NativeStoreRead,
-  holding : String,
+  reservation : String,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   let buffer = Buffer(capacity=self.reference.bytes)
-  if self.visit(holding, (key, start, end) => {
+  if self.visit(reservation, (key, start, end) => {
       let length = end - start
       // The Store's part width may exceed the Journal's default body bound.
       match
@@ -568,7 +555,7 @@ fn PrivateEvidenceRecordParts::read(
     is Err(issue) {
     return Err(issue)
   }
-  if self.check_end(holding, (scope, key) => {
+  if self.check_end(reservation, (scope, key) => {
       read.observe_body_extent(scope, key)
     })
     is Err(issue) {
@@ -585,10 +572,10 @@ fn PrivateEvidenceRecordParts::read(
 fn PrivateEvidenceRecordParts::remove(
   self : Self,
   write : @sqlite.NativeStoreWrite,
-  holding : String,
+  reservation : String,
   envelope : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.visit(holding, (key, start, finish) => {
+  self.visit(reservation, (key, start, finish) => {
     match
       write.remove_exact_with_body_extent(
         effect_capture_parts_namespace,
@@ -624,12 +611,7 @@ fn PrivateEvidenceRecordParts::retire_in_transaction(
     Ok(_) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
   }
-  match
-    self.remove(
-      write,
-      private_effect_part_address(table, holding, reservation),
-      envelope,
-    ) {
+  match self.remove(write, reservation, envelope) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

@@ -1441,6 +1441,7 @@ test "private Effect Capture reopens its exact split holding across storage inte
   let holding = @publication.effect_computation_record_holding_cid(
     definition, authority,
   ).unwrap()
+  let reservation = "effect-capture:" + holding
   let wire = "[{\"value\":\"" + "列".repeat(65536) + "\"}]"
   let semantic = captured_recovery_cid(wire)
   let envelope_bytes = @publication.private_evidence_record_bytes(
@@ -1518,7 +1519,7 @@ test "private Effect Capture reopens its exact split holding across storage inte
             (used.reserved_bytes, used.reserved_objects),
             (envelope_bytes + 72L, 3L),
           )
-          let first_key = holding + ":0"
+          let first_key = reservation + ":0"
           assert_true(
             store.database.read(effect_capture_parts_namespace, first_key)
             is Err(@sqlite.BodyTooLarge),
@@ -1534,7 +1535,7 @@ test "private Effect Capture reopens its exact split holding across storage inte
           }
           let first = read_first()
           let second = store.database
-            .read(effect_capture_parts_namespace, holding + ":1")
+            .read(effect_capture_parts_namespace, reservation + ":1")
             .unwrap()
           assert_eq(first.body.length().to_int64(), record_limit)
           assert_eq(second.body.length(), 1)
@@ -1544,7 +1545,7 @@ test "private Effect Capture reopens its exact split holding across storage inte
           assert_eq(read_first().body, first.body)
           assert_eq(
             store.database
-            .read(effect_capture_parts_namespace, holding + ":1")
+            .read(effect_capture_parts_namespace, reservation + ":1")
             .unwrap().body,
             second.body,
           )
@@ -1559,11 +1560,17 @@ test "private Effect Capture reopens its exact split holding across storage inte
           assert_eq((used.reserved_bytes, used.reserved_objects), (0L, 0L))
         }
         assert_true(
-          store.database.read(effect_capture_parts_namespace, holding + ":0")
+          store.database.read(
+            effect_capture_parts_namespace,
+            reservation + ":0",
+          )
           is Err(@sqlite.NotFound),
         )
         assert_true(
-          store.database.read(effect_capture_parts_namespace, holding + ":1")
+          store.database.read(
+            effect_capture_parts_namespace,
+            reservation + ":1",
+          )
           is Err(@sqlite.NotFound),
         )
         let remaining = store.capacity_usage().unwrap()
@@ -2729,7 +2736,14 @@ test "original Model input shares bounded parts, exact recovery and readback" {
             .unwrap()
           assert_eq(parts.part_bytes, record_limit)
           assert_eq(parts.reservation(), (exact_bytes, exact_objects))
-          let part_key = address + ":0"
+          let part_key = model_evidence_holding_reservation(address) + ":0"
+          assert_true(
+            store.database.observe_body_extent(
+              effect_capture_parts_namespace,
+              address + ":0",
+            )
+            is Err(@sqlite.NotFound),
+          )
           let before = store.database
             .observe_body_extent(effect_capture_parts_namespace, part_key)
             .unwrap()
@@ -3010,6 +3024,15 @@ test "ordinary Model settlements and raw responses share the original record bou
               (total_bytes, total_objects),
             )
             if !initialize {
+              let part_key = child.capacity_key + ":0"
+              if total_objects > 1L {
+                assert_eq(
+                  store.database
+                  .observe_body_extent(effect_capture_parts_namespace, part_key)
+                  .unwrap().body_bytes,
+                  record_limit,
+                )
+              }
               assert_eq(
                 store
                 .with_write(write => {
@@ -3025,6 +3048,12 @@ test "ordinary Model settlements and raw responses share the original record bou
                 })
                 .unwrap(),
                 Some(false),
+              )
+              assert_true(
+                store.database.observe_body_extent(
+                  effect_capture_parts_namespace, part_key,
+                )
+                is Err(@sqlite.NotFound),
               )
               let usage = store.capacity_usage().unwrap()
               assert_eq(

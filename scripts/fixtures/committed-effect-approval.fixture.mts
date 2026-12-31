@@ -130,8 +130,8 @@ export function readModelApprovalSourceReservations(directory: string, checkpoin
 
 const custodyKinds = ['capture', 'preview', 'checkpoint', 'review', 'continuation'] as const;
 
-function effectHoldingParts(db: DatabaseSync, address: string) {
-  const prefix = address + ':';
+function effectHoldingParts(db: DatabaseSync, reservation: string) {
+  const prefix = reservation + ':';
   return db.prepare(`SELECT record_key, revision, length(body) AS bytes
     FROM actql_records WHERE namespace = 'effect_capture_custody_parts'
       AND substr(record_key, 1, length(?)) = ? ORDER BY record_key`).all(prefix, prefix);
@@ -145,11 +145,8 @@ function effectHoldings(db: DatabaseSync) {
     const namespace = 'effect_' + kind + '_custody';
     return [kind, new Map(select.all(namespace).map(record => {
       const key = String(record.record_key), reservation = 'effect-' + kind + ':' + key;
-      // Capture keeps its original part address. The other holdings sharing a
-      // Checkpoint CID have independent parts under their reservation keys.
-      const address = kind === 'capture' ? key : reservation;
-      return [key, {namespace, key, reservation, address, record,
-        parts: effectHoldingParts(db, address), capacity: reservationFor.get(reservation)}] as const;
+      return [key, {namespace, key, reservation, record,
+        parts: effectHoldingParts(db, reservation), capacity: reservationFor.get(reservation)}] as const;
     }))] as const;
   }));
 }
@@ -177,11 +174,11 @@ export function observeEffectRetirement(directory: string) {
           !prior.get(kind)!.has(key) && (!checkpointHolding || key === checkpointCid));
         assert.equal(added.length, 1, kind);
         const [holding] = added;
-        const {key, address, record, parts, capacity} = holding;
+        const {key, reservation, record, parts, capacity} = holding;
         assert(typeof record.bytes === 'number' && record.bytes > 0, kind);
         assert.equal(record.revision, 0, kind);
         assert.deepEqual(new Set(parts.map(part => part.record_key)),
-          new Set(parts.map((_, index) => address + ':' + index)), kind);
+          new Set(parts.map((_, index) => reservation + ':' + index)), kind);
         let bytes = record.bytes;
         for (const part of parts) {
           assert.equal(part.revision, 0, kind);
@@ -210,10 +207,10 @@ export function observeEffectRetirement(directory: string) {
       assert(resolution.proof);
       // The caller checks the successful Run's expected number of writes.
       if (expected !== 'succeeded') assert.equal(readEffectReceipts(db, runDefinitionCid).length, 0);
-      for (const {namespace, key, reservation, address} of original.keys) {
+      for (const {namespace, key, reservation} of original.keys) {
         assert.equal(db.prepare('SELECT 1 FROM actql_records WHERE namespace = ? AND record_key = ?')
           .get(namespace, key), undefined, namespace);
-        assert.deepEqual(effectHoldingParts(db, address), [], namespace);
+        assert.deepEqual(effectHoldingParts(db, reservation), [], namespace);
         assert.equal(db.prepare(`SELECT 1 FROM actql_capacity
           WHERE namespace = 'publication_payload' AND reservation_key = ?`).get(reservation), undefined, reservation);
       }
