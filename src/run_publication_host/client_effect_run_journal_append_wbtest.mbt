@@ -1202,7 +1202,7 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
     listing,
     [indexed],
     _ => {
-      read_client_waiting_effect_checkpoint_locator(
+      read_client_pending_run_checkpoint(
         "local",
         scope,
         binding,
@@ -1213,13 +1213,16 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
         },
         row => {
           decode_client_run_journal_row_with_observation_originals(row.body)
-          .map(decoded => decoded.0)
+          .map(decoded => (decoded.0, decoded.1, decoded.2, false))
           .map_err(_ => "decode")
         },
+        (_, _) => Err("unexpected Model scope"),
         "custody",
         (_, _, _) => Ok(()),
+        _ => Ok(()),
+        observed_at=Some(at),
       ).bind(original => {
-        match original.pending_page_original(at) {
+        match original {
           Some(admitted) => Ok(admitted)
           None => Err("expired")
         }
@@ -1337,28 +1340,62 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
       pair
     }
   })
-  fn observe_decision(row, rows, store, fund) {
-    observe_client_decided_effect_checkpoint(
-      "local",
-      scope,
-      store,
-      row,
-      decided_run,
-      (table, id) => inventory_read(rows, table, id),
-      (_, _) => Err("unexpected publication read"),
-      "custody",
-      fund,
-    )
+  fn observe_decision(rows, store, fund) {
+    let read = (table, id) => inventory_read(rows, table, id)
+    match read("client_checkpoint_id_index", cp_location.key) {
+      Ok(Some(locator)) =>
+        read_client_effect_checkpoint_original(
+          "local",
+          scope,
+          store,
+          locator,
+          read,
+          row => {
+            decode_client_run_journal_row_with_observation_originals(row.body)
+            .map(decoded => (decoded.0, decoded.1, decoded.2, false))
+            .map_err(_ => "decode")
+          },
+          "custody",
+          fund,
+          ExactResumeBinding(view.checkpoint.binding),
+        ).bind(original => {
+          guard original is Some(ClosedEffect(closed)) &&
+            closed.current is Some((row, (run, _, _))) else {
+            return Err("custody")
+          }
+          confirm_client_unsent_effect_ledger_witness(
+            closed.request,
+            run.definition,
+            closed.checkpoint,
+            read,
+            "custody",
+          ).bind(_ => {
+            checkpoint_journal_status_wire(
+              closed.checkpoint.state,
+              row.revision,
+            )
+            .map(state => (closed, row, state))
+            .map_err(_ => "status")
+          })
+        })
+      Ok(None) => Err("custody")
+      Err(issue) => Err(issue)
+    }
   }
-  let (inspection, state) = observe_decision(decided, decided_rows, binding, (
+  let (closed, current, state) = observe_decision(decided_rows, binding, (
     _,
     _,
     _,
   ) => Ok(())).unwrap()
+  assert_eq(current.key, decided.key)
+  assert_eq(current.revision, decided.revision)
+  assert_eq(current.body, decided.body)
   assert_true(
-    client_request_identity_relation(inspection.request, request) == SameRequest,
+    client_request_identity_relation(closed.request, request) == SameRequest,
   )
-  assert_true(inspection.checkpoint is Some(entries) && entries.is_empty())
+  assert_eq(closed.checkpoint.resolution_cid, Some(resolution.resolution_cid))
+  assert_eq(closed.checkpoint.verified_wire, Some(resolution.wire))
+  assert_true(closed.checkpoint.effect_ledger.is_empty())
   assert_true(state.contains("\"status\":\"cancelled\""))
   assert_true(state.contains("\"revision\":4"))
   let successor = decode_client_checkpoint_journal_row(
@@ -1380,33 +1417,33 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
       pair
     }
   })
-  let (_, later_state) = observe_decision(
-    later_decided,
+  let (later_closed, later_current, later_state) = observe_decision(
     later_decided_rows,
     binding,
     (_, _, _) => Ok(()),
   ).unwrap()
+  assert_eq(later_current.key, later_decided.key)
+  assert_eq(later_current.revision, later_decided.revision)
+  assert_eq(later_current.body, later_decided.body)
+  assert_eq(
+    later_closed.checkpoint.resolution_cid,
+    closed.checkpoint.resolution_cid,
+  )
   assert_true(later_state.contains("\"revision\":8"))
   assert_true(
     observe(decided_rows, binding, (_, _, _) => Ok(()), None) is Err("custody"),
   )
   assert_true(
-    observe_decision(waiting, actual_rows, binding, (_, _, _) => Ok(()))
+    observe_decision(actual_rows, binding, (_, _, _) => Ok(()))
     is Err("custody"),
   )
   assert_true(
-    observe_decision(decided, decided_rows, binding + "foreign", (_, _, _) => {
-      Ok(())
-    })
+    observe_decision(decided_rows, binding + "foreign", (_, _, _) => Ok(()))
     is Err("custody"),
   )
   assert_true(
-    observe_decision(decided, decided_rows, binding, (_, _, _) => Err("budget"))
+    observe_decision(decided_rows, binding, (_, _, _) => Err("budget"))
     is Err("budget"),
-  )
-  assert_true(
-    observe_decision(decided, actual_rows, binding, (_, _, _) => Ok(()))
-    is Err("custody"),
   )
   for table in ["client_checkpoint_id_index", "client_effect_custody"] {
     let changed = decided_rows.map(pair => {
@@ -1417,8 +1454,7 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
       }
     })
     assert_true(
-      observe_decision(decided, changed, binding, (_, _, _) => Ok(()))
-      is Err("custody"),
+      observe_decision(changed, binding, (_, _, _) => Ok(())) is Err("custody"),
     )
   }
 }

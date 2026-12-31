@@ -1,33 +1,4 @@
 ///|
-// Canonical DATA assembly only. Every entry is still admitted by the same
-// ordinary Environment/Catalog owner; exact duplicate bodies coalesce, while
-// conflicting selectors remain present for its original typed refusal.
-fn local_project_mock_members(
-  values : Array[Json],
-) -> Json raise LocalFilePreparationStop {
-  let members : Array[(String, String, Json)] = []
-  for value in values {
-    let wire = match local_project_mock_relation_wire(value) {
-      Ok(value) => value
-      Err(_) => raise FilePreparationStop(Environment)
-    }
-    if !members.any(entry => entry.1 == wire) {
-      members.push(("sha256:" + @sha.hex(@utf8.encode(wire)), wire, value))
-    }
-  }
-  members.sort_by((left, right) => {
-    if left.0 < right.0 {
-      -1
-    } else if left.0 == right.0 {
-      0
-    } else {
-      1
-    }
-  })
-  Json::array(members.map(entry => entry.2))
-}
-
-///|
 fn native_local_file_environment_json(
   wire : String,
 ) -> Json raise LocalFilePreparationStop {
@@ -245,9 +216,15 @@ pub fn native_local_file_check_environment(
         ("mapping_contracts", mappings),
         ("command_contracts", commands),
       ] {
-      body[key] = local_project_mock_members(values)
+      guard @host.client_project_mock_members(values) is Ok(coalesced) else {
+        raise FilePreparationStop(Environment)
+      }
+      body[key] = coalesced
     }
-    manifest["connectors"] = local_project_mock_members(entries)
+    guard @host.client_project_mock_members(entries) is Ok(coalesced) else {
+      raise FilePreparationStop(Environment)
+    }
+    manifest["connectors"] = coalesced
     body["connector_manifest"] = Json::object(manifest)
     ignore(body.remove("evidence_bundle_cid"))
     let preimage = local_project_mock_relation_wire(Json::object(body)).unwrap_or_else(() => {

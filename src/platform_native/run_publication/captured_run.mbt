@@ -383,12 +383,10 @@ pub fn NativePreparedCapturedRunPublication::commit(
   if self.cancelled {
     return Err(InvalidConfiguration)
   }
-  match self.committed {
-    Some(value) => Ok(value)
-    None => {
-      if self.service.check_publication_save_cancellation() is Err(issue) {
-        return Err(issue)
-      }
+  match self.service.observe_prepared_commit(self.committed) {
+    Err(issue) => Err(issue)
+    Ok(Some(value)) => Ok(value)
+    Ok(None) =>
       match
         commit_prepared_effect_free_run_publication_native(
           self.service,
@@ -408,7 +406,6 @@ pub fn NativePreparedCapturedRunPublication::commit(
         }
         Err(issue) => Err(issue)
       }
-    }
   }
 }
 

@@ -1401,6 +1401,50 @@ pub fn NativeRunPublicationOccurrence::issue_attempt(
 }
 
 ///|
+fn verify_original_publication_request(
+  service : NativeRunPublicationService,
+  run_definition : @publication.PublicationContract,
+  definitions : Array[@publication.PublicationContract],
+  intent : NativeRunPublicationIntent,
+  request : @publication.PublicationContract,
+) -> Result[Unit, NativeRunPublicationIssue] {
+  issue_request(service, run_definition, definitions, intent).bind(expected => {
+    if @publication.publication_contract_identity(expected) ==
+      @publication.publication_contract_identity(request) {
+      Ok(())
+    } else {
+      Err(CommitConflict)
+    }
+  })
+}
+
+///|
+fn verify_original_publication_attempt(
+  service : NativeRunPublicationService,
+  occurrence : NativeRunPublicationOccurrence,
+  run_definition : @publication.PublicationContract,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+) -> Result[@publication.PublicationContract, NativeRunPublicationIssue] {
+  occurrence
+  .issue_attempt(
+    request,
+    run_definition,
+    service.max_wire_bytes,
+    service.max_nodes,
+    service.max_depth,
+  )
+  .bind(expected => {
+    if @publication.publication_contract_identity(expected) ==
+      @publication.publication_contract_identity(attempt) {
+      Ok(attempt)
+    } else {
+      Err(CommitConflict)
+    }
+  })
+}
+
+///|
 pub fn NativeRunPublicationPreparation::publication_attempt(
   self : NativeRunPublicationPreparation,
 ) -> @publication.PublicationContract {
@@ -1914,19 +1958,16 @@ pub fn commit_prepared_effect_free_run_publication_native(
   if evidence.bindings.length() != evidence.binding_schema_wires.length() {
     return Err(InvalidConfiguration)
   }
-  let expected_request = match
-    issue_request(
+  match
+    verify_original_publication_request(
       service,
       evidence.run_definition,
       evidence.definitions,
       intent,
+      preparation.request,
     ) {
-    Ok(value) => value
+    Ok(_) => ()
     Err(issue) => return Err(issue)
-  }
-  if @publication.publication_contract_identity(expected_request) !=
-    @publication.publication_contract_identity(preparation.request) {
-    return Err(CommitConflict)
   }
   drive_native_publication_request(
     service,
@@ -1934,23 +1975,13 @@ pub fn commit_prepared_effect_free_run_publication_native(
     intent,
     preparation.request,
     () => {
-      let expected_attempt = match
-        occurrence.issue_attempt(
-          preparation.request,
-          evidence.run_definition,
-          service.max_wire_bytes,
-          service.max_nodes,
-          service.max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      if @publication.publication_contract_identity(expected_attempt) !=
-        @publication.publication_contract_identity(preparation.attempt) {
-        Err(CommitConflict)
-      } else {
-        Ok(preparation.attempt)
-      }
+      verify_original_publication_attempt(
+        service,
+        occurrence,
+        evidence.run_definition,
+        preparation.request,
+        preparation.attempt,
+      )
     },
     occurrence.committed_at,
     capture~,

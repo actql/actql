@@ -193,20 +193,62 @@ fn issue_client_captured_observation_from_template(
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
 ] {
+  issue_client_observation_from_template(
+    template,
+    ClientObservationSources::CapturedInputs(
+      source_evidence_cids, capture_started_at, capture_completed_at,
+    ),
+    data_policy_cid,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+priv enum ClientObservationSources {
+  NoExternalSources
+  CapturedInputs(Array[String], String, String)
+}
+
+///|
+fn issue_client_observation_from_template(
+  template : @publication.RunEvidenceValue,
+  sources : ClientObservationSources,
+  data_policy_cid : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.PublicationContract),
+  @publication.RunEvidenceValueIssue,
+] {
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(@publication.RunEvidenceValueIssue::RunEvidenceEncoding)
   }
   try {
     @encode.begin_object(writer)
     @encode.key(writer, "capture_completed_at")
-    @encode.string_value(writer, capture_completed_at)
+    match sources {
+      NoExternalSources => @encode.null_value(writer)
+      CapturedInputs(_, _, completed) => @encode.string_value(writer, completed)
+    }
     @encode.key(writer, "capture_started_at")
-    @encode.string_value(writer, capture_started_at)
+    match sources {
+      NoExternalSources => @encode.null_value(writer)
+      CapturedInputs(_, started, _) => @encode.string_value(writer, started)
+    }
     @encode.key(writer, "captured_input_artifact_cids")
     @encode.begin_array(writer)
     @encode.end_array(writer)
     @encode.key(writer, "consistency")
-    @encode.string_value(writer, "independent_snapshots")
+    @encode.string_value(
+      writer,
+      match sources {
+        NoExternalSources => "no_external_sources"
+        CapturedInputs(_, _, _) => "independent_snapshots"
+      },
+    )
     @encode.key(writer, "data_policy_cid")
     @encode.string_value(writer, data_policy_cid)
     @encode.key(writer, "invocation_template_cid")
@@ -224,8 +266,10 @@ fn issue_client_captured_observation_from_template(
     @encode.end_object(writer)
     @encode.key(writer, "source_evidence_cids")
     @encode.begin_array(writer)
-    for cid in source_evidence_cids {
-      @encode.string_value(writer, cid)
+    if sources is CapturedInputs(source_evidence_cids, _, _) {
+      for cid in source_evidence_cids {
+        @encode.string_value(writer, cid)
+      }
     }
     @encode.end_array(writer)
     @encode.key(writer, "version")

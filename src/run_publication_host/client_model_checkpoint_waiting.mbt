@@ -309,57 +309,6 @@ pub struct ClientModelWaitingOriginal {
 }
 
 ///|
-/// Validate the retained Model locator and its Run/Submission on the caller's
-/// current Journal Read. The physical caller supplies the adopted scope,
-/// current authorization, actual Publisher binding, and funded row bodies.
-pub fn[E] read_client_waiting_model_checkpoint_locator(
-  namespace_id : String,
-  authority_scope_cid : String,
-  store_binding : String,
-  locator : ClientJournalPhysicalRow,
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
-  current : () -> Bool,
-  custody_lost : E,
-  fund : (Int32, Int32, Int32) -> Result[Unit, E],
-) -> Result[ClientModelWaitingOriginal, E] {
-  guard current() &&
-    !locator.body.is_empty() &&
-    locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
-    return Err(custody_lost)
-  }
-  match fund(locator.body.length(), 4096, 64) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  guard decode_client_checkpoint_locator(locator)
-    is Ok(
-      { request, waiting_revision, state: ActiveCheckpointLocator, .. } as location,
-    ) &&
-    client_request_authority_scope_cid(request) == authority_scope_cid &&
-    current() else {
-    return Err(custody_lost)
-  }
-  let scope = client_request_scope_cid(request)
-  let run_row = match read("client_runs", scope) {
-    Ok(Some(row)) if row.key == scope &&
-      row.revision >= waiting_revision &&
-      !row.body.is_empty() &&
-      row.body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => row
-    Err(issue) => return Err(issue)
-    _ => return Err(custody_lost)
-  }
-  let run = match decode_run(run_row) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  read_active_model_waiting(
-    namespace_id, authority_scope_cid, store_binding, locator, location, run_row,
-    run, read, current, custody_lost, fund,
-  )
-}
-
-///|
 fn[E] read_active_model_waiting(
   namespace_id : String,
   authority_scope_cid : String,
@@ -369,7 +318,6 @@ fn[E] read_active_model_waiting(
   run_row : ClientJournalPhysicalRow,
   run : ClientRunJournalEncoding,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  current : () -> Bool,
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
@@ -446,22 +394,22 @@ fn[E] read_active_model_waiting(
     }
   }
   read_model_checkpoint_submission(
-    namespace_id, authority_scope_cid, run_row, run, checkpoint, read, current, custody_lost,
+    namespace_id,
+    authority_scope_cid,
+    run_row,
+    run,
+    checkpoint,
+    read,
+    () => true,
+    custody_lost,
     fund_task_read,
-  ).bind(tuple => {
-    let (value, _) = tuple
-    if current() {
-      Ok({
-        submission: value,
-        run,
-        checkpoint,
-        publication_binding: store_binding,
-        waiting_revision,
-        cancellation_guards,
-      })
-    } else {
-      Err(custody_lost)
-    }
+  ).map(tuple => {
+    submission: tuple.0,
+    run,
+    checkpoint,
+    publication_binding: store_binding,
+    waiting_revision,
+    cancellation_guards,
   })
 }
 

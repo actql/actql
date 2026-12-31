@@ -482,19 +482,16 @@ pub fn commit_prepared_effectful_run_publication_native(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let expected_request = match
-    issue_request(
+  match
+    verify_original_publication_request(
       service,
       evidence.run_definition,
       evidence.definitions,
       intent,
+      preparation.request,
     ) {
-    Ok(value) => value
+    Ok(_) => ()
     Err(issue) => return Err(issue)
-  }
-  if @publication.publication_contract_identity(expected_request) !=
-    @publication.publication_contract_identity(preparation.request) {
-    return Err(CommitConflict)
   }
   drive_native_effectful_publication_request(
     service,
@@ -502,29 +499,13 @@ pub fn commit_prepared_effectful_run_publication_native(
     intent,
     preparation.request,
     () => {
-      let expected_attempt = match
-        issuance_result(
-          @publication.issue_publication_attempt(
-            preparation.request,
-            evidence.run_definition,
-            occurrence.attempt_id,
-            occurrence.fence_cid,
-            occurrence.external_idempotency_key,
-            occurrence.started_at,
-            service.max_wire_bytes,
-            service.max_nodes,
-            service.max_depth,
-          ),
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      if @publication.publication_contract_identity(expected_attempt) !=
-        @publication.publication_contract_identity(preparation.attempt) {
-        Err(CommitConflict)
-      } else {
-        Ok(preparation.attempt)
-      }
+      verify_original_publication_attempt(
+        service,
+        occurrence,
+        evidence.run_definition,
+        preparation.request,
+        preparation.attempt,
+      )
     },
     occurrence.committed_at,
   )

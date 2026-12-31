@@ -160,3 +160,16 @@ fn NativeRunPublicationService::check_publication_save_cancellation(
     Err(issue) => Err(Store(issue))
   }
 }
+
+///|
+/// A confirmed replay observes the same commit. A fresh save checks the
+/// current cancellation before entering its original publisher.
+fn NativeRunPublicationService::observe_prepared_commit(
+  self : Self,
+  committed : NativeRunPublicationResult?,
+) -> Result[NativeRunPublicationResult?, NativeRunPublicationIssue] {
+  match committed {
+    Some(_) => Ok(committed)
+    None => self.check_publication_save_cancellation().map(_ => None)
+  }
+}
