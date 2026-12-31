@@ -3013,22 +3013,19 @@ fn csv_model_query_predecessor(
   handoff : @strategy.CapturedCompletedUnitResultHandoff,
   scope : @publication_host.ClientModelReadScope,
   sources : @publication_host.ClientInferComposedSources,
-) -> (
-  @publication_host.ClientWholeLocalResultArtifact,
-  @publication_host.ClientWholeLocalResultManifest,
-  @publication_host.ClientInferWholeResultReaderOriginal,
-) {
+  receiving : @graph.CheckedOperandResultImport,
+) -> @publication_host.ClientWholeUnitResultInput {
   let (port, _) = @strategy.captured_completed_unit_result_export_original(
     handoff, pins, 0,
   ).unwrap()
-  let edge = @publication_host.client_infer_whole_result_input_edge(
-    f.occurrence,
-    0,
-    run,
-    port,
-  ).unwrap()
+  guard physical_equal(port, receiving.port) else {
+    abort("the CSV Result export did not match its checked receiving edge")
+  }
   let (_, read) = @strategy.retain_captured_completed_unit_result_input(
-    handoff, edge, 128, 65536,
+    handoff,
+    receiving.edge_index,
+    128,
+    65536,
   ).unwrap()
   let invocation = @publication_host.prepare_client_whole_local_unit_invocation(
     scope,
@@ -3083,14 +3080,13 @@ fn csv_model_query_predecessor(
     _ => true,
     _ => true,
   ).unwrap()
-  let reader = @publication_host.prepare_client_infer_whole_result_reader(
-    f.occurrence,
-    0,
+  @publication_host.prepare_client_whole_unit_result_input(
+    receiving.receiver.consumer,
+    receiving.ordinal,
     artifact,
     manifest,
     read,
   ).unwrap()
-  (artifact, manifest, reader)
 }
 
 ///|
@@ -3844,13 +3840,7 @@ async fn run_csv_model_publication(
     },
   }
   let sources : Ref[@publication_host.ClientInferComposedSources?] = Ref(None)
-  let imports : Ref[
-    (
-      @publication_host.ClientWholeLocalResultArtifact,
-      @publication_host.ClientWholeLocalResultManifest,
-      @publication_host.ClientInferWholeResultReaderOriginal,
-    )?,
-  ] = Ref(None)
+  let imports : Ref[@publication_host.ClientWholeUnitResultInput?] = Ref(None)
   let account = storage.account
   let observed_at = "2026-11-12T00:00:03.000Z"
   let entered = Ref(0)
@@ -3980,17 +3970,21 @@ async fn run_csv_model_publication(
               return Err(@infer_host.InvalidAdvance)
             }
             original_model.val = Some(execution)
-            if imports.val is Some((artifact, manifest, reader)) {
-              guard @infer_host.bind_whole_result_artifact_input(
-                  execution,
-                  0,
-                  artifact,
-                  manifest,
-                  reader=Some(reader),
-                )
-                is Ok(_) else {
-                return Err(@infer_host.InvalidAdvance)
-              }
+            guard imports.val is Some(imported) &&
+              @publication_host.retain_client_infer_whole_result_reader(
+                f.occurrence,
+                imported,
+              )
+              is Some(reader) &&
+              @infer_host.bind_whole_result_artifact_input(
+                execution,
+                imported.index,
+                imported.artifact,
+                imported.manifest,
+                reader=Some(reader),
+              )
+              is Ok(_) else {
+              return Err(@infer_host.InvalidAdvance)
             }
             Ok(execution)
           })
@@ -4035,9 +4029,18 @@ async fn run_csv_model_publication(
   )
   let read_child = Ref(None)
   let source_receipts = Ref(0)
-  let (model_task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+  let (model_task, _, model_step) = @publication_host.client_infer_occurrence_coordinates(
     f.occurrence,
   )
+  let provenance = @graph.checked_operand_provenance(
+    @strategy.captured_dag_graph(run),
+    model_task,
+    model_step,
+    0,
+  ).unwrap()
+  guard provenance.result_imports() is [receiving] else {
+    fail("expected the checked CSV Result receiving edge")
+  }
   let exported = Ref(None)
   let pins = Ref(None)
   let funding = @resources.reserve_capacity(ledger, 0L, 0L).unwrap()
@@ -4157,7 +4160,7 @@ async fn run_csv_model_publication(
       })
     }),
     prepare_task=Some((task, selected) => {
-      if task != model_task {
+      if task != receiving.receiver.consumer {
         return Ok(())
       }
       guard @strategy.pin_captured_completed_unit_results(run, 0, 1, 1000)
@@ -4188,7 +4191,7 @@ async fn run_csv_model_publication(
       exported.val = Some(value)
       imports.val = Some(
         csv_model_query_predecessor(
-          f, run, original_pins, handoff, scope, original_sources,
+          f, run, original_pins, handoff, scope, original_sources, receiving,
         ),
       )
       Ok(())

@@ -552,12 +552,14 @@ test "a pending operand proves its original Result import despite a staged sibli
   }).unwrap()
   let run = open_source_free_dag(graph, ledger).unwrap()
   retain_completion_receipts_for_fixture(run)
-  let commit = (task, output) => {
+  let other_run = open_source_free_dag(graph, ledger).unwrap()
+  retain_completion_receipts_for_fixture(other_run)
+  let commit = (owner, task, output) => {
     let reservation = @resources.reserve_attempt(ledger, 0L, 64L, 32L).unwrap()
     let holding = @resources.retain_allocation(ledger, reservation, 64L).unwrap()
     @resources.consume_reserved_attempt(ledger, reservation).unwrap()
     commit_materialized_task_output(
-      run,
+      owner,
       task,
       output,
       holding,
@@ -567,7 +569,8 @@ test "a pending operand proves its original Result import despite a staged sibli
       0L,
     ).unwrap()
   }
-  commit(0, task_completion_fixture_output(load, graph))
+  commit(run, 0, task_completion_fixture_output(load, graph))
+  commit(other_run, 0, task_completion_fixture_output(load, graph))
   let supplied = captured_task_input(run, 1, 16, 4096).unwrap()
   let receive_target = @pipeline.Step(0)
   let sibling_target = @pipeline.Step(1)
@@ -588,8 +591,23 @@ test "a pending operand proves its original Result import despite a staged sibli
     graph_task_input_origins(graph, 2).unwrap(),
     [],
   ).unwrap()
-  commit(1, receive)
-  commit(2, sibling)
+  let different_read = captured_task_input(other_run, 1, 16, 4096).unwrap()
+  let separately_completed = task_completion_fixture_sequence(
+    load,
+    graph,
+    1,
+    [different_read],
+    [receive_target],
+  )
+  let equal_values = @execution.completed_output(
+    separately_completed, receive_target,
+  ).unwrap()
+  assert_true(@execution.completed_cell(receive, 0, 0) is Some(Number(1.0)))
+  assert_true(
+    @execution.completed_cell(equal_values, 0, 0) is Some(Number(1.0)),
+  )
+  commit(run, 1, receive)
+  commit(run, 2, sibling)
   let original = @graph.checked_operand_provenance(graph, 3, 2, 0).unwrap()
   let foreign = @graph.checked_operand_provenance(graph, 3, 2, 1).unwrap()
   assert_eq(original.result_imports().length(), 1)
@@ -604,14 +622,21 @@ test "a pending operand proves its original Result import despite a staged sibli
   assert_false(
     captured_result_input_reaches_task(run, original, edge, 3, 4, work),
   )
+  assert_false(captured_operand_completion_matches(run, original, 3, receive))
   ignore(captured_task_input(run, 3, 16, 4096, data_index=left).unwrap())
   assert_true(
     captured_result_input_reaches_task(run, original, edge, 3, 4, work),
   )
+  assert_true(captured_operand_completion_matches(run, original, 3, receive))
+  assert_false(
+    captured_operand_completion_matches(run, original, 3, equal_values),
+  )
+  assert_false(captured_operand_completion_matches(run, foreign, 3, receive))
   assert_false(
     captured_result_input_reaches_task(run, foreign, edge, 3, 4, work),
   )
   assert_true(retire_captured_task_outputs(run))
+  assert_true(retire_captured_task_outputs(other_run))
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
 

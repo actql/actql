@@ -254,6 +254,7 @@ pub fn prepare_client_infer_retained_effect_result_artifact_input(
         original,
         port.edge_index,
         occurrence.task,
+        input,
         64,
         @strategy.graph_data_count(graph),
       )
@@ -900,6 +901,13 @@ pub fn prepare_client_infer_retained_whole_result_artifact_input(
     physical_equal(original.manifest, manifest) &&
     client_infer_occurrence_is_selected(occurrence) &&
     client_infer_original_input_matches_output(occurrence, input) &&
+    occurrence.provenance is Ok(provenance) &&
+    @strategy.captured_operand_completion_matches(
+      artifact.invocation.owner.run,
+      provenance,
+      occurrence.task,
+      input,
+    ) &&
     whole_result_import_interface(
       occurrence, plan, import_index, artifact, manifest,
     )

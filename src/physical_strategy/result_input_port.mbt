@@ -115,6 +115,7 @@ pub struct CheckedOperandProvenance {
   priv ordinals : Array[Int32]
   priv non_result_input_count : Int32
   priv receiving_edges : Array[Int32]
+  priv operand_edge : Int32?
 }
 
 ///|
@@ -160,6 +161,20 @@ pub fn CheckedOperandProvenance::receiving_edges(
 }
 
 ///|
+/// The physical edge of this operand itself, when it crosses a Task boundary.
+pub fn CheckedOperandProvenance::operand_edge(
+  self : Self,
+  graph : CheckedDAG,
+  consumer : Int32,
+) -> Int32? {
+  guard self.task == consumer &&
+    graph_has_original_task_bindings(graph, self.graph) else {
+    return None
+  }
+  self.operand_edge
+}
+
+///|
 /// Resolve the consumed operand, so sibling operations in the same Unit do
 /// not add imports. For an unsplit Task, its declared edge is shared by all
 /// uses of the same authored input. A split Task has one edge per use.
@@ -192,6 +207,10 @@ pub fn checked_operand_provenance(
   let imports = []
   let reached = Set([])
   let receiving_edges = []
+  let slot = graph_task_operation_receiving_slot(
+    graph, task, owner, step, operand,
+  )
+  let mut operand_edge = None
   for edge_index, receiver in graph.data {
     guard receiver.consumer <= task &&
       graph_task_unit_index(graph, receiver.consumer) == Some(unit) &&
@@ -209,6 +228,10 @@ pub fn checked_operand_provenance(
     }
     if receiver.consumer == task {
       receiving_edges.push(edge_index)
+      if slot == Some(receiver.input) {
+        guard operand_edge is None else { return Err(foreign) }
+        operand_edge = Some(edge_index)
+      }
     }
     guard receiver.source_input is Some(_) else { continue }
     match checked_graph_result_input_binding(graph, receiver, unit) {
@@ -247,5 +270,6 @@ pub fn checked_operand_provenance(
     ordinals,
     non_result_input_count,
     receiving_edges,
+    operand_edge,
   })
 }

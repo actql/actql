@@ -361,7 +361,6 @@ pub fn captured_result_input_reaches_task(
     run.done[edge.consumer] else {
     return false
   }
-  let pending = run.running is None && next_captured_task(run) == Some(consumer)
   let work = Ref(max_work)
   let reached = Map([])
   let examined = Set([])
@@ -371,18 +370,7 @@ pub fn captured_result_input_reaches_task(
     guard work.val > 0 else { return false }
     work.val -= 1
     examined.insert(index)
-    let original_edge = if pending {
-      captured_original_dependency_edge(run, index).filter(next => {
-        run.inputs[consumer].get(next.input) is Some(Some(read)) &&
-        captured_recorded_occurrence_matches(
-          run,
-          next.producer,
-          @execution.producer_read_source_occurrence(read),
-        )
-      })
-    } else {
-      captured_completed_edge_matches(run, index)
-    }
+    let original_edge = captured_staged_or_committed_edge(run, consumer, index)
     if original_edge is Some(next) && next.producer >= edge.consumer {
       reached[next.producer] = max_depth - 1
       last = Int32::max(last, index - 1)
@@ -396,6 +384,45 @@ pub fn captured_result_input_reaches_task(
     examined,
     work,
   )
+}
+
+///|
+fn captured_staged_or_committed_edge(
+  run : CapturedDAG,
+  consumer : Int32,
+  index : Int32,
+) -> DataEdge? {
+  if run.running is None && next_captured_task(run) == Some(consumer) {
+    captured_original_dependency_edge(run, index).filter(edge => {
+      edge.consumer == consumer &&
+      run.inputs[consumer].get(edge.input) is Some(Some(read)) &&
+      captured_recorded_occurrence_matches(
+        run,
+        edge.producer,
+        @execution.producer_read_source_occurrence(read),
+      )
+    })
+  } else {
+    captured_completed_edge_matches(run, index).filter(edge => {
+      edge.consumer == consumer
+    })
+  }
+}
+
+///|
+/// Match the output actually delivered to this checked operand. A completion
+/// at the same Unit and Step from a separate execution cannot replace it.
+pub fn captured_operand_completion_matches(
+  run : CapturedDAG,
+  original : @graph.CheckedOperandProvenance,
+  consumer : Int32,
+  output : @execution.CompletedOutput,
+) -> Bool {
+  !run.stopped &&
+  run.failure is None &&
+  original.operand_edge(run.graph, consumer) is Some(index) &&
+  captured_staged_or_committed_edge(run, consumer, index) is Some(edge) &&
+  captured_recorded_output_matches(run, edge.producer, output)
 }
 
 ///|

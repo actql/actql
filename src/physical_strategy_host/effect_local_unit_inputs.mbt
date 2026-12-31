@@ -315,6 +315,7 @@ pub fn captured_effect_local_unit_result_reaches_task(
   original : @graph.CheckedOperandProvenance,
   edge : Int32,
   consumer : Int32,
+  output : @execution.CompletedOutput,
   max_depth : Int32,
   max_work : Int32,
 ) -> Bool {
@@ -330,6 +331,7 @@ pub fn captured_effect_local_unit_result_reaches_task(
       captured_any_result_borrow_occurrence(borrow),
     ),
   ) &&
+  captured_operand_completion_matches(run, original, consumer, output) &&
   captured_result_input_reaches_task(
     run, original, edge, consumer, max_depth, max_work,
   )

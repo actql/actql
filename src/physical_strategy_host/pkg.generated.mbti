@@ -298,7 +298,7 @@ pub fn captured_effect_local_unit_result_export_retained(CapturedEffectLocalUnit
 
 pub fn captured_effect_local_unit_result_matches_source(CapturedEffectLocalUnitInputs, CapturedEffectLocalResult, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
-pub fn captured_effect_local_unit_result_reaches_task(CapturedEffectLocalUnitInputs, CapturedAnyResultBorrow, @physical_strategy.CheckedOperandProvenance, Int32, Int32, Int32, Int32) -> Bool
+pub fn captured_effect_local_unit_result_reaches_task(CapturedEffectLocalUnitInputs, CapturedAnyResultBorrow, @physical_strategy.CheckedOperandProvenance, Int32, Int32, @execution_relation.CompletedOutput, Int32, Int32) -> Bool
 
 pub fn captured_effect_local_unit_source_ancestor_matches(CapturedEffectLocalUnitInputs, Int32, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
@@ -417,6 +417,8 @@ pub fn captured_next_managed_producers(CapturedDAG) -> Array[Int32]
 pub fn captured_next_managed_producers_fixed(CapturedDAG) -> FixedArray[Int32]
 
 pub fn captured_next_task_has_prepared_input(CapturedDAG, Int32) -> Bool
+
+pub fn captured_operand_completion_matches(CapturedDAG, @physical_strategy.CheckedOperandProvenance, Int32, @execution_relation.CompletedOutput) -> Bool
 
 pub fn captured_operation_input_matches_model(CapturedDAG, @physical_strategy.CheckedDAG, Int32, (Int32, Int32), @execution_relation.CompletedOutputOccurrence, Int32, @execution_relation.CompletedOutput, Int32, Int32) -> Bool
 
