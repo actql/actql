@@ -314,7 +314,7 @@ pub fn captured_local_tasks_control_capacity() -> @execution_relation.ExecutionC
 
 pub fn charge_installed_effect_operation(ClientInstalledEffectOperationBorrow, Int64) -> Result[Unit, ClientInstalledManagedRunIssue]
 
-pub fn check_effect_model_approval_source_plan(@run_publication_host.PreparedClientEffectComputation, ArrayView[@run_publication_host.ClientInferPlanGraph], (Int64) -> Bool) -> Unit raise ClientRequestProgramPlanIssue
+pub fn check_effect_model_approval_source_plan(@run_publication_host.PreparedClientEffectComputation, Iter[@run_publication_host.ClientInferPlanGraph]) -> Unit raise ClientRequestProgramPlanIssue
 
 pub fn check_installed_effect_managed_run(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[Unit, ClientInstalledManagedRunIssue]
 
