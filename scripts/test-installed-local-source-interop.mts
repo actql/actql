@@ -30,6 +30,7 @@ import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
 import {countSourceCredentialJournalEntries} from './fixtures/local-file-credential-journal.fixture.mjs';
 import {committedEffectApprovalExit, observeEffectRetirement, readModelApprovalSourceReservations}
   from './fixtures/committed-effect-approval.fixture.mjs';
+import {readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest, expectedDirectModelResult}
   from './fixtures/direct-model-physical.fixture.mjs';
 import {checkTerminalMockRows, terminalMockScenario}
@@ -43,7 +44,7 @@ import {overlappingResourceMockProject} from '../adapters/host-node/fixtures/moc
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectOperation, httpsRealization,
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
-import {checkProjectFileModelApproval, checkJoinedHttpsSecondLease, checkOrderedFileModelReplyLoss, invokeJoinedModelClient, retainedDependentModelPrefix,
+import {checkProjectFileModelApproval, checkJoinedHttpsSecondLease, checkOrderedFileModelReplyLoss, invokeJoinedModelClient, readJoinedModelLease, retainedDependentModelPrefix,
   type JoinedModelPhase} from './fixtures/installed-dependent-model.fixture.mjs';
 import {requireDeclaredModelResultPort} from './fixtures/native-model-custody-observation.mjs';
 import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
@@ -5332,6 +5333,7 @@ const projectModelApprovalClient = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
 import {createServer} from 'node:https';
+import {writeFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
@@ -5436,8 +5438,9 @@ async function runPhase() {
   const run = await client.attach(lookup.admission.ref);
   const signal = () => AbortSignal.timeout(15000);
   if (phase === 'cancel') assert.equal((await run.cancel()).kind, 'accepted');
-  if (phase === 'reconcile') await run.reconcile();
-  if (phase === 'submit' || phase === 'approve' || phase === 'advance' || phase === 'approve-effect' || phase === 'commit') {
+  if (phase === 'reconcile' || phase === 'resume-settlement' || phase === 'resume-settlement-store') await run.reconcile();
+  if (phase === 'submit' || phase === 'approve' || phase === 'advance' || phase === 'approve-effect' ||
+      phase === 'commit' || phase === 'cut-settlement') {
     const waiting = await run.wait({signal: signal()});
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     const checkpoint = waiting.checkpoint?.id;
@@ -5465,10 +5468,21 @@ async function runPhase() {
         const {stopAfterCommittedEffectApproval} = await import(acceptance.commitFixture);
         stopAfterCommittedEffectApproval(project, run.ref.runDefinitionCid);
       }
+      if (phase === 'cut-settlement') {
+        const {stopAfterCommittedModelSettlement} = await import(acceptance.settlementFixture);
+        const {resolution_cid: resolutionCid} = JSON.parse(answer.resolutionWire);
+        stopAfterCommittedModelSettlement({slot: 0, stop(boundary, detail, runId) {
+          assert.equal(detail.runDefinitionCid, run.ref.runDefinitionCid);
+          writeFileSync(document + '.settlement.json', JSON.stringify({boundary, detail, runId, resolutionCid}),
+            {flag: 'wx', mode: 0o600});
+          process.exit(77);
+        }});
+      }
       assert.deepEqual((await client.resolveCheckpoints([answer])).results.map(item => item.status), ['committed']);
+      assert.notEqual(phase, 'cut-settlement', 'The Model owner must stop at the durable settlement');
     }
   }
-  if (phase === 'advance') {
+  if (phase === 'advance' || phase === 'resume-settlement-store') {
     const next = await run.wait({signal: signal()});
     assert.equal(next.status, 'waiting_checkpoint');
     assert.equal(next.control?.physical_stop, 'confirmed');
@@ -5479,7 +5493,15 @@ async function runPhase() {
     return;
   }
   if (phase !== 'submit') {
-    const state = phase === 'cold' ? await run.status() : await run.wait({until: 'terminal', signal: signal()});
+    const state = phase === 'cold' || phase === 'observe-settlement' ? await run.status()
+      : await run.wait({until: 'terminal', signal: signal()});
+    if (phase === 'observe-settlement') {
+      assert.equal(state.status, 'resuming');
+      assert.equal(state.result_available, false);
+      assert.equal(physicalStarts, 0);
+      console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, state}));
+      return;
+    }
     if (acceptance && ['cancel', 'reply-loss', 'revoked'].includes(acceptance.outcome)) {
       const expected = {cancel: 'cancelled', 'reply-loss': 'needs_reconciliation', revoked: 'failed'}[acceptance.outcome];
       assert.equal(state.status, expected, JSON.stringify(state));
@@ -5675,7 +5697,7 @@ const valuesModelStoreJsonProgram = {
 type EngineAcceptanceTransport = 'cli' | 'local' | 'https';
 const engineAcceptanceRows = [1, 200, 400, 1000] as const;
 type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number];
-  outcome: 'success' | 'cancel' | 'capacity' | 'reply-loss' | 'revoked'};
+  outcome: 'success' | 'cancel' | 'capacity' | 'reply-loss' | 'revoked' | 'restart-after-settlement'};
 const engineRowName = (id: number) => 'engine-row-' + id;
 const engineComputedTextSuffix = ':computed';
 
@@ -5828,6 +5850,7 @@ async function checkEnginePublicAcceptance(output: 'result' | 'store' | undefine
       const cases: EngineAcceptance[] = [
         ...engineAcceptanceRows.map(rows => ({transport, rows, outcome: 'success' as const})),
         ...controls.map(outcome => ({transport, rows: 1 as const, outcome})),
+        ...(transport === 'cli' ? [] : [{transport, rows: 1 as const, outcome: 'restart-after-settlement' as const}]),
       ];
       for (const acceptance of cases) {
         const label = engineAcceptanceLabel(acceptance, store);
@@ -6178,7 +6201,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const store = variant.endsWith('file-store');
         const storeRefusal = acceptance?.outcome === 'capacity'
           ? 'ACTQL_E_EXECUTION_LIMIT' : filteredCsv?.storeRefusal ?? '';
-        const engineStopped = acceptance && acceptance.outcome !== 'success' ? acceptance.outcome : undefined;
+        const cutSettlement = acceptance?.outcome === 'restart-after-settlement';
+        const engineStopped = acceptance && acceptance.outcome !== 'success' && !cutSettlement ? acceptance.outcome : undefined;
         const signedStore = store && !storeRefusal && !readOnlyEffect;
         if (sources.endsWith('file-store')) {
           const operator = join(home, '.config', 'actql');
@@ -6259,7 +6283,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const runtime = await realpath(runtimeArguments[0] ?? join(localNode, '_build/local-runtime'));
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
           sources, runtime, csv && !filteredCsv ? '--eight-row-source' : '--match-model-policy', policyInput], {cwd: consumer, env, timeout: 30000});
-        const observeStoreReview = acceptance?.outcome === 'success' && signedStore ? observeEffectRetirement(project) : undefined;
+        const observeStoreReview = acceptance && !engineStopped && signedStore ? observeEffectRetirement(project) : undefined;
         if (twoRowSource) assert.deepEqual((await readdir(join(project, 'data'))).sort(), ['events.csv', 'first']);
         if (filteredCsv) {
           const csvWire = await readFile(join(project, 'data/events.csv'), 'utf8');
@@ -6387,7 +6411,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const sdkArguments = (phase: string, document: string, checkpoint = '') => ['--input-type=module', '-e',
           projectModelApprovalClient, project, phase, document, journal, String(expectedModelOccurrences),
           sources, storeRefusal, checkpoint, acceptance ? JSON.stringify({...acceptance, key, certificate,
-            commitFixture: new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href}) : ''];
+            commitFixture: new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href,
+            settlementFixture: new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href}) : ''];
         const sdk = (phase: string, document: string, checkpoint = '') =>
           invoke(sdkArguments(phase, document, checkpoint), consumer, 30000);
         const projectSelection = () => {
@@ -6419,6 +6444,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         let checkpointCid: string | undefined;
         let runDefinitionCid: string | undefined;
         let modelApprovalPid: number | undefined;
+        let settlementRestart: {cutPid: number; observerPid: number; saved: ReturnType<typeof readOriginalModelCalls>} | undefined;
         let verifyStoreReviewRetired: ReturnType<ReturnType<typeof observeEffectRetirement>> | undefined;
         const readWaitingStoreReview = (runId: string) => {
           if (observeStoreReview === undefined) return;
@@ -6583,18 +6609,58 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               {cwd: consumer, env, timeout: 30000}), {code: committedEffectApprovalExit});
             assert.equal(modelSends, before);
             approved = await sdk('reconcile', reference);
-          } else if (signedStore && !engineStopped) {
-            const waiting = await sdk('advance', reference);
-            assert.equal(waiting.value.runId, runId);
-            assert.deepEqual(waiting.value.ref, submitted.value.ref);
-            assert.equal(waiting.value.checkpointKind, 'effect_set');
-            assert.notEqual(waiting.value.checkpoint, submitted.value.checkpoint);
-            assert(waiting.value.checkpoint);
-            assert.equal(modelSends - before, expectedModelSends);
-            await checkUnwritten();
-            readWaitingStoreReview(runId);
-            modelApprovalPid = waiting.pid;
-            approved = await sdk('approve-effect', reference, waiting.value.checkpoint);
+          } else if (cutSettlement || signedStore && !engineStopped) {
+            if (cutSettlement) {
+              assert(runDefinitionCid);
+              const cut = execFileAsync(process.execPath, sdkArguments('cut-settlement', reference),
+                {cwd: consumer, env, timeout: 30000});
+              await assert.rejects(cut, {code: 77});
+              assert(cut.child.pid);
+              const committed = JSON.parse(await readFile(reference + '.settlement.json', 'utf8'));
+              assert.equal(committed.boundary, 'infer_model_settlement_committed');
+              assert.equal(committed.runId, runId);
+              assert.equal(committed.detail.runDefinitionCid, runDefinitionCid);
+              assert.equal(committed.detail.slot, 0);
+              assert.equal(modelSends - before, 1);
+              await checkUnwritten();
+              const saved = readOriginalModelCalls(journal, runDefinitionCid, 1);
+              assert.equal(saved.runId, runId);
+              const [original] = saved.calls;
+              assert(original.kind === 'saved' && original.attemptCid === committed.detail.attemptCid);
+              const lease = readJoinedModelLease(project, submitted.value.ref);
+              assert.equal(lease.resolution, committed.resolutionCid);
+              assert.deepEqual(lease.settlements, [original.attemptCid]);
+              const beforeObserver = storeEvidence();
+              assert(!beforeObserver.some(([namespace]) => namespace === 'public_index' || namespace === 'committed_result'));
+              const remaining = lease.expires - Date.now();
+              assert(remaining < 90_000, 'The original lease fits the existing saved-response test boundary');
+              if (remaining >= 0) await delay(remaining + 1);
+              assert(Date.now() > lease.expires);
+              const observer = await sdk('observe-settlement', reference);
+              assert.equal(observer.value.runId, runId);
+              assert.deepEqual(observer.value.ref, submitted.value.ref);
+              assert.deepEqual(readJoinedModelLease(project, submitted.value.ref), lease);
+              assert.deepEqual(storeEvidence(), beforeObserver);
+              assert.equal(modelSends - before, 1);
+              settlementRestart = {cutPid: cut.child.pid, observerPid: observer.pid, saved};
+            }
+            const waiting = cutSettlement
+              ? await sdk(signedStore ? 'resume-settlement-store' : 'resume-settlement', reference)
+              : await sdk('advance', reference);
+            if (!signedStore) {
+              approved = waiting;
+            } else {
+              assert.equal(waiting.value.runId, runId);
+              assert.deepEqual(waiting.value.ref, submitted.value.ref);
+              assert.equal(waiting.value.checkpointKind, 'effect_set');
+              assert.notEqual(waiting.value.checkpoint, submitted.value.checkpoint);
+              assert(waiting.value.checkpoint);
+              assert.equal(modelSends - before, expectedModelSends);
+              await checkUnwritten();
+              readWaitingStoreReview(runId);
+              modelApprovalPid = waiting.pid;
+              approved = await sdk('approve-effect', reference, waiting.value.checkpoint);
+            }
           } else {
             approved = await sdk('approve', reference);
           }
@@ -6770,6 +6836,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
         if (pair) assert(advancePid && ![submitted.pid, approved.pid, cold.pid].includes(advancePid));
         if (signedStore) assert(modelApprovalPid && ![submitted.pid, approved.pid, cold.pid].includes(modelApprovalPid));
+        if (settlementRestart) {
+          assert(runDefinitionCid);
+          const pids = [submitted.pid, settlementRestart.cutPid, settlementRestart.observerPid, approved.pid, cold.pid];
+          if (modelApprovalPid !== undefined) pids.push(modelApprovalPid);
+          assert.equal(new Set(pids).size, pids.length);
+          assert.deepEqual(readOriginalModelCalls(journal, runDefinitionCid, 1), settlementRestart.saved);
+        }
         if (lookup) assert.deepEqual(lookupOriginals(), originals);
         assert.equal(modelSends - before, expectedModelSends);
         assert.equal(restGets, 0);
@@ -6797,6 +6870,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             contentCid: expectedContentCid, rows: acceptance.rows, replacedFiles: store ? 1 : 0,
             generationEvidenceCid: publishedReceipt.generationCid, runReceiptCid: publishedReceipt.receiptCid,
             ...(store ? {effectReviewRetired: true} : {}),
+            ...(settlementRestart ? {settlementCutPid: settlementRestart.cutPid, settlementObserverPid: settlementRestart.observerPid,
+              additionalModelSendsAfterSettlement: 0} : {}),
             physicalGenerationCount: 'requires-common-dag-evidence'};
           report.push(evidence);
           console.log(JSON.stringify(evidence));
