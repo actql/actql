@@ -100,6 +100,71 @@ test "Content graph sizing uses original emitters and complete possible Result i
 }
 
 ///|
+test "first-step Content borrows its checked Result port for empty and populated inputs" {
+  let environment = admit_client_check_environment(
+    run_materials_environment_wire,
+    run_materials_environment_cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let document =
+    #|{"version":"actql/0.1","id":"serialize-checked-result","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}},{"id":"sink","inputs":{"prior":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"prior","serialize":{"format":"jsonl","fields":["id"],"name":"rows.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":32}},"as":"attachment"}],"results":{"content":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"sink","result":"content"}}}}
+  let sequence = run_materials_limits().sequence
+  for rows in ["[]", "[{\"id\":1}]"] {
+    let source = document.replace(old="\"rows\":[]", new="\"rows\":" + rows)
+    let owner = prepare_effect_free_client_program(
+      source,
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap()
+    let (task, step) = prepared_client_serialization_occurrences(owner)[0]
+    assert_eq(step, 0)
+    assert_eq(@strategy.graph_data_count(owner.graph), 1)
+    assert_true(
+      @strategy_view.graph_result_input_port(owner.graph, 0) is Ok(Some(_)),
+    )
+    let barrier = prepare_client_serialization(
+      owner,
+      task,
+      step,
+      max_work=10000,
+    ).unwrap()
+    assert_eq(
+      client_serialization_original_input(owner.graph, task, barrier),
+      Some((@pipeline.Input(0), None)),
+    )
+    assert_true(
+      client_serialization_original_input(owner.graph, 0, barrier) is None,
+    )
+    let original = issue_prepared_client_serialization_plan_graph(
+      owner,
+      task,
+      step,
+      serialization_plan_test_policy(),
+      100,
+      1000,
+      10000,
+      sequence,
+      1000000,
+      100000,
+      100,
+    ).unwrap()
+    let measured = measure_prepared_client_serialization_graph_construction(
+      owner, task, step, 100, 1000, 10000, sequence, 1000000, 100000, 100,
+    ).unwrap()
+    assert_true(measured.prefix is None)
+    assert_true(measured.input_contract is Some(_))
+    assert_eq(
+      content_construction_geometry(original.output.wire),
+      measured.node,
+    )
+    assert_eq((original.max_rows, original.max_bytes), (1, 32))
+  }
+}
+
+///|
 test "Content sizing keeps declared codec refusals and intermediate root ownership separate" {
   let owner = serialization_preparation_test_program()
   let limits = run_materials_limits().sequence

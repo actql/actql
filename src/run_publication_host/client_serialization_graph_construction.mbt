@@ -97,20 +97,17 @@ fn measure_client_serialization_graph_construction_owned(
     is Some(@pipeline.Step(terminal)) &&
     terminal >= step &&
     (!include_results || terminal == step) &&
-    step > 0 &&
-    @lower.node_at(preparation, step) is Some(output) else {
+    @lower.node_at(preparation, step) is Some(output) &&
+    client_serialization_graph_borrows_input(
+      owner.graph,
+      task,
+      barrier,
+      model_input is Some(_),
+    )
+    is Some(borrows_input) else {
     return Err(UnsupportedGraph)
   }
-  let selected = client_task_receives_serialization_input(
-    owner.graph,
-    task,
-    step,
-  )
-  let prefix = if client_serialization_borrows_input(
-      barrier,
-      selected,
-      model_input is Some(_),
-    ) {
+  let prefix = if borrows_input {
     None
   } else {
     Some(

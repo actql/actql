@@ -656,7 +656,8 @@ pub fn client_serialization_relation_producer(
 
 ///|
 /// Resolve the original checked operand. An external Step needs its exact
-/// producer edge. A Step inside the receiving Task stays in its own prefix.
+/// producer edge. A declared input needs the operation's checked receiving
+/// slot. A Step inside the receiving Task stays in its own prefix.
 pub fn client_serialization_original_input(
   graph : @strategy.CheckedDAG,
   task : Int32,
@@ -690,7 +691,15 @@ pub fn client_serialization_original_input(
         Some((target, Some(original)))
       }
     }
-    @pipeline.Input(_) => Some((target, None))
+    @pipeline.Input(_) => {
+      guard @strategy_view.graph_task_operation_receiving_slot(
+          graph, task, owner, step, 0,
+        )
+        is Some(_) else {
+        return None
+      }
+      Some((target, None))
+    }
   }
 }
 
@@ -874,15 +883,31 @@ pub fn client_compiled_run_terminal_model_content(
 }
 
 ///|
-fn client_serialization_borrows_input(
+/// Validate the same input for the measured and emitted graph before either
+/// chooses the original borrowed input or its checked prefix.
+fn client_serialization_graph_borrows_input(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
   barrier : @lower.PreparedSerialization,
-  selected : Bool,
   from_model : Bool,
-) -> Bool {
-  from_model ||
-  (
-    selected &&
-    @pipeline.serialization_sort(@lower.serialization_checked(barrier)) is None
+) -> Bool? {
+  guard client_serialization_original_input(graph, task, barrier)
+    is Some((target, _)) else {
+    return None
+  }
+  let selected = target is @pipeline.Input(_) ||
+    client_task_receives_serialization_input(
+      graph,
+      task,
+      @lower.serialization_step(barrier),
+    )
+  Some(
+    from_model ||
+    (
+      selected &&
+      @pipeline.serialization_sort(@lower.serialization_checked(barrier))
+      is None
+    ),
   )
 }
 
@@ -1412,19 +1437,16 @@ fn issue_client_serialization_plan_graph_with_policy(
     is Some(@pipeline.Step(terminal)) &&
     terminal >= step &&
     (!include_results || terminal == step) &&
-    step > 0 else {
+    client_serialization_graph_borrows_input(
+      owner.graph,
+      task,
+      barrier,
+      model_input is Some(_),
+    )
+    is Some(borrows_input) else {
     return Err(UnsupportedGraph)
   }
-  let selected = client_task_receives_serialization_input(
-    owner.graph,
-    task,
-    step,
-  )
-  let input = if client_serialization_borrows_input(
-      barrier,
-      selected,
-      model_input is Some(_),
-    ) {
+  let input = if borrows_input {
     None
   } else {
     Some(
