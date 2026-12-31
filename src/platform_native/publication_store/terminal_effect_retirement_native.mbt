@@ -233,32 +233,21 @@ fn Store::retire_terminal_effect_holdings(
       Ok(value) => value
       Err(issue) => return Err(Database(issue))
     }
-    if role == "effect_capture" &&
-      header.body_bytes == effect_capture_parts_reference_bytes.to_int64() {
-      match
-        self.retire_terminal_effect_capture_parts(
-          write, holding, header, semantic, digest, crypto, key, fund,
-        ) {
-        Ok(_) => continue
-        Err(issue) => return Err(issue)
-      }
-    }
-    guard header.revision == 0L &&
-      header.body_bytes <= self.max_record_bytes.to_int64() &&
-      private_evidence_envelope_construction(
-        header.body_bytes,
-        self.private_record_evidence_extent(),
-      )
-      is Some(layout) &&
-      fund(layout) else {
-      return Err(RecoveryRequired)
-    }
-    let row = match read.read_exact_body_extent(table, holding, header) {
+    let reservation = prefix + ":" + holding
+    let extent = self.private_effect_evidence_extent()
+    let (physical, layout) = match
+      self.observe_private_effect_layout(read, table, holding, header, extent) {
       Ok(value) => value
-      Err(issue) => return Err(Database(issue))
+      Err(issue) => return Err(issue)
+    }
+    guard fund(layout) else { return Err(RecoveryRequired) }
+    let (row, ciphertext) = match
+      physical.read(read, table, holding, reservation) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     let plain = match
-      self.open_record_evidence(crypto, key, role, semantic, row.body) {
+      open_record_evidence(crypto, key, role, semantic, ciphertext, extent) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -287,12 +276,8 @@ fn Store::retire_terminal_effect_holdings(
       }
     }
     match
-      remove_terminal_effect_ciphertext(
-        write,
-        table,
-        holding,
-        prefix + ":" + holding,
-        row,
+      retire_private_effect_record(
+        write, table, holding, reservation, physical, row, ciphertext,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -302,56 +287,26 @@ fn Store::retire_terminal_effect_holdings(
 }
 
 ///|
-fn Store::retire_terminal_effect_capture_parts(
-  self : Store,
-  write : @sqlite.NativeStoreWrite,
-  holding : String,
-  header : @sqlite.NativeJournalHeader,
-  semantic : String,
-  digest : String,
-  crypto : @signature.Library,
-  key : Bytes,
-  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  let read = write.read_access()
-  let row = match
-    read.read_exact_body_extent("effect_capture_custody", holding, header) {
-    Ok(value) => value
-    Err(issue) => return Err(Database(issue))
-  }
-  guard row.revision == 0L &&
-    self.decode_effect_capture_parts(row.body) is Ok(Some(parts)) &&
-    private_evidence_envelope_construction(
-      parts.reference.bytes.to_int64(),
-      self.private_record_evidence_extent(),
-    )
-    is Some(layout) &&
-    fund(effect_capture_parts_construction(layout, parts.reference.bytes)) else {
-    return Err(RecoveryRequired)
-  }
-  parts
-  .read(read, holding)
-  .bind(envelope => {
-    match
-      self.open_record_evidence(
-        crypto, key, "effect_capture", semantic, envelope,
-      ) {
-      Ok(plaintext) if @sha.hex(plaintext) == digest =>
-        parts.retire_in_transaction(write, holding, row, envelope, None)
-      Ok(_) => Err(StateCollision)
-      Err(issue) => Err(issue)
-    }
-  })
-}
-
-///|
-fn remove_terminal_effect_ciphertext(
+fn retire_private_effect_record(
   write : @sqlite.NativeStoreWrite,
   evidence_namespace : String,
   key : String,
   reservation_key : String,
+  physical : PrivateEffectRecordExtent,
   row : @sqlite.NativeJournalValue,
+  ciphertext : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  if physical.parts is Some(parts) {
+    return parts.retire_in_transaction(
+      write,
+      evidence_namespace,
+      key,
+      reservation_key,
+      row,
+      ciphertext,
+      None,
+    )
+  }
   let reserved_bytes = row.body.length().to_int64()
   let capacity_namespace = "publication_payload"
   match write.read_access().read_capacity(capacity_namespace, reservation_key) {

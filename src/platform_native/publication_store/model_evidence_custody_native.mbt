@@ -21,18 +21,7 @@ pub fn Store::private_evidence_custody_construction(
   self : Store,
   wire : String,
 ) -> PrivateEvidenceCustodyConstruction? {
-  if self.closed || self.retiring {
-    return None
-  }
-  guard private_evidence_custody_wire_construction(
-      wire,
-      self.private_record_evidence_extent(),
-    )
-    is Ok(layout) &&
-    layout.envelope_bytes <= self.max_record_bytes else {
-    return None
-  }
-  Some(layout)
+  self.private_effect_evidence_layout(wire).to_option()
 }
 
 ///|

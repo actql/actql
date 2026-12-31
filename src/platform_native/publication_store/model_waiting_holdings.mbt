@@ -237,15 +237,29 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   let (target, reservation, role, cid) = checkpoint_review_holding_original(
     artifact.checkpoint_cid,
   )
-  let maximum = @publication.private_evidence_plaintext_limit(
-    self.max_record_bytes,
-  )
+  let extent = self.private_effect_evidence_extent()
+  let maximum = extent.limit()
   guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
     return Err(InvalidConfiguration)
   }
   let reserve = bytes => {
-    @publication.private_evidence_record_bytes(bytes) is Some(extent) &&
-    fund(4L * bytes.to_int64() + 3L * extent.to_int64() + 512L + source_work)
+    guard @publication.private_evidence_record_bytes(bytes, extent~)
+      is Some(envelope) &&
+      self.private_effect_reservation(envelope) is Ok(_) else {
+      return false
+    }
+    let parts_work = if envelope > self.max_record_bytes {
+      private_evidence_parts_workspace(envelope)
+    } else {
+      0L
+    }
+    fund(
+      4L * bytes.to_int64() +
+      3L * envelope.to_int64() +
+      parts_work +
+      512L +
+      source_work,
+    )
   }
   let staged = match review {
     Preview(value) if artifact.checkpoint.kind == @checkpoint.EffectSet &&
@@ -268,14 +282,7 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   }
   self
   .stage_model_waiting_envelope(
-    write,
-    target,
-    reservation,
-    crypto,
-    key,
-    aad,
-    body,
-    @publication.EvidenceLeaf,
+    write, target, reservation, crypto, key, aad, body, extent,
   )
   .bind(_ => {
     guard previous is Some((original, _)) else { return Ok(()) }
@@ -337,13 +344,17 @@ fn Store::stage_checkpoint_holding_envelope(
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
 ] {
-  let amount = envelope.length().to_int64()
+  let (bytes, objects) = match
+    self.private_effect_reservation(envelope.length()) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   match
     write.reserve_capacity_in_transaction(
       "publication_payload",
       reservation,
-      amount,
-      1L,
+      bytes,
+      objects,
       self.capacity_bytes,
       self.max_objects,
     ) {
@@ -351,17 +362,15 @@ fn Store::stage_checkpoint_holding_envelope(
     Ok(false) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
   }
-  match
-    write.insert_with_body_extent(
-      target.namespace_name,
-      target.key,
-      envelope,
-      amount,
-    ) {
-    Ok(0L) => Ok({ target, expected_revision: None, body: envelope, })
-    Ok(_) => Err(StateCollision)
-    Err(issue) => Err(Database(issue))
-  }
+  self
+  .insert_private_effect_envelope(
+    write,
+    target.namespace_name,
+    target.key,
+    reservation,
+    envelope,
+  )
+  .map(body => { target, expected_revision: None, body, })
 }
 
 ///|
@@ -496,19 +505,20 @@ pub fn NativePublicationRead::read_captured_model_source(
 }
 
 ///|
-fn read_model_waiting_holding(
+fn Store::read_model_waiting_holding(
+  self : Self,
   rows : @sqlite.NativeStoreRead,
   original : (@run_host.ClientJournalPhysicalKey, String, String, String),
   crypto : @signature.Library,
   key : Bytes,
-  maximum : Int64,
+  maximum : Int32,
   fund : (Int64) -> Bool,
 ) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
   let (target, reservation, role, cid) = original
   guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
     return Err(InvalidConfiguration)
   }
-  read_model_waiting_envelope(
+  self.read_model_waiting_envelope(
     rows,
     target,
     reservation,
@@ -522,7 +532,8 @@ fn read_model_waiting_holding(
 }
 
 ///|
-fn read_model_waiting_envelope(
+fn Store::read_model_waiting_envelope(
+  self : Self,
   rows : @sqlite.NativeStoreRead,
   target : @run_host.ClientJournalPhysicalKey,
   reservation : String,
@@ -530,7 +541,7 @@ fn read_model_waiting_envelope(
   key : Bytes,
   aad : Bytes,
   extent : @publication.PrivateEvidenceExtent,
-  maximum : Int64,
+  maximum : Int32,
   fund : (Int64) -> Bool,
 ) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
   let header = match
@@ -538,45 +549,11 @@ fn read_model_waiting_envelope(
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
-  read_model_waiting_envelope_at_extent(
+  self
+  .read_waiting_record_at_extent(
     rows, target, reservation, crypto, key, aad, extent, maximum, fund, header,
   )
-}
-
-///|
-fn read_model_waiting_envelope_at_extent(
-  rows : @sqlite.NativeStoreRead,
-  target : @run_host.ClientJournalPhysicalKey,
-  reservation : String,
-  crypto : @signature.Library,
-  key : Bytes,
-  aad : Bytes,
-  extent : @publication.PrivateEvidenceExtent,
-  maximum : Int64,
-  fund : (Int64) -> Bool,
-  header : @sqlite.NativeJournalHeader,
-) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
-  guard header.revision == 0L &&
-    header.body_bytes > 0L &&
-    header.body_bytes <= maximum &&
-    fund(7L * header.body_bytes + 512L) else {
-    return Err(InvalidConfiguration)
-  }
-  let usage = match rows.read_capacity("publication_payload", reservation) {
-    Ok(value) => value
-    Err(issue) => return Err(Database(issue))
-  }
-  if usage.reserved_bytes != header.body_bytes || usage.reserved_objects != 1L {
-    return Err(StateCollision)
-  }
-  rows
-  .read_exact_body_extent(target.namespace_name, target.key, header)
-  .map_err(issue => Database(issue))
-  .bind(row => {
-    open_original_private_evidence(crypto, key, aad, row.body, extent).map(plain => {
-      (row, plain)
-    })
-  })
+  .map(material => (material.0, material.1))
 }
 
 ///|
@@ -712,18 +689,16 @@ fn Store::read_model_source_capture_envelope(
     )
     .unwrap()
     .min(self.max_record_bytes)
-    .to_int64()
-  read_model_waiting_envelope(
+  self.read_model_waiting_envelope(
     rows, target, reservation, crypto, key, aad, extent, maximum, fund,
   )
 }
 
 ///|
-fn Store::model_waiting_holding_extent(self : Self) -> Int64 {
+fn Store::model_waiting_holding_extent(self : Self) -> Int32 {
   @publication.private_evidence_record_bytes(@publication.EvidenceLeaf.limit())
   .unwrap()
   .min(self.max_record_bytes)
-  .to_int64()
 }
 
 ///|
@@ -747,18 +722,81 @@ pub fn NativePublicationRead::read_checkpoint_review_holding(
     Err(@sqlite.NotFound) => return Ok(None)
     Err(issue) => return Err(Database(issue))
   }
-  read_model_waiting_envelope_at_extent(
+  self.store
+  .read_waiting_record_at_extent(
     self.rows,
     target,
     reservation,
     crypto,
     key,
     aad,
-    @publication.EvidenceLeaf,
-    self.store.model_waiting_holding_extent(),
+    self.store.private_effect_evidence_extent(),
+    self.store.publication_storage_wire_limit(),
     fund,
     header,
-  ).map(value => Some(value.1))
+  )
+  .map(value => Some(value.1))
+}
+
+///|
+fn Store::read_waiting_record_at_extent(
+  self : Self,
+  rows : @sqlite.NativeStoreRead,
+  target : @run_host.ClientJournalPhysicalKey,
+  reservation : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  aad : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
+  maximum : Int32,
+  fund : (Int64) -> Bool,
+  header : @sqlite.NativeJournalHeader,
+) -> Result[
+  (@sqlite.NativeJournalValue, Bytes, PrivateEffectRecordExtent, Bytes),
+  NativePublicationStoreIssue,
+] {
+  self
+  .observe_private_effect_record(
+    rows,
+    target.namespace_name,
+    target.key,
+    header,
+    maximum,
+  )
+  .map_err(issue => {
+    if issue is RecoveryRequired {
+      InvalidConfiguration
+    } else {
+      issue
+    }
+  })
+  .bind(physical => {
+    let bytes = physical.envelope_bytes()
+    let parts_work = if physical.parts is Some(_) {
+      private_evidence_parts_workspace(bytes)
+    } else {
+      0L
+    }
+    if !fund(7L * bytes.to_int64() + parts_work + 512L) {
+      return Err(InvalidConfiguration)
+    }
+    if physical.parts is None {
+      match rows.read_capacity("publication_payload", reservation) {
+        Ok(value) if value.reserved_bytes == header.body_bytes &&
+          value.reserved_objects == 1L => ()
+        Ok(_) => return Err(StateCollision)
+        Err(issue) => return Err(Database(issue))
+      }
+    }
+    physical
+    .read(rows, target.namespace_name, target.key, reservation)
+    .bind(retained => {
+      let (row, ciphertext) = retained
+      open_original_private_evidence(crypto, key, aad, ciphertext, extent).map(plain => {
+        (row, plain, physical, ciphertext)
+      })
+    })
+  })
 }
 
 ///|
@@ -772,14 +810,16 @@ pub fn NativePublicationRead::read_invocation_checkpoint_continuation(
   guard self.live && invocation_holding_kind(artifact) else {
     return Err(InvalidConfiguration)
   }
-  read_model_waiting_holding(
+  self.store
+  .read_model_waiting_holding(
     self.rows,
     WaitingContinuation.original(artifact),
     crypto,
     key,
     self.store.model_waiting_holding_extent(),
     fund,
-  ).map(value => value.1)
+  )
+  .map(value => value.1)
 }
 
 ///|
@@ -798,23 +838,27 @@ fn Store::read_invocation_waiting_originals(
     return Err(InvalidConfiguration)
   }
   let maximum = self.model_waiting_holding_extent()
-  read_model_waiting_holding(
+  self
+  .read_model_waiting_holding(
     rows,
     WaitingContinuation.original(artifact),
     crypto,
     key,
     maximum,
     fund,
-  ).bind(value => {
+  )
+  .bind(value => {
     let (continuation_row, continuation) = value
-    read_model_waiting_holding(
+    self
+    .read_model_waiting_holding(
       rows,
       WaitingReview.original(artifact),
       crypto,
       key,
       maximum,
       fund,
-    ).bind(value => {
+    )
+    .bind(value => {
       let (original, review) = value
       let prefix = @utf8.encode(artifact.checkpoint.checkpoint_id + "\n")
       guard prefix.length() < review.length() &&
@@ -1023,7 +1067,7 @@ pub fn Store::retire_completed_model_sources_in_journal_write(
   self
   .require_borrowed_journal_write(write)
   .bind(_ => {
-    read_model_waiting_holding(
+    self.read_model_waiting_holding(
       write.read_access(),
       WaitingContinuation.original(original.artifact),
       crypto,
@@ -1087,33 +1131,46 @@ fn Store::retire_checkpoint_review_holding(
   key : Bytes,
   fund : (Int64) -> Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let original = WaitingReview.original(artifact)
-  let (target, reservation, _, _) = original
-  match
-    read_model_waiting_holding(
-      write.read_access(),
-      original,
-      crypto,
-      key,
-      self.model_waiting_holding_extent(),
-      fund,
-    ) {
-    Ok((row, review)) => {
-      let prefix = @utf8.encode(artifact.checkpoint.checkpoint_id + "\n")
-      guard prefix.length() < review.length() &&
-        review[:prefix.length()] == prefix[:] else {
-        return Err(StateCollision)
-      }
-      remove_expired_review_original(
-        write,
-        target.namespace_name,
-        target.key,
-        reservation,
-        row,
-      )
-    }
-    Err(issue) => Err(issue)
+  let (target, reservation, role, cid) = WaitingReview.original(artifact)
+  guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
+    return Err(InvalidConfiguration)
   }
+  let read = write.read_access()
+  let header = match
+    read.observe_body_extent(target.namespace_name, target.key) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  self
+  .read_waiting_record_at_extent(
+    read,
+    target,
+    reservation,
+    crypto,
+    key,
+    aad,
+    self.private_effect_evidence_extent(),
+    self.publication_storage_wire_limit(),
+    fund,
+    header,
+  )
+  .bind(material => {
+    let (row, review, physical, ciphertext) = material
+    let prefix = @utf8.encode(artifact.checkpoint.checkpoint_id + "\n")
+    guard prefix.length() < review.length() &&
+      review[:prefix.length()] == prefix[:] else {
+      return Err(StateCollision)
+    }
+    retire_private_effect_record(
+      write,
+      target.namespace_name,
+      target.key,
+      reservation,
+      physical,
+      row,
+      ciphertext,
+    )
+  })
 }
 
 ///|

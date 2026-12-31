@@ -131,7 +131,8 @@ test "Model private envelope at its byte limit is admitted and one byte short le
     ).unwrap()
     assert_true(short.private_evidence_custody_construction(wire) is None)
     assert_true(
-      model_profile_leaf(short, crypto, 0, wire) is Err(InvalidConfiguration),
+      model_profile_leaf(short, crypto, 0, wire)
+      is Err(Database(@sqlite.CapacityExceeded)),
     )
     assert_true(
       short.database.read(leaf.table, leaf.holding) is Err(@sqlite.NotFound),

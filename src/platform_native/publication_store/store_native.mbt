@@ -53,45 +53,33 @@ fn Store::private_record_evidence_extent(
 }
 
 ///|
-fn Store::seal_record_evidence(
-  self : Store,
+fn seal_record_evidence(
   crypto : @signature.Library,
   key : Bytes,
   role : String,
   identity : String,
   plain : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   guard @publication.private_evidence_aad(role, identity) is Some(aad) else {
     return Err(PrivateEvidence(InvalidInput))
   }
-  seal_original_private_evidence(
-    crypto,
-    key,
-    aad,
-    plain,
-    self.private_record_evidence_extent(),
-  )
+  seal_original_private_evidence(crypto, key, aad, plain, extent)
 }
 
 ///|
-fn Store::open_record_evidence(
-  self : Store,
+fn open_record_evidence(
   crypto : @signature.Library,
   key : Bytes,
   role : String,
   identity : String,
   envelope : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   guard @publication.private_evidence_aad(role, identity) is Some(aad) else {
     return Err(PrivateEvidence(InvalidInput))
   }
-  open_original_private_evidence(
-    crypto,
-    key,
-    aad,
-    envelope,
-    self.private_record_evidence_extent(),
-  )
+  open_original_private_evidence(crypto, key, aad, envelope, extent)
 }
 
 ///|
@@ -3526,7 +3514,7 @@ fn Store::retain_captured_publication(
       Ok(@sqlite.NoActiveSqliteTransaction) => return Err(InvalidConfiguration)
       Err(issue) => return Err(Database(issue))
     }
-    if bytes > self.captured_publication_wire_limit() {
+    if bytes > self.publication_storage_wire_limit() {
       return Err(PublicationStorageCapacityRefused)
     }
   }

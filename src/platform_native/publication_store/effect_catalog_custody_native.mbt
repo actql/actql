@@ -151,12 +151,19 @@ fn Store::restore_effect_catalog_custody_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let row = match store_read.read("effect_catalog_custody", holding) {
+  let row = match
+    read_publication_bounded_row(
+      store_read,
+      "effect_catalog_custody",
+      holding,
+      self.max_record_bytes.to_int64(),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
-  let stored = @utf8.decode(row.body) catch { _ => return Err(StateCollision) }
-  if effect_catalog_terminal_bytes(stored, holding, self.max_record_bytes)
+  let stored = Some(@utf8.decode(row.body)) catch { _ => None }
+  if stored is Some(stored) &&
+    effect_catalog_terminal_bytes(stored, holding, self.max_record_bytes)
     is Some(bytes) {
     if row.revision != 0L && row.revision != 1L {
       return Err(StateCollision)
@@ -186,8 +193,29 @@ fn Store::restore_effect_catalog_custody_in_scope(
   if row.revision != 0L {
     return Err(StateCollision)
   }
+  let physical = match
+    self.observe_private_effect_record(
+      store_read,
+      "effect_catalog_custody",
+      holding,
+      { revision: row.revision, body_bytes: row.body.length().to_int64(), },
+      self.publication_storage_wire_limit(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let plain = match
-    self.open_record_evidence(crypto, key, "effect_catalog", holding, row.body) {
+    self.read_private_evidence_bytes_at_extent(
+      "effect_catalog_custody",
+      holding,
+      physical,
+      "effect-catalog:" + holding,
+      "effect_catalog",
+      holding,
+      crypto,
+      key,
+      store_read,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

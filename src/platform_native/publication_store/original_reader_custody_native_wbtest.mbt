@@ -104,7 +104,7 @@ test "each selected Effect Preview read checks the original extent and current c
   let extent : EffectPreviewReadExtent = {
     store,
     holding,
-    header,
+    physical: { header, parts: None, },
     semantic_cid: semantic,
     projection_cid: "sha256:b2e93121f91940c32e3790f9e43b7df7b1eb4c992b5bbabcd5670524b3724bc0",
   }
@@ -128,7 +128,8 @@ test "each selected Effect Preview read checks the original extent and current c
   for delta in [-1L, 1L] {
     let changed = { ..header, body_bytes: header.body_bytes + delta, }
     assert_true(
-      read({ ..extent, header: changed, }) is Err(Database(@sqlite.Collision)),
+      read({ ..extent, physical: { ..extent.physical, header: changed, }, })
+      is Err(Database(@sqlite.Collision)),
     )
   }
   assert_eq(read(extent).unwrap(), @utf8.encode(wire))

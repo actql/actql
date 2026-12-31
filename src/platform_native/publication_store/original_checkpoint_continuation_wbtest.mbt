@@ -171,19 +171,20 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
   let key = Bytes::makei(32, i => i.to_byte())
   let authoring = "sha256:" + "a".repeat(64)
   let other_authoring = "sha256:" + "c".repeat(64)
-  let preview = "{\"review\":\"original–行\"}"
   let limits : @checkpoint.WireLimits = {
     max_wire_bytes: 4096,
     max_nodes: 100,
     max_depth: 16,
   }
-  let preview_wire_cid = "sha256:" + @sha.hex(@utf8.encode(preview))
   for
     (retain_review, split_capture) in [
       (false, false),
       (true, false),
       (false, true),
     ] {
+    let padding = if split_capture { "x".repeat(10000) } else { "" }
+    let preview = "{\"review\":\"original–行" + padding + "\"}"
+    let preview_wire_cid = "sha256:" + @sha.hex(@utf8.encode(preview))
     let name = "retired-review-" +
       retain_review.to_string() +
       "-" +
@@ -202,8 +203,8 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     } else {
       65536L
     }
-    // The split fixture adds two physical rows to the same selected owners.
-    let objects = if split_capture { 10L } else { 8L }
+    // Capture, Preview, Review and continuation each get their own parts.
+    let objects = if split_capture { 16L } else { 8L }
     assert_true(store.close().unwrap())
     let store = open_store(
       library, root, authority, 65536L, objects, record_limit,
@@ -212,7 +213,10 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
         run,
         @publication.run_definition_run_id(run).unwrap(),
       ).checkpoint
-    let continuation = "{\"preview_wire_cid\":\"" + preview_wire_cid + "\"}"
+    let continuation = "{\"preview_wire_cid\":\"" +
+      preview_wire_cid +
+      "\"}" +
+      " ".repeat(padding.length())
     let artifact = @checkpoint.seal_checkpoint(
       {
         ..checkpoint,
@@ -272,7 +276,7 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
       store.with_write(write => custody.persist(write)).unwrap()
     }
     let review_body = @utf8.encode(
-      artifact.checkpoint.checkpoint_id + "\nsealed Public Review",
+      artifact.checkpoint.checkpoint_id + "\nsealed Public Review" + padding,
     )
     let (target, reservation, role, cid) = checkpoint_review_holding_original(
       artifact.checkpoint_cid,
@@ -288,7 +292,7 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
         key,
         @publication.private_evidence_aad(role, cid).unwrap(),
         review_body,
-        @publication.EvidenceLeaf,
+        store.private_effect_evidence_extent(),
       )
     })
     .unwrap()
@@ -304,13 +308,81 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
       ("effect_continuation_custody", artifact.checkpoint_cid),
       (target.namespace_name, target.key),
     ]
+    assert_true(store.close().unwrap())
+    let store = open_store(
+      library, root, authority, 65536L, objects, record_limit,
+    ).unwrap()
     if split_capture {
-      selected_holds.push(
-        (effect_capture_parts_namespace, capture_holding + ":0"),
-      )
-      selected_holds.push(
-        (effect_capture_parts_namespace, capture_holding + ":1"),
-      )
+      for
+        (table, holding, reservation) in [
+          (
+            "effect_capture_custody",
+            capture_holding,
+            "effect-capture:" + capture_holding,
+          ),
+          ("effect_preview_custody", keys[0], "effect-preview:" + keys[0]),
+          (
+            "effect_continuation_custody",
+            artifact.checkpoint_cid,
+            "effect-continuation:" + artifact.checkpoint_cid,
+          ),
+          (target.namespace_name, target.key, reservation),
+        ] {
+        let locator = store.database.read(table, holding).unwrap().body
+        let parts = store
+          .decode_private_evidence_parts_bounded(locator, 65536)
+          .unwrap()
+          .unwrap()
+        let address = private_effect_part_address(table, holding, reservation)
+        let count = effect_capture_part_count(
+          parts.reference.bytes,
+          parts.part_bytes,
+        )
+        assert_true(count > 1)
+        for index in 0..<count {
+          selected_holds.push(
+            (effect_capture_parts_namespace, address + ":" + index.to_string()),
+          )
+        }
+      }
+      let (review, original_continuation, original_preview, wrong_key) = store
+        .with_publication_read(read => {
+          let (extent, _) = read
+            .effect_preview_restore_construction(
+              persisted, authoring, preview_wire_cid,
+            )
+            .unwrap()
+          Ok(
+            (
+              read
+              .read_checkpoint_review_holding(
+                artifact.checkpoint_cid,
+                crypto,
+                key,
+                _ => true,
+              )
+              .unwrap(),
+              read
+              .read_effect_review_continuation_wire(artifact, crypto, key, _ => {
+                true
+              })
+              .unwrap(),
+              read
+              .read_effect_preview_original_wire(extent, crypto, key)
+              .unwrap(),
+              read.read_effect_preview_original_wire(
+                extent,
+                crypto,
+                Bytes::make(32, 0),
+              ),
+            ),
+          )
+        })
+        .unwrap()
+      assert_eq(review, Some(review_body))
+      assert_eq(original_continuation, continuation)
+      assert_eq(original_preview, preview)
+      assert_true(wrong_key is Err(PrivateEvidence(_)))
     }
     let selected = selected_holds.map(pair => {
       let (table, holding) = pair

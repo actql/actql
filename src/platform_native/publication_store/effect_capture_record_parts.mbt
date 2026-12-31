@@ -77,19 +77,6 @@ fn PrivateEvidenceRecordParts::encode(self : Self) -> Bytes {
 }
 
 ///|
-fn Store::decode_private_evidence_parts(
-  self : Store,
-  body : Bytes,
-  extent : @publication.PrivateEvidenceExtent,
-) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
-  let maximum = @publication.private_evidence_record_bytes(
-    extent.limit(),
-    extent~,
-  )
-  self.decode_private_evidence_parts_bounded(body, maximum.unwrap_or(0))
-}
-
-///|
 fn Store::decode_private_evidence_parts_bounded(
   self : Store,
   body : Bytes,
@@ -117,17 +104,6 @@ fn Store::decode_private_evidence_parts_bounded(
 }
 
 ///|
-fn Store::decode_effect_capture_parts(
-  self : Store,
-  body : Bytes,
-) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
-  self.decode_private_evidence_parts(
-    body,
-    self.private_record_evidence_extent(),
-  )
-}
-
-///|
 fn Store::private_evidence_parts(
   self : Store,
   reference : @run_host.ClientModelEvidenceFileReference,
@@ -141,8 +117,215 @@ fn captured_publication_part_key(identity : String) -> String {
 }
 
 ///|
-fn Store::captured_publication_wire_limit(self : Store) -> Int32 {
+fn Store::publication_storage_wire_limit(self : Store) -> Int32 {
   self.capacity_bytes.min(2147483647L).to_int()
+}
+
+///|
+// The historical Capture and Model parts already use their holding address.
+// Other holdings use the reservation address, which includes the original
+// role and separates Checkpoint, Review and continuation with the same CID.
+fn private_effect_part_address(
+  table : String,
+  holding : String,
+  reservation : String,
+) -> String {
+  match table {
+    "effect_capture_custody" | MODEL_EVIDENCE_CUSTODY => holding
+    _ => reservation
+  }
+}
+
+///|
+fn Store::private_effect_evidence_extent(
+  self : Store,
+) -> @publication.PrivateEvidenceExtent {
+  @publication.StoreRecord(self.publication_storage_wire_limit())
+}
+
+///|
+fn Store::private_effect_evidence_layout(
+  self : Store,
+  wire : String,
+) -> Result[PrivateEvidenceCustodyConstruction, NativePublicationStoreIssue] {
+  guard !self.closed && !self.retiring else { return Err(InvalidConfiguration) }
+  private_evidence_custody_wire_construction(
+    wire,
+    self.private_effect_evidence_extent(),
+  ).bind(layout => {
+    self
+    .private_effect_reservation(layout.envelope_bytes)
+    .map(_ => {
+      if layout.envelope_bytes > self.max_record_bytes {
+        effect_capture_parts_construction(layout, layout.envelope_bytes)
+      } else {
+        layout
+      }
+    })
+  })
+}
+
+///|
+fn Store::private_effect_reservation(
+  self : Store,
+  envelope_bytes : Int32,
+) -> Result[(Int64, Int64), NativePublicationStoreIssue] {
+  if envelope_bytes <= self.max_record_bytes {
+    return Ok((envelope_bytes.to_int64(), 1L))
+  }
+  guard self.max_record_bytes >= effect_capture_parts_reference_bytes else {
+    return Err(InvalidConfiguration)
+  }
+  let (bytes, objects) = self.private_evidence_part_reservation(envelope_bytes)
+  if bytes > self.capacity_bytes || objects > self.max_objects {
+    return Err(Database(@sqlite.CapacityExceeded))
+  }
+  Ok((bytes, objects))
+}
+
+///|
+fn Store::insert_private_effect_envelope(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  table : String,
+  holding : String,
+  reservation : String,
+  envelope : Bytes,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  if envelope.length() > self.max_record_bytes {
+    let parts = self.private_evidence_parts({
+      bytes: envelope.length(),
+      digest: @sha.hex(envelope),
+    })
+    parts.insert_with_locator(
+      write,
+      (table, holding),
+      private_effect_part_address(table, holding, reservation),
+      envelope,
+    )
+  } else {
+    match
+      write.insert_with_body_extent(
+        table,
+        holding,
+        envelope,
+        envelope.length().to_int64(),
+      ) {
+      Ok(0L) => Ok(envelope)
+      Ok(_) => Err(StateCollision)
+      Err(issue) => Err(Database(issue))
+    }
+  }
+}
+
+///|
+priv struct PrivateEffectRecordExtent {
+  header : @sqlite.NativeJournalHeader
+  parts : PrivateEvidenceRecordParts?
+}
+
+///|
+fn PrivateEffectRecordExtent::envelope_bytes(self : Self) -> Int32 {
+  match self.parts {
+    None => self.header.body_bytes.to_int()
+    Some(parts) => parts.reference.bytes
+  }
+}
+
+///|
+fn PrivateEffectRecordExtent::layout(
+  self : Self,
+  extent : @publication.PrivateEvidenceExtent,
+) -> PrivateEvidenceCustodyConstruction? {
+  let bytes = self.envelope_bytes()
+  private_evidence_envelope_construction(bytes.to_int64(), extent).map(layout => {
+    if self.parts is Some(_) {
+      effect_capture_parts_construction(layout, bytes)
+    } else {
+      layout
+    }
+  })
+}
+
+///|
+fn Store::observe_private_effect_record(
+  self : Store,
+  read : @sqlite.NativeStoreRead,
+  table : String,
+  holding : String,
+  header : @sqlite.NativeJournalHeader,
+  maximum : Int32,
+) -> Result[PrivateEffectRecordExtent, NativePublicationStoreIssue] {
+  guard header.revision == 0L &&
+    header.body_bytes > 0L &&
+    header.body_bytes <= self.max_record_bytes.to_int64() else {
+    return Err(RecoveryRequired)
+  }
+  if header.body_bytes == effect_capture_parts_reference_bytes.to_int64() {
+    return read
+      .read_exact_body_extent(table, holding, header)
+      .map_err(issue => Database(issue))
+      .bind(row => {
+        self
+        .decode_private_evidence_parts_bounded(row.body, maximum)
+        .map(parts => { header, parts, })
+      })
+  }
+  if header.body_bytes > maximum.to_int64() {
+    return Err(RecoveryRequired)
+  }
+  Ok({ header, parts: None, })
+}
+
+///|
+fn Store::observe_private_effect_layout(
+  self : Store,
+  read : @sqlite.NativeStoreRead,
+  table : String,
+  holding : String,
+  header : @sqlite.NativeJournalHeader,
+  extent : @publication.PrivateEvidenceExtent,
+) -> Result[
+  (PrivateEffectRecordExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  self
+  .observe_private_effect_record(
+    read,
+    table,
+    holding,
+    header,
+    self.publication_storage_wire_limit(),
+  )
+  .bind(physical => {
+    match physical.layout(extent) {
+      Some(layout) => Ok((physical, layout))
+      None => Err(RecoveryRequired)
+    }
+  })
+}
+
+///|
+fn PrivateEffectRecordExtent::read(
+  self : Self,
+  read : @sqlite.NativeStoreRead,
+  table : String,
+  holding : String,
+  reservation : String,
+) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
+  let row = match read.read_exact_body_extent(table, holding, self.header) {
+    Ok(row) => row
+    Err(issue) => return Err(Database(issue))
+  }
+  guard self.parts is Some(parts) else { return Ok((row, row.body)) }
+  guard row.body == parts.encode() else { return Err(StateCollision) }
+  parts
+  .check_reservation(read.read_capacity("publication_payload", reservation))
+  .bind(_ => {
+    parts
+    .read(read, private_effect_part_address(table, holding, reservation))
+    .map(envelope => (row, envelope))
+  })
 }
 
 ///|
@@ -191,7 +374,7 @@ fn Store::read_captured_publication_body(
   match
     self.decode_private_evidence_parts_bounded(
       body,
-      self.captured_publication_wire_limit(),
+      self.publication_storage_wire_limit(),
     ) {
     Ok(None) => Ok(body)
     Err(issue) => Err(issue)
@@ -427,32 +610,32 @@ fn PrivateEvidenceRecordParts::remove(
 fn PrivateEvidenceRecordParts::retire_in_transaction(
   self : Self,
   write : @sqlite.NativeStoreWrite,
+  table : String,
   holding : String,
+  reservation : String,
   row : @sqlite.NativeJournalValue,
   envelope : Bytes,
   terminal : Bytes?,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let key = "effect-capture:" + holding
   let (bytes, objects) = self.reservation()
-  match write.read_access().read_capacity("publication_payload", key) {
+  match write.read_access().read_capacity("publication_payload", reservation) {
     Ok(value) if value.reserved_bytes == bytes &&
       value.reserved_objects == objects => ()
     Ok(_) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
   }
-  match self.remove(write, holding, envelope) {
+  match
+    self.remove(
+      write,
+      private_effect_part_address(table, holding, reservation),
+      envelope,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   match terminal {
     Some(body) =>
-      match
-        write.compare_exchange(
-          "effect_capture_custody",
-          holding,
-          row.revision,
-          body,
-        ) {
+      match write.compare_exchange(table, holding, row.revision, body) {
         Ok(1L) => ()
         Ok(_) => return Err(StateCollision)
         Err(issue) => return Err(Database(issue))
@@ -460,7 +643,7 @@ fn PrivateEvidenceRecordParts::retire_in_transaction(
     None =>
       match
         write.remove_exact_with_body_extent(
-          "effect_capture_custody",
+          table,
           holding,
           row.revision,
           row.body,
@@ -472,7 +655,7 @@ fn PrivateEvidenceRecordParts::retire_in_transaction(
   }
   match
     write.release_capacity_in_transaction(
-      "publication_payload", key, bytes, objects,
+      "publication_payload", reservation, bytes, objects,
     ) {
     Ok(true) => Ok(())
     Ok(false) => Err(StateCollision)

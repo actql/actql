@@ -2203,7 +2203,10 @@ test "saved Effect Capture withholds authenticated material until the original R
     store => {
       assert_true(store.effect_capture_custody_construction(wire) is Ok(_))
       assert_true(
-        store.effect_capture_custody_construction(wire + " ")
+        store.effect_capture_custody_construction(wire + " ") is Ok(_),
+      )
+      assert_true(
+        store.effect_capture_custody_construction(wire + "   ")
         is Err(Database(@sqlite.CapacityExceeded)),
       )
       let child = prepare_private_effect_custody(
@@ -2438,7 +2441,7 @@ fn check_configured_private_capture_extent(
       authority,
       initialize=true,
       record_bytes=maximum,
-      payload_bytes=2L * record_bytes,
+      payload_bytes=envelope_bytes.to_int64() + 71L,
       store => {
         assert_true(
           store.prepare_direct_effect_continuation("continuation", _ => {
@@ -2446,7 +2449,7 @@ fn check_configured_private_capture_extent(
           })
           is Err(Database(@sqlite.CapacityExceeded)),
         )
-        assert_true(prepare(store) is Err(PrivateEvidence(InvalidInput)))
+        assert_true(prepare(store) is Err(Database(@sqlite.CapacityExceeded)))
         assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
         assert_true(
           store.with_read(read => {
@@ -2504,18 +2507,26 @@ fn check_configured_private_capture_extent(
           let header = database(
             read.observe_body_extent("effect_capture_custody", holding),
           ).unwrap()
-          let parts = store
-            .decode_effect_capture_parts(row.body)
+          let (physical, quote) = store
+            .observe_private_effect_layout(
+              read,
+              "effect_capture_custody",
+              holding,
+              header,
+              store.private_effect_evidence_extent(),
+            )
             .unwrap()
-            .unwrap()
-          let quote = private_evidence_envelope_construction(
-            parts.reference.bytes.to_int64(),
-            store.private_record_evidence_extent(),
-          ).unwrap()
           store
           .read_private_evidence_wire_at_extent(
-            "effect_capture_custody", holding, header, "effect_capture", identity,
-            crypto, key, read,
+            "effect_capture_custody",
+            holding,
+            physical,
+            "effect-capture:" + holding,
+            "effect_capture",
+            identity,
+            crypto,
+            key,
+            read,
           )
           .map(restored => (row.body, quote.envelope_bytes, restored))
         })
@@ -2707,9 +2718,12 @@ test "original Model input shares bounded parts, exact recovery and readback" {
             .read_with_body_limit(MODEL_EVIDENCE_CUSTODY, address, 72L)
             .unwrap()
           let parts = store
-            .decode_private_evidence_parts(
+            .decode_private_evidence_parts_bounded(
               locator.body,
-              @publication.ModelInput,
+              @publication.private_evidence_record_bytes(
+                @publication.ModelInput.limit(),
+                extent=@publication.ModelInput,
+              ).unwrap(),
             )
             .unwrap()
             .unwrap()
