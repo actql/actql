@@ -12,8 +12,45 @@ struct ClientInstalledSourceRead {
   mut whole_input : ClientInstalledWholeSourceCapacity?
   mut run : @row_source_host.RowRun?
   mut capture : @row_source_host.RowSourceCapture?
-  mut order_residual : ArrayView[@environment.SourcePushdownStepDecision]?
+  mut order_residual : InstalledSourceOrderResidual?
   mut start : InstalledSourceReadStart
+}
+
+///|
+priv struct InstalledSourceOrderResidual {
+  steps : ArrayView[@environment.SourcePushdownStepDecision]
+  stopped_by : InstalledSourceOrderStop
+}
+
+///|
+priv enum InstalledSourceOrderStop {
+  ResidualReason(@environment.PushdownResidualReason)
+  OrderedCompanionCapacity(@row_source_host.RowHostIssue)
+}
+
+///|
+/// The recorded cause determines the residual plan for this Read. Capacity
+/// that also applies to Whole input cannot become a residual plan.
+fn installed_source_order_residual_steps(
+  residual : InstalledSourceOrderResidual,
+) -> ArrayView[@environment.SourcePushdownStepDecision]? {
+  let reason = match residual.stopped_by {
+    ResidualReason(reason) => reason
+    OrderedCompanionCapacity(issue) if issue.is_memory_limit() =>
+      ImplementationUnavailable
+    OrderedCompanionCapacity(_) => return None
+  }
+  let mut earlier = false
+  let selected = []
+  for step in residual.steps {
+    let decision : @environment.PushdownDecision = match step.decision {
+      Exact => Residual(if earlier { EarlierResidual } else { reason })
+      observed => observed
+    }
+    earlier = earlier || !(decision is Exact)
+    selected.push({ ..step, decision, })
+  }
+  Some(selected[:])
 }
 
 ///|

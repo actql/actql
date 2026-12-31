@@ -982,8 +982,17 @@ fn complete_installed_pending_source_capture(
             return Err(PendingCaptureRead)
           }
         }
+        let order_residual = match read.order_residual {
+          None => None
+          Some(residual) => {
+            guard installed_source_order_residual_steps(residual) is Some(steps) else {
+              return Err(PendingCaptureRead)
+            }
+            Some(steps)
+          }
+        }
         @strategy.complete_planned_captured_source(
-          run, task, acquisition, source, order_residual=read.order_residual,
+          run, task, acquisition, source, order_residual~,
         )
         .map_err(issue => PendingWholeInput(Run(issue)))
         .bind(_ => {

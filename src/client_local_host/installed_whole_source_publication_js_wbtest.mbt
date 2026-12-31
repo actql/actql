@@ -41,6 +41,17 @@ async test "a refused ordered attempt cannot publish or reacquire its original T
 }
 
 ///|
+async test "the original Whole Read keeps a companion-only capacity refusal and runs its offset once" {
+  check_whole_source_publication_fixture(
+    pending=true,
+    ordered=true,
+    offset=1,
+    host_only=true,
+    companion_tight=true,
+  )
+}
+
+///|
 async test "an ordered receipt stops at its single commit notification" {
   check_whole_source_publication_fixture(
     pending=true,
@@ -304,6 +315,7 @@ async fn check_whole_source_publication_fixture(
   full_rows~ : Int64 = 3L,
   take_count~ : Int32 = 1,
   host_only~ : Bool = false,
+  companion_tight~ : Bool = false,
   earlier_filter~ : Bool = false,
   ordered_attempt~ : OrderedAttemptFixture = AllowOrderedAttempt,
 ) -> Unit {
@@ -557,27 +569,69 @@ async fn check_whole_source_publication_fixture(
       "remote",
       "sha256:" + "6".repeat(64),
     )
-    assert_true(
-      selected
-      .prepare_ordered_query()
-      .unwrap()
-      .unwrap()
-      .render(
-        "SELECT id, score FROM selected_records",
-        {
-          identifier: name => name,
-          field_projection: (name, _) => Ok((None, name)),
-          comparable: _ => false,
-          witness_projection: (name, _) => name,
-        },
-        8192,
+    let prepared_order = selected.prepare_ordered_query().unwrap().unwrap()
+    if companion_tight {
+      let ledger = parent.ledger
+      let before = @resources.ledger_usage(ledger)
+      let remaining = @resources.ledger_limits(ledger).execution_bytes -
+        before.reserved_execution_bytes
+      let quote = @execution.execution_capacity(0L, remaining + 1L).unwrap()
+      guard @row_source_host.reserve_row_input_companion(
+          run,
+          acquisition,
+          quote,
+          () => true,
+        )
+        is Err(Physical(ExecutionLimit) as issue) else {
+        return fail(
+          "expected only the optional companion reservation to refuse",
+        )
+      }
+      let steps = @planning.checked_source_pushdown_steps(
+        prepared_order.assessment,
       )
-      is Ok(None),
-    )
-    guard read.order_residual is Some(steps) else {
+      retain_installed_source_order_companion_refusal(
+        read,
+        run,
+        steps[:],
+        issue,
+      ).unwrap()
+      assert_true(
+        read.order_residual
+        is Some(
+          { stopped_by: OrderedCompanionCapacity(Physical(ExecutionLimit)), .. },
+        ),
+      )
+      assert_eq(@resources.ledger_usage(ledger), before)
+    } else {
+      assert_true(
+        prepared_order.render(
+          "SELECT id, score FROM selected_records",
+          {
+            identifier: name => name,
+            field_projection: (name, _) => Ok((None, name)),
+            comparable: _ => false,
+            witness_projection: (name, _) => name,
+          },
+          8192,
+        )
+        is Ok(None),
+      )
+    }
+    guard read.order_residual.bind(installed_source_order_residual_steps)
+      is Some(steps) else {
       fail("the original whole Read must retain the fallback reason")
     }
-    assert_true(steps[0].decision is Residual(SemanticMismatch))
+    assert_eq(
+      steps[0].decision,
+      Residual(
+        if companion_tight {
+          ImplementationUnavailable
+        } else {
+          SemanticMismatch
+        },
+      ),
+    )
     assert_true(steps[1].decision is Residual(EarlierResidual))
   }
   if pushed {
@@ -1083,7 +1137,14 @@ async fn check_whole_source_publication_fixture(
           }
         }
         ManagedComputeSourceResidual(_, steps) if !pushed &&
-          steps[0].decision is Residual(SemanticMismatch) &&
+          steps[0].decision ==
+          Residual(
+            if companion_tight {
+              ImplementationUnavailable
+            } else {
+              SemanticMismatch
+            },
+          ) &&
           steps[1].decision is Residual(EarlierResidual) =>
           observed.push("residual")
         _ => return Err(ForeignCapture)

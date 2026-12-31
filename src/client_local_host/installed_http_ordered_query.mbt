@@ -82,7 +82,7 @@ pub fn PreparedInstalledHttpOrder::render(
   )
   let decisions = @planning.checked_source_pushdown_steps(assessment)
   guard @planning.checked_ordered_source_take(assessment) is Some(take) else {
-    retain_installed_source_order_residual(read, decisions[:], SemanticMismatch)
+    retain_installed_source_order_residual(read, decisions[:], ResidualReason(SemanticMismatch))
     return Ok(None)
   }
   let sql = match
@@ -91,14 +91,14 @@ pub fn PreparedInstalledHttpOrder::render(
     ) {
     Ok(sql) => sql
     Err(Ineligible(reason)) => {
-      retain_installed_source_order_residual(read, decisions[:], reason)
+      retain_installed_source_order_residual(read, decisions[:], ResidualReason(reason))
       return Ok(None)
     }
     Err(OrderPlanning(issue)) => return Err(OrderPlanningRefused(issue))
   }
   // The binding may still be unable to build the query request. This reason
   // is consumed only when the original reader supplies a whole capture.
-  retain_installed_source_order_residual(read, decisions[:], ImplementationUnavailable)
+  retain_installed_source_order_residual(read, decisions[:], ResidualReason(ImplementationUnavailable))
   guard @row_source_host.row_input_ordered_output_context(
       acquisition,
       take.output_step,
@@ -155,27 +155,39 @@ fn assess_installed_http_source_order(
 }
 
 ///|
-pub fn retain_installed_source_order_residual(
+fn retain_installed_source_order_residual(
   read : ClientInstalledSourceRead,
   decisions : ArrayView[@environment.SourcePushdownStepDecision],
-  reason : @environment.PushdownResidualReason,
+  stopped_by : InstalledSourceOrderStop,
 ) -> Unit {
   guard decisions.any(step => {
     step.operation is OrderBy || step.operation is Limit
   }) else {
     return
   }
-  let mut earlier = false
-  let selected = []
-  for step in decisions {
-    let decision : @environment.PushdownDecision = match step.decision {
-      Exact => Residual(if earlier { EarlierResidual } else { reason })
-      observed => observed
+  read.order_residual = Some({ steps: decisions, stopped_by, })
+}
+
+///|
+/// Keep the optional companion's refusal on the actual Read. Public
+/// residual steps use the existing implementation availability reason.
+pub fn retain_installed_source_order_companion_refusal(
+  read : ClientInstalledSourceRead,
+  run : @row_source_host.RowRun,
+  decisions : ArrayView[@environment.SourcePushdownStepDecision],
+  issue : @row_source_host.RowHostIssue,
+) -> Result[Unit, ClientInstalledSourceReadIssue] {
+  require_installed_source_read_current(read).bind(_ => {
+    guard read.run is Some(original) &&
+      physical_equal(original, run) &&
+      read.whole_input is Some(input) &&
+      @row_source_host.check_native_row_input_original(run, input.acquisition) is Ok(_) &&
+      read.order_residual is None else {
+      return Err(ForeignOriginal)
     }
-    earlier = earlier || !(decision is Exact)
-    selected.push({ ..step, decision, })
-  }
-  read.order_residual = Some(selected[:])
+    retain_installed_source_order_residual(read, decisions, OrderedCompanionCapacity(issue))
+    Ok(())
+  })
 }
 
 ///|

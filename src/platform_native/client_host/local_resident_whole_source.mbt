@@ -99,12 +99,15 @@ async fn NativeLocalResidentWholeSource::read(
       }
     }
     WholeInput(fallback) => {
-      if fallback is OrderedCompanionRefused(_, query) {
-        @local.retain_installed_source_order_residual(
+      if fallback is OrderedCompanionRefused(issue, query) &&
+        @local.retain_installed_source_order_companion_refusal(
           read,
+          run,
           query.pushdown_steps,
-          ImplementationUnavailable,
+          issue,
         )
+        is Err(_) {
+        return result
       }
       if @rows.finish_row_run(run) is Err(_) {
         return result
