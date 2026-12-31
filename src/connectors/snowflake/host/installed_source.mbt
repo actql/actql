@@ -250,13 +250,24 @@ pub fn admit_snowflake_http_source(
         }
         contracts.push((name, contract))
       }
-      if selection.prepare_ordered_query() is Some(prepared_order) &&
-        prepared_order.render(
-          @description.read_projection_statement(projection),
-          @description.snowflake_ordered_sql_dialect(projection),
-          size.request_bytes,
-        )
-        is Some(ordered) {
+      let ordered = match
+        selection
+        .prepare_ordered_query()
+        .bind(candidate => {
+          match candidate {
+            Some(order) =>
+              order.render(
+                @description.read_projection_statement(projection),
+                @description.snowflake_ordered_sql_dialect(projection),
+                size.request_bytes,
+              )
+            None => Ok(None)
+          }
+        }) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if ordered is Some(ordered) {
         let witness = @local.installed_http_order_witness_columns(
           number=@contract.decimal_contract(19, 0, nullable=false).unwrap(),
         )

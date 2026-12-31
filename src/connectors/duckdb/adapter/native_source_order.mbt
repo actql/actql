@@ -45,41 +45,49 @@ pub fn prepare_native_source_order(
     is Some(schema) else {
     return Err(UnsupportedShape)
   }
-  let ordered_kernel = Ref(None)
+  let pushdown_limits : @planning.SourcePushdownLimits = {
+    work: limits.expressions.max_work,
+    bindings: limits.max_entries,
+    name_bytes: limits.max_sql_bytes,
+    expression: limits.expressions,
+  }
+  let ordered_kernel = Ref(Ok(None))
   let assess = fn(
     requirement : @planning.PushdownRequirement,
   ) -> @environment.PushdownDecision {
     match requirement {
-      OrderKeys(order) =>
-        match source_numeric_order(schema, owner, order, limits) {
-          Some(kernel) => {
-            ordered_kernel.val = Some(kernel)
-            Exact
-          }
-          None => Residual(SemanticMismatch)
+      OrderKeys(order) => {
+        let selected = source_numeric_order(
+          schema, owner, order, pushdown_limits,
+        )
+        ordered_kernel.val = selected
+        match selected {
+          Ok(Some(_)) => Exact
+          _ => Residual(SemanticMismatch)
         }
+      }
       // The paired whole-input scan makes independent match counting
       // available. The shared receipt still requires its actual validation.
       LimitRows(count~, ..) if count > 0L => Exact
       _ => Residual(SemanticMismatch)
     }
   }
-  guard @planning.assess_checked_source_pushdown(
+  let assessment = match
+    @planning.assess_checked_source_pushdown(
       source,
       owner,
       Some({ declaration, assess, }),
-      {
-        work: limits.expressions.max_work,
-        bindings: limits.max_entries,
-        name_bytes: limits.max_sql_bytes,
-        expression: limits.expressions,
-      },
-    )
-    is Ok(assessment) else {
-    return Err(UnsupportedShape)
+      pushdown_limits,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Planning(issue))
   }
-  guard @planning.checked_ordered_source_take(assessment) is Some(take) &&
-    ordered_kernel.val is Some(kernel) else {
+  let kernel = match ordered_kernel.val {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(UnsupportedShape)
+    Err(issue) => return Err(Planning(issue))
+  }
+  guard @planning.checked_ordered_source_take(assessment) is Some(take) else {
     return Err(UnsupportedShape)
   }
   let columns = Array::makei(@schema.field_count(schema), index => {
@@ -187,10 +195,10 @@ fn source_numeric_order(
   schema : @schema.Schema,
   owner : @lower.BoundPrepared,
   order : @pipeline.SortOrder,
-  limits : NativeQueryLimits,
-) -> @lower.PreparedKernel? {
+  limits : @planning.SourcePushdownLimits,
+) -> Result[@lower.PreparedKernel?, @planning.QueryPlanningIssue] {
   guard @pipeline.sort_order_strategy(order) is CandidateKey(completion) else {
-    return None
+    return Ok(None)
   }
   let key = @pipeline.sort_completion_key(completion)
   // Start with a single non-null numeric key whose equality is checked by the
@@ -200,28 +208,27 @@ fn source_numeric_order(
     @schema.lookup(schema, key_field.name) is Some(key_column) &&
     key_column.shape is @contract.Number &&
     !key_column.nullable else {
-    return None
+    return Ok(None)
   }
-  guard @lower.prepare_kernel(
+  let kernel = match
+    @planning.prepare_checked_pushdown_kernel(
       owner,
       @pipeline.sort_order_step(order),
-      max_bindings=limits.max_entries,
-      max_name_bytes=limits.max_sql_bytes,
-      limits.expressions,
-    )
-    is Ok(kernel) &&
-    @lower.kernel_is_sort(kernel) else {
-    return None
+      limits,
+    ) {
+    Ok(Some(kernel)) if @lower.kernel_is_sort(kernel) => kernel
+    Ok(_) => return Ok(None)
+    Err(issue) => return Err(issue)
   }
   for index in 0..<@lower.kernel_sort_term_count(kernel) {
     guard @lower.kernel_sort_term_at(kernel, index) is Some((field, _, _)) &&
       field is @schema.Unqualified(_) &&
       @schema.lookup(schema, field) is Some(column) &&
       column.shape is @contract.Number else {
-      return None
+      return Ok(None)
     }
   }
-  Some(kernel)
+  Ok(Some(kernel))
 }
 
 ///|

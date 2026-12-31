@@ -147,6 +147,35 @@ pub async fn InstalledNativeWholeTransport::read(
   prepared~ : @publication.PreparedClientProgram,
   capacity~ : @local.ClientInstalledWholeSourceCapacity,
 ) -> InstalledNativeWholeRead noraise {
+  let order = if @local.installed_ordered_source_shape(prepared) {
+    match
+      client_duckdb_order_candidate(
+        capacity,
+        source.database_schema,
+        source.table,
+        self.bounds.max_sql_bytes,
+      ) {
+      Ok(value) => value
+      Err(issue) => {
+        // No physical source command started. Preserve a concurrent loss of
+        // the original Read before reporting its planning work refusal.
+        let failure : @driver.CooperativeSourceFailure = if current() {
+          OrderPlanningRefused(issue)
+        } else {
+          SourceNotCurrent
+        }
+        stopped.val = () => true
+        return {
+          returned: true,
+          failure: Some(CooperativeAcquisition(failure)),
+          transfer_bytes: 0L,
+          selected: NoResponseSelected,
+        }
+      }
+    }
+  } else {
+    None
+  }
   let acquisition = @local.installed_whole_source_acquisition(capacity)
   let physical = match source.physical {
     Native(operations) => operations.cooperative_read()
@@ -165,19 +194,10 @@ pub async fn InstalledNativeWholeTransport::read(
     self.bounds,
     async fn(command) noraise {
       let remaining = Ref(self.bounds.result)
-      let order = if @local.installed_ordered_source_shape(prepared) {
-        client_duckdb_order_candidate(
-          capacity,
-          source.database_schema,
-          source.table,
-          self.bounds.max_sql_bytes,
-        )
-      } else {
-        None
-      }
-      match self.validated_query(
-        command, run, order, responses, current, used, remaining,
-      ) {
+      match
+        self.validated_query(
+          command, run, order, responses, current, used, remaining,
+        ) {
         Err(issue) => {
           refusal.val = Some(issue)
           false
@@ -192,9 +212,11 @@ pub async fn InstalledNativeWholeTransport::read(
             self.width,
             (ticket, fields, columns, rows) => {
               if rows > remaining.val.max_rows - total.val {
-                refusal.val = Some(CooperativeAcquisition(
-                  TransportFailure(Observed(Some("Rows"))),
-                ))
+                refusal.val = Some(
+                  CooperativeAcquisition(
+                    TransportFailure(Observed(Some("Rows"))),
+                  ),
+                )
                 return false
               }
               guard (total.val + rows).to_int64() * self.width.to_int64() <=
@@ -208,7 +230,8 @@ pub async fn InstalledNativeWholeTransport::read(
               total.val += rows
               true
             },
-          ) && current()
+          ) &&
+          current()
         }
         Ok(Some(companion)) => {
           selection.val = OrderedInput(companion)

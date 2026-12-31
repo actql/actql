@@ -7,6 +7,7 @@ pub(all) enum CooperativeSourceFailure {
   Transport
   TransportFailure(@duckdb_host.CooperativeSourceTransportFailure)
   OrderedInputRejected
+  OrderPlanningRefused(@planning.QueryPlanningIssue)
   ReturnPending
   SourceNotCurrent
   Capture

@@ -28,15 +28,22 @@ pub struct PreparedInstalledHttpOrder {
 ///|
 pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(
   self : Self,
-) -> PreparedInstalledHttpOrder? {
-  guard self.selected is OriginalWholeRead(read, original, acquisition, _) &&
-    read.managed_run is Some((run, _)) &&
-    run.preparation is Some(PureManaged(_, prepared)) &&
+) -> Result[PreparedInstalledHttpOrder?, InstalledHttpSourceCodecIssue] {
+  guard self.selected is OriginalWholeRead(read, original, acquisition, _) else {
+    return Ok(None)
+  }
+  match check_installed_source_read_current(read) {
+    Err(issue) => return Err(OrderReadRefused(issue))
+    Ok(_) => ()
+  }
+  guard read.managed_run is Some((run, _)) else {
+    return Err(OrderReadRefused(Retired))
+  }
+  guard run.preparation is Some(PureManaged(_, prepared)) &&
     installed_ordered_source_shape(prepared) &&
-    check_installed_source_read_current(read) is Ok(_) &&
     self.columns() is Some(columns) &&
     !columns.is_empty() else {
-    return None
+    return Ok(None)
   }
   let acquire_limits = @row_source_host.row_input_acquisition_limits(
     acquisition,
@@ -53,19 +60,19 @@ pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(
       max_literal_text_bytes: acquire_limits.retention.max_text_bytes,
     },
   }
-  guard assess_installed_http_source_order(original, acquisition, limits)
-    is Ok(assessment) else {
-    return None
-  }
-  Some({
-    assessment,
-    read,
-    original,
-    acquisition,
-    request: run.request,
-    limits,
-    columns,
+  assess_installed_http_source_order(original, acquisition, limits)
+  .map(assessment => {
+    Some({
+      assessment,
+      read,
+      original,
+      acquisition,
+      request: run.request,
+      limits,
+      columns,
+    })
   })
+  .map_err(issue => OrderPlanningRefused(issue))
 }
 
 ///|
@@ -74,7 +81,7 @@ pub fn PreparedInstalledHttpOrder::render(
   projection : String,
   dialect : @environment.OrderedSqlDialect,
   max_request_bytes : Int32,
-) -> InstalledHttpOrderedQuery? {
+) -> Result[InstalledHttpOrderedQuery?, InstalledHttpSourceCodecIssue] {
   let { assessment, read, original, acquisition, request, limits, columns, } = self
   let owner = @row_source_host.row_input_bound_owner(acquisition)
   let acquire_limits = @row_source_host.row_input_acquisition_limits(
@@ -90,17 +97,18 @@ pub fn PreparedInstalledHttpOrder::render(
   let decisions = @planning.checked_source_pushdown_steps(assessment)
   guard @planning.checked_ordered_source_take(assessment) is Some(take) else {
     retain_http_order_residual(read, decisions, SemanticMismatch)
-    return None
+    return Ok(None)
   }
   let sql = match
     @planning.render_checked_ordered_source_sql(
       take, owner, projection, columns, dialect, limits, max_output_rows, max_request_bytes,
     ) {
     Ok(sql) => sql
-    Err(reason) => {
+    Err(Ineligible(reason)) => {
       retain_http_order_residual(read, decisions, reason)
-      return None
+      return Ok(None)
     }
+    Err(OrderPlanning(issue)) => return Err(OrderPlanningRefused(issue))
   }
   // The binding may still be unable to build the query request. This reason
   // is consumed only when the original reader supplies a whole capture.
@@ -112,19 +120,21 @@ pub fn PreparedInstalledHttpOrder::render(
     is Ok(completion) &&
     @planning.ordered_source_output_columns(owner, take.output_step, columns)
     is Some(output_columns) else {
-    return None
+    return Ok(None)
   }
-  Some({
-    read,
-    acquisition,
-    original,
-    request,
-    completion,
-    decisions,
-    output_columns,
-    take,
-    sql,
-  })
+  Ok(
+    Some({
+      read,
+      acquisition,
+      original,
+      request,
+      completion,
+      decisions,
+      output_columns,
+      take,
+      sql,
+    }),
+  )
 }
 
 ///|

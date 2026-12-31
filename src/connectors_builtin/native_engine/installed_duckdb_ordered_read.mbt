@@ -31,7 +31,7 @@ fn client_duckdb_order_candidate(
   database_schema : String,
   table : String,
   sql_bytes : Int32,
-) -> ClientDuckDBOrderCandidate? {
+) -> Result[ClientDuckDBOrderCandidate?, @planning.QueryPlanningIssue] {
   let source = @local.installed_whole_source_original(capacity)
   let acquisition = @local.installed_whole_source_acquisition(capacity)
   let program = @row_source_host.row_input_program(acquisition)
@@ -42,7 +42,7 @@ fn client_duckdb_order_candidate(
   guard @schema.all_fields_required(schema) &&
     width > 0 &&
     width <= limits.wire.max_columns else {
-    return None
+    return Ok(None)
   }
   // The bounded output quote below covers immediate scalar cells. Wider
   // carrier families retain their existing physical evaluation.
@@ -50,7 +50,7 @@ fn client_duckdb_order_candidate(
     match
       @schema.field_contract(@schema.field_at(schema, index).unwrap()).shape {
       @contract.Number | @contract.Boolean => ()
-      _ => return None
+      _ => return Ok(None)
     }
   }
   let owner = @row_source_host.row_input_bound_owner(acquisition)
@@ -59,7 +59,8 @@ fn client_duckdb_order_candidate(
     program,
     @sourceviews.selected_contract(@sourceviews.mode_input(mode)),
   )
-  guard @duckdb_input.prepare_native_source_order(source, owner, declaration, {
+  let order = match
+    @duckdb_input.prepare_native_source_order(source, owner, declaration, {
       max_entries: work,
       max_sql_bytes: sql_bytes,
       expressions: {
@@ -69,17 +70,20 @@ fn client_duckdb_order_candidate(
         max_literal_nodes: limits.retention.max_nodes,
         max_literal_text_bytes: limits.retention.max_text_bytes,
       },
-    })
-    is Ok(order) &&
-    @row_source_host.row_input_ordered_output_context(
+    }) {
+    Ok(value) => value
+    Err(Planning(issue)) => return Err(issue)
+    Err(_) => return Ok(None)
+  }
+  guard @row_source_host.row_input_ordered_output_context(
       acquisition,
       order.take.output_step,
     )
     is Ok(completion) &&
     order.render(database_schema, table) is Ok(query) else {
-    return None
+    return Ok(None)
   }
-  Some({ acquisition, query, completion, })
+  Ok(Some({ acquisition, query, completion, }))
 }
 
 ///|

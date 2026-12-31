@@ -559,6 +559,7 @@ async fn check_whole_source_publication_fixture(
       selected
       .prepare_ordered_query()
       .unwrap()
+      .unwrap()
       .render(
         "SELECT id, score FROM selected_records",
         {
@@ -569,7 +570,7 @@ async fn check_whole_source_publication_fixture(
         },
         8192,
       )
-      is None,
+      is Ok(None),
     )
     guard read.order_residual is Some(steps) else {
       fail("the original whole Read must retain the fallback reason")
@@ -583,7 +584,7 @@ async fn check_whole_source_publication_fixture(
       "remote",
       "sha256:" + "6".repeat(64),
     )
-    let prepared_order = selected.prepare_ordered_query().unwrap()
+    let prepared_order = selected.prepare_ordered_query().unwrap().unwrap()
     let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
     let program = @strategy.graph_program(
       @publication_host.prepared_client_graph(prepared),
@@ -624,9 +625,30 @@ async fn check_whole_source_publication_fixture(
         { ..dialect, comparable: _ => false, },
         8192,
       )
-      is None,
+      is Ok(None),
     )
-    let plan = prepared_order.render(projection, dialect, 8192).unwrap()
+    assert_true(
+      assess_installed_http_source_order(original, acquisition, {
+        ..prepared_order.limits,
+        work: 0,
+      })
+      is Err(PlanningLimit),
+    )
+    let insufficient = {
+      ..prepared_order,
+      limits: {
+        ..prepared_order.limits,
+        expression: { ..prepared_order.limits.expression, max_work: 0, },
+      },
+    }
+    assert_true(
+      insufficient.render(projection, dialect, 8192)
+      is Err(OrderPlanningRefused(PlanningLimit)),
+    )
+    let plan = prepared_order
+      .render(projection, dialect, 8192)
+      .unwrap()
+      .unwrap()
     assert_eq(candidate.take.take_step, plan.take.take_step)
     assert_eq(candidate.take.count, plan.take.count)
     assert_eq(candidate.take.offset, plan.take.offset)
@@ -1264,6 +1286,16 @@ async fn check_whole_source_publication_fixture(
     }
   }
   assert_true(retired)
+  if ordered {
+    let selection = installed_http_source_read_selection(
+      OriginalWholeRead(read, original, acquisition, source),
+      "remote",
+      "sha256:" + "6".repeat(64),
+    )
+    assert_true(
+      selection.prepare_ordered_query() is Err(OrderReadRefused(Retired)),
+    )
+  }
   if pushed {
     assert_false(
       installed_source_captures_match_run(

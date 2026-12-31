@@ -80,24 +80,6 @@ pub fn CheckedSourcePushdown::original_unary_steps(
 }
 
 ///|
-pub fn CheckedSourcePushdown::query_prefilter(
-  self : Self,
-  query : @acquisition.QueryAcquisition,
-) -> Int32? {
-  guard self.matches_query(query) else { return None }
-  let step = @acquisition.query_acquisition_filter_index(query)
-  if self.operations.any(operation => {
-      operation.step == step &&
-      operation.operation is Filter &&
-      operation.decision is (Exact | Prefilter)
-    }) {
-    Some(step)
-  } else {
-    None
-  }
-}
-
-///|
 pub fn CheckedSourcePushdown::stopped_by(self : Self) -> SourceDecisionStop {
   for operation in self.operations {
     match operation.decision {
@@ -336,9 +318,13 @@ pub fn assess_checked_source_pushdown(
     if ordered is Some(_) && operation is Projection {
       continue
     }
-    let requirement = checked_source_pushdown_requirement(
-      pipeline, owner, index, checked, operation, limits,
-    )
+    let requirement = match
+      checked_source_pushdown_requirement(
+        pipeline, owner, index, checked, operation, limits,
+      ) {
+      Ok(requirement) => requirement
+      Err(issue) => return Err(issue)
+    }
     output = @pipeline.Step(index)
     if requirement is Some(FilterExpression(expression)) &&
       @lower.expression_body(expression)
@@ -382,6 +368,35 @@ pub fn assess_checked_source_pushdown(
 }
 
 ///|
+/// A kernel can be inapplicable to pushdown without consuming its work
+/// allowance. Preserve an exhausted allowance instead of opting out.
+pub fn prepare_checked_pushdown_kernel(
+  owner : @lower.BoundPrepared,
+  step : Int32,
+  limits : SourcePushdownLimits,
+) -> Result[@lower.PreparedKernel?, QueryPlanningIssue] {
+  match
+    @lower.prepare_kernel(
+      owner,
+      step,
+      max_bindings=limits.bindings,
+      max_name_bytes=limits.name_bytes,
+      limits.expression,
+    ) {
+    Ok(kernel) => Ok(Some(kernel))
+    Err(
+      KernelBudgetExceeded
+      | ExpressionFailure({ kind: ExpressionBudgetExceeded, .. }),
+    ) => Err(PlanningLimit)
+    Err(
+      InvalidKernelLimits
+      | ExpressionFailure({ kind: InvalidExpressionLimits, .. }),
+    ) => Err(InvalidLimits)
+    Err(_) => Ok(None)
+  }
+}
+
+///|
 fn checked_source_pushdown_requirement(
   pipeline : @pipeline.CheckedPipeline,
   owner : @lower.BoundPrepared,
@@ -389,41 +404,38 @@ fn checked_source_pushdown_requirement(
   checked : @relation.CheckedOperation,
   operation : @environment.PushdownOperation,
   limits : SourcePushdownLimits,
-) -> PushdownRequirement? {
+) -> Result[PushdownRequirement?, QueryPlanningIssue] {
   match operation {
     Projection => {
       let count = @relation.projection_field_count(checked)
-      guard count > 0 && count <= limits.bindings else { return None }
+      guard count > 0 && count <= limits.bindings else { return Ok(None) }
       let columns = []
       for i in 0..<count {
         let field = @relation.projection_field_at(checked, i).unwrap()
         // A provider that takes column names alone cannot implement renaming.
-        guard field.input == field.output else { return None }
+        guard field.input == field.output else { return Ok(None) }
         columns.push(field.input)
       }
-      Some(ProjectColumns(columns[:]))
+      Ok(Some(ProjectColumns(columns[:])))
     }
     Filter =>
       match @lower.lower_expression(owner, index, 0, limits.expression) {
-        Ok(expression) => Some(FilterExpression(expression))
-        Err(_) => None
+        Ok(expression) => Ok(Some(FilterExpression(expression)))
+        Err({ kind: ExpressionBudgetExceeded, .. }) => Err(PlanningLimit)
+        Err({ kind: InvalidExpressionLimits, .. }) => Err(InvalidLimits)
+        Err(_) => Ok(None)
       }
     OrderBy =>
-      @pipeline.sort_order(pipeline, index).map(order => OrderKeys(order))
+      Ok(@pipeline.sort_order(pipeline, index).map(order => OrderKeys(order)))
     Limit => {
-      guard @pipeline.take_order(pipeline, index) is Some(order) &&
-        @lower.prepare_kernel(
-          owner,
-          index,
-          max_bindings=limits.bindings,
-          max_name_bytes=limits.name_bytes,
-          limits.expression,
-        )
-        is Ok(kernel) &&
-        @lower.kernel_take(kernel) is Some((count, offset)) else {
-        return None
+      guard @pipeline.take_order(pipeline, index) is Some(order) else {
+        return Ok(None)
       }
-      Some(LimitRows(count~, offset~, order~))
+      prepare_checked_pushdown_kernel(owner, index, limits).map(candidate => {
+        candidate
+        .bind(kernel => @lower.kernel_take(kernel))
+        .map(pair => LimitRows(count=pair.0, offset=pair.1, order~))
+      })
     }
   }
 }

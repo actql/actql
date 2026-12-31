@@ -662,7 +662,7 @@ test "Direct input routes keep each receiving port distinct from query completio
       let whole_plan = decisions.at(whole).unwrap()
       assert_true(physical_equal(query_plan.original, direct.checks[query]))
       assert_true(physical_equal(whole_plan.original, direct.checks[whole]))
-      assert_eq(query_plan.prefilter, None)
+      assert_eq(query_plan.prefilter_steps().to_array(), [])
       assert_true(
         query_plan.stopped_by is @planning.Residual(ImplementationUnavailable),
       )
@@ -796,4 +796,73 @@ test "Direct input routes keep each receiving port distinct from query completio
       Some(SupplyPort(whole, 0)),
     )
   }
+}
+
+///|
+test "the source plan refuses a Lookup that needs an earlier Lookup output" {
+  let (environment, _) = client_keyed_plan_test_environment(declared=true)
+  let seed =
+    #|{"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}}
+  let lookup =
+    #|{"id":"DESTINATION","inputs":{"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}},"left_rows":{"result":{"stage":"ORIGIN","result":"rows"}}},"steps":[{"from":"left_rows","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","text"]}}}
+  let first = lookup
+    .replace(old="DESTINATION", new="first")
+    .replace(old="ORIGIN", new="capture")
+  let second = lookup
+    .replace(old="DESTINATION", new="second")
+    .replace(old="ORIGIN", new="first")
+  let prefix =
+    #|{"version":"actql/0.1","id":"lookup-after-lookup","stages":[
+  let suffix =
+    #|],"results":{"answer":{"from":{"stage":"second","result":"rows"}}}}
+  let document = prefix + [seed, first, second].join(",") + suffix
+  let prepared = prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let graph = prepared.graph
+  let program = @strategy.graph_program(graph)
+  let source = prepare_client_source_acquisition(prepared, 0, 0).unwrap()
+  let query = prepare_client_query_acquisition(prepared, 0, 0).unwrap()
+  let assessment = @planning.assess_checked_source_pushdown(
+    source,
+    @strategy.graph_task_owner(graph, 0).unwrap(),
+    None,
+    {
+      work: 1000,
+      bindings: 100,
+      name_bytes: 1000,
+      expression: {
+        max_work: 1000,
+        max_nodes: 100,
+        max_depth: 10,
+        max_literal_nodes: 100,
+        max_literal_text_bytes: 1000,
+      },
+    },
+  ).unwrap()
+  let inputs : Array[@strategy_view.SourceDecisionInput] = []
+  for occurrence in 0..<@checked.source_execution_count(program) {
+    let original = @checked.source_execution_at(program, occurrence).unwrap()
+    match @checked.source_execution_kind(original) {
+      @checked.CarrierResponse if physical_equal(original, direct.checks[0]) =>
+        inputs.push({
+          occurrence,
+          original,
+          read_plan: QueryRead(query, assessment),
+        })
+      @checked.KeyedRequest(_) =>
+        inputs.push({ occurrence, original, read_plan: KeyedRead, })
+      _ => ()
+    }
+  }
+  assert_eq(inputs.length(), 3)
+  assert_true(
+    bind_client_source_decisions(direct, inputs[:], 1000000)
+    is Err(UnsupportedLookupDependency(2)),
+  )
 }

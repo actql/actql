@@ -37,7 +37,7 @@ pub struct SourceDecision {
   delivery : SourceDelivery
   priv source_chain : ArrayView[Int32]
   priv direct_read : Int32?
-  prefilter : Int32?
+  priv assessment : ArrayView[@planning.SourcePushdownAssessment]
   stopped_by : @planning.SourceDecisionStop
 }
 
@@ -72,6 +72,7 @@ pub(all) enum SourceDecisionIssue {
   MissingSourceDecision(Int32)
   ForeignSourcePort(Int32)
   ForeignLookupLeft(Int32)
+  UnsupportedLookupDependency(Int32)
   ForeignLookupResultEdge
 }
 
@@ -173,6 +174,7 @@ pub fn source_decision_binding_extent(
   let mut whole = 0L
   let mut chains = 0L
   let mut chain_steps = 0L
+  let mut assessed_steps = 0L
   let mut lookups = 0L
   let mut ordered = 0L
   for input in inputs {
@@ -180,6 +182,7 @@ pub fn source_decision_binding_extent(
       QueryRead(_, assessment) | OriginalRead(_, assessment) => {
         chains += 1L
         chain_steps += assessment.original_unary_steps().length().to_int64()
+        assessed_steps += assessment.operations.length().to_int64()
       }
       KeyedRead => lookups += 1L
     }
@@ -197,9 +200,9 @@ pub fn source_decision_binding_extent(
   }
   let links = entries - whole + ports
   let receivers = Int64::min(graph.owners.length().to_int64(), links)
-  let arrays = 1L + whole + receivers + chains + lookups
+  let arrays = 1L + whole + receivers + 2L * chains + lookups
   guard @execution.checked_preparation_add_product(
-      entries + ports + links + chain_steps,
+      entries + ports + links + chain_steps + assessed_steps,
       lookups,
       entries,
     )
@@ -242,12 +245,12 @@ pub fn source_decision_binding_extent(
     return None
   }
   // The graph copy, Ready case and table; each decision, its delivery,
-  // checked output/target or borrowed-view wrapper, prefix, stop and prefilter.
+  // checked output/target or borrowed-view wrappers, prefix and stop.
   // A supplied port can also retain its original Step operand coordinate.
   // An ordered candidate keeps the same supplied input ports plus the
   // ordered recipe, output and planned prefix.
   let headers = 3L + 9L * entries + 3L * ports + 3L * ordered
-  let references = 18L + 14L * entries + 4L * ports + 7L * ordered
+  let references = 18L + 14L * entries + chains + 4L * ports + 7L * ordered
   let words = 3L + 9L * entries + 6L * ports + 4L * ordered
   guard @execution.preparation_representation_cost({
       record_headers: retained.record_headers + headers,
@@ -274,6 +277,23 @@ pub fn source_decision_binding_extent(
 ///|
 pub fn SourceDecision::reader(self : Self) -> @acquisition.ResolvedInput {
   @checked.source_execution_subject(self.original).source
+}
+
+///|
+/// Borrow all candidate reductions from the original assessment. An exact
+/// Filter still counts as a prefilter for Query receipt computation because
+/// that receiver checks the original Filter again. The attempt proves which
+/// requests were actually sent.
+pub fn SourceDecision::prefilter_steps(self : Self) -> Iter[Int32] {
+  self.assessment
+  .iter()
+  .filter_map(step => {
+    match (step.operation, step.decision, self.delivery) {
+      (Filter, Prefilter, _) | (Filter, Exact, Completed(_, _)) =>
+        Some(step.step)
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -350,11 +370,10 @@ pub fn bind_source_decisions(
         is Some((delivery, stopped_by)) else {
         return Err(ForeignSourcePort(index))
       }
-      let (prefilter, source_chain) = match input.read_plan {
-        QueryRead(query, assessment) =>
-          (assessment.query_prefilter(query), assessment.original_unary_steps())
-        OriginalRead(_, assessment) => (None, assessment.original_unary_steps())
-        KeyedRead => (None, [])
+      let (assessment, source_chain) = match input.read_plan {
+        QueryRead(_, assessment) | OriginalRead(_, assessment) =>
+          (assessment.operations, assessment.original_unary_steps())
+        KeyedRead => ([], [])
       }
       let entry = entries.length()
       let direct_read = match delivery {
@@ -374,7 +393,7 @@ pub fn bind_source_decisions(
         delivery,
         source_chain,
         direct_read,
-        prefilter,
+        assessment,
         stopped_by,
       })
       match delivery {
@@ -480,9 +499,11 @@ fn bind_source_delivery(
         @planning.query_receipt_completed_prefix(query) is Some(prefix) else {
         return None
       }
-      bind_completed_source_port(graph, stage, assessment, prefix, work).map(port => {
-        (Completed(port, prefix), assessment.stopped_by())
-      })
+      guard bind_completed_source_port(graph, stage, assessment, prefix, work)
+        is CompletionPort(port) else {
+        return None
+      }
+      Some((Completed(port, prefix), assessment.stopped_by()))
     }
     (@checked.CarrierResponse, OriginalRead(source, assessment)) => {
       guard physical_equal(
@@ -501,20 +522,26 @@ fn bind_source_delivery(
       }
       let supply = ports[:]
       if @planning.checked_ordered_source_take(assessment) is Some(take) {
-        guard take.completed_prefix() is Some(prefix) &&
-          bind_completed_source_port(graph, stage, assessment, prefix, work)
-          is Some(output) else {
-          return None
+        guard take.completed_prefix() is Some(prefix) else { return None }
+        match
+          bind_completed_source_port(graph, stage, assessment, prefix, work) {
+          ForeignCompletion => return None
+          InteriorCompletion =>
+            return Some(
+              (Supply(supply), @planning.Residual(ImplementationUnavailable)),
+            )
+          CompletionPort(output) => {
+            if ordered_source_output_stop(supply, output, work) is Some(reason) {
+              return Some((Supply(supply), reason))
+            }
+            return Some(
+              (
+                OrderedCandidate({ supply, output, prefix, take, }),
+                assessment.stopped_by(),
+              ),
+            )
+          }
         }
-        if ordered_source_output_stop(supply, output, work) is Some(reason) {
-          return Some((Supply(supply), reason))
-        }
-        return Some(
-          (
-            OrderedCandidate({ supply, output, prefix, take, }),
-            assessment.stopped_by(),
-          ),
-        )
       }
       Some((Supply(supply), assessment.stopped_by()))
     }
@@ -543,24 +570,51 @@ fn ordered_source_output_stop(
 }
 
 ///|
+priv enum SourceCompletionBinding {
+  ForeignCompletion
+  InteriorCompletion
+  CompletionPort(CompletedSourcePort)
+}
+
+///|
 fn bind_completed_source_port(
   graph : CheckedDAG,
   stage : Int32,
   assessment : @planning.CheckedSourcePushdown,
   prefix : @planning.CompletedPrefix,
   work : Ref[Int32],
-) -> CompletedSourcePort? raise CarrierWorkStop {
-  let target = @pipeline.Step(prefix.at_receipt)
-  guard graph_stage_target_task(graph, stage, target) is Some(task) else {
-    return None
+) -> SourceCompletionBinding raise CarrierWorkStop {
+  let step = prefix.at_receipt
+  let target = @pipeline.Step(step)
+  guard graph_stage_operation_task(graph, stage, step) is Some(task) &&
+    assessment.matches_owner(graph.owners[task]) else {
+    return ForeignCompletion
   }
-  for chain_index, step in assessment.original_unary_steps() {
+  for chain_index, original in assessment.original_unary_steps() {
     carrier_work(work)
-    if step == prefix.at_receipt {
-      return Some({ task, target, chain_index, })
+    if original != step {
+      continue
     }
+    if graph_stage_target_task(graph, stage, target) == Some(task) {
+      return CompletionPort({ task, target, chain_index, })
+    }
+    // A verified operation can precede this Task's real output. No ordered
+    // receipt can complete the Task if it still owes those operations.
+    let terminal = match graph.targets[task] {
+      Some(_) as selected => selected
+      None =>
+        @lower.preparation_output_target(
+          @lower.bound_preparation(graph.owners[task]),
+        )
+    }
+    if terminal is Some(@pipeline.Step(last)) &&
+      last > step &&
+      graph_stage_target_task(graph, stage, @pipeline.Step(last)) == Some(task) {
+      return InteriorCompletion
+    }
+    return ForeignCompletion
   }
-  None
+  ForeignCompletion
 }
 
 ///|

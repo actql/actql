@@ -3240,6 +3240,8 @@ pub(all) enum InstalledHttpSourceCodecIssue {
   InvalidResponse
   DuplicateIdentity
   IdentityMismatch
+  OrderReadRefused(ClientInstalledSourceReadIssue)
+  OrderPlanningRefused(@query_planning.QueryPlanningIssue)
   ProjectDecodePageRequired(String)
 }
 
@@ -3435,7 +3437,7 @@ pub struct InstalledHttpSourceReadSelection {
 pub fn InstalledHttpSourceReadSelection::column_contract(Self, Int32) -> @value_contract.Contract?
 pub fn InstalledHttpSourceReadSelection::columns(Self) -> Array[String]?
 pub fn InstalledHttpSourceReadSelection::leading_row_filter(Self) -> InstalledHttpSourceQueryFilter?
-pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(Self) -> PreparedInstalledHttpOrder?
+pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(Self) -> Result[PreparedInstalledHttpOrder?, InstalledHttpSourceCodecIssue]
 pub fn[T, Prepared, Issue] InstalledHttpSourceReadSelection::prepare_with_leading_filter(Self, T, (T, @lowering_relation.Expression) -> Result[(T, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason], (T) -> Result[Prepared, Issue]) -> Result[(T, Prepared), Issue]
 pub fn InstalledHttpSourceReadSelection::request_wire(Self) -> String?
 pub fn InstalledHttpSourceReadSelection::source_identity(Self) -> (String, String)?
@@ -3971,7 +3973,7 @@ pub struct PreparedInstalledHttpOrder {
   assessment : @query_planning.CheckedSourcePushdown
   // private fields
 }
-pub fn PreparedInstalledHttpOrder::render(Self, String, @check_environment.OrderedSqlDialect, Int32) -> InstalledHttpOrderedQuery?
+pub fn PreparedInstalledHttpOrder::render(Self, String, @check_environment.OrderedSqlDialect, Int32) -> Result[InstalledHttpOrderedQuery?, InstalledHttpSourceCodecIssue]
 
 #external
 pub type QueryBindingForeignFailure

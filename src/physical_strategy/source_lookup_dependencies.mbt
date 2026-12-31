@@ -46,13 +46,14 @@ fn bind_source_lookup_dependencies(
       binding.stage,
       @acquisition.keyed_join_left(binding.join),
     )
-    guard trace_source_lookup_left(
+    match
+      trace_source_lookup_left(
         graph, entries, indexed, result_inputs, initial, work,
-      )
-      is Some(dependencies) else {
-      return Err(ForeignLookupLeft(index))
+      ) {
+      Ok(dependencies) => result[index] = dependencies
+      Err(ForeignLookupLineage) => return Err(ForeignLookupLeft(index))
+      Err(PrecedingLookup) => return Err(UnsupportedLookupDependency(index))
     }
-    result[index] = dependencies
   }
   Ok(result)
 }
@@ -134,6 +135,12 @@ fn source_dependency_site(
 }
 
 ///|
+priv enum SourceLookupTraceIssue {
+  ForeignLookupLineage
+  PrecedingLookup
+}
+
+///|
 /// Trace the checked left target before any execution. No other target in the
 /// receiving Task or later stage can cause a physical acquisition to start.
 fn trace_source_lookup_left(
@@ -143,7 +150,7 @@ fn trace_source_lookup_left(
   imports : Map[SourceDependencySite, SourceDependencySite],
   initial : SourceDependencySite,
   work : Ref[Int32],
-) -> Array[Int32]? raise CarrierWorkStop {
+) -> Result[Array[Int32], SourceLookupTraceIssue] raise CarrierWorkStop {
   let pending = [initial]
   let seen : Map[SourceDependencySite, Unit] = Map([])
   let dependencies : Array[Int32] = []
@@ -157,7 +164,7 @@ fn trace_source_lookup_left(
       SourceInputAt(stage, input) => {
         guard @checked.unit_input_completeness(graph.program, stage, input)
           is Some(original) else {
-          return None
+          return Err(ForeignLookupLineage)
         }
         match original.binding {
           @checked.Local(_) => ()
@@ -166,12 +173,14 @@ fn trace_source_lookup_left(
             guard indexed.get(DirectDeclarationAt(stage, subject.input))
               is Some(entry) &&
               physical_equal(entries[entry].original, check) else {
-              return None
+              return Err(ForeignLookupLineage)
             }
             dependencies.push(entry)
           }
           @checked.Imported(_, _) => {
-            guard imports.get(site) is Some(producer) else { return None }
+            guard imports.get(site) is Some(producer) else {
+              return Err(ForeignLookupLineage)
+            }
             pending.push(producer)
           }
         }
@@ -179,20 +188,20 @@ fn trace_source_lookup_left(
       SourceStepAt(stage, step) => {
         guard @checked.unit_pipeline(graph.program, stage) is Some(pipeline) &&
           @pipeline.step_at(pipeline, step) is Some(original) else {
-          return None
+          return Err(ForeignLookupLineage)
         }
-        let upstream_lookup = indexed.get(LookupJoinAt(stage, step))
+        // The current Reader only supports materialized Direct ancestors.
+        // A Lookup's output would require executing that Lookup first.
+        if indexed.contains(LookupJoinAt(stage, step)) {
+          return Err(PrecedingLookup)
+        }
         for i in 0..<@pipeline.input_occurrence_count(original) {
           carrier_work(work)
           let input = @pipeline.input_occurrence_at(original, i).unwrap()
-          if input.role is @pipeline.Right && upstream_lookup is Some(entry) {
-            dependencies.push(entry)
-          } else {
-            pending.push(source_dependency_site(stage, input.target))
-          }
+          pending.push(source_dependency_site(stage, input.target))
         }
       }
     }
   }
-  Some(dependencies)
+  Ok(dependencies)
 }

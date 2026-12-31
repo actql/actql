@@ -132,9 +132,21 @@ fn registered_acquisition_refusal(
       is None &&
       failure.primary is Runtime(Query(_) | CapacityExceeded) =>
       Some(RegisteredReadRefused)
+    CooperativeAcquisition(OrderPlanningRefused(issue)) =>
+      Some(source_order_planning_failure(issue))
     CooperativeAcquisition(issue) if issue.observed_row_limit() =>
       Some(RowLimit("The Source read exceeded its row limit"))
     _ => None
+  }
+}
+
+///|
+fn source_order_planning_failure(
+  issue : @planning.QueryPlanningIssue,
+) -> NativeLocalSourceReadFailure {
+  match issue {
+    PlanningLimit => ComputeSearchLimit("planning work")
+    _ => SourceUnavailable
   }
 }
 

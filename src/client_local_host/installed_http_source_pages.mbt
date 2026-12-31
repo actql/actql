@@ -10,6 +10,8 @@ pub(all) enum InstalledHttpSourceCodecIssue {
   InvalidResponse
   DuplicateIdentity
   IdentityMismatch
+  OrderReadRefused(ClientInstalledSourceReadIssue)
+  OrderPlanningRefused(@planning.QueryPlanningIssue)
   ProjectDecodePageRequired(String)
 }
 

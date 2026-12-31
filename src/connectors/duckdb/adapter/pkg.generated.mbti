@@ -645,6 +645,7 @@ pub(all) enum NativeQueryIssue {
   InvalidLimits
   InputUnavailable
   Limit
+  Planning(@query_planning.QueryPlanningIssue)
   UnsupportedShape
   UnsupportedPredicate
   UnsupportedField

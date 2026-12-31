@@ -237,13 +237,24 @@ pub fn admit_bigquery_http_source(
       // The candidate is selected before any lease can submit a request. If
       // the physical schema or request extent cannot carry the proof, keep the
       // existing full reader and let Common execute Sort/Take.
-      if selection.prepare_ordered_query() is Some(prepared_order) &&
-        prepared_order.render(
-          @catalog.read_projection_statement(projection),
-          @catalog.bigquery_ordered_sql_dialect(projection),
-          size.request_bytes,
-        )
-        is Some(ordered) {
+      let ordered = match
+        selection
+        .prepare_ordered_query()
+        .bind(candidate => {
+          match candidate {
+            Some(order) =>
+              order.render(
+                @catalog.read_projection_statement(projection),
+                @catalog.bigquery_ordered_sql_dialect(projection),
+                size.request_bytes,
+              )
+            None => Ok(None)
+          }
+        }) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if ordered is Some(ordered) {
         let witness = @local.installed_http_order_witness_columns()
         if @local.installed_http_ordered_column_contracts(contracts)
           is Some(ordered_contracts) &&

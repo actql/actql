@@ -18,6 +18,7 @@ import {
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/retained_task_file",
   "actql/actql/platform_native/trusted_clock",
+  "actql/actql/query_planning",
   "actql/actql/run_publication",
   "moonbitlang/core/debug",
 }
@@ -156,6 +157,7 @@ pub(all) enum CooperativeSourceFailure {
   Transport
   TransportFailure(@host.CooperativeSourceTransportFailure)
   OrderedInputRejected
+  OrderPlanningRefused(@query_planning.QueryPlanningIssue)
   ReturnPending
   SourceNotCurrent
   Capture

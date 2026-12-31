@@ -54,6 +54,12 @@ pub fn ordered_source_output_columns(
 }
 
 ///|
+pub(all) enum OrderedSourceSqlIssue {
+  Ineligible(@environment.PushdownResidualReason)
+  OrderPlanning(QueryPlanningIssue)
+}
+
+///|
 /// One physical statement reads the selected relation once. A single
 /// synthetic row carries the report when there is no admissible slice. Other
 /// replies carry the report alongside the selected rows, within the same Take.
@@ -66,7 +72,7 @@ pub fn render_checked_ordered_source_sql(
   limits : SourcePushdownLimits,
   max_output_rows : Int32,
   max_bytes : Int32,
-) -> Result[OrderedSourceSql, @environment.PushdownResidualReason] {
+) -> Result[OrderedSourceSql, OrderedSourceSqlIssue] {
   let order = take.order
   let prepared = @lower.bound_preparation(owner)
   guard physical_equal(
@@ -79,17 +85,18 @@ pub fn render_checked_ordered_source_sql(
     !columns.is_empty() &&
     columns.length() <= limits.bindings &&
     max_output_rows > 0 &&
-    @pipeline.sort_order_strategy(order) is CandidateKey(completion) &&
-    @lower.prepare_kernel(
+    @pipeline.sort_order_strategy(order) is CandidateKey(completion) else {
+    return Err(Ineligible(SemanticMismatch))
+  }
+  let kernel = match
+    prepare_checked_pushdown_kernel(
       owner,
       @pipeline.sort_order_step(order),
-      max_bindings=limits.bindings,
-      max_name_bytes=limits.name_bytes,
-      limits.expression,
-    )
-    is Ok(kernel) &&
-    @lower.kernel_is_sort(kernel) else {
-    return Err(SemanticMismatch)
+      limits,
+    ) {
+    Ok(Some(kernel)) if @lower.kernel_is_sort(kernel) => kernel
+    Ok(_) => return Err(Ineligible(SemanticMismatch))
+    Err(issue) => return Err(OrderPlanning(issue))
   }
   // The checked Source field set is distinct. Match it to the selected
   // provider projection before assembling any statement or synthetic field.
@@ -101,12 +108,12 @@ pub fn render_checked_ordered_source_sql(
     guard !name.to_lower().has_prefix("__actql_order_") &&
       !selected.contains(name) &&
       @schema.lookup(schema, @schema.Unqualified(name)) is Some(contract) else {
-      return Err(SemanticMismatch)
+      return Err(Ineligible(SemanticMismatch))
     }
     let identifier = (dialect.identifier)(name)
     guard (dialect.field_projection)(identifier, contract)
       is Ok((violation, output)) else {
-      return Err(SemanticMismatch)
+      return Err(Ineligible(SemanticMismatch))
     }
     if !contract.nullable {
       invalid.push(identifier + " IS NULL")
@@ -125,7 +132,7 @@ pub fn render_checked_ordered_source_sql(
       is Some({ name: @schema.Unqualified(name), .. }) &&
       selected.get(name) is Some(column) &&
       (dialect.comparable)(name) else {
-      return Err(SemanticMismatch)
+      return Err(Ineligible(SemanticMismatch))
     }
     keys.push(column)
   }
@@ -135,7 +142,7 @@ pub fn render_checked_ordered_source_sql(
       is Some((@schema.Unqualified(name), descending, nulls_first)) &&
       selected.get(name) is Some(column) &&
       (dialect.comparable)(name) else {
-      return Err(SemanticMismatch)
+      return Err(Ineligible(SemanticMismatch))
     }
     // The CASE fixes NULL ordering independently of direction and session
     // options, including dialects that restrict NULLS in analytic ordering.
@@ -144,7 +151,7 @@ pub fn render_checked_ordered_source_sql(
     terms.push(column + (if descending { " DESC" } else { " ASC" }))
   }
   guard !keys.is_empty() && !terms.is_empty() else {
-    return Err(SemanticMismatch)
+    return Err(Ineligible(SemanticMismatch))
   }
   let fields = quoted.join(", ")
   let probe = ordered_sql_probe
@@ -254,7 +261,7 @@ pub fn render_checked_ordered_source_sql(
     " LIMIT " +
     take.count.to_string()
   guard @scalar.admit_utf8_length(statement, max_bytes) is Ok(_) else {
-    return Err(ImplementationUnavailable)
+    return Err(Ineligible(ImplementationUnavailable))
   }
   Ok({
     projection: { original_statement: projection, statement, },

@@ -77,6 +77,8 @@ pub fn ordered_source_output_columns(@lowering_relation.BoundPrepared, Int32, Ar
 
 pub fn[Q] plan_named_acquisition(@connector_sdk.CapabilityRegistry, Q, Array[AcquisitionCandidate[Q]], Array[String], Array[String], Array[String]?, Int32) -> Result[AcquisitionSelection[Q], QueryPlanningIssue]
 
+pub fn prepare_checked_pushdown_kernel(@lowering_relation.BoundPrepared, Int32, SourcePushdownLimits) -> Result[@lowering_relation.PreparedKernel?, QueryPlanningIssue]
+
 pub fn prepare_query_material(@execution_query.QuerySequence, QueryMaterialLimits) -> Result[QueryMaterial, QueryMaterialIssue]
 
 pub fn prepare_query_requirement(QueryMaterial, @pipeline_check_context.ProgramSourceIdentity, QueryLogicalGuards, QueryMaterialLimits) -> Result[QueryRequirement, QueryRequirementIssue]
@@ -167,7 +169,7 @@ pub fn query_source_evidence_fact_values_fixed(QuerySourceEvidenceFacts) -> Fixe
 
 pub fn[C, Q, A] register_query_evidence_issuer(C, Q, String, Int32, String, (A) -> Bool) -> Result[QueryEvidenceRegistration[C, Q, A], QueryEvidenceCustodyIssue]
 
-pub fn render_checked_ordered_source_sql(CheckedOrderedSourceTake, @lowering_relation.BoundPrepared, String, Array[String], @check_environment.OrderedSqlDialect, SourcePushdownLimits, Int32, Int32) -> Result[OrderedSourceSql, @check_environment.PushdownResidualReason]
+pub fn render_checked_ordered_source_sql(CheckedOrderedSourceTake, @lowering_relation.BoundPrepared, String, Array[String], @check_environment.OrderedSqlDialect, SourcePushdownLimits, Int32, Int32) -> Result[OrderedSourceSql, OrderedSourceSqlIssue]
 
 pub fn reserve_issuer_number(IssuerCounter) -> Int32?
 
@@ -220,7 +222,6 @@ pub fn CheckedSourcePushdown::matches_owner(Self, @lowering_relation.BoundPrepar
 pub fn CheckedSourcePushdown::matches_query(Self, @sourceview_resolution.QueryAcquisition) -> Bool
 pub fn CheckedSourcePushdown::matches_source(Self, @sourceview_resolution.SourceAcquisition) -> Bool
 pub fn CheckedSourcePushdown::original_unary_steps(Self) -> ArrayView[Int32]
-pub fn CheckedSourcePushdown::query_prefilter(Self, @sourceview_resolution.QueryAcquisition) -> Int32?
 pub fn CheckedSourcePushdown::stopped_by(Self) -> SourceDecisionStop
 
 pub struct CompletedPrefix {
@@ -267,6 +268,11 @@ pub struct OrderedSourceSql {
   count : Int64
   offset : Int64
   max_output_rows : Int32
+}
+
+pub(all) enum OrderedSourceSqlIssue {
+  Ineligible(@check_environment.PushdownResidualReason)
+  OrderPlanning(QueryPlanningIssue)
 }
 
 type PreparedAcquisition[Q, T]

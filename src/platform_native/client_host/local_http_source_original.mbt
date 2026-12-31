@@ -1027,6 +1027,8 @@ fn installed_http_source_codec_failure(
     InvalidResponse => HttpInvalidResponse
     DuplicateIdentity => HttpDuplicateKey
     IdentityMismatch => HttpIdentityMismatch
+    OrderReadRefused(_) => SourceUnavailable
+    OrderPlanningRefused(issue) => source_order_planning_failure(issue)
     ProjectDecodePageRequired(connection) =>
       ProjectDecodePageRequired(connection)
   }

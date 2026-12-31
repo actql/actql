@@ -419,11 +419,11 @@ pub(all) enum RetainedTaskProjectionIssue {
 pub struct SourceDecision {
   original : @program_check.SourceExecution
   delivery : SourceDelivery
-  prefilter : Int32?
   stopped_by : @query_planning.SourceDecisionStop
   // private fields
 }
 pub fn SourceDecision::direct_read_index(Self) -> Int32?
+pub fn SourceDecision::prefilter_steps(Self) -> Iter[Int32]
 pub fn SourceDecision::reader(Self) -> @sourceview_resolution.ResolvedInput
 pub fn SourceDecision::residual_unary_steps(Self) -> ArrayView[Int32]
 
@@ -445,6 +445,7 @@ pub(all) enum SourceDecisionIssue {
   MissingSourceDecision(Int32)
   ForeignSourcePort(Int32)
   ForeignLookupLeft(Int32)
+  UnsupportedLookupDependency(Int32)
   ForeignLookupResultEdge
 }
 
