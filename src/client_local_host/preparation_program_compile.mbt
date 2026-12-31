@@ -12,6 +12,18 @@ let sequence_demand_scalar_delta_bytes : Int64 = @execution.preparation_represen
 ).unwrap()
 
 ///|
+fn[I, P] ClientProgramCheckPreparation::compilation_available(
+  self : Self[I, P],
+) -> Bool {
+  !self.busy &&
+  self.phase
+  is (SemanticCheckComplete
+  | CompilationQuoted
+  | DebugCompilationInspecting
+  | DebugCompilationQuoted(_))
+}
+
+///|
 /// Continue the SAME retained check/capacity, without a parse or check fallback.
 /// The original variable-data envelope covers coexisting lowering/graph data;
 /// fixed controller frames remain trusted Host overhead. Limits are the
@@ -22,13 +34,7 @@ pub fn[I, P] compile_program_check_preparation(
   execution_profile~ : @publication_host.ClientExecutionProfile = Normal,
 ) -> @publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue {
   guard owner.effect_limits is None &&
-    !owner.busy &&
-    (
-      owner.phase == SemanticCheckComplete ||
-      owner.phase == CompilationQuoted ||
-      owner.phase == DebugCompilationInspecting ||
-      owner.phase is DebugCompilationQuoted(_)
-    ) &&
+    owner.compilation_available() &&
     owner.input is Some(input) &&
     owner.check_outcome is Some(@checked.Checked(checked)) &&
     owner.check_data is Some(data) else {
@@ -51,13 +57,9 @@ pub fn[I, P] compile_program_check_preparation(
   errdefer {
     owner.busy = false
   }
-  let prepared = if execution_profile == Debug {
-    compile_debug_program_check_preparation_owned(
-      owner, input, checked, data, limits,
-    )
-  } else {
-    compile_program_check_preparation_owned(owner, input, checked, data, limits)
-  }
+  let prepared = compile_program_check_preparation_owned(
+    owner, input, checked, data, limits, execution_profile,
+  )
   owner.busy = false
   prepared
 }
@@ -69,8 +71,11 @@ fn[I, P] compile_program_check_preparation_owned(
   checked : @checked.CheckedProgram,
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
+  profile : @publication_host.ClientExecutionProfile,
 ) -> @publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue {
-  let work = begin_program_compilation_work(owner, input, checked, data, limits)
+  let work = enter_program_compilation_observation(
+    owner, input, checked, data, limits, profile,
+  )
   let calls = Ref(0L)
   let (result, known) = @publication_host.observe_prepare_checked_effect_free_client_program(
     checked,
@@ -78,16 +83,13 @@ fn[I, P] compile_program_check_preparation_owned(
     max_parameters=limits.max_parameters,
     max_parameter_name_bytes=limits.max_parameter_name_bytes,
     max_tasks=limits.max_tasks,
-    max_graph_work=limits.max_graph_work,
+    max_graph_work=work.debug_graph_work().unwrap_or(limits.max_graph_work),
     values_max_rows=limits.values_max_rows,
     calls_out=Some(calls),
+    execution_profile=profile,
   )
   owner._observed_program_compile_calls += calls.val
-  owner.compilation_known_work = known
-  if settle_program_check_work(owner, work, known) is Err(issue) {
-    owner.phase = CompilationFailed
-    raise Work(issue)
-  }
+  settle_program_compilation_observation(owner, work, known)
   match result {
     Err(issue) => {
       owner.phase = CompilationFailed
@@ -102,57 +104,65 @@ fn[I, P] compile_program_check_preparation_owned(
 }
 
 ///|
-fn[I, P] compile_debug_program_check_preparation_owned(
+priv enum ProgramCompilationObservation {
+  Lowering(@resources.PreparationPhaseWork64)
+  MeasuredTopology(@resources.PreparationPhaseWorkContinuation64, Int32)
+}
+
+///|
+fn ProgramCompilationObservation::debug_graph_work(self : Self) -> Int32? {
+  match self {
+    Lowering(_) => None
+    MeasuredTopology(_, remaining) => Some(remaining)
+  }
+}
+
+///|
+fn[I, P] enter_program_compilation_observation(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   checked : @checked.CheckedProgram,
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
-) -> @publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue {
-  let (work, graph_work) = begin_debug_program_compilation_work(
-    owner, input, checked, data, limits,
-  )
-  let calls = Ref(0L)
-  let (result, known) = @publication_host.observe_prepare_checked_effect_free_client_program(
-    checked,
-    limits.lowering,
-    max_parameters=limits.max_parameters,
-    max_parameter_name_bytes=limits.max_parameter_name_bytes,
-    max_tasks=limits.max_tasks,
-    max_graph_work=graph_work,
-    values_max_rows=limits.values_max_rows,
-    calls_out=Some(calls),
-    execution_profile=Debug,
-  )
-  owner._observed_program_compile_calls += calls.val
-  owner.compilation_known_work += known
-  let charged = @resources.spend_preparation_phase_work_continuation64(
-    work, known,
-  )
-  match @resources.finish_preparation_phase_work_continuation64(work) {
-    Err(issue) => {
-      owner.phase = CompilationFailed
-      raise Work(issue)
+  profile : @publication_host.ClientExecutionProfile,
+) -> ProgramCompilationObservation raise ClientProgramCheckPreparationIssue {
+  match profile {
+    Normal =>
+      Lowering(
+        begin_program_compilation_work(owner, input, checked, data, limits),
+      )
+    Debug => {
+      let (work, remaining) = begin_debug_program_compilation_work(
+        owner, input, checked, data, limits,
+      )
+      MeasuredTopology(work, remaining)
     }
-    Ok(_) => owner.topology_work = None
   }
-  match charged {
-    Err(issue) => {
-      owner.phase = CompilationFailed
-      raise Work(issue)
+}
+
+///|
+fn[I, P] settle_program_compilation_observation(
+  owner : ClientProgramCheckPreparation[I, P],
+  observation : ProgramCompilationObservation,
+  known : Int64,
+) -> Unit raise ClientProgramCheckPreparationIssue {
+  let settled = match observation {
+    Lowering(work) => {
+      owner.compilation_known_work = known
+      settle_program_check_work(owner, work, known)
     }
-    Ok(_) => ()
+    MeasuredTopology(work, _) => {
+      owner.compilation_known_work += known
+      let charged = @resources.spend_preparation_phase_work_continuation64(
+        work, known,
+      )
+      finish_debug_compilation_observation(owner, work)
+      charged
+    }
   }
-  match result {
-    Err(issue) => {
-      owner.phase = CompilationFailed
-      raise Compilation(issue)
-    }
-    Ok(prepared) => {
-      owner.compiled_program = Some(prepared)
-      owner.phase = CompilationComplete
-      prepared
-    }
+  if settled is Err(issue) {
+    owner.phase = CompilationFailed
+    raise Work(issue)
   }
 }
 
@@ -445,13 +455,7 @@ pub fn[I, P] compile_effect_program_check_preparation(
   command_targets~ : @update_targets.CommandTargetPublication? = None,
   execution_profile~ : @publication_host.ClientExecutionProfile = Normal,
 ) -> @publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue {
-  guard !owner.busy &&
-    (
-      owner.phase == SemanticCheckComplete ||
-      owner.phase == CompilationQuoted ||
-      owner.phase == DebugCompilationInspecting ||
-      owner.phase is DebugCompilationQuoted(_)
-    ) &&
+  guard owner.compilation_available() &&
     owner.input is Some(input) &&
     owner.effect_candidate is Some(candidate) &&
     owner.effect_limits is Some(limits) &&
@@ -507,61 +511,32 @@ fn[I, P] compile_effect_program_check_preparation_owned(
   execution_profile : @publication_host.ClientExecutionProfile,
 ) -> @publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue {
   let checked = @checked.effect_computation_checked_program(candidate)
-  let observed = if execution_profile == Debug {
-    let (work, remaining) = begin_debug_program_compilation_work(
-      owner,
-      input,
-      checked,
-      data,
-      limits.program,
-    )
-    let compiled = Ok(
-      observe_effect_program_compilation(
-        candidate,
-        limits,
-        update_targets,
-        store_targets,
-        command_targets,
-        original_input,
-        debug_graph_work=Some(remaining),
-      ),
-    ) catch {
-      issue => Err(issue)
-    }
-    let known = effect_compilation_lowering_work(compiled)
-    owner.compilation_known_work += known
-    let charged = @resources.spend_preparation_phase_work_continuation64(
-      work, known,
-    )
-    finish_debug_compilation_observation(owner, work)
-    if charged is Err(issue) {
-      owner.phase = CompilationFailed
-      raise Work(issue)
-    }
-    compiled
-  } else {
-    let work = begin_program_compilation_work(
-      owner,
-      input,
-      checked,
-      data,
-      limits.program,
-    )
-    let compiled = Ok(
-      observe_effect_program_compilation(
-        candidate, limits, update_targets, store_targets, command_targets, original_input,
-      ),
-    ) catch {
-      issue => Err(issue)
-    }
-    let known = effect_compilation_lowering_work(compiled)
-    owner.compilation_known_work = known
-    if settle_program_check_work(owner, work, known) is Err(issue) {
-      owner.phase = CompilationFailed
-      raise Work(issue)
-    }
-    compiled
+  let work = enter_program_compilation_observation(
+    owner,
+    input,
+    checked,
+    data,
+    limits.program,
+    execution_profile,
+  )
+  let observed = Ok(
+    observe_effect_program_compilation(
+      candidate,
+      limits,
+      update_targets,
+      store_targets,
+      command_targets,
+      original_input,
+      debug_graph_work=work.debug_graph_work(),
+    ),
+  ) catch {
+    issue => Err(issue)
   }
+  settle_program_compilation_observation(
+    owner,
+    work,
+    effect_compilation_lowering_work(observed),
+  )
   let result = match observed {
     Err(issue) => {
       owner.phase = CompilationFailed
