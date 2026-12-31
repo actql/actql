@@ -172,6 +172,86 @@ test "published SQL and Pipe share the checked Source ordered slice" {
       }
       None => assert_false(delegates)
     }
+    let program = @strategy.graph_program(graph)
+    let mut checked_response = None
+    for index in 0..<@checked.source_execution_count(program) {
+      let check = @checked.source_execution_at(program, index).unwrap()
+      if @checked.source_execution_kind(check) is @checked.CarrierResponse {
+        checked_response = Some((index, check))
+        break
+      }
+    }
+    let (occurrence, response) = checked_response.unwrap()
+    let mode = @sourceviews.source_acquisition_mode(original)
+    let declaration = @context.program_identity_source_pushdown(
+      @checked.source_identity(program),
+      @sourceviews.selected_contract(@sourceviews.mode_input(mode)),
+    )
+    let limits : @planning.SourcePushdownLimits = {
+      work: 10000,
+      bindings: 20,
+      name_bytes: 1000,
+      expression: {
+        max_work: 10000,
+        max_nodes: 100,
+        max_depth: 10,
+        max_literal_nodes: 100,
+        max_literal_text_bytes: 1000,
+      },
+    }
+    let capability : @planning.SourcePushdownCapability = {
+      declaration,
+      assess: requirement => {
+        match requirement {
+          OrderKeys(_) | LimitRows(..) => Exact
+          _ => Residual(SemanticMismatch)
+        }
+      },
+    }
+    let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
+    for installed in [None, Some(capability)] {
+      let assessment = @planning.assess_checked_source_pushdown(
+        original,
+        @strategy.graph_task_owner(graph, 0).unwrap(),
+        installed,
+        limits,
+      ).unwrap()
+      let inputs : Array[@graph.SourceDecisionInput] = [
+        {
+          occurrence,
+          original: response,
+          read_plan: OriginalRead(original, assessment),
+        },
+      ]
+      let bound = @publication_host.bind_client_source_decisions(
+        direct,
+        inputs[:],
+        10000,
+      ).unwrap()
+      let entry = bound.bound_source_decisions().unwrap().at(0).unwrap()
+      let supply = match entry.delivery {
+        OrderedCandidate(candidate) => {
+          assert_true(delegates && installed is Some(_))
+          assert_eq(candidate.output.task, 0)
+          assert_eq(
+            candidate.output.target,
+            @pipeline.Step(candidate.take.output_step),
+          )
+          assert_eq(candidate.prefix.at_receipt, candidate.take.output_step)
+          candidate.supply
+        }
+        Supply(ports) => {
+          assert_true(!delegates || installed is None)
+          ports
+        }
+        _ => fail("an ordered candidate must retain its original input")
+      }
+      assert_eq(supply.length(), 1)
+      assert_eq(supply[0].consumer, 0)
+      assert_eq(supply[0].input, 0)
+      assert_eq(entry.residual_unary_steps().to_owned(), prefix)
+      assert_eq(bound.task_source_decisions(0).unwrap().to_owned(), [0])
+    }
   }
 }
 

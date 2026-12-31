@@ -7,12 +7,24 @@ pub struct CompletedSourcePort {
 }
 
 ///|
+/// The same original Read can supply its input or verify ordered completion.
+/// Its attempt chooses before sending the ordered request. The prefix is a
+/// plan until that exact request's reception evidence verifies it.
+pub struct OrderedSourceCandidate {
+  supply : ArrayView[LocalInputSlot]
+  output : CompletedSourcePort
+  prefix : @planning.CompletedPrefix
+  take : @planning.CheckedOrderedSourceTake
+}
+
+///|
 /// Physical placement of one acquisition. Supply can feed several checked
 /// ports without duplicating the acquisition or its owner. Lookup delivers to
 /// one checked Join on the original left dependency.
 pub enum SourceDelivery {
   Completed(CompletedSourcePort, @planning.CompletedPrefix)
   Supply(ArrayView[LocalInputSlot])
+  OrderedCandidate(OrderedSourceCandidate)
   Lookup(LocalInputSlot, @checked.KeyedExecution, @acquisition.KeyedSourceFacts)
 }
 
@@ -162,6 +174,7 @@ pub fn source_decision_binding_extent(
   let mut chains = 0L
   let mut chain_steps = 0L
   let mut lookups = 0L
+  let mut ordered = 0L
   for input in inputs {
     match input.read_plan {
       QueryRead(_, assessment) | OriginalRead(_, assessment) => {
@@ -171,8 +184,9 @@ pub fn source_decision_binding_extent(
       KeyedRead => lookups += 1L
     }
     if input.read_plan is OriginalRead(_, assessment) {
-      if @planning.checked_ordered_source_take(assessment) is None {
-        whole += 1L
+      whole += 1L
+      if @planning.checked_ordered_source_take(assessment) is Some(_) {
+        ordered += 1L
       }
     }
   }
@@ -230,9 +244,11 @@ pub fn source_decision_binding_extent(
   // The graph copy, Ready case and table; each decision, its delivery,
   // checked output/target or borrowed-view wrapper, prefix, stop and prefilter.
   // A supplied port can also retain its original Step operand coordinate.
-  let headers = 3L + 9L * entries + 3L * ports
-  let references = 18L + 14L * entries + 4L * ports
-  let words = 3L + 9L * entries + 6L * ports
+  // An ordered candidate keeps the same supplied input ports plus the
+  // ordered recipe, output and planned prefix.
+  let headers = 3L + 9L * entries + 3L * ports + 3L * ordered
+  let references = 18L + 14L * entries + 4L * ports + 7L * ordered
+  let words = 3L + 9L * entries + 6L * ports + 4L * ordered
   guard @execution.preparation_representation_cost({
       record_headers: retained.record_headers + headers,
       reference_slots: retained.reference_slots + references,
@@ -261,13 +277,13 @@ pub fn SourceDecision::reader(self : Self) -> @acquisition.ResolvedInput {
 }
 
 ///|
-/// Only the same input's checked unary chain can be shortened by a completed
-/// prefix. The rest of the Task's checked branches remain unchanged. A Lookup
-/// has no unary source prefix, and the Join still consumes both original inputs.
+/// Only a required completion shortens the planned chain. An ordered
+/// candidate keeps the original input route until the attempt proves its
+/// actual completion. A Lookup still needs both original Join inputs.
 pub fn SourceDecision::residual_unary_steps(self : Self) -> ArrayView[Int32] {
   match self.delivery {
     Completed(port, _) => self.source_chain[port.chain_index + 1:]
-    Supply(_) | Lookup(_, _, _) => self.source_chain
+    Supply(_) | OrderedCandidate(_) | Lookup(_, _, _) => self.source_chain
   }
 }
 
@@ -347,7 +363,7 @@ pub fn bind_source_decisions(
       let entry = entries.length()
       let direct_read = match delivery {
         Lookup(_, _, _) => None
-        Completed(_, _) | Supply(_) => {
+        Completed(_, _) | Supply(_) | OrderedCandidate(_) => {
           let subject = @checked.source_execution_subject(original)
           guard by_read.get((subject.stage, subject.input)) is Some(read) &&
             physical_equal(direct_reads[read], original) else {
@@ -367,7 +383,7 @@ pub fn bind_source_decisions(
       })
       match delivery {
         Completed(port, _) => index_source_receiver(by_task, port.task, entry)
-        Supply(slots) =>
+        Supply(slots) | OrderedCandidate({ supply: slots, .. }) =>
           for slot in slots {
             carrier_work(work)
             guard index_source_input(by_task, supplied, slot, entry) else {
@@ -468,7 +484,9 @@ fn bind_source_delivery(
         @planning.query_receipt_completed_prefix(query) is Some(prefix) else {
         return None
       }
-      bind_completed_source_delivery(graph, stage, assessment, prefix, work)
+      bind_completed_source_port(graph, stage, assessment, prefix, work).map(port => {
+        Completed(port, prefix)
+      })
     }
     (@checked.CarrierResponse, OriginalRead(source, assessment)) => {
       guard physical_equal(
@@ -480,16 +498,26 @@ fn bind_source_delivery(
         assessment.matches_source(source) else {
         return None
       }
-      if @planning.checked_ordered_source_take(assessment) is Some(ordered) {
-        guard ordered.completed_prefix() is Some(prefix) else { return None }
-        return bind_completed_source_delivery(
-          graph, stage, assessment, prefix, work,
-        )
-      }
       guard @acquisition.source_acquisition_input(source)
         is @pipeline.Input(input) &&
         checked_whole_source_ports(graph, subject, input, work) is Some(ports) else {
         return None
+      }
+      if @planning.checked_ordered_source_take(assessment) is Some(take) {
+        guard take.completed_prefix() is Some(prefix) &&
+          bind_completed_source_port(graph, stage, assessment, prefix, work)
+          is Some(output) else {
+          return None
+        }
+        carrier_work(work, amount=ports.length())
+        // The currently installed ordered receipt can complete exactly this
+        // receiving Task. A different task would require a graph rewrite.
+        guard ports.all(slot => slot.consumer == output.task) else {
+          return None
+        }
+        return Some(
+          OrderedCandidate({ supply: ports[:], output, prefix, take, }),
+        )
       }
       Some(Supply(ports[:]))
     }
@@ -500,13 +528,13 @@ fn bind_source_delivery(
 }
 
 ///|
-fn bind_completed_source_delivery(
+fn bind_completed_source_port(
   graph : CheckedDAG,
   stage : Int32,
   assessment : @planning.CheckedSourcePushdown,
   prefix : @planning.CompletedPrefix,
   work : Ref[Int32],
-) -> SourceDelivery? raise CarrierWorkStop {
+) -> CompletedSourcePort? raise CarrierWorkStop {
   let target = @pipeline.Step(prefix.at_receipt)
   guard graph_stage_target_task(graph, stage, target) is Some(task) else {
     return None
@@ -514,7 +542,7 @@ fn bind_completed_source_delivery(
   for chain_index, step in assessment.original_unary_steps() {
     carrier_work(work)
     if step == prefix.at_receipt {
-      return Some(Completed({ task, target, chain_index, }, prefix))
+      return Some({ task, target, chain_index, })
     }
   }
   None

@@ -31,7 +31,7 @@ fn bind_source_lookup_dependencies(
     let site = match entry.delivery {
       Lookup(_, binding, _) =>
         LookupJoinAt(subject.stage, @acquisition.keyed_join_step(binding.join))
-      Completed(_, _) | Supply(_) =>
+      Completed(_, _) | Supply(_) | OrderedCandidate(_) =>
         DirectDeclarationAt(subject.stage, subject.input)
     }
     if indexed.contains(site) {

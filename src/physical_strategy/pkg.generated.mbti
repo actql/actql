@@ -391,6 +391,13 @@ pub(all) enum NumericObservationFamily {
   Analytic
 }
 
+pub struct OrderedSourceCandidate {
+  supply : ArrayView[LocalInputSlot]
+  output : CompletedSourcePort
+  prefix : @query_planning.CompletedPrefix
+  take : @query_planning.CheckedOrderedSourceTake
+}
+
 pub(all) enum PlannedSourceRead {
   QueryRead(@sourceview_resolution.QueryAcquisition, @query_planning.CheckedSourcePushdown)
   OriginalRead(@sourceview_resolution.SourceAcquisition, @query_planning.CheckedSourcePushdown)
@@ -444,6 +451,7 @@ pub(all) enum SourceDecisionIssue {
 pub enum SourceDelivery {
   Completed(CompletedSourcePort, @query_planning.CompletedPrefix)
   Supply(ArrayView[LocalInputSlot])
+  OrderedCandidate(OrderedSourceCandidate)
   Lookup(LocalInputSlot, @program_check.KeyedExecution, @sourceview_resolution.KeyedSourceFacts)
 }
 
