@@ -294,13 +294,8 @@ pub fn start_client_composed_infer_input(
   if captured is Some((prepared, source)) {
     guard inputs.is_empty() &&
       keyed is None &&
-      @publication_host.client_infer_occurrence_matches(occurrence, prepared) &&
-      @publication_host.client_acquired_infer_prefix_owner(prepared, 0, step)
-      is Some(owner) &&
-      @publication_host.prepare_client_query_acquisition(prepared, 0, 0)
-      is Ok(query) &&
-      @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) &&
-      capture + 1 < step else {
+      @publication_host.client_captured_infer_prefix(occurrence, prepared, source)
+      is Some((owner, capture)) else {
       return Err(UnsupportedProgram)
     }
     return start_client_captured_infer_input_sequence(

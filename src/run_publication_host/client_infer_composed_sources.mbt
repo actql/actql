@@ -767,7 +767,7 @@ pub fn client_infer_composed_direct_source(
     client_infer_occurrence_matches(value.occurrence, occurrence.owner) &&
     client_infer_occurrence_coordinates(value.occurrence) ==
     client_infer_occurrence_coordinates(occurrence) &&
-    client_acquired_infer_prefix_owner(occurrence.owner, 0, occurrence.step)
+    client_captured_infer_prefix(occurrence, occurrence.owner, value.inputs[0].source)
     is Some(_) else {
     return None
   }

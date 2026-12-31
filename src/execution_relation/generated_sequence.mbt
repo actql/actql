@@ -806,10 +806,9 @@ pub fn select_generated_sequence_range(
   last : Int32,
 ) -> GeneratedSequence? {
   guard generated.selected_steps is None &&
-    generated.selected_prefix_end is None &&
     first >= 0 &&
     last >= first &&
-    last < @lower.sequence_count(generated.sequence) &&
+    last < generated_sequence_step_count(generated) &&
     @lower.node_at(
       @lower.bound_preparation(@lower.sequence_owner(generated.sequence)),
       last,
@@ -827,6 +826,7 @@ pub fn select_generated_sequence_range(
   Some({
     ..generated,
     selected_steps: Some(steps),
+    selected_prefix_end: None,
     retained_ids: [@lower.node_id(node)],
   })
 }

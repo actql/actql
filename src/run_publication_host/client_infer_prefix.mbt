@@ -151,6 +151,26 @@ pub fn client_acquired_infer_prefix_owner(
 }
 
 ///|
+/// Borrow the nominal position of this captured Query in the same Model Unit.
+pub fn client_captured_infer_prefix(
+  occurrence : ClientInferOccurrence,
+  value : PreparedClientProgram,
+  source : @query.CapturedInputSource,
+) -> (@lower.BoundPrepared, Int32)? {
+  guard client_infer_occurrence_matches(occurrence, value) &&
+    client_infer_prefix_owner_for_input(
+      value, occurrence.task, occurrence.step, true,
+    ) is Some(owner) &&
+    @query.captured_query_source_step(
+      source, @checked.source_identity(@strategy.graph_program(value.graph)), owner,
+    ) is Some(capture) &&
+    capture + 1 < occurrence.step else {
+    return None
+  }
+  Some((owner, capture))
+}
+
+///|
 pub fn prepared_client_acquired_infer_step(
   value : PreparedClientProgram,
 ) -> Int32? {

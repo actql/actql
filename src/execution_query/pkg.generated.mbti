@@ -51,6 +51,8 @@ pub fn captured_ordered_query_input(CapturedInputSource) -> Int32?
 
 pub fn captured_ordered_source_pushdown(CapturedInputSource) -> CapturedSourcePushdown?
 
+pub fn captured_query_source_step(CapturedInputSource, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.BoundPrepared) -> Int32?
+
 pub fn captured_source_available(CapturedInputSource) -> Bool
 
 pub fn captured_source_cell_identity_start_capacity(CapturedInputSource) -> @execution_relation.ExecutionCapacity?

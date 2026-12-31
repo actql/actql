@@ -426,6 +426,24 @@ pub fn captured_source_matches(
 }
 
 ///|
+/// Read the original capture coordinate. The consumer's producer binding
+/// checks availability when it borrows the output.
+pub fn captured_query_source_step(
+  source : CapturedInputSource,
+  program : @context.ProgramSourceIdentity,
+  owner : @lower.BoundPrepared,
+) -> Int32? {
+  guard physical_equal(source.program, program) &&
+    source.owner is QueryCapture(query) &&
+    physical_equal(query_sequence_owner(query), owner) &&
+    @acquisition.query_acquisition_capture(query_sequence_requirement(query))
+    is @pipeline.Step(step) else {
+    return None
+  }
+  Some(step)
+}
+
+///|
 pub fn captured_source_available(source : CapturedInputSource) -> Bool {
   (source.live)()
 }

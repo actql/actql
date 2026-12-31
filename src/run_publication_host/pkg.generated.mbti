@@ -650,6 +650,8 @@ pub fn client_captured_content_workspace_capacity(Int32, inventory_count? : Int3
 
 pub fn client_captured_effect_unit_is_literal(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32) -> Bool
 
+pub fn client_captured_infer_prefix(ClientInferOccurrence, PreparedClientProgram, @execution_query.CapturedInputSource) -> (@lowering_relation.BoundPrepared, Int32)?
+
 pub fn client_captured_infer_run_materials_wire(ClientCapturedInferRunMaterials) -> String
 
 pub fn client_captured_source_originals(@client_row_source_host.RowCapturedInputs) -> Array[ClientDirectSourceOriginal]?

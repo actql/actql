@@ -48,7 +48,11 @@ test "generated composition owns its selection and contexts and reuses no counte
     ),
     3,
   )
-  assert_true(select_generated_sequence_range(prefix, 1, 2) is None)
+  let prefix_range = select_generated_sequence_range(prefix, 1, 2).unwrap()
+  assert_eq(generated_sequence_step_count(prefix_range), 2)
+  assert_eq(generated_sequence_step_index_at(prefix_range, 0), Some(1))
+  assert_eq(generated_sequence_step_index_at(prefix_range, 1), Some(2))
+  assert_true(select_generated_sequence_range(prefix, 2, 3) is None)
   assert_true(select_generated_sequence_range(suffix, 2, 3) is None)
   assert_true(select_generated_sequence_range(generated, -1, 2) is None)
   assert_true(select_generated_sequence_range(generated, 3, 2) is None)
