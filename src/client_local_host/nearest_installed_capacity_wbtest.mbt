@@ -138,7 +138,20 @@ fn nearest_failed_capture_fixture(
     Some(source_query_original_fragment),
     None,
   ).unwrap()
-  let graph = @publication_host.prepared_client_graph(prepared)
+  let direct = @publication_host.select_client_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  let (graph, _) = installed_capture_source_decisions(
+    Pure(prepared),
+    direct,
+    acquisitions
+    .iter()
+    .map(acquisition => {
+      InstalledQueryMaterial(
+        @row_source_host.row_acquisition_requirement(acquisition),
+      )
+    }),
+  ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 15)
   assert_eq(@strategy.graph_captured_prefix(graph), 2)
   let ledger = if historical_budget {
@@ -193,19 +206,13 @@ fn nearest_failed_capture_fixture(
     }
     assert_true(complete)
     let capture = @row_source_host.capture_row_run(run).unwrap()
-    sources.push((task, @row_source_host.row_capture_source(capture).unwrap()))
+    sources.push(@row_source_host.row_capture_source(capture).unwrap())
   }
   if pending_acquisitions {
     assert_true(
-      @strategy.open_multi_captured_dag(graph, [], ledger)
-      is Err(ForeignCapture),
+      @strategy.open_source_inputs_dag(graph, [], ledger) is Err(ForeignCapture),
     )
-    let dag = @strategy.open_multi_captured_dag(
-      graph,
-      [],
-      ledger,
-      pending_acquisitions=true,
-    ).unwrap()
+    let dag = @strategy.open_pending_source_inputs_dag(graph, ledger).unwrap()
     assert_eq(@strategy.captured_compute_first_task(dag), 2)
     assert_eq(@strategy.next_captured_task(dag), Some(0))
     assert_true(!@strategy.captured_task_completed(dag, 0))
@@ -223,7 +230,7 @@ fn nearest_failed_capture_fixture(
       @strategy.complete_captured_acquisition(
         dag,
         1,
-        sources[1].1,
+        sources[1],
         holdings[1],
         release_confirmed=confirmed,
       )
@@ -233,7 +240,7 @@ fn nearest_failed_capture_fixture(
       @strategy.complete_captured_acquisition(
         dag,
         0,
-        sources[1].1,
+        sources[1],
         holdings[0],
         release_confirmed=confirmed,
       )
@@ -253,7 +260,7 @@ fn nearest_failed_capture_fixture(
       @strategy.complete_captured_acquisition(
         dag,
         task,
-        sources[task].1,
+        sources[task],
         holdings[task],
         release_confirmed=confirmed,
       ).map_err(_ => UnsupportedGraph)
@@ -278,21 +285,21 @@ fn nearest_failed_capture_fixture(
         @strategy.captured_task_source_original_matches(
           dag,
           task,
-          sources[task].1,
+          sources[task],
         ),
       )
       assert_true(
         @strategy.captured_task_allocation_matches(dag, task, holdings[task]),
       )
       let observed = @strategy.captured_execution_input_statistics(dag, task).unwrap()
-      let original = @query.captured_source_statistics(sources[task].1).unwrap()
+      let original = @query.captured_source_statistics(sources[task]).unwrap()
       assert_eq(observed.rows, task + 1)
       assert_eq(observed.canonical_wire_bytes, original.canonical_wire_bytes)
       assert_true(
         @strategy.complete_captured_acquisition(
           dag,
           task,
-          sources[task].1,
+          sources[task],
           holdings[task],
           release_confirmed=confirmed,
         )
@@ -315,7 +322,13 @@ fn nearest_failed_capture_fixture(
     )
     return
   }
-  let dag = match @strategy.open_multi_captured_dag(graph, sources, ledger) {
+  let before_open = @resources.ledger_usage(ledger)
+  assert_true(
+    @strategy.open_source_inputs_dag(graph, [sources[1], sources[0]], ledger)
+    is Err(ForeignCapture),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before_open)
+  let dag = match @strategy.open_source_inputs_dag(graph, sources, ledger) {
     Ok(run) => run
     Err(ForeignCapture) => fail("original installed nearest ForeignCapture")
     Err(UnsupportedGraph) => fail("original installed nearest UnsupportedGraph")
