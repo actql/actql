@@ -749,6 +749,27 @@ fn retained_consumer_holder_case(
     @dispatch_journal.native_output_file_custody_content_cid(durable_custody),
     @dispatch_journal.native_output_file_custody_content_cid(custody),
   )
+  if effect_materials is None && chain_task is None {
+    let original_program = @host.prepared_client_identity(materials.prepared).program_definition_cid
+    let another_result = @publication.prepare_result_definition(
+      original_program, "different",
+    ).unwrap()
+    let wrong_result = @publication.prepare_recorded_run_publication(
+      materials.admission,
+      materials.run_definition,
+      another_result,
+    ).unwrap()
+    assert_eq(
+      @publication.recorded_run_publication_run_cid(wrong_result),
+      @publication.recorded_run_publication_run_cid(recorded),
+    )
+    assert_resident_recorded_output_result(
+      read_back, site, executed, recorded, wrong_result, delegated, attempt, at,
+      destination_journal,
+    )
+    assert_eq(entries.val, 1)
+    assert_eq(borrows.val, 1)
+  }
   assert_true(read_back.close())
   let receiver_retained = if effect_materials is Some(_) {
     destination_bytes
@@ -913,4 +934,114 @@ fn retained_consumer_holder_case(
   )
   assert_true(journal.close())
   assert_true(bundles.close().unwrap())
+}
+
+///|
+/// Both attempts use the same reopened completion and reserved intent. A
+/// different Result definition cannot use that intent even with the same Run.
+fn assert_resident_recorded_output_result(
+  journal : @dispatch_journal.Journal,
+  site : @site.ExecutionSite,
+  executed : @resident.ResidentExecuted,
+  recorded : @publication.RecordedRunPublication,
+  wrong_result : @publication.RecordedRunPublication,
+  delegation : @resident_protocol.ResidentSiteDelegation,
+  attempt : String,
+  at : String,
+  receiver_journal : @journal.Journal,
+) -> Unit raise {
+  let request = executed.request
+  let original_result = @publication.recorded_run_publication_result_cid(
+    recorded,
+  )
+  assert_true(
+    @publication.recorded_run_publication_result_cid(wrong_result) !=
+    original_result,
+  )
+  let intent = @remote.prepare_remote_output_intent(request, {
+    store_authority_cid: retained_compute_cid("a"),
+    publication_attempt_cid: retained_compute_cid("b"),
+    result_definition_cid: original_result,
+    ordering_evidence_cid: retained_compute_cid("c"),
+    coordinator_authority: delegation.coordinator_authority,
+    transfer_attempt: "original-recorded-output",
+    transfer_route: @transfer.DirectStream,
+    destination_site_key: "direct-destination",
+    destination_site_generation: 1,
+    transfer_max_bytes: 1048576L,
+    transfer_expires_unix_ms: 4102444800000L,
+    source_grant_cid: delegation.grant_cid,
+    destination_grant_cid: retained_compute_cid("d"),
+    route_capability_cid: retained_compute_cid("e"),
+    transfer_origin: "https://destination.invalid",
+  }).unwrap()
+  let wire = @remote.remote_poll_output_json(request, intent).unwrap()
+  let output = @remote.admit_remote_poll_output_json(wire).unwrap()
+  let plan = @resident.plan_resident_output(
+    executed,
+    journal,
+    delegation.coordinator_authority,
+    delegation.site_key,
+    @site.site_generation(site),
+    output,
+  ).unwrap()
+  let payload = @remote.remote_output_plan_payload_request(plan)
+  let payload_key = @payload.publication_payload_request_identity(payload)
+  let payload_wire = @payload.publication_payload_request_json(payload).unwrap()
+  let fields : Map[String, Json] = {
+    "attempt": Json::string(attempt),
+    "dispatch_request_cid": Json::string(
+      @remote.dispatch_request_identity(request),
+    ),
+    "payload_request": Json::string(payload_wire),
+    "version": Json::string("actql-resident-output-intent/0.1"),
+  }
+  journal.reserve_output_report(output).unwrap()
+  journal
+  .retain_output_intent(payload_key, Json::object(fields).stringify())
+  .unwrap()
+  let key = @remote.remote_output_intent_identity(intent)
+  let prepare = (evidence : @publication.RecordedRunPublication) => {
+    @resident.prepare_resident_recorded_output(
+      journal,
+      site,
+      evidence,
+      delegation,
+      attempt,
+      key,
+      () => at,
+      () => true,
+    )
+  }
+  let revision = @remote.dispatch_record_revision(
+    journal.require(request).unwrap(),
+  )
+  let pending = journal.pending_output_intents().unwrap()
+  assert_eq(pending.length(), 1)
+  let usage = @site.site_status(site)
+  let receiver_usage = receiver_journal.destination_capacity_usage().unwrap()
+  assert_true(prepare(recorded) is Ok(_))
+  assert_true(
+    prepare(wrong_result)
+    is Err(@resident.Protocol(@remote.DispatchIdentityMismatch)),
+  )
+  assert_true(prepare(recorded) is Ok(_))
+  let reserved = journal.reserved_output(request, key).unwrap().unwrap()
+  assert_eq(
+    @remote.remote_poll_output_json(
+      request,
+      @remote.remote_poll_output_intent(reserved),
+    ).unwrap(),
+    wire,
+  )
+  assert_eq(journal.pending_output_intents().unwrap(), pending)
+  assert_eq(
+    @remote.dispatch_record_revision(journal.require(request).unwrap()),
+    revision,
+  )
+  assert_eq(@site.site_status(site), usage)
+  let after = receiver_journal.destination_capacity_usage().unwrap()
+  assert_eq(after.reserved_bytes, receiver_usage.reserved_bytes)
+  assert_eq(after.reserved_objects, receiver_usage.reserved_objects)
+  journal.complete_output_intent(payload_key).unwrap()
 }
