@@ -112,8 +112,6 @@ pub fn cancel_resident_table_preparation(CapturedDAG, ResidentTable) -> Result[U
 
 pub fn[T] capture_captured_managed_relation_sample_prefix(CapturedDAG, CapturedTaskBoundary, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, Int32, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32, () -> Bool) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue]
 
-pub fn capture_captured_relation_sample_prefix(CapturedDAG, CapturedTaskBoundary, CapturedOutputPin, Int32, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue]
-
 pub fn capture_effect_local_unit_result_import(CapturedEffectLocalUnitInputs, CapturedEffectLocalUnitInputs, Int32, Int32) -> Result[CapturedEffectResultImport, RunIssue]
 
 pub fn capture_effect_result_import(CapturedEffectInputs, Int32, Int32, Int32) -> Result[CapturedEffectResultImport, RunIssue]
@@ -427,8 +425,6 @@ pub fn captured_paused_next_sample_dependency(CapturedDAG, CapturedTaskBoundaryH
 pub fn captured_paused_next_sample_input(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, Int32) -> Result[(@physical_strategy.DataEdge, Int32, Int32, Int32), CapturedPausedDependencyIssue]
 
 pub fn captured_pending_task_input_output(CapturedDAG, Int32, Int32) -> @execution_relation.CompletedOutput?
-
-pub fn captured_relation_sample_prefix_current(CapturedDAG, CapturedRelationSamplePrefix, CapturedOutputPin) -> (@encode_core.EncodedDocument, Int32, Int32, Int32, Int64, Int32)?
 
 pub fn captured_relation_sample_start_matches_revision(CapturedDAG, Int32) -> Bool
 
