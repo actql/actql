@@ -575,12 +575,12 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     self.execution is Some(_) &&
     self.whole_evidence is Some(original) &&
     self.access.source.managed_file_owner() is Some(owner) &&
-    leader.publication_inputs is None &&
-    leader.original_model_store() is Some(_) &&
-    physical_equal(leader.request, self.start.request()) &&
-    physical_equal(leader.compiled, self.compiled) &&
-    physical_equal(leader.definition, self.definition) &&
-    leader.observation is Some(issued) else {
+    leader.unbound_publication_issuer(
+      self.start.request(),
+      self.compiled,
+      self.definition,
+    )
+    is Some(issued) else {
     return Err(SourceBindingMismatch)
   }
   match self.require_current() {
@@ -588,12 +588,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     Ok(_) => ()
   }
   guard leader.observation_original() is Some((observation, invocation)) &&
-    @infer.original_model_publication_inputs(
-      issued,
-      self.compiled,
-      self.definition,
-    )
-    is Some((inputs, _) as material) &&
+    leader.bindable_publication_inputs(issued) is Some((inputs, _) as material) &&
     @infer.observation_issuance_source_originals(issued) is Some(sources) &&
     sources.length() == original.evidences.length() else {
     return Err(SourceBindingMismatch)

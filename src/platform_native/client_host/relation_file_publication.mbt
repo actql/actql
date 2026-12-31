@@ -303,9 +303,11 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     (@host.client_compiled_run_has_infers(self.compiled), model_leader) {
     (false, None) => ([], [])
     (true, Some(leader)) => {
-      guard physical_equal(leader.request, self.start.request()) &&
-        physical_equal(leader.compiled, self.compiled) &&
-        physical_equal(leader.definition, self.definition) &&
+      guard leader.matches_publication_original(
+          self.start.request(),
+          self.compiled,
+          self.definition,
+        ) &&
         leader
         .retained_observation_issuer()
         .bind(@infer.observation_issuance_value_with_content)
@@ -376,20 +378,16 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
   let prepared = @native_publication.prepare_exported_effect_free_run_publication_native(
     service,
     self.run.unwrap(),
-    {
-      admission: @host.client_compiled_run_admission(self.compiled),
-      run_definition: self.definition,
+    native_local_captured_publication_context(
+      self.compiled,
+      self.definition,
       invocation,
       observation,
-      normalization_journal: normalization,
-      binding_names: [],
-      binding_digests: [],
-      source_evidence: source,
-      model_evidence: model,
-      barrier_attempt_receipt_cids: [],
-      source_advances: [],
+      normalization,
+      source,
+      model,
       authoring,
-    },
+    ),
     outputs,
     results,
     intent,
