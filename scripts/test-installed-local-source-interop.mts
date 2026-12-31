@@ -2534,6 +2534,20 @@ async function checkProjectBoundedSqlOperators() {
               `FROM input PIVOT(${aggregate}(amount) FOR region IN ('east' AS east, 'west' AS west))`,
             reference: `SELECT ${sample('east')}, ${sample('west')} FROM local.payments`});
         }
+        if (rows === 1000) {
+          const decimal = 'WITH balances AS (SELECT id, region, CAST(customer_id AS DECIMAL(38,2)) AS balance ' +
+            'FROM local.payments) ';
+          const running = 'SUM(balance) OVER(ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)';
+          const regional = 'SUM(balance) OVER(PARTITION BY region ORDER BY id ' +
+            'ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)';
+          const ordered = ' FROM balances ORDER BY id';
+          cases.push({
+            ...paymentsOnly, name: 'decimal-window-two-sums',
+            sql: decimal + `SELECT id, ${running} AS running, ${regional} AS regional` + ordered,
+            reference: decimal + `SELECT id, CAST(${running} AS VARCHAR) AS running, ` +
+              `CAST(${regional} AS VARCHAR) AS regional` + ordered,
+          });
+        }
         if (rows === 5) {
           const decimal = 'WITH amounts AS (SELECT region, CAST(customer_id AS DECIMAL(18,2)) AS amount ' +
             'FROM local.payments) ';
