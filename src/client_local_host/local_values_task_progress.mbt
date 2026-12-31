@@ -10,14 +10,14 @@ priv enum LocalValuesTaskContinuation {
   ConfirmTaskCommit(
     Int32,
     () -> Result[Unit, LocalValuesExecutionFailure],
-    (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure
+    (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure,
   )
 }
 
 ///|
 priv enum LocalValuesInputReceipt {
   InputsSupplied
-  ReceivedTask(() -> Result[Unit, LocalValuesExecutionFailure])
+  ReceivedTask(() -> Bool)
 }
 
 ///|
@@ -165,8 +165,10 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           }
           Ok(ComputeFinished) =>
             continue ConfirmTaskCommit(
-              index, () => task.finish_compute(), task.refuse,
-            )
+                index,
+                () => task.finish_compute(),
+                task.refuse,
+              )
           Ok(ComputeNextTurn) => return Ok(AwaitSchedule(index, task))
           Ok(ComputeWaitIo(wait)) => return Ok(AwaitIo(index, task, wait))
           Err(issue) => return Err(issue)
@@ -174,9 +176,10 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
       ConfirmTaskCommit(index, confirm, refuse) => {
         // A completed receipt and a managed calculation cross the same
         // original Task boundary before another admission is possible.
-        match with_local_values_task_boundary(
-          with_task_boundary_turn, index, confirm,
-        ) {
+        match
+          with_local_values_task_boundary(
+            with_task_boundary_turn, index, confirm,
+          ) {
           Some(Ok(_)) => ()
           Some(Err(issue)) => return Err(issue)
           None => return Err(refuse(Fenced))
@@ -456,10 +459,16 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
           Ok(InputsSupplied) => continue StartAfterInputs(plan)
           Ok(ReceivedTask(confirm)) =>
             continue ConfirmTaskCommit(
-              plan.index,
-              () => confirm().map(_ => start_observation(plan.index, receiving_at)),
-              scope.refuse_original,
-            )
+                plan.index,
+                () => {
+                  guard confirm() else {
+                    return Err((scope.refuse_original)(Fenced))
+                  }
+                  start_observation(plan.index, receiving_at)
+                  Ok(())
+                },
+                scope.refuse_original,
+              )
           Err(issue) => return Err(((scope.refuse_original)(issue), None))
         }
       }

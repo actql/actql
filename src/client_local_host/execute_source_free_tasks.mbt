@@ -770,9 +770,18 @@ pub fn prepare_installed_pending_source_scope(
       ).map_err(refuse_capture)
     })
     completed.bind(_ => {
+      let receipt = if @strategy.captured_task_completed(run, task) {
+        let generation = @strategy.captured_dag_generation(run)
+        ReceivedTask(() => {
+          @strategy.captured_dag_generation(run) == generation &&
+          @strategy.captured_task_completed(run, task)
+        })
+      } else {
+        InputsSupplied
+      }
       match capture_received {
-        Some(record) => record()
-        None => Ok(())
+        Some(record) => record().map(_ => receipt)
+        None => Ok(receipt)
       }
     })
   }
@@ -799,7 +808,8 @@ pub fn prepare_installed_pending_source_scope(
         return Err(Fenced)
       }
       match receive(task, occurrence) {
-        Ok(_) => ()
+        Ok(InputsSupplied) => ()
+        Ok(ReceivedTask(_) as receipt) => return Ok(receipt)
         Err(issue) => return Err(issue)
       }
     }
@@ -837,19 +847,19 @@ pub fn prepare_installed_pending_source_scope(
           owner, plan, run, input, captures, borrow_managed, require_current,
         )
       }
-      guard left is Ok(left) else { return left.map(_ => ()) }
+      guard left is Ok(left) else { return left.map(_ => InputsSupplied) }
       let lookup = (input.receive)(
         left,
         captures,
         @strategy.captured_dag_ledger(run),
       )
       return lookup.bind(value => {
-        @publication_host.complete_client_keyed_lookup_dag_input(value, run).map_err(
-          input.refuse,
-        )
+        @publication_host.complete_client_keyed_lookup_dag_input(value, run)
+        .map(_ => InputsSupplied)
+        .map_err(input.refuse)
       })
     }
-    Ok(())
+    Ok(InputsSupplied)
   })
   prepare_local_tasks_guarded(
     setup,
@@ -1037,7 +1047,7 @@ fn[Output] prepare_local_tasks_guarded(
     LocalValuesExecutionIssue,
   ])? = None,
   wait_supplied_inputs~ : (async (Int32, @strategy.CapturedManagedRelationRead) -> Result[
-    Unit,
+    LocalValuesInputReceipt,
     LocalValuesExecutionIssue,
   ] noraise)? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
@@ -1691,21 +1701,11 @@ fn[Output] prepare_local_tasks_guarded(
                       }
                       Some((value.completed, output))
                     }
-                    if wait(index, borrow) is Err(issue) {
-                      return Err(issue)
-                    }
-                    if @strategy.captured_task_completed(run, index) {
-                      let attempt = @strategy.captured_dag_generation(run)
-                      return Ok(
-                        ReceivedTask(() => {
-                          if !current() ||
-                            @strategy.captured_dag_generation(run) != attempt ||
-                            !@strategy.captured_task_completed(run, index) {
-                            return Err(reject(Fenced))
-                          }
-                          Ok(())
-                        }),
-                      )
+                    match wait(index, borrow) {
+                      Ok(InputsSupplied) => ()
+                      Ok(ReceivedTask(confirmed)) =>
+                        return Ok(ReceivedTask(() => current() && confirmed()))
+                      Err(issue) => return Err(issue)
                     }
                     // A supplied input may have suspended across cancellation.
                     if observe_placed is Some(_) && !current() {
