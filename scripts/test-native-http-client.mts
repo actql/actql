@@ -1673,8 +1673,8 @@ verification: try {
     // Use the same peers, signed bundle and physical roots as the full CI
     // harness. Each original case runs once in its own process/Store namespace.
     const selected = [
-      ['resident-review-local', 'local_client_source_wbtest.mbt',
-        'Native Local original sole-view completion retains its journal through Source Result and cleanup'],
+      ['resident-review-local', 'source_compute_wbtest.mbt',
+        'resident captured Source reaches its exact second Compute and Named Result once'],
       ['resident-review-provider', 'acquisition_runtime_wbtest.mbt',
         'Effect original holders retain physical Provider review and Checkpoint without reacquisition'],
       ['resident-review-checkpoint', 'acquisition_runtime_wbtest.mbt',
