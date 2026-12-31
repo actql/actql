@@ -226,11 +226,14 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         connections: driveOnly('connectors.json'), catalog: driveOnly('mock/catalog.json')};
       account.entries.push(permit('ph1-listing', 'files', ['read'], 'drive'));
     }
-    const resourceClassifications = sources === 'csv' || sources === 'csv-file-store'
-      ? {events: 'internal'}
-      : sources === 'lookup-file-store' || resident
+    const csvSources = sources === 'csv' || sources === 'csv-file-store' ||
+      (sources === 'lookup-file-store' && fixture?.csvInputs !== undefined);
+    const resourceClassifications = {
+      ...(csvSources ? {events: 'internal'} : {}),
+      ...(sources === 'lookup-file-store' || resident
         ? {files: 'internal', contents: 'internal'}
-        : sources === 'file-store' ? {files: 'internal'} : {};
+        : sources === 'file-store' ? {files: 'internal'} : {}),
+    };
     if (declareResources) {
       for (const [resource, classification] of Object.entries(resourceClassifications)) {
         addDeclaredPolicy('local', resource, 'local/0.1', classification);
@@ -244,7 +247,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       ...(fixture?.csvInputs?.extras !== undefined ? ['extras' as const] : []),
     ];
     for (const name of additionalTables) {
-      assert(sources === 'csv' || sources === 'csv-file-store');
+      assert(csvSources);
       addDeclaredPolicy('local', name, 'local/0.1', 'internal');
       Object.assign(resourceClassifications, {[name]: 'internal'});
       Object.assign(tables, {[name]: {...tables.events, path: name + '.csv'}});
@@ -261,7 +264,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     configuration.native.local.installation_files.push('actql.config.json', 'connectors.json');
     await mkdir(join(project, 'data'), {mode: 0o700});
     await writeFile(join(project, 'data/events.csv'), 'id,name\n1,A\n', {mode: 0o600});
-    if (sources === 'csv' || sources === 'csv-file-store') {
+    if (csvSources) {
       account.entries.push(permit('ph1-file-table', 'events', ['read'], 'local'));
       const rows = fixtureRows === undefined
         ? Array.from({length: eightRows ? 8 : 256}, (_, i) =>
