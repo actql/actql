@@ -1842,7 +1842,11 @@ test "installed Query retains admitted protocol trees after returning parser cap
     parent, input, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
   )
   let (quote, protocol_quote) = request_query_acquisition_constructor_capacity(
-    prepared, direct, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+    prepared,
+    direct,
+    CheckedQueryReads,
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
   ).unwrap()
   let protocols_retained = @row_source_host.row_acquisition_contracts_retained_capacity(
     original_row_query_contract_fixture.length(),
@@ -1897,6 +1901,7 @@ test "Native Query returns finished writers after retaining the original capture
       input,
       prepared,
       direct,
+      CheckedQueryReads,
       original_row_query_contract_fixture,
       original_row_evidence_contract_fixture,
       protocols => {
@@ -1942,7 +1947,10 @@ test "Native Query returns finished writers after retaining the original capture
       let captures = result.unwrap()
       assert_true(physical_equal(captures, captured.val))
       let (r, e) = request_query_finished_capture_capacity(
-        prepared, direct, captures,
+        prepared,
+        direct,
+        CheckedQueryReads,
+        captures,
       ).unwrap()
       assert_true(r > 0L && e > r)
       assert_eq(after, (funded.val.0 - r, funded.val.1 - e))
@@ -1990,7 +1998,11 @@ test "installed Query protocol constructor refuses one-short before contract adm
         fail("direct Query fixture required")
       }
       let (quote, _) = request_query_acquisition_constructor_capacity(
-        prepared, direct, "{}", "{}",
+        prepared,
+        direct,
+        CheckedQueryReads,
+        "{}",
+        "{}",
       ).unwrap()
       let retained = @execution.execution_capacity_retained_bytes(quote)
       let execution = @execution.execution_capacity_execution_bytes(quote)
@@ -3413,14 +3425,21 @@ test "the common Query collector returns workspace for the selected catalog slot
   ).unwrap()
   let mixed = [plan.captures[0], resident]
   assert_true(
-    request_query_finished_capture_capacity(plan.prepared, direct, mixed)
+    request_query_finished_capture_capacity(
+      plan.prepared,
+      direct,
+      CheckedQueryReads,
+      mixed,
+    )
     is Some(_),
   )
   assert_true(
-    request_query_finished_capture_capacity(plan.prepared, direct, [
-      resident,
-      plan.captures[1],
-    ])
+    request_query_finished_capture_capacity(
+      plan.prepared,
+      direct,
+      CheckedQueryReads,
+      [resident, plan.captures[1]],
+    )
     is None,
   )
   assert_true(prepared_installed_catalog_query_capacity(plan, 1) is None)

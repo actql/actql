@@ -774,6 +774,7 @@ pub fn[I] prepare_native_local_file_request_module(
         input,
         prepared,
         direct,
+        @local.CheckedQueryReads,
         query,
         evidence,
         protocols => {
@@ -788,6 +789,7 @@ pub fn[I] prepare_native_local_file_request_module(
             protocols,
             (query, evidence),
             contracts,
+            @local.CheckedQueryReads,
           ) catch {
             FilePreparationStop(issue) => return Err(issue)
           }
@@ -1012,7 +1014,7 @@ fn collect_native_query_capture_inputs(
   protocols : @planning.QueryEvidenceContracts,
   protocol_bodies : (String, String),
   contracts : @local.ClientInstalledSequenceContracts,
-  model_routes~ : Array[@sourceviews.SourceAcquisitionRoute]? = None,
+  reads : @local.ClientQueryConstructionReads,
 ) -> (
   Array[NativeRelationFileQuerySource],
   @local.ClientInstalledCapturePlanSources,
@@ -1034,17 +1036,18 @@ fn collect_native_query_capture_inputs(
       is Some(binding) else {
       raise FilePreparationStop(Selection)
     }
-    let whole = match (model_routes, binding) {
-      (Some(routes), @host.SupplyPort(_, _)) =>
-        match routes.get(index) {
-          Some(@sourceviews.WholeInputRoute(source)) => Some(source)
-          _ => raise FilePreparationStop(Selection)
+    let selected_route = match reads {
+      @local.SelectedSourceReads(routes) => {
+        guard routes.length() == count && routes.get(index) is Some(route) else {
+          raise FilePreparationStop(Selection)
         }
-      (Some(routes), @host.CaptureTask(_)) =>
-        match routes.get(index) {
-          Some(@sourceviews.QueryRoute(_)) => None
-          _ => raise FilePreparationStop(Selection)
-        }
+        Some(route)
+      }
+      @local.CheckedQueryReads => None
+    }
+    let whole = match (selected_route, binding) {
+      (Some(@sourceviews.WholeInputRoute(source)), _) => Some(source)
+      (Some(@sourceviews.QueryRoute(_)), _) => None
       (None, @host.SupplyPort(_, _)) => {
         guard supplied.get(capacities.whole.length()) is Some(source) else {
           raise FilePreparationStop(Selection)
@@ -1062,7 +1065,7 @@ fn collect_native_query_capture_inputs(
         index,
         source,
         None,
-        model_routes is Some(_),
+        selected_route is Some(_),
       )
       if demand is Some(original) {
         resident_demands.push(original)
@@ -1082,16 +1085,24 @@ fn collect_native_query_capture_inputs(
       max_rows: selected.max_rows,
     })
     let requirement = native_local_file_preparation_result(
-      @local.prepare_local_query_occurrence_requirement(
-        prepared,
-        direct,
-        index,
-        contracts,
-        values,
-        fragment,
-        ordered,
-        registered_rows~,
-      ).map_err(issue => Requirement(issue)),
+      (match selected_route {
+        Some(@sourceviews.QueryRoute(query)) =>
+          @local.prepare_selected_local_query_occurrence_requirement(
+            prepared, direct, index, query, contracts, values, fragment, ordered,
+            registered_rows,
+          )
+        _ =>
+          @local.prepare_local_query_occurrence_requirement(
+            prepared,
+            direct,
+            index,
+            contracts,
+            values,
+            fragment,
+            ordered,
+            registered_rows~,
+          )
+      }).map_err(issue => Requirement(issue)),
     )
     let (input, capacity, transfer, scratch, demand) = (selected.query)(
       prepared, count, task, requirement, protocols, protocol_bodies, fragment,
@@ -1104,7 +1115,8 @@ fn collect_native_query_capture_inputs(
     transport.push(transfer)
     executing.push(scratch)
   }
-  if model_routes is None && supplied.length() != capacities.whole.length() {
+  if reads is @local.CheckedQueryReads &&
+    supplied.length() != capacities.whole.length() {
     raise FilePreparationStop(Selection)
   }
   if !resident_demands.is_empty() {
@@ -1513,11 +1525,13 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     guard query_contracts is Some((query, evidence)) else {
       return Err(ModelFileSource(MissingQueryContracts))
     }
+    let reads = @local.SelectedSourceReads(originals[:])
     @local.collect_request_native_query_capture_inputs(
       parent,
       input,
       prepared,
       occurrences,
+      reads,
       query,
       evidence,
       protocols => {
@@ -1529,7 +1543,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
           protocols,
           (query, evidence),
           contracts,
-          model_routes=Some(originals),
+          reads,
         ) catch {
           FilePreparationStop(issue) => return Err(issue)
         }

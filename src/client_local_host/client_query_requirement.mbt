@@ -107,6 +107,53 @@ pub fn prepare_local_query_occurrence_requirement(
 }
 
 ///|
+/// Finish an already selected Query occurrence using its original prefix.
+/// This only binds construction data and authority stays on the original Read.
+pub fn prepare_selected_local_query_occurrence_requirement(
+  prepared : @publication_host.PreparedClientProgram,
+  occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
+  slot : Int32,
+  query : @sourceviews.QueryAcquisition,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  registered_rows : ClientQueryRowBound?,
+) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
+  guard @publication_host.client_direct_acquisition_occurrences_match_program(
+      occurrences, prepared,
+    ) &&
+    @publication_host.client_direct_acquisition_occurrence_subject(
+      occurrences, slot,
+    )
+    is Some(subject) &&
+    @context.program_identity_stage_requests(subject.owner, subject.stage)
+    is Some(requests) &&
+    physical_equal(requests, @sourceviews.query_acquisition_owner(query)) &&
+    @sourceviews.query_acquisition_source_index(query) == subject.input &&
+    prepare_client_selected_query_prefix(
+      Pure(prepared),
+      subject.stage,
+      query,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      ordered_body,
+      registered_rows,
+      None,
+    )
+    is Some(sequence) else {
+    return Err(Sequences)
+  }
+  prepare_local_query_requirement_from_prefix(
+    Pure(prepared),
+    sequence,
+    query,
+    registered_rows,
+  )
+}
+
+///|
 pub fn prepare_effect_local_query_requirement(
   prepared : @publication_host.PreparedClientEffectComputation,
   stage : Int32,
@@ -215,6 +262,18 @@ fn prepare_local_query_requirement_owned(
     is Some((sequence, query)) else {
     return Err(Sequences)
   }
+  prepare_local_query_requirement_from_prefix(
+    prepared, sequence, query, registered_rows,
+  )
+}
+
+///|
+fn prepare_local_query_requirement_from_prefix(
+  prepared : ClientLocalSequenceOwner,
+  sequence : @execution.GeneratedSequence,
+  query : @sourceviews.QueryAcquisition,
+  registered_rows : ClientQueryRowBound?,
+) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   let limits = match installed_local_query_requirement_limits(query) {
     Ok(value) => value
     Err(issue) => return Err(Requirement(@publication_host.Requirement(issue)))

@@ -507,8 +507,29 @@ fn prepare_client_query_acquisition_prefix(
         value, task, source_index,
       )
   }
-  guard query is Ok(query) &&
-    @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) else {
+  guard query is Ok(query) else { return None }
+  prepare_client_selected_query_prefix(
+    prepared, task, query, installed_contracts, values_body, fragment_body, ordered_body,
+    registered_rows, query_time,
+  ).map(sequence => (sequence, query))
+}
+
+///|
+fn prepare_client_selected_query_prefix(
+  prepared : ClientLocalSequenceOwner,
+  task : Int32,
+  query : @sourceviews.QueryAcquisition,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  registered_rows : ClientQueryRowBound?,
+  query_time : (
+    @publication_host.ClientQueryTimePreparation,
+    @publication_host.ClientRequestIdentity,
+  )?,
+) -> @execution.GeneratedSequence? {
+  guard @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) else {
     return None
   }
   prepare_client_local_sequences_owned(
@@ -527,7 +548,6 @@ fn prepare_client_query_acquisition_prefix(
   )
   .to_option()
   .bind(sequences => sequences.get(0))
-  .map(sequence => (sequence, query))
 }
 
 ///|

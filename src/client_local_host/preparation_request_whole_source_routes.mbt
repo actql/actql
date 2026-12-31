@@ -227,39 +227,3 @@ fn model_source_query_count(
 ) -> Int32 {
   routes.iter().filter(route => route is @sourceviews.QueryRoute(_)).count()
 }
-
-///|
-/// Only mixed inventories need a replacement binding vector. Each caller
-/// charges its original Request before the first replacement is constructed.
-fn bind_request_model_source_routes(
-  direct : @publication_host.ClientDirectAcquisitionOccurrences,
-  sources : Array[@sourceviews.SourceAcquisitionRoute],
-  queries : Int32,
-  fund : (Int64) -> Unit raise ClientRequestProgramPlanIssue,
-) -> (
-  @publication_host.ClientDirectAcquisitionOccurrences,
-  Array[@sourceviews.SourceAcquisitionRoute],
-  Bool,
-) raise ClientRequestProgramPlanIssue {
-  if queries == 0 || queries == sources.length() {
-    return (direct, sources, queries > 0)
-  }
-  let failure : Ref[ClientRequestProgramPlanIssue?] = Ref(None)
-  match
-    @publication_host.bind_client_direct_model_source_routes(direct, sources, count => {
-      guard model_source_binding_bytes(count) is Some(bytes) else {
-        failure.val = Some(Preparation(Policy))
-        return false
-      }
-      fund(bytes) catch {
-        issue => {
-          failure.val = Some(issue)
-          return false
-        }
-      }
-      true
-    }) {
-    Ok(value) => (value, sources, true)
-    Err(_) => raise failure.val.unwrap_or(Preparation(ForeignOriginal))
-  }
-}

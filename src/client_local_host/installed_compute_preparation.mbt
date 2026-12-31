@@ -160,6 +160,59 @@ fn installed_capture_rows(
 }
 
 ///|
+priv enum InstalledSourcePlanRead {
+  PlanQuery(ClientInstalledCaptureCapacity)
+  PlanWhole(ClientInstalledWholeSourceCapacity)
+}
+
+///|
+// Both capacity and binding walks follow the same checked Direct inventory.
+// Match only the two next retained reads. Each vector is already in original
+// order, and two reads claiming one occurrence are a foreign inventory.
+fn installed_source_plan_read_at(
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  occurrence : Int32,
+  query : ClientInstalledCaptureCapacity?,
+  whole : ClientInstalledWholeSourceCapacity?,
+) -> InstalledSourcePlanRead? {
+  guard @publication_host.client_direct_acquisition_occurrence_subject(
+      direct, occurrence,
+    )
+    is Some(subject) &&
+    @context.program_identity_stage_requests(subject.owner, subject.stage)
+    is Some(requests) else {
+    return None
+  }
+  let query_matches = query is Some(source) &&
+    physical_equal(
+      @planning.query_requirement_program(source.requirement),
+      subject.owner,
+    ) &&
+    @query.query_sequence_requirement(
+      @planning.query_material_owner(
+        @planning.query_requirement_material(source.requirement),
+      ),
+    )
+    is original &&
+    physical_equal(@sourceviews.query_acquisition_owner(original), requests) &&
+    @sourceviews.query_acquisition_source_index(original) == subject.input
+  let whole_matches = whole is Some(source) &&
+    physical_equal(
+      @sourceviews.source_acquisition_owner(source.original),
+      requests,
+    ) &&
+    @sourceviews.source_acquisition_source_index(source.original) ==
+    subject.input
+  if query_matches && !whole_matches && query is Some(source) {
+    Some(PlanQuery(source))
+  } else if whole_matches && !query_matches && whole is Some(source) {
+    Some(PlanWhole(source))
+  } else {
+    None
+  }
+}
+
+///|
 fn installed_source_plan_capacities(
   captures : Array[ClientInstalledCaptureCapacity],
   whole : Array[ClientInstalledWholeSourceCapacity],
@@ -168,36 +221,33 @@ fn installed_source_plan_capacities(
   let capacities = []
   let mut query_index = 0
   for index in 0..<(captures.length() + whole.length()) {
-    let query = if whole.is_empty() {
-      true
-    } else if captures.is_empty() {
-      false
-    } else {
-      guard direct is Some(original) else { return Err(ForeignOriginal) }
-      guard @publication_host.client_direct_acquisition_binding_at(
-          original, index,
+    let read = match direct {
+      Some(original) =>
+        installed_source_plan_read_at(
+          original,
+          index,
+          captures.get(query_index),
+          whole.get(index - query_index),
         )
-        is Some(binding) else {
-        return Err(ForeignOriginal)
-      }
-      binding is @publication_host.CaptureTask(_)
+      None if whole.is_empty() =>
+        captures.get(query_index).map(source => PlanQuery(source))
+      None if captures.is_empty() =>
+        whole.get(index).map(source => PlanWhole(source))
+      None => None
     }
-    if query {
-      guard captures.get(query_index) is Some(source) else {
-        return Err(ForeignOriginal)
+    match read {
+      Some(PlanQuery(source)) => {
+        capacities.push((source.retained_bytes, source.execution_bytes))
+        query_index += 1
       }
-      capacities.push((source.retained_bytes, source.execution_bytes))
-      query_index += 1
-    } else {
-      guard whole.get(index - query_index) is Some(source) else {
-        return Err(ForeignOriginal)
-      }
-      capacities.push(
-        (
-          @execution.execution_capacity_retained_bytes(source.complete),
-          @execution.execution_capacity_execution_bytes(source.complete),
-        ),
-      )
+      Some(PlanWhole(source)) =>
+        capacities.push(
+          (
+            @execution.execution_capacity_retained_bytes(source.complete),
+            @execution.execution_capacity_execution_bytes(source.complete),
+          ),
+        )
+      None => return Err(ForeignOriginal)
     }
   }
   guard query_index == captures.length() else { return Err(ForeignOriginal) }

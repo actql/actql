@@ -153,7 +153,13 @@ pub fn[I] prepare_request_file_source_inputs(
         return Ok(MissingQueryContracts)
       }
       let (contracts, occurrences) = admit_request_query_acquisition_contracts_for_original(
-        owner, input, prepared, direct, query, evidence,
+        owner,
+        input,
+        prepared,
+        direct,
+        CheckedQueryReads,
+        query,
+        evidence,
       ) catch {
         issue => return Err(FileQueryContracts(issue))
       }
@@ -813,15 +819,9 @@ pub fn[I] reserve_request_model_file_source_inputs(
       reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
         issue => return Err(issue)
       }
-      let bound = bind_request_model_source_routes(direct, sources, queries, bytes => {
-        reserve_request_domain_graph_construction(owner, input, prepared, bytes)
-      }) catch {
-        issue => return Err(issue)
-      }
-      owner.program_model_direct = Some(bound.0)
       owner.program_domain_quote = None
       owner.phase = ModelPlanReserved
-      Ok(bound)
+      Ok((direct, sources, queries > 0))
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
@@ -829,23 +829,6 @@ pub fn[I] reserve_request_model_file_source_inputs(
     Ok(sources) => sources
     Err(issue) => raise issue
   }
-}
-
-///|
-// A replacement reuses the checked owners and subjects. Only the binding
-// vector, its changed entries, and the containing inventory are new.
-fn model_source_binding_bytes(count : Int32) -> Int64? {
-  let entries = count.to_int64()
-  guard @execution.preparation_array_representation(entries, 0L, false)
-    is Some(array) else {
-    return None
-  }
-  @execution.preparation_representation_cost({
-    ..array,
-    record_headers: array.record_headers + entries + 1L,
-    reference_slots: array.reference_slots + 3L,
-    scalar_words: array.scalar_words + 3L * entries,
-  })
 }
 
 ///|
@@ -907,7 +890,13 @@ pub fn[I] prepare_request_native_file_source_inputs(
         return Ok(MissingQueryContracts(direct))
       }
       let (contracts, occurrences) = admit_request_query_acquisition_contracts_for_original(
-        owner, input, prepared, direct, query, evidence,
+        owner,
+        input,
+        prepared,
+        direct,
+        CheckedQueryReads,
+        query,
+        evidence,
       ) catch {
         issue => return Err(NativeFileQueryContracts(issue))
       }

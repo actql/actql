@@ -4544,6 +4544,43 @@ fn checked_model_source_facts(
 }
 
 ///|
+fn test_model_source_plan_reads(
+  prepared : @publication_host.PreparedClientProgram,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  routes : Array[@sourceviews.SourceAcquisitionRoute],
+) -> Array[@graph.PlannedSourceRead] {
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let reads = []
+  for slot, route in routes {
+    let (_, _, task) = @publication_host.client_direct_acquisition_occurrence_at(
+      direct, slot,
+    ).unwrap()
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+    let limits = client_local_owner_sequence_limits(Pure(prepared))
+    let assessment = @planning.assess_checked_source_pushdown(
+      route,
+      owner,
+      None,
+      {
+        work: installed_local_query_material_limits().max_work,
+        bindings: limits.max_bindings,
+        name_bytes: limits.max_name_bytes,
+        expression: limits.expressions,
+      },
+    ).unwrap()
+    reads.push(
+      match route {
+        @sourceviews.QueryRoute(original) =>
+          @graph.QueryRead(original, assessment)
+        @sourceviews.WholeInputRoute(original) =>
+          @graph.OriginalRead(original, assessment)
+      },
+    )
+  }
+  reads
+}
+
+///|
 // Same Request and actual two Source/Model compiler graph. Providers below
 // are explicit pure component ports; no physical read or normal ABI is claimed.
 fn request_captured_models_original_case(
@@ -4714,14 +4751,13 @@ fn request_captured_models_original_case(
   }
   if residual_position is Some(position) {
     assert_eq(sources.length(), 2)
-    let graph = @publication_host.prepared_client_graph(prepared)
-    let complete = sources.map(route => {
-      guard route is @sourceviews.WholeInputRoute(original) else {
-        fail("the capture cannot discharge the requested output port")
-      }
-      original
-    })
-    let physical = @strategy.prepare_source_inputs_dag(graph, complete).unwrap()
+    assert_true(sources.all(route => route is @sourceviews.WholeInputRoute(_)))
+    let reads = test_model_source_plan_reads(prepared, direct, sources)
+    let (physical, _) = @publication_host.bind_client_source_decisions(
+      direct,
+      reads[:],
+      1000000,
+    ).unwrap()
     for index in 0..<2 {
       let (stage, _, task) = @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
@@ -4741,12 +4777,12 @@ fn request_captured_models_original_case(
       )
     }
     assert_true(
-      @publication_host.bind_client_direct_model_source_routes(
+      @publication_host.bind_client_source_decisions(
         direct,
-        [sources[1], sources[0]],
-        _ => true,
+        [reads[1], reads[0]][:],
+        1000000,
       )
-      is Err(ForeignRequest),
+      is Err(ForeignSourcePort(_)),
     )
     assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -4841,8 +4877,6 @@ fn request_captured_models_original_case(
     }
     abort_request_preparation_after_cleanup(saved).unwrap()
     assert_eq(@resources.ledger_usage(saved.ledger).live_reservations, 0)
-    let selected_whole = []
-    let selected_queries = []
     for index, route in sources {
       assert_eq(route is @sourceviews.WholeInputRoute(_), index == position)
       guard @publication_host.client_direct_acquisition_occurrence_subject(
@@ -4861,7 +4895,7 @@ fn request_captured_models_original_case(
       guard @publication_host.client_direct_acquisition_occurrence_at(
           direct, index,
         )
-        is Some((stage, _, task)) else {
+        is Some((_, _, task)) else {
         fail("the selected route must retain its original task")
       }
       assert_eq(
@@ -4871,35 +4905,16 @@ fn request_captured_models_original_case(
         @publication_host.client_direct_acquisition_occurrence_at(direct, index),
       )
       assert_true(authored_graph.is_capture_task(task))
-      match route {
-        @sourceviews.QueryRoute(query) => {
-          assert_eq(
-            @publication_host.client_direct_acquisition_binding_at(
-              direct, index,
-            ),
-            Some(@publication_host.CaptureTask(task)),
-          )
-          selected_queries.push((query, stage))
-        }
-        @sourceviews.WholeInputRoute(whole) => {
-          guard @sourceviews.source_acquisition_input(whole)
-            is @pipeline.Input(port) else {
-            fail("Whole must supply the original input port")
-          }
-          assert_eq(
-            @publication_host.client_direct_acquisition_binding_at(
-              direct, index,
-            ),
-            Some(@publication_host.SupplyPort(task, port)),
-          )
-          selected_whole.push(whole)
-        }
-      }
+      assert_eq(
+        @publication_host.client_direct_acquisition_binding_at(direct, index),
+        Some(@publication_host.CaptureTask(task)),
+      )
     }
-    let physical = @strategy.prepare_source_inputs_dag(
-      authored_graph,
-      selected_whole,
-      captures=selected_queries,
+    let reads = test_model_source_plan_reads(prepared, direct, sources)
+    let (physical, _) = @publication_host.bind_client_source_decisions(
+      direct,
+      reads[:],
+      1000000,
     ).unwrap()
     for index in 0..<2 {
       guard @publication_host.client_direct_acquisition_occurrence_at(
@@ -4911,20 +4926,93 @@ fn request_captured_models_original_case(
       assert_eq(physical.is_capture_task(task), index != position)
     }
     assert_true(
-      @publication_host.bind_client_direct_model_source_routes(
+      @publication_host.bind_client_source_decisions(
         authored,
-        [sources[1], sources[0]],
-        _ => true,
+        [reads[1], reads[0]][:],
+        1000000,
       )
-      is Err(ForeignRequest),
+      is Err(ForeignSourcePort(_)),
     )
     assert_true(
-      @publication_host.bind_client_direct_model_source_routes(
-        authored,
-        sources,
-        _ => false,
+      @publication_host.bind_client_source_decisions(direct, reads[:], 0)
+      is Err(SourceDecisionWorkLimit),
+    )
+    let (values, fragment, ordered) = installed_sequence_bodies(contracts)
+    guard sources[1 - position] is @sourceviews.QueryRoute(query) &&
+      sources[position] is @sourceviews.WholeInputRoute(whole) else {
+      fail("expected both original read kinds")
+    }
+    let requirement = prepare_selected_local_query_occurrence_requirement(
+      prepared,
+      direct,
+      1 - position,
+      query,
+      contracts,
+      values,
+      fragment,
+      ordered,
+      None,
+    ).unwrap()
+    assert_true(
+      physical_equal(
+        @query.query_sequence_requirement(
+          @planning.query_material_owner(
+            @planning.query_requirement_material(requirement),
+          ),
+        ),
+        query,
+      ),
+    )
+    let query_capacity = installed_selected_query_capture_capacity(
+      requirement, 1024L, 2048L,
+    ).unwrap()
+    let whole_capacity = prepare_installed_whole_source_capacity(
+      prepared,
+      whole,
+      declaration,
+      contracts,
+      installed_row_input_policy(4, 4096, 1000, 20, 4),
+      None,
+      input_only=true,
+    ).unwrap()
+    let whole_extent = (
+      @execution.execution_capacity_retained_bytes(whole_capacity.complete),
+      @execution.execution_capacity_execution_bytes(whole_capacity.complete),
+    )
+    let query_extent = (1024L, 2048L)
+    assert_eq(
+      installed_source_plan_capacities(
+        [query_capacity],
+        [whole_capacity],
+        Some(direct),
+      ).unwrap(),
+      if position == 0 {
+        [whole_extent, query_extent]
+      } else {
+        [query_extent, whole_extent]
+      },
+    )
+    let reads = SelectedSourceReads(sources[:])
+    assert_true(
+      request_query_acquisition_constructor_capacity(
+        prepared, direct, reads, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
       )
-      is Err(WorkLimit),
+      is Some(_),
+    )
+    assert_true(
+      request_query_finished_capture_capacity(prepared, direct, reads, [
+        query_capacity,
+      ])
+      is Some(_),
+    )
+    assert_true(
+      request_query_finished_capture_capacity(
+        prepared,
+        direct,
+        CheckedQueryReads,
+        [query_capacity],
+      )
+      is None,
     )
     assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
     abort_request_preparation_after_cleanup(parent).unwrap()

@@ -259,16 +259,20 @@ fn prepare_installed_managed_capture_plan_owned(
     guard @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
       )
-      is Some((stage, input, task)) else {
+      is Some((stage, input, _)) else {
       return Err(ForeignOriginal)
     }
-    let binding = @publication_host.client_direct_acquisition_binding_at(
-      direct, index,
-    )
-    if captures.is_empty() ||
-      binding is Some(@publication_host.SupplyPort(_, _)) {
-      guard whole_sources.get(index - query_index) is Some(source) &&
-        source.serialization is None &&
+    guard installed_source_plan_read_at(
+        direct,
+        index,
+        captures.get(query_index),
+        whole_sources.get(index - query_index),
+      )
+      is Some(read) else {
+      return Err(ForeignOriginal)
+    }
+    if read is PlanWhole(source) {
+      guard source.serialization is None &&
         @publication_host.client_source_acquisition_matches_program(
           prepared,
           stage,
@@ -289,11 +293,7 @@ fn prepare_installed_managed_capture_plan_owned(
       )
       continue
     }
-    guard captures.get(query_index) is Some(original) &&
-      binding is Some(@publication_host.CaptureTask(selected)) &&
-      selected == task else {
-      return Err(ForeignOriginal)
-    }
+    guard read is PlanQuery(original) else { return Err(ForeignOriginal) }
     query_index += 1
     if !@publication_host.client_query_requirement_matches_original_query_time(
         prepared,

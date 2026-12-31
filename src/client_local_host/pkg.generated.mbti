@@ -522,11 +522,11 @@ pub fn close_retained_effect_task_scope(LocalValuesTaskExecutionScope[LocalValue
 
 pub fn[T, E] collect_client_capture_inputs(ClientCaptureInputInventory[T], () -> Bool, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
 
-pub fn[I, T, E] collect_recovered_request_native_query_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, ClientInstalledCapturePlanSources), E], (ClientRequestProgramPlanIssue) -> E) -> Result[(T, ClientInstalledCapturePlanSources), E]
+pub fn[I, T, E] collect_recovered_request_native_query_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ClientQueryConstructionReads, String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, ClientInstalledCapturePlanSources), E], (ClientRequestProgramPlanIssue) -> E) -> Result[(T, ClientInstalledCapturePlanSources), E]
 
 pub fn[I, T, E] collect_request_native_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
 
-pub fn[I, T, E] collect_request_native_query_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, Array[ClientInstalledCaptureCapacity]), E], (ClientRequestNativeFileSourceIssue) -> E) -> Result[T, E]
+pub fn[I, T, E] collect_request_native_query_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ClientQueryConstructionReads, String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, Array[ClientInstalledCaptureCapacity]), E], (ClientRequestNativeFileSourceIssue) -> E) -> Result[T, E]
 
 pub fn command_installed_effect_debug_control(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @execution_authorization.AdmittedAccountConfiguration, String, String, Int32, (Int32, String, String, Int32)?, Bool, Int32) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
 
@@ -1510,6 +1510,8 @@ pub fn[I, E] prepare_request_whole_file_first_journal_rows(ClientRequestPreparat
 
 pub fn[I] prepare_request_whole_file_module(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, ClientRequestWholeFileInput[I], @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, Int64, Int64, manifests~ : @run_publication_host.ClientCompilationManifests, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], dispatch_materials? : ClientCapturedTaskMaterialsSelection?) -> Result[ClientInstalledWholeSourceCapacity, ClientRequestWholeFileModuleIssue]
 
+pub fn prepare_selected_local_query_occurrence_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, @sourceview_resolution.QueryAcquisition, ClientInstalledSequenceContracts, String, String?, String?, ClientQueryRowBound?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
+
 pub fn prepare_single_captured_local_installed_ledger(@run_publication_host.PreparedClientProgram, ClientInstalledCaptureCapacity, Int64, Int64, ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
 pub fn prepare_source_free_local_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> ClientLocalRequirements?
@@ -1674,7 +1676,7 @@ pub fn request_model_recovery_material_capacity(String, @decode_core.SubtreeCons
 
 pub fn request_model_recovery_program_capacity(@stage_syntax.ProgramConstructorInventory, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn[I] request_model_recovery_source_routes(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, (@program_check.SourceExecutionSubject, @query_planning.QuerySourceEvidenceFacts) -> ModelSourceRequirement?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool)? raise ClientRequestProgramPlanIssue
+pub fn[I] request_model_recovery_source_routes(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, (@program_check.SourceExecutionSubject, @query_planning.QuerySourceEvidenceFacts) -> ModelSourceRequirement?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool)?
 
 pub fn[I] request_original_static_plan_wire(ClientRequestOriginalExplanation[I], inspect_installed? : Bool) -> Result[String, ClientOriginalExplanationCaptureIssue]
 
@@ -2669,6 +2671,11 @@ pub(all) enum ClientProgramValidationReadPhase {
   Inventory
   Plan
   Fence
+}
+
+pub(all) enum ClientQueryConstructionReads {
+  CheckedQueryReads
+  SelectedSourceReads(ArrayView[@sourceview_resolution.SourceAcquisitionRoute])
 }
 
 pub(all) struct ClientQueryRowBound {

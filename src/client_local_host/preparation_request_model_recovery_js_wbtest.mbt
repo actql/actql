@@ -1474,6 +1474,7 @@ fn check_recovered_query_before_snapshot(
   let (quote, protocol) = request_query_acquisition_constructor_capacity(
     f.prepared,
     direct,
+    CheckedQueryReads,
     query,
     evidence,
   ).unwrap()
@@ -1539,6 +1540,7 @@ fn check_recovered_query_before_snapshot(
     f.input,
     f.prepared,
     direct,
+    CheckedQueryReads,
     query,
     evidence,
     protocols => Ok(collect(protocols)),
@@ -1553,6 +1555,7 @@ fn check_recovered_query_before_snapshot(
     f.definition,
     f.prepared,
     direct,
+    CheckedQueryReads,
     query,
     evidence,
     protocols => {
@@ -1565,6 +1568,7 @@ fn check_recovered_query_before_snapshot(
   let (r, e) = request_query_finished_capture_capacity(
     f.prepared,
     direct,
+    CheckedQueryReads,
     captures.queries,
   ).unwrap()
   assert_true(r > 0L && e > r)
@@ -1610,6 +1614,7 @@ test "saved Query constructor checks both exact axes before admission without st
   let (quote, _) = request_query_acquisition_constructor_capacity(
     f.prepared,
     direct,
+    CheckedQueryReads,
     "{}",
     "{}",
   ).unwrap()
@@ -1670,6 +1675,7 @@ test "saved Query constructor checks both exact axes before admission without st
         f.definition,
         f.prepared,
         direct,
+        CheckedQueryReads,
         "{}",
         "{}",
         _ => {

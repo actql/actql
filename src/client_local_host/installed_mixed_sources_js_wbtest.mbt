@@ -88,7 +88,11 @@ test "Direct mixed inputs keep the original occurrence through Query funding in 
     )
     assert_true(
       request_query_acquisition_constructor_capacity(
-        prepared, direct, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+        prepared,
+        direct,
+        CheckedQueryReads,
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
       )
       is Some(_),
     )

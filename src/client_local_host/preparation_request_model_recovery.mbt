@@ -1123,8 +1123,7 @@ pub fn[I] request_model_recovery_direct_occurrences(
 }
 
 ///|
-/// Rebuild only the checked acquisition plan. A missing selection stays
-/// distinct from a refusal to fund its bindings on the original Request.
+/// Reopen the retained input originals without replacing checked coordinates.
 pub fn[I] request_model_recovery_source_routes(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -1140,7 +1139,7 @@ pub fn[I] request_model_recovery_source_routes(
   @publication_host.ClientDirectAcquisitionOccurrences,
   Array[@sourceviews.SourceAcquisitionRoute],
   Bool,
-)? raise ClientRequestProgramPlanIssue {
+)? {
   // The saved capture read may have called the Host since occurrence selection.
   guard request_model_recovery_ledger(owner, input, request, definition)
     is Ok(_) else {
@@ -1156,21 +1155,7 @@ pub fn[I] request_model_recovery_source_routes(
   ) catch {
     _ => return None
   }
-  let count = model_source_query_count(routes)
-  let bound = bind_request_model_source_routes(occurrences, routes, count, bytes => {
-    match
-      reserve_request_model_recovery_construction(
-        owner,
-        input,
-        request,
-        definition,
-        () => @execution.execution_capacity(bytes, bytes),
-      ) {
-      Ok(_) => ()
-      Err(issue) => raise Preparation(issue)
-    }
-  })
-  Some(bound)
+  Some((occurrences, routes, model_source_query_count(routes) > 0))
 }
 
 ///|
