@@ -574,7 +574,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     guard query_contracts is Some((query, evidence)) else {
       return Err(RecoveredFilePreparation(MissingQueryContracts))
     }
-    let reads = @local.SelectedSourceReads(originals[:])
+    let reads = originals[:]
     @local.collect_recovered_request_native_query_inputs(
       parent,
       input,
@@ -593,7 +593,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
           protocols,
           (query, evidence),
           contracts,
-          originals[:],
+          reads,
         ) catch {
           FilePreparationStop(issue) =>
             return Err(RecoveredFilePreparation(issue))

@@ -5015,7 +5015,7 @@ fn request_captured_models_original_case(
         [query_extent, whole_extent]
       },
     )
-    let reads = SelectedSourceReads(sources[:])
+    let reads = sources[:]
     assert_true(
       request_query_acquisition_constructor_capacity(
         prepared, direct, reads, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
@@ -5028,13 +5028,11 @@ fn request_captured_models_original_case(
       ])
       is Some(_),
     )
+    let reversed = [sources[1], sources[0]]
     assert_true(
-      request_query_finished_capture_capacity(
-        prepared,
-        direct,
-        CheckedQueryReads,
-        [query_capacity],
-      )
+      request_query_finished_capture_capacity(prepared, direct, reversed[:], [
+        query_capacity,
+      ])
       is None,
     )
     assert_false(@resources.return_preparation_body_borrow(holder).unwrap())

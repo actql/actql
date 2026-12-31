@@ -52,6 +52,46 @@ test "Native file Request keeps Query admission errors terminal" {
 }
 
 ///|
+fn checked_query_reads_for_test(
+  prepared : @publication_host.PreparedClientProgram,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+) -> Array[@sourceviews.SourceAcquisitionRoute] {
+  Array::makei(
+    @publication_host.client_direct_acquisition_occurrence_count(direct),
+    index => {
+      let (stage, input, _) = @publication_host.client_direct_acquisition_occurrence_at(
+        direct, index,
+      ).unwrap()
+      select_checked_installed_source_input(prepared, stage, input, 1000000).unwrap()
+    },
+  )
+}
+
+///|
+fn[I] admit_test_query_contracts(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  query : String,
+  evidence : String,
+) -> (
+  @planning.QueryEvidenceContracts,
+  @publication_host.ClientDirectAcquisitionOccurrences,
+) raise ClientRequestProgramPlanIssue {
+  let prepared = owner.compiled_program.unwrap()
+  let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
+  let reads = checked_query_reads_for_test(prepared, direct)
+  admit_request_query_acquisition_contracts_for_original(
+    owner,
+    input,
+    prepared,
+    direct,
+    reads[:],
+    query,
+    evidence,
+  )
+}
+
+///|
 // Actual Request/check/Query acquisitions and managed RowRun originals. The
 // existing explicit component admission is not a physical Native/Account grant.
 priv struct InstalledQueryTasksFixture {
@@ -190,7 +230,7 @@ fn installed_query_tasks_fixture(
     registry, values, fragment, ordered,
   ).unwrap()
   let original_protocols = if request_protocols || original_filter {
-    let (protocols, direct) = admit_request_query_acquisition_contracts(
+    let (protocols, direct) = admit_test_query_contracts(
       parent, input, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
     )
     assert_eq(
@@ -1840,13 +1880,13 @@ test "installed Query retains admitted protocol trees after returning parser cap
   let (before_r, before_e) = @resources.preparation_capacity_working_extents(
     capacity, input,
   ).unwrap()
-  let (contracts, direct) = admit_request_query_acquisition_contracts(
+  let (contracts, direct) = admit_test_query_contracts(
     parent, input, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
   )
   let (quote, protocol_quote) = request_query_acquisition_constructor_capacity(
     prepared,
     direct,
-    CheckedQueryReads,
+    checked_query_reads_for_test(prepared, direct)[:],
     original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
   ).unwrap()
@@ -1903,7 +1943,7 @@ test "Native Query returns finished writers after retaining the original capture
       input,
       prepared,
       direct,
-      SelectedSourceReads(reads[:]),
+      reads[:],
       original_row_query_contract_fixture,
       original_row_evidence_contract_fixture,
       protocols => {
@@ -1956,7 +1996,7 @@ test "Native Query returns finished writers after retaining the original capture
       let (r, e) = request_query_finished_capture_capacity(
         prepared,
         direct,
-        SelectedSourceReads(reads[:]),
+        reads[:],
         captures,
       ).unwrap()
       assert_true(r > 0L && e > r)
@@ -2007,7 +2047,7 @@ test "installed Query protocol constructor refuses one-short before contract adm
       let (quote, _) = request_query_acquisition_constructor_capacity(
         prepared,
         direct,
-        CheckedQueryReads,
+        checked_query_reads_for_test(prepared, direct)[:],
         "{}",
         "{}",
       ).unwrap()
@@ -2038,9 +2078,7 @@ test "installed Query protocol constructor refuses one-short before contract adm
           0L
         },
       ).unwrap()
-      let result = Ok(
-        admit_request_query_acquisition_contracts(parent, input, "{}", "{}"),
-      ) catch {
+      let result = Ok(admit_test_query_contracts(parent, input, "{}", "{}")) catch {
         issue => Err(issue)
       }
       if shortage == 0L {
@@ -3431,22 +3469,29 @@ test "the common Query collector returns workspace for the selected catalog slot
     quote.execution_bytes,
   ).unwrap()
   let mixed = [plan.captures[0], resident]
+  let reads = mixed.map(capture => {
+    @sourceviews.QueryRoute(
+      @query.query_sequence_requirement(
+        @planning.query_material_owner(
+          @planning.query_requirement_material(capture.requirement),
+        ),
+      ),
+    )
+  })
   assert_true(
     request_query_finished_capture_capacity(
       plan.prepared,
       direct,
-      CheckedQueryReads,
+      reads[:],
       mixed,
     )
     is Some(_),
   )
   assert_true(
-    request_query_finished_capture_capacity(
-      plan.prepared,
-      direct,
-      CheckedQueryReads,
-      [resident, plan.captures[1]],
-    )
+    request_query_finished_capture_capacity(plan.prepared, direct, reads[:], [
+      resident,
+      plan.captures[1],
+    ])
     is None,
   )
   assert_true(prepared_installed_catalog_query_capacity(plan, 1) is None)

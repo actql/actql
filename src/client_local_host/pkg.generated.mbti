@@ -112,8 +112,6 @@ pub fn admit_installed_rest_lists(InstalledHttpSourceAdoption, Array[@declared_l
 
 pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], graph~ : Bool) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
 
-pub fn[I] admit_request_query_acquisition_contracts(ClientRequestPreparation[I], I, String, String) -> (@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences) raise ClientRequestProgramPlanIssue
-
 pub fn[I] adopt_request_recovered_effect_model_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledEffectManagedPlan, @physical_resources.QuantityAmounts, (Array[@run_publication_host.ClientModelReadScope]) -> Unit) -> Result[ClientInstalledManagedRun, ClientEffectRequestAdoptionIssue]
 
 pub fn advance_client_infer_input(ClientInferInputExecution, Int32) -> Result[ClientInferInputPoll, ClientInferInputIssue]
@@ -524,11 +522,11 @@ pub fn close_retained_effect_task_scope(LocalValuesTaskExecutionScope[LocalValue
 
 pub fn[T, E] collect_client_capture_inputs(ClientCaptureInputInventory[T], () -> Bool, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
 
-pub fn[I, T, E] collect_recovered_request_native_query_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ClientQueryConstructionReads, String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, ClientInstalledCapturePlanSources), E], (ClientRequestProgramPlanIssue) -> E) -> Result[(T, ClientInstalledCapturePlanSources), E]
+pub fn[I, T, E] collect_recovered_request_native_query_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ArrayView[@sourceview_resolution.SourceAcquisitionRoute], String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, ClientInstalledCapturePlanSources), E], (ClientRequestProgramPlanIssue) -> E) -> Result[(T, ClientInstalledCapturePlanSources), E]
 
 pub fn[I, T, E] collect_request_native_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
 
-pub fn[I, T, E] collect_request_native_query_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ClientQueryConstructionReads, String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, Array[ClientInstalledCaptureCapacity]), E], (ClientRequestNativeFileSourceIssue) -> E) -> Result[T, E]
+pub fn[I, T, E] collect_request_native_query_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ArrayView[@sourceview_resolution.SourceAcquisitionRoute], String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, Array[ClientInstalledCaptureCapacity]), E], (ClientRequestNativeFileSourceIssue) -> E) -> Result[T, E]
 
 pub fn command_installed_effect_debug_control(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @execution_authorization.AdmittedAccountConfiguration, String, String, Int32, (Int32, String, String, Int32)?, Bool, Int32) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
 
@@ -2677,11 +2675,6 @@ pub(all) enum ClientProgramValidationReadPhase {
   Fence
 }
 
-pub(all) enum ClientQueryConstructionReads {
-  CheckedQueryReads
-  SelectedSourceReads(ArrayView[@sourceview_resolution.SourceAcquisitionRoute])
-}
-
 pub(all) struct ClientQueryRowBound {
   source_ref : String
   max_rows : Int32
@@ -2720,8 +2713,8 @@ pub struct ClientRequestEffectRunExplanationFacets {
 
 pub enum ClientRequestFileSourceInputs[I] {
   SingleWholeFileInput(ClientRequestWholeFileInput[I])
-  WholeSourceInputs(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition])
-  QuerySourceInputs(@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences)
+  WholeSourceInputs(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
+  QuerySourceInputs(@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
   MissingQueryContracts
 }
 

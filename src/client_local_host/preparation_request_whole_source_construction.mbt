@@ -81,11 +81,12 @@ pub enum ClientRequestFileSourceInputs[I] {
   SingleWholeFileInput(ClientRequestWholeFileInput[I])
   WholeSourceInputs(
     @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisition],
+    Array[@sourceviews.SourceAcquisitionRoute],
   )
   QuerySourceInputs(
     @planning.QueryEvidenceContracts,
     @publication_host.ClientDirectAcquisitionOccurrences,
+    Array[@sourceviews.SourceAcquisitionRoute],
   )
   MissingQueryContracts
 }
@@ -117,23 +118,27 @@ pub fn[I] prepare_request_file_source_inputs(
 ) -> Result[ClientRequestFileSourceInputs[I], ClientRequestFileSourceIssue] {
   preparation_module_call(
     () => {
-      let (direct, sources) = reserve_request_whole_source_routes(
+      let (direct, sources) = reserve_request_source_routes(
         owner,
         input,
         request,
-        select_query=true,
+        true,
+        None,
+        ProgramPlanReserved,
+        retain=route => Some(route),
       ) catch {
         issue => return Err(FileSourceSelection(issue))
       }
-      if !sources.is_empty() {
-        reserve_request_selected_whole_source_inputs(owner, input, sources, whole=source => {
-          Some(source)
-        }) catch {
+      if sources.any(route => route is @sourceviews.WholeInputRoute(_)) {
+        reserve_request_selected_whole_source_inputs(
+          owner,
+          input,
+          sources,
+          whole=selected_whole_source_route,
+        ) catch {
           issue => return Err(FileWholeConstruction(issue))
         }
-        if @publication_host.client_direct_acquisition_occurrence_count(direct) ==
-          1 &&
-          sources is [source] &&
+        if sources is [@sourceviews.WholeInputRoute(source)] &&
           @environment.source_request_file_listing(
             @sourceviews.selected_contract(
               @sourceviews.mode_input(
@@ -161,14 +166,16 @@ pub fn[I] prepare_request_file_source_inputs(
         input,
         prepared,
         direct,
-        CheckedQueryReads,
+        sources[:],
         query,
         evidence,
       ) catch {
         issue => return Err(FileQueryContracts(issue))
       }
       Ok(
-        ClientRequestFileSourceInputs::QuerySourceInputs(contracts, occurrences),
+        ClientRequestFileSourceInputs::QuerySourceInputs(
+          contracts, occurrences, sources,
+        ),
       )
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
@@ -897,7 +904,7 @@ pub fn[I] prepare_request_native_file_source_inputs(
         input,
         prepared,
         direct,
-        SelectedSourceReads(sources[:]),
+        sources[:],
         query,
         evidence,
       ) catch {

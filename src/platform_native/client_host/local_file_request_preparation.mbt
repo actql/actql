@@ -766,7 +766,7 @@ pub fn[I] prepare_native_local_file_request_module(
       | @local.MissingQueryContracts(direct, originals) => (direct, originals)
       @local.QuerySourceInputs(_, _, _) => raise FilePreparationStop(Selection)
     }
-    let reads = @local.SelectedSourceReads(originals[:])
+    let reads = originals[:]
     guard bodies is Some((query, evidence)) else {
       raise FilePreparationStop(MissingQueryContracts)
     }
@@ -790,7 +790,7 @@ pub fn[I] prepare_native_local_file_request_module(
             protocols,
             (query, evidence),
             contracts,
-            originals[:],
+            reads,
           ) catch {
             FilePreparationStop(issue) => return Err(issue)
           }
@@ -1488,7 +1488,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     guard query_contracts is Some((query, evidence)) else {
       return Err(ModelFileSource(MissingQueryContracts))
     }
-    let reads = @local.SelectedSourceReads(originals[:])
+    let reads = originals[:]
     @local.collect_request_native_query_capture_inputs(
       parent,
       input,
@@ -1505,7 +1505,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
           protocols,
           (query, evidence),
           contracts,
-          originals[:],
+          reads,
         ) catch {
           FilePreparationStop(issue) => return Err(issue)
         }

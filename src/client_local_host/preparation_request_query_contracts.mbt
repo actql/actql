@@ -1,101 +1,44 @@
 ///|
-/// Project the Query writer's inventory from the actual admitted reads.
-/// Model Source selection can retain a Whole original at a logical capture
-/// position. Its already funded route, rather than a copied binding, owns
-/// that distinction.
-pub(all) enum ClientQueryConstructionReads {
-  CheckedQueryReads
-  SelectedSourceReads(ArrayView[@sourceviews.SourceAcquisitionRoute])
-}
-
-///|
-fn ClientQueryConstructionReads::query_at(
-  self : Self,
+/// Validate that the selected read still belongs to the original occurrence.
+fn request_query_construction_source(
+  reads : ArrayView[@sourceviews.SourceAcquisitionRoute],
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
   index : Int32,
-) -> Bool? {
-  guard @publication_host.client_direct_acquisition_binding_at(direct, index)
-    is Some(binding) else {
+) -> @sourceviews.SourceAcquisitionRoute? {
+  guard reads.length() ==
+    @publication_host.client_direct_acquisition_occurrence_count(direct) &&
+    reads.get(index) is Some(route) &&
+    @publication_host.client_direct_acquisition_occurrence_subject(
+      direct, index,
+    )
+    is Some(subject) &&
+    @context.program_identity_stage_requests(subject.owner, subject.stage)
+    is Some(requests) else {
     return None
   }
-  match self {
-    CheckedQueryReads => Some(binding is @publication_host.CaptureTask(_))
-    SelectedSourceReads(routes) => {
-      guard routes.length() ==
-        @publication_host.client_direct_acquisition_occurrence_count(direct) &&
-        routes.get(index) is Some(route) &&
-        @publication_host.client_direct_acquisition_occurrence_subject(
+  match route {
+    @sourceviews.QueryRoute(query) => {
+      guard @publication_host.client_direct_acquisition_binding_at(
           direct, index,
         )
-        is Some(subject) &&
-        @context.program_identity_stage_requests(subject.owner, subject.stage)
-        is Some(requests) else {
+        is Some(@publication_host.CaptureTask(_)) &&
+        physical_equal(@sourceviews.query_acquisition_owner(query), requests) &&
+        @sourceviews.query_acquisition_source_index(query) == subject.input else {
         return None
       }
-      match route {
-        @sourceviews.QueryRoute(query) => {
-          guard binding is @publication_host.CaptureTask(_) &&
-            physical_equal(
-              @sourceviews.query_acquisition_owner(query),
-              requests,
-            ) &&
-            @sourceviews.query_acquisition_source_index(query) == subject.input else {
-            return None
-          }
-          Some(true)
-        }
-        @sourceviews.WholeInputRoute(whole) => {
-          guard physical_equal(
-              @sourceviews.source_acquisition_owner(whole),
-              requests,
-            ) &&
-            @sourceviews.source_acquisition_source_index(whole) == subject.input else {
-            return None
-          }
-          Some(false)
-        }
+      Some(route)
+    }
+    @sourceviews.WholeInputRoute(whole) => {
+      guard physical_equal(
+          @sourceviews.source_acquisition_owner(whole),
+          requests,
+        ) &&
+        @sourceviews.source_acquisition_source_index(whole) == subject.input else {
+        return None
       }
+      Some(route)
     }
   }
-}
-
-///|
-/// The SAME Request funds its complete finite direct Query construction before
-/// the Host builds declarations/capture vectors. Query issuer/shape and writer
-/// inventories are the existing Model/Content-shared Query domain recipes;
-/// this entry creates no Model, Source reader, Plan, Run or grant.
-pub fn[I] admit_request_query_acquisition_contracts(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  query : String,
-  evidence : String,
-) -> (
-  @planning.QueryEvidenceContracts,
-  @publication_host.ClientDirectAcquisitionOccurrences,
-) raise ClientRequestProgramPlanIssue {
-  guard owner.phase == ProgramPlanReserved &&
-    owner.input is Some(original) &&
-    physical_equal(original, input) &&
-    owner.program_capacity is Some(_) &&
-    owner.compiled_program is Some(prepared) &&
-    !owner.program_body_attempted else {
-    raise Preparation(WrongPhase)
-  }
-  // The original Plan quote already funds the typed direct-occurrence selector.
-  // There is no caller-supplied skip count or opaque occurrence reconstruction.
-  let direct = match installed_direct_occurrences_owned(Pure(prepared)) {
-    Err(issue) => raise Installed(issue)
-    Ok(value) => value
-  }
-  admit_request_query_acquisition_contracts_for_original(
-    owner,
-    input,
-    prepared,
-    direct,
-    CheckedQueryReads,
-    query,
-    evidence,
-  )
 }
 
 ///|
@@ -104,7 +47,7 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
   input : I,
   prepared : @publication_host.PreparedClientProgram,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
-  reads : ClientQueryConstructionReads,
+  reads : ArrayView[@sourceviews.SourceAcquisitionRoute],
   query : String,
   evidence : String,
 ) -> (
@@ -258,7 +201,7 @@ fn[I] return_request_query_construction_workspace(
 fn request_query_acquisition_constructor_capacity(
   prepared : @publication_host.PreparedClientProgram,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
-  reads : ClientQueryConstructionReads,
+  reads : ArrayView[@sourceviews.SourceAcquisitionRoute],
   query : String,
   evidence : String,
 ) -> (@execution.ExecutionCapacity, @execution.ExecutionCapacity)? {
@@ -310,10 +253,10 @@ fn request_query_acquisition_constructor_capacity(
   let mut execution = protocol_execution
   let mut queries = 0
   for index in 0..<count {
-    guard reads.query_at(direct, index) is Some(query) else { return None }
-    if !query {
-      continue
+    guard request_query_construction_source(reads, direct, index) is Some(route) else {
+      return None
     }
+    guard route is @sourceviews.QueryRoute(_) else { continue }
     queries += 1
     guard @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
@@ -353,7 +296,7 @@ pub fn[I, T, E] collect_request_native_query_capture_inputs(
   input : I,
   prepared : @publication_host.PreparedClientProgram,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
-  reads : ClientQueryConstructionReads,
+  reads : ArrayView[@sourceviews.SourceAcquisitionRoute],
   query : String,
   evidence : String,
   collect : (@planning.QueryEvidenceContracts) -> Result[
@@ -425,7 +368,7 @@ pub fn[I, T, E] collect_recovered_request_native_query_inputs(
   definition : @publication.PublicationContract,
   prepared : @publication_host.PreparedClientProgram,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
-  reads : ClientQueryConstructionReads,
+  reads : ArrayView[@sourceviews.SourceAcquisitionRoute],
   query : String,
   evidence : String,
   collect : (@planning.QueryEvidenceContracts) -> Result[
@@ -524,7 +467,7 @@ pub fn[I, T, E] collect_recovered_request_native_query_inputs(
 fn request_query_finished_capture_capacity(
   prepared : @publication_host.PreparedClientProgram,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
-  reads : ClientQueryConstructionReads,
+  reads : ArrayView[@sourceviews.SourceAcquisitionRoute],
   captures : Array[ClientInstalledCaptureCapacity],
 ) -> (Int64, Int64)? {
   guard !captures.is_empty() &&
@@ -537,10 +480,10 @@ fn request_query_finished_capture_capacity(
     index in 0..<@publication_host.client_direct_acquisition_occurrence_count(
       direct,
     ) {
-    guard reads.query_at(direct, index) is Some(query) else { return None }
-    if !query {
-      continue
+    guard request_query_construction_source(reads, direct, index) is Some(route) else {
+      return None
     }
+    guard route is @sourceviews.QueryRoute(query) else { continue }
     guard captures.get(packed) is Some(capture) else { return None }
     packed += 1
     let selected = match capture.acquisition {
@@ -551,21 +494,15 @@ fn request_query_finished_capture_capacity(
         )
       None => capture.query_selected
     }
-    let same_original = match reads {
-      CheckedQueryReads => true
-      SelectedSourceReads(originals) =>
-        originals.get(index) is Some(@sourceviews.QueryRoute(query)) &&
-        physical_equal(
-          query,
-          @query.query_sequence_requirement(
-            @planning.query_material_owner(
-              @planning.query_requirement_material(capture.requirement),
-            ),
-          ),
-        )
-    }
     guard selected &&
-      same_original &&
+      physical_equal(
+        query,
+        @query.query_sequence_requirement(
+          @planning.query_material_owner(
+            @planning.query_requirement_material(capture.requirement),
+          ),
+        ),
+      ) &&
       @publication_host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((stage, source, _)) &&
       @publication_host.client_query_requirement_matches_program(

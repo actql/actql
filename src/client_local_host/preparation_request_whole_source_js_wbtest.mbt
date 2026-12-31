@@ -66,7 +66,7 @@ test "Project File Request keeps both Whole inputs sharing one Compute" {
         prepared,
         stage,
         source_index,
-        sources[index],
+        selected_whole_source_route(sources[index]).unwrap(),
       ),
     )
   }

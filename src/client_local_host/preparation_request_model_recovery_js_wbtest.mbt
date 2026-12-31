@@ -1471,10 +1471,11 @@ fn check_recovered_query_before_snapshot(
     1,
   ).unwrap()
   let direct = installed_direct_occurrences_owned(Pure(f.prepared)).unwrap()
+  let reads = checked_query_reads_for_test(f.prepared, direct)
   let (quote, protocol) = request_query_acquisition_constructor_capacity(
     f.prepared,
     direct,
-    CheckedQueryReads,
+    reads[:],
     query,
     evidence,
   ).unwrap()
@@ -1504,14 +1505,19 @@ fn check_recovered_query_before_snapshot(
     ).unwrap()
     let declaration = f.declaration.unwrap()
     let queries = Array::makei(count, index => {
-      let requirement = prepare_local_query_occurrence_requirement(
+      guard reads[index] is @sourceviews.QueryRoute(query) else {
+        abort("original Query")
+      }
+      let requirement = prepare_selected_local_query_occurrence_requirement(
         f.prepared,
         direct,
         index,
+        query,
         f.contracts,
         f.contracts.original.values_body,
         f.contracts.original.fragment_body,
         f.contracts.original.ordered_body,
+        None,
       ).unwrap()
       let selected = @row_source_host.prepare_row_source(
         requirement, declaration,
@@ -1540,7 +1546,7 @@ fn check_recovered_query_before_snapshot(
     f.input,
     f.prepared,
     direct,
-    CheckedQueryReads,
+    reads[:],
     query,
     evidence,
     protocols => Ok(collect(protocols)),
@@ -1555,7 +1561,7 @@ fn check_recovered_query_before_snapshot(
     f.definition,
     f.prepared,
     direct,
-    CheckedQueryReads,
+    reads[:],
     query,
     evidence,
     protocols => {
@@ -1568,7 +1574,7 @@ fn check_recovered_query_before_snapshot(
   let (r, e) = request_query_finished_capture_capacity(
     f.prepared,
     direct,
-    CheckedQueryReads,
+    reads[:],
     captures.queries,
   ).unwrap()
   assert_true(r > 0L && e > r)
@@ -1611,10 +1617,11 @@ test "saved Query constructor checks both exact axes before admission without st
   let f = request_serialized_model_fixture(single_capture=true, serialized=true)
   let direct = installed_direct_occurrences_owned(Pure(f.prepared)).unwrap()
   // Exactly funded invalid protocols reach the same parser as initial admission.
+  let reads = checked_query_reads_for_test(f.prepared, direct)
   let (quote, _) = request_query_acquisition_constructor_capacity(
     f.prepared,
     direct,
-    CheckedQueryReads,
+    reads[:],
     "{}",
     "{}",
   ).unwrap()
@@ -1675,7 +1682,7 @@ test "saved Query constructor checks both exact axes before admission without st
         f.definition,
         f.prepared,
         direct,
-        CheckedQueryReads,
+        reads[:],
         "{}",
         "{}",
         _ => {
