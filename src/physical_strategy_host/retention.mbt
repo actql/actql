@@ -5,6 +5,13 @@ priv struct TaskLifetime {
   // Sealed only by successful completion; survives row/execution reclamation.
   mut completion : CapturedTaskCompletion?
   mut result_reads : Array[(Int32, @execution.ProducerBindingIdentity)]?
+  mut source_order : CapturedTaskSourceOrder?
+}
+
+///|
+priv enum CapturedTaskSourceOrder {
+  OrderedReceipt(Int32, @query.CapturedInputSource)
+  SourceResidual(ArrayView[@environment.SourcePushdownStepDecision])
 }
 
 ///|

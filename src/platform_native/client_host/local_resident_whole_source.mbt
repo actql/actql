@@ -79,7 +79,7 @@ async fn NativeLocalResidentWholeSource::read(
     responses,
     current,
     stopped,
-    prepared~,
+    source_read=read,
     capacity~,
   )
   let result = { ..refused, close: stopped.val, stopped: transport.returned, }
@@ -99,12 +99,9 @@ async fn NativeLocalResidentWholeSource::read(
       }
     }
     WholeInput(fallback) => {
-      if fallback is OrderedCompanionRefused(issue, query) &&
-        @local.retain_installed_source_order_companion_refusal(
-          read,
-          run,
-          query.pushdown_steps,
-          issue,
+      if fallback is OrderedFallback(steps, stopped_by) &&
+        @local.retain_installed_source_order_fallback(
+          read, run, steps, stopped_by,
         )
         is Err(_) {
         return result

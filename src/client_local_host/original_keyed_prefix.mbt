@@ -50,7 +50,7 @@ fn original_keyed_left_prefix_provider(
       task_count=Some(task + 1),
       selected_task=Some(task),
       infer_prefix=Some((task, left)),
-      selected_acquisition=Some((task, query)),
+      selected_acquisition=Some(receiver => if receiver == task { Some(query) } else { None }),
       complete_input_rows=None,
     )
     .to_option()

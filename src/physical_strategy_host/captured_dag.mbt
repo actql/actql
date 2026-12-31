@@ -44,11 +44,6 @@ struct CapturedDAG {
   mut managed_identity_policy_sealed : Bool
   managed_selections : Array[@connector.CapabilityRegistration?]
   managed_strategy_revisions : Array[StrategyRevision?]
-  mut ordered_source_attempt : (LocalInputSlot, @query.CapturedInputSource)?
-  mut source_order_residual : (
-    Int32,
-    ArrayView[@environment.SourcePushdownStepDecision],
-  )?
   mut record_managed_strategy : ((CapturedDAG, Int32, CapturedExecutionDecision) -> Result[
     Unit,
     RunIssue,
@@ -359,8 +354,13 @@ pub fn complete_planned_captured_source(
       retain_captured_original_supplied_read(run, task, port.input, read)
     }
   }
-  if order_residual is Some(steps) && run.graph.supplied_slots_count() == 1 {
-    run.source_order_residual = Some((task, steps))
+  if order_residual is Some(steps) {
+    let selected = match run.lifetimes[task].source_order {
+      Some(SourceResidual(previous)) =>
+        previous.iter().concat(steps.iter()).collect()[:]
+      _ => steps
+    }
+    run.lifetimes[task].source_order = Some(SourceResidual(selected))
   }
   run.generation += 1
   Ok(())
@@ -396,7 +396,7 @@ fn publish_ordered_task(
     ..empty_captured_source_retention(),
     parents: task_parents(run, task),
   })
-  run.ordered_source_attempt = Some((slot, result))
+  run.lifetimes[task].source_order = Some(OrderedReceipt(slot.input, result))
   run.done[task] = true
   Ok(())
 }
@@ -405,7 +405,7 @@ fn publish_ordered_task(
 fn ordered_task_ready(run : CapturedDAG, slot : LocalInputSlot) -> Bool {
   let task = slot.consumer
   next_captured_task(run) == Some(task) &&
-  run.ordered_source_attempt is None &&
+  run.lifetimes[task].source_order is None &&
   run.outputs[task] is None &&
   run.resources[task] is None &&
   !captured_task_activation_pending(run) &&
@@ -429,13 +429,13 @@ fn ordered_query_dag_input(
   task : Int32,
   source : @query.CapturedInputSource,
 ) -> Int32? {
-  guard run.ordered_source_attempt is Some((slot, original)) &&
-    slot.consumer == task &&
+  guard run.lifetimes.get(task) is Some(lifetime) &&
+    lifetime.source_order is Some(OrderedReceipt(input, original)) &&
     physical_equal(original, source) &&
     @query.captured_source_available(source) else {
     return None
   }
-  Some(slot.input)
+  Some(input)
 }
 
 ///|
@@ -1330,6 +1330,7 @@ fn open_checked_dag(
     pins: 0,
     completion,
     result_reads: None,
+    source_order: None,
   })
   // These exact completions passed the existing retained-input admission.
   // An initial producer has no executed predecessor edge in this Run.
@@ -1409,8 +1410,6 @@ fn open_checked_dag(
     managed_identity_policy_sealed: false,
     managed_selections: Array::make(count, None),
     managed_strategy_revisions: Array::make(count, None),
-    ordered_source_attempt: None,
-    source_order_residual: None,
     record_managed_strategy: None,
     activation_required: false,
     activation: Unarmed,
@@ -1848,8 +1847,8 @@ pub fn captured_task_completed_by_ordered_source(
   run : CapturedDAG,
   task : Int32,
 ) -> Bool {
-  run.ordered_source_attempt is Some((slot, _)) &&
-  slot.consumer == task &&
+  run.lifetimes.get(task) is Some(lifetime) &&
+  lifetime.source_order is Some(OrderedReceipt(_, _)) &&
   captured_task_completed(run, task)
 }
 

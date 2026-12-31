@@ -427,6 +427,7 @@ pub fn SourceDecision::matches_query_read(Self, @sourceview_resolution.QueryAcqu
 pub fn SourceDecision::matches_whole_read(Self, @sourceview_resolution.SourceAcquisition) -> Bool
 pub fn SourceDecision::prefilter_steps(Self) -> Iter[Int32]
 pub fn SourceDecision::pushdown_steps(Self) -> ArrayView[@check_environment.SourcePushdownStepDecision]
+pub fn SourceDecision::query_acquisition(Self) -> @sourceview_resolution.QueryAcquisition?
 pub fn SourceDecision::reader(Self) -> @sourceview_resolution.ResolvedInput
 pub fn SourceDecision::residual_unary_steps(Self) -> ArrayView[Int32]
 

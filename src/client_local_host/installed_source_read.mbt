@@ -23,7 +23,7 @@ priv struct InstalledSourceOrderResidual {
 }
 
 ///|
-priv enum InstalledSourceOrderStop {
+pub(all) enum InstalledSourceOrderStop {
   ResidualReason(@environment.PushdownResidualReason)
   OrderedCompanionCapacity(@row_source_host.RowHostIssue)
 }
@@ -147,6 +147,29 @@ fn check_installed_source_read_retained_ledger(
     return Err(ForeignOriginal)
   }
   Ok(())
+}
+
+///|
+/// Borrow the exact Whole decision after checking this original Read.
+pub fn installed_whole_source_read_decision(
+  read : ClientInstalledSourceRead,
+) -> Result[@graph.SourceDecision, ClientInstalledSourceReadIssue] {
+  require_installed_source_read_current(read).bind(_ => {
+    guard read.managed_run is Some((run, slot)) &&
+      read.whole_input is Some(input) else {
+      return Err(ForeignOriginal)
+    }
+    let graph = match run.preparation {
+      Some(PlannedEffectManaged(_, plan)) => Some(plan.graph)
+      _ => run.captured_preparation.map(plan => plan.graph)
+    }
+    guard graph is Some(graph) &&
+      graph.direct_source_decision(slot) is Ok(decision) &&
+      decision.matches_whole_read(input.original) else {
+      return Err(ForeignOriginal)
+    }
+    Ok(decision)
+  })
 }
 
 ///|

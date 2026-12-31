@@ -122,11 +122,13 @@ pub fn install_managed_strategy_recorder(
     run.managed_strategy_revisions.any(revision => revision is Some(_)) {
     return Err(NotReady)
   }
-  if run.ordered_source_attempt is Some((port, source)) &&
-    @query.captured_ordered_source_pushdown(source) is Some(decision) {
-    match record(run, port.consumer, OrderedSource(decision)) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
+  for task, lifetime in run.lifetimes {
+    if lifetime.source_order is Some(OrderedReceipt(_, source)) &&
+      @query.captured_ordered_source_pushdown(source) is Some(decision) {
+      match record(run, task, OrderedSource(decision)) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
     }
   }
   run.record_managed_strategy = Some(record)
@@ -153,8 +155,8 @@ fn managed_compute_decision(
   task : Int32,
   revision : StrategyRevision,
 ) -> CapturedExecutionDecision {
-  guard run.source_order_residual is Some((consumer, decisions)) &&
-    consumer == task else {
+  guard run.lifetimes.get(task) is Some(lifetime) &&
+    lifetime.source_order is Some(SourceResidual(decisions)) else {
     return ManagedCompute(revision)
   }
   ManagedComputeSourceResidual(revision, decisions)

@@ -89,7 +89,10 @@ pub enum InstalledNativeWholeSelection {
 ///|
 pub enum InstalledNativeWholeFallback {
   NoOrderedCandidate
-  OrderedCompanionRefused(@row_source_host.RowHostIssue, @duckdb_input.NativeSourceOrder)
+  OrderedFallback(
+    ArrayView[@environment.SourcePushdownStepDecision],
+    @local.InstalledSourceOrderStop,
+  )
 }
 
 ///|
@@ -150,37 +153,32 @@ pub async fn InstalledNativeWholeTransport::read(
   responses : @local.InstalledWholeSourceResponses,
   current : () -> Bool,
   stopped : Ref[() -> Bool],
-  prepared~ : @publication.PreparedClientProgram,
+  source_read~ : @local.ClientInstalledSourceRead,
   capacity~ : @local.ClientInstalledWholeSourceCapacity,
 ) -> InstalledNativeWholeRead noraise {
-  let order = if @local.installed_ordered_source_shape(prepared) {
-    match
-      client_duckdb_order_candidate(
-        capacity,
-        source.database_schema,
-        source.table,
-        self.bounds.max_sql_bytes,
-      ) {
-      Ok(value) => value
-      Err(issue) => {
-        // No physical source command started. Preserve a concurrent loss of
-        // the original Read before reporting its planning work refusal.
-        let failure : @driver.CooperativeSourceFailure = if current() {
-          OrderPlanningRefused(issue)
-        } else {
-          SourceNotCurrent
-        }
-        stopped.val = () => true
-        return {
-          returned: true,
-          failure: Some(CooperativeAcquisition(failure)),
-          transfer_bytes: 0L,
-          selected: NoResponseSelected,
-        }
+  let order = match @local.installed_whole_source_read_decision(source_read) {
+    Ok(decision) => client_duckdb_order_candidate(
+      capacity, decision, source.database_schema, source.table, self.bounds.max_sql_bytes,
+    ).map_err(issue => @driver.CooperativeSourceFailure::OrderPlanningRefused(issue))
+    Err(_) => Err(@driver.CooperativeSourceFailure::Capture)
+  }
+  let order = match order {
+    Ok(value) => value
+    Err(issue) => {
+      // Preserve a concurrent loss of the original Read before any command.
+      let failure : @driver.CooperativeSourceFailure = if current() {
+        issue
+      } else {
+        SourceNotCurrent
+      }
+      stopped.val = () => true
+      return {
+        returned: true,
+        failure: Some(CooperativeAcquisition(failure)),
+        transfer_bytes: 0L,
+        selected: NoResponseSelected,
       }
     }
-  } else {
-    None
   }
   let acquisition = @local.installed_whole_source_acquisition(capacity)
   let physical = match source.physical {

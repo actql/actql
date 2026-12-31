@@ -188,14 +188,24 @@ pub fn SourceDecision::direct_read_index(self : Self) -> Int32? {
 }
 
 ///|
+/// Borrow the original Query that supplies this bound occurrence.
+pub fn SourceDecision::query_acquisition(
+  self : Self,
+) -> @acquisition.QueryAcquisition? {
+  match self.read {
+    BoundDirect(_, @acquisition.QueryRoute(query), _, _) => Some(query)
+    _ => None
+  }
+}
+
+///|
 /// A fresh acquisition for the same coordinate cannot stand in for the
 /// original after a Query's completion has been bound.
 pub fn SourceDecision::matches_query_read(
   self : Self,
   original : @acquisition.QueryAcquisition,
 ) -> Bool {
-  self.read is BoundDirect(_, @acquisition.QueryRoute(query), _, _) &&
-  physical_equal(query, original)
+  self.query_acquisition() is Some(query) && physical_equal(query, original)
 }
 
 ///|

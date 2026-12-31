@@ -28,16 +28,18 @@ async fn InstalledNativeWholeTransport::validated_query(
   self : Self,
   command : @physical.CooperativeSourceCommand,
   run : @row_source_host.RowRun,
-  candidate : ClientDuckDBOrderCandidate?,
+  candidate : ClientDuckDBOrderPlan,
   responses : @local.InstalledWholeSourceResponses,
   current : () -> Bool,
   used : Ref[Int64],
   remaining : Ref[@duckdb_input.PhysicalResultLimits],
 ) -> Result[InstalledNativeWholeSelection, @source.ResidentSourceComputeIssue] noraise {
-  let fallback = WholeInput(NoOrderedCandidate)
-  guard candidate is Some({ acquisition, query, completion, }) else {
-    return Ok(fallback)
+  let { acquisition, query, completion, } = match candidate {
+    WholeSource(fallback) => return Ok(WholeInput(fallback))
+    OrderedSource(candidate) => candidate
   }
+  let fallback = reason =>
+    Ok(WholeInput(OrderedFallback(query.pushdown_steps, ResidualReason(reason))))
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let bounds = self.bounds.result
   guard ordered_validation_remainder(bounds, query.count, self.width)
@@ -50,7 +52,7 @@ async fn InstalledNativeWholeTransport::validated_query(
       limits.retention.max_work,
     )
     is Some(plan) else {
-    return Ok(fallback)
+    return fallback(ImplementationUnavailable)
   }
   let active = fn() {
     current() &&
@@ -78,7 +80,7 @@ async fn InstalledNativeWholeTransport::validated_query(
   }
   guard active() else { return Err(CooperativeAcquisition(SourceNotCurrent)) }
   if !supported.val {
-    return Ok(fallback)
+    return fallback(SemanticMismatch)
   }
   // The auxiliary witness has its own three fields, independent of the
   // projection width. The installed frame bytes, nodes and rows still apply.
@@ -160,7 +162,7 @@ async fn InstalledNativeWholeTransport::validated_query(
       guard active() else {
         return Err(CooperativeAcquisition(SourceNotCurrent))
       }
-      if value is WholeInput(OrderedCompanionRefused(_, _)) {
+      if value is WholeInput(OrderedFallback(_, @local.OrderedCompanionCapacity(_))) {
         // The witness has already used one row and three cells. A full
         // response must still fit this Read's remaining physical allowance.
         if n > after_witness.max_rows {

@@ -60,18 +60,48 @@ fn native_source_order_fixture(
       @acquisition.mode_input(@acquisition.source_acquisition_mode(source)),
     ),
   )
-  match
-    @duckdb.prepare_native_source_order(source, owner, declaration, {
-      max_entries: 100,
-      max_sql_bytes: 10000,
-      expressions: {
-        max_nodes: 100,
-        max_work: 10000,
-        max_depth: 100,
-        max_literal_nodes: 100,
-        max_literal_text_bytes: 1000,
+  let limits : @duckdb.NativeQueryLimits = {
+    max_entries: 100,
+    max_sql_bytes: 10000,
+    expressions: {
+      max_nodes: 100,
+      max_work: 10000,
+      max_depth: 100,
+      max_literal_nodes: 100,
+      max_literal_text_bytes: 1000,
+    },
+  }
+  let assessment = @planning.assess_checked_source_pushdown(
+    WholeInputRoute(source),
+    owner,
+    Some({
+      declaration,
+      assess: requirement => {
+        match requirement {
+          OrderKeys(_) => Exact
+          LimitRows(count~, ..) if count > 0L => Exact
+          _ => Residual(SemanticMismatch)
+        }
       },
-    }).bind(order => order.render("main", "records")) {
+    }),
+    {
+      work: limits.expressions.max_work,
+      bindings: limits.max_entries,
+      name_bytes: limits.max_sql_bytes,
+      expression: limits.expressions,
+    },
+  ).unwrap()
+  guard @planning.checked_ordered_source_take(assessment) is Some(take) else {
+    return None
+  }
+  match
+    @duckdb.prepare_checked_native_source_order(
+      source,
+      owner,
+      take,
+      @planning.checked_source_pushdown_steps(assessment)[:],
+      limits,
+    ).bind(order => order.render("main", "records")) {
     Ok(query) => Some({ program: identity, source, owner, query, })
     Err(@duckdb.UnsupportedShape) => None
     Err(_) => fail("ordered Source SQL fixture failed")

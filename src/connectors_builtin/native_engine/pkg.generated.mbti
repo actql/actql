@@ -2,6 +2,7 @@
 package "actql/actql/connectors_builtin/native_engine"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/client_local_host",
   "actql/actql/client_row_source_host",
   "actql/actql/connector_sdk",
@@ -56,7 +57,7 @@ pub fn InstalledNativeComputeRun::tasks(Self, () -> Bool) -> @client_local_host.
 
 pub enum InstalledNativeWholeFallback {
   NoOrderedCandidate
-  OrderedCompanionRefused(@client_row_source_host.RowHostIssue, @adapter.NativeSourceOrder)
+  OrderedFallback(ArrayView[@check_environment.SourcePushdownStepDecision], @client_local_host.InstalledSourceOrderStop)
 }
 
 pub struct InstalledNativeWholeInputLimits {
@@ -84,7 +85,7 @@ pub struct InstalledNativeWholeTransport {
 }
 pub fn InstalledNativeWholeTransport::acquisition_label(Self, Int32) -> String
 pub fn InstalledNativeWholeTransport::limits(Self) -> InstalledNativeWholeTransportLimits
-pub async fn InstalledNativeWholeTransport::read(Self, @remote_resident_host.ResidentSourceConfiguration, String, @client_row_source_host.RowRun, @client_local_host.InstalledWholeSourceResponses, () -> Bool, @ref.Ref[() -> Bool], prepared~ : @run_publication_host.PreparedClientProgram, capacity~ : @client_local_host.ClientInstalledWholeSourceCapacity) -> InstalledNativeWholeRead noraise
+pub async fn InstalledNativeWholeTransport::read(Self, @remote_resident_host.ResidentSourceConfiguration, String, @client_row_source_host.RowRun, @client_local_host.InstalledWholeSourceResponses, () -> Bool, @ref.Ref[() -> Bool], source_read~ : @client_local_host.ClientInstalledSourceRead, capacity~ : @client_local_host.ClientInstalledWholeSourceCapacity) -> InstalledNativeWholeRead noraise
 
 pub struct InstalledNativeWholeTransportLimits {
   max_sql_bytes : Int32

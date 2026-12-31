@@ -360,6 +360,8 @@ pub fn prepare_broad_receiving(BroadTable, Array[(String, PhysicalType)], Physic
 
 pub fn prepare_broad_scan(@lowering_relation.BoundPrepared, Int32, String, String, Int32, Int32) -> Result[BroadScan, NativeQueryIssue]
 
+pub fn prepare_checked_native_source_order(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, @query_planning.CheckedOrderedSourceTake, ArrayView[@check_environment.SourcePushdownStepDecision], NativeQueryLimits) -> Result[PreparedNativeSourceOrder, NativeQueryIssue]
+
 pub fn prepare_comparison_measurement(@value_admission.Value, Int32, @execution_relation.FixedInputGuardMeasureLimits) -> Result[ComparisonMeasurement, NativeDemandIssue]
 
 pub fn prepare_fixed_compute_join_stream(FixedCompute) -> Result[@execution_relation.FixedJoinStream?, @execution_relation.RowIssue]
@@ -413,8 +415,6 @@ pub fn prepare_native_receiving(NativeScan, PhysicalResultLimits, Int32, NativeV
 pub fn prepare_native_root_guard(NativeQuery, Int32) -> Result[NativeRootGuard, NativeRootGuardIssue]
 
 pub fn prepare_native_scan(NativeQuery, Int32, Int32) -> Result[NativeScan, NativeQueryIssue]
-
-pub fn prepare_native_source_order(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, @check_environment.SourcePushdown?, NativeQueryLimits) -> Result[PreparedNativeSourceOrder, NativeQueryIssue]
 
 pub fn prepare_ordered_validation(NativeSourceOrder, Int32, Int32, Int32, Int32) -> OrderedValidation?
 
@@ -796,7 +796,6 @@ pub(all) enum PhysicalType {
 }
 
 pub struct PreparedNativeSourceOrder {
-  assessment : @query_planning.CheckedSourcePushdown
   take : @query_planning.CheckedOrderedSourceTake
   // private fields
 }

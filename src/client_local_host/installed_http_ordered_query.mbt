@@ -33,20 +33,12 @@ pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(
   guard self.selected is OriginalWholeRead(read, original, acquisition, _) else {
     return Ok(None)
   }
-  match check_installed_source_read_current(read) {
+  let decision = match installed_whole_source_read_decision(read) {
     Err(issue) => return Err(OrderReadRefused(issue))
-    Ok(_) => ()
+    Ok(decision) => decision
   }
-  guard read.managed_run is Some((run, slot)) else {
-    return Err(OrderReadRefused(Retired))
-  }
-  let graph = match run.preparation {
-    Some(PlannedEffectManaged(_, plan)) => Some(plan.graph)
-    _ => run.captured_preparation.map(plan => plan.graph)
-  }
-  guard graph is Some(graph) &&
-    graph.direct_source_decision(slot) is Ok(decision) &&
-    decision.matches_whole_read(original) else {
+  guard decision.matches_whole_read(original) &&
+    read.managed_run is Some((run, _)) else {
     return Err(OrderReadRefused(ForeignOriginal))
   }
   guard decision.delivery is @graph.OrderedCandidate(candidate) else {
@@ -183,13 +175,12 @@ fn retain_installed_source_order_residual(
 }
 
 ///|
-/// Keep the optional companion's refusal on the actual Read. Public
-/// residual steps use the existing implementation availability reason.
-pub fn retain_installed_source_order_companion_refusal(
+/// Keep the abandoned candidate's reason on the Read that supplied the rows.
+pub fn retain_installed_source_order_fallback(
   read : ClientInstalledSourceRead,
   run : @row_source_host.RowRun,
   decisions : ArrayView[@environment.SourcePushdownStepDecision],
-  issue : @row_source_host.RowHostIssue,
+  stopped_by : InstalledSourceOrderStop,
 ) -> Result[Unit, ClientInstalledSourceReadIssue] {
   require_installed_source_read_current(read).bind(_ => {
     guard read.run is Some(original) &&
@@ -200,11 +191,7 @@ pub fn retain_installed_source_order_companion_refusal(
       read.order_residual is None else {
       return Err(ForeignOriginal)
     }
-    retain_installed_source_order_residual(
-      read,
-      decisions,
-      OrderedCompanionCapacity(issue),
-    )
+    retain_installed_source_order_residual(read, decisions, stopped_by)
     Ok(())
   })
 }

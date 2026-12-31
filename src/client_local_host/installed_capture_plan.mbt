@@ -120,6 +120,27 @@ fn installed_capture_source_decisions(
 }
 
 ///|
+/// The fragment borrows the bound Query of its receiving Task.
+fn installed_bound_task_query(
+  graph : @graph.CheckedDAG,
+  task : Int32,
+) -> @sourceviews.QueryAcquisition? {
+  guard graph.bound_source_decisions() is Ok(decisions) &&
+    graph.task_source_decisions(task) is Ok(receiving) else {
+    return None
+  }
+  for index in receiving {
+    guard decisions.at(index) is Some(decision) &&
+      decision.delivery is @graph.Completed(port, _) &&
+      port.task == task else {
+      continue
+    }
+    return decision.query_acquisition()
+  }
+  None
+}
+
+///|
 /// Consume the caller's already prepared original capture inventory; never
 /// reconstruct its queries/acquisitions merely to quote the same Source again.
 /// Provider/reader/physical and this constructor overlap must already be backed
@@ -323,6 +344,7 @@ fn prepare_installed_managed_capture_plan_owned(
       ordered_body,
       query_time=query_time.map(original => (original, request)),
       compute_rows=Some(rows),
+      selected_acquisition=Some(task => installed_bound_task_query(physical_graph, task)),
       complete_input_rows=Some(task => {
         installed_whole_input_rows_for_task(graph, task, whole_sources)
       }),

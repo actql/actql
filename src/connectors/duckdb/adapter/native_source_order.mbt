@@ -22,7 +22,7 @@ pub struct NativeSourceOrder {
 /// The same checked assessment can bind the Source decision and render its
 /// request. An assessment has no physical connection or completed receipt.
 pub struct PreparedNativeSourceOrder {
-  assessment : @planning.CheckedSourcePushdown
+  priv pushdown_steps : ArrayView[@environment.SourcePushdownStepDecision]
   take : @planning.CheckedOrderedSourceTake
   priv source : @sourcequery.SourceAcquisition
   priv owner : @lower.BoundPrepared
@@ -33,14 +33,15 @@ pub struct PreparedNativeSourceOrder {
 }
 
 ///|
-pub fn prepare_native_source_order(
+/// Lower only the ordered recipe already approved by the Source binder.
+pub fn prepare_checked_native_source_order(
   source : @sourcequery.SourceAcquisition,
   owner : @lower.BoundPrepared,
-  declaration : @environment.SourcePushdown?,
+  take : @planning.CheckedOrderedSourceTake,
+  pushdown_steps : ArrayView[@environment.SourcePushdownStepDecision],
   limits : NativeQueryLimits,
 ) -> Result[PreparedNativeSourceOrder, NativeQueryIssue] {
-  let input = @sourcequery.source_acquisition_input(source)
-  guard input is @pipeline.Input(index) &&
+  guard @sourcequery.source_acquisition_input(source) is @pipeline.Input(index) &&
     @lower.preparation_input_schema(@lower.bound_preparation(owner), index)
     is Some(schema) else {
     return Err(UnsupportedShape)
@@ -51,44 +52,10 @@ pub fn prepare_native_source_order(
     name_bytes: limits.max_sql_bytes,
     expression: limits.expressions,
   }
-  let ordered_kernel = Ref(Ok(None))
-  let assess = fn(
-    requirement : @planning.PushdownRequirement,
-  ) -> @environment.PushdownDecision {
-    match requirement {
-      OrderKeys(order) => {
-        let selected = source_numeric_order(
-          schema, owner, order, pushdown_limits,
-        )
-        ordered_kernel.val = selected
-        match selected {
-          Ok(Some(_)) => Exact
-          _ => Residual(SemanticMismatch)
-        }
-      }
-      // The paired whole-input scan makes independent match counting
-      // available. The shared receipt still requires its actual validation.
-      LimitRows(count~, ..) if count > 0L => Exact
-      _ => Residual(SemanticMismatch)
-    }
-  }
-  let assessment = match
-    @planning.assess_checked_source_pushdown(
-      WholeInputRoute(source),
-      owner,
-      Some({ declaration, assess, }),
-      pushdown_limits,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Planning(issue))
-  }
-  let kernel = match ordered_kernel.val {
-    Ok(Some(value)) => value
+  let kernel = match source_numeric_order(schema, owner, take.order, pushdown_limits) {
+    Ok(Some(kernel)) => kernel
     Ok(None) => return Err(UnsupportedShape)
     Err(issue) => return Err(Planning(issue))
-  }
-  guard @planning.checked_ordered_source_take(assessment) is Some(take) else {
-    return Err(UnsupportedShape)
   }
   let columns = Array::makei(@schema.field_count(schema), index => {
     @schema.reference_name(@schema.field_at(schema, index).unwrap().name)
@@ -102,7 +69,7 @@ pub fn prepare_native_source_order(
     return Err(UnsupportedShape)
   }
   Ok({
-    assessment,
+    pushdown_steps,
     take,
     source,
     owner,
@@ -120,7 +87,7 @@ pub fn PreparedNativeSourceOrder::render(
   table : String,
 ) -> Result[NativeSourceOrder, NativeQueryIssue] {
   let {
-    assessment,
+    pushdown_steps,
     take,
     source,
     owner,
@@ -175,7 +142,7 @@ pub fn PreparedNativeSourceOrder::render(
     take_step,
     output_step,
     output_columns,
-    pushdown_steps: @planning.checked_source_pushdown_steps(assessment)[:],
+    pushdown_steps,
     source,
     owner,
   })

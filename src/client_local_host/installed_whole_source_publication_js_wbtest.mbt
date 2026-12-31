@@ -579,7 +579,7 @@ async fn check_whole_source_publication_fixture(
         )
       }
       let steps = prepared_order.decision.pushdown_steps()
-      retain_installed_source_order_companion_refusal(read, run, steps, issue).unwrap()
+      retain_installed_source_order_fallback(read, run, steps, OrderedCompanionCapacity(issue)).unwrap()
       assert_true(
         read.order_residual
         is Some(

@@ -520,7 +520,7 @@ fn prepare_client_query_acquisition_prefix(
     task_count=Some(task + 1),
     selected_task=Some(task),
     infer_prefix=Some((task, capture)),
-    selected_acquisition=Some((task, query)),
+    selected_acquisition=Some(receiver => if receiver == task { Some(query) } else { None }),
     registered_rows~,
     query_time~,
     complete_input_rows=None,
@@ -594,7 +594,7 @@ fn prepare_client_local_sequences_owned(
   source_free_max_work~ : Int32? = None,
   infer_prefix~ : (Int32, Int32)? = None,
   selected_task~ : Int32? = None,
-  selected_acquisition~ : (Int32, @sourceviews.QueryAcquisition)? = None,
+  selected_acquisition~ : ((Int32) -> @sourceviews.QueryAcquisition?)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
   compute_rows~ : InstalledComputeRows? = None,
   complete_input_rows~ : ((Int32) -> Int32?)?,
@@ -736,10 +736,7 @@ fn prepare_client_local_sequences_owned(
         )
     }
     guard task_limits is Some(task_limits) else { return Err(Unsupported) }
-    let acquisition = selected_acquisition.bind(pair => {
-      let (receiver, query) = pair
-      if receiver == task { Some(query) } else { None }
-    })
+    let acquisition = selected_acquisition.bind(original => original(task))
     // A complete Source lends its input domain before filtering. Query and
     // retained-task ceilings remain independent, even when they are lower.
     let complete_rows = complete_input_rows.bind(bound => bound(task))

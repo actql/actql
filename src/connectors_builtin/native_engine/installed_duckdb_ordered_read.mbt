@@ -24,66 +24,71 @@ priv struct ClientDuckDBOrderCandidate {
 }
 
 ///|
-/// Compile a candidate against this original Source acquisition.
-/// The reader checks the allowance before sending the ordered request.
+priv enum ClientDuckDBOrderPlan {
+  WholeSource(InstalledNativeWholeFallback)
+  OrderedSource(ClientDuckDBOrderCandidate)
+}
+
+///|
+/// Compile the bound candidate for the existing Read and SQL transport.
 fn client_duckdb_order_candidate(
   capacity : @local.ClientInstalledWholeSourceCapacity,
+  decision : @strategy_view.SourceDecision,
   database_schema : String,
   table : String,
   sql_bytes : Int32,
-) -> Result[ClientDuckDBOrderCandidate?, @planning.QueryPlanningIssue] {
+) -> Result[ClientDuckDBOrderPlan, @planning.QueryPlanningIssue] {
+  guard decision.delivery is @strategy_view.OrderedCandidate(candidate) else {
+    return Ok(WholeSource(NoOrderedCandidate))
+  }
+  let steps = decision.pushdown_steps()
+  let refusal = reason => Ok(WholeSource(OrderedFallback(steps, ResidualReason(reason))))
   let source = @local.installed_whole_source_original(capacity)
   let acquisition = @local.installed_whole_source_acquisition(capacity)
-  let program = @row_source_host.row_input_program(acquisition)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let schema = @row_source_host.row_input_acquisition_schema(acquisition)
-  let work = limits.retention.max_work
   let width = @schema.field_count(schema)
-  guard @schema.all_fields_required(schema) &&
-    width > 0 &&
-    width <= limits.wire.max_columns else {
-    return Ok(None)
+  if width > limits.wire.max_columns {
+    return refusal(ImplementationUnavailable)
   }
-  // The bounded output quote below covers immediate scalar cells. Wider
-  // carrier families retain their existing physical evaluation.
+  guard @schema.all_fields_required(schema) && width > 0 else {
+    return refusal(SemanticMismatch)
+  }
+  // The bounded output quote covers immediate scalar cells only.
   for index in 0..<width {
-    match
-      @schema.field_contract(@schema.field_at(schema, index).unwrap()).shape {
+    match @schema.field_contract(@schema.field_at(schema, index).unwrap()).shape {
       @contract.Number | @contract.Boolean => ()
-      _ => return Ok(None)
+      _ => return refusal(SemanticMismatch)
     }
   }
-  let owner = @row_source_host.row_input_bound_owner(acquisition)
-  let mode = @sourceviews.source_acquisition_mode(source)
-  let declaration = @context.program_identity_source_pushdown(
-    program,
-    @sourceviews.selected_contract(@sourceviews.mode_input(mode)),
-  )
-  let order = match
-    @duckdb_input.prepare_native_source_order(source, owner, declaration, {
-      max_entries: work,
+  let order = match @duckdb_input.prepare_checked_native_source_order(
+    source,
+    @row_source_host.row_input_bound_owner(acquisition),
+    candidate.take,
+    steps,
+    {
+      max_entries: limits.retention.max_work,
       max_sql_bytes: sql_bytes,
       expressions: {
         max_nodes: limits.retention.max_nodes,
-        max_work: work,
+        max_work: limits.retention.max_work,
         max_depth: limits.retention.max_depth,
         max_literal_nodes: limits.retention.max_nodes,
         max_literal_text_bytes: limits.retention.max_text_bytes,
       },
-    }) {
+    },
+  ).bind(order => order.render(database_schema, table)) {
     Ok(value) => value
     Err(Planning(issue)) => return Err(issue)
-    Err(_) => return Ok(None)
+    Err(Limit | InvalidLimits) => return refusal(ImplementationUnavailable)
+    Err(_) => return refusal(SemanticMismatch)
   }
   guard @row_source_host.row_input_ordered_output_context(
-      acquisition,
-      order.take.output_step,
-    )
-    is Ok(completion) &&
-    order.render(database_schema, table) is Ok(query) else {
-    return Ok(None)
+    acquisition, candidate.take.output_step,
+  ) is Ok(completion) else {
+    return refusal(SemanticMismatch)
   }
-  Ok(Some({ acquisition, query, completion, }))
+  Ok(OrderedSource({ acquisition, query: order, completion, }))
 }
 
 ///|
@@ -141,7 +146,9 @@ fn reserve_ordered_read(
     }) {
     Ok(value) => value
     Err(issue) if issue.is_memory_limit() =>
-      return Ok(WholeInput(OrderedCompanionRefused(issue, query)))
+      return Ok(WholeInput(
+        OrderedFallback(query.pushdown_steps, @local.OrderedCompanionCapacity(issue)),
+      ))
     Err(issue) => return Err(issue)
   }
   let output = match
