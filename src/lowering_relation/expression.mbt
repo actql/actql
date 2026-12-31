@@ -360,6 +360,11 @@ fn expression_borrowed_result_nodes(
   let next = remaining - 1
   match value.contract.shape {
     @contract.Number | @contract.Boolean => next
+    @contract.Signed64 =>
+      match value.body {
+        Field(_, @relation.InputField(_)) | Literal(_) | TypedNull => next
+        _ => -1
+      }
     @contract.Text(_) =>
       match value.body {
         Field(_, @relation.InputField(_)) | TypedNull => next

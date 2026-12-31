@@ -397,9 +397,9 @@ fn intrinsic_join_row_bound(
     @join.Left => left * Int64::max(1L, right)
     @join.Right => Int64::max(1L, left) * right
     @join.Semi | @join.Anti => left
-    // Full Join execution remains outside this specialization's supported
-    // route; retain only its existing checked literal guard proof.
-    @join.Full => return declared_join_row_bound(output_guard, 2)
+    // With a and b matched rows, there are at most a*b pairs plus all
+    // unmatched rows. The maximum is at a corner of [0,left] x [0,right].
+    @join.Full => Int64::max(left * right, left + right)
   }
   let intrinsic = if kind is @join.Inner && (left == 0L || right == 0L) {
     0L

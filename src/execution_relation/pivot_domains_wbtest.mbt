@@ -86,6 +86,68 @@ fn pivot_domain_value_equal(
 }
 
 ///|
+test "pivot INT64 sum shares exact accumulation and final overflow" {
+  let owner = pivot_domain_owner_with(
+    @contract.primitive(NumberType, nullable=false),
+    @contract.primitive(Signed64Type, nullable=true),
+    "sum",
+  )
+  let rows = [
+    input_cursor(
+      (
+        #|{"id":1,"status":"open","amount":"9223372036854775807"}
+      ),
+    ),
+    input_cursor(
+      (
+        #|{"id":1,"status":"open","amount":"1"}
+      ),
+    ),
+    input_cursor(
+      (
+        #|{"id":1,"status":"open","amount":"-1"}
+      ),
+    ),
+    input_cursor(
+      (
+        #|{"id":2,"status":"open","amount":null}
+      ),
+    ),
+  ]
+  let limits : SequenceExecutionLimits = {
+    rows: run_limits(),
+    max_work: 100000,
+    max_frames: 100,
+  }
+  let selected = pivot_generated(owner)
+  let input = capture_input(
+    owner,
+    0,
+    rows,
+    max_rows=4,
+    limits.rows.input_values,
+  ).unwrap()
+  let completed = execute_generated_sequence(selected, [input], limits).unwrap()
+  let output = test_row_output(completed_output(completed, Step(0)).unwrap())
+  assert_eq(output.names, ["id", "open"])
+  assert_true(
+    output.rows[0][1] is Captured(@admitted.Signed64(9223372036854775807L)),
+  )
+  assert_true(output.rows[1][1] is Null)
+  let overflowing = capture_input(
+    owner,
+    0,
+    [rows[0], rows[1]],
+    max_rows=2,
+    limits.rows.input_values,
+  ).unwrap()
+  assert_true(
+    execute_generated_sequence(selected, [overflowing], limits)
+    is Err(Rows(0, Signed64SumOutOfRange)),
+  )
+}
+
+///|
 test "pivot min and max cover every AuthorOrderable value domain" {
   let cases = [
     ("{\"type\":\"string\",\"nullable\":true}", "\"a\"", "\"z\""),

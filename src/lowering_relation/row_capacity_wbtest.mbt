@@ -56,6 +56,19 @@ test "intrinsic joins account for unmatched rows and empty sides" {
       Some(left),
     )
   }
+  for
+    (left, right, bound) in [
+      (0, 0, 0),
+      (0, 3, 3),
+      (3, 0, 3),
+      (1, 1, 2),
+      (2, 3, 6),
+    ] {
+    assert_eq(
+      intrinsic_join_row_bound_fixture(@join.Full, None, [left, right]),
+      Some(bound),
+    )
+  }
 }
 
 ///|
@@ -86,6 +99,16 @@ test "intrinsic join bounds preserve guard minima and representation limits" {
   )
   assert_eq(
     intrinsic_join_row_bound_fixture(@join.Inner, Some(@join.Literal(100L)), [
+      2147483647, 2147483647,
+    ]),
+    Some(100),
+  )
+  assert_eq(
+    intrinsic_join_row_bound_fixture(@join.Full, None, [2147483647, 2147483647]),
+    None,
+  )
+  assert_eq(
+    intrinsic_join_row_bound_fixture(@join.Full, Some(@join.Literal(100L)), [
       2147483647, 2147483647,
     ]),
     Some(100),

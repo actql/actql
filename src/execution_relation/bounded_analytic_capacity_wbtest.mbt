@@ -47,7 +47,7 @@ test "bounded analytic quote preserves staged frame Text before output admission
     max_work: 10000000,
   }
   assert_eq(
-    bounded_analytic_staged_text_capacity(kernel, limits),
+    bounded_analytic_staged_result_capacity(kernel, limits),
     Some(52454400L),
   )
   let tiny = {
@@ -58,8 +58,8 @@ test "bounded analytic quote preserves staged frame Text before output admission
     },
   }
   assert_eq(
-    bounded_analytic_staged_text_capacity(kernel, tiny),
-    bounded_analytic_staged_text_capacity(kernel, limits),
+    bounded_analytic_staged_result_capacity(kernel, tiny),
+    bounded_analytic_staged_result_capacity(kernel, limits),
   )
   let measure : FixedInputGuardMeasureLimits = {
     max_work: 100000,
@@ -89,11 +89,11 @@ test "staged analytic StringAgg calls share one control budget for text bytes" {
   // Two calls x ten rows x 256 bytes per Value node, plus 41 shared
   // UTF-8 bytes x 8. The budget is shared across both calls and all rows.
   assert_eq(
-    bounded_analytic_staged_text_capacity(kernel, { ..base, max_work: 41, }),
+    bounded_analytic_staged_result_capacity(kernel, { ..base, max_work: 41, }),
     Some(5448L),
   )
   assert_eq(
-    bounded_analytic_staged_text_capacity(kernel, { ..base, max_work: 40, }),
+    bounded_analytic_staged_result_capacity(kernel, { ..base, max_work: 40, }),
     Some(5440L),
   )
 }

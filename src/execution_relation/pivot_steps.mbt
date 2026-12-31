@@ -17,8 +17,7 @@ priv struct PivotEvaluation[T] {
   step : Int32
   accept_row : (Array[Value], Int32) -> Result[Unit, RowIssue]
   function : @relation.AggregateFunction
-  decimal_sum_scale : Int32?
-  numeric_required : Bool
+  reduction_kind : PivotReduction
   fill : Value
   names : Array[String]
   ordinals : Map[String, Int32]
@@ -54,6 +53,7 @@ priv struct PivotEvaluation[T] {
   mut counts : Array[Int32]
   mut selected : Array[Value?]
   mut sums : Array[String?]
+  mut signed64_sums : Array[Signed64Sum]
   mut numeric_values : Array[Array[Double]]
   mut member_axis : Int32
   mut member_value : Value
@@ -81,21 +81,13 @@ fn[T : RelationRows] start_pivot_evaluation(
   step : Int32,
   accept_row : (Array[Value], Int32) -> Result[Unit, RowIssue],
 ) -> Result[PivotEvaluation[T], RowIssue] {
-  guard @lower.kernel_pivot(kernel) is Some(pivot) else {
+  guard @lower.kernel_pivot(kernel) is Some(pivot) &&
+    pivot_reduction(pivot) is Some(reduction_kind) else {
     return Err(InvalidRows)
   }
-  let function = @lower.pivot_function(pivot)
-  let decimal_sum_scale = match function {
-    @relation.Sum =>
-      match @lower.pivot_result_contract(pivot).shape {
-        @contract.Decimal(precision=38, scale~) => Some(scale)
-        _ => None
-      }
-    _ => None
-  }
-  let numeric_required = pivot_requires_numeric_observation(pivot)
-  if !pivot_execution_supported_with_profile(pivot, numeric is Some(_)) ||
-    (numeric_required && (numeric is None || step < 0)) {
+  if reduction_kind is ObserveNumber &&
+    @lower.pivot_axis_count(pivot) > 0 &&
+    (numeric is None || step < 0) {
     return Err(InvalidRows)
   }
   if max_rows < 0 ||
@@ -117,9 +109,8 @@ fn[T : RelationRows] start_pivot_evaluation(
     numeric,
     step,
     accept_row,
-    function,
-    decimal_sum_scale,
-    numeric_required,
+    function: @lower.pivot_function(pivot),
+    reduction_kind,
     fill: pivot_fill_value(pivot),
     names: input.field_names(),
     ordinals: Map([]),
@@ -152,6 +143,7 @@ fn[T : RelationRows] start_pivot_evaluation(
     counts: [],
     selected: [],
     sums: [],
+    signed64_sums: [],
     numeric_values: [],
     member_axis: -1,
     member_value: Null,
@@ -189,6 +181,7 @@ fn[T] close_pivot_evaluation(state : PivotEvaluation[T]) -> Unit {
     close_stepped_row_retention(cursor)
     state.row_retention = None
   }
+  state.signed64_sums = []
   state.row = []
   state.closed = true
 }
@@ -306,6 +299,18 @@ fn[T : RelationRows] advance_pivot_evaluation_impl(
           !reserve_slots(s.workspace, axis_count) ||
           !reserve_slots(s.workspace, axis_count) {
           return Err(RowLimit)
+        }
+        // One accumulator per axis is reused across all groups. The two
+        // words stay charged to the operation workspace until completion.
+        if s.reduction_kind is SumSigned64 {
+          if axis_count > (s.workspace.limit - s.workspace.live) / 2 ||
+            !reserve_slots(s.workspace, axis_count * 2) {
+            return Err(RowLimit)
+          }
+          s.signed64_sums = Array::makei(axis_count, _ => {
+            high: 0L,
+            low: 0UL,
+          })
         }
         s.phase = 1
         return Ok(None)
@@ -615,21 +620,26 @@ fn[T : RelationRows] advance_pivot_evaluation_impl(
         !spend_control(s.control, 1) ||
         !reserve_slots(s.workspace, axis_count) ||
         !reserve_slots(s.workspace, axis_count) ||
-        (
-          (s.decimal_sum_scale is Some(_) || s.numeric_required) &&
-          !reserve_slots(s.workspace, axis_count)
-        ) ||
         !reserve_slots(s.workspace, output_width) {
         return Err(RowLimit)
       }
       let group = s.groups[pivot_group_at(s)]
       s.counts = Array::make(axis_count, 0)
       s.selected = Array::make(axis_count, None)
-      s.sums = Array::make(axis_count, None)
-      s.numeric_values = if s.numeric_required {
-        Array::makei(axis_count, _ => [])
-      } else {
-        []
+      match s.reduction_kind {
+        SumDecimal(_) => {
+          if !reserve_slots(s.workspace, axis_count) {
+            return Err(RowLimit)
+          }
+          s.sums = Array::make(axis_count, None)
+        }
+        ObserveNumber => {
+          if !reserve_slots(s.workspace, axis_count) {
+            return Err(RowLimit)
+          }
+          s.numeric_values = Array::makei(axis_count, _ => [])
+        }
+        SelectValue | SumSigned64 => ()
       }
       s.position = group.start
       s.row_retained = false
@@ -686,7 +696,7 @@ fn[T : RelationRows] advance_pivot_evaluation_impl(
     }
     // Seal the selected numeric occurrence domains, one axis per advance.
     _ => {
-      if !s.numeric_required || s.index >= axis_count {
+      if !(s.reduction_kind is ObserveNumber) || s.index >= axis_count {
         return Ok(Some(s.output_names))
       }
       guard s.numeric is Some(execution) else { return Err(InvalidRows) }
@@ -763,21 +773,31 @@ fn[T : RelationRows] pivot_advance_member(
             s.member_phase = 1
           }
         @relation.Sum | @relation.Avg =>
-          if s.numeric_required {
-            guard value is Number(number) else { return Err(InvalidRows) }
-            if !reserve_slots(s.workspace, 1) {
-              return Err(RowLimit)
+          match s.reduction_kind {
+            ObserveNumber => {
+              guard value is Number(number) else { return Err(InvalidRows) }
+              if !reserve_slots(s.workspace, 1) {
+                return Err(RowLimit)
+              }
+              s.numeric_values[axis].push(number)
+              s.position += 1
             }
-            s.numeric_values[axis].push(number)
-            s.position += 1
-          } else {
-            guard value is Captured(@admitted.Decimal(decimal)) &&
-              s.decimal_sum_scale is Some(scale) &&
-              decimal.scale == scale else {
-              return Err(InvalidRows)
+            SumDecimal(scale) => {
+              guard value is Captured(@admitted.Decimal(decimal)) &&
+                decimal.scale == scale else {
+                return Err(InvalidRows)
+              }
+              s.contributor = decimal.coefficient
+              s.member_phase = 5
             }
-            s.contributor = decimal.coefficient
-            s.member_phase = 5
+            SumSigned64 => {
+              guard value is Captured(@admitted.Signed64(integer)) else {
+                return Err(InvalidRows)
+              }
+              s.signed64_sums[axis].add(integer)
+              s.position += 1
+            }
+            SelectValue => return Err(InvalidRows)
           }
         _ => return Err(InvalidRows)
       }
@@ -911,28 +931,37 @@ fn[T : RelationRows] pivot_advance_output(
     s.index += 1
     return Ok(None)
   }
-  let value = match s.function {
-    @relation.Count => Number(s.counts[index].to_double())
-    @relation.Sum | @relation.Avg if s.numeric_required =>
+  let value = match s.reduction_kind {
+    SelectValue =>
+      if s.function is @relation.Count {
+        Number(s.counts[index].to_double())
+      } else {
+        s.selected[index].unwrap_or(s.fill)
+      }
+    ObserveNumber =>
       match pivot_advance_numeric(s, index) {
         Err(issue) => return Err(issue)
         Ok(None) => return Ok(None)
         Ok(Some(value)) => value
       }
-    @relation.Sum =>
+    SumDecimal(scale) =>
       match s.sums[index] {
         None => s.fill
-        Some(coefficient) => {
-          guard s.decimal_sum_scale is Some(scale) else {
-            return Err(InvalidRows)
-          }
+        Some(coefficient) =>
           match @admitted.decimal_from_coefficient(coefficient, 38, scale) {
             Some(value) => Captured(value)
             None => return Err(Aggregation(ArithmeticFailure))
           }
+      }
+    SumSigned64 =>
+      if s.counts[index] == 0 {
+        s.fill
+      } else {
+        match s.signed64_sums[index].take() {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
         }
       }
-    _ => s.selected[index].unwrap_or(s.fill)
   }
   s.row.push(value)
   s.index += 1

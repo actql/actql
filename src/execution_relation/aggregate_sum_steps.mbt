@@ -256,14 +256,41 @@ fn[T : IndexedRows] advance_aggregate_endpoint(
 
 ///|
 // A signed 128-bit accumulator is sufficient for an Int32-bounded number
-// of Int64 operands. Reserve both words before retaining the continuation.
+// of Int64 operands. Each owner reserves both words for every live sum.
+priv struct Signed64Sum {
+  mut high : Int64
+  mut low : UInt64
+}
+
+///|
+fn Signed64Sum::add(self : Signed64Sum, contributor : Int64) -> Unit {
+  let low = self.low + contributor.reinterpret_as_uint64()
+  let carry = if low < self.low { 1L } else { 0L }
+  let sign = if contributor < 0L { -1L } else { 0L }
+  self.high += sign + carry
+  self.low = low
+}
+
+///|
+fn Signed64Sum::take(self : Signed64Sum) -> Result[Value, RowIssue] {
+  let result = self.low.reinterpret_as_int64()
+  let high = self.high
+  self.high = 0L
+  self.low = 0UL
+  let expected_high = if result < 0L { -1L } else { 0L }
+  if high != expected_high {
+    return Err(Signed64SumOutOfRange)
+  }
+  Ok(Captured(@admitted.signed64_value(result)))
+}
+
+///|
 priv struct AggregateSigned64Sum {
   values : Array[Value]
   control : ControlBudget
   storage : SlotScope
   mut index : Int32
-  mut high : Int64
-  mut low : UInt64
+  sum : Signed64Sum
   mut closed : Bool
 }
 
@@ -279,8 +306,7 @@ fn start_aggregate_signed64_sum(
     control,
     storage,
     index: 0,
-    high: 0L,
-    low: 0UL,
+    sum: { high: 0L, low: 0UL, },
     closed: false,
   })
 }
@@ -303,12 +329,7 @@ fn advance_aggregate_signed64_sum(
     if state.index == 0 {
       return Ok(Some(Null))
     }
-    let result = state.low.reinterpret_as_int64()
-    let expected_high = if result < 0L { -1L } else { 0L }
-    if state.high != expected_high {
-      return Err(Signed64SumOutOfRange)
-    }
-    return Ok(Some(Captured(@admitted.signed64_value(result))))
+    return state.sum.take().map(value => Some(value))
   }
   if !spend_control(state.control, 1) {
     close_aggregate_signed64_sum(state)
@@ -318,11 +339,7 @@ fn advance_aggregate_signed64_sum(
     close_aggregate_signed64_sum(state)
     return Err(InvalidRows)
   }
-  let low = state.low + contributor.reinterpret_as_uint64()
-  let carry = if low < state.low { 1L } else { 0L }
-  let sign = if contributor < 0L { -1L } else { 0L }
-  state.high += sign + carry
-  state.low = low
+  state.sum.add(contributor)
   state.index += 1
   Ok(None)
 }

@@ -7,13 +7,29 @@ fn pivot_fill_value(pivot : @lower.PreparedPivot) -> Value {
 }
 
 ///|
-fn pivot_requires_numeric_observation(pivot : @lower.PreparedPivot) -> Bool {
-  @lower.pivot_axis_count(pivot) > 0 &&
-  (
-    @lower.pivot_function(pivot) is @relation.Sum ||
-    @lower.pivot_function(pivot) is @relation.Avg
-  ) &&
-  @lower.pivot_result_contract(pivot).shape is @contract.Number
+priv enum PivotReduction {
+  SelectValue
+  ObserveNumber
+  SumDecimal(Int32)
+  SumSigned64
+}
+
+///|
+fn pivot_reduction(pivot : @lower.PreparedPivot) -> PivotReduction? {
+  let shape = @lower.pivot_result_contract(pivot).shape
+  match @lower.pivot_function(pivot) {
+    @relation.Count | @relation.Min | @relation.Max | @relation.First =>
+      Some(SelectValue)
+    @relation.Sum =>
+      match shape {
+        @contract.Decimal(precision=38, scale~) => Some(SumDecimal(scale))
+        @contract.Signed64 => Some(SumSigned64)
+        @contract.Number => Some(ObserveNumber)
+        _ => None
+      }
+    @relation.Avg if shape is @contract.Number => Some(ObserveNumber)
+    _ => None
+  }
 }
 
 ///|
@@ -33,19 +49,10 @@ fn pivot_execution_supported_with_profile(
   pivot : @lower.PreparedPivot,
   numeric : Bool,
 ) -> Bool {
-  match @lower.pivot_function(pivot) {
-    @relation.Count | @relation.Min | @relation.Max | @relation.First => true
-    @relation.Sum =>
-      @lower.pivot_result_contract(pivot).shape
-      is @contract.Decimal(precision=38, ..) ||
-      (
-        (numeric || @lower.pivot_axis_count(pivot) == 0) &&
-        @lower.pivot_result_contract(pivot).shape is @contract.Number
-      )
-    @relation.Avg =>
-      (numeric || @lower.pivot_axis_count(pivot) == 0) &&
-      @lower.pivot_result_contract(pivot).shape is @contract.Number
-    _ => false
+  match pivot_reduction(pivot) {
+    Some(ObserveNumber) => numeric || @lower.pivot_axis_count(pivot) == 0
+    Some(_) => true
+    None => false
   }
 }
 

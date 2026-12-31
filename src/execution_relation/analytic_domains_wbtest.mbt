@@ -567,6 +567,53 @@ test "navigation default preserves NULL in an existing row and ignores undemande
 }
 
 ///|
+test "INT64 navigation borrows original cells and prices the constructed default" {
+  let number = @contract.primitive(NumberType, nullable=false)
+  let integer = @contract.primitive(Signed64Type, nullable=true)
+  let owner = analytic_domain_owner(
+    number,
+    number,
+    integer,
+    (
+      #|"analytic":{"partition_by":[],"order_by":[{"ordered":"asc"}],"frame":{"start":"unbounded_preceding","end":"unbounded_following"},"functions":{"previous":{"fn":"lag","expr":{"field":"value"},"default":{"cast":{"value":{"literal":0},"target":{"type":"int64"}}}},"following":{"fn":"lead","expr":{"field":"value"}},"first":{"fn":"first_value","expr":{"field":"value"}},"last":{"fn":"last_value","expr":{"field":"value"}}}}
+    ),
+  )
+  let kernel = row_kernel(owner, 0)
+  guard bounded_analytic_staged_layout(kernel) is Some((_, scalar_nodes)) else {
+    fail("INT64 navigation did not qualify for bounded input")
+  }
+  assert_eq(scalar_nodes, 1L)
+  let limits = string_group_constructor_limits()
+  let expected = execution_capacity_inventory_bytes([
+    { unit: ValueNodeSlots, count: limits.rows.max_rows.to_int64(), copies: 1, },
+  ])
+  assert_eq(bounded_analytic_staged_result_capacity(kernel, limits), expected)
+  let int = n => Captured(@admitted.signed64_value(n))
+  let table = run_analytic_domain(owner, [
+    analytic_domain_row(1, Number(1), Number(1), int(9007199254740993L)),
+    analytic_domain_row(2, Number(1), Number(2), Null),
+    analytic_domain_row(3, Number(1), Number(3), int(-1L)),
+  ])
+  for
+    (name, values) in [
+      ("previous", [int(0L), int(9007199254740993L), Null]),
+      ("following", [Null, int(-1L), Null]),
+      (
+        "first",
+        [int(9007199254740993L), int(9007199254740993L), int(9007199254740993L)],
+      ),
+      ("last", [int(-1L), int(-1L), int(-1L)]),
+    ] {
+    let column = analytic_domain_column(table, name)
+    assert_eq(
+      table.rows.map(row => object_result_wire(row[column])),
+      values.map(object_result_wire),
+      msg=name,
+    )
+  }
+}
+
+///|
 test "NTILE uses complete positions and PERCENT_RANK keeps authored peers" {
   let number = @contract.primitive(NumberType, nullable=false)
   let owner = analytic_domain_owner(

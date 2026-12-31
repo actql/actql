@@ -217,17 +217,7 @@ fn bounded_scalar_group_borrows_input(kernel : @lower.PreparedKernel) -> Bool {
         // Walk the checked expression without copying a branch view. Only
         // the result can be borrowed; its Fragment still funds evaluation.
         if !@lower.expression_result_borrows_payload(expression) {
-          // Keep the existing direct scalar fields and literals (including
-          // Signed64) outside the proof's Number/Boolean/Text domain.
-          if @lower.expression_view_entries(expression) != 0 {
-            return false
-          }
-          match @lower.expression_body(expression) {
-            @lower.Field(_, @relation.InputField(_))
-            | @lower.Literal(_)
-            | @lower.TypedNull => ()
-            _ => return false
-          }
+          return false
         }
     }
   }
@@ -310,8 +300,7 @@ pub fn bounded_join_borrows_input(kernel : @lower.PreparedJoinKernel) -> Bool {
   let step = @lower.join_kernel_step(kernel)
   let profile = @lower.join_kernel_profile(kernel)
   let kind = @lower.inner_join_kind(profile)
-  guard kind != @join.Full &&
-    @lower.inner_join_key_count(profile) > 0 &&
+  guard @lower.inner_join_key_count(profile) > 0 &&
     @lower.node_at(owner, step) is Some(node) &&
     @lower.node_input_count(node) == 2 &&
     @lower.preparation_schema_at(owner, @pipeline.Step(step)) is Some(output) &&
@@ -496,13 +485,16 @@ pub fn generated_bounded_sequence_capacity(
         @schema.all_fields_required(schema)
       for field in 0..<@schema.field_count(input) {
         match @schema.field_at(input, field).unwrap().contract.shape {
-          @contract.Number | @contract.Boolean | @contract.Text(_) => ()
+          @contract.Number
+          | @contract.Boolean
+          | @contract.Signed64
+          | @contract.Text(_) => ()
           _ => borrowed = false
         }
       }
       for field in 0..<@schema.field_count(schema) {
         match @schema.field_at(schema, field).unwrap().contract.shape {
-          @contract.Number | @contract.Boolean => ()
+          @contract.Number | @contract.Boolean | @contract.Signed64 => ()
           // Match the checked index identity: canonical schema order is
           // independent of PIVOT index order. Text aggregates stay excluded.
           @contract.Text(_) => {
@@ -647,12 +639,12 @@ pub fn generated_bounded_sequence_capacity(
       .unwrap_or(false)
     _ => false
   }
-  let borrowed_analytic = match operation {
-    @lower.RowStep(kernel) =>
-      bounded_analytic_borrows_input(kernel) &&
-      bounded_group_step_supported(generated, kernel)
-    _ => false
+  let staged_analytic = match operation {
+    @lower.RowStep(kernel) if bounded_group_step_supported(generated, kernel) =>
+      bounded_analytic_staged_result_capacity(kernel, limits)
+    _ => None
   }
+  let borrowed_analytic = staged_analytic is Some(_)
   let borrowed_number_group = match operation {
     @lower.RowStep(kernel) =>
       bounded_number_group_borrows_input(kernel) &&
@@ -812,10 +804,9 @@ pub fn generated_bounded_sequence_capacity(
       borrowed_string_group,
   )
   guard ordinary is Some(ordinary) else { return None }
-  let ordinary = if borrowed_analytic {
-    guard operation is @lower.RowStep(kernel) &&
-      bounded_analytic_staged_text_capacity(kernel, limits) is Some(staged) &&
-      generated_sequence_capacity(generated, limits, measurement) is Some(full) &&
+  let ordinary = if staged_analytic is Some(staged) {
+    guard generated_sequence_capacity(generated, limits, measurement)
+      is Some(full) &&
       full.retained_bytes >= ordinary.retained_bytes &&
       checked_preparation_add_product(ordinary.execution_bytes, staged, 1L)
       is Some(execution) &&
