@@ -5773,7 +5773,7 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly, accepta
 }
 
 type EngineTaskAttempt = {task: number; attempt: number; logical_step_ids: string[];
-  candidates: {state: string}[]};
+  strategy_revision: number; candidates: {state: string; registration: string}[]};
 type EngineRunPlan = {
   run_ref: RunReference;
   plan_view: {logical_map: {steps: {step_id: string; operator: string | null}[]}};
@@ -5791,9 +5791,16 @@ function checkEngineRunPlan(
   assert(tasks, 'The recovered Run projects its observed task attempts');
   assert.equal(new Set(tasks.map(item => item.task)).size, tasks.length,
     'Every observed task has exactly one attempt');
+  const selectedRegistration = (item: EngineTaskAttempt) => {
+    const selected = item.candidates.filter(candidate => candidate.state === 'selected');
+    assert.equal(selected.length, 1);
+    assert(typeof selected[0].registration === 'string' && selected[0].registration.length > 0);
+    return selected[0].registration;
+  };
   for (const item of tasks) {
     assert.equal(item.attempt, 1);
-    assert.equal(item.candidates.filter(candidate => candidate.state === 'selected').length, 1);
+    assert(Number.isSafeInteger(item.strategy_revision) && item.strategy_revision >= 0);
+    selectedRegistration(item);
     assert(item.logical_step_ids.length > 0 && item.logical_step_ids.every(id => logicalSteps.has(id)));
   }
   for (const before of waiting.execution_attempts ?? []) {
@@ -5801,6 +5808,9 @@ function checkEngineRunPlan(
       tasks.find(item => item.task === before.task && item.attempt === before.attempt);
     assert(after, 'The saved plan keeps the original task attempt');
     assert.deepEqual(after.logical_step_ids, before.logical_step_ids);
+    assert.equal(after.strategy_revision, before.strategy_revision);
+    assert.equal(selectedRegistration(after), selectedRegistration(before),
+      'The same attempt keeps its originally selected registration');
   }
   const model = tasks.filter(item => item.logical_step_ids.some(id => logicalSteps.get(id) === 'infer'));
   const content = tasks.filter(item => item.logical_step_ids.some(id => logicalSteps.get(id) === 'serialize'));
@@ -6363,9 +6373,21 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             return db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records WHERE namespace IN
               ('client_run_execution_decisions', 'client_model_call_originals', 'client_model_call_settlements',
                'client_effect_ledger_entries', 'client_effect_row_receipt', 'public_index', 'committed_result')
-              ORDER BY namespace, record_key`).all().map(({namespace, record_key, revision, body}) =>
-              [namespace, record_key, revision, createHash('sha256').update(body as Uint8Array).digest('hex')]);
+              ORDER BY namespace, record_key`).all().map(({namespace, record_key, revision, body}) => {
+              assert(typeof record_key === 'string' && body instanceof Uint8Array);
+              return [namespace, record_key, revision, createHash('sha256').update(body).digest('hex')] as const;
+            });
           } finally {db.close();}
+        };
+        const originalDecisions = new Map<string, ReturnType<typeof storeEvidence>[number]>();
+        const checkOriginalDecisions = () => {
+          const decisions = new Map(storeEvidence().filter(([namespace]) => namespace === 'client_run_execution_decisions')
+            .map(row => [row[1], row] as const));
+          for (const [key, original] of originalDecisions) {
+            assert.deepEqual(decisions.get(key), original, 'A retained physical decision must survive the next process');
+          }
+          for (const [key, current] of decisions) originalDecisions.set(key, current);
+          return decisions.size;
         };
         const modelWork = () => {
           const records = storeEvidence();
@@ -6448,6 +6470,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         let verifyStoreReviewRetired: ReturnType<ReturnType<typeof observeEffectRetirement>> | undefined;
         const readWaitingStoreReview = (runId: string) => {
           if (observeStoreReview === undefined) return;
+          checkOriginalDecisions();
           const review = retainedCheckpoint(runId);
           assert.equal(review.runDefinitionCid, runDefinitionCid);
           verifyStoreReviewRetired = observeStoreReview(review.runDefinitionCid, runId, review.checkpointCid);
@@ -6530,6 +6553,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert(readModelApprovalSourceReservations(project, checkpointCid).length > 0,
               'The original waiting Model owns its selected CSV evidence');
             assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
+            checkOriginalDecisions();
           }
           await withdrawInput();
           let checkpoint = submitted.value.checkpoint.checkpoint_id;
@@ -6594,6 +6618,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert(readModelApprovalSourceReservations(project, checkpointCid).length > 0,
               'The original waiting Model owns its selected CSV evidence');
             assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
+            checkOriginalDecisions();
           }
           await withdrawInput();
           if (pair) {
@@ -6641,6 +6666,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               assert.deepEqual(observer.value.ref, submitted.value.ref);
               assert.deepEqual(readJoinedModelLease(project, submitted.value.ref), lease);
               assert.deepEqual(storeEvidence(), beforeObserver);
+              checkOriginalDecisions();
               assert.equal(modelSends - before, 1);
               settlementRestart = {cutPid: cut.child.pid, observerPid: observer.pid, saved};
             }
@@ -6728,6 +6754,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert(checkpointCid);
           assert.deepEqual(readModelApprovalSourceReservations(project, checkpointCid), []);
         }
+        const retainedExecutionDecisions = acceptance ? checkOriginalDecisions() : undefined;
         if (lookup) assert.deepEqual(lookupOriginals(), originals);
         assert.equal(modelSends - before, expectedModelSends);
         assert.equal(restGets, 0);
@@ -6830,6 +6857,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             const reads: (View | undefined)[] = items.filter(item => item.kind === 'source').map(item => item.source_view);
             assert.deepEqual(reads.map(view => [view?.connector, view?.resource]), [['local', 'events']]);
             engineTasks = checkEngineRunPlan(logical, initialPlan.value, plan);
+            assert.equal(plan.execution_attempts.length, retainedExecutionDecisions);
           }
           if (store) assert.deepEqual(await stored(), committed);
         }
@@ -6868,6 +6896,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           const evidence = {enginePublicAcceptance: engineAcceptanceLabel(acceptance, store),
             sourceSha, status: 'passed', ...verified, tasks: engineTasks,
             contentCid: expectedContentCid, rows: acceptance.rows, replacedFiles: store ? 1 : 0,
+            retainedExecutionDecisions,
             generationEvidenceCid: publishedReceipt.generationCid, runReceiptCid: publishedReceipt.receiptCid,
             ...(store ? {effectReviewRetired: true} : {}),
             ...(settlementRestart ? {settlementCutPid: settlementRestart.cutPid, settlementObserverPid: settlementRestart.observerPid,
