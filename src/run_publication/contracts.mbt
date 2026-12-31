@@ -1379,6 +1379,7 @@ pub fn measure_publication_contract_body(
 ///|
 /// The same bounded emitter supplies the dimensions and the sealed wire.
 /// The optional observer borrows an existing construction reservation.
+/// Writer and funding failures are raised before contract sealing starts.
 pub fn emit_publication_contract_body(
   name : String,
   max_bytes : Int32,
@@ -1386,23 +1387,19 @@ pub fn emit_publication_contract_body(
   max_depth : Int32,
   emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
   before_body? : (Int32, Int32, Int32) -> Bool,
-) -> Result[PublicationContract, PublicationContractIssue] {
-  let wire = try {
-    if before_body is Some(reserve) {
-      let (bytes, nodes, depth) = measure_publication_contract_body(
-        name, max_bytes, max_nodes, max_depth, emit,
-      )
-      if !reserve(bytes, nodes, depth) {
-        return Err(Encoding)
-      }
+) -> Result[PublicationContract, PublicationContractIssue] raise @encode.EncodeFailure {
+  if before_body is Some(reserve) {
+    let (bytes, nodes, depth) = measure_publication_contract_body(
+      name, max_bytes, max_nodes, max_depth, emit,
+    )
+    if !reserve(bytes, nodes, depth) {
+      raise @encode.InvalidStructure
     }
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
-    errdefer @encode.cancel_writer(writer)
-    emit(writer)
-    @encode.finish(writer)
-  } catch {
-    _ => return Err(Encoding)
   }
+  let writer = @encode.writer(max_bytes, max_nodes, max_depth)
+  errdefer @encode.cancel_writer(writer)
+  emit(writer)
+  let wire = @encode.finish(writer)
   seal_publication_contract(name, wire, max_bytes, max_nodes, max_depth)
 }
 

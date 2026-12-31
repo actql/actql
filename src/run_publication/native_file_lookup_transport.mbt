@@ -139,7 +139,9 @@ pub fn issue_file_lookup_transport(
       @encode.end_object(w)
     },
     before_body?,
-  )
+  ) catch {
+    _ => Err(Encoding)
+  }
 }
 
 ///|

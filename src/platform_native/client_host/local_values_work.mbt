@@ -555,8 +555,24 @@ fn prepare_native_client_local_values_work(
   } nobreak {
     false
   }
-  let result_inputs : NativeValuesResultInputs? = if has_result_inputs {
-    Some({ edges: None, units: Map([]) })
+  let result_inputs : NativeValuesResultInputs? = if managed is Some(_) &&
+    has_result_inputs {
+    match native_values_first_result_receiver(run) {
+      Ok(first) =>
+        first.map(first_receiver => {
+          first_receiver,
+          edges: None,
+          units: Map([]),
+        })
+      Err(issue) =>
+        return Err(
+          values_unstarted_failure(
+            run,
+            original_access,
+            values_original_issue(original_access, Execution(issue)),
+          ),
+        )
+    }
   } else {
     None
   }

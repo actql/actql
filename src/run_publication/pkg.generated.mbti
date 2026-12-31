@@ -730,7 +730,7 @@ pub fn emit_bound_model_scope_originals(BoundModelInvocationScope, String, @enco
 
 pub fn emit_content_serialization_options(ContentSerializationProfile, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn emit_publication_contract_body(String, Int32, Int32, Int32, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[PublicationContract, PublicationContractIssue]
+pub fn emit_publication_contract_body(String, Int32, Int32, Int32, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[PublicationContract, PublicationContractIssue] raise @encode_core.EncodeFailure
 
 pub fn empty_initial_input_artifact_set_cid() -> String
 

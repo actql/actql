@@ -9,9 +9,36 @@ priv struct NativeValuesResultInputExports {
 
 ///|
 priv struct NativeValuesResultInputs {
+  first_receiver : Int32
   // One index over the checked receiving slots of this original Run.
   mut edges : (FixedArray[Int32], FixedArray[Int32])?
   units : Map[Int32, NativeValuesResultInputExports]
+}
+
+///|
+// The checked graph has forward edges. Find the first pending actual Result
+// receiver without borrowing capacity or constructing a receiving index.
+fn native_values_first_result_receiver(
+  run : @strategy.CapturedDAG,
+) -> Result[Int32?, @local.LocalValuesExecutionIssue] {
+  let graph = @strategy.captured_dag_graph(run)
+  let mut first = @strategy.graph_task_count(graph)
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    let task = @strategy.data_edge_consumer(edge)
+    if task < first && !@strategy.captured_task_completed(run, task) {
+      match @strategy_view.graph_result_input_port(graph, index) {
+        Ok(Some(_)) => first = task
+        Ok(None) => ()
+        Err(_) => return Err(UnsupportedGraph)
+      }
+    }
+  }
+  if first < @strategy.graph_task_count(graph) {
+    Ok(Some(first))
+  } else {
+    Ok(None)
+  }
 }
 
 ///|
@@ -55,6 +82,11 @@ fn native_values_result_input_edges(
   }
   let edges = FixedArray::make(slots.to_int(), -1)
   for index in 0..<@strategy.graph_data_count(graph) {
+    match @strategy_view.graph_result_input_port(graph, index) {
+      Ok(None) => continue
+      Err(_) => return None
+      Ok(Some(_)) => ()
+    }
     let edge = @strategy.graph_data_at(graph, index).unwrap()
     let task = @strategy.data_edge_consumer(edge)
     let slot = @strategy.data_edge_input(edge)
@@ -104,17 +136,25 @@ fn NativeClientValuesWork::stage_result_inputs(
   max_rounds : Int32,
 ) -> Result[Unit, @local.LocalValuesExecutionIssue] {
   let run = self.run
-  guard @local.local_task_preparation_matches(selected, run, task) &&
-    self.require_current() is Ok(_) else {
+  guard @local.local_task_preparation_matches(selected, run, task) else {
     return Err(Fenced)
   }
-  let graph = @strategy.captured_dag_graph(run)
-  guard @strategy.graph_task_input_count(graph, task) is Some(slots) else {
-    return Err(UnsupportedGraph)
+  let receives = match inputs.edges {
+    None => task == inputs.first_receiver
+    Some((offsets, edges)) =>
+      for offset in offsets[task]..<offsets[task + 1] {
+        if edges[offset] >= 0 {
+          break true
+        }
+      } nobreak {
+        false
+      }
   }
-  if slots == 0 {
+  if !receives {
     return Ok(())
   }
+  guard self.require_current() is Ok(_) else { return Err(Fenced) }
+  let graph = @strategy.captured_dag_graph(run)
   guard self.publication_entry_limits() is Some((entries, _)) &&
     self.dependency_funding() is Ok(backing) else {
     return Err(UnsupportedGraph)

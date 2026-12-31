@@ -77,5 +77,7 @@ pub fn issue_native_file_lookup_batch_plan(
       @encode.end_object(writer)
     },
     before_body?,
-  )
+  ) catch {
+    _ => Err(Encoding)
+  }
 }

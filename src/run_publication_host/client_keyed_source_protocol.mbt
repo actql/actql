@@ -312,23 +312,19 @@ fn KeyedSourceProtocolFunding::issue_native_contract(
   max_depth : Int32,
   emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
 ) -> Result[@publication.PublicationContract, ClientKeyedRequestIssue] {
-  let (bytes, nodes, depth) = @publication.measure_publication_contract_body(
-    kind, max_bytes, max_nodes, max_depth, emit,
+  let result = @publication.emit_publication_contract_body(
+    kind,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    emit,
+    before_body=(bytes, nodes, depth) => {
+      self.before_evidence(bytes, nodes, depth)
+    },
   ) catch {
-    _ => return Err(encoding)
+    _ => return Err(self.refusal.unwrap_or(encoding))
   }
-  if !self.before_evidence(bytes, nodes, depth) {
-    return Err(self.refusal.unwrap_or(encoding))
-  }
-  let wire = try {
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
-    errdefer @encode.cancel_writer(writer)
-    emit(writer)
-    @encode.finish(writer)
-  } catch {
-    _ => return Err(encoding)
-  }
-  native_lookup_seal(kind, wire, max_bytes, max_nodes, max_depth)
+  result.map_err(issue => Identity(@publication.Contract(issue)))
 }
 
 ///|
