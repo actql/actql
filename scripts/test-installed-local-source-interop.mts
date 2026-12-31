@@ -5782,6 +5782,36 @@ function checkEngineRunPlan(
   return {infer: model[0].task, serialize: content[0].task};
 }
 
+function readEnginePublicationReceipt(journal: string, runDefinitionCid: string) {
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const receipts = database.prepare(`SELECT receipt.record_key AS cid, receipt.body
+      FROM actql_records AS publication JOIN actql_records AS receipt
+        ON receipt.namespace = 'publication_contract'
+        AND receipt.record_key = json_extract(CAST(publication.body AS TEXT), '$.run_receipt_cid')
+      WHERE publication.namespace = 'publication_contract'
+        AND json_extract(CAST(publication.body AS TEXT), '$.version') = 'actql-public-index-entry/0.1'
+        AND json_extract(CAST(publication.body AS TEXT), '$.run_definition_cid') = ?`).all(runDefinitionCid);
+    assert.equal(receipts.length, 1, 'One committed receipt for the original Run');
+    const [stored] = receipts;
+    const body = Buffer.from(stored.body as Uint8Array);
+    const receipt: {receipt_identity_cid: string; result_manifest: {run_definition_cid: string};
+      source_evidence_cids: string[]; observation_set: {content_generation_cids: string[]};
+      external_observation_evidence: {kind: string; evidence_cid: string}[]} = JSON.parse(body.toString('utf8'));
+    assert.equal(receipt.receipt_identity_cid, stored.cid);
+    assert.equal(receipt.result_manifest.run_definition_cid, runDefinitionCid);
+    assert.equal(receipt.source_evidence_cids.length, 1);
+    const generations = receipt.external_observation_evidence.filter(evidence => evidence.kind === 'content_generation');
+    assert.equal(generations.length, 1, 'One retained Content generation occurrence in the receipt');
+    const generationCid = generations[0].evidence_cid;
+    assert.deepEqual(receipt.observation_set.content_generation_cids, [generationCid]);
+    return {generationCid, receiptCid: receipt.receipt_identity_cid,
+      digest: createHash('sha256').update(body).digest('hex')};
+  } finally {
+    database.close();
+  }
+}
+
 async function checkEnginePublicAcceptance(output: 'result' | 'store' | undefined) {
   const failures = [];
   for (const store of [false, true]) {
@@ -6314,17 +6344,19 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
           return {entries: entries.length, settlements: settlements.length};
         };
-        const retainedCheckpointCid = (runId: string) => {
+        const retainedCheckpoint = (runId: string) => {
           const database = new DatabaseSync(journal, {readOnly: true});
           try {
             const rows = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
             assert.equal(rows.length, 1);
             const run = JSON.parse(Buffer.from(rows[0].body as Uint8Array).toString('utf8'));
-            assert.equal(JSON.parse(run.run_definition).run_id, runId);
+            const definition = JSON.parse(run.run_definition);
+            assert.equal(definition.run_id, runId);
+            assert.match(definition.run_definition_cid, /^sha256:[0-9a-f]{64}$/u);
             const original = JSON.parse(run.checkpoint);
             const checkpoint = JSON.parse(original.checkpoint);
             assert.match(checkpoint.checkpoint_cid, /^sha256:[0-9a-f]{64}$/u);
-            return String(checkpoint.checkpoint_cid);
+            return {checkpointCid: String(checkpoint.checkpoint_cid), runDefinitionCid: String(definition.run_definition_cid)};
           } finally { database.close(); }
         };
         const stored = async () => {
@@ -6376,6 +6408,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         let explainedPlan;
         let advancePid: number | undefined;
         let checkpointCid: string | undefined;
+        let runDefinitionCid: string | undefined;
         let modelApprovalPid: number | undefined;
         const checkNext = async (pid: number, original: string, next: string) => {
           advancePid = pid;
@@ -6451,7 +6484,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert.deepEqual(await readdir(destination), []);
           }
           if (acceptance) {
-            checkpointCid = retainedCheckpointCid(runId);
+            ({checkpointCid, runDefinitionCid} = retainedCheckpoint(runId));
             assert(readModelApprovalSourceReservations(project, checkpointCid).length > 0,
               'The original waiting Model owns its selected CSV evidence');
             assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
@@ -6513,7 +6546,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           if (signedStore || storeRefusal) await checkUnwritten();
           else if (store || valuesResult) assert.deepEqual(await readdir(destination), []);
           if (acceptance) {
-            checkpointCid = retainedCheckpointCid(runId);
+            ({checkpointCid, runDefinitionCid} = retainedCheckpoint(runId));
+            assert.equal(runDefinitionCid, submitted.value.ref.runDefinitionCid);
             assert(readModelApprovalSourceReservations(project, checkpointCid).length > 0,
               'The original waiting Model owns its selected CSV evidence');
             assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
@@ -6636,6 +6670,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           continue;
         }
         const committed = store ? await stored() : undefined;
+        const publishedReceipt = acceptance && runDefinitionCid ? readEnginePublicationReceipt(journal, runDefinitionCid) : undefined;
         const beforeColdStore = signedStore || acceptance ? storeEvidence() : undefined;
         const sendsBeforeColdRead = modelSends;
         const getsBeforeColdRead = restGets;
@@ -6733,9 +6768,12 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         };
         report.push(verified);
         if (acceptance) {
+          assert(publishedReceipt && runDefinitionCid);
+          assert.deepEqual(readEnginePublicationReceipt(journal, runDefinitionCid), publishedReceipt);
           const evidence = {enginePublicAcceptance: engineAcceptanceLabel(acceptance, store),
             sourceSha, status: 'passed', ...verified, tasks: engineTasks,
             contentCid: expectedContentCid, rows: acceptance.rows, replacedFiles: store ? 1 : 0,
+            generationEvidenceCid: publishedReceipt.generationCid, runReceiptCid: publishedReceipt.receiptCid,
             physicalGenerationCount: 'requires-common-dag-evidence'};
           report.push(evidence);
           console.log(JSON.stringify(evidence));
