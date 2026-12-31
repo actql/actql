@@ -3155,12 +3155,28 @@ async fn check_pending_query_sources(
     }
     Ok(())
   }
+  let notified : Array[Int32] = []
   let driven = drive_scheduled_local_task_execution(
     scope,
     1,
     authorize,
     () => 0.0,
     () => !stop_at_placed_yield || starts.val == 0,
+    observe_task=Some((task, elapsed) => {
+      if elapsed is Some(_) {
+        notified.push(task)
+      }
+    }),
+  )
+  assert_eq(
+    notified,
+    if refuse_right {
+      [0]
+    } else if refuse_join || stop_at_placed_yield || placed == Some(true) {
+      [0, 1]
+    } else {
+      [0, 1, 2]
+    },
   )
   assert_eq(calls, [(0, 0, 0, 0), (1, 1, 1, 0)])
   assert_true(held_before_right.val > before_capture.held_bytes)
