@@ -722,33 +722,12 @@ test "explicit finite test graph profile retains production graph refusal and on
 
 ///|
 fn dependency_boundary_export(
-  inputs : @strategy.CapturedEffectInputs,
-  index : Int32,
-  exact_export~ : @strategy.CapturedEffectLocalResultExport? = None,
+  exported : @strategy.CapturedEffectLocalResultExport,
 ) -> (
   @strategy.CapturedEffectLocalResultExport,
   @execution.CompletedRelationExportReceipt,
   String,
 ) raise {
-  let limits = original_keyed_content_workspace().export_limits
-  let exported = exact_export.unwrap_or_else(() => {
-    @strategy.start_captured_effect_local_result_export(
-      inputs,
-      index,
-      {
-        max_fields: 2,
-        max_mapping_work: 10000,
-        max_order_work: 10000,
-        max_workspace_entries: 20,
-      },
-      10,
-      limits.values,
-      limits.payload_wire,
-      limits.logical_wire,
-      limits.schema,
-      limits.max_batch_bytes,
-    ).unwrap()
-  })
   let preparation = @strategy.captured_effect_local_result_export_preparation(
     exported,
   )
@@ -847,8 +826,43 @@ fn dependency_boundary_complete_inventory(
     }
   }
   assert_true(producer_index >= 0 && consumer_index >= 0)
+  let limits = original_keyed_content_workspace().export_limits
+  let bridge = plan.capacity_plan.metadata
+  let copies = Ref(0)
+  let producer_owner = open_effect_input_result_export(
+    captured_run,
+    inputs,
+    producer_index,
+    no_local_result_producer(),
+    plan.capacity_plan.imports.row,
+    bridge.bridge_entries,
+    bridge.name_bytes,
+    limits,
+    before_row=None,
+    reserve_row_copy=Some((_, _) => {
+      copies.val += 1
+      false
+    }),
+  ).unwrap()
+  defer producer_owner.close()
   let (producer_export, producer_receipt, producer_rows) = dependency_boundary_export(
-    inputs, producer_index,
+    producer_owner.captured_export().unwrap(),
+  )
+  assert_eq(copies.val, 0)
+  assert_true(
+    open_effect_input_result_export(
+      captured_run,
+      inputs,
+      consumer_index,
+      no_local_result_producer(),
+      plan.capacity_plan.imports.row,
+      bridge.bridge_entries,
+      bridge.name_bytes,
+      limits,
+      before_row=None,
+      reserve_row_copy=None,
+    )
+    is Err(MissingOutput),
   )
   let producer_definition = @publication_host.issue_client_effect_local_result_definition(
     plan.prepared,
@@ -1104,9 +1118,7 @@ fn dependency_boundary_complete_inventory(
     )
     .unwrap()
   let (consumer_export, consumer_receipt, consumer_rows) = dependency_boundary_export(
-    inputs,
-    consumer_index,
-    exact_export=Some(managed.captured_export().unwrap()),
+    managed.captured_export().unwrap(),
   )
   let consumer_definition = @publication_host.issue_client_effect_local_result_definition(
     plan.prepared,

@@ -468,21 +468,18 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
       }
       let before_metadata = Some(construction.export_metadata_funding(report))
-      let exported = if !@strategy.captured_any_result_borrow_requires_managed_export(
-          @strategy.captured_effect_local_result_borrow(result),
-        ) {
-        self.prepare_model_effect_direct_result_export(held, index, report)
-      } else {
-        let managed = self.prepare_model_effect_local_result_export(
-          held, index, report,
-        )
-        current.managed_export = Some(managed)
-        managed
+      let opened = self.prepare_model_effect_original_result_export(
+        held,
+        index,
+        RetainedResultCopy,
+        report,
+      )
+      current.result_export = Some(opened)
+      let exported = opened
         .captured_export()
         .unwrap_or_else(() => {
           refuse_model_effect_input("LocalOriginalEffectResultUnavailable")
         })
-      }
       current.exported = Some(exported)
       let preparation = @strategy.captured_effect_local_result_export_preparation(
         exported,

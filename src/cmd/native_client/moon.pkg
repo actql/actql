@@ -82,6 +82,7 @@ import {
   "actql/actql/platform_native/remote_resident_host" @source_owner,
   "actql/actql/infer_typing" @test_infer,
   "actql/actql/numeric_reduction" @numeric,
+  "actql/actql/mapped_effect_fixture" @mapped,
   "moonbitlang/core/debug",
 } for "wbtest"
 

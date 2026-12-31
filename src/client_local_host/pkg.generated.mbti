@@ -1132,6 +1132,8 @@ pub fn[E] measure_model_recovery_compiler(ModelRecoveryCompilerInput, @run_publi
 
 pub fn model_recovery_snapshot_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn no_local_result_producer() -> LocalResultProducerLoans
+
 pub fn observe_installed_managed_run_cleanup(ClientInstalledManagedRun, (@physical_resources.LedgerUsage) -> Unit) -> Unit
 
 pub fn observe_installed_managed_run_retirement(ClientInstalledManagedRun, (@physical_resources.Ledger) -> Unit) -> Unit
@@ -1141,6 +1143,10 @@ pub fn observe_installed_original_dispatch_failure(ClientOriginalExplanationCapt
 pub fn open_captured_local_retained_host(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, fragment_body? : String?, ordered_body? : String?, requirements? : ClientLocalRequirements?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
 pub fn open_captured_local_retained_host_on_ledger(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, requirements? : ClientLocalRequirements?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
+
+pub fn open_effect_input_result_export(@physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, Int32, LocalResultProducerLoans, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, before_row~ : ((String) -> Bool)?, reserve_row_copy~ : ((Int64, Int64) -> Bool)?) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
+
+pub fn open_effect_unit_result_export(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32, LocalResultProducerLoans) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
 
 pub fn open_installed_effect_managed_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, Array[@execution_query.CapturedInputSource], source_results? : Array[(Int32, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedSegmentInputs)]) -> Result[(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, Array[@execution_relation.GeneratedSequence])?, ClientInstalledManagedRunIssue]
 
@@ -1257,8 +1263,6 @@ pub fn prepare_installed_effect_model_source_unit_artifact(ClientInstalledManage
 pub fn prepare_installed_effect_model_source_unit_catalog(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectSourceUnitInputs, @run_publication_host.ClientEffectCombinedSourceUnit, Int32, Int32, Int32, retained_body_keys? : Map[String, String]?) -> Result[Array[(String, String, String)], ClientEffectUnitPreparationIssue]
 
 pub fn prepare_installed_effect_model_unit_manifest(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], Array[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]], Int32, Int32, Int32) -> Result[@run_publication_host.ClientEffectLocalManifest, ClientEffectUnitPreparationIssue]
-
-pub fn prepare_installed_effect_model_unit_result_export(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32) -> Result[@physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectUnitPreparationIssue]
 
 pub fn prepare_installed_effect_models_demand(Array[ClientInstalledEffectModelDemand]) -> Result[ClientInstalledEffectModelDemand, ClientInstalledManagedRunIssue]
 
@@ -3834,6 +3838,8 @@ pub(all) enum LocalModelDispatchRefusal {
   InputEgressRejected(@connector_sdk.ModelInputEgressRefusal, stage~ : Int32, step~ : Int32)
 }
 
+type LocalResultProducerLoans
+
 pub(all) enum LocalScheduledModelStep {
   ModelYield
   ModelComplete
@@ -3863,6 +3869,7 @@ pub(all) enum LocalValuesEffectResultExportIssue {
   Export(@execution_relation.CompletedExportIssue)
   Binding(@physical_strategy_host.CapturedEffectLocalResultExportIssue)
   UnitPreparation(ClientEffectUnitPreparationIssue)
+  PinnedUnitPreparation(ClientEffectUnitPreparationIssue)
 }
 
 pub struct LocalValuesExecution {
@@ -3873,6 +3880,7 @@ pub struct LocalValuesExecution {
 pub fn LocalValuesExecution::close(Self) -> Bool
 pub fn LocalValuesExecution::completed_output(Self) -> @execution_relation.ManagedCompletedOutput[Int32]?
 pub fn LocalValuesExecution::material(Self) -> @execution_relation.ManagedRetainedOutput[Int32]?
+pub fn LocalValuesExecution::original_result_loans(Self) -> LocalResultProducerLoans
 pub fn LocalValuesExecution::prepare_captured_result_export(Self, @physical_strategy_host.CapturedDAG, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, before_row? : ((String) -> Bool)?, reserve_row_copy? : ((Int64, Int64) -> Bool)?) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue]
 pub fn LocalValuesExecution::prepare_effect_result_export(Self, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, before_row? : ((String) -> Bool)?, reserve_row_copy? : ((Int64, Int64) -> Bool)?) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
 pub fn LocalValuesExecution::prepare_managed_result_export(Self, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[LocalValuesResultExport?, LocalValuesResultExportIssue]
@@ -3923,7 +3931,7 @@ pub(all) enum LocalValuesResultExportIssue {
 type LocalValuesTaskExecutionScope[Output]
 pub fn[Output] LocalValuesTaskExecutionScope::borrow_effect_predecessors(Self[Output], @physical_strategy_host.CapturedEffectRunDAG) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
 pub fn[Output] LocalValuesTaskExecutionScope::borrow_original_predecessors(Self[Output], @physical_strategy_host.CapturedDAG) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
-pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export(Self[Output], ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
+pub fn[Output] LocalValuesTaskExecutionScope::original_result_loans(Self[Output]) -> LocalResultProducerLoans
 
 type LocalWholeNamedResultPreparation
 pub fn LocalWholeNamedResultPreparation::advance(Self, Int32) -> Result[(Bool, Int32), LocalValuesResultExportIssue]

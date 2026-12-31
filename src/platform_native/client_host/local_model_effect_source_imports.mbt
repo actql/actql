@@ -61,7 +61,7 @@ fn NativeLocalFileEffectWork::prepare_keyed_model_effect_source_imports(
       snapshot: None,
       _snapshot_wire: None,
       manifest: None,
-      managed_export: None,
+      result_export: None,
       exported: None,
       stream: None,
       receipt: None,
@@ -93,25 +93,18 @@ fn NativeLocalFileEffectWork::prepare_keyed_model_effect_source_imports(
         if !construction.fund_proposal_export_order(report, limits, rows) {
           refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
         }
-        let exported = if !@strategy.captured_any_result_borrow_requires_managed_export(
-            @strategy.captured_effect_local_result_borrow(result),
-          ) {
-          self.prepare_model_effect_direct_result_export(held, index, report)
-        } else {
-          construction.begin_source_copy()
-          let managed = self.prepare_model_effect_local_result_export(
-            held,
-            index,
-            report,
-            scoped_source_copy=true,
-          )
-          source.managed_export = Some(managed)
-          managed
+        let opened = self.prepare_model_effect_original_result_export(
+          held,
+          index,
+          SourceImportCopy,
+          report,
+        )
+        source.result_export = Some(opened)
+        let exported = opened
           .captured_export()
           .unwrap_or_else(() => {
             refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
           })
-        }
         source.exported = Some(exported)
         let (stream, receipt) = finish_original_effect_source_result_export(
           exported,

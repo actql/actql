@@ -901,35 +901,6 @@ fn reserve_publication_bridge_row_copy(
 }
 
 ///|
-// Conversion keeps the selected relation reader and managed completion
-// together across material/row callbacks. No second task lookup can replace
-// that generation. An optional Host funding boundary precedes row decoding.
-fn LocalValuesExecution::prepare_publication_bridge_for_original(
-  self : LocalValuesExecution,
-  producer : ValuesResultRead,
-  row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int32,
-  bridge_max_name_bytes : Int32,
-  limits : @publication_host.PublicationOutputExportLimits,
-  before_row~ : ((String) -> Bool)? = None,
-  reserve_row_copy~ : ((Int64, Int64) -> Bool)? = None,
-) -> Result[
-  (@execution.ManagedPublicationBridge[Int32], @execution.CompletedOutput),
-  LocalValuesPublicationBridgeIssue,
-] {
-  prepare_publication_bridge_for_original(
-    self.available,
-    producer,
-    row_limits,
-    bridge_max_entries,
-    bridge_max_name_bytes,
-    limits,
-    before_row~,
-    reserve_row_copy~,
-  )
-}
-
-///|
 fn prepare_publication_bridge_for_original(
   available : Ref[Bool],
   producer : ValuesResultRead,

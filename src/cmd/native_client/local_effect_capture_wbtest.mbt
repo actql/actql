@@ -389,7 +389,38 @@ test "Native Model Result Artifact reserves measured bodies beside its original 
 
 ///|
 test "Native Unit Result row funding keeps its own writer beside its decoder" {
-  let fixed = 20L
+  with_local_effect_prefix_result(fn(captured, inputs, execution) raise {
+    let (rows, limits) = @mapped.export_limits()
+    let index = @mapped.result_index(inputs, "out")
+    let result_export = execution
+      .prepare_effect_result_export(
+        captured, inputs, index, rows, 100, 10000, limits,
+      )
+      .unwrap()
+    defer result_export.close()
+    let preparation = @strategy.captured_effect_local_result_export_preparation(
+      result_export.captured_export().unwrap(),
+    )
+    while !@execution.advance_completed_result_relation_export(preparation, 31).unwrap().0 {
+      ()
+    }
+    let stream = @execution.finish_completed_result_relation_export_preparation(
+      preparation,
+    ).unwrap()
+    assert_native_unit_result_row_funding(preparation, stream)
+  })
+}
+
+///|
+fn assert_native_unit_result_row_funding(
+  preparation : @execution.CompletedResultRelationExportPreparation,
+  stream : @execution.CompletedOutputExport,
+) -> Unit raise {
+  let fixed = @execution.execution_capacity_execution_bytes(
+    @execution.completed_result_export_open_metadata_capacity(
+      preparation, stream,
+    ).unwrap(),
+  )
   let first_writer = 47L
   let second_writer = 91L
   let decode = @local_values.installed_effect_capture_row_decode_workspace(
@@ -408,7 +439,10 @@ test "Native Unit Result row funding keeps its own writer beside its decoder" {
         let report = issue => reports.push(issue)
         {
           let (emit, admit, observed, _) = construction.export_row_funding(
-            fixed, report,
+            @local_host.native_local_effect_open_export_metadata(
+              preparation, stream,
+            ).unwrap(),
+            report,
           )
           assert_true(
             emit(@execution.execution_capacity(0L, first_writer).unwrap()),
@@ -417,7 +451,10 @@ test "Native Unit Result row funding keeps its own writer beside its decoder" {
           assert_eq(observed.val, fixed + first_writer + decode_bytes)
         }
         let (emit, admit, observed, _) = construction.export_row_funding(
-          fixed, report,
+          @local_host.native_local_effect_open_export_metadata(
+            preparation, stream,
+          ).unwrap(),
+          report,
         )
         assert_true(
           emit(@execution.execution_capacity(0L, second_writer).unwrap()),

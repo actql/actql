@@ -134,6 +134,8 @@ pub fn captured_any_result_borrow_requires_managed_export(CapturedAnyResultBorro
 
 pub fn captured_any_result_borrow_row_count(CapturedAnyResultBorrow) -> Int32?
 
+pub fn captured_any_result_borrow_task(CapturedAnyResultBorrow) -> Int32
+
 pub fn captured_any_result_borrows_share_view(CapturedAnyResultBorrow, CapturedAnyResultBorrow) -> Bool
 
 pub fn captured_any_result_output_set_borrow_at(CapturedAnyResultOutputSet, Int32) -> CapturedAnyResultBorrow?

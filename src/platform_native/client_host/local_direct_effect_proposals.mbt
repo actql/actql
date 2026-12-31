@@ -55,7 +55,7 @@ pub(all) struct NativeLocalEffectProposalMember {
   mut capture_operation : @local.ClientInstalledEffectOperationBorrow?
   mut _retained_invocation : @host.ClientEffectLocalInvocation?
   mut _retained_capture_issue : @local.ClientInstalledManagedRunIssue?
-  mut managed_export : @local.LocalValuesEffectResultExport?
+  mut result_export : @local.LocalValuesEffectResultExport?
   mut exported : @strategy.CapturedEffectLocalResultExport?
   mut stream : @execution.CompletedOutputExport?
   mut receipt : @execution.CompletedRelationExportReceipt?
@@ -102,7 +102,7 @@ pub fn native_local_effect_proposal_member(
     capture_operation: None,
     _retained_invocation: None,
     _retained_capture_issue: None,
-    managed_export: None,
+    result_export: None,
     exported: None,
     stream: None,
     receipt: None,
@@ -160,16 +160,10 @@ pub fn NativeLocalEffectProposals::close(self : Self) -> Bool {
       @execution.cancel_completed_output_export(stream)
       entry.stream = None
     }
-    if entry.exported is Some(exported) {
-      @execution.cancel_completed_result_relation_export(
-        @strategy.captured_effect_local_result_export_preparation(exported),
-      )
-      |> ignore
-      entry.exported = None
-    }
-    if entry.managed_export is Some(exported) {
+    entry.exported = None
+    if entry.result_export is Some(exported) {
       exported.close()
-      entry.managed_export = None
+      entry.result_export = None
     }
     entry.rows.clear()
     entry._retained_invocation = None
@@ -196,7 +190,7 @@ pub fn NativeLocalEffectProposals::close(self : Self) -> Bool {
 // owner. Retain this record before any exporter/issuer can fail.
 pub(all) struct NativeLocalEffectUnitResult {
   index : Int32
-  mut managed_export : @local.LocalValuesEffectResultExport?
+  mut result_export : @local.LocalValuesEffectResultExport?
   mut exported : @strategy.CapturedEffectLocalResultExport?
   mut stream : @execution.CompletedOutputExport?
   mut receipt : @execution.CompletedRelationExportReceipt?
@@ -213,7 +207,7 @@ pub fn native_local_effect_unit_result(
 ) -> NativeLocalEffectUnitResult {
   {
     index,
-    managed_export: None,
+    result_export: None,
     exported: None,
     stream: None,
     receipt: None,
@@ -243,16 +237,10 @@ fn NativeLocalEffectUnitResult::close(self : Self) -> Unit {
     @execution.cancel_completed_output_export(value)
     self.stream = None
   }
-  if self.exported is Some(value) {
-    @execution.cancel_completed_result_relation_export(
-      @strategy.captured_effect_local_result_export_preparation(value),
-    )
-    |> ignore
-    self.exported = None
-  }
-  if self.managed_export is Some(value) {
+  self.exported = None
+  if self.result_export is Some(value) {
     value.close()
-    self.managed_export = None
+    self.result_export = None
   }
 }
 
@@ -267,7 +255,7 @@ pub(all) struct NativeLocalEffectSourceImport {
   mut snapshot : @execution.CompletedRelationSnapshotPreparation?
   mut _snapshot_wire : String?
   mut manifest : @host.ClientEffectLocalManifest?
-  mut managed_export : @local.LocalValuesEffectResultExport?
+  mut result_export : @local.LocalValuesEffectResultExport?
   mut exported : @strategy.CapturedEffectLocalResultExport?
   mut stream : @execution.CompletedOutputExport?
   mut receipt : @execution.CompletedRelationExportReceipt?
@@ -293,16 +281,10 @@ pub fn NativeLocalEffectSourceImport::close_export(self : Self) -> Unit {
     @execution.cancel_completed_output_export(stream)
     self.stream = None
   }
-  if self.exported is Some(exported) {
-    @execution.cancel_completed_result_relation_export(
-      @strategy.captured_effect_local_result_export_preparation(exported),
-    )
-    |> ignore
-    self.exported = None
-  }
-  if self.managed_export is Some(exported) {
+  self.exported = None
+  if self.result_export is Some(exported) {
     exported.close()
-    self.managed_export = None
+    self.result_export = None
   }
 }
 
@@ -782,55 +764,31 @@ pub fn prepare_native_local_direct_effect_proposals(
         )
         .require_native_local_effect_proposal(report)
       }
-      let exported = if @strategy.captured_any_result_borrow_requires_managed_export(
-          borrow,
-        ) {
-        let managed = execution
-          .prepare_effect_result_export(
-            captured,
-            inputs,
-            index,
-            bridge.row,
-            bridge.entries,
-            bridge.name_bytes,
-            limits,
-            reserve_row_copy=Some((bytes, decoder) => {
-              report_native_local_effect_proposal_issue(
-                construction.reserve_row_copy(bytes, decoder),
-                report,
-              )
-            }),
-          )
-          .map_err(issue => NativeLocalEffectProposalIssue::ManagedExport(issue))
-          .require_native_local_effect_proposal(report)
-        entry.managed_export = Some(managed)
-        managed
+      let opened = @local.open_effect_input_result_export(
+          captured,
+          inputs,
+          index,
+          execution.original_result_loans(),
+          bridge.row,
+          bridge.entries,
+          bridge.name_bytes,
+          limits,
+          before_row=None,
+          reserve_row_copy=Some((bytes, decoder) => {
+            report_native_local_effect_proposal_issue(
+              construction.reserve_row_copy(bytes, decoder),
+              report,
+            )
+          }),
+        )
+        .map_err(issue => NativeLocalEffectProposalIssue::ManagedExport(issue))
+        .require_native_local_effect_proposal(report)
+      entry.result_export = Some(opened)
+      let exported = opened
         .captured_export()
         .unwrap_or_else(() => {
           raise NativeLocalEffectProposalStop::ResultUnavailable
         })
-      } else {
-        @strategy.start_captured_effect_local_result_export(
-          inputs,
-          index,
-          {
-            max_fields: limits.max_result_fields,
-            max_mapping_work: limits.max_result_mapping_work,
-            max_order_work: limits.max_result_order_work,
-            max_workspace_entries: limits.max_result_workspace_entries,
-          },
-          limits.max_rows,
-          limits.values,
-          wire,
-          limits.logical_wire,
-          limits.schema,
-          limits.max_batch_bytes,
-        )
-        .map_err(issue => {
-          NativeLocalEffectProposalIssue::ManagedExport(Binding(issue))
-        })
-        .require_native_local_effect_proposal(report)
-      }
       entry.exported = Some(exported)
       let preparation = @strategy.captured_effect_local_result_export_preparation(
         exported,

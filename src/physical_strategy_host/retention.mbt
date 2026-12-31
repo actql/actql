@@ -531,6 +531,18 @@ pub fn captured_any_result_borrow_occurrence(
 }
 
 ///|
+/// The producer Task pinned by this exact checked Result occurrence.
+pub fn captured_any_result_borrow_task(
+  borrow : CapturedAnyResultBorrow,
+) -> Int32 {
+  match borrow.kind {
+    Cells(value) => value.pin.task
+    Resident(value) => value.pin.task
+    Source(value) => value.task
+  }
+}
+
+///|
 pub fn captured_any_result_borrow_available(
   borrow : CapturedAnyResultBorrow,
 ) -> Bool {

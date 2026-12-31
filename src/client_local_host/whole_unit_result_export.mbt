@@ -61,37 +61,34 @@ pub fn prepare_local_unit_result_export(
     is Some(limits) else {
     return Err(Capacity)
   }
-  let managed = if @strategy.captured_any_result_borrow_requires_managed_export(
-      borrow,
-    ) {
-    guard @strategy.graph_stage_target_task(
-        plan.graph,
-        unit,
-        @results.port_target(port),
-      )
-      is Some(producer) &&
-      selected.tasks.get(producer) is Some(Some(task)) &&
-      task.result_read() is Some(producer) &&
-      @strategy.captured_any_result_borrow_matches_managed(
-        borrow,
-        producer.completed,
-      ) &&
-      (producer.material)() is Some(material) else {
-      return Err(ForeignOriginal)
+  let producers = {
+    inventory: LocalProducerTable(selected.run, selected.available, index => {
+      selected.tasks
+      .get(index)
+      .bind(entry => entry)
+      .bind(task => task.result_read())
+    }),
+  }
+  let managed = match
+    select_local_result_export_original(borrow, selected.run, producers) {
+    Ok(PinnedResult) => None
+    Ok(ResidentResult(_, producer)) => {
+      guard (producer.material)() is Some(material) else {
+        return Err(ForeignOriginal)
+      }
+      guard @execution.managed_publication_bridge_result_geometry(
+          producer.completed,
+          material,
+          occurrence,
+          plan.capacity_plan.exports.wire.max_columns,
+          plan.capacity_plan.exports.wire.max_bytes,
+        )
+        is Some((geometry, _)) else {
+        return Err(Capacity)
+      }
+      Some((producer, geometry))
     }
-    guard @execution.managed_publication_bridge_result_geometry(
-        producer.completed,
-        material,
-        occurrence,
-        plan.capacity_plan.exports.wire.max_columns,
-        plan.capacity_plan.exports.wire.max_bytes,
-      )
-      is Some((geometry, _)) else {
-      return Err(Capacity)
-    }
-    Some((producer, geometry))
-  } else {
-    None
+    Err(_) => return Err(ForeignOriginal)
   }
   let input = @results.port_input(port)
   guard @pipeline.schema_at(

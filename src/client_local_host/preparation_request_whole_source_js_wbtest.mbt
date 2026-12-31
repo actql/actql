@@ -1705,15 +1705,14 @@ fn check_file_named_result_outputs(
     let task = @publication_host.client_result_transformation_task(selection)
     assert_true(@strategy.captured_task_completed(dag, task))
     let producer = execution.publication_original_for_task(task).unwrap()
-    let (bridge, output) = execution
-      .prepare_publication_bridge_for_original(
-        producer,
-        plan.capacity_plan.imports.row,
-        plan.capacity_plan.metadata.bridge_entries,
-        plan.capacity_plan.metadata.name_bytes,
-        limits,
-      )
-      .unwrap()
+    let (bridge, output) = prepare_publication_bridge_for_original(
+      execution.available,
+      producer,
+      plan.capacity_plan.imports.row,
+      plan.capacity_plan.metadata.bridge_entries,
+      plan.capacity_plan.metadata.name_bytes,
+      limits,
+    ).unwrap()
     assert_true(
       @publication_host.start_captured_managed_result_transformation(
         selection,

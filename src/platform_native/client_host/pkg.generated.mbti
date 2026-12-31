@@ -2460,7 +2460,7 @@ pub(all) struct NativeLocalEffectProposalMember {
   mut capture_operation : @client_local_host.ClientInstalledEffectOperationBorrow?
   mut _retained_invocation : @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
   mut _retained_capture_issue : @client_local_host.ClientInstalledManagedRunIssue?
-  mut managed_export : @client_local_host.LocalValuesEffectResultExport?
+  mut result_export : @client_local_host.LocalValuesEffectResultExport?
   mut exported : @physical_strategy_host.CapturedEffectLocalResultExport?
   mut stream : @execution_relation.CompletedOutputExport?
   mut receipt : @execution_relation.CompletedRelationExportReceipt?
@@ -2631,7 +2631,7 @@ pub(all) struct NativeLocalEffectSourceImport {
   mut snapshot : @execution_relation.CompletedRelationSnapshotPreparation?
   mut _snapshot_wire : String?
   mut manifest : @run_publication_host.ClientEffectLocalManifest?
-  mut managed_export : @client_local_host.LocalValuesEffectResultExport?
+  mut result_export : @client_local_host.LocalValuesEffectResultExport?
   mut exported : @physical_strategy_host.CapturedEffectLocalResultExport?
   mut stream : @execution_relation.CompletedOutputExport?
   mut receipt : @execution_relation.CompletedRelationExportReceipt?
@@ -2640,7 +2640,7 @@ pub fn NativeLocalEffectSourceImport::close_export(Self) -> Unit
 
 pub(all) struct NativeLocalEffectUnitResult {
   index : Int32
-  mut managed_export : @client_local_host.LocalValuesEffectResultExport?
+  mut result_export : @client_local_host.LocalValuesEffectResultExport?
   mut exported : @physical_strategy_host.CapturedEffectLocalResultExport?
   mut stream : @execution_relation.CompletedOutputExport?
   mut receipt : @execution_relation.CompletedRelationExportReceipt?

@@ -43,21 +43,18 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
       refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
     }
     let before_metadata = Some(construction.export_metadata_funding(report))
-    let exported = if !@strategy.captured_any_result_borrow_requires_managed_export(
-        borrow,
-      ) {
-      self.prepare_model_effect_direct_result_export(held, index, report)
-    } else {
-      let managed = self.prepare_model_effect_local_result_export(
-        held, index, report,
-      )
-      entry.managed_export = Some(managed)
-      managed
+    let opened = self.prepare_model_effect_original_result_export(
+      held,
+      index,
+      RetainedResultCopy,
+      report,
+    )
+    entry.result_export = Some(opened)
+    let exported = opened
       .captured_export()
       .unwrap_or_else(() => {
         refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
       })
-    }
     entry.exported = Some(exported)
     let preparation = @strategy.captured_effect_local_result_export_preparation(
       exported,

@@ -259,8 +259,10 @@ fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
   let (host, captured, _) = @local.open_installed_effect_managed_host(
-    run, self.first.bound, sources,
-  )
+      run,
+      self.first.bound,
+      sources,
+    )
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
     .require_original_effect_model_source_input()
@@ -401,27 +403,25 @@ fn NativeLocalFileEffectWork::retain_effect_model_unit_exports(
   for index in 0..<@strategy.captured_effect_local_unit_result_count(inputs) {
     let entry = native_local_effect_unit_result(index)
     selected.results.push(entry)
-    let exported = if managed_tasks is Some(tasks) &&
-      @strategy.captured_effect_local_unit_result_at(inputs, index)
-      is Some(result) &&
-      @strategy.captured_any_result_borrow_requires_managed_export(
-        @strategy.captured_effect_local_result_borrow(result),
-      ) {
-      let managed = tasks
-        .prepare_effect_model_result_export(
-          run, plan, request, captured, inputs, index,
-        )
-        .map_err(issue => NativeLocalEffectProposalIssue::ManagedExport(issue))
-        .require_native_local_effect_proposal(report)
-      entry.managed_export = Some(managed)
-      managed.captured_export().require_original_effect_model_source_input()
-    } else {
-      @local.prepare_installed_effect_model_unit_result_export(
-        run, plan, request, captured, inputs, index,
-      )
-      .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
-      .require_native_local_effect_proposal(report)
+    let producers = match managed_tasks {
+      Some(tasks) => tasks.original_result_loans()
+      None => @local.no_local_result_producer()
     }
+    let opened = @local.open_effect_unit_result_export(
+        run, plan, request, captured, inputs, index, producers,
+      )
+      .map_err(issue => {
+        match issue {
+          PinnedUnitPreparation(issue) =>
+            NativeLocalEffectProposalIssue::UnitPublication(issue)
+          _ => NativeLocalEffectProposalIssue::ManagedExport(issue)
+        }
+      })
+      .require_native_local_effect_proposal(report)
+    entry.result_export = Some(opened)
+    let exported = opened
+      .captured_export()
+      .require_original_effect_model_source_input()
     entry.exported = Some(exported)
   }
   selected

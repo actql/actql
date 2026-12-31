@@ -381,7 +381,13 @@ test "CLI first Effect compilation retains original create profile and exact nor
 // This executes the CLI's first compiled Run with the existing Core fixture
 // Ledger. It does not install normal funding, accept a journal Run or authorize
 // an Effect. Public contract originals come from the bundled asset admission.
-test "CLI first Effect binding remains the nominal owner through Local Values Compute and capture" {
+fn with_local_effect_prefix_result(
+  check : (
+    @strategy.CapturedEffectRunDAG,
+    @strategy.CapturedEffectInputs,
+    @local_values.LocalValuesExecution,
+  ) -> Unit raise,
+) -> Unit raise {
   let original = local_effect_prefix_fixture_original(
     local_effect_prefix_fixture_preparation(),
   )
@@ -468,6 +474,12 @@ test "CLI first Effect binding remains the nominal owner through Local Values Co
     ),
   )
   assert_eq(materials.request, Some(original.request))
+  check(captured, inputs, execution)
+}
+
+///|
+test "CLI first Effect binding remains the nominal owner through Local Values Compute and capture" {
+  with_local_effect_prefix_result((_, _, _) => ())
 }
 
 ///|

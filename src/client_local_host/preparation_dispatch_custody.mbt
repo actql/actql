@@ -1233,7 +1233,7 @@ fn installed_effect_model_unit_result_export_limits(
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   index : Int32,
-  managed~ : @execution.ManagedPublicationBridgeLimits? = None,
+  managed~ : @execution.ManagedPublicationBridgeLimits?,
 ) -> Result[
   @publication_host.PublicationOutputExportLimits,
   ClientEffectUnitPreparationIssue,
@@ -1270,10 +1270,6 @@ fn reserve_installed_effect_result_view(
     )
     is Some(limits) else {
     return Err(Run(InsufficientCapacity))
-  }
-  if managed is Some(_) &&
-    !@strategy.captured_any_result_borrow_requires_managed_export(borrow) {
-    return Err(Export(ForeignOutput))
   }
   let port = @execution.managed_result_occurrence_port(
     @strategy.captured_any_result_borrow_occurrence(borrow),
@@ -1428,7 +1424,7 @@ fn[T] installed_effect_model_unit_managed_export(
 }
 
 ///|
-pub fn prepare_installed_effect_model_unit_result_export(
+fn prepare_installed_effect_model_unit_result_export(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
@@ -1441,7 +1437,13 @@ pub fn prepare_installed_effect_model_unit_result_export(
 ] {
   let limits = match
     installed_effect_model_unit_result_export_limits(
-      value, plan, request, run, inputs, index,
+      value,
+      plan,
+      request,
+      run,
+      inputs,
+      index,
+      managed=None,
     ) {
     Ok(limits) => limits
     Err(issue) => return Err(issue)
