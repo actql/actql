@@ -702,6 +702,20 @@ test "Direct input routes keep each receiving port distinct from query completio
       let whole_plan = decisions.at(whole).unwrap()
       assert_true(physical_equal(query_plan.original, direct.checks[query]))
       assert_true(physical_equal(whole_plan.original, direct.checks[whole]))
+      assert_true(query_plan.matches_query_read(capture))
+      assert_true(whole_plan.matches_whole_read(port))
+      assert_false(whole_plan.matches_query_read(capture))
+      assert_false(query_plan.matches_whole_read(port))
+      assert_false(
+        query_plan.matches_query_read(
+          prepare_client_query_acquisition(prepared, query, 0).unwrap(),
+        ),
+      )
+      assert_false(
+        whole_plan.matches_whole_read(
+          prepare_client_source_acquisition(prepared, whole, 0).unwrap(),
+        ),
+      )
       assert_eq(query_plan.prefilter_steps().to_array(), [])
       assert_true(
         query_plan.stopped_by is @planning.Residual(ImplementationUnavailable),

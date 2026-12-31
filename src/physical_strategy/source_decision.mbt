@@ -35,10 +35,21 @@ pub enum SourceDelivery {
 pub struct SourceDecision {
   original : @checked.SourceExecution
   delivery : SourceDelivery
-  priv source_chain : ArrayView[Int32]
-  priv direct_read : Int32?
-  priv assessment : ArrayView[@planning.SourcePushdownAssessment]
+  priv read : BoundSourceRead
   stopped_by : @planning.SourceDecisionStop
+}
+
+///|
+/// Proof of the original read admitted to this occurrence. The route
+/// witnesses identity after binding; it never chooses a delivery again.
+priv enum BoundSourceRead {
+  BoundDirect(
+    Int32,
+    @acquisition.SourceAcquisitionRoute,
+    ArrayView[Int32],
+    ArrayView[@planning.SourcePushdownAssessment],
+  )
+  BoundLookup
 }
 
 ///|
@@ -150,7 +161,31 @@ pub fn BoundSourceDecisions::lookup_left_acquisitions(
 /// This dense slot belongs to the original Direct read inventory validated
 /// at binding. A Lookup has no location in that inventory.
 pub fn SourceDecision::direct_read_index(self : Self) -> Int32? {
-  self.direct_read
+  match self.read {
+    BoundDirect(index, _, _, _) => Some(index)
+    BoundLookup => None
+  }
+}
+
+///|
+/// A fresh acquisition for the same coordinate cannot stand in for the
+/// original after a Query's completion has been bound.
+pub fn SourceDecision::matches_query_read(
+  self : Self,
+  original : @acquisition.QueryAcquisition,
+) -> Bool {
+  self.read is BoundDirect(_, @acquisition.QueryRoute(query), _, _) &&
+  physical_equal(query, original)
+}
+
+///|
+/// Whole and ordered reception use the same borrowed Whole original.
+pub fn SourceDecision::matches_whole_read(
+  self : Self,
+  original : @acquisition.SourceAcquisition,
+) -> Bool {
+  self.read is BoundDirect(_, @acquisition.WholeInputRoute(source), _, _) &&
+  physical_equal(source, original)
 }
 
 ///|
@@ -252,9 +287,11 @@ pub fn source_decision_binding_extent(
   // A supplied port can also retain its original Step operand coordinate.
   // An ordered candidate keeps the same supplied input ports plus the
   // ordered recipe, output and planned prefix.
-  let headers = 3L + 9L * entries + 3L * ports + 3L * ordered
-  let references = 18L + 14L * entries + chains + 4L * ports + 7L * ordered
-  let words = 3L + 9L * entries + 6L * ports + 4L * ordered
+  // Each Direct also holds a read record and a route wrapper borrowing
+  // the supplied acquisition. The declaration and its owners aren't copied.
+  let headers = 3L + 9L * entries + 2L * chains + 3L * ports + 3L * ordered
+  let references = 18L + 14L * entries + 3L * chains + 4L * ports + 7L * ordered
+  let words = 3L + 9L * entries + 3L * chains + 6L * ports + 4L * ordered
   guard @execution.preparation_representation_cost({
       record_headers: retained.record_headers + headers,
       reference_slots: retained.reference_slots + references,
@@ -288,7 +325,10 @@ pub fn SourceDecision::reader(self : Self) -> @acquisition.ResolvedInput {
 /// that receiver checks the original Filter again. The attempt proves which
 /// requests were actually sent.
 pub fn SourceDecision::prefilter_steps(self : Self) -> Iter[Int32] {
-  self.assessment
+  guard self.read is BoundDirect(_, _, _, assessment) else {
+    return Iter::empty()
+  }
+  assessment
   .iter()
   .filter_map(step => {
     match (step.operation, step.decision, self.delivery) {
@@ -304,9 +344,10 @@ pub fn SourceDecision::prefilter_steps(self : Self) -> Iter[Int32] {
 /// candidate keeps the original input route until the attempt proves its
 /// actual completion. A Lookup still needs both original Join inputs.
 pub fn SourceDecision::residual_unary_steps(self : Self) -> ArrayView[Int32] {
+  guard self.read is BoundDirect(_, _, chain, _) else { return [] }
   match self.delivery {
-    Completed(port, _) => self.source_chain[port.chain_index + 1:]
-    Supply(_) | OrderedCandidate(_) | Lookup(_, _, _) => self.source_chain
+    Completed(port, _) => chain[port.chain_index + 1:]
+    _ => chain
   }
 }
 
@@ -374,32 +415,32 @@ pub fn bind_source_decisions(
         is Some((delivery, stopped_by)) else {
         return Err(ForeignSourcePort(index))
       }
-      let (assessment, source_chain) = match input.read_plan {
-        QueryRead(_, assessment) | OriginalRead(_, assessment) =>
-          (assessment.operations, assessment.original_unary_steps())
-        KeyedRead => ([], [])
-      }
       let entry = entries.length()
-      let direct_read = match delivery {
-        Lookup(_, _, _) => None
-        Completed(_, _) | Supply(_) | OrderedCandidate(_) => {
+      let selected = match input.read_plan {
+        QueryRead(query, assessment) =>
+          Some((@acquisition.QueryRoute(query), assessment))
+        OriginalRead(source, assessment) =>
+          Some((@acquisition.WholeInputRoute(source), assessment))
+        KeyedRead => None
+      }
+      let read = match selected {
+        None => BoundLookup
+        Some((route, assessment)) => {
           let subject = @checked.source_execution_subject(original)
-          guard by_read.get((subject.stage, subject.input)) is Some(read) &&
-            physical_equal(direct_reads[read], original) else {
+          guard by_read.get((subject.stage, subject.input)) is Some(index) &&
+            physical_equal(direct_reads[index], original) else {
             return Err(ForeignDirectSourceReads)
           }
           direct_count += 1
-          Some(read)
+          BoundDirect(
+            index,
+            route,
+            assessment.original_unary_steps(),
+            assessment.operations,
+          )
         }
       }
-      entries.push({
-        original,
-        delivery,
-        source_chain,
-        direct_read,
-        assessment,
-        stopped_by,
-      })
+      entries.push({ original, delivery, read, stopped_by, })
       match delivery {
         Completed(port, _) => index_source_receiver(by_task, port.task, entry)
         Supply(slots) | OrderedCandidate({ supply: slots, .. }) =>
