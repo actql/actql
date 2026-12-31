@@ -75,8 +75,38 @@ test "Serialize Plan keeps checked defaults ceilings policy and original Result 
     10000,
     100,
   ).unwrap()
-  assert_true(original.wire.contains("values_1"))
-  assert_false(original.wire.contains("values_2"))
+  let producer_owner = @strategy.graph_task_owner(owner.graph, producer).unwrap()
+  let values = @lower.node_at(
+    @lower.bound_preparation(producer_owner),
+    producer_step,
+  ).unwrap()
+  assert_eq(@lower.node_values_row_count(values), Some(2))
+  assert_eq(original.output_port, @lower.node_id(values))
+  let fragment = parse_plan_identity_value(original.wire, 100000, 10000, 100).unwrap()
+  let pipeline = @canonical.object_field(fragment, "pipeline").unwrap()
+  assert_true(
+    @canonical.object_field(pipeline, "output") is Some(@canonical.String(port)) &&
+    port == original.output_port,
+  )
+  guard @canonical.object_field(pipeline, "steps")
+    is Some(@canonical.Array(steps)) else {
+    fail("missing producer steps")
+  }
+  let steps = @canonical.array_values(steps)
+  assert_eq(steps.length(), 1)
+  let values_step = steps[0]
+  assert_true(
+    @canonical.object_field(values_step, "op")
+    is Some(@canonical.String("REL.values")) &&
+    @canonical.object_field(values_step, "id") is Some(@canonical.String(port)) &&
+    port == original.output_port,
+  )
+  let params = @canonical.object_field(values_step, "params").unwrap()
+  let rows = @canonical.object_field(params, "rows").unwrap()
+  assert_eq(
+    @canonical.stringify_value(rows, 1000, 100, 10),
+    "[{\"id\":2},{\"id\":1}]",
+  )
   let node = parse_plan_identity_value(
     component.output.wire,
     100000,
