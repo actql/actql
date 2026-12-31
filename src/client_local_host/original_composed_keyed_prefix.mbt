@@ -89,13 +89,13 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(
   borrow_managed : @strategy.CapturedManagedRelationRead?,
 ) -> Result[
   @publication_host.ClientKeyedLeftRead,
-  @publication_host.ClientKeyedRequestIssue,
+  @publication_host.ClientModelKeyedLeftPreparationIssue,
 ] {
   guard !owner.source_free_opening &&
     owner.serialization_prefix is None &&
     @publication_host.client_keyed_acquisition_coordinates(keyed) is Some(at) &&
     !owner.model_prefixes.any(held => held.0 == at) else {
-    return Err(@publication_host.ForeignLeft)
+    return Err(@publication_host.LeftInstalledOwner)
   }
   guard require_installed_managed_run(owner) is Ok(_) &&
     owner.preparation is Some(PlannedEffectManaged(_, selected)) &&
@@ -106,7 +106,7 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(
     selected.sequences.get(at.1) is Some(sequence) &&
     owner.source_free_captured is Some(run) &&
     physical_equal(run, @strategy.captured_effect_run_dag(host)) else {
-    return Err(@publication_host.ForeignLeft)
+    return Err(@publication_host.LeftInstalledOwner)
   }
   @publication_host.prepare_client_original_composed_keyed_host_input_left(
     scope, compiled, definition, plan, keyed, rows, host, sequence, max_entries,

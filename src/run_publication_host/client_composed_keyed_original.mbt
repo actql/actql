@@ -1302,6 +1302,13 @@ fn client_composed_keyed_original_output(
 }
 
 ///|
+pub(all) enum ClientModelKeyedLeftPreparationIssue {
+  LeftInstalledOwner
+  LeftRunInputs(ClientModelReadPreparationIssue)
+  LeftProducer
+}
+
+///|
 /// Borrow the Lookup Task's completed left input from the checked receiving
 /// operand. The Model scope authenticates this use of its Source evidence.
 pub fn prepare_client_original_composed_keyed_host_input_left(
@@ -1316,7 +1323,7 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
   max_entries : Int32,
   max_name_bytes : Int32,
   borrow_managed : @strategy.CapturedManagedRelationRead?,
-) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
+) -> Result[ClientKeyedLeftRead, ClientModelKeyedLeftPreparationIssue] {
   let (_, captures, sources) = match
     borrow_client_original_composed_keyed_input_captures(
       scope,
@@ -1328,10 +1335,10 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
       installed=true,
     ) {
     Ok(value) => value
-    Err(_) => return Err(ForeignLeft)
+    Err(issue) => return Err(LeftRunInputs(issue))
   }
   guard client_captured_source_originals(captures) is Some(originals) else {
-    return Err(ForeignLeft)
+    return Err(LeftProducer)
   }
   prepare_bound_client_keyed_left(
     ModelOrigin(scope, plan),
@@ -1348,7 +1355,7 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
     max_entries,
     max_name_bytes,
     borrow_managed,
-  )
+  ).map_err(_ => LeftProducer)
 }
 
 ///|

@@ -1233,19 +1233,33 @@ async fn original_composed_keyed_consumer(
       @strategy.captured_next_task_has_prepared_input(captured_run, left_slot),
     )
     let before = @resources.ledger_usage(ledger)
-    let left = @publication_host.prepare_client_original_composed_keyed_host_input_left(
-      scope,
-      model.compiled,
-      model.definition,
-      model.graph,
-      keyed,
-      closed_inputs,
-      host,
-      original_plan.sequences[task],
-      10000,
-      10000,
-      None,
-    ).unwrap()
+    let borrow_left = (inputs, sequence) => {
+      @publication_host.prepare_client_original_composed_keyed_host_input_left(
+        scope,
+        model.compiled,
+        model.definition,
+        model.graph,
+        keyed,
+        inputs,
+        host,
+        sequence,
+        10000,
+        10000,
+        None,
+      )
+    }
+    assert_true(
+      borrow_left([], original_plan.sequences[task])
+      is Err(LeftRunInputs(ForeignRun)),
+    )
+    assert_true(
+      borrow_left(closed_inputs, source_sequence) is Err(LeftProducer),
+    )
+    assert_eq(@resources.ledger_usage(ledger), before)
+    assert_false(
+      @strategy.captured_next_task_has_prepared_input(captured_run, left_slot),
+    )
+    let left = borrow_left(closed_inputs, original_plan.sequences[task]).unwrap()
     assert_true(
       @strategy.captured_next_task_has_prepared_input(captured_run, left_slot),
     )

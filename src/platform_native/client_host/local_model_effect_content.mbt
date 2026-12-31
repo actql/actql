@@ -174,21 +174,26 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     })
   }
   let left = ports.with_request(journal, () => {
-    @local.prepare_installed_original_composed_keyed_host_input_left(
-      run,
-      scope,
-      compiled,
-      first.definition,
-      item.graph,
-      keyed,
-      inputs,
-      host,
-      limits.input.rows.operation_entries,
-      limits.identity.wire.max_bytes,
-      Some(borrow_managed),
-    ).unwrap_or_else(() => {
-      refuse_model_effect_content("LocalOriginalModelKeyedLeftUnavailable")
-    })
+    match
+      @local.prepare_installed_original_composed_keyed_host_input_left(
+        run,
+        scope,
+        compiled,
+        first.definition,
+        item.graph,
+        keyed,
+        inputs,
+        host,
+        limits.input.rows.operation_entries,
+        limits.identity.wire.max_bytes,
+        Some(borrow_managed),
+      ) {
+      Ok(left) => left
+      Err(issue) => {
+        observe_native_model_keyed_left_preparation_failure(issue)
+        refuse_model_effect_content("LocalOriginalModelKeyedLeftUnavailable")
+      }
+    }
   })
   let authorize = (
     source : LocalProjectMockSourceDeclaration,

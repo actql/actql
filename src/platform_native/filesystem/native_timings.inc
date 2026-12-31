@@ -352,11 +352,12 @@ void actql_native_model_preview_failure(int32_t stage, int32_t managed_reason) {
  * Stage 14 records the closed managed Effect Model task refusal.
  * Stages 15 and 16 record the resumed task and handoff failures. Stage 17
  * preserves the proposal constructor. Stage 18 preserves the Model Unit
- * observation, acquisition, or earlier funding refusal before projection. */
+ * observation, acquisition, or earlier funding refusal before projection.
+ * Stage 19 distinguishes the original Run input loan from the left producer. */
 void actql_native_model_dependency_failure(int32_t stage, int32_t reason) {
   int saved_errno = errno;
   if (actql_native_acceptance_enabled() && actql_model_confirmation_selected &&
-      stage >= 1 && stage <= 18 &&
+      stage >= 1 && stage <= 19 &&
       ((stage == 3 && reason >= 1 && reason <= 8) ||
        (stage == 13 && (reason == 0 || reason == 1 ||
                         (reason >= 11 && reason <= 16) ||
@@ -364,6 +365,7 @@ void actql_native_model_dependency_failure(int32_t stage, int32_t reason) {
                         (reason >= 30 && reason <= 44))) ||
        (stage >= 14 && stage <= 16 && reason >= 1 && reason <= 63) ||
        (stage >= 17 && stage <= 18 && reason >= 1 && reason <= 34) ||
+       (stage == 19 && reason >= 1 && reason <= 5) ||
        (stage != 3 && stage < 13 && reason == 0))) {
     uint32_t unset = 0;
     uint32_t value = ((uint32_t)stage << 8) | (uint32_t)reason;

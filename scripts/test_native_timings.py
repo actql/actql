@@ -169,10 +169,12 @@ class NativeTimingProtocol(unittest.TestCase):
     def test_model_effect_refusal_keeps_first_valid_closed_reason(self):
         marker = 'ACTQL_NATIVE_MODEL_DEPENDENCY_FAILURE'
         for timing, selection in ((None, 'model-confirmations'), ('1', None), ('1', '1')):
-            rows = self.run_protocol('model-effect-refusal-proposal', timing, selection)
-            self.assertFalse(any(key == marker for key, _ in rows))
+            for phase in ('proposal', 'lookup-run', 'lookup-left'):
+                rows = self.run_protocol('model-effect-refusal-' + phase, timing, selection)
+                self.assertFalse(any(key == marker for key, _ in rows))
         cases = (('task', 15, 13), ('handoff', 16, 22), ('proposal', 17, 8),
-                 ('unit', 18, 3), ('acquisition', 18, 15), ('funding', 18, 31))
+                 ('unit', 18, 3), ('acquisition', 18, 15), ('funding', 18, 31),
+                 ('lookup-run', 19, 1), ('lookup-left', 19, 2))
         for phase, stage, reason in cases:
             with self.subTest(phase=phase):
                 rows = self.run_protocol('model-effect-refusal-' + phase, '1', 'model-confirmations')

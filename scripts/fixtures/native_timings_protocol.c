@@ -73,12 +73,17 @@ int main(int argc, char **argv) {
 #undef OBS
   } else if (strncmp(argv[1], "model-effect-refusal-", 21) == 0) {
     const char *phase = argv[1] + 21;
+    actql_native_model_dependency_failure(19, 6);
     actql_native_model_dependency_failure(18, 35);
     actql_native_model_dependency_failure(17, 35);
     if (strcmp(phase, "task") == 0) {
       actql_native_model_dependency_failure(15, 13);
     } else if (strcmp(phase, "handoff") == 0) {
       actql_native_model_dependency_failure(16, 22);
+    } else if (strcmp(phase, "lookup-run") == 0) {
+      actql_native_model_dependency_failure(19, 1);
+    } else if (strcmp(phase, "lookup-left") == 0) {
+      actql_native_model_dependency_failure(19, 2);
     } else {
       if (strcmp(phase, "unit") == 0) {
         actql_native_model_dependency_failure(18, 3);

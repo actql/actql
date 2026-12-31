@@ -3374,7 +3374,7 @@ pub fn prepare_client_node_model_read_state(ClientModelReadScope, ClientCompiled
 
 pub fn prepare_client_node_submission_epoch_floor(ClientNodeSubmissionEpochClock, ClientJournalPhysicalRow) -> Result[Bytes?, ClientSubmissionEpochCustodyIssue]
 
-pub fn prepare_client_original_composed_keyed_host_input_left(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.GeneratedSequence, Int32, Int32, ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue]
+pub fn prepare_client_original_composed_keyed_host_input_left(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.GeneratedSequence, Int32, Int32, ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[ClientKeyedLeftRead, ClientModelKeyedLeftPreparationIssue]
 
 pub fn prepare_client_original_effect_request_identity(PreparedClientEffectComputation, String, String, submitted_input_cid? : String?) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
@@ -7374,6 +7374,12 @@ pub(all) enum ClientModelInputCapacityIssue {
   ForeignCallScope
   ForeignInput
   Read(ClientModelReadPreparationIssue)
+}
+
+pub(all) enum ClientModelKeyedLeftPreparationIssue {
+  LeftInstalledOwner
+  LeftRunInputs(ClientModelReadPreparationIssue)
+  LeftProducer
 }
 
 #derive(Eq, @debug.Debug)

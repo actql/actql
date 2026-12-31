@@ -148,3 +148,19 @@ fn observe_native_model_unit_funding_failure(
   }
   native_model_dependency_failure(18, reason)
 }
+
+///|
+// Stage 19 is the first Lookup left loan, before activation. Read the original
+// rejection before the Native Effect path projects it to the public refusal.
+fn observe_native_model_keyed_left_preparation_failure(
+  issue : @host.ClientModelKeyedLeftPreparationIssue,
+) -> Unit {
+  let reason = match issue {
+    LeftRunInputs(ForeignRun) => 1
+    LeftProducer => 2
+    LeftInstalledOwner => 3
+    LeftRunInputs(Resource(_)) => 4
+    LeftRunInputs(InvalidBootstrap) => 5
+  }
+  native_model_dependency_failure(19, reason)
+}
