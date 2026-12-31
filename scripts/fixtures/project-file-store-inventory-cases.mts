@@ -59,7 +59,8 @@ function projectFileStoreRows(count: 82 | 101 | 135 | 136 | 256, split: boolean,
     expectedFiles:Object.freeze(expected.map(file=>Object.freeze(file)))});
 }
 
-function projectFileStoreMembers(count: 1 | 2 | 17, empty = false) {
+function projectFileStoreMembers(count: 1 | 2 | 17, input: 'rows' | 'empty' | 'prior-empty' = 'rows') {
+  const empty = input !== 'rows';
   const rows = empty ? [] : [{id: 1}];
   const body = empty ? '' : '{"id":1}\n';
   const files=Array.from({length:count},(_,index)=>({path:`member-${String(index).padStart(2,'0')}.jsonl`,body}));
@@ -67,12 +68,17 @@ function projectFileStoreMembers(count: 1 | 2 | 17, empty = false) {
     `save${String(index).padStart(2,'0')}`,{command:{from:{result:'content'},
       target:{published_store:{...store}},contract:`command:${connection}.local.files.store.v1`,
       input:{path:{literal:files[(index*5)%count].path},content:{field:'content'}}}}]));
-  const program={version:'actql/0.1',id:`project-file-store-${count}definitions-${empty ? 'empty-content' : 'one-row'}`,
-    stages:[{id:'source',inputs:{},steps:[
-      {values:{schema:{id:{type:'number',nullable:false}},rows},as:'seed'},
-      {serialize:{format:'jsonl',fields:['id'],name:'one.jsonl',preserve_order:true,
-        bounds:{max_rows:1,max_bytes:32}},as:'attachment'}],
-      results:{content:{from:'attachment',fields:['name','content','media_type','size_bytes','row_count']}},effects}],
+  const seed = {values:{schema:{id:{type:'number',nullable:false}},rows},as:'seed'};
+  const serialize = {serialize:{format:'jsonl',fields:['id'],name:'one.jsonl',preserve_order:true,
+    bounds:{max_rows:1,max_bytes:32}},as:'attachment'};
+  const source = {id:'source',inputs:{},steps:[seed,serialize],
+    results:{content:{from:'attachment',fields:['name','content','media_type','size_bytes','row_count']}},effects};
+  const program={version:'actql/0.1',id:input === 'prior-empty' ? 'project-file-store-prior-empty-result'
+    : `project-file-store-${count}definitions-${empty ? 'empty-content' : 'one-row'}`,
+    stages:input === 'prior-empty' ? [
+      {id:'seed',inputs:{},steps:[seed],results:{rows:{from:'seed',fields:['id']}}},
+      {...source,inputs:{prior:{result:{stage:'seed',result:'rows'}}},steps:[{...serialize,from:'prior'}]},
+    ] : [source],
     results:{answer:{from:{stage:'source',result:'content'}}}};
   return Object.freeze({name:program.id,format:'json' as const,source:JSON.stringify(program),
     inputs:Object.freeze([]),expectedWrites:count,expectedDefinitions:count,resultName:'answer',
@@ -85,7 +91,11 @@ export function projectFileStoreMember1() {
 }
 
 export function projectFileStoreEmptyContent() {
-  return projectFileStoreMembers(1, true);
+  return projectFileStoreMembers(1, 'empty');
+}
+
+export function projectFileStorePriorEmptyResult() {
+  return Object.freeze({...projectFileStoreMembers(1, 'prior-empty'), expectedPhysicalStop: 'confirmed' as const});
 }
 
 export function projectFileStoreMembers2() {

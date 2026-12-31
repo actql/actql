@@ -14,7 +14,7 @@ import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSource
   from './native-local-adoption.mjs';
 import {
   projectCsvStoreInitialRefusal, projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2,
-  projectFileStoreOrdinaryCases, projectFileStoreReviewBoundary, projectFileStoreRows101,
+  projectFileStoreOrdinaryCases, projectFileStorePriorEmptyResult, projectFileStoreReviewBoundary, projectFileStoreRows101,
   projectFileStoreWideEnvironmentCases,
 } from './project-file-store-inventory-cases.mjs';
 import {
@@ -366,7 +366,8 @@ async function observeFile(root: string, name: string) {
 export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'initial-refusal'; boundary: 'rows' | 'bytes'} |
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
-  {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases | typeof projectFileStoreWideEnvironmentCases>[number]} |
+  {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases | typeof projectFileStoreWideEnvironmentCases>[number] |
+    ReturnType<typeof projectFileStorePriorEmptyResult>} |
   {kind: 'split-listing'; observeFirstFailure?: boolean} |
   {kind: 'review-boundary'; count: 135 | 136} |
   {kind: 'single-listing'; count: 82 | 101 | 256; publicationLimit?: '64-kib'} |
@@ -621,6 +622,7 @@ export async function checkInstalledProjectFileStore(
   assert.equal(waiting.status, 'waiting_checkpoint');
   assert(waiting.checkpoint);
   assert.equal(waiting.checkpoint.kind, 'effect_set');
+  if ('expectedPhysicalStop' in authored) assert.equal(waiting.control?.physical_stop, authored.expectedPhysicalStop);
   assert.deepEqual(await readdir(destination), ['existing.txt']);
   assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
   assertCombinedProjectFileStore(directory);
@@ -902,7 +904,9 @@ export async function checkInstalledProjectFileStore(
     return;
   }
   assert.equal(terminal.status, conflict ? 'failed' : 'succeeded', JSON.stringify(terminal));
-  if (splitListing || reviewBoundary === 135 || recovery || capacityBoundary === 'exact') {
+  if ('expectedPhysicalStop' in authored) {
+    assert.equal(terminal.control?.physical_stop, authored.expectedPhysicalStop);
+  } else if (splitListing || reviewBoundary === 135 || recovery || capacityBoundary === 'exact') {
     assert.equal(terminal.control?.physical_stop, 'confirmed');
   }
   if (capacityBoundary === 'exact') {
@@ -1005,6 +1009,8 @@ export async function checkInstalledProjectFileStore(
   options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
     ...(capacityBoundary ? {publicationCapacityCase: capacityBoundary, resultBytes} : {}),
     ...(splitListing || reviewBoundary === 135 ? {resultRows: rows?.length} : {}),
+    ...('expectedPhysicalStop' in authored ? {physicalStop: terminal.control?.physical_stop, startPid,
+      approvePid: approved.pid, coldPid: cold.pid, rows} : {}),
     ...(recovery ? {recoveryCut: recovery.cut, reconcileEntry: resumeEntry,
       cutPid: interruptedPid, reconcilePid: approved.pid, coldPid: cold.pid,
       terminal, reconcileWrites: receiptCut ? 0 : ledger.successfulStores} : {}),

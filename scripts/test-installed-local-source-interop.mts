@@ -23,7 +23,8 @@ import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
 import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
-import {projectFileStoreKeyedSource, projectFileStoreOrdinaryCases, projectFileStoreWideEnvironmentCases} from './fixtures/project-file-store-inventory-cases.mjs';
+import {projectFileStoreKeyedSource, projectFileStoreOrdinaryCases, projectFileStorePriorEmptyResult,
+  projectFileStoreWideEnvironmentCases} from './fixtures/project-file-store-inventory-cases.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
@@ -101,7 +102,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--pure-project-mock-infer' || selection === '--read-only-effect' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
-    selection === '--project-file-listing-capacity' ||
+    selection === '--project-file-listing-capacity' || selection === '--empty-result-consumers' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
@@ -5598,9 +5599,11 @@ async function runPhase() {
     console.log(JSON.stringify({runnable: checked.report.runnable, physicalStarts, problem: refusal.problem}));
     return;
   }
-  const submissionRef = phase === 'submit' ? client.newSubmission({nonce: 'project-model-approval'}) : original;
+  const emptyResult = phase === 'run-empty-result' || phase === 'read-empty-result';
+  const submitting = phase === 'submit' || phase === 'run-empty-result';
+  const submissionRef = submitting ? client.newSubmission({nonce: 'project-model-approval'}) : original;
   let explained;
-  if (phase === 'submit' || phase === 'check-units') {
+  if (submitting || phase === 'check-units') {
     if (sources !== 'none') {
       const file = await client.check('FROM LIST_FILES(local) |> SELECT path', {kind: 'text', format: 'aql', scope: 'bound_input'});
       assert.equal(file.report.verdict, 'verified', JSON.stringify(file));
@@ -5699,7 +5702,7 @@ async function runPhase() {
     return;
   }
   if (phase !== 'submit') {
-    const state = phase === 'cold' || phase === 'observe-settlement' ? await run.status()
+    const state = phase === 'cold' || phase === 'read-empty-result' || phase === 'observe-settlement' ? await run.status()
       : await run.wait({until: 'terminal', signal: signal()});
     if (phase === 'observe-settlement') {
       assert.equal(state.status, 'resuming');
@@ -5735,8 +5738,13 @@ async function runPhase() {
     const rows = await run.result('answer').all();
     const savedPlan = acceptance && !acceptance.internalResult || project.endsWith('-values-file-store')
       ? await run.explain() : undefined;
+    if (emptyResult) {
+      assert.equal(state.checkpoint, undefined);
+      assert.equal(physicalStarts, submitting ? 1 : 0);
+    }
     if (phase === 'cold') assert.equal(physicalStarts, 0);
-    console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, savedPlan, rows: project.endsWith('-file-store')
+    console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, savedPlan,
+      ...(emptyResult ? {revision: state.revision} : {}), rows: project.endsWith('-file-store')
       ? rows.map(row => ({name: row.name, row_count: Number(row.row_count), size_bytes: Number(row.size_bytes),
           contentCid: row.content.metadata.content_cid})) : rows}));
   }
@@ -5987,6 +5995,17 @@ const valuesModelTwoStageResult = {
   }))],
 };
 
+function valuesEmptyResultModelProgram() {
+  const [seed, model] = valuesModelTwoStageResult.stages;
+  const [step] = seed.steps;
+  assert('values' in step && step.values);
+  return {
+    ...valuesModelTwoStageResult,
+    id: 'values-empty-result-model',
+    stages: [{...seed, steps: [{...step, values: {...step.values, rows: []}}]}, model],
+  };
+}
+
 const valuesModelStoreJsonProgram = {
   ...valuesModelJsonResult,
   stages: valuesModelJsonResult.stages.map(stage => ({
@@ -6067,6 +6086,7 @@ type ModelUnitImportCase = {
   intermediates: 0 | 1 | 3;
   store: boolean;
   checkOnly?: 'two-models' | 'postposed';
+  emptySeed?: true;
   inProcess?: 'result-import' | 'same-unit';
   acceptance?: EngineAcceptance;
 };
@@ -6600,7 +6620,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const unitName = units && (acceptance
     ? 'engine-' + engineAcceptanceLabel(acceptance, units.store).replaceAll('/', '-')
-    : `model-units-${units.entry}-${units.input}-${units.intermediates}-${units.inProcess ?? units.checkOnly ?? (units.store ? 'store' : 'result')}`);
+    : `model-units-${units.entry}-${units.input}-${units.intermediates}-${units.inProcess ?? units.checkOnly ?? (units.emptySeed ? 'empty-result' : units.store ? 'store' : 'result')}`);
   const root = join(scratch.path, unitName ?? (refusalCases.length ? 'project-model-preparation-refusal'
     : sharedPureLookup ? cases : lookupResultEntry ? `pure-lookup-infer-${lookupResultEntry}`
     : filteredCsv ? cases : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64'
@@ -6794,7 +6814,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : literal === undefined ? undefined : csvModelInput + ` AND name < '${literal}'`;
         const csvProgram = csvSelect === undefined ? csvModelProgram
           : [csvSelect, ...fileModelSteps, '|> RESULT answer'].join('\n');
-        const source = units ? canonicalText(modelUnitImportProgram(units))
+        const source = units?.emptySeed ? canonicalText(valuesEmptyResultModelProgram())
+          : units ? canonicalText(modelUnitImportProgram(units))
           : variant === 'csv' ? csvProgram
           : valuesResult ? canonicalText(twoStageValuesResult ? valuesModelTwoStageResult : valuesModelJsonResult)
           : sharedPureLookup ? canonicalText(sharedLookupModelResultProgram)
@@ -6924,7 +6945,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
           return {entries: entries.length, settlements: settlements.length};
         };
-        const retainedCheckpoint = (runId: string) => {
+        const retainedRun = (runId: string) => {
           const database = new DatabaseSync(journal, {readOnly: true});
           try {
             const rows = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
@@ -6933,11 +6954,15 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             const definition = JSON.parse(run.run_definition);
             assert.equal(definition.run_id, runId);
             assert.match(definition.run_definition_cid, /^sha256:[0-9a-f]{64}$/u);
-            const original = JSON.parse(run.checkpoint);
-            const checkpoint = JSON.parse(original.checkpoint);
-            assert.match(checkpoint.checkpoint_cid, /^sha256:[0-9a-f]{64}$/u);
-            return {checkpointCid: String(checkpoint.checkpoint_cid), runDefinitionCid: String(definition.run_definition_cid)};
+            return {run, runDefinitionCid: String(definition.run_definition_cid)};
           } finally { database.close(); }
+        };
+        const retainedCheckpoint = (runId: string) => {
+          const {run, runDefinitionCid} = retainedRun(runId);
+          const original = JSON.parse(run.checkpoint);
+          const checkpoint = JSON.parse(original.checkpoint);
+          assert.match(checkpoint.checkpoint_cid, /^sha256:[0-9a-f]{64}$/u);
+          return {checkpointCid: String(checkpoint.checkpoint_cid), runDefinitionCid};
         };
         const stored = async () => {
           assert.deepEqual(await readdir(destination), ['one.jsonl']);
@@ -6963,6 +6988,70 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             settlementFixture: new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href}) : ''];
         const sdk = (phase: string, document: string, checkpoint = '') =>
           invoke(sdkArguments(phase, document, checkpoint), consumer, acceptance?.internalResult ? 600000 : 30000);
+        if (units?.emptySeed) {
+          const input = ['--format', format, '--program-file', basename(program), '--json'];
+          const started = await (async () => {
+            if (entry === 'sdk') {
+              const result = await sdk('run-empty-result', basename(program));
+              await writeFile(reference, canonicalText(result.value.submissionRef));
+              return {pid: result.pid, runId: result.value.runId, revision: result.value.revision, sdk: result.value};
+            }
+            const checked = await native('check', ...input);
+            requireAdoptedModelCheck(checked.value, journal);
+            const issued = await native('new-submission', '--request-id', name);
+            await writeFile(reference, canonicalText(issued.value));
+            const result = await native('run', ...input,
+              '--submission-ref-file', basename(reference), '--operation-attempt-id', name);
+            const state: RunState = result.value;
+            assert.deepEqual([state.status, state.control?.physical_stop, state.checkpoint],
+              ['succeeded', 'confirmed', undefined], JSON.stringify(state));
+            return {pid: result.pid, runId: state.run_id, revision: state.revision};
+          })();
+          const {run, runDefinitionCid} = retainedRun(started.runId);
+          assert.equal(run.physical_start_claimed, true);
+          const {planView, attempts} = readEngineInternalPlan(journal, runDefinitionCid);
+          const modelSteps = planView.logical_map.steps.filter(step => step.operator === 'infer');
+          assert.equal(modelSteps.length, 1);
+          assert.equal(attempts.filter(attempt => attempt.logical_step_ids.includes(modelSteps[0].step_id)).length, 1);
+          const published = readEnginePublicationReceipt(journal, runDefinitionCid, 0);
+          const frozen = storeEvidence();
+          const cold = await (async () => {
+            if (entry === 'sdk') {
+              const result = await sdk('read-empty-result', reference);
+              assert.deepEqual(result.value, started.sdk);
+              return {pids: [result.pid], rows: result.value.rows};
+            }
+            const status = await native('status', started.runId, '--json');
+            const state: RunState = status.value;
+            assert.deepEqual([state.run_id, state.revision, state.status, state.control?.physical_stop,
+              state.result_available, state.checkpoint],
+              [started.runId, started.revision, 'succeeded', 'confirmed', true, undefined]);
+            const result = await native('result', started.runId, '--result', 'answer', '--format', 'jsonl');
+            return {pids: [status.pid, result.pid], rows: [result.value]};
+          })();
+          assert.equal(new Set([started.pid, ...cold.pids]).size, 1 + cold.pids.length);
+          assert.equal(cold.rows.length, 1);
+          const [{content, media_type, name: contentName, row_count, size_bytes}] = cold.rows;
+          assert.deepEqual(Object.keys(cold.rows[0]).sort(), ['content', 'media_type', 'name', 'row_count', 'size_bytes']);
+          assert.deepEqual([contentName, content.$actql_ref, media_type, Number(row_count), Number(size_bytes)],
+            ['one.jsonl', 'content', 'application/x-ndjson', 0, 0]);
+          const emptyCid = 'sha256:' + createHash('sha256').update('').digest('hex');
+          assert.deepEqual([content.metadata.content_cid, content.metadata.media_type, Number(content.metadata.size_bytes)],
+            [emptyCid, media_type, 0]);
+          assert.deepEqual(storeEvidence(), frozen);
+          assert.deepEqual(readEnginePublicationReceipt(journal, runDefinitionCid, 0), published);
+          const retained = retainedRun(started.runId);
+          assert.equal(retained.runDefinitionCid, runDefinitionCid);
+          assert.equal(retained.run.physical_start_claimed, true);
+          assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
+          await checkUnwritten();
+          assert.ifError(failure);
+          assert.deepEqual({modelSends: modelSends - before, restGets}, {modelSends: 0, restGets: 0});
+          report.push({case: 'values-empty-result-model', entry, runId: started.runId, revision: started.revision,
+            submitPid: started.pid, coldPids: cold.pids, contentCid: emptyCid, publicationReceiptCid: published.receiptCid,
+            rowCount: 0, sizeBytes: 0, physicalStop: 'confirmed', modelSends: 0, additionalStarts: 0});
+          continue;
+        }
         if (units?.inProcess) {
           const qualified = await sdk('in-process-csv-publication', basename(program));
           assert.equal(qualified.value.pid, qualified.pid);
@@ -8172,6 +8261,25 @@ try {
       artifact, consumer, platformPackage, cli, report,
       root: join(scratch.path, 'project-file-listing-capacity-store'),
     }, {kind: 'single-listing', count: 256, entry: 'cli'});
+  } else if (selection === '--empty-result-consumers') {
+    const failures: Error[] = [];
+    for (const entry of ['cli', 'sdk'] as const) {
+      const cases = [
+        ['INFER', () => checkProjectModelApproval('all', [], undefined,
+          {entry, input: 'values', intermediates: 1, store: false, emptySeed: true})],
+        ['STORE', () => checkInstalledProjectFileStore({
+          artifact, consumer, platformPackage, cli, report, root: join(scratch.path, 'empty-result-store'),
+        }, {kind: 'ordinary', entry, authored: projectFileStorePriorEmptyResult()})],
+      ] as const;
+      for (const [operation, check] of cases) {
+        try {
+          await check();
+        } catch (cause) {
+          failures.push(new Error(`Empty Result to ${operation} (${entry})`, {cause}));
+        }
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Installed empty Result consumer checks failed');
   } else if (selection === '--project-file-store') {
     const root = join(scratch.path, 'project-file-store');
     const installed = {artifact, consumer, platformPackage, cli, report};
