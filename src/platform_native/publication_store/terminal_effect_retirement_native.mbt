@@ -281,6 +281,7 @@ fn Store::retire_terminal_effect_holdings(
           added => fund_review(6L * bytes + added),
           false,
           None,
+          [],
         )
         is Err(issue) {
         return Err(issue)

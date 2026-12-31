@@ -1064,6 +1064,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
       key,
       _ => true,
       sources=captures[:],
+      previous=None,
     )
     .unwrap()
   assert_eq(holdings.length(), 4)
@@ -1086,6 +1087,86 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   assert_false(lose_commit_reply)
   assert_true(database.transaction_fenced())
   assert_true(store.observe_journal_plan_commit(database, plan).unwrap())
+
+  let next = @checkpoint.seal_checkpoint(
+    {
+      ..artifact.checkpoint,
+      checkpoint_id: artifact.checkpoint.checkpoint_id + "-next",
+    },
+    native_checkpoint_limits(),
+  ).unwrap()
+  let inherited = captures.map(capture => capture.cid)
+  let stage_next = (write, sources) => {
+    store.stage_invocation_waiting_holdings_in_journal_write(
+      write,
+      next,
+      review,
+      continuation,
+      crypto,
+      key,
+      _ => true,
+      sources~,
+      previous=Some((artifact, inherited[:])),
+    )
+  }
+  let write = database.enter_store_operation(None).unwrap()
+  database.begin_immediate().unwrap()
+  assert_true(
+    stage_next(write, [captures[1], captures[0]]) is Err(DigestMismatch),
+  )
+  database.rollback().unwrap()
+  let before = store.capacity_usage().unwrap()
+  for commit in [false, true] {
+    let write = database.enter_store_operation(None).unwrap()
+    database.begin_immediate().unwrap()
+    let successors = stage_next(write, captures[:]).unwrap()
+    assert_eq(successors.length(), 4)
+    for index in 2..<4 {
+      assert_eq(successors[index].body, holdings[index].body)
+    }
+    if commit {
+      let successor_plan : @host.ClientJournalPhysicalWritePlan = {
+        guards: [],
+        mutations: FixedArray::from_array(successors),
+        exact_replacement: None,
+      }
+      lose_commit_reply = true
+      assert_true(
+        database.commit_journal_write()
+        is Err({ outcome: @sqlite.CommitUnknown, .. }),
+      )
+      assert_false(lose_commit_reply)
+      assert_true(
+        store.observe_journal_plan_commit(database, successor_plan).unwrap(),
+      )
+    } else {
+      database.rollback().unwrap()
+    }
+    for index in 2..<4 {
+      let (present, absent) = if commit {
+        (successors[index].target, holdings[index].target)
+      } else {
+        (holdings[index].target, successors[index].target)
+      }
+      assert_eq(
+        database.read(present.namespace_name, present.key).unwrap().body,
+        holdings[index].body,
+      )
+      assert_true(
+        database.read(absent.namespace_name, absent.key)
+        is Err(@sqlite.NotFound),
+      )
+    }
+    let usage = store.capacity_usage().unwrap()
+    if commit {
+      let added = successors[0].body.length() + successors[1].body.length()
+      assert_eq(usage.reserved_objects, before.reserved_objects + 2L)
+      assert_eq(usage.reserved_bytes, before.reserved_bytes + added.to_int64())
+    } else {
+      assert_eq(usage.reserved_objects, before.reserved_objects)
+      assert_eq(usage.reserved_bytes, before.reserved_bytes)
+    }
+  }
   assert_true(store.close(recover_private_results=false).unwrap())
   database.close_checked().unwrap()
 
@@ -1097,7 +1178,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   let store = open_store(database, true)
   let (restored_continuation, restored_review) = store
     .with_publication_read(read => {
-      read.read_invocation_waiting_holdings(artifact, crypto, key, _ => true)
+      read.read_invocation_waiting_holdings(next, crypto, key, _ => true)
     })
     .unwrap()
   assert_eq(restored_continuation, continuation)
@@ -1105,14 +1186,20 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     restored_review,
     @utf8.encode(@publication.run_evidence_value_json(review)),
   )
-  for holding in holdings {
+  for holding in holdings[:2] {
     let exact = database
       .read(holding.target.namespace_name, holding.target.key)
       .unwrap()
     assert_eq(exact.revision, holding.successor_revision())
     assert_eq(exact.body, holding.body)
   }
-  assert_eq(store.capacity_usage().unwrap().reserved_objects, 6L)
+  for index in 2..<4 {
+    let old = holdings[index].target
+    let next_key = next.checkpoint_cid + "/source/" + (index - 2).to_string()
+    assert_eq(database.read(old.namespace_name, next_key).unwrap().body, holdings[index].body)
+    assert_true(database.read(old.namespace_name, old.key) is Err(@sqlite.NotFound))
+  }
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 8L)
   assert_true(store.close(recover_private_results=false).unwrap())
   database.close_checked().unwrap()
   crypto.close_checked().unwrap()

@@ -1046,11 +1046,13 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
   _key : Bytes,
   _fund : (Int64) -> Bool,
   sources~ : ArrayView[NativeModelWaitingSourceCapture] = [],
+  previous~ : (@checkpoint.SealedCheckpoint, ArrayView[String])?,
 ) -> Result[
   Array[@run_host.ClientJournalPhysicalMutation],
   NativePublicationStoreIssue,
 ] {
   ignore(sources)
+  ignore(previous)
   Err(UnsupportedTarget)
 }
 

@@ -89,6 +89,7 @@ test "advancing a Source review keeps its exact encrypted prefix under the next 
             _ => true,
             false,
             Some(next),
+            [],
           )
           .unwrap()
           if commit {

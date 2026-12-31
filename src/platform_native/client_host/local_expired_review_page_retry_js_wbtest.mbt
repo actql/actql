@@ -500,6 +500,7 @@ fn seed_model_review_for_expiry_test(
             capture.crypto,
             key,
             _ => true,
+            previous=None,
           )
           .unwrap()
           |> ignore

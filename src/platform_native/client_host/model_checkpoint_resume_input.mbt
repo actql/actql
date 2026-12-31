@@ -6,6 +6,7 @@ priv struct NativeModelCheckpointResumeInput {
   grant : @checkpoint.ModelInvocationGrant
   input : @host.ClientModelResumeInputOriginal
   source_captures : Array[Bytes]
+  source_checkpoint : (@checkpoint.SealedCheckpoint, ArrayView[String])
   inventory : NativeModelRecoveryInventory
   preceding : Array[NativeCompletedModelScope]
 }
@@ -95,7 +96,7 @@ fn read_native_model_checkpoint_resume_input(
             guard holding is Some(pair) else {
               return Err(PublicationObservation(Database(@sqlite.NotFound)))
             }
-            Ok((pair.0, (pair.1.0, pair.1.1, key)))
+            Ok((pair.0, (pair.1.0, pair.1.1, pair.1.2, key)))
           })
         })
       })
@@ -110,7 +111,7 @@ fn read_native_model_checkpoint_resume_input(
     },
   )
   .bind(pair => {
-    let (grant, (input, source_captures, key)) = pair
+    let (grant, (input, source_captures, source_checkpoint, key)) = pair
     guard current() &&
       original.model_recovery_authority_cid(grant, compiled) is Ok(authority) else {
       return Err(CustodyLost)
@@ -133,6 +134,7 @@ fn read_native_model_checkpoint_resume_input(
             grant,
             input,
             source_captures,
+            source_checkpoint,
             inventory,
             preceding,
           })
@@ -356,7 +358,11 @@ fn read_native_model_checkpoint_holding(
 ) -> Result[
   (
     @checkpoint.ModelCheckpointBinding,
-    (@host.ClientModelResumeInputOriginal, Array[Bytes]),
+    (
+      @host.ClientModelResumeInputOriginal,
+      Array[Bytes],
+      (@checkpoint.SealedCheckpoint, ArrayView[String]),
+    ),
   )?,
   NativeClientRunJournalIssue,
 ] {
@@ -405,7 +411,8 @@ fn read_native_model_checkpoint_holding(
             Err(issue) => return Err(PublicationObservation(issue))
           }
         }
-        Ok(Some((binding, (input, source_captures))))
+        let source_checkpoint = (artifact, source_original.source_captures())
+        Ok(Some((binding, (input, source_captures, source_checkpoint))))
       }
       // Only the captured input named by this waiting continuation may be absent.
       Err(_) if failed is Some(Database(@sqlite.NotFound)) => Ok(None)

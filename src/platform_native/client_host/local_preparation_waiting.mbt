@@ -187,6 +187,7 @@ fn NativeLocalJournalCapture::hold_run_preparation(
               self.crypto,
               key,
               physical,
+              previous=None,
             )
             is Err(issue) {
             return Err(PublicationObservation(issue))

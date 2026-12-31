@@ -73,6 +73,7 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
   key : Bytes,
   fund : (Int64) -> Bool,
   sources~ : ArrayView[NativeModelWaitingSourceCapture] = [],
+  previous~ : (@checkpoint.SealedCheckpoint, ArrayView[String])?,
 ) -> Result[
   Array[@run_host.ClientJournalPhysicalMutation],
   NativePublicationStoreIssue,
@@ -83,6 +84,23 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
   }
   guard self.model_source_capture_work(sources) is Some(source_work) else {
     return Err(InvalidConfiguration)
+  }
+  if previous is Some((prior, captures)) {
+    guard prior.checkpoint.kind == @checkpoint.ModelInvocation &&
+      artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+      prior.checkpoint.run_id() is Some(run_id) &&
+      artifact.checkpoint.run_id() == Some(run_id) &&
+      prior.checkpoint.run_definition_cid() is Some(definition) &&
+      artifact.checkpoint.run_definition_cid() == Some(definition) &&
+      prior.checkpoint_cid != artifact.checkpoint_cid &&
+      captures.length() == sources.length() else {
+      return Err(StateCollision)
+    }
+    for index, source in sources {
+      if captures[index] != source.cid {
+        return Err(DigestMismatch)
+      }
+    }
   }
   let maximum = @publication.private_evidence_plaintext_limit(
     self.max_record_bytes,
@@ -141,11 +159,31 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
       Err(issue) => return Err(issue)
     }
   }
-  self
-  .stage_checkpoint_source_captures(
-    write, artifact, 0, sources, crypto, key, mutations,
-  )
-  .map(_ => mutations)
+  let staged = match previous {
+    Some((prior, captures)) => {
+      let mut live = continuation.length().to_int64() +
+        review_body.length().to_int64()
+      for mutation in mutations {
+        live += mutation.body.length().to_int64()
+      }
+      self.remove_checkpoint_source_captures(
+        write,
+        prior,
+        captures,
+        crypto,
+        key,
+        bytes => fund(live + bytes),
+        false,
+        Some(artifact),
+        mutations,
+      )
+    }
+    None =>
+      self.stage_checkpoint_source_captures(
+        write, artifact, 0, sources, crypto, key, mutations,
+      )
+  }
+  staged.map(_ => mutations)
 }
 
 ///|
@@ -288,6 +326,7 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
       fund,
       false,
       source_prefix.map(_ => artifact),
+      [],
     )
   })
   .bind(_ => {
@@ -936,6 +975,7 @@ fn Store::remove_model_waiting_sources(
     fund,
     repeatable,
     None,
+    [],
   )
 }
 
@@ -950,8 +990,10 @@ fn Store::remove_checkpoint_source_captures(
   fund : (Int64) -> Bool,
   repeatable : Bool,
   successor : @checkpoint.SealedCheckpoint?,
+  mutations : Array[@run_host.ClientJournalPhysicalMutation],
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let rows = write.read_access()
+  let mut retained = 0L
   for index in 0..<captures.length() {
     let (target, reservation) = model_waiting_source_target(
       artifact.checkpoint_cid,
@@ -965,7 +1007,7 @@ fn Store::remove_checkpoint_source_captures(
         captures[index],
         crypto,
         key,
-        fund,
+        bytes => fund(retained + bytes),
       ) {
       Ok(value) => value
       // Reopening may observe a completed removal. Both records must be
@@ -993,14 +1035,18 @@ fn Store::remove_checkpoint_source_captures(
         next.checkpoint_cid,
         index,
       )
-      if self.stage_checkpoint_holding_envelope(
+      match
+        self.stage_checkpoint_holding_envelope(
           write,
           next_target,
           next_reservation,
           row.body,
-        )
-        is Err(issue) {
-        return Err(issue)
+        ) {
+        Ok(mutation) => {
+          retained += mutation.body.length().to_int64()
+          mutations.push(mutation)
+        }
+        Err(issue) => return Err(issue)
       }
     }
   }
@@ -1141,6 +1187,7 @@ pub fn Store::retire_advanced_effect_source_captures_in_journal_write(
       fund,
       false,
       None,
+      [],
     )
   })
 }

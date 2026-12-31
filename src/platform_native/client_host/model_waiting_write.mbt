@@ -365,6 +365,7 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
       key,
       fund_physical,
       sources=original.source_captures[:],
+      previous=previous.map(claim => claim.original.source_checkpoint),
     ) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))
