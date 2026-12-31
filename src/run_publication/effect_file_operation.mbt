@@ -69,60 +69,24 @@ pub fn effect_file_target_cid(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, EffectRowOutcomeIssue] {
-  if !valid_contract_cid(installation_cid) ||
-    directory.is_empty() ||
+  if directory.is_empty() ||
     name.is_empty() ||
     name.contains("/") ||
     name == "." ||
     name == ".." ||
     directory.length() > max_wire_bytes ||
-    name.length() > max_wire_bytes ||
-    resource.is_empty() ||
-    resource.length() > max_wire_bytes ||
-    row_identity_wire.length() > max_wire_bytes {
+    name.length() > max_wire_bytes {
     return Err(ForeignRow)
   }
-  let row = match
-    parse_contract_wire(
-      row_identity_wire,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      data_keys=true,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignRow)
-  }
-  try {
-    if @json.stringify_value(row, max_wire_bytes, max_nodes, max_depth) !=
-      row_identity_wire {
-      return Err(ForeignRow)
-    }
-    let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
-    @encode.begin_object(writer)
-    local_operation_text(writer, "backend_kind", "json_file")
-    local_operation_text(writer, "directory", directory)
-    local_operation_text(writer, "name", name)
-    local_operation_text(writer, "installation_cid", installation_cid)
-    local_operation_text(writer, "resource", resource)
-    @encode.key(writer, "row_identity")
-    @json.emit_value(row, writer)
-    @encode.end_object(writer)
-    let body = match
-      parse_contract_wire(
-        @encode.finish(writer),
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-        data_keys=true,
-      ) {
-      Ok(value) => value
-      Err(_) => return Err(Encoding)
-    }
-    Ok(@json.cid_value(body, max_wire_bytes, max_nodes, max_depth))
-  } catch {
-    _ => Err(Encoding)
-  }
+  effect_operation_target_cid(
+    FilePath(directory, name),
+    installation_cid,
+    resource,
+    row_identity_wire,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
 }
 
 ///|

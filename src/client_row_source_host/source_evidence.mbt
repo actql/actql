@@ -21,16 +21,59 @@ priv struct RowSourceEvidenceContext {
 fn prepare_row_source_evidence_context(
   requirement : @planning.QueryRequirement,
 ) -> Result[RowSourceEvidenceContext, RowSourceEvidenceIssue] {
-  let members = match
-    @planning.query_requirement_source_evidence_members(requirement) {
-    Ok(members) => members
-    Err(issue) => return Err(Member(issue))
+  @planning.query_requirement_source_evidence_context(requirement)
+  .map_err(issue => Member(issue))
+  .map(context => {
+    let (facts, members) = context
+    { requirement, facts, members, }
+  })
+}
+
+///|
+fn completed_row_source_observation(
+  facts : @planning.QuerySourceEvidenceFacts,
+  members : @environment.ConnectorSourceEvidenceMembers,
+  identity : @query.CapturedSourceRelationIdentity,
+  logical_input : @publication.RunEvidenceValue,
+  authority_scope_cid : String,
+  effective_data_policy_cid : String,
+  observed_at : String,
+  snapshot_ref : String,
+) -> Result[@publication.CompletedSourceObservationBody, RowHostIssue] {
+  // No policy transformation: the effective policy is the source's own.
+  if effective_data_policy_cid != facts.source_data_policy_cid {
+    return Err(SourceEvidence(InvalidPolicy))
   }
-  guard @planning.query_requirement_source_evidence_facts(requirement)
-    is Some(facts) else {
-    return Err(ObservationUnavailable)
+  match
+    @publication.admit_completed_source_input_logical(
+      logical_input,
+      @query.captured_source_relation_logical_cid(identity),
+      @query.captured_source_relation_schema_cid(identity),
+      facts.source_contract_cid,
+      "{\"stable\":false,\"keys\":[]}",
+      4096,
+      128,
+      16,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(SourceEvidence(LogicalInput(issue)))
   }
-  Ok({ requirement, facts, members, })
+  let (schema_cid, capability_cid) = @environment.connector_source_evidence_member_cids(
+    members,
+  )
+  Ok({
+    input: logical_input,
+    source_ref: facts.source_ref,
+    source_contract_cid: facts.source_contract_cid,
+    schema_evidence_cid: schema_cid,
+    capability_evidence_cid: capability_cid,
+    authority_scope_cid,
+    source_data_policy_cid: facts.source_data_policy_cid,
+    data_classification: facts.data_classification,
+    source_view_contract_cid: facts.source_view_contract_cid,
+    observed_at,
+    snapshot_ref,
+  })
 }
 
 ///|
@@ -68,39 +111,19 @@ pub fn issue_row_source_evidence(
     ]) {
     return Err(SourceEvidence(Member(@environment.CapabilityMismatch)))
   }
-  // No policy transformation: the effective policy is the source's own.
-  if effective_data_policy_cid != facts.source_data_policy_cid {
-    return Err(SourceEvidence(InvalidPolicy))
-  }
-  match
-    @publication.admit_completed_source_input_logical(
+  let fields = match
+    completed_row_source_observation(
+      facts,
+      members,
+      identity,
       logical_input,
-      @query.captured_source_relation_logical_cid(identity),
-      @query.captured_source_relation_schema_cid(identity),
-      facts.source_contract_cid,
-      "{\"stable\":false,\"keys\":[]}",
-      4096,
-      128,
-      16,
+      authority_scope_cid,
+      effective_data_policy_cid,
+      observed_at,
+      row_observation_cid(observation),
     ) {
-    Ok(_) => ()
-    Err(issue) => return Err(SourceEvidence(LogicalInput(issue)))
-  }
-  let (schema_cid, capability_cid) = @environment.connector_source_evidence_member_cids(
-    members,
-  )
-  let fields : @publication.CompletedSourceObservationBody = {
-    input: logical_input,
-    source_ref: facts.source_ref,
-    source_contract_cid: facts.source_contract_cid,
-    schema_evidence_cid: schema_cid,
-    capability_evidence_cid: capability_cid,
-    authority_scope_cid,
-    source_data_policy_cid: facts.source_data_policy_cid,
-    data_classification: facts.data_classification,
-    source_view_contract_cid: facts.source_view_contract_cid,
-    observed_at,
-    snapshot_ref: row_observation_cid(observation),
+    Ok(fields) => fields
+    Err(issue) => return Err(issue)
   }
   // Only the selected funded report variant has the additional data/custody
   // obligation. Ordinary resolved listings retain their preactivation evidence
@@ -177,39 +200,19 @@ pub fn issue_row_input_source_evidence(
       @query.captured_ordered_query_input(source) is Some(_) => receipt.cid
     _ => return Err(SourceEvidence(ObservationMismatch))
   }
-  let facts = preparation.facts
-  if effective_data_policy_cid != facts.source_data_policy_cid {
-    return Err(SourceEvidence(InvalidPolicy))
-  }
-  match
-    @publication.admit_completed_source_input_logical(
+  let fields = match
+    completed_row_source_observation(
+      preparation.facts,
+      preparation.members,
+      identity,
       logical_input,
-      @query.captured_source_relation_logical_cid(identity),
-      @query.captured_source_relation_schema_cid(identity),
-      facts.source_contract_cid,
-      "{\"stable\":false,\"keys\":[]}",
-      4096,
-      128,
-      16,
+      authority_scope_cid,
+      effective_data_policy_cid,
+      observed_at,
+      snapshot_ref,
     ) {
-    Ok(_) => ()
-    Err(issue) => return Err(SourceEvidence(LogicalInput(issue)))
-  }
-  let (schema_cid, capability_cid) = @environment.connector_source_evidence_member_cids(
-    preparation.members,
-  )
-  let fields : @publication.CompletedSourceObservationBody = {
-    input: logical_input,
-    source_ref: facts.source_ref,
-    source_contract_cid: facts.source_contract_cid,
-    schema_evidence_cid: schema_cid,
-    capability_evidence_cid: capability_cid,
-    authority_scope_cid,
-    source_data_policy_cid: facts.source_data_policy_cid,
-    data_classification: facts.data_classification,
-    source_view_contract_cid: facts.source_view_contract_cid,
-    observed_at,
-    snapshot_ref,
+    Ok(fields) => fields
+    Err(issue) => return Err(issue)
   }
   if row_run_listing_reports(capture.run) is Some(reports) {
     guard capture.run.physical is Some(physical) &&

@@ -298,17 +298,14 @@ pub fn issue_model_run_invocation(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationContract, RunEvidenceValueIssue] {
-  // A Model-only capture does not prove a containing Content generation.
-  if content_template_requires_generation(template) ||
-    @json.object_field(observation.value, "content_generation_cids") is Some(_) {
-    return Err(RunEvidenceReferenceMismatch("content_generation_cids"))
-  }
-  match verify_model_invocation_observation(template, observation, expected) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  issue_run_invocation_owned(
-    template, observation, max_wire_bytes, max_nodes, max_depth,
+  issue_run_invocation_from_originals(
+    template,
+    observation,
+    OriginalModelSlots(expected),
+    NoContentGenerations,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 

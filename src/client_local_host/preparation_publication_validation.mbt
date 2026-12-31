@@ -542,6 +542,26 @@ fn advance_program_validation_funded(
 }
 
 ///|
+fn complete_program_commit_validation_steps(
+  value : ClientProgramValidation,
+  quantum : Int32,
+  max_rounds : Int32,
+  read_funding : ((ClientProgramValidationReadDemand) -> Result[
+    Unit,
+    ClientProgramValidationIssue,
+  ])?,
+) -> Result[Bool, ClientProgramValidationIssue] {
+  for _ in 0..<max_rounds {
+    match advance_program_validation_funded(value, quantum, read_funding) {
+      Err(issue) => return Err(issue)
+      Ok((true, _)) => return Ok(true)
+      Ok((false, _)) => ()
+    }
+  }
+  Ok(false)
+}
+
+///|
 pub fn finish_program_validation(
   value : ClientProgramValidation,
 ) -> Result[Unit, ClientProgramValidationIssue] {
@@ -779,15 +799,16 @@ fn check_program_commit_validation_funded(
       return Err(issue)
     }
   }
-  let mut done = false
-  while !done {
-    match advance_program_validation_funded(validation, 256, read_funding) {
-      Ok((ready, _)) => done = ready
-      Err(issue) => {
-        cancel_program_validation(validation)
-        return Err(issue)
-      }
-    }
+  match
+    complete_program_commit_validation_steps(
+      validation,
+      @publication.STORED_READ_VALIDATION_QUANTUM,
+      @publication.STORED_READ_VALIDATION_ROUNDS,
+      read_funding,
+    ) {
+    Ok(true) => ()
+    Ok(false) => return validation_failure(validation, Commit(CommitEncoding))
+    Err(issue) => return validation_failure(validation, issue)
   }
   match finish_program_validation_funded(validation, read_funding, consume~) {
     Ok(_) => Ok(())

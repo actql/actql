@@ -81,6 +81,33 @@ pub fn effect_local_target_cid(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, EffectRowOutcomeIssue] {
+  effect_operation_target_cid(
+    LocalTable,
+    installation_cid,
+    resource,
+    row_identity_wire,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+priv enum EffectOperationLocation {
+  LocalTable
+  FilePath(String, String)
+}
+
+///|
+fn effect_operation_target_cid(
+  location : EffectOperationLocation,
+  installation_cid : String,
+  resource : String,
+  row_identity_wire : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, EffectRowOutcomeIssue] {
   if !valid_contract_cid(installation_cid) ||
     resource.is_empty() ||
     resource.length() > max_wire_bytes ||
@@ -105,7 +132,14 @@ pub fn effect_local_target_cid(
     }
     let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
     @encode.begin_object(writer)
-    local_operation_text(writer, "backend_kind", "sqlite")
+    match location {
+      LocalTable => local_operation_text(writer, "backend_kind", "sqlite")
+      FilePath(directory, name) => {
+        local_operation_text(writer, "backend_kind", "json_file")
+        local_operation_text(writer, "directory", directory)
+        local_operation_text(writer, "name", name)
+      }
+    }
     local_operation_text(writer, "installation_cid", installation_cid)
     local_operation_text(writer, "resource", resource)
     @encode.key(writer, "row_identity")

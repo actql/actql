@@ -397,15 +397,69 @@ pub fn issue_run_invocation(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationContract, RunEvidenceValueIssue] {
-  // Model observations require exact, complete call-slot matching first.
-  // The generic source-only issuer cannot authorize this dedicated field.
-  if model_template_requires_slots(template) ||
-    @json.object_field(observation.value, "model_slot_capture_cids") is Some(_) {
+  issue_run_invocation_from_originals(
+    template,
+    observation,
+    NoModelSlots,
+    NoContentGenerations,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+priv enum InvocationModelOriginals {
+  NoModelSlots
+  OriginalModelSlots(Array[BoundModelSlotCapture])
+}
+
+///|
+priv enum InvocationContentOriginals {
+  NoContentGenerations
+  OriginalContentGenerations(Array[BoundContentGeneration])
+}
+
+///|
+fn issue_run_invocation_from_originals(
+  template : RunEvidenceValue,
+  observation : RunEvidenceValue,
+  models : InvocationModelOriginals,
+  content : InvocationContentOriginals,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationContract, RunEvidenceValueIssue] {
+  // Refuse a field with no original owner before examining a supplied
+  // inventory. A real Model inventory may contain zero call slots.
+  if models is NoModelSlots &&
+    (
+      model_template_requires_slots(template) ||
+      @json.object_field(observation.value, "model_slot_capture_cids")
+      is Some(_)
+    ) {
     return Err(RunEvidenceReferenceMismatch("model_slot_capture_cids"))
   }
-  if content_template_requires_generation(template) ||
-    @json.object_field(observation.value, "content_generation_cids") is Some(_) {
+  if content is NoContentGenerations &&
+    (
+      content_template_requires_generation(template) ||
+      @json.object_field(observation.value, "content_generation_cids")
+      is Some(_)
+    ) {
     return Err(RunEvidenceReferenceMismatch("content_generation_cids"))
+  }
+  if content is OriginalContentGenerations(generations) {
+    match
+      verify_content_invocation_observation(template, observation, generations) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+  }
+  if models is OriginalModelSlots(slots) {
+    match verify_model_invocation_observation(template, observation, slots) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
   }
   issue_run_invocation_owned(
     template, observation, max_wire_bytes, max_nodes, max_depth,

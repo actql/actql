@@ -93,16 +93,12 @@ pub struct NativeSourceEvidenceContext {
 pub fn prepare_native_source_evidence_context(
   requirement : @planning.QueryRequirement,
 ) -> Result[NativeSourceEvidenceContext, NativeSourceEvidenceIssue] {
-  let members = match
-    @planning.query_requirement_source_evidence_members(requirement) {
-    Ok(members) => members
-    Err(issue) => return Err(Member(issue))
-  }
-  guard @planning.query_requirement_source_evidence_facts(requirement)
-    is Some(facts) else {
-    return Err(ObservationUnavailable)
-  }
-  Ok({ requirement, facts, members, })
+  @planning.query_requirement_source_evidence_context(requirement)
+  .map_err(issue => Member(issue))
+  .map(context => {
+    let (facts, members) = context
+    { requirement, facts, members, }
+  })
 }
 
 ///|

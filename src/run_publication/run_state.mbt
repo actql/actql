@@ -817,6 +817,43 @@ pub fn measure_model_http_failed_run_state_wire(
 }
 
 ///|
+fn unpublished_run_results(
+  declared_results : Array[String],
+) -> (Array[String], Array[ResultAvailability]) {
+  let names = declared_results.copy()
+  names.sort_by(@canonical.compare_utf16)
+  let observations : Array[ResultAvailability] = []
+  for name in names {
+    observations.push({ name, state: Unavailable, reason: NotPublished, })
+  }
+  (names, observations)
+}
+
+///|
+fn write_unpublished_run_result_availability(
+  writer : @encode.Writer,
+  names : Array[String],
+  updated_at : String,
+) -> Unit raise {
+  @encode.key(writer, "result_availability")
+  @encode.begin_object(writer)
+  for name in names {
+    @encode.key(writer, name)
+    @encode.begin_object(writer)
+    @encode.key(writer, "observed_at")
+    @encode.string_value(writer, updated_at)
+    @encode.key(writer, "reason")
+    @encode.string_value(writer, "not_published")
+    @encode.key(writer, "state")
+    @encode.string_value(writer, "unavailable")
+    @encode.end_object(writer)
+  }
+  @encode.end_object(writer)
+  @encode.key(writer, "result_available")
+  @encode.bool_value(writer, false)
+}
+
+///|
 fn issue_determined_unpublished_run_state_wire(
   run_id : String,
   updated_at : String,
@@ -830,12 +867,7 @@ fn issue_determined_unpublished_run_state_wire(
   failure_code~ : String? = None,
   failure_message~ : String? = None,
 ) -> Result[String, RunStateIssue] {
-  let names = declared_results.copy()
-  names.sort_by(@canonical.compare_utf16)
-  let observations : Array[ResultAvailability] = []
-  for name in names {
-    observations.push({ name, state: Unavailable, reason: NotPublished, })
-  }
+  let (names, observations) = unpublished_run_results(declared_results)
   match validate_run_state(status, names, observations, false, action, false) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -861,22 +893,7 @@ fn issue_determined_unpublished_run_state_wire(
       @encode.string_value(writer, "execution_unknown")
     }
     @encode.end_object(writer)
-    @encode.key(writer, "result_availability")
-    @encode.begin_object(writer)
-    for name in names {
-      @encode.key(writer, name)
-      @encode.begin_object(writer)
-      @encode.key(writer, "observed_at")
-      @encode.string_value(writer, updated_at)
-      @encode.key(writer, "reason")
-      @encode.string_value(writer, "not_published")
-      @encode.key(writer, "state")
-      @encode.string_value(writer, "unavailable")
-      @encode.end_object(writer)
-    }
-    @encode.end_object(writer)
-    @encode.key(writer, "result_available")
-    @encode.bool_value(writer, false)
+    write_unpublished_run_result_availability(writer, names, updated_at)
     @encode.key(writer, "run_id")
     @encode.string_value(writer, run_id)
     @encode.key(writer, "status")

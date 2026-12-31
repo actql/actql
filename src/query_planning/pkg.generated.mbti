@@ -151,6 +151,8 @@ pub fn query_requirement_site(QueryRequirement) -> (String, String)
 
 pub fn query_requirement_source(QueryRequirement) -> (String, String)
 
+pub fn query_requirement_source_evidence_context(QueryRequirement) -> Result[(QuerySourceEvidenceFacts, @check_environment.ConnectorSourceEvidenceMembers), @check_environment.SourceEvidenceMemberIssue]
+
 pub fn query_requirement_source_evidence_facts(QueryRequirement) -> QuerySourceEvidenceFacts?
 
 pub fn query_requirement_source_evidence_members(QueryRequirement) -> Result[@check_environment.ConnectorSourceEvidenceMembers, @check_environment.SourceEvidenceMemberIssue]

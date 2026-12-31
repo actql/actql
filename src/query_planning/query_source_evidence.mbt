@@ -207,6 +207,19 @@ pub fn query_requirement_source_evidence_members(
   @environment.ConnectorSourceEvidenceMembers,
   @environment.SourceEvidenceMemberIssue,
 ] {
+  query_requirement_source_evidence_context(requirement).map(context => {
+    context.1
+  })
+}
+
+///|
+/// Resolve the facts and members together from the original Query selection.
+pub fn query_requirement_source_evidence_context(
+  requirement : QueryRequirement,
+) -> Result[
+  (QuerySourceEvidenceFacts, @environment.ConnectorSourceEvidenceMembers),
+  @environment.SourceEvidenceMemberIssue,
+] {
   guard query_requirement_source_evidence_facts(requirement) is Some(facts) else {
     return Err(@environment.ContractMismatch("checked_source"))
   }
@@ -222,7 +235,9 @@ pub fn query_requirement_source_evidence_members(
     return Err(@environment.ContractMismatch("checked_source"))
   }
   let selected = @acquisition.selected_contract(@acquisition.mode_input(mode))
-  selected_source_evidence_members(selected, facts)
+  selected_source_evidence_members(selected, facts).map(members => {
+    (facts, members)
+  })
 }
 
 ///|
