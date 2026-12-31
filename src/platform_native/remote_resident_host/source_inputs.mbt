@@ -160,8 +160,9 @@ pub fn[T] prepare_resident_source_occurrences(
   let inputs = []
   for index in 0..<count {
     guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
-      is Some((stage, source_index, task)) &&
-      task == index else {
+      is Some((stage, source_index, _)) &&
+      @host.client_direct_acquisition_binding_at(occurrences, index)
+      is Some(@host.CaptureTask(task)) else {
       return Err(UnsupportedGraph)
     }
     let supplied = match selected {
@@ -269,18 +270,18 @@ pub fn prepare_resident_source_inputs(
     Err(issue) => return Err(issue)
   }
   let inputs = []
-  for (task, source, requirement) in matched {
+  for occurrence, (task, source, requirement) in matched {
     if plan is None && source.ledger != configuration.source.ledger {
       return Err(Source(ForeignInput))
     }
-    let planned = original.map(original => original.0[task])
+    let planned = original.map(original => original.0[occurrence])
     let physical = match planned {
       Some((_, capacity, _)) if @local.installed_selected_query_requirement(
           capacity,
         )
         is Some(_) => {
         guard @local.installed_selected_query_matches(capacity, requirement) &&
-          catalog_sources.get(task) is Some(input) &&
+          catalog_sources.get(occurrence) is Some(input) &&
           input.matches_query_capacity(capacity) &&
           input.original.task == task else {
           return Err(Source(ForeignInput))

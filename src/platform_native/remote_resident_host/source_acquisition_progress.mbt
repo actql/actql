@@ -28,8 +28,8 @@ fn ResidentPendingSources::close(self : Self) -> Bool {
 }
 
 ///|
-/// Prepare the acquisition selected by the same captured DAG. The physical
-/// operation owns a single use of the original Source and never selects a task.
+/// Prepare the acquisition selected by the same captured DAG. The receipt
+/// cursor owns the inventory position; the checked Task must match that input.
 pub fn ResidentSourceCompute::prepare_acquisition(
   self : Self,
   checked_slot : Int32,
@@ -38,7 +38,8 @@ pub fn ResidentSourceCompute::prepare_acquisition(
     self.pending_sources is Some(pending) &&
     pending.acquiring is None &&
     pending.failed is None &&
-    pending.inputs.get(checked_slot) is Some(input) else {
+    pending.inputs.get(pending.opened.length()) is Some(input) &&
+    input.original.task == checked_slot else {
     return Err(Unavailable)
   }
   pending.acquiring = Some(checked_slot)
