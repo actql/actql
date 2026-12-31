@@ -474,6 +474,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
   receive_lookup : (Int32, @strategy.CapturedManagedRelationRead) -> (async () -> Unit raise Error)?,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   current : () -> Bool,
+  sources_current : () -> Bool,
 ) -> @local.LocalValuesExecution raise Error {
   let unavailable = NativeLocalDirectFileEffectIssue::Evidence(Coverage)
   let mut failure : Error? = None
@@ -508,7 +509,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
         guard self.direct_sources is Some(direct) else { raise unavailable }
         Acquired(direct)
       },
-      current,
+      sources_current,
       issue => failure = Some(issue),
     )
   })
@@ -577,7 +578,16 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
     () => 0.0,
     () => current(),
     with_task_turn=Some(task_turn),
-    with_task_boundary_turn=Some(boundary_turn),
+    with_task_boundary_turn=Some((task, advance) => {
+      let mut admitted = false
+      boundary_turn(task, () => {
+        admitted = sources_current()
+        if admitted {
+          advance()
+        }
+      }) &&
+      admitted
+    }),
   )
   let execution = match outcome {
     Ok((value, _)) => value

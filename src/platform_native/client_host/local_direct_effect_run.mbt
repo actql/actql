@@ -1711,6 +1711,36 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       }
     }
   })
+  let sources_current = () => {
+    current() &&
+    source_access
+    .map(access => {
+      access.require_registered_effect_current(start, ports.owner_current)
+      is Ok(_)
+    })
+    .unwrap_or(true)
+  }
+  // Keep observing cancellation on the original claim while a Task polls.
+  // Account checks for the retained Sources belong to the Task boundaries.
+  let execution_current = () => {
+    current() &&
+    source_access
+    .map(access => {
+      access.base.in_original_read((operations, _) => {
+        start
+        .require_current(
+          access.base.host.journal,
+          request,
+          current,
+          reads=Some(operations.reads),
+          observe_fresh_run=true,
+        )
+        .map_err(issue => issue.values_start_issue())
+      })
+      is Ok(_)
+    })
+    .unwrap_or(true)
+  }
   let receive_lookup = (task, borrow_managed) => {
     guard self.keyed_file is Some(selected) &&
       source_access is Some(access) &&
@@ -1725,6 +1755,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       return None
     }
     Some(async fn() {
+      guard sources_current() else {
+        raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
+      }
       self.capture_keyed_file_in_original_read(
         selected,
         journal,
@@ -1742,18 +1775,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       )
     })
   }
-  let execution_current = () => {
-    current() &&
-    source_access
-    .map(access => {
-      access.require_registered_effect_current(start, ports.owner_current)
-      is Ok(_)
-    })
-    .unwrap_or(true)
-  }
   let execution = self.execute_direct_effect_capture(
     journal, operation, store, policy, run, host, captured, receive_lookup, ports,
-    execution_current,
+    execution_current, sources_current,
   )
   guard self.direct_sources is Some(direct) else {
     raise NativeLocalDirectFileEffectIssue::Evidence(Coverage)
@@ -1859,6 +1883,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     ports,
     registered_targets~,
   )
+  guard sources_current() else {
+    raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
+  }
   ignore(
     self.finish_file_effect_in_original_read(
       journal,
