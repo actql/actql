@@ -1790,7 +1790,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Exercise retained internal Results from the installed CLI and SDK
+      - name: Exercise retained Results and CSV operators from the installed CLI and SDK
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance-engine-results' }}
         env:
           ACTQL_TEST_PRESERVE_SCRATCH: '1'
@@ -1798,6 +1798,7 @@ jobs:
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           platform="$consumer/node_modules/@actql/cli-linux-x64-gnu"
           duckdb="$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so"
+          revision="$(git rev-parse HEAD)"
           scratch="$RUNNER_TEMP/installed-engine-results"
           mkdir -p "$scratch"
           node "$consumer/node_modules/actql/bin/actql.mjs" init --template deal-review-mock "$scratch/default-project"
@@ -1811,14 +1812,23 @@ jobs:
               case_root="$scratch/$transport-$rows"
               mkdir -p "$case_root"
               if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \
-                "$consumer" "$platform" "$(git rev-parse HEAD)" "$duckdb" \
+                "$consumer" "$platform" "$revision" "$duckdb" \
                 --engine-internal-result "$transport" "$rows" same-unit; then
                 status=1
               fi
             done
           done
+          mkdir -p "$scratch/csv-providers" "$scratch/csv-sets"
+          if ! TMPDIR="$scratch/csv-providers" node scripts/test-installed-run-shapes.mjs \
+            "$consumer" "$platform" "$revision" --engine-csv-providers; then
+            status=1
+          fi
+          if ! TMPDIR="$scratch/csv-sets" node scripts/test-installed-local-source-interop.mjs \
+            "$consumer" "$platform" "$revision" "$duckdb" --project-csv-sets; then
+            status=1
+          fi
           exit "$status"
-      - name: Retain installed internal Result receipts
+      - name: Retain installed Results and CSV operator receipts
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance-engine-results' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -1826,6 +1836,7 @@ jobs:
           path: |
             ${{ runner.temp }}/installed-engine-results/store-defaults.json
             ${{ runner.temp }}/installed-engine-results/*/actql-installed-source-interop-*/report.json
+            ${{ runner.temp }}/installed-engine-results/csv-providers/actql-installed-run-shapes-*/report.json
           if-no-files-found: error
           retention-days: 7
 
