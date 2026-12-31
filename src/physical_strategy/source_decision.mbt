@@ -198,6 +198,7 @@ pub fn source_decision_binding_extent(
   } else {
     (graph.owners.length().to_int64(), graph.data.length().to_int64())
   }
+  let temporary_keys = 2L * entries + ports + lookups + 2L * result_edges
   guard @shape.reference_array_retained_extent(arrays, 8L * arrays + 2L * items)
     is Some(array) &&
     @shape.map_retained_extent(
@@ -208,24 +209,30 @@ pub fn source_decision_binding_extent(
     is Some(map) &&
     @shape.add_collection_construction_extents(array, map) is Some(retained) &&
     @shape.collection_construction_extent({
-      records: entries + 1L + sites + edges + 2L * result_edges,
+      records: 1L + sites + edges + temporary_keys,
       record_references: 0L,
-      record_words: 2L * (entries + 1L + sites + edges + 2L * result_edges),
+      record_words: 2L * (1L + sites + edges + temporary_keys),
       reference_arrays: arrays + 1L,
       reference_items: items + edges + 1L,
       scalar_arrays: 1L,
       scalar_items: tasks,
-      maps: 7L,
-      map_entries: receivers + 3L * entries + lookups + sites + result_edges,
+      maps: 8L,
+      map_entries: receivers +
+      3L * entries +
+      2L * lookups +
+      sites +
+      result_edges +
+      ports,
     })
     is Some(construction) else {
     return None
   }
   // The graph copy, Ready case and table; each decision, its delivery,
   // checked output/target or borrowed-view wrapper, prefix, stop and prefilter.
-  let headers = 3L + 9L * entries
-  let references = 18L + 14L * entries
-  let words = 3L + 9L * entries
+  // A supplied port can also retain its original Step operand coordinate.
+  let headers = 3L + 9L * entries + 3L * ports
+  let references = 18L + 14L * entries + 4L * ports
+  let words = 3L + 9L * entries + 6L * ports
   guard @execution.preparation_representation_cost({
       record_headers: retained.record_headers + headers,
       reference_slots: retained.reference_slots + references,
@@ -286,6 +293,7 @@ pub fn bind_source_decisions(
   let by_read : Map[(Int32, Int32), Int32] = Map([])
   let entries : Array[SourceDecision] = []
   let by_task : Map[Int32, Array[Int32]] = Map([])
+  let supplied : Map[(Int32, Int32), Unit] = Map([])
   let mut direct_count = 0
   try {
     guard direct_reads.length() <= inputs.length() else {
@@ -362,10 +370,16 @@ pub fn bind_source_decisions(
         Supply(slots) =>
           for slot in slots {
             carrier_work(work)
-            index_source_receiver(by_task, slot.consumer, entry)
+            guard index_source_input(by_task, supplied, slot, entry) else {
+              return Err(ForeignSourcePort(index))
+            }
           }
-        Lookup(port, _, _) =>
-          index_source_receiver(by_task, port.consumer, entry)
+        Lookup(port, _, _) => {
+          carrier_work(work)
+          guard index_source_input(by_task, supplied, port, entry) else {
+            return Err(ForeignSourcePort(index))
+          }
+        }
       }
     }
     guard direct_count == direct_reads.length() else {
@@ -386,6 +400,22 @@ pub fn bind_source_decisions(
   } catch {
     CarrierWorkStop => Err(SourceDecisionWorkLimit)
   }
+}
+
+///|
+fn index_source_input(
+  by_task : Map[Int32, Array[Int32]],
+  supplied : Map[(Int32, Int32), Unit],
+  slot : LocalInputSlot,
+  entry : Int32,
+) -> Bool {
+  let site = (slot.consumer, slot.input)
+  if supplied.contains(site) {
+    return false
+  }
+  supplied[site] = ()
+  index_source_receiver(by_task, slot.consumer, entry)
+  true
 }
 
 ///|
