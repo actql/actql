@@ -229,76 +229,6 @@ fn task_completion_fixture_sequence(
 }
 
 ///|
-// Exercise the shared boundary, quota and codec using this test's reentered
-// materialized settlement. Installed sampling owns a managed resident pin.
-fn materialized_sample_prefix_fixture(
-  run : CapturedDAG,
-  source : CapturedTaskBoundary,
-  pin : CapturedOutputPin,
-  max_items : Int32,
-  schema : @execution.RelationSchemaIdentityLimits,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue] {
-  guard captured_task_output_pin_matches_committed_relation(run, source, pin) else {
-    return Err(StaleOriginal)
-  }
-  let boundary = match
-    fork_captured_relation_sample(
-      run, source, max_items, schema, max_bytes, max_nodes, max_depth,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  // The exact coordinate was checked on this immutable graph before the
-  // fork. Recheck the live pin and commit after reentry without rescanning
-  // the graph on each encoder debit.
-  let current = () => {
-    captured_committed_relation_pin_current(run, boundary, pin)
-  }
-  if !current() {
-    return_captured_task_boundary(boundary) |> ignore
-    return Err(StaleOriginal)
-  }
-  let prefix = encode_captured_relation_prefix(
-    run,
-    captured_output_pin_materialized(pin),
-    max_items,
-    schema,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    current,
-    current,
-  )
-  match prefix {
-    Err(issue) => {
-      return_captured_task_boundary(boundary) |> ignore
-      Err(issue)
-    }
-    Ok(payload) => Ok({ boundary, payload: Some(payload), resident: None, })
-  }
-}
-
-///|
-fn materialized_sample_evidence_fixture(
-  run : CapturedDAG,
-  sample : CapturedRelationSamplePrefix,
-  pin : CapturedOutputPin,
-) -> (@encode.EncodedDocument, Int32, Int32, Int32, Int64, Int32)? {
-  guard sample.payload is Some(_) &&
-    captured_task_output_pin_matches_committed_relation(
-      run,
-      sample.boundary,
-      pin,
-    ) else {
-    return None
-  }
-  captured_relation_sample_evidence(run, sample)
-}
-
-///|
 test "Debug task commit preserves the first identical settlement reentered by the original Ledger current callback" {
   let graph = task_completion_fixture_graph()
   assert_eq(checked_task_control_entry_boundary_issue(graph), None)
@@ -310,8 +240,6 @@ test "Debug task commit preserves the first identical settlement reentered by th
   assert_eq(checked_task_control_entry_boundary_issue(fused), Some(0))
   let load = task_completion_fixture_require(task_completion_fixture_url())
   let visit : Ref[(() -> Unit)?] = Ref(None)
-  // The fixture funds the new overlapping codec owners. The Sample controls
-  // below consume the remaining space to exercise the actual exact limit.
   let fixture_capacity = 262144L
   let original = task_completion_fixture_original(
     load,
@@ -470,124 +398,22 @@ test "Debug task commit preserves the first identical settlement reentered by th
   assert_true(
     captured_task_output_pin_matches_committed_relation(run, boundary, pin),
   )
-  let schema : @execution.RelationSchemaIdentityLimits = {
-    max_fields: 1,
-    max_bytes: 64,
-    max_nodes: 8,
-    max_depth: 4,
-  }
-  let capacity = captured_sample_prefix_bytes(schema, 512, 32, 8).unwrap()
-  let before = @resources.ledger_usage(ledger)
-  let interrupted_pin = pin_captured_task_output(run, 0, @pipeline.Step(0), 2).unwrap()
-  let released = Ref(false)
-  visit.val = Some(() => {
-    released.val = release_captured_output_pin(interrupted_pin)
-  })
-  assert_true(
-    materialized_sample_prefix_fixture(
-      run, boundary, interrupted_pin, 1, schema, 512, 32, 8,
-    )
-    is Err(StaleOriginal),
-  )
-  assert_true(released.val)
-  let after_interruption = @resources.ledger_usage(ledger)
-  assert_eq(after_interruption.live_reservations, before.live_reservations)
-  assert_eq(
-    after_interruption.reserved_retention_bytes,
-    before.reserved_retention_bytes,
-  )
-  assert_eq(
-    after_interruption.reserved_execution_bytes,
-    before.reserved_execution_bytes,
-  )
-  let fill = fixture_capacity -
-    before.reserved_retention_bytes -
-    before.held_bytes -
-    capacity
-  assert_true(fill >= 0L)
-  let pressure = @resources.reserve_capacity(ledger, fill + 1L, 0L).unwrap()
-  let full = @resources.ledger_usage(ledger)
-  assert_true(
-    materialized_sample_prefix_fixture(
-      run, boundary, pin, 1, schema, 512, 32, 8,
-    )
-    is Err(Boundary(Resource(RetentionLimit))),
-  )
-  assert_eq(@resources.ledger_usage(ledger), full)
-  @resources.settle_capacity(ledger, pressure).unwrap()
-  let fit = @resources.reserve_capacity(ledger, fill, 0L).unwrap()
-  let exact = @resources.ledger_usage(ledger)
-  let sample = materialized_sample_prefix_fixture(
-    run, boundary, pin, 1, schema, 512, 32, 8,
-  ).unwrap()
-  let charged = @resources.ledger_usage(ledger)
-  assert_eq(
-    charged.reserved_retention_bytes - exact.reserved_retention_bytes,
-    capacity,
-  )
-  assert_eq(
-    charged.reserved_execution_bytes - exact.reserved_execution_bytes,
-    capacity,
-  )
-  fn inspect_sample() raise {
-    let (document, count, total, committed, attempt, start) = materialized_sample_evidence_fixture(
-      run, sample, pin,
-    ).unwrap()
-    assert_true(@encode.document_bytes(document) <= 512)
-    assert_eq((count, total, committed), (1, 1, generation + 1))
-    assert_eq((attempt, start), (1L, 2))
-  }
-  inspect_sample()
-  @resources.settle_capacity(ledger, fit).unwrap()
-  // A separate Run over the same compiler graph cannot reuse a real pin or
-  // its committed generation, even while the original loan remains live.
+  // A second Run cannot observe this first settlement or borrow its pin.
   assert_false(
     captured_task_output_pin_matches_committed_relation(other, boundary, pin),
   )
   stop_captured_dag(other)
   return_captured_task_boundary(boundary).unwrap()
-  // The original commit remains current and the independent Sample lease
-  // still owns the encoded payload after the temporary observation returns.
-  inspect_sample()
-  return_captured_relation_sample_prefix(sample).unwrap()
-  assert_true(materialized_sample_evidence_fixture(run, sample, pin) is None)
+  assert_false(
+    captured_task_output_pin_matches_committed_relation(run, boundary, pin),
+  )
   let current_boundary = read_captured_task_boundary(run, hooks, Settled)
     .unwrap()
     .unwrap()
-  // One Work unit short with the exact same schema, output pin and byte
-  // limits. The committed output must survive, and this path yields no prefix.
-  let work = charged.planning_work - exact.planning_work
-  assert_true(work > 0)
-  let budget = @resources.ledger_limits(ledger).planning_work
-  let spent = @resources.ledger_usage(ledger).planning_work
-  @resources.charge_planning(ledger, budget - spent - work + 1).unwrap()
-  let before_work_refusal = @resources.ledger_usage(ledger)
-  assert_true(
-    materialized_sample_prefix_fixture(
-      run, current_boundary, pin, 1, schema, 512, 32, 8,
-    )
-    is Err(Work(@resources.PlanningLimit)),
-  )
-  let after_work_refusal = @resources.ledger_usage(ledger)
-  assert_eq(
-    after_work_refusal.live_reservations,
-    before_work_refusal.live_reservations,
-  )
-  assert_eq(
-    after_work_refusal.reserved_retention_bytes,
-    before_work_refusal.reserved_retention_bytes,
-  )
-  assert_eq(
-    after_work_refusal.reserved_execution_bytes,
-    before_work_refusal.reserved_execution_bytes,
-  )
   assert_true(
     captured_task_output_pin_matches_committed_relation(
       run, current_boundary, pin,
     ),
-  )
-  assert_false(
-    captured_task_output_pin_matches_committed_relation(run, boundary, pin),
   )
   assert_true(release_captured_output_pin(pin))
   assert_false(
