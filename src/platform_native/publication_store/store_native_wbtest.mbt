@@ -2068,6 +2068,14 @@ test "native captured publication reserves split records at the exact Store limi
   assert_true(inline.close().unwrap())
 
   let split = open(limit, slots, width.to_int64())
+  assert_true(
+    split.with_write(write => split.retain_captured_publication(write, capture))
+    is Err(InvalidConfiguration),
+  )
+  assert_true(split.database.read(table, identity) is Err(@sqlite.NotFound))
+  let unchanged = split.capacity_usage().unwrap()
+  assert_eq(unchanged.reserved_bytes, base.reserved_bytes)
+  assert_eq(unchanged.reserved_objects, base.reserved_objects)
   split.database.begin_journal_write().unwrap()
   assert_true(
     split

@@ -3521,14 +3521,13 @@ fn Store::retain_captured_publication(
     Err(issue) => return Err(issue)
   }
   if retained is None && bytes > self.max_record_bytes {
-    if bytes > self.captured_publication_wire_limit() {
-      return Err(PublicationStorageCapacityRefused)
-    }
     match self.database.transaction_state() {
       Ok(@sqlite.ActiveSqliteTransaction) => ()
-      Ok(@sqlite.NoActiveSqliteTransaction) =>
-        return Err(PublicationStorageCapacityRefused)
+      Ok(@sqlite.NoActiveSqliteTransaction) => return Err(InvalidConfiguration)
       Err(issue) => return Err(Database(issue))
+    }
+    if bytes > self.captured_publication_wire_limit() {
+      return Err(PublicationStorageCapacityRefused)
     }
   }
   self.capture_wire_rows = Some(read)
@@ -3573,16 +3572,8 @@ fn Store::retain_captured_publication(
   }
   match self.insert_publication_body_extent(write, namespace_name, key, wire) {
     Ok(true) => Ok(true)
-    Ok(false) =>
-      self
-      .read_publication_contract_body(read, "captured_run", key)
-      .bind(saved => {
-        if saved == Some(wire) {
-          Ok(true)
-        } else {
-          Err(StateCollision)
-        }
-      })
+    // The original writer already proved absence before offering the row.
+    Ok(false) => Err(StateCollision)
     Err(issue) => Err(issue)
   }
 }
