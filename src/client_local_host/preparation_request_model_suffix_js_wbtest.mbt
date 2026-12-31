@@ -24,17 +24,36 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
     None,
     input_only=true,
   ).unwrap()
-  let (prefix, suffix) = lower_request_model_component(
-    f.prepared,
+  let plan = prepare_request_model_capture_module(
+    f.parent,
+    f.input,
     f.request,
-    f.graph,
-    f.contracts,
-    None,
+    f.compiled,
+    f.definition,
+    f.compilation,
     [],
+    "",
+    "",
+    [4096L],
+    [2048L],
+    f.contracts,
+    true,
+    0,
+    _ => [],
     whole_sources=[source],
   )
-  let (_, _, infer) = @publication_host.client_infer_occurrence_coordinates(
+  let prefix = prepared_request_model_input_prefix(plan).unwrap()
+  let suffix = prepared_request_model_input_suffix(plan).unwrap()
+  let (task, _, infer) = @publication_host.client_infer_occurrence_coordinates(
     f.occurrence,
+  )
+  let working = @execution.bind_generated_workspace_growth(
+    plan.sequences[task], plan.capacity_plan.execution, 536870912L, _ => Ok(()),
+  ).unwrap()
+  assert_true(@execution.borrow_generated_component_workspace(working, prefix) is Some(_))
+  assert_true(
+    @execution.borrow_generated_component_workspace(working, suffix.unwrap())
+    is Some(_),
   )
   let prefix_layout = @execution.generated_sequence_requirements(prefix, 100).unwrap()
   let source_filter = @lower.sequence_requirements_fragment_for_step(

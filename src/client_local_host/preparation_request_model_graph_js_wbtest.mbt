@@ -1076,15 +1076,9 @@ fn assert_join_selected_model_input(nonadjacent : Bool) -> Unit raise {
     terminal_content=None,
   )
   assert_true(selected.model_local_requirements(f.prepared) is Some(_))
-  let (sequence, _) = lower_request_model_component(
-    f.prepared,
-    f.request,
-    f.graph,
-    f.contracts,
-    None,
-    [],
-    whole_sources=[],
-  )
+  let (sequence, _) = select_installed_model_component(
+    selected.sequences[model_task], f.occurrence,
+  ).unwrap()
   let model_owner = @execution.generated_sequence_owner(sequence)
   // Export the real completed Assert, under the same owner and step that
   // backed the Model checkpoint. The selected Model may not rerun this prefix.
@@ -2828,18 +2822,17 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
     @row_source_host.row_input_acquisition_max_rows(source.acquisition),
     256,
   )
-  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
     f.occurrence,
   )
   let facts = @planning.source_acquisition_evidence_facts(original).unwrap()
-  let constrained = prepare_client_local_sequences_owned(
+  let narrowed_task = prepare_client_local_sequences_owned(
       Pure(f.prepared),
       f.contracts,
       f.contracts.original.values_body,
       f.contracts.original.fragment_body,
       f.contracts.original.ordered_body,
       selected_task=Some(task),
-      infer_prefix=Some((task, step - 1)),
       registered_rows=Some({ source_ref: facts.source_ref, max_rows: 32, }),
       complete_input_rows=Some(task => {
         installed_whole_input_rows_for_task(
@@ -2849,6 +2842,15 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
         )
       }),
     ).unwrap()[0]
+  let (constrained, _) = select_installed_model_component(
+    narrowed_task, f.occurrence,
+  ).unwrap()
+  let funded_task = @execution.bind_generated_workspace_growth(
+    narrowed_task, plan.capacity_plan.execution, 536870912L, _ => Ok(()),
+  ).unwrap()
+  let constrained = @execution.borrow_generated_component_workspace(
+    funded_task, constrained,
+  ).unwrap()
   let requirements = @execution.generated_sequence_requirements(
     constrained, 100,
   ).unwrap()
@@ -3194,15 +3196,14 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
     let filter = @lower.sequence_requirements_fragment_for_step(requirements, 0).unwrap()
     assert_eq(filter.logical.max_input_rows, bound.to_int64())
     if bound == 256 {
-      let (without_original, _) = lower_request_model_component(
+      let without_original = prepare_client_composed_infer_prefix(
         materials.prepared,
-        f.request,
-        graph_set[0],
+        graph_set[0].occurrence,
         f.contracts,
-        None,
-        [],
-        whole_sources=[],
-      )
+        f.contracts.original.values_body,
+        fragment_body=f.contracts.original.fragment_body,
+        ordered_body=f.contracts.original.ordered_body,
+      ).unwrap()
       let previous = @execution.generated_sequence_requirements(
         without_original, 100,
       ).unwrap()
@@ -3300,6 +3301,8 @@ test "plain Node Model input lowering is backed on the same Request before modul
     1,
     0,
     provider_captures=1,
+    input_segments=1,
+    suffix_steps=0L,
   ).unwrap()
   let protocols = request_model_material_body_bytes(2, index => {
     if index == 0 {
@@ -3309,10 +3312,8 @@ test "plain Node Model input lowering is backed on the same Request before modul
     }
   }).unwrap()
   let query = request_local_query_construction_bytes().unwrap()
-  let input = program_check_data_extent_cost(f.parent.program_data.unwrap()).unwrap()
-  // One real pre-INFER lowering; this fixture's original occurrence is terminal.
   assert_true(@publication_host.client_infer_occurrence_terminal(f.occurrence))
-  let required = containers + protocols + query + input
+  let required = containers + protocols + query
   let observed = Ref(false)
   prepare_request_model_capture_module(
     f.parent,
@@ -3443,7 +3444,6 @@ test "plain Model refused input construction keeps the same parent and enters no
     f.parent.program_capacity.unwrap(),
     f.input,
   ).unwrap()
-  let variable = program_check_data_extent_cost(f.parent.program_data.unwrap()).unwrap()
   let controls = request_model_module_container_bytes(
     @strategy.graph_task_count(
       @publication_host.prepared_client_graph(f.prepared),
@@ -3452,8 +3452,9 @@ test "plain Model refused input construction keeps the same parent and enters no
     0,
     provider_captures=1,
     input_segments=1,
+    suffix_steps=0L,
   ).unwrap()
-  threshold.val = before.0 + controls + variable
+  threshold.val = before.0 + controls
   let factories = Ref(0)
   armed.val = true
   assert_true(
@@ -3567,6 +3568,7 @@ test "two Source singleton Model component keeps its backed original prefix and 
       2,
       1,
       input_segments=segments,
+      suffix_steps=model_component_suffix_steps(f.graph),
       model_components=1,
     ).unwrap()
     let protocols = request_model_material_body_bytes(2, index => {
@@ -3577,9 +3579,7 @@ test "two Source singleton Model component keeps its backed original prefix and 
       }
     }).unwrap()
     let queries = request_local_query_construction_bytes().unwrap() * 2L
-    let inputs = program_check_data_extent_cost(f.parent.program_data.unwrap()).unwrap() *
-      segments.to_int64()
-    let required = containers + protocols + queries + inputs
+    let required = containers + protocols + queries
     let calls = Ref(0)
     let backed = Ref(false)
     let prefix : Ref[@execution.GeneratedSequence?] = Ref(None)

@@ -118,7 +118,7 @@ pub fn prepare_installed_managed_capture_plan(
     BuiltModels([]),
     source_capacities,
     retained_output~,
-    provider_factory~,
+    prepare_providers=_ => Ok(provider_factory),
     query_time~,
     compute_engine~,
   )
@@ -138,9 +138,7 @@ fn prepare_installed_managed_capture_plan_owned(
   models : ClientInstalledModelShape,
   source_capacities : Array[(Int64, Int64)],
   retained_output~ : Bool,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ],
+  prepare_providers~ : PrepareInstalledSequenceProviders,
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
@@ -275,6 +273,10 @@ fn prepare_installed_managed_capture_plan_owned(
       }),
     ) {
     Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let provider_factory = match prepare_providers(sequences) {
+    Ok(factory) => factory
     Err(issue) => return Err(issue)
   }
   let compute = match

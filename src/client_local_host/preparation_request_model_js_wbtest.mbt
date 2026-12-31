@@ -306,7 +306,7 @@ fn request_model_fixture(
         Some(assets.fragment),
         assets.ordered,
         retained_output=true,
-        provider_factory=factory,
+        prepare_providers=_ => Ok(factory),
         source_capacities=installed_source_plan_capacities(captures, [], None).unwrap(),
       ).unwrap()
     }
@@ -338,7 +338,7 @@ fn request_model_fixture(
         Some(assets.fragment),
         assets.ordered,
         retained_output=true,
-        provider_factory=factory,
+        prepare_providers=_ => Ok(factory),
         terminal_content=None,
       ).unwrap()
     }

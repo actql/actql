@@ -51,6 +51,17 @@ fn installed_mock_model_compilation_matches(
 }
 
 ///|
+type InstalledTaskProviderFactory = (@execution.ExecutionCapacity) -> Array[
+  @local.ManagedProvider,
+]
+
+///|
+type PrepareInstalledSequenceProviders = (Array[@execution.GeneratedSequence]) -> Result[
+  InstalledTaskProviderFactory,
+  ClientInstalledManagedRunIssue,
+]
+
+///|
 /// Retain the original Model compilation in the existing source-free module
 /// holder before its Run. The caller backs compilation and factory coexistence
 /// on the SAME Request first. No compilation, Scope or admission occurs here.
@@ -65,9 +76,7 @@ fn prepare_installed_mock_model_source_free_with_contracts(
   fragment_body : String?,
   ordered_body : String?,
   retained_output~ : Bool,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ],
+  prepare_providers~ : PrepareInstalledSequenceProviders,
   terminal_content~ : ClientInstalledModelContentProvider?,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
@@ -95,6 +104,10 @@ fn prepare_installed_mock_model_source_free_with_contracts(
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
+  }
+  let provider_factory = match prepare_providers(original.sequences) {
+    Ok(factory) => factory
+    Err(issue) => return Err(issue)
   }
   let selected = match
     attach_installed_compute_configuration(
@@ -128,9 +141,7 @@ fn prepare_installed_mock_model_capture_plan(
   fragment_body : String?,
   ordered_body : String?,
   retained_output~ : Bool,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ],
+  prepare_providers~ : PrepareInstalledSequenceProviders,
   direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
@@ -157,9 +168,11 @@ fn prepare_installed_mock_model_capture_plan(
       BuiltModels(compilation.infers),
       source_capacities,
       retained_output~,
-      provider_factory=model_module_provider_factory(
-        provider_factory, terminal_content,
-      ),
+      prepare_providers=sequences => {
+        prepare_providers(sequences).map(factory => {
+          model_module_provider_factory(factory, terminal_content)
+        })
+      },
       query_time~,
       direct_occurrences~,
       whole_sources~,

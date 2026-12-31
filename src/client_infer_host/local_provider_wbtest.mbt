@@ -637,12 +637,6 @@ test "composed Model Task leaves the checked Model allowance on its original Run
     prepared,
   ).unwrap()
   let installed = infer_fixture_installed_contracts()
-  let prefix = @input.prepare_client_composed_infer_prefix(
-    prepared, occurrence, installed, infer_fixture_values,
-  ).unwrap()
-  let suffix = @input.prepare_client_composed_infer_suffix(
-    prepared, occurrence, installed, infer_fixture_values,
-  ).unwrap()
   let sequence = @input.prepare_client_local_sequences(
       prepared,
       installed,
@@ -650,6 +644,10 @@ test "composed Model Task leaves the checked Model allowance on its original Run
       None,
       None,
     ).unwrap()[0]
+  let (prefix, suffix) = @input.select_installed_model_component(
+    sequence, occurrence,
+  ).unwrap()
+  let suffix = suffix.unwrap()
   assert_false(@publication_host.client_infer_occurrence_terminal(occurrence))
   let plan = call_identity_plan(prepared, occurrence=Some(occurrence))
   let limits = prepared_composed_bounds(occurrence, plan).unwrap()

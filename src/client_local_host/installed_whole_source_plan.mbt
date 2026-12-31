@@ -1156,7 +1156,7 @@ pub fn prepare_installed_managed_whole_sources_plan(
     BuiltModels([]),
     source_capacities,
     retained_output~,
-    provider_factory~,
+    prepare_providers=_ => Ok(provider_factory),
     query_time~,
     whole_sources=sources,
     compute_engine~,

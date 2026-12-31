@@ -764,13 +764,14 @@ fn[I] prepare_request_recovered_model_plan(
     (Some(component), Some(ports)) => Some((component, ports))
     _ => raise Preparation(ForeignOriginal)
   }
-  // Both routes lower the checked tasks and the same Model fragments.
-  // Journal materials already belong to the recovery reservation. Their
-  // encoded length does not measure a new component or a copy of the Catalog.
-  let mut sequences = 1L
+  // Lower the checked Tasks once; Model input and continuation keep views of
+  // their original Task. Journal materials already belong to the reservation.
+  let mut input_segments = 0L
+  let mut suffix_steps = 0L
   for graph in graphs {
     guard graph.serialization is None else { raise Installed(Unsupported) }
-    sequences += model_component_sequence_count(graph)
+    input_segments += model_component_sequence_count(graph)
+    suffix_steps += model_component_suffix_steps(graph)
   }
   let layout = measure_recovered_model_layout(
     prepared,
@@ -795,13 +796,14 @@ fn[I] prepare_request_recovered_model_plan(
       graphs.length() + (if content is Some(_) { 1 } else { 0 }),
     )
     is Some(provider_count) &&
-    sequences <= 2147483647L &&
+    input_segments <= 2147483647L &&
     request_model_module_container_bytes(
       tasks,
       captures,
       provider_count,
       whole_inputs=whole is Some(_),
-      input_segments=(sequences - 1L).to_int(),
+      input_segments=input_segments.to_int(),
+      suffix_steps~,
       model_components=graphs.length(),
     )
     is Some(containers) &&
@@ -879,26 +881,10 @@ fn[I] prepare_request_recovered_model_plan(
       }
     }
   }
-  let components = Array(capacity=graphs.length())
-  for graph in graphs {
-    components.push(
-      lower_request_model_component(
-        prepared,
-        request,
-        graph,
-        contracts,
-        None,
-        queries,
-        whole_sources~,
-      ),
+  let installed = sequences => {
+    installed_model_component_providers(
+      graphs, sequences, provider_factory, component_factory,
     )
-  }
-  let installed = extent => {
-    let providers = provider_factory(extent)
-    for index, component in components {
-      providers.push(component_factory(index, extent, component.0, component.1))
-    }
-    providers
   }
   let terminal_content = match content {
     None => None
@@ -932,7 +918,7 @@ fn[I] prepare_request_recovered_model_plan(
           contracts.original.fragment_body,
           contracts.original.ordered_body,
           retained_output=true,
-          provider_factory=installed,
+          prepare_providers=installed,
           terminal_content~,
         ) {
         Err(issue) => raise Installed(issue)
@@ -975,7 +961,7 @@ fn[I] prepare_request_recovered_model_plan(
           contracts.original.fragment_body,
           contracts.original.ordered_body,
           retained_output=true,
-          provider_factory=installed,
+          prepare_providers=installed,
           direct_occurrences=Some(inputs.occurrences),
           whole_sources~,
           terminal_content~,

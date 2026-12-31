@@ -435,47 +435,24 @@ pub fn borrow_generated_component_workspace(
   current : GeneratedSequence,
   segment : GeneratedSequence,
 ) -> GeneratedSequence? {
-  let owner = generated_sequence_owner(current)
   let count = generated_sequence_step_count(segment)
   guard current.working is Some(_) &&
     segment.working is None &&
-    physical_equal(owner, generated_sequence_owner(segment)) &&
+    physical_equal(current.sequence, segment.sequence) &&
+    physical_equal(current.contexts, segment.contexts) &&
     physical_equal(current.contracts, segment.contracts) &&
-    (
-      segment.query_time is None ||
-      (
-        segment.query_time is Some(time) &&
-        current.query_time is Some(original) &&
-        physical_equal(original, time)
-      )
-    ) &&
+    (match (current.query_time, segment.query_time) {
+      (None, None) => true
+      (Some(original), Some(time)) => physical_equal(original, time)
+      _ => false
+    }) &&
     count > 0 else {
     return None
   }
-  if physical_equal(current.sequence, segment.sequence) &&
-    physical_equal(current.contexts, segment.contexts) &&
-    current.retained_ids == segment.retained_ids &&
+  if current.retained_ids == segment.retained_ids &&
     current.selected_steps == segment.selected_steps &&
     current.selected_prefix_end == segment.selected_prefix_end {
     return Some(current)
-  }
-  let prefix_end = if segment.selected_steps is None &&
-    segment.selected_prefix_end is None {
-    // The compiler can lower the Model input only to its last Relation
-    // step. It then needs no GeneratedSequence selector of its own. Bind
-    // that form only at the adjacent checked Infer boundary of this Task.
-    guard @lower.sequence_step(current.sequence, count)
-      is Some(@lower.InferBoundary(boundary)) &&
-      boundary == count &&
-      @lower.node_at(@lower.bound_preparation(owner), count - 1)
-      is Some(terminal) &&
-      segment.retained_ids.length() == 1 &&
-      segment.retained_ids[0] == @lower.node_id(terminal) else {
-      return None
-    }
-    Some(count - 1)
-  } else {
-    segment.selected_prefix_end
   }
   // Both selectors expose the original step coordinates in increasing
   // order. Match them without re-generating or renumbering the sequence.
@@ -488,7 +465,7 @@ pub fn borrow_generated_component_workspace(
         return Some({
           ..current,
           selected_steps: segment.selected_steps,
-          selected_prefix_end: prefix_end,
+          selected_prefix_end: segment.selected_prefix_end,
           retained_ids: segment.retained_ids,
         })
       }

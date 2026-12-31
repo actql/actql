@@ -260,6 +260,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     tasks,
     captures,
     0,
+    suffix_steps=0L,
     provider_captures=1,
   )
   let calls = Ref(0)

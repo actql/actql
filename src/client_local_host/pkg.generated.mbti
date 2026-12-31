@@ -1200,8 +1200,6 @@ pub fn prepare_client_effect_serialization_prefix(@run_publication_host.Prepared
 
 pub fn prepare_client_infer_prefix(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
 
-pub fn prepare_client_infer_suffix(@run_publication_host.PreparedClientProgram, Int32, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
-
 pub fn prepare_client_local_sequences(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, task_count? : Int32?, retained_input_rows? : (@physical_strategy.RetainedTaskProjection, Int32)?) -> Array[@execution_relation.GeneratedSequence]?
 
 pub fn prepare_client_retained_content_output(@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, String, String, String, Array[String], () -> Bool) -> Result[ClientRetainedContentOutput, ClientInferRetainedInputIssue]
@@ -1883,6 +1881,8 @@ pub fn sealed_capture_row_bound(@run_publication_host.PublicationOutputExport, A
 pub fn select_checked_installed_source_input(@run_publication_host.PreparedClientProgram, Int32, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
 pub fn select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
+
+pub fn select_installed_model_component(@execution_relation.GeneratedSequence, @run_publication_host.ClientInferOccurrence) -> (@execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?)?
 
 pub fn select_installed_source_input(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32, Int32, requirement? : ModelSourceRequirement) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 

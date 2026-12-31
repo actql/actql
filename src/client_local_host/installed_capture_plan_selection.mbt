@@ -72,7 +72,7 @@ pub fn prepare_installed_capture_plan_for_sources(
     source_capacities,
     direct_occurrences=Some(direct),
     retained_output~,
-    provider_factory~,
+    prepare_providers=_ => Ok(provider_factory),
     query_time~,
     whole_sources=sources.whole,
     compute_engine~,

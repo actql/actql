@@ -472,38 +472,6 @@ fn prepare_bound_client_serialization_prefix(
 }
 
 ///|
-/// Prepare only the Compute suffix for the same installed Infer occurrence.
-/// The acquisition marker is retained for coordinates, never selected for
-/// execution. Its completed output must be supplied through exact bindings.
-pub fn prepare_client_infer_suffix(
-  prepared : @publication_host.PreparedClientProgram,
-  step : Int32,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> @execution.GeneratedSequence? {
-  guard @publication_host.client_infer_prefix_owner(prepared, 0, step)
-    is Some(_) ||
-    @publication_host.client_acquired_infer_prefix_owner(prepared, 0, step)
-    is Some(_) else {
-    return None
-  }
-  prepare_client_local_sequences_owned(
-    Pure(prepared),
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    task_count=Some(1),
-    infer_suffix=Some((0, step)),
-    complete_input_rows=None,
-  )
-  .to_option()
-  .bind(sequences => sequences.get(0))
-}
-
-///|
 pub fn prepare_client_composed_infer_prefix(
   prepared : @publication_host.PreparedClientProgram,
   occurrence : @publication_host.ClientInferOccurrence,
@@ -559,12 +527,9 @@ fn prepare_owned_infer_segment(
   ordered : String?,
   suffix : Bool,
 ) -> @execution.GeneratedSequence? {
-  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
-  if step < 1 {
-    return None
-  }
   prepare_client_local_sequences_owned(
     prepared,
     registry,
@@ -572,12 +537,12 @@ fn prepare_owned_infer_segment(
     fragment,
     ordered,
     selected_task=Some(task),
-    infer_prefix=if suffix { None } else { Some((task, step - 1)) },
-    infer_suffix=if suffix { Some((task, step)) } else { None },
     complete_input_rows=None,
   )
   .to_option()
   .bind(sequences => sequences.get(0))
+  .bind(sequence => select_installed_model_component(sequence, occurrence))
+  .bind(views => if suffix { views.1 } else { Some(views.0) })
 }
 
 ///|
@@ -682,6 +647,7 @@ fn prepare_client_restored_serialization_sequence(
 priv struct LocalSequenceFragmentInventory {
   sequence : @lower.PreparedSequence
   rows : Int64
+  model_output_rows : (Int32, Int64)?
   contexts : Array[@execution.FragmentRuntimeContext]
 }
 
@@ -701,7 +667,6 @@ fn prepare_client_local_sequences_owned(
   task_count~ : Int32? = None,
   source_free_max_work~ : Int32? = None,
   infer_prefix~ : (Int32, Int32)? = None,
-  infer_suffix~ : (Int32, Int32)? = None,
   selected_task~ : Int32? = None,
   acquisition_source~ : (Int32, Int32)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
@@ -849,11 +814,8 @@ fn prepare_client_local_sequences_owned(
       Some((source_task, source_index)) if source_task == task => source_index
       _ => 0
     }
-    let acquisition = match (infer_suffix, prepared) {
-      // This range starts after the Model output. A Source guard for the
-      // earlier part of the same task does not own these fragment inputs.
-      (Some((consumer, _)), _) if consumer == task => None
-      (_, Pure(value)) =>
+    let acquisition = match prepared {
+      Pure(value) =>
         (match query_time {
           Some((original, request)) =>
             @publication_host.prepare_client_query_acquisition_at_query_time(
@@ -864,7 +826,7 @@ fn prepare_client_local_sequences_owned(
               value, task, source_index,
             )
         }).to_option()
-      (_, Effect(value)) =>
+      Effect(value) =>
         (match query_time {
           Some((original, request)) =>
             @publication_host.prepare_client_effect_query_acquisition_at_query_time(
@@ -920,6 +882,14 @@ fn prepare_client_local_sequences_owned(
         )
       None => fragment_rows
     }
+    let model_output_rows = composed_boundary.map(boundary => {
+      let compute_domain = compute_rows
+        .map(rows => {
+          rows.intermediate.unwrap_or(rows.metered.unwrap_or(rows.quote)).to_int64()
+        })
+        .unwrap_or(owner_fragment_rows)
+      (boundary.2, compute_domain)
+    })
     let sequence = match
       (match serialization_restore {
         Some((selected, producer, consumer)) if selected == task =>
@@ -940,16 +910,7 @@ fn prepare_client_local_sequences_owned(
                 Some((prefix_task, terminal)) if task == prefix_task =>
                   @lower.prepare_sequence_prefix(owner, terminal, task_limits)
                 _ =>
-                  match infer_suffix {
-                    Some((suffix_task, step)) if suffix_task == task =>
-                      @lower.prepare_sequence_with_infer_boundary(
-                        owner,
-                        step,
-                        task_limits,
-                        serialization=serialization_boundary,
-                      )
-                    _ =>
-                      match composed_boundary {
+                  match composed_boundary {
                         Some((_, _, step)) =>
                           match
                             @strategy.graph_task_selected_step(graph, task) {
@@ -990,7 +951,6 @@ fn prepare_client_local_sequences_owned(
                               }
                           }
                       }
-                  }
               }
           }
       }) {
@@ -1002,7 +962,8 @@ fn prepare_client_local_sequences_owned(
     let mut original = None
     for inventory in inventories {
       if physical_equal(inventory.sequence, sequence) &&
-        inventory.rows == fragment_rows {
+        inventory.rows == fragment_rows &&
+        inventory.model_output_rows == model_output_rows {
         original = Some(inventory.contexts)
         break
       }
@@ -1063,7 +1024,12 @@ fn prepare_client_local_sequences_owned(
               )
               let wire = local_materialization_policy.relation_wire_bytes.to_int64()
               let runtime : @lower.FragmentRowLimits = {
-                max_input_rows: fragment_rows,
+                max_input_rows: if model_output_rows is Some((boundary, rows)) &&
+                  step > boundary {
+                  rows
+                } else {
+                  fragment_rows
+                },
                 max_value_bytes: wire,
                 max_live_value_bytes: local_materialization_policy.execution_bytes,
                 max_work: values.max_work.to_int64(),
@@ -1086,7 +1052,7 @@ fn prepare_client_local_sequences_owned(
               let request = match
                 @lower.prepare_fragment_request(
                   fragment,
-                  fragment_rows,
+                  runtime.max_input_rows,
                   wire,
                   row_limits=if ordered { Some(runtime) } else { None },
                 ) {
@@ -1140,28 +1106,16 @@ fn prepare_client_local_sequences_owned(
         if observe_fragments is Some(observe) {
           observe(contexts.length())
         }
-        inventories.push({ sequence, rows: fragment_rows, contexts, })
+        inventories.push({
+          sequence,
+          rows: fragment_rows,
+          model_output_rows,
+          contexts,
+        })
         contexts
       }
     }
-    let outcome = if infer_suffix is Some((suffix_task, boundary)) &&
-      task == suffix_task {
-      let last = @lower.sequence_count(sequence) - 1
-      guard last > boundary &&
-        @lower.node_at(@lower.bound_preparation(owner), last) is Some(node) else {
-        return Err(Unsupported)
-      }
-      @execution.prepare_generated_sequence(
-        contracts,
-        sequence,
-        contexts,
-        [@lower.node_id(node)],
-        LOCAL_SEQUENCE_CONSTRUCTION_WORK,
-        LOCAL_SEQUENCE_CONSTRUCTION_ENTRIES,
-      ).map_err(issue => {
-        @publication_host.ClientTaskSequenceIssue::Generated(issue)
-      })
-    } else if infer_prefix is Some((prefix_task, terminal)) &&
+    let outcome = if infer_prefix is Some((prefix_task, terminal)) &&
       task == prefix_task {
       guard @lower.node_at(@lower.bound_preparation(owner), terminal)
         is Some(node) else {
@@ -1207,24 +1161,9 @@ fn prepare_client_local_sequences_owned(
       Ok(value) => value
       Err(_) => return Err(Unsupported)
     }
-    let sequence = if infer_suffix is Some((suffix_task, boundary)) &&
-      task == suffix_task {
-      guard @execution.select_generated_sequence_range(
-          sequence,
-          boundary + 1,
-          @strategy.graph_task_prefix_end(graph, task).unwrap_or(
-            @execution.generated_sequence_step_count(sequence) - 1,
-          ),
-        )
-        is Some(selected) else {
-        return Err(Unsupported)
-      }
-      selected
-      // A segmented graph task executes and retains only its exact operation.
-      // Reserving the whole authored Stage for every selected task would count
-      // unrelated siblings repeatedly and could also expose the wrong terminal.
-      // Explicit prefix/suffix preparations keep their own checked ranges.
-    } else if infer_prefix is None &&
+    // A segmented task retains only its checked operation. Component views
+    // later borrow this task's own lowering and fragment contexts.
+    let sequence = if infer_prefix is None &&
       acquisition_source is None &&
       serialization_input is None &&
       serialization_restore is None &&

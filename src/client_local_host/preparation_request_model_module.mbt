@@ -8,6 +8,7 @@ fn request_model_module_container_bytes(
   tasks : Int32,
   captures : Int32,
   installed_providers : Int32,
+  suffix_steps~ : Int64,
   provider_captures~ : Int32 = 0,
   input_segments~ : Int32 = 0,
   model_components~ : Int32 = 0,
@@ -22,6 +23,7 @@ fn request_model_module_container_bytes(
     provider_captures >= 0 &&
     provider_captures <= captures &&
     input_segments >= 0 &&
+    suffix_steps >= 0L &&
     model_components >= 0 &&
     model_components <= tasks &&
     input_segments.to_int64() <= 2L * tasks.to_int64() &&
@@ -72,6 +74,20 @@ fn request_model_module_container_bytes(
         reference_slots: (if captures == 0 { 0L } else { 2L }) +
         input_segments.to_int64(),
         scalar_words: 0L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      },
+      // Each view borrows the prepared sequence, contexts and policy. It
+      // retains a selector, one output name, and any original suffix indices.
+      closed_values_program_arrays(
+        2L * input_segments.to_int64(),
+        input_segments.to_int64() + suffix_steps,
+        true,
+      ),
+      {
+        record_headers: input_segments.to_int64(),
+        reference_slots: 24L * input_segments.to_int64(),
+        scalar_words: input_segments.to_int64(),
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
       },
@@ -187,26 +203,17 @@ fn[I] begin_request_model_module(
   }
   let dag = @publication_host.prepared_client_graph(prepared)
   let mut input_segments = 0L
+  let mut suffix_steps = 0L
   if component_inputs {
     for original in retained_graphs {
       if original.serialization is None {
-        input_segments += if @publication_host.client_infer_occurrence_terminal(
-            original.occurrence,
-          ) {
-          1L
-        } else {
-          2L
-        }
+        input_segments += model_component_sequence_count(original)
+        suffix_steps += model_component_suffix_steps(original)
       }
     }
   } else if captures == 1 && graph.serialization is None {
-    input_segments = if @publication_host.client_infer_occurrence_terminal(
-        graph.occurrence,
-      ) {
-      1L
-    } else {
-      2L
-    }
+    input_segments = model_component_sequence_count(graph)
+    suffix_steps = model_component_suffix_steps(graph)
   }
   if input_segments > 2147483647L {
     raise Preparation(Policy)
@@ -234,6 +241,7 @@ fn[I] begin_request_model_module(
       provider_captures~,
       whole_inputs~,
       input_segments=input_segments.to_int(),
+      suffix_steps~,
       model_components=if component_inputs {
         retained_graphs.length()
       } else {
@@ -356,37 +364,98 @@ fn[I] reconcile_request_native_model_construction(
 }
 
 ///|
-// The actual existing input/suffix lowering, selected by the SAME checked
-// occurrence. Each constructor grows the same Request before invoking it.
-fn[I] construct_request_model_input(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  graph : @publication_host.ClientInferPlanGraph,
-  contracts : ClientInstalledSequenceContracts,
-  query_time : @publication_host.ClientQueryTimePreparation?,
-  captures : Array[ClientInstalledCaptureCapacity],
-  whole_sources~ : Array[ClientInstalledWholeSourceCapacity],
-) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
-  guard graph.serialization is None else { raise Installed(Unsupported) }
-  let input_calls = model_component_sequence_count(graph)
-  guard owner.program_data is Some(data) &&
-    program_check_data_extent_cost(data) is Some(variable) &&
-    @execution.checked_preparation_add_product(0L, variable, input_calls)
-    is Some(bytes) else {
-    raise Preparation(Policy)
-  }
-  reserve_request_domain_graph_construction(owner, input, prepared, bytes)
-  lower_request_model_component(
-    prepared,
-    request,
-    graph,
-    contracts,
-    query_time,
-    captures,
-    whole_sources~,
+/// Project the Model's checked input and continuation from its receiving
+/// Task. Both views retain the same fragment contexts and query time.
+pub fn select_installed_model_component(
+  sequence : @execution.GeneratedSequence,
+  occurrence : @publication_host.ClientInferOccurrence,
+) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?)? {
+  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
   )
+  guard physical_equal(
+    @execution.generated_sequence_owner(sequence),
+    @publication_host.client_infer_occurrence_preparation(occurrence),
+  ) else {
+    return None
+  }
+  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
+    return if client_selected_model_sequence_matches(occurrence, sequence) {
+      Some((sequence, None))
+    } else {
+      None
+    }
+  }
+  guard @execution.generated_sequence_step_at(sequence, step)
+    is Some(@lower.InferBoundary(boundary)) && boundary == step &&
+    @execution.select_generated_sequence_prefix(sequence, step - 1)
+    is Some(prefix) &&
+    @publication_host.client_infer_occurrence_output_step(occurrence)
+    is Some(last) && last >= step else {
+    return None
+  }
+  if last == step {
+    Some((prefix, None))
+  } else {
+    @execution.select_generated_sequence_range(sequence, step + 1, last)
+    .map(suffix => (prefix, Some(suffix)))
+  }
+}
+
+///|
+fn installed_model_components_for_graph(
+  graph : @publication_host.ClientInferPlanGraph,
+  sequences : Array[@execution.GeneratedSequence],
+) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?)? {
+  guard graph.serialization is None else { return None }
+  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    graph.occurrence,
+  )
+  sequences.get(task).bind(sequence => {
+    select_installed_model_component(sequence, graph.occurrence)
+  })
+}
+
+///|
+fn installed_model_component_providers(
+  graphs : Array[@publication_host.ClientInferPlanGraph],
+  sequences : Array[@execution.GeneratedSequence],
+  base : InstalledTaskProviderFactory,
+  component : (
+    Int32,
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @local.ManagedProvider,
+) -> Result[InstalledTaskProviderFactory, ClientInstalledManagedRunIssue] {
+  let components = Array(capacity=graphs.length())
+  for graph in graphs {
+    guard installed_model_components_for_graph(graph, sequences)
+      is Some(selected) else {
+      return Err(Unsupported)
+    }
+    components.push(selected)
+  }
+  Ok(capacity => {
+    let providers = base(capacity)
+    for index, (prefix, suffix) in components {
+      providers.push(component(index, capacity, prefix, suffix))
+    }
+    providers
+  })
+}
+
+///|
+fn model_component_suffix_steps(
+  graph : @publication_host.ClientInferPlanGraph,
+) -> Int64 {
+  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    graph.occurrence,
+  )
+  let terminal = @publication_host.client_infer_occurrence_output_step(
+    graph.occurrence,
+  ).unwrap_or(step)
+  Int64::max(0L, terminal.to_int64() - step.to_int64())
 }
 
 ///|
@@ -398,80 +467,6 @@ fn model_component_sequence_count(
   } else {
     2L
   }
-}
-
-///|
-// After funding, fresh and recovered Work lower the same original component.
-fn lower_request_model_component(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  graph : @publication_host.ClientInferPlanGraph,
-  contracts : ClientInstalledSequenceContracts,
-  query_time : @publication_host.ClientQueryTimePreparation?,
-  captures : Array[ClientInstalledCaptureCapacity],
-  whole_sources~ : Array[ClientInstalledWholeSourceCapacity],
-) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
-  guard graph.serialization is None else { raise Installed(Unsupported) }
-  let input_calls = model_component_sequence_count(graph)
-  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
-    graph.occurrence,
-  )
-  let dag = @publication_host.prepared_client_graph(prepared)
-  let prefix = match
-    prepare_client_local_sequences_owned(
-      Pure(prepared),
-      contracts,
-      contracts.original.values_body,
-      contracts.original.fragment_body,
-      contracts.original.ordered_body,
-      selected_task=Some(task),
-      infer_prefix=if @publication_host.client_infer_occurrence_is_selected(
-          graph.occurrence,
-        ) {
-        None
-      } else {
-        Some((task, step - 1))
-      },
-      complete_input_rows=Some(task => {
-        installed_whole_input_rows_for_task(dag, task, whole_sources)
-      }),
-      query_time=query_time.map(original => (original, request)),
-    ) {
-    Err(issue) => raise Installed(issue)
-    Ok(value) => value
-  }
-  guard prefix.get(0) is Some(original_prefix) else {
-    raise Installed(Unsupported)
-  }
-  let input_suffix = if input_calls == 2L {
-    // The suffix consumes retained Compute outputs. Use the installed row
-    // domain for those outputs while the prefix keeps its exact Source limit.
-    let suffix = match
-      prepare_client_local_sequences_owned(
-        Pure(prepared),
-        contracts,
-        contracts.original.values_body,
-        contracts.original.fragment_body,
-        contracts.original.ordered_body,
-        selected_task=Some(task),
-        infer_suffix=Some((task, step)),
-        query_time=query_time.map(original => (original, request)),
-        compute_rows=Some(
-          installed_capture_rows(prepared, dag, captures, whole_sources),
-        ),
-        complete_input_rows=None,
-      ) {
-      Err(issue) => raise Installed(issue)
-      Ok(value) => value
-    }
-    guard suffix.get(0) is Some(original_suffix) else {
-      raise Installed(Unsupported)
-    }
-    Some(original_suffix)
-  } else {
-    None
-  }
-  (original_prefix, input_suffix)
 }
 
 ///|
@@ -572,45 +567,6 @@ pub fn[I] prepare_request_model_source_free_module(
       ) catch {
         issue => return Err(issue)
       }
-      let mut input_prefix = None
-      let mut input_suffix = None
-      let mut component_inputs = None
-      if component_factory is Some(_) {
-        let (prefix, suffix) = construct_request_model_input(
-          owner,
-          input,
-          prepared,
-          request,
-          compilation.infers[0],
-          contracts,
-          query_time,
-          [],
-          whole_sources=[],
-        ) catch {
-          issue => return Err(issue)
-        }
-        input_prefix = Some(prefix)
-        input_suffix = suffix
-      } else if components_factory is Some(_) {
-        let inputs = []
-        for graph in compilation.infers {
-          let original = construct_request_model_input(
-            owner,
-            input,
-            prepared,
-            request,
-            graph,
-            contracts,
-            query_time,
-            [],
-            whole_sources=[],
-          ) catch {
-            issue => return Err(issue)
-          }
-          inputs.push(original)
-        }
-        component_inputs = Some(inputs)
-      }
       let provider = match content {
         None => None
         Some((component, ports, demand)) => {
@@ -633,20 +589,22 @@ pub fn[I] prepare_request_model_source_free_module(
           contracts.original.ordered_body,
           retained_output~,
           terminal_content=provider,
-          provider_factory=capacity => {
-            let providers = provider_factory(capacity)
-            if component_factory is Some(construct) &&
-              input_prefix is Some(prefix) {
-              providers.push(construct(capacity, prefix, input_suffix))
-            } else if components_factory is Some(construct) &&
-              component_inputs is Some(inputs) {
-              for index, original in inputs {
-                providers.push(
-                  construct(index, capacity, original.0, original.1),
+          prepare_providers=sequences => {
+            match (component_factory, components_factory) {
+              (Some(single), None) =>
+                installed_model_component_providers(
+                  compilation.infers,
+                  sequences,
+                  provider_factory,
+                  (_, capacity, prefix, suffix) => single(capacity, prefix, suffix),
                 )
-              }
+              (None, Some(multiple)) =>
+                installed_model_component_providers(
+                  compilation.infers, sequences, provider_factory, multiple,
+                )
+              (None, None) => Ok(provider_factory)
+              _ => Err(Unsupported)
             }
-            providers
           },
           query_time=query_time.map(value => (value, request)),
         ) {
@@ -991,15 +949,13 @@ pub fn[I] prepare_request_model_capture_module(
       } else {
         0L
       }
-      let sequence_count = input_calls +
-        (if content is Some(_) { 1L } else { 0L })
-      let bytes = if sequence_count == 0L {
+      let bytes = if content is None {
         bytes
       } else {
         guard owner.program_data is Some(data) &&
           program_check_data_extent_cost(data) is Some(variable) &&
           @execution.checked_preparation_add_product(
-            bytes, variable, sequence_count,
+            bytes, variable, 1L,
           )
           is Some(complete) else {
           return Err(Preparation(Policy))
@@ -1165,50 +1121,7 @@ pub fn[I] prepare_request_model_capture_module(
         }
         captures.push(capacity)
       }
-      // Lower the actual Model input once before its provider factory. This
-      // pure output borrows the acquisition inventory just selected on the
-      // same Request. Pass the bound invocation without sampling its clock.
-      let mut input_prefix = None
-      let mut input_suffix = None
-      let mut component_inputs = None
-      if components_factory is Some(_) {
-        let inputs = []
-        for graph in compilation.infers {
-          let original = construct_request_model_input(
-            owner,
-            input,
-            prepared,
-            request,
-            graph,
-            contracts,
-            query_time,
-            captures,
-            whole_sources~,
-          ) catch {
-            issue => return Err(issue)
-          }
-          inputs.push(original)
-        }
-        component_inputs = Some(inputs)
-      }
-      if input_calls > 0L {
-        let (prefix, suffix) = lower_request_model_component(
-          prepared,
-          request,
-          model,
-          contracts,
-          query_time,
-          captures,
-          whole_sources~,
-        ) catch {
-          issue => return Err(issue)
-        }
-        input_prefix = Some(prefix)
-        input_suffix = suffix
-      }
-      if component_factory is Some(_) && input_prefix is None {
-        return Err(Installed(Unsupported))
-      }
+      let model_input = Ref(None)
       if registered {
         guard request_local_query_finished_writer_bytes() is Some(writers) &&
           @execution.checked_preparation_add_product(
@@ -1243,20 +1156,29 @@ pub fn[I] prepare_request_model_capture_module(
           contracts.original.fragment_body,
           contracts.original.ordered_body,
           retained_output~,
-          provider_factory=capacity => {
-            let providers = provider_factory(capacity)
-            if component_factory is Some(construct) &&
-              input_prefix is Some(prefix) {
-              providers.push(construct(capacity, prefix, input_suffix))
-            } else if components_factory is Some(construct) &&
-              component_inputs is Some(inputs) {
-              for index, original in inputs {
-                providers.push(
-                  construct(index, capacity, original.0, original.1),
-                )
-              }
+          prepare_providers=sequences => {
+            if components_factory is Some(multiple) {
+              return installed_model_component_providers(
+                compilation.infers, sequences, provider_factory, multiple,
+              )
             }
-            providers
+            if input_calls == 0L {
+              return Ok(provider_factory)
+            }
+            guard installed_model_components_for_graph(model, sequences)
+              is Some((prefix, suffix)) else {
+              return Err(Unsupported)
+            }
+            model_input.val = Some((prefix, suffix))
+            match component_factory {
+              None => Ok(provider_factory)
+              Some(single) =>
+                Ok(capacity => {
+                  let providers = provider_factory(capacity)
+                  providers.push(single(capacity, prefix, suffix))
+                  providers
+                })
+            }
           },
           query_time~,
           direct_occurrences=Some(direct),
@@ -1267,8 +1189,10 @@ pub fn[I] prepare_request_model_capture_module(
         Err(issue) => return Err(Installed(issue))
         Ok(value) => value
       }
-      original.model_input_prefix = input_prefix
-      original.model_input_suffix = input_suffix
+      if model_input.val is Some((prefix, suffix)) {
+        original.model_input_prefix = Some(prefix)
+        original.model_input_suffix = suffix
+      }
       owner.program_captured = Some(original)
       guard owner.phase == Selecting &&
         owner.input is Some(same_input) &&
