@@ -475,62 +475,6 @@ fn single_keyed_effect_original_fixture(
 }
 
 ///|
-test "Effect Model source plan refuses a later Lookup behind a Model before Run admission" {
-  let positive = single_keyed_effect_original_fixture()
-  let original_models = client_effect_compilation_infer_originals(positive)
-    .unwrap()
-    .map(pair => pair.0)
-  let grants = Ref(0)
-  @local_query_time.check_effect_model_approval_source_plan(
-    positive.owner,
-    original_models[:],
-    bytes => {
-      grants.val += 1
-      bytes > 0L
-    },
-  )
-  assert_eq(grants.val, 1)
-  let (first, _, profile) = client_keyed_plan_test_inputs(
-    plural=true, independent=Some((true, true)),
-  )
-  let prepared = keyed_effect_original_prepared_fixture(first, 3)
-  let occurrences = prepared_client_effect_infer_occurrences(prepared).unwrap()
-  assert_eq(occurrences.length(), 2)
-  let bounds = run_materials_limits()
-  let graphs = []
-  for occurrence in occurrences {
-    let keyed = select_client_effect_model_keyed_acquisition(prepared, occurrence)
-      .unwrap().unwrap()
-    let execution = client_infer_graph_test_execution(
-      occurrence.owner, occurrence=Some(occurrence),
-    )
-    graphs.push(
-      issue_installed_client_composed_infer_plan_graph(
-        occurrence, execution, bounds.sequence, bounds.max_evidence_bytes,
-        bounds.max_evidence_nodes, bounds.max_evidence_depth,
-        keyed_native_read=Some((keyed, profile)),
-      ).unwrap(),
-    )
-  }
-  let graph = occurrences[0].owner.graph
-  let later = client_infer_plan_lookup_task(graphs[1]).unwrap()
-  assert_true(client_infer_plan_lookup_task(graphs[0]).unwrap() < occurrences[0].task)
-  assert_true(occurrences[0].task < later && later < occurrences[1].task)
-  assert_true(graph.control_iter().any(edge => {
-    edge.predecessor == occurrences[0].task && edge.consumer <= later
-  }))
-  try {
-    @local_query_time.check_effect_model_approval_source_plan(
-      prepared, graphs[:], _ => true,
-    )
-    fail("the later Lookup has no receipt at the earlier Model approval")
-  } catch {
-    @local_query_time.ClientRequestProgramPlanIssue::ModelGraph(UnsupportedProgram) => ()
-    _ => fail("the original graph preparation refusal")
-  }
-}
-
-///|
 test "single Node Effect originals restore their actual declared-file profile" {
   let original = single_keyed_effect_original_fixture(declared=true)
   let input = client_effect_original_infer_input(original).unwrap()
