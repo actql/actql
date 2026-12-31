@@ -79,29 +79,11 @@ pub fn prepare_client_effect_query_acquisition(
 }
 
 ///|
-/// Bind the selected source request to the exact checked generated sequence
-/// and Program identity before a physical Connector candidate is considered.
-pub fn prepare_client_query_requirement(
-  prepared : PreparedClientProgram,
-  generated : @execution.GeneratedSequence,
-  stage : Int32,
-  source_index : Int32,
-  guards : @planning.QueryLogicalGuards,
-  limits : @planning.QueryMaterialLimits,
-) -> Result[@planning.QueryRequirement, ClientQueryRequirementIssue] {
-  let acquisition = match
-    prepare_client_query_acquisition(prepared, stage, source_index) {
-    Ok(value) => value
-    Err(issue) => return Err(Acquisition(issue))
-  }
-  prepare_client_query_requirement_from_acquisition(
-    prepared, generated, acquisition, guards, limits,
-  )
-}
-
-///|
-fn prepare_client_query_requirement_from_acquisition(
-  prepared : PreparedClientProgram,
+/// Issue a requirement for the same acquisition used to prepare its prefix.
+/// The sequence verifies the Query-time context and the requirement verifies
+/// the original Program requests before admitting the resulting material.
+pub fn prepare_client_query_requirement_from_acquisition(
+  graph : @strategy.CheckedDAG,
   generated : @execution.GeneratedSequence,
   acquisition : @acquisition.QueryAcquisition,
   guards : @planning.QueryLogicalGuards,
@@ -116,33 +98,10 @@ fn prepare_client_query_requirement_from_acquisition(
     Ok(value) => value
     Err(issue) => return Err(Material(issue))
   }
-  let identity = @checked.source_identity(
-    @strategy.graph_program(prepared.graph),
-  )
+  let identity = @checked.source_identity(@strategy.graph_program(graph))
   @planning.prepare_query_requirement(material, identity, guards, limits).map_err(issue => {
       Requirement(issue)
     },
-  )
-}
-
-///|
-/// Keep acquisition requirements and their generated sequence under the
-/// same checked Effect computation. This still grants no provider read.
-pub fn prepare_client_effect_query_requirement(
-  prepared : PreparedClientEffectComputation,
-  generated : @execution.GeneratedSequence,
-  stage : Int32,
-  source_index : Int32,
-  guards : @planning.QueryLogicalGuards,
-  limits : @planning.QueryMaterialLimits,
-) -> Result[@planning.QueryRequirement, ClientQueryRequirementIssue] {
-  prepare_client_query_requirement(
-    client_effect_program_view(prepared),
-    generated,
-    stage,
-    source_index,
-    guards,
-    limits,
   )
 }
 

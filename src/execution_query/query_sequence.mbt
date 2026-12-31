@@ -54,12 +54,16 @@ pub fn prepare_query_sequence(
     return Err(Limit)
   }
   remaining -= 1
-  if @acquisition.query_acquisition_query_time_required(query) {
-    guard @acquisition.query_acquisition_query_time(query) is Some(original) &&
-      @execution.generated_sequence_query_time(generated) is Some(bound) &&
-      physical_equal(original, bound) else {
-      return Err(UnsupportedExecutionShape)
+  match @acquisition.query_acquisition_query_time(query) {
+    Some(original) => {
+      guard @execution.generated_sequence_query_time(generated) is Some(bound) &&
+        physical_equal(original, bound) else {
+        return Err(UnsupportedExecutionShape)
+      }
     }
+    None if @acquisition.query_acquisition_query_time_required(query) =>
+      return Err(UnsupportedExecutionShape)
+    None => ()
   }
   let owner = @execution.generated_sequence_owner(generated)
   let prepared = @lower.bound_preparation(owner)

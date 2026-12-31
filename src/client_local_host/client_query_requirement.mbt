@@ -238,24 +238,13 @@ fn prepare_local_query_requirement_owned(
     // for measured values, including any tighter physical limits.
     max_value_bytes: Int64::min(client_local_joint_byte_ceiling(), 2147483647L).to_int(),
   }
-  match (prepared, query_time) {
-    (Pure(value), Some((original, request))) =>
-      @publication_host.prepare_client_query_requirement_at_query_time(
-        value, sequence, stage, source_index, original, request, guards, limits,
-      ).map_err(issue => Requirement(issue))
-    (Effect(value), Some((original, request))) =>
-      @publication_host.prepare_client_effect_query_requirement_at_query_time(
-        value, sequence, stage, source_index, original, request, guards, limits,
-      ).map_err(issue => Requirement(issue))
-    (Pure(value), None) =>
-      @publication_host.prepare_client_query_requirement(
-        value, sequence, stage, source_index, guards, limits,
-      ).map_err(issue => Requirement(issue))
-    (Effect(value), None) =>
-      @publication_host.prepare_client_effect_query_requirement(
-        value, sequence, stage, source_index, guards, limits,
-      ).map_err(issue => Requirement(issue))
-  }
+  @publication_host.prepare_client_query_requirement_from_acquisition(
+    installed_managed_owner_graph(prepared),
+    sequence,
+    query,
+    guards,
+    limits,
+  ).map_err(issue => Requirement(issue))
 }
 
 ///|

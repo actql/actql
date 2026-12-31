@@ -17,11 +17,10 @@ test "ordinary listing101 residual uses the original finite policy while explici
     let requirement = if explicit {
       // This is a distinct explicitly selected requirement BEFORE its own
       // wire/CID or capture is constructed; never mutate the old original.
-      @publication_host.prepare_client_query_requirement(
-        prepared,
+      @publication_host.prepare_client_query_requirement_from_acquisition(
+        @publication_host.prepared_client_graph(prepared),
         @query.query_generated_sequence(query_sequence),
-        0,
-        1,
+        query,
         { max_rows: 100, max_value_bytes: 10000, },
         installed_local_query_requirement_limits(query).unwrap(),
       ).unwrap()

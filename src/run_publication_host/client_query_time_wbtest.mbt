@@ -351,23 +351,51 @@ test "query time acquisition retains its dependency until the same original Run 
     @execution.generated_sequence_query_time(sequences[0]) is Some(original) &&
     physical_equal(original, context),
   )
-  let requirement = prepare_client_effect_query_requirement_at_query_time(
-    owner,
+  let graph = @strategy.checked_effect_computation_graph(owner.graph)
+  let limits : @planning.QueryMaterialLimits = {
+    max_work: 1000000,
+    max_fields: 100,
+    max_parameters: 100,
+    max_bytes: 1000000,
+    max_nodes: 100000,
+    max_depth: 100,
+  }
+  let guards : @planning.QueryLogicalGuards = {
+    max_rows: 100,
+    max_value_bytes: 10000,
+  }
+  let requirement = prepare_client_query_requirement_from_acquisition(
+    graph,
     sequences[0],
-    0,
-    0,
-    preparation,
-    request,
-    { max_rows: 100, max_value_bytes: 10000, },
-    {
-      max_work: 1000000,
-      max_fields: 100,
-      max_parameters: 100,
-      max_bytes: 1000000,
-      max_nodes: 100000,
-      max_depth: 100,
-    },
+    acquisition,
+    guards,
+    limits,
   ).unwrap()
+  assert_true(
+    physical_equal(
+      @query.query_sequence_requirement(
+        @planning.query_material_owner(
+          @planning.query_requirement_material(requirement),
+        ),
+      ),
+      acquisition,
+    ),
+  )
+  let other_query = @query.query_sequence_requirement(
+    @planning.query_material_owner(
+      @planning.query_requirement_material(other_requirement),
+    ),
+  )
+  assert_true(
+    prepare_client_query_requirement_from_acquisition(
+      graph,
+      sequences[0],
+      other_query,
+      guards,
+      limits,
+    )
+    is Err(Sequence(@query.UnsupportedExecutionShape)),
+  )
   assert_true(
     physical_equal(
       @planning.query_requirement_program(requirement),
@@ -378,7 +406,6 @@ test "query time acquisition retains its dependency until the same original Run 
       ),
     ),
   )
-  let graph = @strategy.checked_effect_computation_graph(owner.graph)
   let task = @strategy.graph_task_owner(graph, 0).unwrap()
   let predicate = @lower.lower_expression(task, 0, 0, {
     max_nodes: 10000,

@@ -520,7 +520,7 @@ fn prepare_client_query_acquisition_prefix(
     task_count=Some(task + 1),
     selected_task=Some(task),
     infer_prefix=Some((task, capture)),
-    acquisition_source=Some((task, source_index)),
+    selected_acquisition=Some((task, query)),
     registered_rows~,
     query_time~,
     complete_input_rows=None,
@@ -594,7 +594,7 @@ fn prepare_client_local_sequences_owned(
   source_free_max_work~ : Int32? = None,
   infer_prefix~ : (Int32, Int32)? = None,
   selected_task~ : Int32? = None,
-  acquisition_source~ : (Int32, Int32)? = None,
+  selected_acquisition~ : (Int32, @sourceviews.QueryAcquisition)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
   compute_rows~ : InstalledComputeRows? = None,
   complete_input_rows~ : ((Int32) -> Int32?)?,
@@ -736,31 +736,26 @@ fn prepare_client_local_sequences_owned(
         )
     }
     guard task_limits is Some(task_limits) else { return Err(Unsupported) }
-    let source_index = match acquisition_source {
-      Some((source_task, source_index)) if source_task == task => source_index
-      _ => 0
-    }
-    let acquisition = match prepared {
-      Pure(value) =>
+    let acquisition = match (selected_acquisition, prepared) {
+      (Some((receiver, query)), _) if receiver == task => Some(query)
+      (_, Pure(value)) =>
         (match query_time {
           Some((original, request)) =>
             @publication_host.prepare_client_query_acquisition_at_query_time(
-              value, task, source_index, original, request,
+              value, task, 0, original, request,
             )
           None =>
-            @publication_host.prepare_client_query_acquisition(
-              value, task, source_index,
-            )
+            @publication_host.prepare_client_query_acquisition(value, task, 0)
         }).to_option()
-      Effect(value) =>
+      (_, Effect(value)) =>
         (match query_time {
           Some((original, request)) =>
             @publication_host.prepare_client_effect_query_acquisition_at_query_time(
-              value, task, source_index, original, request,
+              value, task, 0, original, request,
             )
           None =>
             @publication_host.prepare_client_effect_query_acquisition(
-              value, task, source_index,
+              value, task, 0,
             )
         }).to_option()
     }
@@ -811,7 +806,9 @@ fn prepare_client_local_sequences_owned(
     let model_output_rows = composed_boundary.map(boundary => {
       let compute_domain = compute_rows
         .map(rows => {
-          rows.intermediate.unwrap_or(rows.metered.unwrap_or(rows.quote)).to_int64()
+          rows.intermediate
+          .unwrap_or(rows.metered.unwrap_or(rows.quote))
+          .to_int64()
         })
         .unwrap_or(owner_fragment_rows)
       (boundary.2, compute_domain)
@@ -837,46 +834,45 @@ fn prepare_client_local_sequences_owned(
                   @lower.prepare_sequence_prefix(owner, terminal, task_limits)
                 _ =>
                   match composed_boundary {
-                        Some((_, _, step)) =>
-                          match
-                            @strategy.graph_task_selected_step(graph, task) {
-                            Some(operation) =>
-                              @lower.prepare_sequence_for_selected_operation(
-                                owner, operation, task_limits,
-                              )
-                            None =>
-                              @lower.prepare_sequence_with_infer_boundary(
-                                owner,
-                                step,
-                                task_limits,
-                                serialization=serialization_boundary,
-                                terminal=@strategy.graph_task_prefix_end(
-                                  graph, task,
-                                ),
-                              )
-                          }
+                    Some((_, _, step)) =>
+                      match @strategy.graph_task_selected_step(graph, task) {
+                        Some(operation) =>
+                          @lower.prepare_sequence_for_selected_operation(
+                            owner, operation, task_limits,
+                          )
+                        None =>
+                          @lower.prepare_sequence_with_infer_boundary(
+                            owner,
+                            step,
+                            task_limits,
+                            serialization=serialization_boundary,
+                            terminal=@strategy.graph_task_prefix_end(
+                              graph, task,
+                            ),
+                          )
+                      }
+                    _ =>
+                      match serialization_boundary {
+                        Some(step) =>
+                          @lower.prepare_sequence_with_serialization_boundary(
+                            owner, step, task_limits,
+                          )
                         _ =>
-                          match serialization_boundary {
-                            Some(step) =>
-                              @lower.prepare_sequence_with_serialization_boundary(
-                                owner, step, task_limits,
-                              )
-                            _ =>
-                              match prepared {
-                                Pure(value) =>
-                                  @publication_host.prepare_prepared_client_full_sequence(
-                                    value, task, task_limits,
-                                  ).map_err(issue => {
-                                    match issue {
-                                      @publication_host.Sequence(issue) => issue
-                                      _ => @lower.SequenceLimit
-                                    }
-                                  })
-                                Effect(_) =>
-                                  @lower.prepare_sequence(owner, task_limits)
-                              }
+                          match prepared {
+                            Pure(value) =>
+                              @publication_host.prepare_prepared_client_full_sequence(
+                                value, task, task_limits,
+                              ).map_err(issue => {
+                                match issue {
+                                  @publication_host.Sequence(issue) => issue
+                                  _ => @lower.SequenceLimit
+                                }
+                              })
+                            Effect(_) =>
+                              @lower.prepare_sequence(owner, task_limits)
                           }
                       }
+                  }
               }
           }
       }) {
@@ -1090,7 +1086,7 @@ fn prepare_client_local_sequences_owned(
     // A segmented task retains only its checked operation. Component views
     // later borrow this task's own lowering and fragment contexts.
     let sequence = if infer_prefix is None &&
-      acquisition_source is None &&
+      selected_acquisition is None &&
       serialization_input is None &&
       serialization_restore is None &&
       @strategy.graph_task_selected_step(graph, task) is Some(step) {

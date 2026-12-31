@@ -3272,10 +3272,6 @@ pub fn prepare_client_effect_query_acquisition(PreparedClientEffectComputation, 
 
 pub fn prepare_client_effect_query_acquisition_at_query_time(PreparedClientEffectComputation, Int32, Int32, ClientQueryTimePreparation, ClientRequestIdentity) -> Result[@sourceview_resolution.QueryAcquisition, ClientAcquisitionIssue]
 
-pub fn prepare_client_effect_query_requirement(PreparedClientEffectComputation, @execution_relation.GeneratedSequence, Int32, Int32, @query_planning.QueryLogicalGuards, @query_planning.QueryMaterialLimits) -> Result[@query_planning.QueryRequirement, ClientQueryRequirementIssue]
-
-pub fn prepare_client_effect_query_requirement_at_query_time(PreparedClientEffectComputation, @execution_relation.GeneratedSequence, Int32, Int32, ClientQueryTimePreparation, ClientRequestIdentity, @query_planning.QueryLogicalGuards, @query_planning.QueryMaterialLimits) -> Result[@query_planning.QueryRequirement, ClientQueryRequirementIssue]
-
 pub fn prepare_client_effect_query_time(PreparedClientEffectComputation, ClientRequestIdentity, String) -> Result[ClientQueryTimePreparation, ClientQueryTimeIssue]
 
 pub fn prepare_client_effect_read_inventory(ClientRequestIdentity, String, String, ClientEffectAllowedRun, @run_publication.PublicationContract, Array[ClientEffectTargetReadMember]) -> Result[ClientEffectReadInventory, ClientEffectReadIssue]
@@ -3420,9 +3416,7 @@ pub fn prepare_client_query_acquisition_at_query_time(PreparedClientProgram, Int
 
 pub fn prepare_client_query_keyed_prefix_left(PreparedClientProgram, ClientCompiledRun, @run_publication.PublicationContract, ClientKeyedAcquisition, @physical_strategy_host.CapturedDAG, Int32, Array[@client_row_source_host.RowCapturedInput], @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedOutput, @physical_resources.Reservation, Int64, Int32, Int32) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue]
 
-pub fn prepare_client_query_requirement(PreparedClientProgram, @execution_relation.GeneratedSequence, Int32, Int32, @query_planning.QueryLogicalGuards, @query_planning.QueryMaterialLimits) -> Result[@query_planning.QueryRequirement, ClientQueryRequirementIssue]
-
-pub fn prepare_client_query_requirement_at_query_time(PreparedClientProgram, @execution_relation.GeneratedSequence, Int32, Int32, ClientQueryTimePreparation, ClientRequestIdentity, @query_planning.QueryLogicalGuards, @query_planning.QueryMaterialLimits) -> Result[@query_planning.QueryRequirement, ClientQueryRequirementIssue]
+pub fn prepare_client_query_requirement_from_acquisition(@physical_strategy.CheckedDAG, @execution_relation.GeneratedSequence, @sourceview_resolution.QueryAcquisition, @query_planning.QueryLogicalGuards, @query_planning.QueryMaterialLimits) -> Result[@query_planning.QueryRequirement, ClientQueryRequirementIssue]
 
 pub fn prepare_client_query_time(PreparedClientProgram, ClientRequestIdentity, String) -> Result[ClientQueryTimePreparation, ClientQueryTimeIssue]
 
