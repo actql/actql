@@ -7,7 +7,11 @@ priv enum LocalValuesTaskContinuation {
   StartTask(LocalComputeTaskPlan)
   StartAfterInputs(LocalComputeTaskPlan)
   ComputeTask(Int32, LocalValuesPreparedTask)
-  ConfirmTaskCommit(Int32, () -> Result[Unit, LocalValuesExecutionFailure])
+  ConfirmTaskCommit(
+    Int32,
+    () -> Result[Unit, LocalValuesExecutionFailure],
+    (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure
+  )
 }
 
 ///|
@@ -160,12 +164,14 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
             continue ComputeTask(index, task)
           }
           Ok(ComputeFinished) =>
-            continue ConfirmTaskCommit(index, () => task.finish_compute())
+            continue ConfirmTaskCommit(
+              index, () => task.finish_compute(), task.refuse,
+            )
           Ok(ComputeNextTurn) => return Ok(AwaitSchedule(index, task))
           Ok(ComputeWaitIo(wait)) => return Ok(AwaitIo(index, task, wait))
           Err(issue) => return Err(issue)
         }
-      ConfirmTaskCommit(index, confirm) => {
+      ConfirmTaskCommit(index, confirm, refuse) => {
         // A completed receipt and a managed calculation cross the same
         // original Task boundary before another admission is possible.
         match with_local_values_task_boundary(
@@ -173,7 +179,7 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
         ) {
           Some(Ok(_)) => ()
           Some(Err(issue)) => return Err(issue)
-          None => return Err((self.refuse_original)(Fenced))
+          None => return Err(refuse(Fenced))
         }
         completed(index)
         if yield_committed {
@@ -401,7 +407,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
     let task = match step {
       NextTask => None
       StartTask(plan) | StartAfterInputs(plan) => Some(plan.index)
-      ComputeTask(index, _) | ConfirmTaskCommit(index, _) => Some(index)
+      ComputeTask(index, _) | ConfirmTaskCommit(index, _, _) => Some(index)
     }
     let advance = () => {
       scope.drive_until_wait(
@@ -449,9 +455,11 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
         match wait() {
           Ok(InputsSupplied) => continue StartAfterInputs(plan)
           Ok(ReceivedTask(confirm)) =>
-            continue ConfirmTaskCommit(plan.index, () => {
-              confirm().map(_ => start_observation(plan.index, receiving_at))
-            })
+            continue ConfirmTaskCommit(
+              plan.index,
+              () => confirm().map(_ => start_observation(plan.index, receiving_at)),
+              scope.refuse_original,
+            )
           Err(issue) => return Err(((scope.refuse_original)(issue), None))
         }
       }

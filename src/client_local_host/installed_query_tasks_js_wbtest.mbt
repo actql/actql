@@ -2577,6 +2577,7 @@ async fn check_pending_query_source_cancellation(
     Ok(())
   }
   let committed : Array[Int32] = []
+  let notified : Array[Int32] = []
   let after_commit : async (Int32) -> Bool noraise = async fn(task) noraise {
     // Exercise the same stop between committed tasks as an entry Step.
     // The next Source is ready, but has no Read until this loan returns.
@@ -2609,9 +2610,15 @@ async fn check_pending_query_source_cancellation(
     authorize,
     () => 0.0,
     () => true,
+    observe_task=Some((task, elapsed) => {
+      if elapsed is Some(_) {
+        notified.push(task)
+      }
+    }),
     after_commit=Some(after_commit),
   )
   assert_eq(committed, if after_occurrence == 0 { [] } else { [0] })
+  assert_eq(notified, committed)
   guard result is Err((failure, None)) else {
     fail("the stopped scope cannot return a Compute Result")
   }

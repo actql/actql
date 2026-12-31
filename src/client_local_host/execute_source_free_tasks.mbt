@@ -1055,11 +1055,9 @@ fn[Output] prepare_local_tasks_guarded(
   let count = @strategy.graph_task_count(graph)
   // Do not size the retained task table from an unsupported graph. Stopping
   // this original run is still its caller-owned cleanup, not another attempt.
-  let first_pending = if first > 0 && !@strategy.captured_task_completed(run, 0) {
-    0
-  } else {
-    first
-  }
+  let first_pending = @strategy.next_captured_task(run)
+    .map(task => Int32::min(first, task))
+    .unwrap_or(first)
   if count < first ||
     (count == first && (compute is None || first_pending == first)) {
     let cleanup = () => {
