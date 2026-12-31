@@ -384,9 +384,12 @@ test "read-only listing UNION with a content key retains the original deferred c
     .unwrap()
   assert_true(physical_equal(selected.check, acquisition.check))
   assert_true(
-    client_keyed_installed_dag_input(prepared, selected)
-    is Some(CompletedLeftPrefix(task)) &&
-    task == consumer,
+    @strategy_view.graph_checked_source_lookup_port(graph, selected.check)
+    is Some(original) &&
+    original.consumer == slot.consumer &&
+    original.input == slot.input &&
+    original.source_input == slot.source_input &&
+    original.operation_input == slot.operation_input,
   )
   assert_true(
     checked_keyed_source_original(
@@ -616,8 +619,18 @@ test "INFER over a listing UNION still needs the checked keyed input after Plan 
   let keyed = select_client_installed_keyed_source(prepared).unwrap().unwrap()
   assert_true(client_keyed_acquisition_matches_program(keyed, prepared))
   assert_true(
-    client_keyed_installed_dag_input(prepared, keyed)
-    is Some(CompletedLeftPrefix(_)),
+    client_keyed_acquisition_coordinates(keyed) is Some((_, task, step)) &&
+    @strategy_view.graph_checked_source_lookup_port(prepared.graph, keyed.check)
+    is Some(port) &&
+    port.consumer == task &&
+    @strategy_view.graph_task_operation_receiving_slot(
+      prepared.graph,
+      task,
+      keyed.owner,
+      step,
+      1,
+    ) ==
+    Some(port.input),
   )
 }
 
@@ -821,11 +834,14 @@ test "split keyed Effect gives its Named Result and Writer their original produc
     ),
     @pipeline.Step(writer_step),
   )
-  let input_edges = graph.data_iter().filter(edge => {
-    edge.consumer == writer_task &&
-    @strategy.data_edge_input_origin(edge) ==
-    @execution.OperationOperand(writer_step, 0)
-  }).to_array()
+  let input_edges = graph
+    .data_iter()
+    .filter(edge => {
+      edge.consumer == writer_task &&
+      @strategy.data_edge_input_origin(edge) ==
+      @execution.OperationOperand(writer_step, 0)
+    })
+    .to_array()
   guard input_edges is [original] else { fail("original Writer input") }
   assert_eq(original.producer, task)
   assert_eq(original.target, @pipeline.Step(join))
