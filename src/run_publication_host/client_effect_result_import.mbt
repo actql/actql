@@ -420,33 +420,18 @@ fn issue_original_scope_result_import_observations(
 ] {
   let occurrence = scope.plan.occurrence
   guard client_infer_call_scope_matches(scope, occurrence.owner, scope.input) &&
-    @checked.unit_result_import_count(program, occurrence.stage) is Some(count) &&
-    (count > 0 || role is WholeScope(_, _, _)) &&
-    @checked.unit_import_cid_count(program, occurrence.stage) == Some(count) &&
-    scope.result_inputs.length() == count &&
+    occurrence.provenance is Ok(provenance) &&
     @checked.unit_definition_cid(program, occurrence.stage) is Some(consumer) else {
     return Err(IncompleteResultImports)
   }
-  for index in 0..<count {
-    guard @checked.unit_result_import_at(program, occurrence.stage, index)
-      is Some(interface) else {
-      return Err(IncompleteResultImports)
-    }
-    let exact = match role {
-      WholeScope(_, _, _) =>
-        // Native stages the actual checked import indices in declaration order.
-        physical_equal(scope.original_result_inputs[index].interface, interface)
-      EffectScope => {
-        let mut matches = 0
-        for original in scope.original_result_inputs {
-          if physical_equal(original.interface, interface) {
-            matches += 1
-          }
-        }
-        matches == 1
-      }
-    }
-    if !exact {
+  let ordinals = provenance.result_import_ordinals()
+  let count = ordinals.length()
+  guard (count > 0 || role is WholeScope(_, _, _)) &&
+    scope.result_inputs.length() == count else {
+    return Err(IncompleteResultImports)
+  }
+  for ordinal in ordinals {
+    if client_infer_scope_result_position(scope, ordinal) is None {
       return Err(IncompleteResultImports)
     }
   }
@@ -458,7 +443,11 @@ fn issue_original_scope_result_import_observations(
   encode_scope_result_import_observations(
     count,
     consumer,
-    index => scope.original_result_inputs.get(index),
+    index => {
+      client_infer_scope_result_position(scope, ordinals[index]).bind(position => {
+        scope.original_result_inputs.get(position)
+      })
+    },
     () => {
       client_infer_result_input_inventory_current(scope) &&
       (

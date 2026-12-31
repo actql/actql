@@ -57,10 +57,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     let own_lookup = self
       .model_lookup(acquisition_root.graph)
       .bind(item => item.holding.val)
-    let has_lookup_imports = @host.client_infer_occurrence_result_import_count(
-        acquisition_root.graph.occurrence,
-      ) >
-      0
+    let has_lookup_imports = @host.client_infer_occurrence_has_reached_result_imports(
+      acquisition_root.graph.occurrence,
+    )
     // Keep the original control inventory while the registered target read
     // borrows its own workspace. The proposal and Preview constructors fund
     // their scratch at their respective entry points.

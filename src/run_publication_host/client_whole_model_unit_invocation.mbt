@@ -68,9 +68,10 @@ pub fn issue_client_whole_model_unit_invocation(
     @checked.unit_definition_cid(program, unit) is Some(unit_definition) &&
     @checked.unit_used_values_cid(program, unit) is Some(used_values) &&
     @checked.unit_contracts_cid(program, unit) is Some(contracts) &&
-    @checked.unit_result_import_count(program, unit) is Some(import_count) else {
+    plan.occurrence.provenance is Ok(provenance) else {
     return Err(ForeignCapturedInput)
   }
+  let import_count = provenance.result_import_ordinals().length()
   let count = 1L + sources.inputs.length().to_int64() + import_count.to_int64()
   guard count <= max_nodes.to_int64() &&
     call.unit_definition_cid == unit_definition &&

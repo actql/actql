@@ -450,11 +450,15 @@ fn issue_acquired_client_serialization_plan_graph(
     guard physical_equal(model.owner, owner) &&
       client_terminal_model_content_coordinates(model.occurrence) ==
       Some((task, step)) &&
-      (if client_serialization_model_output_direct(model.occurrence, task, step) {
+      @strategy_view.checked_operand_provenance(owner.graph, task, step, 0)
+      is Ok(provenance) &&
+      provenance.reaches_step(model.stage, model.source_ordinal) &&
+      (if model.stage == unit {
         @checked.publication_policy_model_step_count(selected) == 1 &&
         @checked.publication_policy_model_step_at(selected, 0) is Some(checked) &&
         checked.step == model.source_ordinal
       } else {
+        !provenance.result_imports().is_empty() &&
         @checked.publication_policy_import_count(selected) > 0
       }) else {
       return Err(UnsupportedGraph)

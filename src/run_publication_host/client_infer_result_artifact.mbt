@@ -220,6 +220,56 @@ pub fn prepare_client_infer_fixed_result_artifact_input(
 }
 
 ///|
+/// Issue the same port binding from an already committed predecessor and
+/// the selected Model's exact completed input, without reopening the Result.
+pub fn prepare_client_infer_retained_effect_result_artifact_input(
+  occurrence : ClientInferOccurrence,
+  plan : ClientInferPlanGraph,
+  input : @execution.CompletedOutput,
+  import_index : Int32,
+  artifact : ClientEffectLocalResultArtifact,
+  manifest : ClientEffectLocalManifest,
+) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
+  let graph = occurrence.owner.graph
+  guard client_infer_occurrence_matches_plan(occurrence, plan) &&
+    client_infer_original_input_matches_output(occurrence, input) &&
+    physical_equal(
+      graph,
+      @strategy.checked_effect_computation_graph(
+        artifact.invocation.owner.graph,
+      ),
+    ) &&
+    occurrence.provenance is Ok(original) &&
+    effect_result_import(occurrence, import_index, artifact, manifest)
+    is Some((interface, borrow)) &&
+    artifact.custody is AcquiredUnit(pin) &&
+    original
+    .result_imports()
+    .iter()
+    .any(port => {
+      port.ordinal == import_index &&
+      @strategy.captured_effect_local_unit_result_reaches_task(
+        pin,
+        borrow,
+        original,
+        port.edge_index,
+        occurrence.task,
+        64,
+        @strategy.graph_data_count(graph),
+      )
+    }) else {
+    return Err(ForeignInput)
+  }
+  Ok({
+    occurrence,
+    input,
+    original: Effect(artifact, manifest),
+    interface,
+    restored_from: None,
+  })
+}
+
+///|
 fn whole_result_import_interface(
   occurrence : ClientInferOccurrence,
   plan : ClientInferPlanGraph,
@@ -544,6 +594,14 @@ pub fn client_infer_occurrence_reached_result_import_at(
     occurrence.stage,
     ordinal,
   )
+}
+
+///|
+pub fn client_infer_occurrence_has_reached_result_imports(
+  occurrence : ClientInferOccurrence,
+) -> Bool {
+  occurrence.provenance is Ok(original) &&
+  !original.result_import_ordinals().is_empty()
 }
 
 ///|

@@ -74,7 +74,7 @@ fn saved_model_retained_result_matches(
 ) -> Bool {
   artifact.custody is AcquiredUnit(_) &&
   scope.saved_origin is Some(original) &&
-  model_effect_direct_result_position(scope, ordinal) is Some(index) &&
+  client_infer_scope_result_position(scope, ordinal) is Some(index) &&
   scope.original_result_inputs.get(index) is Some(bound) &&
   scope.result_inputs.get(index) is Some(current) &&
   physical_equal(bound, current) &&
@@ -173,9 +173,8 @@ fn issue_saved_model_acquisition(
   )
   guard effect_model_invocation_unit(owner, program, unit)
     is Some(invocation_unit) &&
-    @checked.unit_result_import_count(program, unit) is Some(count) &&
-    count > 0 &&
-    @checked.unit_import_cid_count(program, unit) == Some(count) &&
+    occurrence.provenance is Ok(provenance) &&
+    !provenance.result_import_ordinals().is_empty() &&
     effect_model_observation_matches_scope(invocation_unit, scope, model) else {
     return Err(Invocation(ForeignCapturedInput))
   }
@@ -198,6 +197,8 @@ fn issue_saved_model_acquisition(
     (kind, shape) => fund(kind, shape) && current()
   })
   let observations = []
+  let ordinals = provenance.result_import_ordinals()
+  let count = ordinals.length()
   let (scope_imports, scopes, import_relations) = match stage {
     BoundPorts(size, port) => {
       guard size == count &&
@@ -209,8 +210,9 @@ fn issue_saved_model_acquisition(
         encode_scope_result_import_observations(
           count,
           invocation_unit.definition,
-          index => {
-            guard model_effect_direct_result_position(scope, index)
+          position => {
+            let index = ordinals[position]
+            guard client_infer_scope_result_position(scope, index)
               is Some(position) &&
               port(index) is Some((artifact, manifest)) &&
               saved_model_retained_result_matches(
@@ -309,9 +311,9 @@ fn issue_saved_model_acquisition(
         return Err(Invocation(ForeignCapturedInput))
       }
     BoundPorts(_, port) =>
-      for index, observed in scope_imports {
+      for position, observed in scope_imports {
         guard observed.input.original is Effect(artifact, manifest) &&
-          port(index) is Some((actual, live_manifest)) &&
+          port(ordinals[position]) is Some((actual, live_manifest)) &&
           physical_equal(artifact, actual) &&
           physical_equal(manifest, live_manifest) &&
           client_infer_result_artifact_original_current(observed.input) else {

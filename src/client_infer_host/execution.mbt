@@ -673,7 +673,7 @@ pub fn bind_result_artifact_input(
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   manifest : @publication_host.ClientEffectLocalManifest,
 ) -> Result[Unit, Issue] {
-  guard @publication_host.client_infer_occurrence_result_import_at(
+  guard @publication_host.client_infer_occurrence_reached_result_import_at(
       active.occurrence,
       import_index,
     )

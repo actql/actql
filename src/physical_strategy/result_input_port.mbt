@@ -110,6 +110,7 @@ pub struct CheckedOperandResultImport {
 pub struct CheckedOperandProvenance {
   priv graph : CheckedDAG
   priv task : Int32
+  priv lineage : CheckedSourceLineage
   priv imports : Array[CheckedOperandResultImport]
   priv ordinals : Array[Int32]
   priv non_result_input_count : Int32
@@ -133,6 +134,15 @@ pub fn CheckedOperandProvenance::result_imports(
   self : Self,
 ) -> ArrayView[CheckedOperandResultImport] {
   self.imports[:]
+}
+
+///|
+pub fn CheckedOperandProvenance::reaches_step(
+  self : Self,
+  unit : Int32,
+  step : Int32,
+) -> Bool {
+  self.lineage.reaches_step(unit, step)
 }
 
 ///|
@@ -232,6 +242,7 @@ pub fn checked_operand_provenance(
   Ok({
     graph,
     task,
+    lineage,
     imports,
     ordinals,
     non_result_input_count,

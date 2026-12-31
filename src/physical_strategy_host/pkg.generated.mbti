@@ -298,6 +298,8 @@ pub fn captured_effect_local_unit_result_export_retained(CapturedEffectLocalUnit
 
 pub fn captured_effect_local_unit_result_matches_source(CapturedEffectLocalUnitInputs, CapturedEffectLocalResult, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
+pub fn captured_effect_local_unit_result_reaches_task(CapturedEffectLocalUnitInputs, CapturedAnyResultBorrow, @physical_strategy.CheckedOperandProvenance, Int32, Int32, Int32, Int32) -> Bool
+
 pub fn captured_effect_local_unit_source_ancestor_matches(CapturedEffectLocalUnitInputs, Int32, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
 pub fn captured_effect_model_unit_result_matches(CapturedEffectLocalResultExport, @physical_strategy.CheckedEffectComputationDAG, Int32, Array[(Int32, @execution_relation.CompletedOutput)], @execution_relation.CompletedRelationExportReceipt) -> Bool

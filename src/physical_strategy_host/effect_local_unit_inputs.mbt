@@ -307,6 +307,35 @@ pub fn captured_effect_local_unit_inputs_match_run(
 }
 
 ///|
+/// Prove use of the producer's pinned Result in the existing receiving Task.
+/// No read is lent from the pin while issuing this evidence.
+pub fn captured_effect_local_unit_result_reaches_task(
+  inputs : CapturedEffectLocalUnitInputs,
+  borrow : CapturedAnyResultBorrow,
+  original : @graph.CheckedOperandProvenance,
+  edge : Int32,
+  consumer : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Bool {
+  let run = inputs.run.captured
+  inputs.live &&
+  inputs.results.any(result => {
+    captured_any_result_borrows_share_view(result.borrow, borrow)
+  }) &&
+  @graph.graph_result_input_port(run.graph, edge) is Ok(Some(port)) &&
+  physical_equal(
+    port,
+    @execution.managed_result_occurrence_port(
+      captured_any_result_borrow_occurrence(borrow),
+    ),
+  ) &&
+  captured_result_input_reaches_task(
+    run, original, edge, consumer, max_depth, max_work,
+  )
+}
+
+///|
 /// For a checked imported Result ancestry, retain the SAME Run's original
 /// Source at its actual producer Unit. This does not promote that Source to
 /// the consuming Unit or grant a read; the caller still proves the import edge.

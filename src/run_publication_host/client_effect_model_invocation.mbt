@@ -98,26 +98,7 @@ fn effect_model_observation_matches_scope(
 /// it is in the Model Scope or has already been consumed on the way to INFER.
 priv enum EffectModelResultReceiver {
   ModelPort(Int32)
-  CommittedPredecessor
-}
-
-///|
-fn model_effect_direct_result_position(
-  scope : ClientInferCallScope,
-  ordinal : Int32,
-) -> Int32? {
-  guard client_infer_direct_result_interface(scope.plan.occurrence, ordinal)
-    is Some(interface) else {
-    return None
-  }
-  let mut position = None
-  for index, input in scope.original_result_inputs {
-    if physical_equal(input.interface, interface) {
-      guard position is None else { return None }
-      position = Some(index)
-    }
-  }
-  position
+  CommittedPredecessor(Int32)
 }
 
 ///|
@@ -131,41 +112,31 @@ fn effect_model_result_receiver(
 ) -> EffectModelResultReceiver? {
   let occurrence = scope.plan.occurrence
   let graph = occurrence.owner.graph
-  guard @checked.unit_result_import_at(
-      @strategy.graph_program(graph),
-      occurrence.stage,
-      ordinal,
-    )
-    is Some(interface) else {
+  guard occurrence.provenance is Ok(original) &&
+    client_infer_scope_result_position(scope, ordinal) is Some(position) else {
     return None
   }
-  if client_graph_unit_result_import_edge(graph, occurrence.task, ordinal)
-    is Some(_) {
-    return model_effect_direct_result_position(scope, ordinal).map(index => {
-      ModelPort(index)
-    })
+  if original
+    .result_imports()
+    .iter()
+    .any(port => {
+      port.ordinal == ordinal && port.receiver.consumer == occurrence.task
+    }) {
+    return Some(ModelPort(position))
   }
-  guard !scope.original_result_inputs.any(input => {
-      physical_equal(input.interface, interface)
-    }) &&
-    @strategy.graph_task_count(graph) <= max_work else {
-    return None
-  }
-  for task in 0..<occurrence.task {
-    guard @strategy.graph_task_unit_index(graph, task) == Some(occurrence.stage) &&
-      client_graph_unit_result_import_edge(graph, task, ordinal) is Some(edge) else {
-      continue
-    }
+  guard @strategy.graph_task_count(graph) <= max_work else { return None }
+  for port in original.result_imports() {
+    guard port.ordinal == ordinal else { continue }
     if @strategy.captured_effect_result_import_consumed_by_model(
         captured,
         graph,
         occurrence.task,
         output,
-        edge,
+        port.edge_index,
         max_depth,
         max_work,
       ) {
-      return Some(CommittedPredecessor)
+      return Some(CommittedPredecessor(position))
     }
   }
   None
@@ -201,7 +172,7 @@ fn model_effect_captured_imports_match(
     client_effect_imported_evidence_current(original, owner, original.custody) else {
     return false
   }
-  let mut direct = 0
+  let mut matched = 0
   for ordinal, observed in original.observations {
     let producer = @strategy.captured_effect_result_import_producer(
       observed.captured,
@@ -234,8 +205,15 @@ fn model_effect_captured_imports_match(
         owner,
         observed.artifact.invocation,
         observed.manifest.artifacts,
-      ) &&
-      effect_model_result_receiver(
+      ) else {
+      return false
+    }
+    if client_infer_reached_result_interface(occurrence, ordinal) is None {
+      // The Unit inventory also certifies imports used by other operations.
+      // Those bindings were checked against the pinned Effect input above.
+      continue
+    }
+    guard effect_model_result_receiver(
         scope,
         observed.captured,
         output,
@@ -246,23 +224,24 @@ fn model_effect_captured_imports_match(
       is Some(receiver) else {
       return false
     }
-    if receiver is ModelPort(index) {
-      guard scope.original_result_inputs[index].original
-        is Effect(artifact, manifest) &&
-        physical_equal(artifact, observed.artifact) &&
-        physical_equal(manifest, observed.manifest) else {
-        return false
-      }
-      if scope.saved_origin is Some(saved) &&
-        !saved_model_retained_result_matches(
-          scope, saved, ordinal, artifact, manifest,
-        ) {
-        return false
-      }
-      direct += 1
+    let position = match receiver {
+      ModelPort(index) | CommittedPredecessor(index) => index
     }
+    guard scope.original_result_inputs[position].original
+      is Effect(artifact, manifest) &&
+      physical_equal(artifact, observed.artifact) &&
+      physical_equal(manifest, observed.manifest) else {
+      return false
+    }
+    if scope.saved_origin is Some(saved) &&
+      !saved_model_retained_result_matches(
+        scope, saved, ordinal, artifact, manifest,
+      ) {
+      return false
+    }
+    matched += 1
   }
-  direct == scope.original_result_inputs.length() &&
+  matched == scope.original_result_inputs.length() &&
   @strategy.captured_effect_inputs_match_computation(inputs, owner.graph)
 }
 
@@ -586,22 +565,24 @@ fn model_effect_imports_match(
   )
   guard @checked.unit_result_import_count(program, occurrence.stage)
     is Some(count) &&
-    @checked.unit_import_cid_count(program, occurrence.stage) == Some(count) else {
+    @checked.unit_import_cid_count(program, occurrence.stage) == Some(count) &&
+    occurrence.provenance is Ok(provenance) else {
     return false
   }
   if count == 0 {
     return imports is None && scope_imports.is_empty()
   }
+  let ordinals = provenance.result_import_ordinals()
   if imports is None &&
-    scope_imports.length() == count &&
-    scope.result_inputs.length() == count {
+    scope_imports.length() == ordinals.length() &&
+    scope.result_inputs.length() == ordinals.length() {
     if !client_infer_result_input_inventory_current(scope) {
       return false
     }
     // Every checked port appears exactly once, including repeated imports of
     // the same producer Result under distinct original input labels.
-    for ordinal in 0..<count {
-      guard model_effect_direct_result_position(scope, ordinal) is Some(index) else {
+    for ordinal in ordinals {
+      guard client_infer_scope_result_position(scope, ordinal) is Some(index) else {
         return false
       }
       let original = scope.original_result_inputs[index]

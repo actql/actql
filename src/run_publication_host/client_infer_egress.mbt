@@ -309,17 +309,7 @@ pub fn client_infer_pending_egress_dependency_edge(
     return None
   }
   if producer.stage != occurrence.stage {
-    guard client_graph_unit_result_import_edge(
-        graph,
-        occurrence.task,
-        import_index,
-      )
-      is Some(_) &&
-      @checked.unit_result_import_at(
-        @strategy.graph_program(graph),
-        occurrence.stage,
-        import_index,
-      )
+    guard client_infer_reached_result_interface(occurrence, import_index)
       is Some(imported) &&
       @checked.checked_infer_model_result_dependency_matches(
         pending.dependency,

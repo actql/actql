@@ -64,7 +64,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
     }
     let occurrence = work.graph.occurrence
     let declared = ordinal => {
-      guard @host.client_infer_occurrence_result_import_at(occurrence, ordinal)
+      guard @host.client_infer_occurrence_reached_result_import_at(
+          occurrence, ordinal,
+        )
         is Some((unit, name)) &&
         self.retained_model_source_unit(unit) is Some(original) &&
         original.original is Some(CompletedModel(evidence, _)) &&

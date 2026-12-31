@@ -35,7 +35,6 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
   sources~ : @host.ClientInferComposedSources?,
 ) -> Unit raise Error {
   let occurrence = work.graph.occurrence
-  let imports = @host.client_infer_occurrence_result_import_count(occurrence)
   let mut needs_keyed_result = sources
     .map(original => {
       @host.client_infer_composed_sources_needs_keyed_result(
@@ -43,9 +42,6 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
       )
     })
     .unwrap_or(false)
-  if imports == 0 && needs_keyed_result {
-    require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
-  }
   if @host.client_infer_occurrence_result_import_bound(occurrence) == 0 {
     return
   }
@@ -55,12 +51,11 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
   self.materialize_preconsumer_effect_units(
     run, captured, held, work, retention, report,
   )
-  if imports == 0 {
-    return
-  }
   let active = require_model_effect_step(work.borrow_opened_original_model())
   for index in 0..<@host.client_infer_occurrence_result_import_bound(occurrence) {
-    guard @host.client_infer_occurrence_result_import_at(occurrence, index)
+    guard @host.client_infer_occurrence_reached_result_import_at(
+        occurrence, index,
+      )
       is Some((unit, name)) else {
       continue
     }

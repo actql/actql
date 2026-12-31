@@ -17,14 +17,11 @@ pub fn prepare_client_infer_effect_result_reader(
 ) -> ClientInferEffectResultReaderOriginal? {
   let invocation = artifact.invocation
   let owner = invocation.owner
-  let program = @checked.effect_program_static_checked_computation(
-    owner.candidate,
-  )
   guard physical_equal(
       occurrence.owner.graph,
       @strategy.checked_effect_computation_graph(owner.graph),
     ) &&
-    @checked.unit_result_import_at(program, occurrence.stage, import_index)
+    client_infer_reached_result_interface(occurrence, import_index)
     is Some(interface) &&
     artifact.source is ResultSource(_, definition) &&
     interface.producer_unit_definition_cid == definition.unit_definition_cid &&
@@ -74,8 +71,9 @@ pub fn client_infer_call_scope_matches_effect_result_reader(
       )
     None =>
       scope.saved_origin is None &&
-      scope.original_result_inputs.get(index) is Some(original) &&
-      scope.result_inputs.get(index) is Some(input) &&
+      client_infer_scope_result_position(scope, index) is Some(position) &&
+      scope.original_result_inputs.get(position) is Some(original) &&
+      scope.result_inputs.get(position) is Some(input) &&
       physical_equal(input, original) &&
       input.original is Effect(bound, issued) &&
       physical_equal(bound, artifact) &&
