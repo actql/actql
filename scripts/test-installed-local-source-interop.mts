@@ -2550,6 +2550,17 @@ async function checkProjectBoundedSqlOperators() {
               `SELECT ${orderedString} AS combined, CAST(COUNT(*) AS DOUBLE) AS n FROM local.payments`],
           ] as const;
           for (const [name, sql, reference] of aggregates) cases.push({...paymentsOnly, name, sql, reference});
+          const byRegionAndBand = "WITH amounts AS (SELECT id, region, " +
+            "CASE WHEN amount > 12 THEN 'priority' ELSE 'standard' END AS band, " +
+            'CAST(customer_id AS DECIMAL(18,2)) AS amount FROM local.payments) ';
+          const groups = 'FROM amounts GROUP BY region, band ORDER BY region, band';
+          cases.push({
+            ...paymentsOnly, name: 'group-two-keys-decimal-sum-string-agg-count',
+            sql: byRegionAndBand + 'SELECT region, band, SUM(amount) AS total, ' +
+              `${orderedString} AS combined, COUNT(*) AS n ${groups}`,
+            reference: byRegionAndBand + 'SELECT region, band, CAST(SUM(amount) AS VARCHAR) AS total, ' +
+              `${orderedString} AS combined, CAST(COUNT(*) AS DOUBLE) AS n ${groups}`,
+          });
           const expressions = [
             ['case-zero', "CASE WHEN region = 'east' THEN amount ELSE CAST(0 AS INT64) END"],
             ['case-null', "CASE WHEN region = 'east' THEN amount ELSE NULL END"],
