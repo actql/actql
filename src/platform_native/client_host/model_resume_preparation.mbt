@@ -747,8 +747,8 @@ fn[Input] prepare_native_saved_effect_model_request(
             )
           },
           before_compilation=construction => {
-            let funded = @local.measure_model_recovery_compiler(
-              EffectArtifact(construction),
+            let funded = @local.measure_effect_model_recovery_compiler(
+              construction,
               manifests,
               limits,
               storage => {

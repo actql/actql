@@ -767,6 +767,7 @@ test "installed Effect measurement and issuance honor both original compiler pro
       max_facts: 1200,
       max_witnesses: 148000,
       max_wire_bytes: bytes,
+      max_executable_plan_bytes: bytes,
       max_nodes: 12500,
       max_depth: 80,
     })

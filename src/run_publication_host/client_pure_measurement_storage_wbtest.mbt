@@ -5,6 +5,7 @@ test "measurement collections come from original inventory without lowering or c
     max_facts: 2000,
     max_witnesses: 20000,
     max_wire_bytes: 2000000,
+    max_executable_plan_bytes: 2000000,
     max_nodes: 200000,
     max_depth: 200,
   }

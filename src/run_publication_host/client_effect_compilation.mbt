@@ -157,6 +157,7 @@ pub fn prepared_client_effect_compilation_limits(
     max_facts: selected.structure.steps,
     max_witnesses: selected.work,
     max_wire_bytes: Int32::min(bytes, selected.artifacts.bytes),
+    max_executable_plan_bytes: Int32::min(bytes, selected.artifacts.bytes),
     max_nodes: Int32::min(nodes, selected.artifacts.nodes),
     max_depth: Int32::min(depth, selected.artifacts.depth),
   }
@@ -468,6 +469,7 @@ fn issue_selected_client_effect_compilation(
       max_wire_bytes,
       max_nodes,
       max_depth,
+      (max_wire_bytes, max_nodes, max_depth),
       required_profiles~,
       result_plans=task_graph.result_plans,
     ) {

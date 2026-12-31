@@ -22,6 +22,7 @@ pub fn issue_prepared_client_multi_infer_compilation(
     max_facts,
     max_witnesses,
     max_wire_bytes,
+    (max_wire_bytes, max_nodes, max_depth),
     max_nodes,
     max_depth,
     source_free_policy~,
@@ -29,33 +30,34 @@ pub fn issue_prepared_client_multi_infer_compilation(
 }
 
 ///|
-/// Same compiler and final Plan writers; this is not full compiler work.
-pub fn observe_prepared_client_multi_infer_plan_encoding(
+/// Use the same final codec dimensions that funded this checked construction.
+/// The optional counter observes writer work only; it does not select a codec.
+pub fn issue_measured_client_multi_infer_compilation(
   value : PreparedClientProgram,
   components : Array[ClientInferPlanGraph],
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int32,
-  max_witnesses : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+  construction : ClientPureCompilationConstruction,
   source_free_policy~ : @publication.CapturedEffectDependencyBody?,
-  nodes_out~ : Ref[Int64],
+  nodes_out~ : Ref[Int64]?,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
-  nodes_out.val = 0L
+  if nodes_out is Some(original) {
+    original.val = 0L
+  }
+  let limits = construction.limits
   issue_prepared_client_multi_infer_compilation_owned(
     value,
     components,
     manifests,
     sequence_limits,
-    max_facts,
-    max_witnesses,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
+    limits.max_facts,
+    limits.max_witnesses,
+    limits.max_wire_bytes,
+    construction.executable_plan,
+    limits.max_nodes,
+    limits.max_depth,
     source_free_policy~,
-    plan_encoding_nodes_out=Some(nodes_out),
+    plan_encoding_nodes_out=nodes_out,
   )
 }
 
@@ -80,6 +82,7 @@ fn issue_prepared_client_multi_infer_compilation_owned(
   max_facts : Int32,
   max_witnesses : Int32,
   max_wire_bytes : Int32,
+  plan_codec : (Int32, Int32, Int32),
   max_nodes : Int32,
   max_depth : Int32,
   source_free_policy~ : @publication.CapturedEffectDependencyBody?,
@@ -157,6 +160,7 @@ fn issue_prepared_client_multi_infer_compilation_owned(
       max_wire_bytes,
       max_nodes,
       max_depth,
+      plan_codec,
       required_profiles=profiles,
       result_plans=graph.result_plans,
       plan_encoding_nodes_out~,

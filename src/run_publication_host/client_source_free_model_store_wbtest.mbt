@@ -446,7 +446,8 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
         restore_limits,
         graph=true,
         before_typed_environment=None,
-        before_compilation=None,
+        before_measurement=_ => true,
+        before_compilation=_ => true,
       )
     }
     let restored_pure = restore_pure(saved).unwrap()

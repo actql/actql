@@ -172,7 +172,7 @@ pub fn admit_client_infer_composed_whole_sources(ClientInferOccurrence, Array[@e
 
 pub fn admit_client_infer_occurrence_egress(ClientInferOccurrence, @check_environment.ModelExecutionContract, () -> ClientInferEgressObservation?) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue]
 
-pub fn admit_client_infer_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], restore_normalization? : ((PreparedClientProgram, String) -> Bool)?, before_typed_environment~ : ((@execution_relation.PreparationRepresentationUnits) -> Bool)?, before_compilation~ : ((PreparedClientProgram, Array[ClientInferPlanGraph]) -> Bool)?, graph~ : Bool) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue]
+pub fn admit_client_infer_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], restore_normalization? : ((PreparedClientProgram, String) -> Bool)?, before_typed_environment~ : ((@execution_relation.PreparationRepresentationUnits) -> Bool)?, before_measurement~ : (@execution_relation.PreparationRepresentationUnits) -> Bool, before_compilation~ : (ClientPureCompilationConstruction) -> Bool, graph~ : Bool) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue]
 
 pub fn admit_client_keyed_serialization_captured_input(PreparedClientProgram, ClientSerializationPlanGraph, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, ClientKeyedLookupObservation, String, String, String) -> Result[ClientSerializationCapturedInput, @run_publication.RunEvidenceValueIssue]
 
@@ -2924,6 +2924,8 @@ pub fn issue_installed_client_composed_infer_plan_graph(ClientInferOccurrence, @
 
 pub fn issue_keyed_source_client_effect_local_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectKeyedSourceUnit, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
+pub fn issue_measured_client_multi_infer_compilation(PreparedClientProgram, Array[ClientInferPlanGraph], ClientCompilationManifests, @lowering_relation.SequenceLimits, ClientPureCompilationConstruction, source_free_policy~ : @run_publication.CapturedEffectDependencyBody?, nodes_out~ : @ref.Ref[Int64]?) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
+
 pub fn issue_original_client_captured_infer_run_materials(ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, @decode_core.Cursor?, (String, Int32, Int32, Int32) -> Bool) -> Result[ClientCapturedInferRunMaterials, ClientTaskRunMaterialsIssue]
 
 pub fn issue_original_client_captured_task_run_materials(ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, @decode_core.Cursor?, (String, Int32, Int32, Int32) -> Bool, serialization? : ClientSerializationPlanGraph?) -> Result[ClientCapturedTaskRunMaterials, ClientTaskRunMaterialsIssue]
@@ -3078,7 +3080,7 @@ pub fn measure_prepared_client_effect_compilation_construction(ClientEffectCompi
 
 pub fn measure_prepared_client_execution_material(PreparedClientProgram, ClientCompilationManifests, Int32, Int32, Int32) -> Result[(Int32, Int32, Int32), ClientExecutionMaterialIssue]
 
-pub fn measure_prepared_client_model_compilation_construction(PreparedClientProgram, Array[ClientInferPlanGraph], ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue]
+pub fn measure_prepared_client_model_compilation_construction(PreparedClientProgram, Array[ClientInferPlanGraph], ClientCompilationManifests, @lowering_relation.SequenceLimits, ClientPureCompilationLimits) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue]
 
 pub fn measure_prepared_client_publication_plan_facts(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Result[ClientPublicationPlanFactGeometry, ClientPublicationPlanFactIssue]
 
@@ -3143,8 +3145,6 @@ pub fn observe_prepare_checked_client_source_effect_computation(ClientSourceInpu
 pub fn observe_prepare_checked_effect_free_client_program(@program_check.CheckedProgram, @lowering_relation.Limits, max_parameters~ : Int32, max_parameter_name_bytes~ : Int32, max_tasks~ : Int32, max_graph_work~ : Int32, values_max_rows? : Int32?, calls_out? : @ref.Ref[Int64]?, execution_profile? : ClientExecutionProfile) -> (Result[PreparedClientProgram, ClientProgramPreparationIssue], Int64)
 
 pub fn observe_prepare_client_local_normalization(PreparedClientProgram, ClientLocalNormalizationLimits) -> (Result[ClientLocalNormalizationPreparation, ClientLocalNormalizationIssue], Int32)
-
-pub fn observe_prepared_client_multi_infer_plan_encoding(PreparedClientProgram, Array[ClientInferPlanGraph], ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, source_free_policy~ : @run_publication.CapturedEffectDependencyBody?, nodes_out~ : @ref.Ref[Int64]) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
 
 pub fn observe_prepared_client_serialization_plan_encoding(PreparedClientProgram, ClientSerializationPlanGraph, ClientCompilationManifests, Int32, Int32, Int32, Int32, Int32, nodes_out~ : @ref.Ref[Int64]) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
 
@@ -8247,6 +8247,7 @@ pub(all) struct ClientPureCompilationLimits {
   max_facts : Int32
   max_witnesses : Int32
   max_wire_bytes : Int32
+  max_executable_plan_bytes : Int32
   max_nodes : Int32
   max_depth : Int32
 }

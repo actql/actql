@@ -84,7 +84,8 @@ fn infer_run_materials_admit(
     run_materials_limits(),
     graph=false,
     before_typed_environment=None,
-    before_compilation=None,
+    before_measurement=_ => true,
+    before_compilation=_ => true,
   )
 }
 
@@ -976,20 +977,27 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
       bounds.max_evidence_depth,
     ).unwrap()
   })
-  // The whole composed Plan includes every split prefix and Model Task.
-  // Its fixture writer has a separate bound from the saved inventory codec.
-  let fixture_plan_wire_bytes = 2000000
-  let compilation = issue_prepared_client_multi_infer_compilation(
+  let manifests = run_materials_manifests()
+  let limits = {
+    ..client_infer_materials_compilation_limits(bounds),
+    max_facts: 4096,
+    max_witnesses: 8192,
+  }
+  let construction = measure_prepared_client_model_compilation_construction(
     prepared,
     graphs,
-    run_materials_manifests(),
+    manifests,
     bounds.sequence,
-    4096,
-    8192,
-    fixture_plan_wire_bytes,
-    bounds.max_evidence_nodes,
-    bounds.max_evidence_depth,
+    limits,
+  ).unwrap()
+  let compilation = issue_measured_client_multi_infer_compilation(
+    prepared,
+    graphs,
+    manifests,
+    bounds.sequence,
+    construction,
     source_free_policy=None,
+    nodes_out=None,
   ).unwrap()
   let compiled = issue_client_task_compiled_run(
     prepared,
@@ -1172,4 +1180,144 @@ test "funded warm INFER projection counts the original journal before the outer 
       original,
     ),
   )
+}
+
+///|
+fn measured_model_inventory_program(eight_model_stages : Int32) -> String {
+  let input =
+    #|{"id":"input","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}}
+  let stages = [input]
+  let mut previous = "input"
+  for index in 0..<31 {
+    let name = "model_" + index.to_string()
+    let models = if index < eight_model_stages { 8 } else { 7 }
+    let steps = []
+    let mut upstream = "rows"
+    for model in 0..<models {
+      let output = if model == 0 {
+        "assessment"
+      } else {
+        "assessment_" + model.to_string()
+      }
+      let model_steps =
+        $|{"from":"\{upstream}","select":["id"]},{"derive":{"text":{"literal":"original"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"\{output}"}
+      steps.push(model_steps)
+      upstream = output
+    }
+    let body = steps.join(",")
+    let stage =
+      $|{"id":"\{name}","inputs":{"rows":{"result":{"stage":"\{previous}","result":"rows"}}},"steps":[\{body}],"results":{"rows":{"from":"\{upstream}","fields":["id","outcome","value"]}}}
+    stages.push(stage)
+    previous = name
+  }
+  let body = stages.join(",")
+  let document =
+    $|{"version":"actql/0.1","id":"complete-model-inventory","stages":[\{body}],"results":{"answer":{"from":{"stage":"\{previous}","result":"rows"}}}}
+  document
+}
+
+///|
+test "measured Model Plan keeps original CID across cold material admission at the exact writer limit" {
+  let limits = client_standard_pure_compilation_limits()
+  let sequence = client_standard_values_sequence_limits()
+  let preparation = client_standard_program_preparation_limits()
+  let manifests = run_materials_manifests()
+  for (stages, models) in [(15, 232), (23, 240)] {
+    let authored = measured_model_inventory_program(stages)
+    assert_true(
+      @utf8.encode(authored).length() <=
+      preparation.checking.input.source.max_input_bytes,
+    )
+    let prepared = client_composed_infer_test_program(authored=Some(authored))
+    assert_eq(@checked.unit_count(@strategy.graph_program(prepared.graph)), 32)
+    let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
+    assert_eq(occurrences.length(), models)
+    let graphs = occurrences.map(occurrence => {
+      issue_installed_client_composed_infer_plan_graph(
+        occurrence,
+        client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+        sequence,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      ).unwrap()
+    })
+    let measure = limits => {
+      measure_prepared_client_model_compilation_construction(
+        prepared, graphs, manifests, sequence, limits,
+      ).unwrap()
+    }
+    let issue = quote => {
+      issue_measured_client_multi_infer_compilation(
+        prepared,
+        graphs,
+        manifests,
+        sequence,
+        quote,
+        source_free_policy=None,
+        nodes_out=None,
+      )
+    }
+    let quote = measure(limits)
+    let initial = issue(quote).unwrap()
+    let bytes = @utf8.encode(initial.plan.plan.wire).length()
+    assert_eq(bytes > limits.max_wire_bytes, models == 240)
+    assert_true(quote.executable_plan.0 >= bytes)
+    let exact = { ..limits, max_executable_plan_bytes: bytes, }
+    let explicit = issue(measure(exact)).unwrap()
+    assert_eq(explicit.plan.plan.cid, initial.plan.plan.cid)
+    let short = { ..exact, max_executable_plan_bytes: bytes - 1, }
+    assert_true(issue(measure(short)) is Err(Plan(Encoding)))
+    let compiled = issue_client_task_compiled_run(
+      prepared,
+      initial,
+      "sha256:" + "a".repeat(64),
+      "sha256:" + "b".repeat(64),
+      "2099-01-01T00:00:00.000Z",
+    ).unwrap()
+    let definition = issue_client_compiled_run_definition(
+      compiled, "complete-model-reads", "same-original", "2026-11-04T00:00:00.000Z",
+      "2099-01-01T00:00:00.000Z",
+    ).unwrap()
+    let wire = issue_infer_run_materials_fixture(compiled, definition)
+    let measurement = Ref(0)
+    let funding = Ref(0)
+    let restored = admit_client_infer_run_materials(
+      wire,
+      @publication.publication_contract_identity(definition),
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+      manifests,
+      {
+        preparation,
+        sequence,
+        max_sequence_steps: limits.max_facts,
+        max_sequence_work: limits.max_witnesses,
+        max_evidence_bytes: limits.max_wire_bytes,
+        max_evidence_nodes: limits.max_nodes,
+        max_evidence_depth: limits.max_depth,
+      },
+      graph=false,
+      before_typed_environment=None,
+      before_measurement=storage => {
+        measurement.val += 1
+        @execution.preparation_representation_cost(storage) is Some(_)
+      },
+      before_compilation=restored_quote => {
+        funding.val += 1
+        restored_quote.executable_plan == quote.executable_plan
+      },
+    ).unwrap()
+    assert_eq((measurement.val, funding.val), (1, 1))
+    assert_eq(restored.compilation.plan.plan.cid, initial.plan.plan.cid)
+    assert_eq(
+      @publication.publication_contract_identity(restored.run_definition),
+      @publication.publication_contract_identity(definition),
+    )
+    let restored_run = client_task_run_materials_compiled_original(restored).unwrap()
+    assert_eq(
+      issue_infer_run_materials_fixture(restored_run, restored.run_definition),
+      wire,
+    )
+  }
 }

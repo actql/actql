@@ -89,8 +89,8 @@ fn prepare_saved_effect_compiler_placement(
     original_capacity,
   )
   let (geometry, compiler) = match
-    @local.measure_model_recovery_compiler(
-      EffectArtifact(input),
+    @local.measure_effect_model_recovery_compiler(
+      input,
       native_local_request_compilation_manifests(),
       limits,
       storage => {

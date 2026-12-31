@@ -109,6 +109,7 @@ test "executable plan consumes its original typed material without changing the 
     100000,
     10000,
     100,
+    (100000, 10000, 100),
     result_plans=graph.result_plans,
   ).unwrap()
   let body = parse_plan_identity_value(plan.wire, 100000, 10000, 100).unwrap()
@@ -141,6 +142,7 @@ test "executable plan consumes its original typed material without changing the 
       100000,
       10000,
       100,
+      (100000, 10000, 100),
       result_plans=graph.result_plans,
     )
     is Err(Encoding),

@@ -82,11 +82,7 @@ pub fn measure_prepared_client_serialization_compilation_construction(
   measure_client_compilation_final_construction(
     value,
     manifests,
-    limits.max_facts,
-    limits.max_witnesses,
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
+    { ..limits, max_executable_plan_bytes: limits.max_wire_bytes, },
     [],
     [],
     results,

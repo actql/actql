@@ -1102,9 +1102,9 @@ pub fn[I] lower_request_published_query(ClientRequestPreparation[I], I, @client_
 
 pub fn mark_installed_effect_operation_transfer_uncertain(ClientInstalledEffectOperationBorrow, Int64) -> Result[Unit, ClientInstalledManagedRunIssue]
 
-pub fn[E] measure_model_recovery_capacity(ModelRecoveryMaterialKind, Int32, (Int32) -> String, Int32, (Int64) -> Result[Unit, E], E) -> Result[@execution_relation.ExecutionCapacity, E]
+pub fn[E] measure_effect_model_recovery_compiler(@run_publication_host.ClientEffectCompilationConstructionInput, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], E) -> Result[(@run_publication_host.ClientPureCompilationConstruction, @execution_relation.ExecutionCapacity), E]
 
-pub fn[E] measure_model_recovery_compiler(ModelRecoveryCompilerInput, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], E) -> Result[(@run_publication_host.ClientPureCompilationConstruction, @execution_relation.ExecutionCapacity), E]
+pub fn[E] measure_model_recovery_capacity(ModelRecoveryMaterialKind, Int32, (Int32) -> String, Int32, (Int64) -> Result[Unit, E], E) -> Result[@execution_relation.ExecutionCapacity, E]
 
 pub fn model_recovery_snapshot_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -3896,11 +3896,6 @@ pub(all) enum LocalWholeUnitResultExportIssue {
   Bridge(@execution_relation.ManagedProducerBridgeIssue)
   Export(@execution_relation.CompletedExportIssue)
   Handoff(@physical_strategy_host.RunIssue)
-}
-
-pub(all) enum ModelRecoveryCompilerInput {
-  TaskArtifact(@run_publication_host.PreparedClientProgram, Array[@run_publication_host.ClientInferPlanGraph])
-  EffectArtifact(@run_publication_host.ClientEffectCompilationConstructionInput)
 }
 
 pub(all) enum ModelRecoveryMaterialKind {

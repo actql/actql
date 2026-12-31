@@ -87,6 +87,7 @@ pub fn[I] request_program_compilation_limits(
   {
     ..standard,
     max_wire_bytes: codec.bytes,
+    max_executable_plan_bytes: codec.bytes,
     max_nodes: codec.nodes,
     max_depth: codec.depth,
   }
@@ -1160,23 +1161,11 @@ fn[I] prepare_request_compilation_owned(
               [graph],
               manifests,
               sequence,
-              limits.max_facts,
-              limits.max_witnesses,
-              limits.max_wire_bytes,
-              limits.max_nodes,
-              limits.max_depth,
+              limits,
             )
           Some(RequestModelsCompilation(_, _, _, graphs)) =>
             @publication_host.measure_prepared_client_model_compilation_construction(
-              prepared,
-              graphs,
-              manifests,
-              sequence,
-              limits.max_facts,
-              limits.max_witnesses,
-              limits.max_wire_bytes,
-              limits.max_nodes,
-              limits.max_depth,
+              prepared, graphs, manifests, sequence, limits,
             )
           Some(RequestSerializationCompilation(_, _, _, component))
           | Some(RequestKeyedSerializationCompilation(_, _, _, component)) =>
@@ -1291,34 +1280,26 @@ fn[I] prepare_request_compilation_owned(
     | Some(RequestModelGraph(_, _, _, _))
     | Some(RequestModelGraphs(_, _, _, _)) => Err(Preparation(WrongPhase))
     Some(RequestModelCompilation(_, _, _, graph)) =>
-      @publication_host.observe_prepared_client_multi_infer_plan_encoding(
+      @publication_host.issue_measured_client_multi_infer_compilation(
         prepared,
         [graph],
         manifests,
         sequence,
-        limits.max_facts,
-        limits.max_witnesses,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
+        geometry,
         source_free_policy~,
-        nodes_out=owner.program_artifact_plan_encoding_nodes,
+        nodes_out=Some(owner.program_artifact_plan_encoding_nodes),
       )
       .map(value => @publication_host.ClientRunCompilation::Tasks(value))
       .map_err(issue => TaskCompilation(issue))
     Some(RequestModelsCompilation(_, _, _, graphs)) =>
-      @publication_host.observe_prepared_client_multi_infer_plan_encoding(
+      @publication_host.issue_measured_client_multi_infer_compilation(
         prepared,
         graphs,
         manifests,
         sequence,
-        limits.max_facts,
-        limits.max_witnesses,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
+        geometry,
         source_free_policy~,
-        nodes_out=owner.program_artifact_plan_encoding_nodes,
+        nodes_out=Some(owner.program_artifact_plan_encoding_nodes),
       )
       .map(value => @publication_host.ClientRunCompilation::Tasks(value))
       .map_err(issue => TaskCompilation(issue))

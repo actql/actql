@@ -413,6 +413,7 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
         max_facts: limits.max_sequence_steps,
         max_witnesses: limits.max_sequence_work,
         max_wire_bytes: limits.max_evidence_bytes,
+        max_executable_plan_bytes: limits.max_evidence_bytes,
         max_nodes: limits.max_evidence_nodes,
         max_depth: limits.max_evidence_depth,
       }

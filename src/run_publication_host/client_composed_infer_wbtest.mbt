@@ -1987,6 +1987,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     max_facts: 1000,
     max_witnesses: 10000,
     max_wire_bytes: 100000,
+    max_executable_plan_bytes: 100000,
     max_nodes: 10000,
     max_depth: 100,
   }
@@ -2004,11 +2005,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
       [component],
       manifests,
       run_materials_limits().sequence,
-      1000,
-      10000,
-      100000,
-      10000,
-      100,
+      codec,
     )
     is Err(TaskGraph(UnsupportedGraph)),
   )
@@ -2418,24 +2415,16 @@ test "composed Model construction geometry covers original repeated edges Result
       components,
       run_materials_manifests(),
       bounds.sequence,
-      bounds.max_sequence_steps,
-      bounds.max_sequence_work,
-      bounds.max_evidence_bytes,
-      bounds.max_evidence_nodes,
-      bounds.max_evidence_depth,
+      client_infer_materials_compilation_limits(bounds),
     ).unwrap()
     let count = Ref(-1L)
-    let compiled = observe_prepared_client_multi_infer_plan_encoding(
+    let compiled = issue_measured_client_multi_infer_compilation(
       prepared,
       components,
       run_materials_manifests(),
       bounds.sequence,
-      bounds.max_sequence_steps,
-      bounds.max_sequence_work,
-      bounds.max_evidence_bytes,
-      bounds.max_evidence_nodes,
-      bounds.max_evidence_depth,
-      nodes_out=count,
+      geometry,
+      nodes_out=Some(count),
       source_free_policy=None,
     ).unwrap()
     let parsed = @source.parse_json_bytes_measured(
@@ -2484,11 +2473,7 @@ test "composed Model measurement retains foreign inventory refusal and bounded c
       components,
       run_materials_manifests(),
       bounds.sequence,
-      bounds.max_sequence_steps,
-      bounds.max_sequence_work,
-      bounds.max_evidence_bytes,
-      bounds.max_evidence_nodes,
-      bounds.max_evidence_depth,
+      client_infer_materials_compilation_limits(bounds),
     )
   }
   assert_true(
@@ -2518,17 +2503,21 @@ test "composed Model measurement retains foreign inventory refusal and bounded c
   ).unwrap()
   let one_short = original.usage.nodes - 1
   let count = Ref(-1L)
-  let result = observe_prepared_client_multi_infer_plan_encoding(
+  let limits = client_infer_materials_compilation_limits(bounds)
+  let geometry = measure_prepared_client_model_compilation_construction(
     prepared,
     [component],
     run_materials_manifests(),
     bounds.sequence,
-    bounds.max_sequence_steps,
-    bounds.max_sequence_work,
-    bounds.max_evidence_bytes,
-    one_short,
-    bounds.max_evidence_depth,
-    nodes_out=count,
+    { ..limits, max_nodes: one_short, },
+  ).unwrap()
+  let result = issue_measured_client_multi_infer_compilation(
+    prepared,
+    [component],
+    run_materials_manifests(),
+    bounds.sequence,
+    geometry,
+    nodes_out=Some(count),
     source_free_policy=None,
   )
   assert_true(result is Err(_))

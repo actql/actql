@@ -37,6 +37,8 @@ pub(all) struct ClientPureCompilationLimits {
   max_facts : Int32
   max_witnesses : Int32
   max_wire_bytes : Int32
+  // The final Plan embeds independently bounded codec values.
+  max_executable_plan_bytes : Int32
   max_nodes : Int32
   max_depth : Int32
 }
@@ -47,6 +49,7 @@ pub fn client_standard_pure_compilation_limits() -> ClientPureCompilationLimits 
     max_facts: 1000,
     max_witnesses: 10000,
     max_wire_bytes: 1000000,
+    max_executable_plan_bytes: client_standard_program_preparation_limits().checking.compilation.artifacts.bytes,
     max_nodes: 100000,
     max_depth: 100,
   }
@@ -102,11 +105,14 @@ pub fn measure_prepared_client_pure_compilation_construction(
     value,
     manifests,
     sequence_limits,
-    max_facts,
-    max_witnesses,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
+    {
+      max_facts,
+      max_witnesses,
+      max_wire_bytes,
+      max_executable_plan_bytes: max_wire_bytes,
+      max_nodes,
+      max_depth,
+    },
     [],
     NoCompilerContent,
   )
@@ -120,20 +126,25 @@ pub fn measure_prepared_client_model_compilation_construction(
   components : Array[ClientInferPlanGraph],
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int32,
-  max_witnesses : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+  limits : ClientPureCompilationLimits,
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
   let content = match
     select_client_terminal_model_content_output(value, components, None) {
     Ok(content) => content
     Err(issue) => return Err(TaskGraph(issue))
   }
+  let (artifact_bytes, _, _) = @checked.checked_program_artifact_limits(
+    @strategy.graph_program(value.graph),
+  )
+  let limits = {
+    ..limits,
+    max_executable_plan_bytes: Int32::min(
+      limits.max_executable_plan_bytes,
+      artifact_bytes,
+    ),
+  }
   measure_prepared_client_compilation_construction_owned(
-    value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
-    max_nodes, max_depth, components, content,
+    value, manifests, sequence_limits, limits, components, content,
   )
 }
 
@@ -142,19 +153,17 @@ fn measure_prepared_client_compilation_construction_owned(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int32,
-  max_witnesses : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+  limits : ClientPureCompilationLimits,
   components : Array[ClientInferPlanGraph],
   compiler_content : ClientCompilerContentPlan,
   effect~ : PreparedClientEffectComputation? = None,
   extra_profiles~ : Array[(String, Unit)] = [],
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
+  let { max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth, .. } = limits
   if !client_pure_compilation_limits_valid(
       max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth,
-    ) {
+    ) ||
+    limits.max_executable_plan_bytes < 1 {
     return Err(InvalidLimits)
   }
   let graph = value.graph
@@ -258,7 +267,7 @@ fn measure_prepared_client_compilation_construction_owned(
             barrier_output,
             geometry.prefix,
             sequence_limits,
-            { max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth, },
+            limits,
             fragments,
             graph_nodes,
             graph_edges,
@@ -546,11 +555,7 @@ fn measure_prepared_client_compilation_construction_owned(
     measure_client_compilation_final_construction(
       value,
       manifests,
-      max_facts,
-      max_witnesses,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
+      limits,
       fragments,
       borrowed_inputs,
       results,
@@ -578,11 +583,7 @@ fn measure_prepared_client_compilation_construction_owned(
 fn measure_client_compilation_final_construction(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
-  max_facts : Int32,
-  max_witnesses : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+  limits : ClientPureCompilationLimits,
   fragments : Array[ClientTaskFragmentConstruction],
   borrowed_inputs : Array[(Int32, Int32, Int32)],
   results : Array[(Int32, Int32, Int32)],
@@ -601,6 +602,7 @@ fn measure_client_compilation_final_construction(
   effect_plans~ : Array[(String, String)] = [],
   effect_targets~ : @encode.EncodingConstructionGeometry? = None,
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
+  let { max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth, .. } = limits
   try {
     let nodes = measure_client_compilation_array(graph_nodes)
     let edges = measure_client_compilation_array(graph_edges)
@@ -726,13 +728,7 @@ fn measure_client_compilation_final_construction(
         executable_plan: executable_plan.shape,
         borrowed_inputs: borrowed_input_geometry,
       },
-      limits: {
-        max_facts,
-        max_witnesses,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-      },
+      limits,
       fragments,
       borrowed_inputs,
       terminal_content,
@@ -749,7 +745,7 @@ fn measure_client_compilation_final_construction(
       fact_manifest: fact_manifest.usage,
       executable_plan: client_compilation_successful_geometry(
         executable_plan.usage,
-        max_wire_bytes,
+        limits.max_executable_plan_bytes,
         max_nodes,
         max_depth,
       ),

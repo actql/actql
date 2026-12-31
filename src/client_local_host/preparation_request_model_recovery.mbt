@@ -1173,19 +1173,9 @@ pub fn[I] request_model_recovery_source_routes(
 }
 
 ///|
-pub(all) enum ModelRecoveryCompilerInput {
-  TaskArtifact(
-    @publication_host.PreparedClientProgram,
-    Array[@publication_host.ClientInferPlanGraph],
-  )
-  EffectArtifact(@publication_host.ClientEffectCompilationConstructionInput)
-}
-
-///|
-/// The same compiler inventories as initial preparation. Pay the variable
-/// measurement before building it, and return one artifact/scratch extent.
-pub fn[E] measure_model_recovery_compiler(
-  original : ModelRecoveryCompilerInput,
+// Effect recovery uses its retained construction and the existing Effect codec.
+pub fn[E] measure_effect_model_recovery_compiler(
+  original : @publication_host.ClientEffectCompilationConstructionInput,
   manifests : @publication_host.ClientCompilationManifests,
   limits : @publication_host.ClientValuesRunMaterialsLimits,
   fund_measurement : (@execution.PreparationRepresentationUnits) -> Result[
@@ -1204,46 +1194,26 @@ pub fn[E] measure_model_recovery_compiler(
     max_facts: limits.max_sequence_steps,
     max_witnesses: limits.max_sequence_work,
     max_wire_bytes: limits.max_evidence_bytes,
+    max_executable_plan_bytes: limits.max_evidence_bytes,
     max_nodes: limits.max_evidence_nodes,
     max_depth: limits.max_evidence_depth,
   }
-  let storage = match original {
-    TaskArtifact(prepared, graphs) =>
-      @publication_host.prepared_client_model_measurement_storage(
-        prepared, graphs, bounds,
-      ).to_option()
-    EffectArtifact(input) =>
-      @publication_host.prepared_client_effect_measurement_storage(
-        input, bounds,
-      ).to_option()
-  }
-  guard storage is Some(storage) else { return Err(unavailable) }
+  let storage = @publication_host.prepared_client_effect_measurement_storage(
+    original, bounds,
+  )
+  guard storage is Ok(storage) else { return Err(unavailable) }
   match fund_measurement(storage) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let measured = match original {
-    TaskArtifact(prepared, graphs) =>
-      @publication_host.measure_prepared_client_model_compilation_construction(
-        prepared,
-        graphs,
-        manifests,
-        limits.sequence,
-        bounds.max_facts,
-        bounds.max_witnesses,
-        bounds.max_wire_bytes,
-        bounds.max_nodes,
-        bounds.max_depth,
-      ).to_option()
-    EffectArtifact(input) =>
-      @publication_host.measure_prepared_client_effect_compilation_construction(
-        input, manifests, bounds,
-      )
-      .to_option()
-      .map(@publication_host.client_effect_compilation_construction_geometry)
-  }
-  guard measured is Some(geometry) &&
-    request_model_recovery_compiler_capacity(geometry) is Some(capacity) else {
+  let measured = @publication_host.measure_prepared_client_effect_compilation_construction(
+    original, manifests, bounds,
+  )
+  guard measured is Ok(measured) else { return Err(unavailable) }
+  let geometry = @publication_host.client_effect_compilation_construction_geometry(
+    measured,
+  )
+  guard request_model_recovery_compiler_capacity(geometry) is Some(capacity) else {
     return Err(unavailable)
   }
   Ok((geometry, capacity))
@@ -1727,25 +1697,18 @@ pub fn[I] admit_request_model_recovery_materials(
         ),
       )
     }),
-    before_compilation=Some((prepared, graphs) => {
+    before_measurement=storage => {
       note(
-        measure_model_recovery_compiler(
-          TaskArtifact(prepared, graphs),
-          manifests,
-          limits,
-          storage => {
-            charge(
-              @execution.preparation_representation_cost(storage).bind(bytes => {
-                @execution.execution_capacity(0L, bytes)
-              }),
-            )
-          },
-          ClientRequestModelRecoveryMaterialsIssue::Materials(
-            Compilation(Encoding),
-          ),
-        ).bind(result => charge(Some(result.1))),
+        charge(
+          @execution.preparation_representation_cost(storage).bind(bytes => {
+            @execution.execution_capacity(0L, bytes)
+          }),
+        ),
       )
-    }),
+    },
+    before_compilation=geometry => {
+      note(charge(request_model_recovery_compiler_capacity(geometry)))
+    },
     restore_normalization=Some((prepared, journal) => {
       let identity = @publication_host.prepared_client_identity(prepared)
       if identity.program_definition_cid !=

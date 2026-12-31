@@ -113,6 +113,7 @@ test "same serialization compiler construction bounds cover the original complet
     max_facts: 1000,
     max_witnesses: 1000,
     max_wire_bytes: 100000,
+    max_executable_plan_bytes: 100000,
     max_nodes: 10000,
     max_depth: 100,
   }

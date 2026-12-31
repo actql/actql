@@ -501,6 +501,7 @@ test "serialized Model original reconstruction retains the Content component" {
         max_facts: bounds.max_sequence_steps,
         max_witnesses: bounds.max_sequence_work,
         max_wire_bytes: bounds.max_evidence_bytes,
+        max_executable_plan_bytes: bounds.max_evidence_bytes,
         max_nodes: bounds.max_evidence_nodes,
         max_depth: bounds.max_evidence_depth,
       }

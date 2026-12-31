@@ -12,7 +12,8 @@ pub fn admit_client_infer_run_materials(
   limits : ClientValuesRunMaterialsLimits,
   restore_normalization~ : ((PreparedClientProgram, String) -> Bool)? = None,
   before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)?,
-  before_compilation~ : ((PreparedClientProgram, Array[ClientInferPlanGraph]) -> Bool)?,
+  before_measurement~ : (@execution.PreparationRepresentationUnits) -> Bool,
+  before_compilation~ : (ClientPureCompilationConstruction) -> Bool,
   graph~ : Bool,
 ) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue] {
   let input = match
@@ -71,21 +72,41 @@ pub fn admit_client_infer_run_materials(
       }
     }
   }
-  if before_compilation is Some(fund) && !fund(input.prepared, graphs) {
+  let compilation_limits = client_infer_materials_compilation_limits(limits)
+  guard prepared_client_model_measurement_storage(
+      input.prepared,
+      graphs,
+      compilation_limits,
+    )
+    is Ok(storage) else {
+    return Err(Compilation(Encoding))
+  }
+  if !before_measurement(storage) {
     return Err(Input(MaterialsConstructionRefused("model_compilation")))
   }
-  let compilation = match
-    issue_prepared_client_multi_infer_compilation(
+  let construction = match
+    measure_prepared_client_model_compilation_construction(
       input.prepared,
       graphs,
       manifests,
       limits.sequence,
-      limits.max_sequence_steps,
-      limits.max_sequence_work,
-      limits.max_evidence_bytes,
-      limits.max_evidence_nodes,
-      limits.max_evidence_depth,
+      compilation_limits,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Compilation(Plan(issue)))
+  }
+  if !before_compilation(construction) {
+    return Err(Input(MaterialsConstructionRefused("model_compilation")))
+  }
+  let compilation = match
+    issue_measured_client_multi_infer_compilation(
+      input.prepared,
+      graphs,
+      manifests,
+      limits.sequence,
+      construction,
       source_free_policy=input.source_free_policy,
+      nodes_out=None,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Compilation(issue))
@@ -95,6 +116,20 @@ pub fn admit_client_infer_run_materials(
       input, compilation, expected_run_definition_cid, limits, evidence,
     )
   })
+}
+
+///|
+fn client_infer_materials_compilation_limits(
+  limits : ClientValuesRunMaterialsLimits,
+) -> ClientPureCompilationLimits {
+  {
+    max_facts: limits.max_sequence_steps,
+    max_witnesses: limits.max_sequence_work,
+    max_wire_bytes: limits.max_evidence_bytes,
+    max_executable_plan_bytes: limits.preparation.checking.compilation.artifacts.bytes,
+    max_nodes: limits.max_evidence_nodes,
+    max_depth: limits.max_evidence_depth,
+  }
 }
 
 ///|

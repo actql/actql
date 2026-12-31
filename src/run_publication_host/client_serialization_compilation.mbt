@@ -101,6 +101,7 @@ fn issue_prepared_client_serialization_compilation_owned(
       max_wire_bytes,
       max_nodes,
       max_depth,
+      (max_wire_bytes, max_nodes, max_depth),
       required_profiles=profiles,
       result_plans=component.graph.result_plans,
       plan_encoding_nodes_out~,

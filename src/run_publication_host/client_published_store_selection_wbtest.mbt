@@ -159,6 +159,7 @@ test "saved published STORE measures the original terminal Content compiler with
     max_facts: defaults.max_sequence_steps,
     max_witnesses: defaults.max_sequence_work,
     max_wire_bytes: defaults.max_evidence_bytes,
+    max_executable_plan_bytes: defaults.max_evidence_bytes,
     max_nodes: defaults.max_evidence_nodes,
     max_depth: defaults.max_evidence_depth,
   }

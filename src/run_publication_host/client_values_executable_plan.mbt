@@ -194,6 +194,7 @@ fn issue_prepared_client_task_plan_parts(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    (max_wire_bytes, max_nodes, max_depth),
     result_plans=graph.result_plans,
     plan_encoding_nodes_out~,
   ).map(plan => ({ plan, }, template, graph))
@@ -305,6 +306,7 @@ fn issue_prepared_client_executable_plan_with_parts(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  plan_codec : (Int32, Int32, Int32),
   result_plans~ : Array[ClientResultPlanIdentity],
   required_profiles~ : Array[(String, String)] = [],
   plan_encoding_nodes_out~ : Ref[Int64]? = None,
@@ -387,9 +389,9 @@ fn issue_prepared_client_executable_plan_with_parts(
         manifest_cid: manifest.cid,
         required_profiles,
       },
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
+      plan_codec.0,
+      plan_codec.1,
+      plan_codec.2,
       plan_encoding_nodes_out~,
     )
     Ok({

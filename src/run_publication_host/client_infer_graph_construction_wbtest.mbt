@@ -110,11 +110,7 @@ test "terminal Content keeps adopted Source capture on the preceding Model task"
     [model],
     run_materials_manifests(),
     bounds.sequence,
-    bounds.max_sequence_steps,
-    bounds.max_sequence_work,
-    bounds.max_evidence_bytes,
-    bounds.max_evidence_nodes,
-    bounds.max_evidence_depth,
+    client_infer_materials_compilation_limits(bounds),
   ).unwrap()
   let (content_geometry, policy_geometry) = quote.terminal_content.unwrap()
   assert_true(content_geometry.prefix is None)

@@ -301,7 +301,6 @@ fn program_artifact_construction_extents(
   // children by finish_client_executable_plan_body. It is never Source-parsed
   // during this constructor. Retain its wire and writer backing, without an
   // invented whole-Plan parser/tree peak.
-  wires.push(value.executable_plan)
   let mut held : @execution.PreparationRepresentationUnits = {
     record_headers: 0L,
     reference_slots: 0L,
@@ -379,7 +378,7 @@ fn program_artifact_construction_extents(
     }
     scratch = compilation_scratch_max(scratch, parse.temporary)
   }
-  let mut text = 0L
+  let mut text = value.executable_plan.0.to_int64()
   for body in wires {
     let body = bounded(body)
     guard @execution.checked_preparation_add_product(
@@ -394,11 +393,11 @@ fn program_artifact_construction_extents(
   }
   // Only emission, not the preceding Source parser family, visits the final
   // Plan here. The actual later reader owns its independent read reservation.
-  active_values.push(
-    (value.executable_plan, value.parser_geometry.executable_plan),
-  )
-  for (body, structure) in active_values {
-    let body = bounded(body)
+  let plan = (value.executable_plan, value.parser_geometry.executable_plan)
+  let active_writers = active_values
+    .iter()
+    .map(pair => (bounded(pair.0), pair.1))
+  for (body, structure) in active_writers.concat([plan].iter()) {
     let keys = match structure {
       Some(shape) if @encode.construction_geometry_usage(shape) == body =>
         shape.largest_object
@@ -415,16 +414,17 @@ fn program_artifact_construction_extents(
   }
   // Each returned body has at most a logical CID and selected contract CID.
   // Their separate String backings are not the copies inside encoded JSON.
+  let wire_count = wires.length().to_int64() + 1L
   guard @execution.checked_preparation_add_product(
       text,
-      wires.length().to_int64(),
+      wire_count,
       2L * (7L + 64L),
     )
     is Some(text) else {
     return None
   }
   let wire_text : @execution.PreparationRepresentationUnits = {
-    record_headers: 3L * wires.length().to_int64(),
+    record_headers: 3L * wire_count,
     reference_slots: 0L,
     scalar_words: 0L,
     owned_utf16_units: text,
