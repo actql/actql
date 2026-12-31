@@ -385,6 +385,17 @@ priv struct NativeLocalModelLookupJournal {
 }
 
 ///|
+// A durable Lookup record must be made and handed back under the same
+// checked Run Read. The connector itself runs outside this synchronous loan.
+fn retain_lookup_journal_original(
+  with_response_read : (() -> Unit) -> Bool,
+  persist : () -> Result[Unit, NativeClientMockModelIssue],
+) -> Bool {
+  let mut persisted = false
+  with_response_read(() => persisted = persist() is Ok(_)) && persisted
+}
+
+///|
 async fn NativeClientRelationFileWork::receive_site_keyed_input(
   self : Self,
   plan : NativeLocalSiteKeyedPlan,
@@ -462,6 +473,7 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
       yield_turn,
       retain_cleanup,
       journal,
+      with_response_read~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -767,6 +779,7 @@ async fn drive_site_keyed_input(
   yield_turn : async () -> Bool noraise,
   retain_cleanup : (() -> Bool) -> Unit,
   journal : NativeLocalModelLookupJournal?,
+  with_response_read~ : (() -> Unit) -> Bool,
 ) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
   let limits = plan.limits
   let max_bytes = limits.page.max_bytes
@@ -819,11 +832,9 @@ async fn drive_site_keyed_input(
               Ok(value) => value
               Err(issue) => return Err(KeyedSource(issue))
             }
-            guard work.persist_lookup_activation_for_graph(
-                activation,
-                work.graph,
-              )
-              is Ok(_) else {
+            guard retain_lookup_journal_original(with_response_read, () => {
+              work.persist_lookup_activation_for_graph(activation, work.graph)
+            }) else {
               return Err(FileWorkSourceBinding)
             }
             Some(NativeLocalLookupResponseOriginal::{
@@ -874,7 +885,9 @@ async fn drive_site_keyed_input(
             Ok(value) => value
             Err(issue) => return Err(KeyedSource(issue))
           }
-          guard raw.persist_page(page, journal.work.graph) is Ok(_) else {
+          guard retain_lookup_journal_original(with_response_read, () => {
+            raw.persist_page(page, journal.work.graph)
+          }) else {
             return Err(FileWorkSourceBinding)
           }
         }

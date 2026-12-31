@@ -160,6 +160,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
         yield_turn,
         close => self.acquisition.site_returns.push(close),
         None,
+        with_response_read~,
       ).map_err(issue => {
         match issue {
           SiteReadFailure(failure) =>
