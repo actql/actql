@@ -71,6 +71,20 @@ int main(int argc, char **argv) {
     assert(actql_file_capacity.depth == 0 && actql_file_capacity.ledger == NULL);
     assert(errno == EDOM);
 #undef OBS
+  } else if (strncmp(argv[1], "model-effect-refusal-", 21) == 0) {
+    const char *phase = argv[1] + 21;
+    actql_native_model_dependency_failure(18, 1);
+    actql_native_model_dependency_failure(17, 35);
+    if (strcmp(phase, "task") == 0) {
+      actql_native_model_dependency_failure(15, 13);
+    } else if (strcmp(phase, "handoff") == 0) {
+      actql_native_model_dependency_failure(16, 22);
+    } else {
+      assert(strcmp(phase, "proposal") == 0);
+      actql_native_model_dependency_failure(17, 8);
+    }
+    actql_native_model_dependency_failure(16, 63);
+    assert(errno == EDOM);
   } else if (strncmp(argv[1], "model-confirmations", 19) == 0) {
     const char *text = "{\"input_tokens\":0,\"output_tokens\":null}";
     uint16_t wire[48];
