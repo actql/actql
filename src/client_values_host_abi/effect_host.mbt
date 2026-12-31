@@ -58,20 +58,6 @@ pub(all) enum ClientValuesHostEffectCompilationIssue {
 }
 
 ///|
-fn client_values_host_effect_manifests() -> Result[
-  @host.ClientCompilationManifests,
-  @host.ClientCompilationManifestIssue,
-] {
-  @host.admit_client_compilation_manifests(
-    @environment.compiler_grammar_manifest_wire(),
-    @environment.compiler_barrier_contract_manifest_wire(),
-    100000,
-    10000,
-    100,
-  )
-}
-
-///|
 #export_name("clientValuesHostCompileEffect")
 pub fn client_values_host_compile_effect(
   prepared : @host.PreparedClientEffectComputation,
@@ -80,7 +66,7 @@ pub fn client_values_host_compile_effect(
   @host.ClientEffectCompilation,
   ClientValuesHostEffectCompilationIssue,
 ] {
-  let manifests = match client_values_host_effect_manifests() {
+  let manifests = match client_values_host_compilation_manifests() {
     Ok(value) => value
     Err(issue) => return Err(Manifests(issue))
   }
@@ -225,7 +211,7 @@ pub fn client_values_host_admit_effect_run_materials(
   @host.ClientEffectRunMaterials,
   ClientValuesHostEffectRestorationIssue,
 ] {
-  let manifests = match client_values_host_effect_manifests() {
+  let manifests = match client_values_host_compilation_manifests() {
     Ok(value) => value
     Err(issue) => return Err(Manifests(issue))
   }
