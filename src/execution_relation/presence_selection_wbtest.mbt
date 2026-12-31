@@ -47,10 +47,10 @@ fn presence_selection_fixture(
     100000,
     10000,
   ).unwrap()
-  let execution = start_bounded_binding_rows_supplied(
+  let execution = start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    read,
+    trusted_output_supplied_relation_input(read),
     4,
     run_limits().input_values,
     run_limits().output_values,
@@ -105,7 +105,7 @@ test "presence selection sort moves optional cells with their row identity" {
   let taking = start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    read,
+    trusted_output_relation_input(read),
     4,
     run_limits().input_values,
     run_limits().output_values,

@@ -152,7 +152,7 @@ test "serialization sort runs inside the existing generated sequence" {
     let execution = start_bounded_binding_rows(
       @bounded.control(),
       selected,
-      input,
+      trusted_output_relation_input(input),
       3,
       run_limits().input_values,
       run_limits().output_values,

@@ -546,3 +546,36 @@ test "buffered Effect preserves explicit serialization row and byte refusals and
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   }
 }
+
+///|
+test "Content provider retains the original input and encoder refusal types" {
+  let foreign = client_content_input_failure(ForeignInput)
+  let encoder = client_content_input_failure(Encoding(ContentForeignValue(7)))
+  guard foreign is @connector.Execution(original_input) &&
+    encoder is @connector.Execution(original_encoder) else {
+    fail("expected typed execution refusals")
+  }
+  assert_true(original_input is @execution.SerializationInput(ForeignInput))
+  assert_true(
+    original_encoder
+    is @execution.SerializationInput(Encoding(ContentForeignValue(7))),
+  )
+  for original in [original_input, original_encoder] {
+    assert_true(original.is_unclassified_provider_refusal())
+    assert_true(@execution.sequence_failure_kind(original) is InputSet)
+  }
+  guard original_input is @execution.SerializationInput(input) &&
+    original_encoder is @execution.SerializationInput(encoder) else {
+    fail("expected the original Content reasons")
+  }
+  assert_eq(input.diagnostic_name(), "serialization.input.foreign")
+  assert_eq(encoder.diagnostic_name(), "serialization.encoding.foreign_value")
+  assert_true(
+    client_content_input_failure(Encoding(ContentRowLimit))
+    is @connector.SerializationRowLimit,
+  )
+  assert_true(
+    client_content_input_failure(Encoding(ContentByteLimit))
+    is @connector.SerializationByteLimit,
+  )
+}

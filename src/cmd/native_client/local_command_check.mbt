@@ -2026,6 +2026,9 @@ fn local_file_sequence_failure_message(
     BoundedProvider(_, original) =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-" +
       original.diagnostic_name()
+    SerializationInput(original) =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-" +
+      original.diagnostic_name()
     Rows(_, original) => local_file_row_failure_message(original)
   }
 }

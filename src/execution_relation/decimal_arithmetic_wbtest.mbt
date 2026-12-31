@@ -186,6 +186,7 @@ test "decimal arithmetic original Relation rows retain operands and nullable exa
     Err(OrderedContext(i, _)) => fail("ordered " + i.to_string())
     Err(MixedExecutionConfiguration) => fail("mixed execution")
     Err(BoundedProvider(_, reason)) => fail(reason.diagnostic_name())
+    Err(SerializationInput(reason)) => fail(reason.diagnostic_name())
     Err(UnsupportedRowComparison(i, _)) =>
       fail("unsupported comparison " + i.to_string())
   }

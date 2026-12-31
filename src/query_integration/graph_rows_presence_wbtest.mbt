@@ -393,7 +393,7 @@ fn property_rows_project_identity(
   let bounded = @execution.start_bounded_binding_rows(
     @bounded.control(),
     task_test_generated(selected),
-    read,
+    @execution.trusted_output_relation_input(read),
     10,
     property_rows_value_limits(),
     property_rows_value_limits(),

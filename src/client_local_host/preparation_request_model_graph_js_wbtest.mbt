@@ -4465,10 +4465,10 @@ fn check_whole_model_filter_rows(
     let read = @execution.prepare_supplied_relation_read(owner, 0, rows, () => {
       true
     }).unwrap()
-    let filter_run = @execution.start_bounded_binding_rows_supplied(
+    let filter_run = @execution.start_bounded_binding_rows(
       @bounded.control(),
       filter,
-      read,
+      @execution.trusted_output_supplied_relation_input(read),
       execution.rows.max_rows,
       values,
       values,

@@ -20,7 +20,7 @@ pub fn execute_selected_relation_step(
     start_bounded_binding_rows(
       @bounded.control(),
       generated,
-      input,
+      trusted_output_relation_input(input),
       limits.rows.max_rows,
       limits.rows.input_values,
       limits.rows.output_values,

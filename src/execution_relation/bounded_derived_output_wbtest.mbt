@@ -79,7 +79,7 @@ fn derived_output_fixture(
   let active = start_bounded_binding_rows(
     control,
     generated,
-    input,
+    trusted_output_relation_input(input),
     1,
     run_limits().input_values,
     limits,

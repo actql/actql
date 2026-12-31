@@ -50,36 +50,22 @@ fn unnest_provider(
         @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) else {
         return Err(@connector.Execution(@execution.InputSet))
       }
-      let control = @bounded.control()
-      let started = match input {
-        RelationInput(read) =>
-          @execution.start_bounded_unnest(
-            control,
-            sequence,
-            read,
-            execution.rows.max_rows,
-            execution.rows.input_values,
-            execution.rows.output_values,
-            execution.max_work,
-            execution.max_frames,
-            execution.rows.operation_entries,
-            max_value_bytes,
-          )
-        SuppliedRelationInput(read) =>
-          @execution.start_bounded_unnest_supplied(
-            control,
-            sequence,
-            read,
-            execution.rows.max_rows,
-            execution.rows.input_values,
-            execution.rows.output_values,
-            execution.max_work,
-            execution.max_frames,
-            execution.rows.operation_entries,
-            max_value_bytes,
-          )
-        CarrierInput(_) => return Err(@connector.Execution(@execution.InputSet))
+      guard managed_provider_trusted_relation(input) is Some(input) else {
+        return Err(@connector.Execution(@execution.InputSet))
       }
+      let control = @bounded.control()
+      let started = @execution.start_bounded_unnest(
+        control,
+        sequence,
+        input,
+        execution.rows.max_rows,
+        execution.rows.input_values,
+        execution.rows.output_values,
+        execution.max_work,
+        execution.max_frames,
+        execution.rows.operation_entries,
+        max_value_bytes,
+      )
       let active = match started {
         Ok(value) => value
         Err(issue) => return Err(bounded_unnest_issue(issue, step))

@@ -29,10 +29,10 @@ fn bounded_json_pick_fixture(
     1000,
   ).unwrap()
   let control = @bounded.control()
-  let active = start_bounded_binding_rows_supplied(
+  let active = start_bounded_binding_rows(
     control,
     generated,
-    read,
+    trusted_output_supplied_relation_input(read),
     1,
     { max_nodes: 100, max_text_bytes: 100, max_depth: 10, max_work: 200, },
     { max_nodes: 100, max_text_bytes: 100, max_depth: 10, max_work: 200, },
@@ -113,7 +113,7 @@ fn bounded_json_pick_completed_fixture(
   let active = start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    read,
+    trusted_output_relation_input(read),
     1,
     { max_nodes: 100, max_text_bytes: 100, max_depth: 10, max_work: 200, },
     { max_nodes: 100, max_text_bytes: 100, max_depth: 10, max_work: 200, },

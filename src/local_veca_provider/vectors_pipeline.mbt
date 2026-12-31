@@ -369,7 +369,7 @@ fn advance_execution(
           @execution.start_bounded_binding_rows(
             value.control,
             value.generated,
-            inputs[0],
+            @execution.trusted_output_relation_input(inputs[0]),
             value.max_rows,
             value.execution_limits.rows.input_values,
             value.execution_limits.rows.output_values,

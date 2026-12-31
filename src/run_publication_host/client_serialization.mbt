@@ -64,16 +64,7 @@ pub(all) enum ClientSerializationPrefixIssue {
 }
 
 ///|
-pub(all) enum ClientSerializationInputIssue {
-  ForeignInput
-  InputUnavailable
-  RepresentationUnavailable
-  InvalidRow
-  RowLimit
-  ProfileMismatch
-  InputOrderUnfulfilled
-  Encoding(@publication.ContentSerializationIssue)
-}
+pub using @execution {type ClientSerializationInputIssue}
 
 ///|
 /// An exact borrowed completion paired with its existing byte cursor. This is

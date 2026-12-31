@@ -84,7 +84,7 @@ fn indexed_snapshot_fixture(
   start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    read,
+    trusted_output_relation_input(read),
     100,
     run_limits().input_values,
     run_limits().output_values,

@@ -60,7 +60,7 @@ test "unique assertion borrows original Text cells without a second input codec"
   let active = start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    input,
+    trusted_output_relation_input(input),
     100,
     limits.rows.input_values,
     limits.rows.output_values,

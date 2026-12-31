@@ -151,7 +151,7 @@ fn bounded_global_count_fixture(
   let execution = start_bounded_global_count(
     control,
     generated,
-    read,
+    trusted_output_relation_input(read),
     if keyed {
       3
     } else {

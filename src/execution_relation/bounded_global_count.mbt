@@ -1,105 +1,4 @@
 ///|
-priv enum BoundedGlobalCountInput {
-  CompletedGlobalCountInput(ProducerRead)
-  SuppliedGlobalCountInput(SuppliedRelationRead)
-}
-
-///|
-fn global_count_input_available(input : BoundedGlobalCountInput) -> Bool {
-  match input {
-    CompletedGlobalCountInput(read) =>
-      producer_read_available(read) && producer_read_has_cell_access(read)
-    SuppliedGlobalCountInput(read) => supplied_relation_read_available(read)
-  }
-}
-
-///|
-fn global_count_input_matches(
-  input : BoundedGlobalCountInput,
-  owner : @lower.BoundPrepared,
-  step : Int32,
-) -> Bool {
-  match input {
-    CompletedGlobalCountInput(read) =>
-      producer_read_matches_operation_input(read, owner, step, 0)
-    SuppliedGlobalCountInput(read) =>
-      supplied_relation_read_matches_operation_input(read, owner, step, 0)
-  }
-}
-
-///|
-fn global_count_input_schema(input : BoundedGlobalCountInput) -> @schema.Schema {
-  match input {
-    CompletedGlobalCountInput(read) => producer_read_schema(read)
-    SuppliedGlobalCountInput(read) => supplied_relation_read_schema(read)
-  }
-}
-
-///|
-fn global_count_input_count(input : BoundedGlobalCountInput) -> Int32 {
-  match input {
-    CompletedGlobalCountInput(read) => producer_read_row_count(read)
-    SuppliedGlobalCountInput(read) => supplied_relation_read_row_count(read)
-  }
-}
-
-///|
-fn global_count_input_cell(
-  input : BoundedGlobalCountInput,
-  row : Int32,
-  column : Int32,
-) -> Value? {
-  match input {
-    CompletedGlobalCountInput(read) => producer_read_cell(read, row, column)
-    SuppliedGlobalCountInput(read) =>
-      supplied_relation_read_cell(read, row, column).map(capture)
-  }
-}
-
-///|
-// Reuse the same typed admission read as filter/derive: unavailable is an
-// error, absence is presence metadata, and neither becomes a NULL value.
-fn global_count_input_charge_cell(
-  input : BoundedGlobalCountInput,
-  row : Int32,
-  column : Int32,
-) -> Result[Value?, BoundedBindingRowsIssue] {
-  bounded_binding_input_charge_cell(
-    match input {
-      CompletedGlobalCountInput(read) => CompletedRelation(read)
-      SuppliedGlobalCountInput(read) => SuppliedRelation(read)
-    },
-    row,
-    column,
-  )
-}
-
-///|
-fn global_count_input_admitted_cell(
-  input : BoundedGlobalCountInput,
-  row : Int32,
-  column : Int32,
-) -> @admitted.Value? {
-  match input {
-    CompletedGlobalCountInput(read) =>
-      producer_read_admitted_cell(read, row, column)
-    SuppliedGlobalCountInput(read) =>
-      supplied_relation_read_cell(read, row, column)
-  }
-}
-
-///|
-fn global_count_trusted_input(
-  input : BoundedGlobalCountInput,
-) -> TrustedOutputInput {
-  match input {
-    CompletedGlobalCountInput(read) => trusted_output_relation_input(read)
-    SuppliedGlobalCountInput(read) =>
-      trusted_output_supplied_relation_input(read)
-  }
-}
-
-///|
 priv enum BoundedGlobalCountPhase {
   PrepareCompletionPort
   ResolveInput
@@ -121,7 +20,7 @@ priv enum BoundedGlobalCountPhase {
 
 ///|
 priv struct BoundedGlobalCountState {
-  input : BoundedGlobalCountInput
+  input : FixedRelationRead
   group : @lower.PreparedCountGroup
   output_schema : @schema.Schema
   control : ControlBudget
@@ -322,7 +221,7 @@ fn global_count_metadata_column(
   }
   if state.metadata_lookup is None {
     guard start_row_metadata_lookup(
-        global_count_input_schema(state.input),
+        fixed_relation_read_schema(state.input),
         field,
         state.workspace,
       )
@@ -414,7 +313,7 @@ fn bounded_global_count_step(
 ) -> @bounded.KernelStep[CompletedOutput, BoundedGlobalCountIssue] {
   let mut used = 0
   let mut progress = 0
-  let width = @schema.field_count(global_count_input_schema(state.input))
+  let width = @schema.field_count(fixed_relation_read_schema(state.input))
   let aggregate_count = @lower.count_group_aggregate_count(state.group)
   let key_count = @lower.count_group_key_count(state.group)
   let output_width = @schema.field_count(state.output_schema)
@@ -422,7 +321,7 @@ fn bounded_global_count_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !global_count_input_available(state.input) {
+    if !bounded_binding_input_available(state.input) {
       return global_count_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -466,7 +365,7 @@ fn bounded_global_count_step(
           continue
         }
         guard @schema.field_reference_name_at(
-            global_count_input_schema(state.input),
+            fixed_relation_read_schema(state.input),
             state.field,
           )
           is Some(name) else {
@@ -661,7 +560,7 @@ fn bounded_global_count_step(
         used += 1
       }
       ChargeInput => {
-        if state.charge_row == global_count_input_count(state.input) {
+        if state.charge_row == fixed_relation_read_row_count(state.input) {
           state.phase = if key_count == 0 { CountRows } else { StartSort }
           continue
         }
@@ -675,7 +574,7 @@ fn bounded_global_count_step(
         } else if state.charge_column < width {
           if state.charge_measure is None {
             let charged = match
-              global_count_input_charge_cell(
+              bounded_binding_input_charge_cell(
                 state.input,
                 state.charge_row,
                 state.charge_column,
@@ -735,7 +634,7 @@ fn bounded_global_count_step(
         }
       }
       StartSort => {
-        let count = global_count_input_count(state.input)
+        let count = fixed_relation_read_row_count(state.input)
         let workspace = state.index_workspace.unwrap_or(state.workspace)
         if count > (workspace.limit - workspace.live) / 2 ||
           !reserve_slots(workspace, count * 2) {
@@ -749,7 +648,9 @@ fn bounded_global_count_step(
               state.comparison,
               state.key_orders,
               state.control,
-              (row, column) => global_count_input_cell(state.input, row, column),
+              (row, column) => {
+                fixed_relation_read_cell(state.input, row, column)
+              },
               left,
               right,
               key_count,
@@ -763,7 +664,7 @@ fn bounded_global_count_step(
         used += 1
       }
       SortRows => {
-        let count = global_count_input_count(state.input)
+        let count = fixed_relation_read_row_count(state.input)
         guard state.sort_execution is Some(execution) else {
           return global_count_failure(InvalidExecution, progress, used)
         }
@@ -791,7 +692,7 @@ fn bounded_global_count_step(
         }
       }
       BeginGroup => {
-        if state.row == global_count_input_count(state.input) {
+        if state.row == fixed_relation_read_row_count(state.input) {
           if state.index_workspace is Some(workspace) {
             state.sorted_indices = None
             release_slots(workspace, workspace.live)
@@ -831,7 +732,7 @@ fn bounded_global_count_step(
             state.comparison,
             state.key_orders,
             state.control,
-            (row, column) => global_count_input_cell(state.input, row, column),
+            (row, column) => fixed_relation_read_cell(state.input, row, column),
             state.representative,
             indices[state.row],
             key_count,
@@ -851,7 +752,7 @@ fn bounded_global_count_step(
         }
       }
       CountRows => {
-        if state.row == global_count_input_count(state.input) {
+        if state.row == fixed_relation_read_row_count(state.input) {
           state.field = 0
           state.phase = BuildOutput
           continue
@@ -883,7 +784,7 @@ fn bounded_global_count_step(
                 }
                 indices[state.row]
               }
-              guard global_count_input_cell(state.input, source_row, column)
+              guard fixed_relation_read_cell(state.input, source_row, column)
                 is Some(value) else {
                 return global_count_failure(InvalidExecution, progress, used)
               }
@@ -1009,9 +910,9 @@ fn bounded_global_count_step(
           } else {
             // Only exact source contracts and admitted storage carry
             // canonical-value evidence. RowTable values need rechecking.
-            @schema.field_at(global_count_input_schema(state.input), index).bind(source_field => {
+            @schema.field_at(fixed_relation_read_schema(state.input), index).bind(source_field => {
                 if physical_equal(source_field.contract, field.contract) {
-                  global_count_input_admitted_cell(
+                  fixed_relation_read_admitted_cell(
                     state.input,
                     state.representative,
                     index,
@@ -1026,7 +927,7 @@ fn bounded_global_count_step(
             Number(state.counts[index].to_double())
           } else {
             guard state.representative >= 0 &&
-              global_count_input_cell(state.input, state.representative, index)
+              fixed_relation_read_cell(state.input, state.representative, index)
               is Some(value) else {
               return global_count_failure(InvalidExecution, progress, used)
             }
@@ -1179,10 +1080,10 @@ fn bounded_global_count_step(
 }
 
 ///|
-fn start_bounded_global_count_with_input(
+pub fn start_bounded_global_count(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  input : BoundedGlobalCountInput,
+  input : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -1191,6 +1092,9 @@ fn start_bounded_global_count_with_input(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue] {
+  guard fixed_relation_read_from_trusted(input) is Some(input) else {
+    return Err(InvalidExecution)
+  }
   if max_rows < 1 ||
     max_work < 0 ||
     max_frames < 0 ||
@@ -1204,8 +1108,8 @@ fn start_bounded_global_count_with_input(
     @lower.sequence_step(generated.sequence, step)
     is Some(@lower.RowStep(kernel)) &&
     @lower.kernel_count_group(kernel) is Some(group) &&
-    global_count_input_matches(input, owner, step) &&
-    global_count_input_available(input) else {
+    fixed_relation_read_matches_operation_input(input, owner, step, 0) &&
+    bounded_binding_input_available(input) else {
     return Err(InvalidExecution)
   }
   let output_schema = @lower.count_group_output_schema(group)
@@ -1240,7 +1144,7 @@ fn start_bounded_global_count_with_input(
       @pipeline.Step(step),
       max_entries,
       max_name_bytes,
-      Some([global_count_trusted_input(input)]),
+      Some([trusted_output_fixed_relation_input(input)]),
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -1253,7 +1157,7 @@ fn start_bounded_global_count_with_input(
     growth.retained_outputs is Some(_) {
     // Only the byte-metered task can fund both overlapping index arrays.
     // All other slots remain under the original operation workspace ceiling.
-    let count = global_count_input_count(input).to_int64()
+    let count = fixed_relation_read_row_count(input).to_int64()
     (
       working_row_workspace(generated, max_entries),
       Some(
@@ -1342,60 +1246,6 @@ fn start_bounded_global_count_with_input(
     },
   )
   Ok({ state, session, token: Some(token), accepted, })
-}
-
-///|
-pub fn start_bounded_global_count(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : ProducerRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  output_values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue] {
-  start_bounded_global_count_with_input(
-    engine,
-    generated,
-    CompletedGlobalCountInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
-}
-
-///|
-pub fn start_bounded_global_count_supplied(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : SuppliedRelationRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  output_values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue] {
-  start_bounded_global_count_with_input(
-    engine,
-    generated,
-    SuppliedGlobalCountInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
 }
 
 ///|

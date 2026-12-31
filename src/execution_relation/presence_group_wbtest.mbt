@@ -335,10 +335,10 @@ test "presence group optimized global count admits and charges every sparse inpu
       10000,
     ).unwrap()
     let read = prepare_supplied_relation_read(owner, 0, source, () => true).unwrap()
-    let active = start_bounded_global_count_supplied(
+    let active = start_bounded_global_count(
       @bounded.control(),
       generated,
-      read,
+      trusted_output_supplied_relation_input(read),
       4,
       // Four row nodes and eight cell/presence slots, or zero for no rows.
       { ..run_limits().input_values, max_nodes: if empty { 0 } else { 12 }, },
@@ -387,10 +387,10 @@ test "presence group optimized global count admits and charges every sparse inpu
     assert_true(cleanup_bounded_global_count(active).unwrap())
     if !empty {
       assert_true(captured_presence_cell(source, 2, 1) is Ok(Absent))
-      let limited = start_bounded_global_count_supplied(
+      let limited = start_bounded_global_count(
         @bounded.control(),
         generated,
-        read,
+        trusted_output_supplied_relation_input(read),
         4,
         { ..run_limits().input_values, max_nodes: 11, },
         run_limits().output_values,

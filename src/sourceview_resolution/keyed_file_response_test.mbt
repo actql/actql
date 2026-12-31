@@ -1007,10 +1007,10 @@ fn keyed_file_filtered_output(
     10000,
   ).unwrap()
   let generated = @execution.select_generated_sequence_step(generated, 0).unwrap()
-  let session = @execution.start_bounded_binding_rows_supplied(
+  let session = @execution.start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    input,
+    @execution.trusted_output_supplied_relation_input(input),
     100,
     limits,
     limits,

@@ -14,76 +14,8 @@ priv enum BoundedRowWindowPhase {
 }
 
 ///|
-priv enum BoundedRowWindowInput {
-  CompletedWindowInput(ProducerRead)
-  SuppliedWindowInput(SuppliedRelationRead)
-}
-
-///|
-fn bounded_window_input_available(input : BoundedRowWindowInput) -> Bool {
-  match input {
-    CompletedWindowInput(read) =>
-      producer_read_available(read) && producer_read_has_cell_access(read)
-    SuppliedWindowInput(read) => supplied_relation_read_available(read)
-  }
-}
-
-///|
-fn bounded_window_input_matches(
-  input : BoundedRowWindowInput,
-  owner : @lower.BoundPrepared,
-  step : Int32,
-) -> Bool {
-  match input {
-    CompletedWindowInput(read) =>
-      producer_read_matches_operation_input(read, owner, step, 0)
-    SuppliedWindowInput(read) =>
-      supplied_relation_read_matches_operation_input(read, owner, step, 0)
-  }
-}
-
-///|
-fn bounded_window_input_schema(input : BoundedRowWindowInput) -> @schema.Schema {
-  match input {
-    CompletedWindowInput(read) => producer_read_schema(read)
-    SuppliedWindowInput(read) => supplied_relation_read_schema(read)
-  }
-}
-
-///|
-fn bounded_window_input_count(input : BoundedRowWindowInput) -> Int32 {
-  match input {
-    CompletedWindowInput(read) => producer_read_row_count(read)
-    SuppliedWindowInput(read) => supplied_relation_read_row_count(read)
-  }
-}
-
-///|
-fn bounded_window_input_cell(
-  input : BoundedRowWindowInput,
-  row : Int32,
-  column : Int32,
-) -> Value? {
-  match input {
-    CompletedWindowInput(read) => producer_read_cell(read, row, column)
-    SuppliedWindowInput(read) =>
-      supplied_relation_read_cell(read, row, column).map(capture)
-  }
-}
-
-///|
-fn bounded_window_trusted_input(
-  input : BoundedRowWindowInput,
-) -> TrustedOutputInput {
-  match input {
-    CompletedWindowInput(read) => trusted_output_relation_input(read)
-    SuppliedWindowInput(read) => trusted_output_supplied_relation_input(read)
-  }
-}
-
-///|
 priv struct BoundedRowWindowState {
-  input : BoundedRowWindowInput
+  input : FixedRelationRead
   window : @lower.PreparedWindow
   output_schema : @schema.Schema
   control : ControlBudget
@@ -220,7 +152,7 @@ fn bounded_row_window_step(
 ) -> @bounded.KernelStep[CompletedOutput, BoundedRowWindowIssue] {
   let mut used = 0
   let mut progress = 0
-  let width = @schema.field_count(bounded_window_input_schema(state.input))
+  let width = @schema.field_count(fixed_relation_read_schema(state.input))
   let output_width = @schema.field_count(state.output_schema)
   let (start_field, end_field) = @lower.window_boundaries(state.window)
   let start_name = @schema.reference_name(start_field)
@@ -229,7 +161,7 @@ fn bounded_row_window_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !bounded_window_input_available(state.input) {
+    if !bounded_binding_input_available(state.input) {
       return bounded_row_window_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -286,7 +218,7 @@ fn bounded_row_window_step(
           continue
         }
         guard @schema.field_at(
-            bounded_window_input_schema(state.input),
+            fixed_relation_read_schema(state.input),
             state.field,
           )
           is Some(field) else {
@@ -353,7 +285,7 @@ fn bounded_row_window_step(
         used += 1
       }
       ChargeInput => {
-        if state.charge_row == bounded_window_input_count(state.input) {
+        if state.charge_row == fixed_relation_read_row_count(state.input) {
           state.phase = BeginSource
           continue
         }
@@ -367,7 +299,7 @@ fn bounded_row_window_step(
         } else if state.charge_column < width {
           if state.charge_measure is None {
             let column = state.charge_column
-            guard bounded_window_input_cell(
+            guard fixed_relation_read_cell(
                 state.input,
                 state.charge_row,
                 column,
@@ -409,11 +341,11 @@ fn bounded_row_window_step(
         }
       }
       BeginSource => {
-        if state.source == bounded_window_input_count(state.input) {
+        if state.source == fixed_relation_read_row_count(state.input) {
           state.phase = FinishOutput
           continue
         }
-        guard bounded_window_input_cell(
+        guard fixed_relation_read_cell(
             state.input,
             state.source,
             state.time_column,
@@ -523,7 +455,7 @@ fn bounded_row_window_step(
         } else if source == -2 {
           Number(end_number)
         } else {
-          guard bounded_window_input_cell(state.input, state.source, source)
+          guard fixed_relation_read_cell(state.input, state.source, source)
             is Some(value) else {
             return bounded_row_window_failure(InvalidExecution, progress, used)
           }
@@ -648,10 +580,10 @@ fn bounded_row_window_step(
 }
 
 ///|
-fn start_bounded_row_window_with_input(
+pub fn start_bounded_row_window(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  input : BoundedRowWindowInput,
+  input : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -660,6 +592,9 @@ fn start_bounded_row_window_with_input(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue] {
+  guard fixed_relation_read_from_trusted(input) is Some(input) else {
+    return Err(InvalidExecution)
+  }
   if max_rows < 0 ||
     max_work < 0 ||
     max_frames < 0 ||
@@ -672,8 +607,8 @@ fn start_bounded_row_window_with_input(
     generated_sequence_step_index_at(generated, 1) is None &&
     @lower.sequence_step(generated.sequence, step)
     is Some(@lower.WindowStep(window)) &&
-    bounded_window_input_matches(input, owner, step) &&
-    bounded_window_input_available(input) &&
+    fixed_relation_read_matches_operation_input(input, owner, step, 0) &&
+    bounded_binding_input_available(input) &&
     @lower.preparation_schema_at(
       @lower.bound_preparation(owner),
       @pipeline.Step(step),
@@ -681,7 +616,7 @@ fn start_bounded_row_window_with_input(
     is Some(output_schema) else {
     return Err(InvalidExecution)
   }
-  let width = @schema.field_count(bounded_window_input_schema(input))
+  let width = @schema.field_count(fixed_relation_read_schema(input))
   let output_width = @schema.field_count(output_schema)
   let size = @lower.window_size(window)
   let interval = @lower.window_effective_step(window)
@@ -689,7 +624,7 @@ fn start_bounded_row_window_with_input(
     interval <= 0L ||
     output_width < 2 ||
     output_width - 2 != width ||
-    bounded_window_input_count(input) > max_rows ||
+    fixed_relation_read_row_count(input) > max_rows ||
     width > max_entries / 2 ||
     output_width > max_entries - width * 2 {
     return Err(Rows(RowLimit))
@@ -719,7 +654,7 @@ fn start_bounded_row_window_with_input(
       @pipeline.Step(step),
       max_entries,
       max_name_bytes,
-      Some([bounded_window_trusted_input(input)]),
+      Some([trusted_output_fixed_relation_input(input)]),
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -782,60 +717,6 @@ fn start_bounded_row_window_with_input(
     },
   )
   Ok({ state, session, token: Some(token), accepted, })
-}
-
-///|
-pub fn start_bounded_row_window(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : ProducerRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  output_values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue] {
-  start_bounded_row_window_with_input(
-    engine,
-    generated,
-    CompletedWindowInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
-}
-
-///|
-pub fn start_bounded_row_window_supplied(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : SuppliedRelationRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  output_values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue] {
-  start_bounded_row_window_with_input(
-    engine,
-    generated,
-    SuppliedWindowInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
 }
 
 ///|

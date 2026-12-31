@@ -1791,15 +1791,11 @@ pub fn start_bounded_asof_join(@bounded_execution.Control, GeneratedSequence, Pr
 
 pub fn start_bounded_asof_join_events(@bounded_execution.Control, GeneratedSequence, @managed_carrier_runtime.ProducerView, ProducerRead, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedAsOfJoinExecution, BoundedAsOfJoinIssue]
 
-pub fn start_bounded_binding_rows(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue]
-
-pub fn start_bounded_binding_rows_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue]
+pub fn start_bounded_binding_rows(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue]
 
 pub fn start_bounded_cross_join(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedCrossJoinExecution, BoundedCrossJoinIssue]
 
-pub fn start_bounded_global_count(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue]
-
-pub fn start_bounded_global_count_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue]
+pub fn start_bounded_global_count(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue]
 
 pub fn start_bounded_group_execution(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, Int32, ValueLimits, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32, numeric? : NumericAggregateExecution?) -> Result[BoundedGroupExecution, BoundedGroupIssue]
 
@@ -1811,9 +1807,7 @@ pub fn start_bounded_join(@bounded_execution.Control, GeneratedSequence, Trusted
 
 pub fn start_bounded_nest(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedNestExecution, BoundedNestIssue]
 
-pub fn start_bounded_row_window(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue]
-
-pub fn start_bounded_row_window_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue]
+pub fn start_bounded_row_window(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue]
 
 pub fn start_bounded_sequence_match(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue]
 
@@ -1821,13 +1815,9 @@ pub fn start_bounded_sequence_match_events(@bounded_execution.Control, Generated
 
 pub fn start_bounded_set(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedSetExecution, BoundedSetIssue]
 
-pub fn start_bounded_unnest(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnnestExecution, BoundedUnnestIssue]
+pub fn start_bounded_unnest(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnnestExecution, BoundedUnnestIssue]
 
-pub fn start_bounded_unnest_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnnestExecution, BoundedUnnestIssue]
-
-pub fn start_bounded_unpivot(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue]
-
-pub fn start_bounded_unpivot_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue]
+pub fn start_bounded_unpivot(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue]
 
 pub fn start_bounded_values(@bounded_execution.Control, GeneratedSequence, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedValuesExecution, BoundedValuesIssue]
 
@@ -2325,6 +2315,18 @@ type CarrierManagedCompletionPort[P]
 type CarrierManagedCompletionReference
 
 type CarrierManagedProducerRead
+
+pub(all) enum ClientSerializationInputIssue {
+  ForeignInput
+  InputUnavailable
+  RepresentationUnavailable
+  InvalidRow
+  RowLimit
+  ProfileMismatch
+  InputOrderUnfulfilled
+  Encoding(@run_publication.ContentSerializationIssue)
+}
+pub fn ClientSerializationInputIssue::diagnostic_name(Self) -> String
 
 type CompletedContentReferences
 
@@ -3430,6 +3432,7 @@ pub(all) enum SequenceRunIssue {
   MixedExecutionConfiguration
   UnsupportedRowComparison(Int32, @relation_schema.FieldName)
   BoundedProvider(Int32, BoundedProviderFailure)
+  SerializationInput(ClientSerializationInputIssue)
 }
 pub fn SequenceRunIssue::is_data_rejection(Self) -> Bool
 pub fn SequenceRunIssue::is_unclassified_provider_refusal(Self) -> Bool

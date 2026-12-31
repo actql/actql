@@ -7,6 +7,23 @@ pub enum FixedRelationRead {
 }
 
 ///|
+fn fixed_relation_read_from_trusted(
+  input : TrustedOutputInput,
+) -> FixedRelationRead? {
+  match input.value {
+    RelationInput(read) => Some(CompletedRelation(read))
+    SuppliedRelationInput(read) => Some(SuppliedRelation(read))
+    CarrierInput(_) => None
+  }
+}
+
+///|
+fn bounded_binding_input_available(input : FixedRelationRead) -> Bool {
+  fixed_relation_read_available(input) &&
+  fixed_relation_read_has_cell_access(input)
+}
+
+///|
 pub fn fixed_completed_relation_read(read : ProducerRead) -> FixedRelationRead {
   CompletedRelation(read)
 }
@@ -185,6 +202,18 @@ pub fn fixed_relation_read_cell(
     CompletedRelation(value) => producer_read_cell(value, row, column)
     SuppliedRelation(value) =>
       supplied_relation_read_cell(value, row, column).map(capture)
+  }
+}
+
+///|
+fn fixed_relation_read_admitted_cell(
+  read : FixedRelationRead,
+  row : Int32,
+  column : Int32,
+) -> @admitted.Value? {
+  match read {
+    CompletedRelation(value) => producer_read_admitted_cell(value, row, column)
+    SuppliedRelation(value) => supplied_relation_read_cell(value, row, column)
   }
 }
 

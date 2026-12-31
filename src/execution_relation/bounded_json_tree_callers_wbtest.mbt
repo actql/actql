@@ -210,7 +210,7 @@ fn bounded_json_tree_distinct_fixture(
   let execution = start_bounded_binding_rows(
     control,
     generated,
-    input,
+    trusted_output_relation_input(input),
     100,
     run_limits().input_values,
     run_limits().output_values,

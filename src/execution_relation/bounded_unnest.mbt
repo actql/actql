@@ -1,72 +1,4 @@
 ///|
-priv enum BoundedUnnestInput {
-  CompletedUnnestInput(ProducerRead)
-  SuppliedUnnestInput(SuppliedRelationRead)
-}
-
-///|
-fn unnest_bounded_available(input : BoundedUnnestInput) -> Bool {
-  match input {
-    CompletedUnnestInput(read) =>
-      producer_read_available(read) && producer_read_has_cell_access(read)
-    SuppliedUnnestInput(read) => supplied_relation_read_available(read)
-  }
-}
-
-///|
-fn unnest_bounded_matches(
-  input : BoundedUnnestInput,
-  owner : @lower.BoundPrepared,
-  step : Int32,
-) -> Bool {
-  match input {
-    CompletedUnnestInput(read) =>
-      producer_read_matches_operation_input(read, owner, step, 0)
-    SuppliedUnnestInput(read) =>
-      supplied_relation_read_matches_operation_input(read, owner, step, 0)
-  }
-}
-
-///|
-fn unnest_bounded_schema(input : BoundedUnnestInput) -> @schema.Schema {
-  match input {
-    CompletedUnnestInput(read) => producer_read_schema(read)
-    SuppliedUnnestInput(read) => supplied_relation_read_schema(read)
-  }
-}
-
-///|
-fn unnest_bounded_count(input : BoundedUnnestInput) -> Int32 {
-  match input {
-    CompletedUnnestInput(read) => producer_read_row_count(read)
-    SuppliedUnnestInput(read) => supplied_relation_read_row_count(read)
-  }
-}
-
-///|
-fn unnest_bounded_cell(
-  input : BoundedUnnestInput,
-  row : Int32,
-  column : Int32,
-) -> Value? {
-  match input {
-    CompletedUnnestInput(read) => producer_read_cell(read, row, column)
-    SuppliedUnnestInput(read) =>
-      supplied_relation_read_cell(read, row, column).map(capture)
-  }
-}
-
-///|
-fn unnest_bounded_trusted_input(
-  input : BoundedUnnestInput,
-) -> TrustedOutputInput {
-  match input {
-    CompletedUnnestInput(read) => trusted_output_relation_input(read)
-    SuppliedUnnestInput(read) => trusted_output_supplied_relation_input(read)
-  }
-}
-
-///|
 priv enum BoundedUnnestPhase {
   PrepareCompletionPort
   ResolveInput
@@ -81,7 +13,7 @@ priv enum BoundedUnnestPhase {
 
 ///|
 priv struct BoundedUnnestState {
-  input : BoundedUnnestInput
+  input : FixedRelationRead
   output_schema : @schema.Schema
   source_name : String
   element_name : String
@@ -220,13 +152,13 @@ fn bounded_unnest_step(
 ) -> @bounded.KernelStep[CompletedOutput, BoundedUnnestIssue] {
   let mut used = 0
   let mut progress = 0
-  let width = @schema.field_count(unnest_bounded_schema(state.input))
+  let width = @schema.field_count(fixed_relation_read_schema(state.input))
   let output_width = @schema.field_count(state.output_schema)
   while used < quantum {
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !unnest_bounded_available(state.input) {
+    if !bounded_binding_input_available(state.input) {
       return fail_bounded_unnest(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -272,7 +204,10 @@ fn bounded_unnest_step(
           state.phase = ResolveOutput
           continue
         }
-        guard @schema.field_at(unnest_bounded_schema(state.input), state.field)
+        guard @schema.field_at(
+            fixed_relation_read_schema(state.input),
+            state.field,
+          )
           is Some(field) else {
           return fail_bounded_unnest(InvalidExecution, progress, used)
         }
@@ -333,7 +268,7 @@ fn bounded_unnest_step(
         used += 1
       }
       ChargeInput => {
-        if state.charge_row == unnest_bounded_count(state.input) {
+        if state.charge_row == fixed_relation_read_row_count(state.input) {
           state.phase = BeginSource
           continue
         }
@@ -346,7 +281,7 @@ fn bounded_unnest_step(
           used += 1
         } else if state.charge_column < width {
           if state.charge_measure is None {
-            guard unnest_bounded_cell(
+            guard fixed_relation_read_cell(
                 state.input,
                 state.charge_row,
                 state.charge_column,
@@ -387,12 +322,12 @@ fn bounded_unnest_step(
         }
       }
       BeginSource => {
-        if state.source == unnest_bounded_count(state.input) {
+        if state.source == fixed_relation_read_row_count(state.input) {
           state.phase = FinishOutput
           continue
         }
         if !state.source_ready {
-          guard unnest_bounded_cell(
+          guard fixed_relation_read_cell(
               state.input,
               state.source,
               state.source_column,
@@ -461,7 +396,7 @@ fn bounded_unnest_step(
           if state.synthetic {
             Null
           } else {
-            guard unnest_bounded_cell(
+            guard fixed_relation_read_cell(
                 state.input,
                 state.source,
                 state.source_column,
@@ -479,7 +414,7 @@ fn bounded_unnest_step(
             Number(state.item.to_double())
           }
         } else {
-          guard unnest_bounded_cell(state.input, state.source, source)
+          guard fixed_relation_read_cell(state.input, state.source, source)
             is Some(value) else {
             return fail_bounded_unnest(InvalidExecution, progress, used)
           }
@@ -582,10 +517,10 @@ fn bounded_unnest_step(
 }
 
 ///|
-fn start_bounded_unnest_input(
+pub fn start_bounded_unnest(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  input : BoundedUnnestInput,
+  input : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -594,6 +529,9 @@ fn start_bounded_unnest_input(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[BoundedUnnestExecution, BoundedUnnestIssue] {
+  guard fixed_relation_read_from_trusted(input) is Some(input) else {
+    return Err(InvalidExecution)
+  }
   if max_rows < 0 ||
     max_work < 0 ||
     max_frames < 0 ||
@@ -608,8 +546,8 @@ fn start_bounded_unnest_input(
     is Some(@lower.RowStep(kernel)) &&
     @lower.kernel_unnest(kernel)
     is Some((source_column, element_name, index_name, outer, max_items)) &&
-    unnest_bounded_matches(input, owner, step) &&
-    unnest_bounded_available(input) else {
+    fixed_relation_read_matches_operation_input(input, owner, step, 0) &&
+    bounded_binding_input_available(input) else {
     return Err(InvalidExecution)
   }
   let max_rows = selected_expansion_row_limit(
@@ -617,7 +555,7 @@ fn start_bounded_unnest_input(
     step,
     max_rows,
   )
-  let width = @schema.field_count(unnest_bounded_schema(input))
+  let width = @schema.field_count(fixed_relation_read_schema(input))
   let output_schema = @lower.kernel_output_schema(kernel)
   let output_width = @schema.field_count(output_schema)
   let added = if index_name is Some(_) { 2 } else { 1 }
@@ -649,7 +587,7 @@ fn start_bounded_unnest_input(
       @pipeline.Step(step),
       max_entries,
       max_name_bytes,
-      Some([unnest_bounded_trusted_input(input)]),
+      Some([trusted_output_fixed_relation_input(input)]),
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -715,60 +653,6 @@ fn start_bounded_unnest_input(
     },
   )
   Ok({ state, session, token: Some(token), accepted, })
-}
-
-///|
-pub fn start_bounded_unnest(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : ProducerRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  output_values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedUnnestExecution, BoundedUnnestIssue] {
-  start_bounded_unnest_input(
-    engine,
-    generated,
-    CompletedUnnestInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
-}
-
-///|
-pub fn start_bounded_unnest_supplied(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : SuppliedRelationRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  output_values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedUnnestExecution, BoundedUnnestIssue] {
-  start_bounded_unnest_input(
-    engine,
-    generated,
-    SuppliedUnnestInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
 }
 
 ///|

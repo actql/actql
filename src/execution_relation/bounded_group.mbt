@@ -6,14 +6,14 @@
 /// Filter and expression arguments use the existing fragment runtime context;
 /// selected numeric reductions additionally use the task's numeric execution.
 priv struct BoundedGroupInputRows {
-  input : BoundedGlobalCountInput
+  input : FixedRelationRead
   owner : @lower.BoundPrepared
   names : Array[String]
 }
 
 ///|
 impl IndexedRows for BoundedGroupInputRows with fn row_count(self) {
-  global_count_input_count(self.input)
+  fixed_relation_read_row_count(self.input)
 }
 
 ///|
@@ -28,7 +28,7 @@ impl IndexedRows for BoundedGroupInputRows with fn row_width(self, _row) {
 
 ///|
 impl IndexedRows for BoundedGroupInputRows with fn read_cell(self, row, column) {
-  global_count_input_charge_cell(self.input, row, column).unwrap().unwrap()
+  bounded_binding_input_charge_cell(self.input, row, column).unwrap().unwrap()
 }
 
 ///|
@@ -37,7 +37,7 @@ impl IndexedRows for BoundedGroupInputRows with fn cell_present(
   row,
   column,
 ) {
-  global_count_input_charge_cell(self.input, row, column).unwrap() is Some(_)
+  bounded_binding_input_charge_cell(self.input, row, column).unwrap() is Some(_)
 }
 
 ///|
@@ -146,7 +146,7 @@ priv enum BoundedGroupPhase {
 
 ///|
 priv struct BoundedGroupState {
-  input : BoundedGlobalCountInput
+  input : FixedRelationRead
   rows_view : BoundedGroupInputRows
   output_schema : @schema.Schema
   output_sources : Array[Int32?]
@@ -295,9 +295,9 @@ fn bounded_group_admitted_cell(
   let admitted_source = match source {
     None => None
     Some(index) =>
-      @schema.field_at(global_count_input_schema(state.input), index).bind(source_field => {
+      @schema.field_at(fixed_relation_read_schema(state.input), index).bind(source_field => {
         if physical_equal(source_field.contract, field.contract) {
-          global_count_input_admitted_cell(state.input, representative, index)
+          fixed_relation_read_admitted_cell(state.input, representative, index)
         } else {
           None
         }
@@ -332,7 +332,7 @@ fn bounded_group_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !global_count_input_available(state.input) {
+    if !bounded_binding_input_available(state.input) {
       return bounded_group_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -370,7 +370,7 @@ fn bounded_group_step(
         used += 1
       }
       ChargeInput => {
-        if state.charge_row == global_count_input_count(state.input) {
+        if state.charge_row == fixed_relation_read_row_count(state.input) {
           state.phase = Evaluate
           continue
         }
@@ -384,7 +384,7 @@ fn bounded_group_step(
         } else if state.charge_column < width {
           if state.charge_measure is None {
             let charged = match
-              global_count_input_charge_cell(
+              bounded_binding_input_charge_cell(
                 state.input,
                 state.charge_row,
                 state.charge_column,
@@ -683,7 +683,7 @@ fn bounded_group_step(
 fn start_bounded_group_with_input(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  input : BoundedGlobalCountInput,
+  input : FixedRelationRead,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -708,11 +708,11 @@ fn start_bounded_group_with_input(
     is Some(@lower.RowStep(kernel)) &&
     bounded_group_step_supported(generated, kernel) &&
     (numeric is Some(_) || bounded_group_supported_without_numeric(kernel)) &&
-    global_count_input_matches(input, owner, step) &&
-    global_count_input_available(input) else {
+    fixed_relation_read_matches_operation_input(input, owner, step, 0) &&
+    bounded_binding_input_available(input) else {
     return Err(InvalidExecution)
   }
-  let input_schema = global_count_input_schema(input)
+  let input_schema = fixed_relation_read_schema(input)
   let names = Array::makei(@schema.field_count(input_schema), i => {
     @schema.reference_name(@schema.field_at(input_schema, i).unwrap().name)
   })
@@ -801,7 +801,7 @@ fn start_bounded_group_with_input(
       @pipeline.Step(step),
       max_entries,
       max_name_bytes,
-      Some([global_count_trusted_input(input)]),
+      Some([trusted_output_fixed_relation_input(input)]),
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -974,10 +974,8 @@ pub fn start_bounded_group_execution(
   max_name_bytes : Int32,
   numeric~ : NumericAggregateExecution? = None,
 ) -> Result[BoundedGroupExecution, BoundedGroupIssue] {
-  let input = match fixed_relation_read_from_trusted(input) {
-    Some(CompletedRelation(read)) => CompletedGlobalCountInput(read)
-    Some(SuppliedRelation(read)) => SuppliedGlobalCountInput(read)
-    None => return Err(InvalidExecution)
+  guard fixed_relation_read_from_trusted(input) is Some(input) else {
+    return Err(InvalidExecution)
   }
   start_bounded_group_with_input(
     engine, generated, input, max_rows, input_values, output_values, identity_limits,

@@ -85,10 +85,10 @@ test "dense turn boundary, counters, budget, cancel and expiry" {
     let live = Ref(true)
     let read = prepare_supplied_relation_read(owner, 0, data, () => live.val).unwrap()
     let control = @bounded.control()
-    let active = start_bounded_binding_rows_supplied(
+    let active = start_bounded_binding_rows(
       control,
       generated,
-      read,
+      trusted_output_supplied_relation_input(read),
       1,
       limits,
       { ..limits, max_nodes: nodes, max_text_bytes: text, },

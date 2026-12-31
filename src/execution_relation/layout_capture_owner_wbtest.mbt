@@ -19,7 +19,7 @@ test "generated invocation imports owned captures without changing admission or 
     let import_rows = fn(captured) {
       let root = match retain_layout_capture(captured, ledger) {
         Ok(root) => root
-        Err(_) => return Err(RowLimit)
+        Err(_) => return Err(RowIssue::RowLimit)
       }
       roots.push(root)
       import_layout_capture_columns(root, candidate, physical)

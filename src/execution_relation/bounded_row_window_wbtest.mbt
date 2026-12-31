@@ -94,7 +94,7 @@ fn bounded_row_window_fixture(
   let execution = start_bounded_row_window(
     control,
     generated,
-    read,
+    trusted_output_relation_input(read),
     max_rows,
     input_values,
     run_limits().output_values,

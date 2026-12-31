@@ -28,6 +28,30 @@ pub(all) enum ContentSerializationIssue {
 }
 
 ///|
+pub fn ContentSerializationIssue::diagnostic_name(self : Self) -> String {
+  match self {
+    ContentInvalidLimits => "serialization.encoding.invalid_limits"
+    ContentInvalidOptions => "serialization.encoding.invalid_options"
+    ContentMissingOption(_) => "serialization.encoding.missing_option"
+    ContentUnknownOption(_) => "serialization.encoding.unknown_option"
+    ContentInvalidOption(_) => "serialization.encoding.invalid_option"
+    ContentInvalidFields => "serialization.encoding.invalid_fields"
+    ContentConditionalCsv(_) => "serialization.encoding.conditional_csv"
+    ContentMissingRequired(_) => "serialization.encoding.missing_required"
+    ContentForeignValue(_) => "serialization.encoding.foreign_value"
+    ContentReferenceUnavailable =>
+      "serialization.encoding.reference_unavailable"
+    ContentInputUnavailableIssue => "serialization.encoding.input_unavailable"
+    ContentIncompleteInput => "serialization.encoding.incomplete_input"
+    ContentRowLimit => "serialization.row_limit"
+    ContentByteLimit => "serialization.byte_limit"
+    ContentValueEncoding => "serialization.encoding.value"
+    ContentClosed => "serialization.encoding.closed"
+    ContentBusy => "serialization.encoding.busy"
+  }
+}
+
+///|
 /// A checked byte profile, not an order witness, input lease or Ref issuer.
 /// The serialization barrier still owns those independent obligations.
 struct ContentSerializationProfile {

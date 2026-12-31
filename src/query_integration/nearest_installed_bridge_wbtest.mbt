@@ -55,7 +55,7 @@ test "selected nearest bridge retains original f32 string key and nullable paylo
   let selection = @execution.start_bounded_binding_rows(
     @bounded.control(),
     selected,
-    read,
+    @execution.trusted_output_relation_input(read),
     10,
     dispatch.local_execution.rows.input_values,
     dispatch.local_execution.rows.output_values,

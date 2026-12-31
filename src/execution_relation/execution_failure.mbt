@@ -49,6 +49,33 @@ pub fn BoundedProviderFailure::diagnostic_name(self : Self) -> String {
 }
 
 ///|
+pub(all) enum ClientSerializationInputIssue {
+  ForeignInput
+  InputUnavailable
+  RepresentationUnavailable
+  InvalidRow
+  RowLimit
+  ProfileMismatch
+  InputOrderUnfulfilled
+  Encoding(@publication.ContentSerializationIssue)
+}
+
+///|
+pub fn ClientSerializationInputIssue::diagnostic_name(self : Self) -> String {
+  match self {
+    ForeignInput => "serialization.input.foreign"
+    InputUnavailable => "serialization.input.unavailable"
+    RepresentationUnavailable =>
+      "serialization.input.representation_unavailable"
+    InvalidRow => "serialization.input.invalid_row"
+    RowLimit => "serialization.row_limit"
+    ProfileMismatch => "serialization.input.profile_mismatch"
+    InputOrderUnfulfilled => "serialization.input.order_unfulfilled"
+    Encoding(cause) => cause.diagnostic_name()
+  }
+}
+
+///|
 /// Convenience summary only. Input indexes and step indexes remain distinct;
 /// callers can also match the full typed error tree without losing the cause.
 pub(all) enum SequenceFailureKind {
@@ -93,5 +120,6 @@ pub fn sequence_failure_kind(issue : SequenceRunIssue) -> SequenceFailureKind {
     MixedExecutionConfiguration => MixedExecutionConfiguration
     UnsupportedRowComparison(i, _) => UnsupportedRowComparison(i)
     BoundedProvider(i, _) => BoundedProvider(i)
+    SerializationInput(_) => InputSet
   }
 }

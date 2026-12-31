@@ -390,26 +390,14 @@ fn fail_client_content_step(
 }
 
 ///|
-/// Only confirmed encoder bounds are output quota failures. A bad or retired
-/// input still has the original InputSet refusal.
-fn client_content_encoding_failure(
-  issue : @publication.ContentSerializationIssue,
-) -> @connector.FixedComputeIssue {
-  match issue {
-    ContentRowLimit => @connector.SerializationRowLimit
-    ContentByteLimit => @connector.SerializationByteLimit
-    _ => @connector.Execution(@execution.InputSet)
-  }
-}
-
-///|
+/// Only confirmed bounds have the existing output-quota classification.
 fn client_content_input_failure(
-  issue : @publication_host.ClientSerializationInputIssue,
+  issue : @execution.ClientSerializationInputIssue,
 ) -> @connector.FixedComputeIssue {
   match issue {
-    RowLimit => @connector.SerializationRowLimit
-    Encoding(cause) => client_content_encoding_failure(cause)
-    _ => @connector.Execution(@execution.InputSet)
+    RowLimit | Encoding(ContentRowLimit) => @connector.SerializationRowLimit
+    Encoding(ContentByteLimit) => @connector.SerializationByteLimit
+    original => @connector.Execution(@execution.SerializationInput(original))
   }
 }
 
@@ -643,7 +631,7 @@ fn advance_client_content_step(
               Err(issue) =>
                 return fail_client_content_step(
                   active,
-                  client_content_encoding_failure(issue),
+                  client_content_input_failure(Encoding(issue)),
                   0L,
                 )
             }
@@ -672,7 +660,7 @@ fn advance_client_content_step(
               (Err(issue), work) =>
                 return fail_client_content_step(
                   active,
-                  client_content_encoding_failure(issue),
+                  client_content_input_failure(Encoding(issue)),
                   work.to_int64(),
                 )
             }
@@ -685,7 +673,7 @@ fn advance_client_content_step(
               @publication.ContentBytesFailed(issue, work~) =>
                 return fail_client_content_step(
                   active,
-                  client_content_encoding_failure(issue),
+                  client_content_input_failure(Encoding(issue)),
                   work.to_int64(),
                 )
             }

@@ -1,70 +1,4 @@
 ///|
-priv enum BoundedUnpivotInput {
-  CompletedUnpivotInput(ProducerRead)
-  SuppliedUnpivotInput(SuppliedRelationRead)
-}
-
-///|
-fn unpivot_input_available(input : BoundedUnpivotInput) -> Bool {
-  match input {
-    CompletedUnpivotInput(read) =>
-      producer_read_available(read) && producer_read_has_cell_access(read)
-    SuppliedUnpivotInput(read) => supplied_relation_read_available(read)
-  }
-}
-
-///|
-fn unpivot_input_matches(
-  input : BoundedUnpivotInput,
-  owner : @lower.BoundPrepared,
-  step : Int32,
-) -> Bool {
-  match input {
-    CompletedUnpivotInput(read) =>
-      producer_read_matches_operation_input(read, owner, step, 0)
-    SuppliedUnpivotInput(read) =>
-      supplied_relation_read_matches_operation_input(read, owner, step, 0)
-  }
-}
-
-///|
-fn unpivot_input_schema(input : BoundedUnpivotInput) -> @schema.Schema {
-  match input {
-    CompletedUnpivotInput(read) => producer_read_schema(read)
-    SuppliedUnpivotInput(read) => supplied_relation_read_schema(read)
-  }
-}
-
-///|
-fn unpivot_input_count(input : BoundedUnpivotInput) -> Int32 {
-  match input {
-    CompletedUnpivotInput(read) => producer_read_row_count(read)
-    SuppliedUnpivotInput(read) => supplied_relation_read_row_count(read)
-  }
-}
-
-///|
-fn unpivot_input_cell(
-  input : BoundedUnpivotInput,
-  row : Int32,
-  column : Int32,
-) -> Value? {
-  match input {
-    CompletedUnpivotInput(read) => producer_read_cell(read, row, column)
-    SuppliedUnpivotInput(read) =>
-      supplied_relation_read_cell(read, row, column).map(capture)
-  }
-}
-
-///|
-fn unpivot_trusted_input(input : BoundedUnpivotInput) -> TrustedOutputInput {
-  match input {
-    CompletedUnpivotInput(read) => trusted_output_relation_input(read)
-    SuppliedUnpivotInput(read) => trusted_output_supplied_relation_input(read)
-  }
-}
-
-///|
 priv enum BoundedUnpivotPhase {
   PrepareCompletionPort
   ResolveInputField
@@ -81,7 +15,7 @@ priv enum BoundedUnpivotPhase {
 
 ///|
 priv struct BoundedUnpivotState {
-  input : BoundedUnpivotInput
+  input : FixedRelationRead
   kernel : @lower.PreparedKernel
   output_schema : @schema.Schema
   name_column : String
@@ -213,7 +147,7 @@ fn bounded_unpivot_step(
 ) -> @bounded.KernelStep[CompletedOutput, BoundedUnpivotIssue] {
   let mut used = 0
   let mut progress = 0
-  let width = @schema.field_count(unpivot_input_schema(state.input))
+  let width = @schema.field_count(fixed_relation_read_schema(state.input))
   let output_width = @schema.field_count(state.output_schema)
   let column_count = @lower.kernel_unpivot_column_count(state.kernel)
   let keep_count = @lower.kernel_unpivot_keep_count(state.kernel)
@@ -221,7 +155,7 @@ fn bounded_unpivot_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !unpivot_input_available(state.input) {
+    if !bounded_binding_input_available(state.input) {
       return fail_bounded_unpivot(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -264,7 +198,10 @@ fn bounded_unpivot_step(
           state.phase = ResolveColumn
           continue
         }
-        guard @schema.field_at(unpivot_input_schema(state.input), state.field)
+        guard @schema.field_at(
+            fixed_relation_read_schema(state.input),
+            state.field,
+          )
           is Some(field) else {
           return fail_bounded_unpivot(InvalidExecution, progress, used)
         }
@@ -371,7 +308,7 @@ fn bounded_unpivot_step(
         used += 1
       }
       ChargeInput => {
-        if state.charge_row == unpivot_input_count(state.input) {
+        if state.charge_row == fixed_relation_read_row_count(state.input) {
           state.phase = BeginSource
           continue
         }
@@ -384,7 +321,7 @@ fn bounded_unpivot_step(
           used += 1
         } else if state.charge_column < width {
           if state.charge_measure is None {
-            guard unpivot_input_cell(
+            guard fixed_relation_read_cell(
                 state.input,
                 state.charge_row,
                 state.charge_column,
@@ -425,7 +362,7 @@ fn bounded_unpivot_step(
         }
       }
       BeginSource => {
-        if state.source == unpivot_input_count(state.input) {
+        if state.source == fixed_relation_read_row_count(state.input) {
           state.phase = FinishOutput
           continue
         }
@@ -465,7 +402,7 @@ fn bounded_unpivot_step(
         let value = if source == -1 {
           Text(state.labels[state.occurrence])
         } else if source == -2 {
-          guard unpivot_input_cell(
+          guard fixed_relation_read_cell(
               state.input,
               state.source,
               state.columns[state.occurrence],
@@ -475,7 +412,7 @@ fn bounded_unpivot_step(
           }
           value
         } else {
-          guard unpivot_input_cell(state.input, state.source, source)
+          guard fixed_relation_read_cell(state.input, state.source, source)
             is Some(value) else {
             return fail_bounded_unpivot(InvalidExecution, progress, used)
           }
@@ -578,10 +515,10 @@ fn bounded_unpivot_step(
 }
 
 ///|
-fn start_bounded_unpivot_input(
+pub fn start_bounded_unpivot(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  input : BoundedUnpivotInput,
+  input : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -590,6 +527,9 @@ fn start_bounded_unpivot_input(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue] {
+  guard fixed_relation_read_from_trusted(input) is Some(input) else {
+    return Err(InvalidExecution)
+  }
   if max_rows < 0 ||
     max_work < 0 ||
     max_frames < 0 ||
@@ -603,8 +543,8 @@ fn start_bounded_unpivot_input(
     @lower.sequence_step(generated.sequence, step)
     is Some(@lower.RowStep(kernel)) &&
     @lower.kernel_unpivot_outputs(kernel) is Some((name_column, value_column)) &&
-    unpivot_input_matches(input, owner, step) &&
-    unpivot_input_available(input) else {
+    fixed_relation_read_matches_operation_input(input, owner, step, 0) &&
+    bounded_binding_input_available(input) else {
     return Err(InvalidExecution)
   }
   let max_rows = selected_expansion_row_limit(
@@ -612,7 +552,7 @@ fn start_bounded_unpivot_input(
     step,
     max_rows,
   )
-  let width = @schema.field_count(unpivot_input_schema(input))
+  let width = @schema.field_count(fixed_relation_read_schema(input))
   let output_schema = @lower.kernel_output_schema(kernel)
   let output_width = @schema.field_count(output_schema)
   let columns = @lower.kernel_unpivot_column_count(kernel)
@@ -620,7 +560,7 @@ fn start_bounded_unpivot_input(
   if columns <= 0 ||
     output_width < 2 ||
     output_width - 2 != keep ||
-    unpivot_input_count(input) > max_rows ||
+    fixed_relation_read_row_count(input) > max_rows ||
     width > max_entries / 2 ||
     columns > max_entries / 2 {
     return Err(Rows(RowLimit))
@@ -650,7 +590,7 @@ fn start_bounded_unpivot_input(
       @pipeline.Step(step),
       max_entries,
       max_name_bytes,
-      Some([unpivot_trusted_input(input)]),
+      Some([trusted_output_fixed_relation_input(input)]),
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -712,60 +652,6 @@ fn start_bounded_unpivot_input(
     },
   )
   Ok({ state, session, token: Some(token), accepted, })
-}
-
-///|
-pub fn start_bounded_unpivot(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : ProducerRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  output_values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue] {
-  start_bounded_unpivot_input(
-    engine,
-    generated,
-    CompletedUnpivotInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
-}
-
-///|
-pub fn start_bounded_unpivot_supplied(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : SuppliedRelationRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  output_values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue] {
-  start_bounded_unpivot_input(
-    engine,
-    generated,
-    SuppliedUnpivotInput(input),
-    max_rows,
-    input_values,
-    output_values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
 }
 
 ///|

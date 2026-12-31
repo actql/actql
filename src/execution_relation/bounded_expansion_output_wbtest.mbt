@@ -16,9 +16,16 @@ priv enum ExpansionOutputPoll {
 }
 
 ///|
+priv enum ExpansionInputMode {
+  CompletedProducer
+  DirectSuppliedInput
+}
+
+///|
 fn expansion_output_fixture(
   kind : Int32,
   output_values : ValueLimits,
+  input_mode~ : ExpansionInputMode = CompletedProducer,
   max_entries~ : Int32 = 100,
   input_values~ : ValueLimits = run_limits().input_values,
 ) -> (@bounded.Control, ExpansionOutputFixture, CompletedOutput?) raise {
@@ -41,16 +48,15 @@ fn expansion_output_fixture(
   } else {
     ""
   }
+  let row = "{\"id\":1,\"tag\":\"" + text + "\"" + extra + "}"
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":" +
     schema +
-    ",\"rows\":[{\"id\":1,\"tag\":\"" +
-    text +
-    "\"" +
-    extra +
-    "}]},\"as\":\"seed\"}]",
+    ",\"rows\":[" +
+    row +
+    "]},\"as\":\"seed\"}]",
   )
-  let generated = prepare_generated_sequence(
+  let seed_sequence = prepare_generated_sequence(
     registered_relation_contracts(),
     prepared_sequence(owner),
     [],
@@ -64,17 +70,13 @@ fn expansion_output_fixture(
       control,
       Values(
         start_bounded_values(
-          control, generated, 1, input_values, output_values, 100000, 100, max_entries,
+          control, seed_sequence, 1, input_values, output_values, 100000, 100, max_entries,
           10000,
         ).unwrap(),
       ),
       None,
     )
   }
-  let source = completed_output(
-    execute_generated_sequence(generated, [], compute_test_limits()).unwrap(),
-    @pipeline.Step(0),
-  ).unwrap()
   let producer = @pipeline.produced_input(
     @lower.pipeline(@lower.bound_preparation(owner)),
     @pipeline.Step(0),
@@ -127,18 +129,38 @@ fn expansion_output_fixture(
     100000,
     10000,
   ).unwrap()
-  let read = prepare_producer_read(
-    receiver,
-    bind_completed_input(receiver, 0, owner, source).unwrap(),
-    100,
-    10000,
-  ).unwrap()
+  let (input, source) = match input_mode {
+    CompletedProducer => {
+      let source = completed_output(
+        execute_generated_sequence(seed_sequence, [], compute_test_limits()).unwrap(),
+        @pipeline.Step(0),
+      ).unwrap()
+      let read = prepare_producer_read(
+        receiver,
+        bind_completed_input(receiver, 0, owner, source).unwrap(),
+        100,
+        10000,
+      ).unwrap()
+      (trusted_output_relation_input(read), Some(source))
+    }
+    DirectSuppliedInput => {
+      let rows = capture_input(
+        receiver,
+        0,
+        [input_cursor(row)],
+        max_rows=1,
+        run_limits().input_values,
+      ).unwrap()
+      let read = prepare_supplied_relation_read(receiver, 0, rows, () => true).unwrap()
+      (trusted_output_supplied_relation_input(read), None)
+    }
+  }
   let execution = if kind == 1 {
     Unpivot(
       start_bounded_unpivot(
         control,
         generated,
-        read,
+        input,
         1,
         run_limits().input_values,
         output_values,
@@ -153,7 +175,7 @@ fn expansion_output_fixture(
       start_bounded_unnest(
         control,
         generated,
-        read,
+        input,
         1,
         run_limits().input_values,
         output_values,
@@ -168,7 +190,7 @@ fn expansion_output_fixture(
       start_bounded_row_window(
         control,
         generated,
-        read,
+        input,
         1,
         run_limits().input_values,
         output_values,
@@ -179,7 +201,7 @@ fn expansion_output_fixture(
       ).unwrap(),
     )
   }
-  (control, execution, Some(source))
+  (control, execution, source)
 }
 
 ///|
@@ -357,7 +379,16 @@ test "expansion output stops inside recheck and charge without releasing inputs"
 
 ///|
 test "expansion output keeps exact node byte and work limits" {
-  for kind in 0..<4 {
+  for
+    (kind, input_mode) in [
+      (0, CompletedProducer),
+      (1, CompletedProducer),
+      (1, DirectSuppliedInput),
+      (2, CompletedProducer),
+      (2, DirectSuppliedInput),
+      (3, CompletedProducer),
+      (3, DirectSuppliedInput),
+    ] {
     for short in -1..<3 {
       let exact = expansion_output_limits(kind)
       let limits = {
@@ -366,7 +397,7 @@ test "expansion output keeps exact node byte and work limits" {
         max_depth: exact.max_depth,
         max_work: exact.max_work - (if short == 2 { 1 } else { 0 }),
       }
-      let (_, active, _) = expansion_output_fixture(kind, limits)
+      let (_, active, _) = expansion_output_fixture(kind, limits, input_mode~)
       let mut terminal = false
       for _ in 0..<30000 {
         match advance_expansion_output(active) {

@@ -28,13 +28,16 @@ pub(all) enum SequenceRunIssue {
   MixedExecutionConfiguration
   UnsupportedRowComparison(Int32, @schema.FieldName)
   BoundedProvider(Int32, BoundedProviderFailure)
+  SerializationInput(ClientSerializationInputIssue)
 }
 
 ///|
 /// Preserve the existing terminal classification for provider refusals
 /// previously projected as InputSet, while retaining their original cause.
 pub fn SequenceRunIssue::is_unclassified_provider_refusal(self : Self) -> Bool {
-  self is InputSet || self is BoundedProvider(_, _)
+  self is InputSet ||
+  self is BoundedProvider(_, _) ||
+  self is SerializationInput(_)
 }
 
 ///|

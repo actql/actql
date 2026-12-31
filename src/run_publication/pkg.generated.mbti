@@ -2191,6 +2191,7 @@ pub(all) enum ContentSerializationIssue {
   ContentClosed
   ContentBusy
 }
+pub fn ContentSerializationIssue::diagnostic_name(Self) -> String
 
 type ContentSerializationProfile
 

@@ -306,7 +306,7 @@ fn assert_terminal_model_content_input_evidence(
   guard @execution.start_bounded_binding_rows(
       @bounded.control(),
       sort,
-      producer,
+      @execution.trusted_output_relation_input(producer),
       1,
       value_limits,
       value_limits,

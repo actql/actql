@@ -113,7 +113,7 @@ fn bounded_unpivot_fixture(
   let execution = start_bounded_unpivot(
     control,
     generated,
-    read,
+    trusted_output_relation_input(read),
     max_rows,
     input_values,
     run_limits().output_values,
@@ -577,7 +577,7 @@ test "unpivot borrows original text array and object backing through funded tran
       )
       active.val = Some(execution)
       let source_column = unpivot_fixture_column(
-        unpivot_input_schema(execution.state.input),
+        fixed_relation_read_schema(execution.state.input),
         "payload",
       )
       let output_column = unpivot_fixture_column(
@@ -589,7 +589,11 @@ test "unpivot borrows original text array and object backing through funded tran
         "metric",
       )
       assert_true(source_column >= 0 && output_column >= 0 && label_column >= 0)
-      let original = unpivot_input_cell(execution.state.input, 0, source_column).unwrap()
+      let original = fixed_relation_read_cell(
+        execution.state.input,
+        0,
+        source_column,
+      ).unwrap()
       let mut accepted = None
       let mut done = false
       for _ in 0..<10000 {

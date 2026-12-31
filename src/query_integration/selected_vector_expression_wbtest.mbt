@@ -15,7 +15,7 @@ test "registered VecA provider runs selected scalar steps at their original coor
       let active = @execution.start_bounded_binding_rows(
         @bounded.control(),
         selected,
-        original_read,
+        @execution.trusted_output_relation_input(original_read),
         10,
         limits.local_execution.rows.input_values,
         limits.local_execution.rows.output_values,

@@ -41,7 +41,7 @@ test "stopped selected Filter exposes only counted private retirement" {
   let active = start_bounded_binding_rows(
     control,
     generated,
-    read,
+    trusted_output_relation_input(read),
     100,
     run_limits().input_values,
     run_limits().output_values,

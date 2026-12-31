@@ -77,36 +77,22 @@ fn selected_binding_rows_execution(
   max_value_bytes : Int32,
   step : Int32,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
-  let control = @bounded.control()
-  let started = match input {
-    RelationInput(read) =>
-      @execution.start_bounded_binding_rows(
-        control,
-        sequence,
-        read,
-        execution.rows.max_rows,
-        execution.rows.input_values,
-        execution.rows.output_values,
-        execution.max_work,
-        execution.max_frames,
-        execution.rows.operation_entries,
-        max_value_bytes,
-      )
-    SuppliedRelationInput(read) =>
-      @execution.start_bounded_binding_rows_supplied(
-        control,
-        sequence,
-        read,
-        execution.rows.max_rows,
-        execution.rows.input_values,
-        execution.rows.output_values,
-        execution.max_work,
-        execution.max_frames,
-        execution.rows.operation_entries,
-        max_value_bytes,
-      )
-    CarrierInput(_) => return Err(@connector.Execution(@execution.InputSet))
+  guard managed_provider_trusted_relation(input) is Some(input) else {
+    return Err(@connector.Execution(@execution.InputSet))
   }
+  let control = @bounded.control()
+  let started = @execution.start_bounded_binding_rows(
+    control,
+    sequence,
+    input,
+    execution.rows.max_rows,
+    execution.rows.input_values,
+    execution.rows.output_values,
+    execution.max_work,
+    execution.max_frames,
+    execution.rows.operation_entries,
+    max_value_bytes,
+  )
   let active = match started {
     Ok(value) => value
     Err(issue) => return Err(selected_binding_rows_issue(issue, step))

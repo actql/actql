@@ -111,7 +111,7 @@ test "captured projection consumes the acquisition port before publishing its la
   let rows = @execution.start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    input,
+    @execution.trusted_output_relation_input(input),
     100,
     limits.local_execution.rows.input_values,
     limits.local_execution.rows.output_values,

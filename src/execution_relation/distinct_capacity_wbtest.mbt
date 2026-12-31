@@ -115,7 +115,7 @@ test "scalar DISTINCT constructor keeps original NULL Text order work and cleanu
   let execution = start_bounded_binding_rows(
     control,
     generated,
-    input,
+    trusted_output_relation_input(input),
     100,
     run_limits().input_values,
     run_limits().output_values,
@@ -145,7 +145,7 @@ test "scalar DISTINCT constructor keeps original NULL Text order work and cleanu
   let limited = start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    input,
+    trusted_output_relation_input(input),
     100,
     run_limits().input_values,
     run_limits().output_values,

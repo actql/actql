@@ -229,10 +229,10 @@ test "bounded selected rows retain supplied input provenance" {
     1000,
   ).unwrap()
   let control = @bounded.control()
-  let active = start_bounded_binding_rows_supplied(
+  let active = start_bounded_binding_rows(
     control,
     generated,
-    read,
+    trusted_output_supplied_relation_input(read),
     1,
     { max_nodes: 100, max_text_bytes: 100, max_depth: 10, max_work: 200, },
     { max_nodes: 100, max_text_bytes: 100, max_depth: 10, max_work: 200, },
@@ -336,10 +336,10 @@ test "bounded supplied projection admits exact work and workspace" {
     1000,
   ).unwrap()
   for (work, slots, succeeds) in [(4, 14, true), (3, 14, false), (4, 13, false)] {
-    let started = start_bounded_binding_rows_supplied(
+    let started = start_bounded_binding_rows(
       @bounded.control(),
       generated,
-      read,
+      trusted_output_supplied_relation_input(read),
       1,
       { max_nodes: 100, max_text_bytes: 100, max_depth: 10, max_work: 200, },
       { max_nodes: 100, max_text_bytes: 100, max_depth: 10, max_work: 200, },
@@ -412,10 +412,10 @@ fn long_supplied_projection_fixture(
     1000,
   ).unwrap()
   let control = @bounded.control()
-  let active = start_bounded_binding_rows_supplied(
+  let active = start_bounded_binding_rows(
     control,
     constrain(generated),
-    read,
+    trusted_output_supplied_relation_input(read),
     1,
     { max_nodes: 10, max_text_bytes: 5000, max_depth: 10, max_work: 6000, },
     {
@@ -582,10 +582,10 @@ fn nested_supplied_projection_fixture(
     1000,
   ).unwrap()
   let control = @bounded.control()
-  let active = start_bounded_binding_rows_supplied(
+  let active = start_bounded_binding_rows(
     control,
     generated,
-    read,
+    trusted_output_supplied_relation_input(read),
     1,
     limits,
     {

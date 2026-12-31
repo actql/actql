@@ -411,7 +411,7 @@ pub fn bind_client_run_observation_plan(ClientRunObservationOriginals, ClientRun
 
 pub fn bind_client_saved_effect_target_authorization(@execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, @checkpoint_runtime.ResumedApproval, String, Array[@checkpoint_runtime.CheckpointRequirement]) -> Result[@execution_authorization.DispatchAuthorization, @execution_authorization.DispatchBindingIssue]
 
-pub fn bind_client_serialization_completed_input(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, @run_publication.ContentByteEncoder, producer? : @execution_relation.ProducerRead?) -> Result[ClientSerializationInput, ClientSerializationInputIssue]
+pub fn bind_client_serialization_completed_input(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, @run_publication.ContentByteEncoder, producer? : @execution_relation.ProducerRead?) -> Result[ClientSerializationInput, @execution_relation.ClientSerializationInputIssue]
 
 pub fn bind_client_serialization_input_identity(ClientCompiledRun, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
@@ -4057,13 +4057,13 @@ pub fn start_client_original_keyed_prefix_lookup(ClientModelReadScope, ClientCom
 
 pub fn start_client_result_transformation(ClientResultTransformation, @execution_relation.CompletedOutput, PublicationOutputExportLimits) -> Result[ClientResultTransformationPreparation, ClientResultTransformationIssue]
 
-pub fn start_client_serialization_completed_row(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, Int32, @run_publication.ContentByteEncoder) -> Result[Unit, ClientSerializationInputIssue]
+pub fn start_client_serialization_completed_row(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, Int32, @run_publication.ContentByteEncoder) -> Result[Unit, @execution_relation.ClientSerializationInputIssue]
 
 pub fn start_client_serialization_encoder(@lowering_relation.PreparedSerialization, max_rows~ : Int32, max_bytes~ : Int32, max_value_nodes~ : Int32, max_value_depth~ : Int32, max_frames~ : Int32) -> Result[@run_publication.ContentByteEncoder, @run_publication.ContentSerializationIssue]
 
 pub fn start_client_serialization_input_identity(ClientSerializationInput, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32) -> Result[@execution_relation.CompletedRelationIdentityScan, @execution_relation.CompletedExportIssue]
 
-pub fn start_client_serialization_input_row(ClientSerializationInput, Int32) -> Result[Unit, ClientSerializationInputIssue]
+pub fn start_client_serialization_input_row(ClientSerializationInput, Int32) -> Result[Unit, @execution_relation.ClientSerializationInputIssue]
 
 pub fn start_result_publication_export(@execution_relation.CompletedOutput, @execution_relation.ManagedResultOccurrence, @run_publication.PublicationContract, PublicationOutputExportLimits) -> Result[ClientResultTransformationPreparation, ClientResultTransformationIssue]
 
@@ -9281,17 +9281,6 @@ type ClientSerializationInput
 
 type ClientSerializationInputEvidence
 
-pub(all) enum ClientSerializationInputIssue {
-  ForeignInput
-  InputUnavailable
-  RepresentationUnavailable
-  InvalidRow
-  RowLimit
-  ProfileMismatch
-  InputOrderUnfulfilled
-  Encoding(@run_publication.ContentSerializationIssue)
-}
-
 pub(all) enum ClientSerializationOutputIssue {
   GenerationIncomplete
   ForeignReference
@@ -9352,7 +9341,7 @@ pub(all) struct ClientSerializationWholeCapture {
 }
 
 pub(all) enum ClientSerializationWriteIssue[Cause] {
-  Row(ClientSerializationInputIssue)
+  Row(@execution_relation.ClientSerializationInputIssue)
   Encoding(@run_publication.ContentSerializationIssue)
   Write(Cause)
   WorkExhausted
@@ -10267,6 +10256,8 @@ pub using @startup {type ClientNativeLocalRuntimeMember}
 pub using @remote_site_protocol {type RemoteRetainedInputDestination as ClientRetainedInputDestination}
 
 pub type ClientSavedResultJournal[Mark, Evidence, Attempt, Cause] = ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]]
+
+pub using @execution_relation {type ClientSerializationInputIssue}
 
 pub type ClientValuesRunMaterialsLimits = ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]
 

@@ -105,7 +105,7 @@ fn window_metadata_fixture(
   start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    input,
+    trusted_output_relation_input(input),
     100,
     run_limits().input_values,
     run_limits().output_values,

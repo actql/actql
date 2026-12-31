@@ -71,7 +71,7 @@ fn borrowed_json_path_fixture(
   start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    read,
+    trusted_output_relation_input(read),
     1,
     run_limits().input_values,
     run_limits().output_values,

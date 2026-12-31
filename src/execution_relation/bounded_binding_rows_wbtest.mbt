@@ -313,7 +313,7 @@ fn bounded_binding_rows_fixture(
   let execution = start_bounded_binding_rows(
     control,
     generated,
-    input,
+    trusted_output_relation_input(input),
     100,
     input_limits.unwrap_or_else(() => run_limits().input_values),
     run_limits().output_values,
@@ -1503,7 +1503,7 @@ fn bounded_binding_rows_ordered_fixture() -> (
   let execution = start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    input,
+    trusted_output_relation_input(input),
     100,
     run_limits().input_values,
     run_limits().output_values,
@@ -1594,7 +1594,7 @@ fn bounded_binding_rows_keyed_take_fixture(
   let execution = start_bounded_binding_rows(
     @bounded.control(),
     generated,
-    input,
+    trusted_output_relation_input(input),
     100,
     run_limits().input_values,
     output_limits.unwrap_or_else(() => run_limits().output_values),
@@ -3798,7 +3798,7 @@ fn exercise_shared_projection_release_order(
   let first = start_bounded_binding_rows(
     @bounded.control(),
     first,
-    input,
+    trusted_output_relation_input(input),
     1,
     limits.input_values,
     limits.output_values,
@@ -3852,7 +3852,7 @@ fn exercise_shared_projection_release_order(
   let allowed = start_bounded_binding_rows(
     @bounded.control(),
     second,
-    input,
+    trusted_output_relation_input(input),
     1,
     limits.input_values,
     { ..limits.output_values, max_nodes: 3, },
@@ -3919,7 +3919,7 @@ fn exercise_shared_projection_release_order(
     let trial = start_bounded_binding_rows(
       control,
       second,
-      input,
+      trusted_output_relation_input(input),
       1,
       limits.input_values,
       { ..limits.output_values, max_nodes: if mode == 0 { 2 } else { 3 }, },

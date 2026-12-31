@@ -188,23 +188,6 @@ fn bounded_binding_same_admitted_contract(
 }
 
 ///|
-fn fixed_relation_read_from_trusted(
-  input : TrustedOutputInput,
-) -> FixedRelationRead? {
-  match input.value {
-    RelationInput(read) => Some(CompletedRelation(read))
-    SuppliedRelationInput(read) => Some(SuppliedRelation(read))
-    CarrierInput(_) => None
-  }
-}
-
-///|
-fn bounded_binding_input_available(input : FixedRelationRead) -> Bool {
-  fixed_relation_read_available(input) &&
-  fixed_relation_read_has_cell_access(input)
-}
-
-///|
 priv struct BoundedBindingRow {
   input : FixedRelationRead
   row : Int32
@@ -4096,7 +4079,7 @@ fn bounded_binding_rows_step(
 pub fn start_bounded_binding_rows(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  input : ProducerRead,
+  input : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   values : ValueLimits,
@@ -4105,62 +4088,9 @@ pub fn start_bounded_binding_rows(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue] {
-  start_bounded_binding_rows_with_input(
-    engine,
-    generated,
-    CompletedRelation(input),
-    max_rows,
-    input_values,
-    values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
-}
-
-///|
-/// A supplied Local input keeps its own exact checked binding. It is not
-/// converted into, or charged as, a completed upstream Relation.
-pub fn start_bounded_binding_rows_supplied(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : SuppliedRelationRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue] {
-  start_bounded_binding_rows_with_input(
-    engine,
-    generated,
-    SuppliedRelation(input),
-    max_rows,
-    input_values,
-    values,
-    max_work,
-    max_frames,
-    max_entries,
-    max_name_bytes,
-  )
-}
-
-///|
-fn start_bounded_binding_rows_with_input(
-  engine : @bounded.Control,
-  generated : GeneratedSequence,
-  input : FixedRelationRead,
-  max_rows : Int32,
-  input_values : ValueLimits,
-  values : ValueLimits,
-  max_work : Int32,
-  max_frames : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue] {
+  guard fixed_relation_read_from_trusted(input) is Some(input) else {
+    return Err(InvalidExecution)
+  }
   if max_rows < 0 ||
     max_work < 0 ||
     max_frames < 0 ||

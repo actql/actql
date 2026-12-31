@@ -25,10 +25,10 @@ fn bounded_lag_fixture(
     10000,
   ).unwrap()
   let control = @bounded.control()
-  let active = start_bounded_binding_rows_supplied(
+  let active = start_bounded_binding_rows(
     control,
     generated,
-    read,
+    trusted_output_supplied_relation_input(read),
     rows.length(),
     run_limits().input_values,
     run_limits().output_values,
