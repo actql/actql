@@ -116,11 +116,14 @@ const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
 assert(checkout.clean && checkout.revision === sourceSha, 'Use the exact clean acceptance source');
 const artifact = await admitInstalledNativeArtifact(platformPackage, sourceSha);
 const localNode = join(consumer, 'node_modules/@actql/local-node');
-const sdkArtifact = JSON.parse(await readFile(join(localNode, '_build/local-runtime/artifact.json'), 'utf8'));
-assert.equal(sdkArtifact.sourceSha, sourceSha);
-assert.equal(sdkArtifact.localRuntime.sha256, artifact.localRuntime?.sha256);
+const internalCliOnly = internalResult?.transport === 'cli';
+if (!internalCliOnly) {
+  const sdkArtifact = JSON.parse(await readFile(join(localNode, '_build/local-runtime/artifact.json'), 'utf8'));
+  assert.equal(sdkArtifact.sourceSha, sourceSha);
+  assert.equal(sdkArtifact.localRuntime.sha256, artifact.localRuntime?.sha256);
+}
 const {DuckDBInstance}: typeof import('@duckdb/node-api') =
-  createRequire(join(localNode, 'package.json'))('@duckdb/node-api');
+  createRequire(join(internalCliOnly ? consumer : localNode, 'package.json'))('@duckdb/node-api');
 const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
 const execFileAsync = promisify(execFile);
 const scratch = await createOwnedScratch({parent: await realpath(tmpdir()), prefix: 'actql-installed-source-interop-',
