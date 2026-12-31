@@ -1073,7 +1073,15 @@ test "one installed engine document selects a unique checked contract before app
 test "installed Engine Model lends its checked Query receiver to recovery without a physical reader" {
   let declaration = source_policy_declaration()
   let view = declaration.views[0]
-  let (_, _, prepared) = source_policy_preparation(declaration~)
+  let document =
+    $|{"version":"actql/0.1","id":"model-engine-query","stages":[{"id":"read","inputs":{"source":{"connector":\{Json::string(declaration.connector_id).stringify()},"resource":"records"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"kept"}],"results":{"rows":{"from":"kept","fields":["id"]}}}],"results":{"rows":{"from":{"stage":"read","result":"rows"}}}}
+  let prepared = @host.prepare_effect_free_client_program(
+    document,
+    Json,
+    source_policy_environment(declaration~),
+    None,
+    @host.client_standard_program_preparation_limits(),
+  ).unwrap()
   let sources = model_conformance_original(
     view.source_ref,
     view.view_cid,

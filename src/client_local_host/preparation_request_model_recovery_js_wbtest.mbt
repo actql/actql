@@ -1547,7 +1547,7 @@ fn check_recovered_query_before_snapshot(
     ).unwrap()
   }
   let (before_r, before_e) = initial_extent()
-  let start : Result[Int64, String] = collect_request_native_query_capture_inputs(
+  let start : Result[(Int64, Array[String]), String] = collect_request_native_query_capture_inputs(
     f.parent,
     f.input,
     f.prepared,
@@ -1555,10 +1555,16 @@ fn check_recovered_query_before_snapshot(
     reads[:],
     query,
     evidence,
-    protocols => Ok(collect(protocols)),
+    protocols => {
+      let (actual, captures) = collect(protocols)
+      let requirements = captures.map(capture => {
+        @planning.query_requirement_cid(capture.requirement)
+      })
+      Ok(((actual, requirements), captures))
+    },
     _ => "start",
   )
-  let initial_actual = start.unwrap()
+  let (initial_actual, initial_requirements) = start.unwrap()
   let (after_r, after_e) = initial_extent()
   let result : Result[(Int64, ClientInstalledCapturePlanSources), String] = collect_recovered_request_native_query_inputs(
     owner,
@@ -1602,6 +1608,12 @@ fn check_recovered_query_before_snapshot(
     actual -
     e
   assert_eq(initial_actual, actual)
+  assert_eq(
+    captures.queries.map(capture => {
+      @planning.query_requirement_cid(capture.requirement)
+    }),
+    initial_requirements,
+  )
   assert_eq(after_r - before_r, retained - base)
   assert_eq(after_e - before_e, working - base)
   assert_eq(extent(), (retained, Int64::max(peak, working)))
