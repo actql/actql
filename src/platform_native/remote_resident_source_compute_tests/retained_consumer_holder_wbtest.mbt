@@ -217,6 +217,19 @@ fn retained_consumer_holder_case(
     assert_eq(@site.site_status(site), before)
     assert_true(handoff.result() is Ok(_))
   }
+  if effect_materials is None {
+    let foreign_admission = {
+      ..admission,
+      source: Some(("connector://other/source#v", "sha256:" + "0".repeat(64))),
+    }
+    assert_true(
+      @resident.resident_retained_consumer_producer_identity(
+        foreign_admission, poll, at,
+      )
+      is Err(@resident.Refused(@resident_protocol.ForeignSource)),
+    )
+    assert_eq(@site.site_status(site), before)
+  }
   let owner = prepare(poll, at).unwrap()
   let duplicate = prepare(poll, at).unwrap()
   assert_true(physical_equal(owner, duplicate))
@@ -605,172 +618,71 @@ fn retained_consumer_holder_case(
   }
   let attempt = @remote.dispatch_request_attempt_identity(dispatch).unwrap()
   let missing_intent = "sha256:" + "e".repeat(64)
-  if effect_materials is Some(effect) {
-    // Computation output remains private. An ordinary public Output entry
-    // cannot admit the original Effect Run or manufacture its publication.
-    let denied = @resident.prepare_resident_saved_output(
-      journal,
-      site,
-      admission,
-      delegated,
-      attempt,
-      missing_intent,
-      () => at,
-      () => true,
+  let result = @publication.prepare_result_definition(
+    @host.prepared_client_identity(materials.prepared).program_definition_cid,
+    "answer",
+  ).unwrap()
+  let recorded = @publication.prepare_recorded_run_publication(
+    materials.admission,
+    materials.run_definition,
+    result,
+  ).unwrap()
+  let saved_revision = @remote.dispatch_record_revision(
+    journal.require(dispatch).unwrap(),
+  )
+  let site_before_report = @site.site_status(site)
+  let prepare_report = (site, delegation, attempt, current_time, current) => {
+    @resident.prepare_resident_recorded_output(
+      journal, site, recorded, delegation, attempt, missing_intent, current_time,
+      current,
     )
-    if effect.normalization is Some(_) {
-      // Ordinary saved materials now restore admitted Pure/Model journals.
-      // This SAME Effect Program is refused by Effect-free preparation before
-      // journal restoration; keep the original journal and exact refusal.
-      assert_true(
-        denied
-        is Err(
-          @resident.Refused(
-            @resident_protocol.MaterialsRejected(
-              @host.ClientValuesRunMaterialsIssue::MaterialsProgram(
-                @host.ClientProgramPreparationIssue::EffectNotSupported(_),
-              ),
-            ),
-          ),
-        ),
-        // Keep the original expected refusal above. Render only closed
-        // constructors and known evidence labels, never materials or paths.
-        msg=match denied {
-          Ok(_) => "saved-output:unexpected-success"
-          Err(@resident.Refused(@resident_protocol.MaterialsRejected(issue))) =>
-            match issue {
-              @host.MaterialsMalformed => "saved-output:materials-malformed"
-              @host.MaterialsEnvironment => "saved-output:materials-environment"
-              @host.MaterialsParameters => "saved-output:materials-parameters"
-              @host.MaterialsProgram(@host.EffectNotSupported(_)) =>
-                "saved-output:program-effect-not-supported"
-              @host.MaterialsProgram(_) => "saved-output:materials-program"
-              @host.MaterialsEvidence(name) =>
-                match name {
-                  "normalization_journal"
-                  | "effect_target_selections"
-                  | "prepared_invocation"
-                  | "infer_native_read_profile"
-                  | "source_free_result_policy"
-                  | "infer_execution_contract"
-                  | "infer_execution_contracts" =>
-                    "saved-output:materials-evidence:" + name
-                  _ => "saved-output:materials-evidence:unreported-name"
-                }
-              @host.MaterialsAdmission(_) => "saved-output:materials-admission"
-              @host.MaterialsDefinition(_) =>
-                "saved-output:materials-definition"
-              @host.MaterialsRunMismatch =>
-                "saved-output:materials-run-mismatch"
-              @host.MaterialsConstructionRefused(_) =>
-                "saved-output:materials-construction-refused"
-              @host.MaterialsEncoding(_, _) => "saved-output:materials-encoding"
-              @host.MaterialsNormalization(_) =>
-                "saved-output:materials-normalization"
-            }
-          Err(@resident.Refused(@resident_protocol.TaskMaterialsRejected(_))) =>
-            "saved-output:task-materials-rejected"
-          Err(@resident.Refused(_)) => "saved-output:other-refusal"
-          Err(@resident.EnvelopeMissing) => "saved-output:envelope-missing"
-          Err(_) => "saved-output:other-host-issue"
-        },
-      )
+  }
+  if effect_materials is Some(_) {
+    // This real Effect output has no public Result. The ordinary publication
+    // evidence carried by this fixture belongs to a different Run.
+    assert_eq(executed.result_definition_cid, None)
+    assert_true(
+      prepare_report(site, delegated, attempt, () => at, () => true)
+      is Err(@resident.Protocol(@remote.DispatchIdentityMismatch)),
+    )
+  } else {
+    if chain_task == Some(1) {
+      // The intermediate file is available only as the original retained
+      // producer. The final Result's evidence cannot create an Output intent.
+      assert_eq(executed.result_definition_cid, None)
     } else {
-      assert_true(
-        denied
-        is Err(
-          @resident.Refused(
-            @resident_protocol.MaterialsRejected(
-              @host.ClientValuesRunMaterialsIssue::MaterialsProgram(
-                @host.ClientProgramPreparationIssue::EffectNotSupported(_),
-              ),
-            ),
-          ),
-        ),
+      assert_eq(
+        executed.result_definition_cid,
+        Some(@publication.recorded_run_publication_result_cid(recorded)),
       )
     }
-  } else if chain_task != Some(1) {
-    let saved_revision = @remote.dispatch_record_revision(
-      journal.require(dispatch).unwrap(),
-    )
     assert_true(
-      @resident.prepare_resident_saved_output(
-        journal,
-        site,
-        admission,
-        delegated,
-        attempt,
-        missing_intent,
-        () => at,
-        () => true,
-      )
+      prepare_report(site, delegated, attempt, () => at, () => true)
       is Err(@resident.Runtime(@runtime.CompletedRestorationPending)),
     )
     assert_true(
-      @resident.prepare_resident_saved_output(
-        journal,
-        site,
-        admission,
-        delegated,
-        attempt,
-        missing_intent,
-        () => at,
-        () => false,
-      )
+      prepare_report(site, delegated, attempt, () => at, () => false)
       is Err(@resident.Refused(@resident_protocol.NotCurrent)),
     )
     assert_true(
-      @resident.prepare_resident_saved_output(
-        journal,
-        site,
-        admission,
-        delegated,
-        "another-attempt",
-        missing_intent,
-        () => at,
-        () => true,
-      )
+      prepare_report(site, delegated, "another-attempt", () => at, () => true)
       is Err(@resident.EnvelopeMissing),
     )
     assert_true(
-      @resident.prepare_resident_saved_output(
-        journal,
+      prepare_report(
         site,
-        {
-          ..admission,
-          source: Some(
-            ("connector://other/source#v", "sha256:" + "0".repeat(64)),
-          ),
-        },
-        delegated,
-        attempt,
-        missing_intent,
-        () => at,
-        () => true,
-      )
-      is Err(@resident.Refused(@resident_protocol.ForeignSource)),
-    )
-    assert_true(
-      @resident.prepare_resident_saved_output(
-        journal,
-        site,
-        admission,
         { ..delegated, coordinator_authority: "foreign-coordinator", },
         attempt,
-        missing_intent,
         () => at,
         () => true,
       )
       is Err(@resident.Refused(@resident_protocol.NotCurrent)),
     )
     assert_true(
-      @resident.prepare_resident_saved_output(
-        journal,
+      prepare_report(
         site,
-        admission,
         delegated,
         attempt,
-        missing_intent,
         () => "2100-01-01T00:00:00.000Z",
         () => true,
       )
@@ -786,41 +698,18 @@ fn retained_consumer_holder_case(
       1048576L,
     ).unwrap()
     assert_true(
-      @resident.prepare_resident_saved_output(
-        journal,
-        foreign_site,
-        admission,
-        delegated,
-        attempt,
-        missing_intent,
-        () => at,
-        () => true,
-      )
+      prepare_report(foreign_site, delegated, attempt, () => at, () => true)
       is Err(@resident.Refused(@resident_protocol.NotCurrent)),
     )
-    assert_eq(
-      @remote.dispatch_record_revision(journal.require(dispatch).unwrap()),
-      saved_revision,
-    )
-    assert_eq(entries.val, 1)
-    assert_true(journal.pending_output_intents().unwrap().is_empty())
-  } else {
-    // The intermediate file is a retained producer, never this Run's Named
-    // Result. Restoring a saved public Output cannot select its local slot.
-    assert_true(
-      @resident.prepare_resident_saved_output(
-        journal,
-        site,
-        admission,
-        delegated,
-        attempt,
-        missing_intent,
-        () => at,
-        () => true,
-      )
-      is Err(@resident.Refused(@resident_protocol.UnsupportedTask)),
-    )
   }
+  assert_eq(
+    @remote.dispatch_record_revision(journal.require(dispatch).unwrap()),
+    saved_revision,
+  )
+  assert_eq(@site.site_status(site), site_before_report)
+  assert_eq(entries.val, 1)
+  assert_eq(borrows.val, 1)
+  assert_true(journal.pending_output_intents().unwrap().is_empty())
   // Completion must name the original file custody before it is available for
   // Output. A process-local completion alone cannot survive holder loss.
   let custody = @dispatch_journal.recovered_site_dispatch_file_custody(

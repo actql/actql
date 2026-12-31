@@ -112,6 +112,29 @@ pub fn Database::compare_exchange(
 }
 
 ///|
+/// Accept a replacement only at the next revision, and a collision only when
+/// the exact replacement is already present. The caller owns its transaction
+/// and still has to confirm COMMIT before publishing a transition.
+pub fn Database::compare_exchange_or_exact_replay(
+  self : Database,
+  scope : String,
+  key : String,
+  expected_revision : Int64,
+  body : Bytes,
+) -> Result[Bool, NativeSqliteIssue] {
+  match self.compare_exchange(scope, key, expected_revision, body) {
+    Ok(revision) => Ok(revision == expected_revision + 1L)
+    Err(Collision) =>
+      self
+      .read(scope, key)
+      .map(value => {
+        value.revision == expected_revision + 1L && value.body == body
+      })
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 /// Remove the exact original row in the caller's own active Write, without
 /// acknowledging its COMMIT or changing its reservation.
 pub fn Database::remove_exact(

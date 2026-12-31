@@ -11,112 +11,6 @@ pub struct ResidentSavedOutput {
 }
 
 ///|
-/// Admit the original checked consumer and saved Output without selecting an
-/// executor, acquiring Source, claiming start or reconstructing output bytes.
-/// The caller's Site and exclusive-slot ports must inspect current ownership.
-pub fn prepare_resident_saved_output(
-  journal : @journal.Journal,
-  site : @site.ExecutionSite,
-  admission : ResidentRunAdmission,
-  delegation : @resident.ResidentSiteDelegation,
-  attempt : String,
-  intent_key : String,
-  current_time : () -> String,
-  exclusive_current : () -> Bool,
-) -> Result[ResidentSavedOutput, ResidentHostIssue] {
-  if !exclusive_current() {
-    return Err(Refused(@resident.NotCurrent))
-  }
-  let envelope = match journal.dispatch_envelope(attempt) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(EnvelopeMissing)
-    Err(issue) => return Err(Journal(issue))
-  }
-  let dispatch = match @remote.admit_remote_poll_dispatch_json(envelope) {
-    Ok(value) => value
-    Err(issue) => return Err(Protocol(issue))
-  }
-  let request = @remote.remote_poll_dispatch_request(dispatch)
-  if @remote.dispatch_request_attempt_identity(request) != Ok(attempt) {
-    return Err(EnvelopeMissing)
-  }
-  guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(body) else {
-    return Err(EnvelopeMissing)
-  }
-  let materials = match rebuild_materials(admission, request, body) {
-    Ok(value) => value
-    Err(issue) => return Err(Refused(issue))
-  }
-  guard admission.source is Some(configured) &&
-    resident_retained_task_index(materials, request) is Some((task, selection)) else {
-    return Err(Refused(@resident.UnsupportedTask))
-  }
-  if !resident_retained_source_matches(selection, configured) {
-    return Err(Refused(@resident.ForeignSource))
-  }
-  let fragment = match
-    @host.issue_prepared_client_task_fragment(
-      materials.prepared,
-      task,
-      admission.limits.sequence,
-      admission.limits.max_evidence_bytes,
-      admission.limits.max_evidence_nodes,
-      admission.limits.max_evidence_depth,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Refused(@resident.UnsupportedTask))
-  }
-  if @remote.dispatch_request_task_scope(request) !=
-    (
-      @publication.publication_contract_identity(materials.run_definition),
-      @host.client_task_fragment_node_id(fragment),
-    ) ||
-    !@remote.remote_input_binding_matches_dispatch(
-      @remote.remote_poll_dispatch_input_binding(dispatch),
-      request,
-    ) {
-    return Err(Protocol(@remote.DispatchIdentityMismatch))
-  }
-  let scope = @remote.dispatch_request_execution_scope(request)
-  let current = () => {
-    exclusive_current() &&
-    @site.site_key(site) == scope[0] &&
-    @site.site_generation(site).to_string() == scope[1] &&
-    @site.site_runtime_revision(site) == scope[2] &&
-    @site.site_binding_current(
-      site,
-      @site.site_generation(site),
-      delegation.runtime_bundle_cid,
-    ) &&
-    @resident.check_resident_dispatch_delegation(
-      delegation,
-      request,
-      @site.site_generation(site),
-    )
-    is Ok(_) &&
-    @resident.check_resident_materials_current(materials, current_time())
-    is Ok(_) &&
-    journal.cancellation_requested(request) is Ok(false)
-  }
-  if !current() {
-    return Err(Refused(@resident.NotCurrent))
-  }
-  guard resident_task_result_definitions(materials.prepared, task)
-    is Ok(definitions) &&
-    !definitions.is_empty() else {
-    return Err(Refused(@resident.UnsupportedTask))
-  }
-  prepare_saved_output_custody(
-    journal,
-    request,
-    intent_key,
-    delegation.coordinator_authority,
-    definitions,
-    current,
-  )
-}
-
-///|
 /// A dispatch owns the Named Results of its admitted graph task. Names and
 /// task identities both come from that graph, as in the captured export.
 fn resident_task_result_definitions(
@@ -213,7 +107,7 @@ pub fn prepare_resident_recorded_output(
     request,
     intent_key,
     delegation.coordinator_authority,
-    [@publication.recorded_run_publication_result_cid(recorded)],
+    @publication.recorded_run_publication_result_cid(recorded),
     current,
   )
 }
@@ -256,14 +150,14 @@ fn admit_resident_recorded_output_envelope(
 }
 
 ///|
-/// Both callers require the same restored completed custody, exact reserved
+/// Require restored completed custody, the exact reserved
 /// intent and sealed payload responsibility before report recovery can begin.
 fn prepare_saved_output_custody(
   journal : @journal.Journal,
   request : @remote.DispatchRequest,
   intent_key : String,
   authority : String,
-  result_definitions : Array[String],
+  result_definition : String,
   current : () -> Bool,
 ) -> Result[ResidentSavedOutput, ResidentHostIssue] {
   if !current() {
@@ -296,7 +190,7 @@ fn prepare_saved_output_custody(
   let selection = @remote.remote_output_intent_projection(
     @remote.remote_poll_output_intent(output),
   )
-  if !result_definitions.contains(selection.result_definition_cid) ||
+  if selection.result_definition_cid != result_definition ||
     selection.coordinator_authority != authority {
     return Err(Protocol(@remote.DispatchIdentityMismatch))
   }

@@ -118,8 +118,6 @@ pub fn prepare_resident_saved_cancelled_receiver_cleanup(@remote_journal.Journal
 
 pub fn prepare_resident_saved_input_cleanup(@remote_journal.Journal, @remote_transfer_journal.Journal, @filesystem.Root?, ResidentRunAdmission, @remote_site_protocol.DispatchRequest, Int64, () -> Bool, recorded_source? : @actql/actql/run_publication.RecordedRunPublication?) -> Result[(() -> Bool)?, ResidentHostIssue]
 
-pub fn prepare_resident_saved_output(@remote_journal.Journal, @execution_site.ExecutionSite, ResidentRunAdmission, @remote_resident_site.ResidentSiteDelegation, String, String, () -> String, () -> Bool) -> Result[ResidentSavedOutput, ResidentHostIssue]
-
 pub fn prepare_resident_source_inputs(@run_publication_host.PreparedClientProgram, ResidentSourceComputeConfiguration, Array[ResidentSourceConfiguration], requirements? : Array[@query_planning.QueryRequirement], plan? : @client_local_host.ClientInstalledManagedCapturePlan, catalog_sources? : Array[ResidentPhysicalSourceInput]) -> Result[ResidentPreparedSourceInputs, ResidentSourceComputeIssue]
 
 pub fn[T] prepare_resident_source_occurrences(@run_publication_host.PreparedClientProgram, Array[T], (T) -> (String, String), (T) -> String, @client_local_host.ClientInstalledSequenceContracts, String, ResidentSourceRequirements) -> Result[Array[(Int32, T, @query_planning.QueryRequirement)], ResidentSourceComputeIssue]

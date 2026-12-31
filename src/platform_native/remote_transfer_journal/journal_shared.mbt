@@ -1728,19 +1728,13 @@ pub fn Journal::commit_transition(
     Err(issue) => return Err(Physical(issue.issue))
   }
   let durable = match
-    self.database.compare_exchange(
+    self.database.compare_exchange_or_exact_replay(
       "remote_transfer",
       key,
       expected.to_int64(),
       body,
     ) {
-    Ok(revision) => revision == expected.to_int64() + 1L
-    Err(@sqlite.Collision) =>
-      match self.database.read("remote_transfer", key) {
-        Ok(value) =>
-          value.revision == expected.to_int64() + 1L && value.body == body
-        Err(issue) => return self.abort_write(Err(Physical(issue)))
-      }
+    Ok(durable) => durable
     Err(issue) => return self.abort_write(Err(Physical(issue)))
   }
   if !durable {
@@ -1784,19 +1778,13 @@ pub fn Journal::commit_store_use_transition(
     Err(issue) => return Err(Physical(issue.issue))
   }
   let durable = match
-    self.database.compare_exchange(
+    self.database.compare_exchange_or_exact_replay(
       "remote_transfer_store_use",
       key,
       expected.to_int64(),
       body,
     ) {
-    Ok(revision) => revision == expected.to_int64() + 1L
-    Err(@sqlite.Collision) =>
-      match self.database.read("remote_transfer_store_use", key) {
-        Ok(value) =>
-          value.revision == expected.to_int64() + 1L && value.body == body
-        Err(issue) => return self.abort_write(Err(Physical(issue)))
-      }
+    Ok(durable) => durable
     Err(issue) => return self.abort_write(Err(Physical(issue)))
   }
   if !durable {
@@ -1821,8 +1809,8 @@ pub fn Journal::recover_after(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match self.database.scan_after("remote_transfer", after_key) {
-    Ok(entry) => {
+  match self.database.next_journal_entry("remote_transfer", after_key) {
+    Ok(Some(entry)) => {
       let record = match
         self.restore_value({ revision: entry.revision, body: entry.body, }) {
         Ok(value) => value
@@ -1830,7 +1818,7 @@ pub fn Journal::recover_after(
       }
       Ok(Some({ key: entry.key, record, }))
     }
-    Err(@sqlite.NotFound) => Ok(None)
+    Ok(None) => Ok(None)
     Err(issue) => Err(Physical(issue))
   }
 }

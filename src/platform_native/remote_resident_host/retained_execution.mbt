@@ -36,6 +36,38 @@ fn retained_execution_failed_after_runtime(
 }
 
 ///|
+fn retained_execution_source(
+  admission : ResidentRunAdmission,
+  configuration : ResidentSourceComputeConfiguration,
+) -> Result[(String, String), ResidentRetainedExecutionIssue] {
+  guard admission.source is Some((source_ref, source_contract_cid)) &&
+    configuration.source.source_ref == source_ref &&
+    configuration.source.source_contract_cid == source_contract_cid else {
+    return Err(Compute(Source(ForeignInput)))
+  }
+  Ok((source_ref, source_contract_cid))
+}
+
+///|
+fn validate_resident_retained_receiver(
+  input : @output.NativeRemoteRetainedTaskInput,
+  binding : @remote.RemoteInputBinding,
+  request : @remote.DispatchRequest,
+  material : @transfer_client.NativeRemoteDestinationMaterialUse,
+  current : @output.NativeRemoteRetainedInputCurrent,
+) -> Result[Unit, @output.NativeRemoteRetainedTaskInputIssue] {
+  let expected = @output.native_remote_retained_task_input_binding(input)
+  if @remote.remote_input_binding_body(binding) !=
+    @remote.remote_input_binding_body(expected) ||
+    !@remote.remote_input_binding_matches_dispatch(expected, request) {
+    return Err(InvalidBinding)
+  }
+  @output.validate_native_remote_retained_task_input_borrow(
+    input, material, current,
+  )
+}
+
+///|
 /// Execute the exact saved consumer envelope in the existing holder. Its
 /// restore-input port reissues the checked edge against these rebuilt materials
 /// and re-admits the saved binding against live producer and Transfer Owners.
@@ -121,24 +153,17 @@ fn execute_resident_retained_original_attempt(
               return Err(retained_execution_failed(Host(Refused(refusal))))
           }
       }
-      guard admission.source is Some((source_ref, source_contract_cid)) &&
-        configuration.source.source_ref == source_ref &&
-        configuration.source.source_contract_cid == source_contract_cid else {
-        return Err(retained_execution_failed(Compute(Source(ForeignInput))))
+      match retained_execution_source(admission, configuration) {
+        Ok(_) => ()
+        Err(issue) => return Err(retained_execution_failed(issue))
       }
       let input = match restore_input(rebuilt, binding) {
         Ok(value) => value
         Err(issue) => return Err(retained_execution_failed(Input(issue)))
       }
-      let expected = @output.native_remote_retained_task_input_binding(input)
-      if @remote.remote_input_binding_body(binding) !=
-        @remote.remote_input_binding_body(expected) ||
-        !@remote.remote_input_binding_matches_dispatch(expected, request) {
-        return Err(retained_execution_failed(Input(InvalidBinding)))
-      }
       match
-        @output.validate_native_remote_retained_task_input_borrow(
-          input, material, current,
+        validate_resident_retained_receiver(
+          input, binding, request, material, current,
         ) {
         Ok(_) => ()
         Err(issue) => return Err(retained_execution_failed(Input(issue)))
@@ -366,10 +391,10 @@ pub fn execute_resident_effect_retained_attempt(
         ) {
         return Err(retained_execution_failed(Input(InvalidBinding)))
       }
-      guard admission.source is Some((source_ref, source_contract_cid)) &&
-        configuration.source.source_ref == source_ref &&
-        configuration.source.source_contract_cid == source_contract_cid else {
-        return Err(retained_execution_failed(Compute(Source(ForeignInput))))
+      let (source_ref, source_contract_cid) = match
+        retained_execution_source(admission, configuration) {
+        Ok(value) => value
+        Err(issue) => return Err(retained_execution_failed(issue))
       }
       // Resolve the original checked Source before restoring any receiver.
       match
@@ -392,15 +417,9 @@ pub fn execute_resident_effect_retained_attempt(
         Ok(value) => value
         Err(issue) => return Err(retained_execution_failed(Input(issue)))
       }
-      let expected = @output.native_remote_retained_task_input_binding(input)
-      if @remote.remote_input_binding_body(binding) !=
-        @remote.remote_input_binding_body(expected) ||
-        !@remote.remote_input_binding_matches_dispatch(expected, request) {
-        return Err(retained_execution_failed(Input(InvalidBinding)))
-      }
       match
-        @output.validate_native_remote_retained_task_input_borrow(
-          input, material, current,
+        validate_resident_retained_receiver(
+          input, binding, request, material, current,
         ) {
         Ok(_) => ()
         Err(issue) => return Err(retained_execution_failed(Input(issue)))

@@ -426,19 +426,13 @@ pub fn CoordinatorJournal::commit_transition(
     body == current_value.body
   } else {
     match
-      self.database.compare_exchange(
+      self.database.compare_exchange_or_exact_replay(
         "coordinator_dispatch",
         key,
         expected.to_int64(),
         body,
       ) {
-      Ok(revision) => revision == expected.to_int64() + 1L
-      Err(@sqlite.Collision) =>
-        match self.database.read("coordinator_dispatch", key) {
-          Ok(value) =>
-            value.revision == expected.to_int64() + 1L && value.body == body
-          Err(issue) => return Err(Physical(issue))
-        }
+      Ok(durable) => durable
       Err(issue) => return Err(Physical(issue))
     }
   }
@@ -465,12 +459,12 @@ pub fn CoordinatorJournal::recover_after(
   if self.database.transaction_fenced() {
     return Err(TransactionFenced)
   }
-  match self.database.scan_after("coordinator_dispatch", after_key) {
-    Ok(entry) =>
+  match self.database.next_journal_entry("coordinator_dispatch", after_key) {
+    Ok(Some(entry)) =>
       self
       .restore_entry(entry.key, { revision: entry.revision, body: entry.body, })
       .map(value => Some(value))
-    Err(@sqlite.NotFound) => Ok(None)
+    Ok(None) => Ok(None)
     Err(issue) => Err(Physical(issue))
   }
 }

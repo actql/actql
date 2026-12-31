@@ -235,6 +235,20 @@ pub fn Database::scan_after(
 }
 
 ///|
+/// An exhausted journal is distinct from an unreadable record.
+pub fn Database::next_journal_entry(
+  self : Database,
+  scope : String,
+  after_key : String,
+) -> Result[NativeJournalEntry?, NativeSqliteIssue] {
+  match self.scan_after(scope, after_key) {
+    Ok(entry) => Ok(Some(entry))
+    Err(NotFound) => Ok(None)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 /// Apply an additional ceiling before either readback copy. This neither
 /// reserves backing nor authorizes access to the original.
 pub fn Database::scan_after_with_body_limit(

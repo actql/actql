@@ -23,23 +23,10 @@ fn resident_retained_producer_materials_current(
 }
 
 ///|
-/// Rebuilt original Run and checked producer, selected from the existing Site
-/// journal. This context creates no physical reader, reservation or borrow.
-pub struct ResidentRetainedProducerContext {
-  intent : @remote.RemoteRetainedInputIntent
-  run_current : (String) -> Bool
-  producer : @host.ClientRetainedInputProducer
-  journal : @journal.Journal
-}
-
-///|
-pub fn prepare_resident_retained_producer_context(
+fn read_resident_retained_envelope(
   journal : @journal.Journal,
-  admission : ResidentRunAdmission,
-  intent : @remote.RemoteRetainedInputIntent,
-  at : String,
-) -> Result[ResidentRetainedProducerContext, ResidentHostIssue] {
-  let request = @remote.remote_retained_input_intent_request(intent)
+  request : @remote.DispatchRequest,
+) -> Result[(String, @remote.RemotePollDispatch, String), ResidentHostIssue] {
   let attempt = match @remote.dispatch_request_attempt_identity(request) {
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
@@ -61,6 +48,32 @@ pub fn prepare_resident_retained_producer_context(
   }
   guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(body) else {
     return Err(EnvelopeMissing)
+  }
+  Ok((attempt, dispatch, body))
+}
+
+///|
+/// Rebuilt original Run and checked producer, selected from the existing Site
+/// journal. This context creates no physical reader, reservation or borrow.
+pub struct ResidentRetainedProducerContext {
+  intent : @remote.RemoteRetainedInputIntent
+  run_current : (String) -> Bool
+  producer : @host.ClientRetainedInputProducer
+  journal : @journal.Journal
+}
+
+///|
+pub fn prepare_resident_retained_producer_context(
+  journal : @journal.Journal,
+  admission : ResidentRunAdmission,
+  intent : @remote.RemoteRetainedInputIntent,
+  at : String,
+) -> Result[ResidentRetainedProducerContext, ResidentHostIssue] {
+  let request = @remote.remote_retained_input_intent_request(intent)
+  let (attempt, dispatch, body) = match
+    read_resident_retained_envelope(journal, request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let admission = match
     resident_saved_source_admission(journal, admission, attempt) {
@@ -225,27 +238,10 @@ pub fn prepare_resident_effect_retained_producer_context(
   ResidentEffectProducerExecutionIssue,
 ] {
   let request = @remote.remote_retained_input_intent_request(intent)
-  let attempt = match @remote.dispatch_request_attempt_identity(request) {
+  let (_, dispatch, body) = match
+    read_resident_retained_envelope(journal, request) {
     Ok(value) => value
-    Err(issue) => return Err(Host(Protocol(issue)))
-  }
-  let envelope = match journal.dispatch_envelope(attempt) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(Host(EnvelopeMissing))
-    Err(issue) => return Err(Host(Journal(issue)))
-  }
-  let dispatch = match @remote.admit_remote_poll_dispatch_json(envelope) {
-    Ok(value) => value
-    Err(issue) => return Err(Host(Protocol(issue)))
-  }
-  if @remote.dispatch_request_identity(
-      @remote.remote_poll_dispatch_request(dispatch),
-    ) !=
-    @remote.dispatch_request_identity(request) {
-    return Err(Host(Protocol(@remote.DispatchIdentityMismatch)))
-  }
-  guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(body) else {
-    return Err(Host(EnvelopeMissing))
+    Err(issue) => return Err(Host(issue))
   }
   let (materials, _) = match
     admit_resident_effect_source_dispatch_owned(

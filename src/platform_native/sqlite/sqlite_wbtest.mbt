@@ -56,6 +56,24 @@ test "native SQLite journal persists and fences competing revisions" {
     is Err(Collision) else {
     fail("stale journal revision was accepted")
   }
+  assert_true(
+    second
+    .compare_exchange_or_exact_replay("dispatch", "one", 0L, b"running")
+    .unwrap(),
+  )
+  assert_false(
+    second
+    .compare_exchange_or_exact_replay("dispatch", "one", 0L, b"stale")
+    .unwrap(),
+  )
+  assert_false(
+    second
+    .compare_exchange_or_exact_replay("dispatch", "one", -1L, b"running")
+    .unwrap(),
+  )
+  assert_true(
+    second.next_journal_entry("dispatch", second_entry.key).unwrap() is None,
+  )
   guard first.insert("dispatch", "large", b"0123456789abcdefg")
     is Err(BodyTooLarge) else {
     fail("oversized journal body was accepted")
