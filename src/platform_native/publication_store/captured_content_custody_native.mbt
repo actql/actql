@@ -798,6 +798,38 @@ pub fn CapturedContentCustody::abandon_unpublished_generated(
 }
 
 ///|
+fn CapturedContentCustody::return_reader(
+  self : Self,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  if self.failed_reader is Some(failure) {
+    match filesystem(failure.retry_cleanup()) {
+      Ok(_) => self.failed_reader = None
+      Err(issue) => return Err(issue)
+    }
+  }
+  if self.reader is Some(reader) {
+    match filesystem(reader.close()) {
+      Ok(_) => self.reader = None
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
+fn CapturedContentCustody::finish_return(self : Self) -> Unit {
+  if self.registered {
+    self.store.active_writers.remove(self.key) |> ignore
+    self.registered = false
+  }
+  if self.original is LookupRaw(raw) {
+    raw.protection = None
+    raw.descriptor = None
+  }
+  self.closed = true
+}
+
+///|
 fn CapturedContentCustody::retire_generated_or_close(
   self : Self,
   discard~ : Bool,
@@ -806,21 +838,26 @@ fn CapturedContentCustody::retire_generated_or_close(
   if self.closed {
     return Ok(true)
   }
+  // An observed original can own a verification Reader and a registry
+  // entry without owning a write. Release those physical duties on this Read
+  // before the containing Request returns its borrowed Journal.
+  if !discard &&
+    self.committed &&
+    !self.intent_owned &&
+    !self.reservation_attempted &&
+    self.writer is None &&
+    self.failed_writer is None {
+    return self
+      .return_reader()
+      .map(_ => {
+        self.finish_return()
+        true
+      })
+  }
   self.store.with_write(
     fn(store_write) {
-      if self.failed_reader is Some(failure) {
-        match filesystem(failure.retry_cleanup()) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        self.failed_reader = None
-      }
-      if self.reader is Some(reader) {
-        match filesystem(reader.close()) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        self.reader = None
+      if self.return_reader() is Err(issue) {
+        return Err(issue)
       }
       if self.intent_owned && !self.committed {
         let row = match
@@ -914,15 +951,7 @@ fn CapturedContentCustody::retire_generated_or_close(
           Err(issue) => return Err(issue)
         }
       }
-      if self.registered {
-        self.store.active_writers.remove(self.key) |> ignore
-        self.registered = false
-      }
-      if self.original is LookupRaw(raw) {
-        raw.protection = None
-        raw.descriptor = None
-      }
-      self.closed = true
+      self.finish_return()
       Ok(true)
     },
     cleanup_work=true,
