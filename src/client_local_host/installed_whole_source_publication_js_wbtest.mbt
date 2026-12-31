@@ -8,6 +8,7 @@ async test "whole input publication binds the same RowRun originals and one adop
 ///|
 async test "cooperative Whole Source attaches its checked input before Compute" {
   check_whole_source_publication_fixture(pending=true)
+  check_whole_source_publication_fixture(pending=true, already_supplied=true)
 }
 
 ///|
@@ -296,6 +297,7 @@ priv enum OrderedAttemptFixture {
 ///|
 async fn check_whole_source_publication_fixture(
   pending~ : Bool,
+  already_supplied~ : Bool = false,
   ordered~ : Bool = false,
   offset~ : Int32 = 0,
   invalid~ : Int32 = 0,
@@ -1092,6 +1094,20 @@ async fn check_whole_source_publication_fixture(
   assert_false(@strategy.captured_task_completed(dag, 0))
   assert_eq(@strategy.next_captured_task(dag), Some(0))
   let capture_plan = installed_managed_capture_plan(owner, prepared, request).unwrap()
+  if already_supplied {
+    guard capture_plan.graph.task_source_decisions(0).unwrap().to_owned()
+      is [decision] else {
+      return fail("expected one checked Source occurrence")
+    }
+    complete_installed_pending_source_capture(
+      owner,
+      dag,
+      0,
+      decision,
+      OriginalRows(capture),
+    ).unwrap()
+    assert_true(@strategy.captured_task_has_prepared_supplied_input(dag, 0, 0))
+  }
   if pushed {
     assert_false(
       installed_source_captures_match_run(
