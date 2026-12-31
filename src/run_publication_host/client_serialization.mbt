@@ -282,9 +282,19 @@ pub fn issue_prepared_client_serialization_prefix_fragment(
     Step(index) => index
     Input(_) => return Err(ExternalInput)
   }
-  let first = @strategy.graph_task_selected_step(owner.graph, task).unwrap_or(0)
-  let selected = @strategy.graph_task_selected_step(owner.graph, task)
-  if terminal < first && selected != Some(step) {
+  guard @strategy.graph_task_interval(owner.graph, task) is Some(interval) else {
+    return Err(Fragment(MissingTask))
+  }
+  let selected = if client_task_receives_serialization_input(
+      owner.graph,
+      task,
+      step,
+    ) {
+    Some(step)
+  } else {
+    None
+  }
+  if terminal < interval.first && selected is None {
     return Err(ExternalInput)
   }
   if @pipeline.serialization_sort(@lower.serialization_checked(barrier))
@@ -327,7 +337,6 @@ pub fn issue_prepared_client_serialization_prefix_fragment(
     return issue_client_task_fragment_body(
       @lower.serialization_owner(barrier),
       @pipeline.Step(step),
-      selected,
       "task_" + task.to_string() + "_before_serialize_" + step.to_string(),
       construction,
       max_wire_bytes,

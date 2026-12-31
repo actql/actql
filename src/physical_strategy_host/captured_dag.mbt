@@ -2230,17 +2230,10 @@ fn captured_managed_operation_input_at(
   task : Int32,
   input_index : Int32,
 ) -> (Int32, Int32)? {
-  for edge in run.graph.data_iter() {
-    if edge.consumer == task && edge.input == input_index {
-      return edge.operation_input
-    }
+  match graph_task_input_origin_at(run.graph, task, input_index) {
+    Some(OperationOperand(step, operand)) => Some((step, operand))
+    _ => None
   }
-  for slot in run.graph.supplied_slots_iter() {
-    if slot.consumer == task && slot.input == input_index {
-      return slot.operation_input
-    }
-  }
-  None
 }
 
 ///|
@@ -2251,16 +2244,19 @@ pub fn captured_managed_operation_input_binding(
   binding : @execution.ManagedInputBinding,
 ) -> @execution.ManagedInputBinding? {
   guard next_captured_task(run) is Some(task) else { return None }
-  match captured_managed_operation_input_at(run, task, index) {
-    Some((step, operation_input)) =>
-      run.graph
-      .owners_at(task)
-      .bind(owner => {
-        @execution.managed_input_binding_for_operation(
-          binding, owner, step, operation_input,
-        )
-      })
-    None => Some(binding)
+  guard run.graph.owners_at(task) is Some(owner) else { return None }
+  match graph_task_input_origin_at(run.graph, task, index) {
+    Some(OperationOperand(step, operation_input)) =>
+      @execution.managed_input_binding_for_operation(
+        binding, owner, step, operation_input,
+      )
+    Some(DeclaredInput(input)) =>
+      if @execution.managed_input_binding_matches_input(binding, owner, input) {
+        Some(binding)
+      } else {
+        None
+      }
+    None => None
   }
 }
 
@@ -2765,37 +2761,23 @@ fn captured_output_inputs_match(
   task : Int32,
   output : @execution.CompletedOutput,
 ) -> Bool {
+  guard graph_task_input_origins(run.graph, task) is Some(origins) &&
+    run.graph.owners_at(task) is Some(owner) else {
+    return false
+  }
   let mixed : Array[@execution.FixedRelationRead] = []
-  let mut supplied = false
   for port in 0..<run.inputs[task].length() {
     if run.inputs[task][port] is Some(read) &&
       run.supplied_reads[task][port] is None {
       mixed.push(@execution.fixed_completed_relation_read(read))
     } else if run.inputs[task][port] is None &&
       run.supplied_reads[task][port] is Some(read) {
-      supplied = true
       mixed.push(@execution.fixed_supplied_relation_read(read))
     } else {
       return false
     }
   }
-  if supplied {
-    return @execution.completed_output_matches_fixed_inputs(
-      output,
-      graph_task_selected_step(run.graph, task),
-      mixed,
-    )
-  }
-  let inputs = []
-  for input in run.inputs[task] {
-    guard input is Some(input) else { return false }
-    inputs.push(input)
-  }
-  match graph_task_selected_step(run.graph, task) {
-    Some(step) =>
-      @execution.completed_output_matches_operation_inputs(output, step, inputs)
-    None => @execution.completed_output_matches_inputs(output, inputs)
-  }
+  @execution.completed_output_matches_task_inputs(output, owner, origins, mixed)
 }
 
 ///|
@@ -2812,6 +2794,11 @@ fn captured_mixed_managed_inputs_match(
     inputs.length() != run.inputs[task].length() {
     return false
   }
+  guard graph_task_input_origins(run.graph, task) is Some(origins) &&
+    run.graph.owners_at(task) is Some(owner) &&
+    inputs.length() == origins.length() else {
+    return false
+  }
   for port, input in inputs {
     let mut selected : DataEdge? = None
     for edge in run.graph.data_iter() {
@@ -2820,31 +2807,11 @@ fn captured_mixed_managed_inputs_match(
         break
       }
     }
-    let mut operation = selected.bind(edge => edge.operation_input)
-    if operation is None {
-      for slot in run.graph.supplied_slots_iter() {
-        if slot.consumer == task && slot.input == port {
-          operation = slot.operation_input
-          break
-        }
-      }
-    }
-    let position_matches = match operation {
-      Some((step, operation_input)) =>
-        @execution.managed_input_binding_matches_operation_input(
-          input,
-          run.graph.owners_at(task).unwrap(),
-          step,
-          operation_input,
-        )
-      None =>
-        @execution.managed_input_binding_matches_input(
-          input,
-          run.graph.owners_at(task).unwrap(),
-          port,
-        )
-    }
-    if !position_matches {
+    if !@execution.managed_input_binding_matches_task_input(
+        input,
+        owner,
+        origins[port],
+      ) {
       return false
     }
     let supplied_matches = run.supplied_reads[task][port]

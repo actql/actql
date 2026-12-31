@@ -424,10 +424,11 @@ fn prepare_bound_client_serialization_prefix(
 ) -> @execution.GeneratedSequence? {
   let graph = installed_managed_owner_graph(prepared)
   let step = @lower.serialization_step(barrier)
-  let selected = @strategy.graph_task_selected_step(graph, task)
   guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
     physical_equal(owner, @lower.serialization_owner(barrier)) &&
-    !(selected is Some(index) && index != step) &&
+    @strategy.graph_task_interval(graph, task) is Some(interval) &&
+    interval.first <= step &&
+    step < interval.end &&
     @pipeline.serialization_order_input(@lower.serialization_order(barrier))
     is @pipeline.Step(source) &&
     source >= 0 &&
@@ -541,7 +542,13 @@ fn prepare_client_selected_query_prefix(
     task_count=Some(task + 1),
     selected_task=Some(task),
     infer_prefix=Some((task, capture)),
-    selected_acquisition=Some(receiver => if receiver == task { Some(query) } else { None }),
+    selected_acquisition=Some(receiver => {
+      if receiver == task {
+        Some(query)
+      } else {
+        None
+      }
+    }),
     registered_rows~,
     query_time~,
     complete_input_rows=None,
@@ -760,7 +767,9 @@ fn prepare_client_local_sequences_owned(
     let acquisition = selected_acquisition.bind(original => original(task))
     // A complete Source lends its input domain before filtering. Query and
     // retained-task ceilings remain independent, even when they are lower.
-    let complete_rows = complete_input_rows.bind(bound => bound(task, registered_rows))
+    let complete_rows = complete_input_rows.bind(bound => {
+      bound(task, registered_rows)
+    })
     let retained_rows = retained_consumer_rows.bind(pair => {
       if pair.0 == task {
         Some(pair.1)
@@ -832,50 +841,30 @@ fn prepare_client_local_sequences_owned(
                 Some((prefix_task, terminal)) if task == prefix_task =>
                   @lower.prepare_sequence_prefix(owner, terminal, task_limits)
                 _ =>
-                  match composed_boundary {
-                    Some((_, _, step)) =>
-                      match @strategy.graph_task_selected_step(graph, task) {
-                        Some(_) =>
-                          @lower.prepare_sequence_for_task_interval(
-                            owner, interval.first, interval.end, task_limits,
-                          )
-                        None =>
-                          @lower.prepare_sequence_with_infer_boundary(
-                            owner,
-                            step,
-                            task_limits,
-                            serialization=serialization_boundary,
-                            terminal=@strategy.graph_task_prefix_end(
-                              graph, task,
-                            ),
-                          )
-                      }
-                    _ =>
-                      match serialization_boundary {
-                        Some(step) =>
-                          @lower.prepare_sequence_with_serialization_boundary(
-                            owner, step, task_limits,
-                          )
-                        _ if interval.first != 0 ||
-                            interval.end != @lower.node_count(@lower.bound_preparation(owner)) =>
-                          @lower.prepare_sequence_for_task_interval(
-                            owner, interval.first, interval.end, task_limits,
-                          )
-                        _ =>
-                          match prepared {
-                            Pure(value) =>
-                              @publication_host.prepare_prepared_client_full_sequence(
-                                value, task, task_limits,
-                              ).map_err(issue => {
-                                match issue {
-                                  @publication_host.Sequence(issue) => issue
-                                  _ => @lower.SequenceLimit
-                                }
-                              })
-                            Effect(_) =>
-                              @lower.prepare_sequence(owner, task_limits)
+                  if composed_boundary is Some(_) ||
+                    serialization_boundary is Some(_) ||
+                    interval.first != 0 ||
+                    interval.end !=
+                    @lower.node_count(@lower.bound_preparation(owner)) {
+                    @lower.prepare_sequence_for_task_interval(
+                      owner,
+                      interval.first,
+                      interval.end,
+                      task_limits,
+                    )
+                  } else {
+                    match prepared {
+                      Pure(value) =>
+                        @publication_host.prepare_prepared_client_full_sequence(
+                          value, task, task_limits,
+                        ).map_err(issue => {
+                          match issue {
+                            @publication_host.Sequence(issue) => issue
+                            _ => @lower.SequenceLimit
                           }
-                      }
+                        })
+                      Effect(_) => @lower.prepare_sequence(owner, task_limits)
+                    }
                   }
               }
           }
@@ -1095,7 +1084,10 @@ fn prepare_client_local_sequences_owned(
       serialization_input is None &&
       serialization_restore is None {
       guard @execution.borrow_generated_task_interval(
-          sequence, owner, interval.first, interval.end,
+          sequence,
+          owner,
+          interval.first,
+          interval.end,
         )
         is Some(selected) else {
         return Err(Unsupported)

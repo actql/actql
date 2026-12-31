@@ -31,11 +31,9 @@ test "Task Fragment consumes its original canonical pipeline with unchanged roun
       )
       let owner = @strategy.graph_task_owner(value.graph, task).unwrap()
       let target = client_task_output_target(value.graph, task).unwrap()
-      let step = @strategy.graph_task_selected_step(value.graph, task)
       let actual = issue_client_task_fragment_body(
         owner,
         target,
-        step,
         "task_" + task.to_string(),
         original,
         1000000,
@@ -45,9 +43,8 @@ test "Task Fragment consumes its original canonical pipeline with unchanged roun
       let old_roundtrip = issue_client_task_fragment_body(
         owner,
         target,
-        step,
         "task_" + task.to_string(),
-        { wire: original.wire, body: parsed, },
+        { ..original, body: parsed, },
         1000000,
         100000,
         100,
@@ -61,7 +58,8 @@ test "Task Fragment consumes its original canonical pipeline with unchanged roun
         ).unwrap().wire,
         actual.wire,
       )
-      if step is Some(_) {
+      if client_fragment_input_origin(original.ports, 0)
+        is Some(OperationOperand(_, _)) {
         selected += 1
       }
       if @strategy.graph_task_input_count(value.graph, task).unwrap_or(0) > 1 {

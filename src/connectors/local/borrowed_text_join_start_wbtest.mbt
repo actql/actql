@@ -194,6 +194,7 @@ test "literal JOIN guard bounds prepaid scalar nodes without deferring construct
   ).unwrap()
   let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
     owner,
+    Array::makei(reads.length(), port => @execution.DeclaredInput(port))[:],
     reads.map(@execution.ordinary_relation_input_binding),
     local_module_managed_capacity(installed),
     obligations,

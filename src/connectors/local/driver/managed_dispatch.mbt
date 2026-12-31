@@ -773,6 +773,10 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
             input_index=index,
           ) {
           Ok(value) => {
+            if @execution.managed_producer_read_row_count(value) >
+              @local.local_module_managed_capacity(installed.implementation).max_rows {
+              return Err(Configuration(CommonInputRows))
+            }
             let relation_index = relation_inputs.length()
             relation_inputs.push(ManagedRelationInput(index, value))
             provider_inputs.push(PreparedRelation(relation_index))
@@ -856,34 +860,17 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     return Err(Configuration(InvalidLimits))
   }
   let graph = @strategy.captured_dag_graph(installed.run)
-  let selected_operation = @strategy.graph_task_selected_step(graph, task)
-    is Some(_) ||
-    @strategy.graph_task_prefix_end(graph, task) is Some(_)
-  let request_result = if selected_operation ||
-    provider_inputs.any(input => input is PreparedCarrier(_)) ||
-    relation_inputs.any(input => {
-      input is OrdinaryRelationInput(_) || input is SuppliedRelationInput(_)
-    }) {
+  guard @strategy.graph_task_input_origins(graph, task) is Some(origins) else {
+    return Err(Execution(ForeignCandidate))
+  }
+  let request = match
     @connector.prepare_managed_fixed_compute_request_for_bindings(
       owner,
+      origins,
       completion_inputs,
       @local.local_module_managed_capacity(installed.implementation),
       obligations,
-    )
-  } else {
-    @connector.prepare_managed_fixed_compute_request_for_owner(
-      owner,
-      relation_inputs.filter_map(input => {
-        match input {
-          ManagedRelationInput(_, value) => Some(value)
-          OrdinaryRelationInput(_) | SuppliedRelationInput(_) => None
-        }
-      }),
-      @local.local_module_managed_capacity(installed.implementation),
-      obligations,
-    )
-  }
-  let request = match request_result {
+    ) {
     Ok(value) => value
     Err(
       LogicalIdentityUnsupported

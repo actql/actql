@@ -24,8 +24,10 @@ pub fn[T] prepare_managed_fixed_compute_request(
     Ok(_) => ()
   }
   guard inputs.get(0) is Some(first) else { return Err(UnsupportedInputShape) }
+  let owner = @execution.managed_producer_read_receiver(first)
   prepare_managed_fixed_compute_request_for_owner_validated(
-    @execution.managed_producer_read_receiver(first),
+    owner,
+    declared_fixed_compute_origins(owner)[:],
     inputs,
     inputs.map(input => @execution.managed_relation_input_binding(input)),
     capacity,
@@ -49,6 +51,7 @@ pub fn[T] prepare_managed_fixed_compute_request_for_owner(
   }
   prepare_managed_fixed_compute_request_for_owner_validated(
     owner,
+    declared_fixed_compute_origins(owner)[:],
     inputs,
     inputs.map(input => @execution.managed_relation_input_binding(input)),
     capacity,
@@ -62,6 +65,7 @@ pub fn[T] prepare_managed_fixed_compute_request_for_owner(
 /// retains only exact binding, capacity, and obligation evidence.
 pub fn[T] prepare_managed_fixed_compute_request_for_bindings(
   owner : @lower.BoundPrepared,
+  origins : ArrayView[@execution.TaskInputOrigin],
   bindings : Array[@execution.ManagedInputBinding],
   capacity : FixedComputeCapacity,
   obligations : @execution.ManagedObligations,
@@ -72,10 +76,21 @@ pub fn[T] prepare_managed_fixed_compute_request_for_bindings(
   }
   prepare_managed_fixed_compute_request_for_owner_validated(
     owner,
+    origins,
     [],
     bindings,
     capacity,
     obligations,
+  )
+}
+
+///|
+fn declared_fixed_compute_origins(
+  owner : @lower.BoundPrepared,
+) -> Array[@execution.TaskInputOrigin] {
+  Array::makei(
+    @lower.preparation_input_count(@lower.bound_preparation(owner)),
+    input => @execution.DeclaredInput(input),
   )
 }
 
@@ -96,6 +111,7 @@ fn validate_managed_fixed_capacity(
 ///|
 fn[T] prepare_managed_fixed_compute_request_for_owner_validated(
   owner : @lower.BoundPrepared,
+  origins : ArrayView[@execution.TaskInputOrigin],
   inputs : Array[@execution.ManagedProducerRead[T]],
   bindings : Array[@execution.ManagedInputBinding],
   capacity : FixedComputeCapacity,
@@ -108,46 +124,20 @@ fn[T] prepare_managed_fixed_compute_request_for_owner_validated(
     !physical_equal(@lower.sequence_requirements_owner(sequence), owner) {
     return Err(ForeignPreparation)
   }
-  let prepared = @lower.bound_preparation(owner)
-  let mut exact_binding_set = @lower.preparation_input_count(prepared) ==
-    bindings.length()
-  if exact_binding_set {
-    for index, binding in bindings {
-      if !@execution.managed_input_binding_matches_input(binding, owner, index) {
-        exact_binding_set = false
-        break
-      }
-    }
-  }
-  if !exact_binding_set {
-    for step in 0..<@lower.node_count(prepared) {
-      guard @lower.node_at(prepared, step) is Some(node) else { continue }
-      if @lower.node_input_count(node) != bindings.length() {
-        continue
-      }
-      let mut operation_matches = true
-      for index, binding in bindings {
-        if !@execution.managed_input_binding_matches_operation_input(
-            binding, owner, step, index,
-          ) {
-          operation_matches = false
-          break
-        }
-      }
-      if operation_matches {
-        exact_binding_set = true
-        break
-      }
-    }
-  }
-  if !exact_binding_set {
+  if bindings.length() != origins.length() {
     return Err(InputUnavailable)
   }
-  for input in inputs {
-    let index = @execution.managed_producer_read_input_index(input)
-    if index < 0 ||
-      index >= bindings.length() ||
-      !@execution.managed_input_binding_same(
+  for index, binding in bindings {
+    if !@execution.managed_input_binding_matches_task_input(
+        binding,
+        owner,
+        origins[index],
+      ) {
+      return Err(InputUnavailable)
+    }
+  }
+  for index, input in inputs {
+    if !@execution.managed_input_binding_same(
         bindings[index],
         @execution.managed_relation_input_binding(input),
       ) {

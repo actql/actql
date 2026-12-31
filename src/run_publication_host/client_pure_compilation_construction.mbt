@@ -926,11 +926,10 @@ fn measure_client_compiler_content_suffix(
       prefix.output_carrier,
     )
   }
-  let measure = (step, projected, node, input) => {
+  let measure = (step, node, input) => {
     measure_client_task_fragment_construction(
       owner,
       @pipeline.Step(step),
-      projected,
       node,
       input,
       limits.max_wire_bytes,
@@ -966,7 +965,7 @@ fn measure_client_compiler_content_suffix(
       Err(issue) => return Err(Fragment(issue))
     }
     let node_id = client_content_suffix_node_id(selected.task, step)
-    let fragment = match measure(step, Some(step), node_id, input) {
+    let fragment = match measure(step, node_id, input) {
       Ok(fragment) => fragment
       Err(issue) => return Err(issue)
     }
@@ -992,7 +991,7 @@ fn measure_client_compiler_content_suffix(
                 selected.task,
                 source,
               )
-              let branch = match measure(source, None, branch_id, input) {
+              let branch = match measure(source, branch_id, input) {
                 Ok(fragment) => fragment
                 Err(issue) => return Err(issue)
               }

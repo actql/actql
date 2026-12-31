@@ -218,7 +218,6 @@ pub fn issue_prepared_client_task_fragment(
   issue_client_task_fragment_body(
     owner,
     target,
-    @strategy.graph_task_selected_step(value.graph, task),
     client_compilation_task_node_id(task),
     construction,
     max_wire_bytes,
@@ -254,7 +253,6 @@ pub fn measure_prepared_client_task_fragment_construction(
   measure_client_task_fragment_construction(
     owner,
     target,
-    @strategy.graph_task_selected_step(value.graph, task),
     client_compilation_task_node_id(task),
     input,
     max_wire_bytes,
@@ -269,7 +267,6 @@ pub fn measure_prepared_client_task_fragment_construction(
 fn measure_client_task_fragment_construction(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  selected : Int32?,
   node_id : String,
   input : ClientTaskPipelineInput,
   max_wire_bytes : Int32,
@@ -288,6 +285,9 @@ fn measure_client_task_fragment_construction(
     ) {
     Ok(geometry) => geometry
     Err(issue) => return Err(Pipeline(issue))
+  }
+  guard client_task_pipeline_projection_workspace(input) is Some(projection_workspace) else {
+    return Err(Encoding)
   }
   let output = if client_task_pipeline_forwards_input(input) {
     Some(input.output)
@@ -339,7 +339,7 @@ fn measure_client_task_fragment_construction(
     match
       emit_client_task_fragment_body(
         owner,
-        selected,
+        input.ports,
         node_id,
         output_port,
         empty_pipeline,
@@ -380,7 +380,7 @@ fn measure_client_task_fragment_construction(
     match
       emit_client_task_fragment_body(
         owner,
-        selected,
+        input.ports,
         node_id,
         output_port,
         pipeline_upper,
@@ -403,6 +403,7 @@ fn measure_client_task_fragment_construction(
           pipeline_geometry: pipeline.shape,
           fragment_geometry: fragment.shape,
           output_contract_geometry: None,
+          projection_workspace,
           initial_pipeline: initial.usage,
           pipeline: pipeline.usage,
           fragment: fragment.usage,
@@ -499,7 +500,6 @@ fn issue_client_compute_prefix_fragment_for_owner(
   issue_client_task_fragment_body(
     owner,
     @pipeline.Step(output_step),
-    None,
     node_id,
     construction,
     max_wire_bytes,
@@ -568,7 +568,6 @@ fn issue_client_infer_compute_fragment(
   issue_client_task_fragment_body(
     owner,
     @pipeline.Step(step),
-    Some(step),
     "task_" + task.to_string() + "_after_infer_" + step.to_string(),
     construction,
     max_wire_bytes,
@@ -635,7 +634,6 @@ fn issue_client_serialized_compute_fragment(
   issue_client_task_fragment_body(
     owner,
     @pipeline.Step(step),
-    Some(step),
     client_content_suffix_node_id(component.task, step),
     construction,
     max_wire_bytes,
@@ -722,6 +720,63 @@ fn client_task_fragment_input_count(
 }
 
 ///|
+/// Private material fragments have a declared or one-operation interface.
+/// An executable Task instead borrows its ports from the original CheckedDAG.
+priv enum ClientFragmentPorts {
+  Declared
+  Operand(Int32)
+  CheckedTask(@strategy.CheckedDAG, Int32)
+}
+
+///|
+fn client_fragment_ports(selected : Int32?) -> ClientFragmentPorts {
+  match selected {
+    Some(step) => Operand(step)
+    None => Declared
+  }
+}
+
+///|
+fn client_fragment_input_count(
+  owner : @lower.BoundPrepared,
+  ports : ClientFragmentPorts,
+) -> Int32 {
+  match ports {
+    Declared => client_task_fragment_input_count(owner, None)
+    Operand(step) => client_task_fragment_input_count(owner, Some(step))
+    CheckedTask(graph, task) =>
+      @strategy.graph_task_input_count(graph, task).unwrap()
+  }
+}
+
+///|
+fn client_fragment_input_origin(
+  ports : ClientFragmentPorts,
+  slot : Int32,
+) -> @strategy.TaskInputOrigin? {
+  match ports {
+    Declared => Some(@execution.DeclaredInput(slot))
+    Operand(step) => Some(@execution.OperationOperand(step, slot))
+    CheckedTask(graph, task) =>
+      @strategy.graph_task_input_origin_at(graph, task, slot)
+  }
+}
+
+///|
+fn client_fragment_has_operation_inputs(ports : ClientFragmentPorts) -> Bool {
+  match ports {
+    Declared => false
+    Operand(_) => true
+    CheckedTask(graph, task) =>
+      @strategy.graph_task_input_origins(graph, task)
+      .map(origins => {
+        origins.iter().any(origin => origin is OperationOperand(_, _))
+      })
+      .unwrap_or(false)
+  }
+}
+
+///|
 /// The physical edge, pipeline sources and fragment contracts use the same
 /// authored port. An operation operand keeps its receiving slot even when
 /// its ordinal within the authored operation is different.
@@ -743,7 +798,7 @@ fn client_task_fragment_input(
 ///|
 fn[P, C] emit_client_task_fragment_body(
   owner : @lower.BoundPrepared,
-  selected : Int32?,
+  ports : ClientFragmentPorts,
   node_id : String,
   output_port : String,
   pipeline : P,
@@ -762,16 +817,15 @@ fn[P, C] emit_client_task_fragment_body(
   @encode.begin_object(writer)
   @encode.key(writer, "input_contracts")
   @encode.begin_object(writer)
-  let input_count = client_task_fragment_input_count(owner, selected)
+  let input_count = client_fragment_input_count(owner, ports)
   for index in 0..<input_count {
-    if selected is None &&
+    guard client_fragment_input_origin(ports, index) is Some(origin) else {
+      return Err(UnsupportedCarrier)
+    }
+    if origin is DeclaredInput(_) &&
       source_selection is Some(indices) &&
       !indices.contains(index) {
       continue
-    }
-    let origin = match selected {
-      Some(step) => @strategy_view.OperationOperand(step, index)
-      None => @strategy_view.DeclaredInput(index)
     }
     guard client_task_fragment_input(prepared, index, origin)
       is Some((name, carrier)) &&
@@ -804,7 +858,6 @@ fn[P, C] emit_client_task_fragment_body(
 fn issue_client_task_fragment_body(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  selected : Int32?,
   node_id : String,
   construction : ClientTaskPipelineConstruction,
   max_wire_bytes : Int32,
@@ -864,7 +917,7 @@ fn issue_client_task_fragment_body(
     match
       emit_client_task_fragment_body(
         owner,
-        selected,
+        construction.ports,
         node_id,
         output_port,
         pipeline,

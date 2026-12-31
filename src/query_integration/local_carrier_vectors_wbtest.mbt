@@ -3987,20 +3987,24 @@ test "registered VecA provider preserves supplied score authority" {
       )
       is Err(@connector.CommonInputRows),
     )
-    let anchored = @execution.anchor_completed_output_fixed_inputs(
+    let origins = [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:]
+    let anchored = @execution.anchor_completed_output_task_inputs(
       result,
-      Some(0),
+      owner,
+      @pipeline.Step(0),
+      origins,
       fixed_inputs,
     ).unwrap()
     assert_true(
-      @execution.completed_output_matches_fixed_inputs(
+      @execution.completed_output_matches_task_inputs(
         anchored,
-        Some(0),
+        owner,
+        origins,
         fixed_inputs,
       ),
     )
     assert_false(
-      @execution.completed_output_matches_fixed_inputs(anchored, Some(0), [
+      @execution.completed_output_matches_task_inputs(anchored, owner, origins, [
         fixed_inputs[1],
         fixed_inputs[0],
       ]),
@@ -4009,7 +4013,7 @@ test "registered VecA provider preserves supplied score authority" {
       supplied_ranking_rows(owner, 0, [(1.0, 1.0, 0.75)]),
     )
     assert_false(
-      @execution.completed_output_matches_fixed_inputs(anchored, Some(0), [
+      @execution.completed_output_matches_task_inputs(anchored, owner, origins, [
         rebound,
         fixed_inputs[1],
       ]),

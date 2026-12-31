@@ -78,6 +78,42 @@ pub fn fixed_relation_read_matches_operation_input(
 }
 
 ///|
+/// Check the exact declared or operation-local origin without re-opening the
+/// input. A finished Task can retain this proof after the Reader is returned.
+pub fn fixed_relation_read_has_task_input(
+  read : FixedRelationRead,
+  owner : @lower.BoundPrepared,
+  origin : TaskInputOrigin,
+) -> Bool {
+  match (read, origin) {
+    (CompletedRelation(value), DeclaredInput(input)) =>
+      physical_equal(value.bound.receiver, owner) &&
+      value.bound.consumer_step is None &&
+      value.bound.input_index == input
+    (CompletedRelation(value), OperationOperand(step, input)) =>
+      producer_read_binding_matches_operation_input(value, owner, step, input)
+    (SuppliedRelation(value), DeclaredInput(input)) =>
+      physical_equal(value.receiver, owner) && value.input_index == input
+    (SuppliedRelation(value), OperationOperand(step, input)) =>
+      physical_equal(value.receiver, owner) &&
+      @lower.node_at(@lower.bound_preparation(owner), step).bind(node => {
+        @lower.node_input_target(node, input)
+      }) ==
+      Some(@pipeline.Input(value.input_index))
+  }
+}
+
+///|
+pub fn fixed_relation_read_matches_task_input(
+  read : FixedRelationRead,
+  owner : @lower.BoundPrepared,
+  origin : TaskInputOrigin,
+) -> Bool {
+  fixed_relation_read_available(read) &&
+  fixed_relation_read_has_task_input(read, owner, origin)
+}
+
+///|
 pub fn fixed_relation_read_completed(read : FixedRelationRead) -> ProducerRead? {
   match read {
     CompletedRelation(value) => Some(value)

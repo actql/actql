@@ -165,13 +165,9 @@ fn client_pure_measurement_storage_owned(
   }
   let mut ports = 0L
   for task in 0..<@strategy.graph_task_count(graph) {
-    guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
+    guard @strategy.graph_task_input_count(graph, task) is Some(count) else {
       return None
     }
-    let count = client_task_fragment_input_count(
-      owner,
-      @strategy.graph_task_selected_step(graph, task),
-    )
     guard @execution.checked_preparation_add_product(
         ports,
         count.to_int64(),
@@ -259,7 +255,8 @@ fn client_pure_measurement_storage_owned(
     is Some(measured_ports) else {
     return None
   }
-  // Each Fragment has initial, projected, wire and output-contract geometry.
+  // Each Fragment has initial, projected, wire and output-contract geometry
+  // and a separate four-word projection workspace report.
   let task_tuples = 4L
   // Each Result holds its six projection geometries, original Plan geometry
   // and max(direct, projected) root. Data edges and fact/witness bodies each
@@ -350,6 +347,12 @@ fn client_pure_measurement_storage_owned(
     is Some(records) &&
     @execution.checked_preparation_add_product(references, content_inputs, 3L)
     is Some(references) &&
+    @execution.checked_preparation_add_product(records, measured_fragments, 1L)
+    is Some(records) &&
+    @execution.checked_preparation_add_product(references, measured_fragments, 1L)
+    is Some(references) &&
+    @execution.checked_preparation_add_product(words, measured_fragments, 4L)
+    is Some(words) &&
     @shape.collection_construction_extent({
       records,
       record_references: references + 9L,

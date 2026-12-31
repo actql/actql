@@ -159,11 +159,18 @@ pub fn client_captured_infer_prefix(
 ) -> (@lower.BoundPrepared, Int32)? {
   guard client_infer_occurrence_matches(occurrence, value) &&
     client_infer_prefix_owner_for_input(
-      value, occurrence.task, occurrence.step, true,
-    ) is Some(owner) &&
+      value,
+      occurrence.task,
+      occurrence.step,
+      true,
+    )
+    is Some(owner) &&
     @query.captured_query_source_step(
-      source, @checked.source_identity(@strategy.graph_program(value.graph)), owner,
-    ) is Some(capture) &&
+      source,
+      @checked.source_identity(@strategy.graph_program(value.graph)),
+      owner,
+    )
+    is Some(capture) &&
     capture + 1 < occurrence.step else {
     return None
   }
@@ -205,8 +212,6 @@ fn client_infer_prefix_owner_for_input(
 ) -> @lower.BoundPrepared? {
   guard task == 0 &&
     @strategy.graph_task_count(value.graph) == 1 &&
-    @strategy.graph_task_selected_step(value.graph, task) is None &&
-    @strategy.graph_task_prefix_end(value.graph, task) is None &&
     infer_step > 0 &&
     @strategy.graph_task_owner(value.graph, task) is Some(owner) &&
     @lower.preparation_input_count(@lower.bound_preparation(owner)) ==

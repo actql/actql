@@ -255,6 +255,7 @@ fn start_remote_completion_test_execution(
     let owner = @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 1).unwrap()
     let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
       owner,
+      @strategy.graph_task_input_origins(@strategy.captured_dag_graph(run), 1).unwrap(),
       [@execution.ordinary_relation_input_binding(input)],
       capacity,
       @strategy.captured_next_managed_obligations(run, 100).unwrap(),

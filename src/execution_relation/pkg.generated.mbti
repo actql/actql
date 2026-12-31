@@ -171,13 +171,13 @@ pub fn analytic_execution_supported_with_numeric(@lowering_relation.PreparedAnal
 
 pub fn anchor_completed_acquisition_input(CompletedOutput, GeneratedSequence, SuppliedRelationRead) -> CompletedOutput?
 
-pub fn anchor_completed_output_fixed_inputs(CompletedOutput, Int32?, Array[FixedRelationRead]) -> CompletedOutput?
-
 pub fn anchor_completed_output_inputs(CompletedOutput, Array[ProducerRead]) -> CompletedOutput?
 
 pub fn anchor_completed_output_operation_inputs(CompletedOutput, Int32, Array[ProducerRead]) -> CompletedOutput?
 
 pub fn anchor_completed_output_supplied_inputs(CompletedOutput, Array[SuppliedRelationRead]) -> CompletedOutput?
+
+pub fn anchor_completed_output_task_inputs(CompletedOutput, @lowering_relation.BoundPrepared, @pipeline_typing.Target, ArrayView[TaskInputOrigin], Array[FixedRelationRead]) -> CompletedOutput?
 
 pub fn append_admitted_input(AdmittedInput, Array[@value_admission.CheckedValue], fund? : ((Int64) -> Bool)?, wire_current? : (() -> Bool)?) -> Result[Unit, CaptureIssue]
 
@@ -605,8 +605,6 @@ pub fn completed_output_import_shared_scalar_text_bytes(CompletedOutputImport, C
 
 pub fn completed_output_matches_captured_inputs(CompletedOutput, Array[CapturedRows]) -> Bool
 
-pub fn completed_output_matches_fixed_inputs(CompletedOutput, Int32?, Array[FixedRelationRead]) -> Bool
-
 pub fn completed_output_matches_inputs(CompletedOutput, Array[ProducerRead]) -> Bool
 
 pub fn completed_output_matches_operation_inputs(CompletedOutput, Int32, Array[ProducerRead]) -> Bool
@@ -618,6 +616,8 @@ pub fn completed_output_matches_segment_input(CompletedOutput, ProducerRead) -> 
 pub fn completed_output_matches_serialization_sort(CompletedOutput, @lowering_relation.PreparedSerialization) -> Bool
 
 pub fn completed_output_matches_supplied_inputs(CompletedOutput, Array[SuppliedRelationRead]) -> Bool
+
+pub fn completed_output_matches_task_inputs(CompletedOutput, @lowering_relation.BoundPrepared, ArrayView[TaskInputOrigin], Array[FixedRelationRead]) -> Bool
 
 pub fn completed_output_occurrence_matches_original(CompletedOutputOccurrence, CompletedOutput) -> Bool
 
@@ -919,9 +919,13 @@ pub fn fixed_relation_read_exact(FixedRelationRead, FixedRelationRead) -> Bool
 
 pub fn fixed_relation_read_has_cell_access(FixedRelationRead) -> Bool
 
+pub fn fixed_relation_read_has_task_input(FixedRelationRead, @lowering_relation.BoundPrepared, TaskInputOrigin) -> Bool
+
 pub fn fixed_relation_read_matches_input(FixedRelationRead, @lowering_relation.BoundPrepared, Int32) -> Bool
 
 pub fn fixed_relation_read_matches_operation_input(FixedRelationRead, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
+
+pub fn fixed_relation_read_matches_task_input(FixedRelationRead, @lowering_relation.BoundPrepared, TaskInputOrigin) -> Bool
 
 pub fn fixed_relation_read_receiver(FixedRelationRead) -> @lowering_relation.BoundPrepared
 
@@ -1114,6 +1118,8 @@ pub fn managed_input_binding_matches_ordinary_read(ManagedInputBinding, Producer
 pub fn managed_input_binding_matches_relation_reference(ManagedInputBinding, ManagedCompletionReference) -> Bool
 
 pub fn managed_input_binding_matches_supplied_read(ManagedInputBinding, SuppliedRelationRead) -> Bool
+
+pub fn managed_input_binding_matches_task_input(ManagedInputBinding, @lowering_relation.BoundPrepared, TaskInputOrigin) -> Bool
 
 pub fn managed_input_binding_profile_cid(ManagedInputBinding) -> String
 

@@ -1034,6 +1034,7 @@ async test "placed Query compute reserves its selected task's original Transfer 
   ).unwrap()
   let foreign_obligations = @connector.prepare_managed_fixed_compute_request_for_bindings(
     owner,
+    @strategy.graph_task_input_origins(@strategy.captured_dag_graph(run), slot).unwrap(),
     @connector.managed_fixed_compute_request_bindings(compute),
     capacity,
     stronger,

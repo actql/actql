@@ -4,6 +4,7 @@
 struct FixedComputeRequest {
   owner : @lower.BoundPrepared
   inputs : Array[@execution.FixedRelationRead]
+  origins : ArrayView[@execution.TaskInputOrigin]
   capacity : FixedComputeCapacity
 }
 
@@ -89,6 +90,47 @@ pub(all) enum GraphDeltaRejection {
 }
 
 ///|
+/// Admit the ordered ports already selected by the checked Task. The authored
+/// origin and its receiving slot can differ anywhere in the checked interval.
+pub fn prepare_bound_fixed_compute_request(
+  owner : @lower.BoundPrepared,
+  origins : ArrayView[@execution.TaskInputOrigin],
+  inputs : Array[@execution.FixedRelationRead],
+  capacity : FixedComputeCapacity,
+) -> Result[FixedComputeRequest, FixedComputeIssue] {
+  match validate_managed_fixed_capacity(capacity) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  if inputs.length() != origins.length() {
+    return Err(UnsupportedInputShape)
+  }
+  if capacity.common_fragment is Some(sequence) &&
+    !physical_equal(@lower.sequence_requirements_owner(sequence), owner) {
+    return Err(ForeignPreparation)
+  }
+  for slot, input in inputs {
+    if !physical_equal(@execution.fixed_relation_read_receiver(input), owner) {
+      return Err(ForeignPreparation)
+    }
+    if !@execution.fixed_relation_read_available(input) {
+      return Err(InputUnavailable)
+    }
+    if !@execution.fixed_relation_read_has_task_input(
+        input,
+        owner,
+        origins[slot],
+      ) {
+      return Err(UnsupportedInputShape)
+    }
+    if @execution.fixed_relation_read_row_count(input) > capacity.max_rows {
+      return Err(CommonInputRows)
+    }
+  }
+  Ok({ owner, inputs: inputs.copy(), origins: origins.to_owned()[:], capacity, })
+}
+
+///|
 pub fn prepare_fixed_compute_request(
   inputs : Array[@execution.ProducerRead],
   capacity : FixedComputeCapacity,
@@ -132,6 +174,7 @@ pub fn prepare_fixed_compute_request(
   Ok({
     owner,
     inputs: inputs.map(@execution.fixed_completed_relation_read),
+    origins: declared_fixed_compute_origins(owner)[:],
     capacity,
   })
 }
@@ -181,6 +224,9 @@ pub fn prepare_selected_fixed_compute_request(
   Ok({
     owner,
     inputs: inputs.map(@execution.fixed_completed_relation_read),
+    origins: Array::makei(inputs.length(), input => {
+      @execution.OperationOperand(step, input)
+    })[:],
     capacity,
   })
 }
@@ -221,7 +267,14 @@ pub fn prepare_selected_fixed_compute_request_with_inputs(
       return Err(CommonInputRows)
     }
   }
-  Ok({ owner, inputs: inputs.copy(), capacity, })
+  Ok({
+    owner,
+    inputs: inputs.copy(),
+    origins: Array::makei(inputs.length(), input => {
+      @execution.OperationOperand(step, input)
+    })[:],
+    capacity,
+  })
 }
 
 ///|
@@ -255,7 +308,12 @@ pub fn prepare_fixed_compute_request_with_inputs(
       return Err(CommonInputRows)
     }
   }
-  Ok({ owner, inputs: inputs.copy(), capacity, })
+  Ok({
+    owner,
+    inputs: inputs.copy(),
+    origins: declared_fixed_compute_origins(owner)[:],
+    capacity,
+  })
 }
 
 ///|
@@ -280,7 +338,7 @@ pub fn prepare_source_free_fixed_compute_request(
     !physical_equal(@lower.sequence_requirements_owner(sequence), owner) {
     return Err(ForeignPreparation)
   }
-  Ok({ owner, inputs: [], capacity, })
+  Ok({ owner, inputs: [], origins: [][:], capacity, })
 }
 
 ///|
@@ -288,6 +346,13 @@ pub fn fixed_compute_request_capacity(
   request : FixedComputeRequest,
 ) -> FixedComputeCapacity {
   request.capacity
+}
+
+///|
+pub fn fixed_compute_request_input_origins(
+  request : FixedComputeRequest,
+) -> ArrayView[@execution.TaskInputOrigin] {
+  request.origins
 }
 
 ///|

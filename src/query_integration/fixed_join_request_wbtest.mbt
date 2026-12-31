@@ -440,9 +440,10 @@ test "fixed join request binds both captured ports through registered Local sele
     mixed_attempt,
   ).unwrap()
   assert_true(
-    @execution.completed_output_matches_fixed_inputs(
+    @execution.completed_output_matches_task_inputs(
       mixed_output,
-      None,
+      receiver,
+      [@execution.DeclaredInput(0), @execution.DeclaredInput(1)][:],
       mixed_inputs,
     ),
   )

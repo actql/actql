@@ -49,6 +49,47 @@ fn original_infer_graph_parts_fixture() -> (
 }
 
 ///|
+test "a Model completion supplies the checked fused WHERE and SELECT interval" {
+  let document =
+    #|{"version":"actql/0.1","id":"model-filter-suffix","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"hello"}]}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}}},{"filter":"id = 'a'"},{"select":["id","outcome","value"],"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let prepared = client_composed_infer_test_program(authored=Some(document))
+  let graph = prepared_client_graph(prepared)
+  let model = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let (task, unit, step) = client_infer_occurrence_coordinates(model)
+  assert_eq((unit, step), (0, 2))
+  let model_interval = @strategy.graph_task_interval(graph, task).unwrap()
+  assert_eq((model_interval.first, model_interval.end), (2, 3))
+  let suffix = @strategy.graph_stage_operation_task(graph, unit, 3).unwrap()
+  assert_eq(@strategy.graph_stage_operation_task(graph, unit, 4), Some(suffix))
+  let compute = @strategy.graph_task_interval(graph, suffix).unwrap()
+  assert_eq((compute.first, compute.end), (3, 5))
+  assert_eq(@strategy.graph_task_input_count(graph, suffix), Some(1))
+  assert_eq(
+    @strategy.graph_task_input_origin_at(graph, suffix, 0),
+    Some(@execution.OperationOperand(3, 0)),
+  )
+  let bounds = run_materials_limits()
+  let fragment = issue_prepared_client_task_fragment(
+    prepared, suffix, bounds.sequence, bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes, bounds.max_evidence_depth,
+  ).unwrap()
+  let compiled = parse_plan_identity_value(
+    fragment.wire, bounds.max_evidence_bytes, bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+  ).unwrap()
+  let pipeline = @canonical.object_field(compiled, "pipeline").unwrap()
+  guard @canonical.object_field(pipeline, "steps") is Some(@canonical.Array(steps)) else {
+    fail("missing the checked Model suffix")
+  }
+  assert_eq(@canonical.array_values(steps).length(), 2)
+  let expected = ["REL.where", "REL.select"]
+  for index, node in @canonical.array_values(steps) {
+    assert_true(@canonical.object_field(node, "op")
+      is Some(@canonical.String(op)) && op == expected[index])
+  }
+}
+
+///|
 test "Model component graph retains its original arrays and completed writer geometry for the actual task compiler" {
   let (prepared, component) = original_infer_graph_parts_fixture()
   let bounds = run_materials_limits()

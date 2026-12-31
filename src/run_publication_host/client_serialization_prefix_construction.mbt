@@ -31,9 +31,19 @@ pub fn measure_prepared_client_serialization_prefix_construction(
     Step(index) => index
     Input(_) => return Err(ExternalInput)
   }
-  let first = @strategy.graph_task_selected_step(owner.graph, task).unwrap_or(0)
-  let selected = @strategy.graph_task_selected_step(owner.graph, task)
-  if terminal < first && selected != Some(step) {
+  guard @strategy.graph_task_interval(owner.graph, task) is Some(interval) else {
+    return Err(Fragment(MissingTask))
+  }
+  let selected = if client_task_receives_serialization_input(
+      owner.graph,
+      task,
+      step,
+    ) {
+    Some(step)
+  } else {
+    None
+  }
+  if terminal < interval.first && selected is None {
     return Err(ExternalInput)
   }
   let bound = @lower.serialization_owner(barrier)
@@ -76,7 +86,6 @@ pub fn measure_prepared_client_serialization_prefix_construction(
   measure_client_task_fragment_construction(
     bound,
     @pipeline.Step(output_step),
-    selected,
     "task_" + task.to_string() + "_before_serialize_" + step.to_string(),
     input,
     max_wire_bytes,

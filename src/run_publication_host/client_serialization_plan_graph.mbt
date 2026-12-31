@@ -608,7 +608,7 @@ fn client_serialization_model_output_direct(
   step : Int32,
 ) -> Bool {
   let graph = occurrence.owner.graph
-  @strategy.graph_task_selected_step(graph, task) == Some(step) &&
+  client_task_receives_serialization_input(graph, task, step) &&
   @strategy.graph_task_owner(graph, task) is Some(owner) &&
   physical_equal(owner, occurrence.preparation) &&
   client_infer_occurrence_output_step(occurrence) is Some(output) &&
@@ -720,7 +720,8 @@ fn client_selected_relation_producer(
   target : @pipeline.Target,
 ) -> (Int32, Int32)? {
   guard target is @pipeline.Step(terminal) &&
-    @strategy.graph_task_selected_step(graph, task) == Some(step) &&
+    @strategy.graph_task_input_origin_at(graph, task, 0) ==
+    Some(@execution.OperationOperand(step, 0)) &&
     @strategy.graph_task_owner(graph, task) is Some(receiver) &&
     physical_equal(receiver, owner) else {
     return None
@@ -804,6 +805,16 @@ fn client_serialization_borrows_input(
     selected &&
     @pipeline.serialization_sort(@lower.serialization_checked(barrier)) is None
   )
+}
+
+///|
+fn client_task_receives_serialization_input(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  step : Int32,
+) -> Bool {
+  @strategy.graph_task_input_origin_at(graph, task, 0) ==
+  Some(@execution.OperationOperand(step, 0))
 }
 
 ///|
@@ -1261,7 +1272,8 @@ fn client_serialization_single_capture_shape(
   if @strategy.graph_task_count(graph) == 1 && task == 0 {
     return true
   }
-  if @strategy.graph_task_selected_step(graph, task) is Some(step) {
+  if @strategy.graph_task_input_origin_at(graph, task, 0)
+    is Some(OperationOperand(step, 0)) {
     // Split tasks still belong to the same original acquired Stage. The
     // ordinary graph verifies every exact operation edge and retains each
     // predecessor; source inventory is checked separately above.
@@ -1342,8 +1354,11 @@ fn issue_client_serialization_plan_graph_with_policy(
     step > 0 else {
     return Err(UnsupportedGraph)
   }
-  let selected = @strategy.graph_task_selected_step(owner.graph, task) ==
-    Some(step)
+  let selected = client_task_receives_serialization_input(
+    owner.graph,
+    task,
+    step,
+  )
   let input = if client_serialization_borrows_input(
       barrier,
       selected,

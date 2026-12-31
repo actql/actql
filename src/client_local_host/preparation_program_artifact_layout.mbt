@@ -106,6 +106,15 @@ fn program_artifact_parse_layout(
 }
 
 ///|
+fn compilation_fragment_projection_workspace(
+  fragment : @publication_host.ClientTaskFragmentConstruction,
+) -> @execution.PreparationRepresentationUnits {
+  let (record_headers, reference_slots, scalar_words, owned_utf16_units) =
+    fragment.projection_workspace
+  { record_headers, reference_slots, scalar_words, owned_utf16_units, owned_wire_bytes: 0L }
+}
+
+///|
 // Both pipeline trees live while the Fragment is parsed. Each parser's
 // temporary storage is sequential, including the Fragment body parser.
 fn compilation_fragment_parse_peak(
@@ -120,6 +129,7 @@ fn compilation_fragment_parse_peak(
   @execution.compose_preparation_representation([
     initial.value,
     projected.value,
+    compilation_fragment_projection_workspace(fragment),
     compilation_scratch_max(
       initial.temporary,
       compilation_scratch_max(projected.temporary, body.temporary),
@@ -323,6 +333,7 @@ fn program_artifact_construction_extents(
       @execution.compose_preparation_representation([
         initial.value,
         projected.value,
+        compilation_fragment_projection_workspace(fragment),
         compilation_scratch_max(
           initial_scratch,
           compilation_scratch_max(projected_scratch, node.temporary),

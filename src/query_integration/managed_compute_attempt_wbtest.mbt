@@ -191,6 +191,7 @@ test "managed fixed Compute selection uses complete estimates or explicit Host p
   let owner = @execution.producer_read_receiver(input)
   let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
     owner,
+    [@execution.DeclaredInput(0)][:],
     [@execution.ordinary_relation_input_binding(input)],
     {
       contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
@@ -267,6 +268,7 @@ test "fixed and managed candidates charge the same work and reject the same fore
   let managed = () => {
     let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
       owner,
+      [@execution.DeclaredInput(0)][:],
       [@execution.ordinary_relation_input_binding(input)],
       capacity,
       @execution.process_managed_obligations(owner),

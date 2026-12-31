@@ -1148,7 +1148,8 @@ pub fn complete_client_keyed_lookup_dag_input(
       selected == lookup_index &&
       client_composed_keyed_original_current(original)
     (None, Some(source)) =>
-      decisions.lookup_left_acquisitions(lookup_index)
+      decisions
+      .lookup_left_acquisitions(lookup_index)
       .map(left => {
         left.any(index => {
           decisions.at(index) is Some(dependency) &&
@@ -1161,7 +1162,10 @@ pub fn complete_client_keyed_lookup_dag_input(
   }
   guard current else { return Err(ForeignLeft) }
   finish_client_keyed_lookup_input(lookup).bind(read => {
-    @strategy.complete_captured_supplied_input(run, lookup_index, read).map_err(_ => Assembly("ForeignCapturedGraph"))
+    @strategy.complete_captured_supplied_input(run, lookup_index, read).map_err(_ => {
+        Assembly("ForeignCapturedGraph")
+      },
+    )
   })
 }
 
@@ -1204,20 +1208,27 @@ pub fn client_keyed_installed_dag_input(
 }
 
 ///|
-/// The checked keyed Join has one direct prefix and one declared right input.
+/// Resolve the pending Lookup at its exact receiving operand and direct left
+/// completion. The checked graph owns both coordinates.
 pub fn client_keyed_pending_dag_input(
   prepared : PreparedClientProgram,
   acquisition : ClientKeyedAcquisition,
 ) -> Int32? {
+  let graph = prepared.graph
   guard client_keyed_acquisition_matches_program(acquisition, prepared) &&
-    client_keyed_acquisition_coordinates(acquisition) is Some((_, task, step)) &&
-    @strategy.graph_task_selected_step(prepared.graph, task) == Some(step) &&
-    @strategy.graph_captured_prefix(prepared.graph) == 1 &&
-    @strategy.graph_task_prefix_end(prepared.graph, 0) == Some(1) &&
-    prepared.graph.supplied_slots_count() == 1 &&
-    prepared.graph.supplied_slots_at(0) is Some(slot) &&
+    client_keyed_acquisition_coordinates(acquisition)
+    is Some((stage, task, step)) &&
+    client_keyed_direct_acquisition_coordinates(acquisition)
+    is Some((source_stage, _, direct)) &&
+    source_stage == stage &&
+    @acquisition.keyed_join_left(acquisition.binding.join)
+    is @pipeline.Step(left) &&
+    @strategy.graph_stage_operation_task(graph, stage, left) == Some(direct) &&
+    @strategy.graph_task_target(graph, direct) == Some(@pipeline.Step(left)) &&
+    @strategy_view.graph_keyed_source_plan_input(graph) is Some(slot) &&
     slot.consumer == task &&
-    slot.input == 1 else {
+    @strategy.graph_task_input_origin_at(graph, task, slot.input) ==
+    Some(@execution.OperationOperand(step, 1)) else {
     return None
   }
   Some(task)

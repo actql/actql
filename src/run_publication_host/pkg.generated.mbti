@@ -9806,6 +9806,7 @@ pub(all) struct ClientTaskFragmentConstruction {
   pipeline_geometry : @encode_core.EncodingConstructionGeometry?
   fragment_geometry : @encode_core.EncodingConstructionGeometry?
   output_contract_geometry : @encode_core.EncodingConstructionGeometry?
+  projection_workspace : (Int64, Int64, Int64, Int64)
   initial_pipeline : (Int32, Int32, Int32)
   pipeline : (Int32, Int32, Int32)
   fragment : (Int32, Int32, Int32)

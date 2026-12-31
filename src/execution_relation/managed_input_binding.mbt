@@ -135,6 +135,23 @@ pub fn managed_input_binding_matches_operation_input(
 }
 
 ///|
+/// The receiving Task supplies the authored position for this slot.
+pub fn managed_input_binding_matches_task_input(
+  value : ManagedInputBinding,
+  receiver : @lower.BoundPrepared,
+  origin : TaskInputOrigin,
+) -> Bool {
+  match origin {
+    DeclaredInput(input) =>
+      managed_input_binding_matches_input(value, receiver, input)
+    OperationOperand(step, input) =>
+      managed_input_binding_matches_operation_input(
+        value, receiver, step, input,
+      )
+  }
+}
+
+///|
 /// Rebind a verified pipeline input to its exact operation-local position.
 /// Existing internal-operation bindings are checked rather than relabeled.
 pub fn managed_input_binding_for_operation(
