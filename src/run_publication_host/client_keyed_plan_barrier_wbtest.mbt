@@ -483,6 +483,13 @@ test "independent Model tasks share the same checked Lookup occurrence" {
     1,
   )
   for graph in graphs {
+    let held = graph.keyed.unwrap()
+    assert_eq(held.component.left.logical_cid, lookup.left.logical_cid)
+    let pipeline = @canonical.object_field(held.left_node, "pipeline").unwrap()
+    assert_eq(
+      @canonical.cid_value(pipeline, 1000000, 100000, 100),
+      lookup.left.logical_cid,
+    )
     assert_eq(
       @canonical.array_values(edges)
       .filter(edge => {

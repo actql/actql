@@ -101,7 +101,8 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     lookup.native_completion is Some(same_completion) &&
     physical_equal(same_completion, completed) &&
     lookup.left.composed is Some(original) &&
-    client_composed_keyed_original_component(original) is Some(component) &&
+    client_composed_keyed_original_model_plan(original) is Some(plan) &&
+    plan.keyed is Some(keyed) &&
     lookup.native_sources is Some(native) &&
     native.relation is Some(left) &&
     lookup.native_left_identity is Some(left_identity) &&
@@ -120,6 +121,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     Some(cid) {
     return Err(ForeignInput)
   }
+  let component = keyed.component
   let program = @strategy.graph_program(
     client_composed_keyed_original_program(original).graph,
   )
@@ -503,15 +505,9 @@ fn keyed_lookup_native_dependency_bodies_from_original(
       @execution.relation_schema_cid(right_schema),
       right_bodies.1,
     )
-    guard client_composed_keyed_original_graph_nodes(original)
-      .iter()
-      .find_first(node => {
-        @canonical.object_field(node, "node_id")
-        is Some(@canonical.String(name)) &&
-        name == component.left.node_id
-      })
-      is Some(node) &&
-      @canonical.object_field(node, "pipeline") is Some(pipeline) else {
+    // The Lookup component owns this node even when it is absent from the
+    // Model's graph. It was decoded from component.left.wire at issuance.
+    guard @canonical.object_field(keyed.left_node, "pipeline") is Some(pipeline) else {
       return Err(ForeignInput)
     }
     if emit_funding is None {

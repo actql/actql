@@ -731,7 +731,6 @@ test "generic Source-only keyed compiler retains real file-content inputs withou
   assert_false(
     component.barrier.wire.contains("actql-native-file-content-read"),
   )
-  assert_eq(graph.graph_nodes.length(), 3)
   let (stage, task, step) = client_effect_keyed_plan_graph_coordinates(graph)
   let computation = @strategy.checked_effect_computation_graph(owner.graph)
   let interval = @strategy.graph_task_interval(computation, task).unwrap()
@@ -741,17 +740,26 @@ test "generic Source-only keyed compiler retains real file-content inputs withou
     @strategy.graph_task_target(computation, task),
     Some(@pipeline.Step(component.original.fragments.final_step)),
   )
+  let node_ids = Set([])
   for
     (fragment, bound) in [
       (component.left, measured.fragments[0].fragment),
       (component.barrier, measured.node),
       (component.joined, measured.fragments[1].fragment),
     ] {
+    let node = parse_plan_identity_value(fragment.wire, 1000000, 100000, 100).unwrap()
+    assert_true(
+      @canonical.object_field(node, "node_id") is Some(@canonical.String(id)) &&
+      id == fragment.node_id,
+    )
+    assert_false(node_ids.contains(fragment.node_id))
+    node_ids.insert(fragment.node_id)
     let actual = content_construction_geometry(fragment.wire)
     assert_true(
       actual.0 <= bound.0 && actual.1 <= bound.1 && actual.2 <= bound.2,
     )
   }
+  assert_eq(node_ids.length(), 3)
   let (foreign, foreign_keyed, _) = generic_file_effect_fixture()
   assert_false(client_effect_keyed_plan_graph_matches(graph, foreign, keyed))
   assert_false(
