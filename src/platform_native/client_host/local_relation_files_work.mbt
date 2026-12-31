@@ -660,6 +660,14 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       model_results is Some(configuration) else {
       return Ok(())
     }
+    if keyed is Some((plan, _)) {
+      guard owner.keyed_lookup is Some(_) &&
+        @host.client_keyed_acquisition_coordinates(plan.acquisition)
+        is Some((_, lookup_task, _)) &&
+        @strategy.captured_task_completed(run, lookup_task) else {
+        return Err(FileWorkSourceBinding)
+      }
+    }
     guard relation_file_result_publication_control_bytes(result_count)
       is Some(result_controls) else {
       return Err(Configuration)
@@ -765,6 +773,18 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     )
   }
   let prepare_model_task = (task, selection) => {
+    // The keyed receive still has to supply the Graph's input and finish the
+    // Lookup Task. Bind the same original only when a Model is ready to use it.
+    if keyed is Some(_) &&
+      owner.whole_evidence is None &&
+      model_graphs is Some(graphs) &&
+      graphs.any(graph => {
+        @host.client_infer_occurrence_coordinates(graph.occurrence).0 == task
+      }) &&
+      bind_model_sources() is Err(issue) {
+      acquisition_failure = Some((issue, None))
+      return Err(@local.Fenced)
+    }
     prepare_task.map_or(Ok(()), prepare => prepare(task, selection))
   }
   let snapshots = native_local_carrier_snapshot_ports(
@@ -924,14 +944,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         }
         result
         .bind(lookup => {
-          capture_finished().bind(value => {
+          capture_finished().map(value => {
             owner.source_usage = value.0
             if model is None {
               owner.capture_times = Some((started, value.1))
-              Ok(lookup)
-            } else {
-              bind_model_sources().map(_ => lookup)
             }
+            lookup
           })
         })
         .map_err(issue => {

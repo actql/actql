@@ -182,9 +182,6 @@ pub fn admit_client_infer_composed_sources_owned(
     evidence.length() != count {
     return Err(ForeignInput)
   }
-  let pipeline = @lower.pipeline(
-    @lower.bound_preparation(occurrence.preparation),
-  )
   guard client_infer_direct_source_ports(occurrence, direct) is Ok(ports) &&
     !ports.is_empty() else {
     return Err(ForeignInput)
@@ -282,12 +279,9 @@ pub fn admit_client_infer_composed_sources_owned(
           occurrence,
           captures,
         ) &&
-        acquisition.composed_model_input_slot() is Some(source_input) &&
+        client_infer_keyed_receiving_input(occurrence, acquisition, ports)
+        is Some(name) &&
         @planning.keyed_source_evidence_facts(acquisition.facts) is Some(facts) else {
-        return Err(ForeignInput)
-      }
-      guard @pipeline.input_at(pipeline, source_input) is Some((name, _)) &&
-        !ports.any(entry => entry.1 == name) else {
         return Err(ForeignInput)
       }
       let observation = match
@@ -313,6 +307,23 @@ pub fn admit_client_infer_composed_sources_owned(
     return Err(ForeignInput)
   }
   Ok({ occurrence, inputs, ports, observation_ports, keyed: keyed_input, })
+}
+
+///|
+fn client_infer_keyed_receiving_input(
+  occurrence : ClientInferOccurrence,
+  acquisition : ClientKeyedAcquisition,
+  ports : Array[(Int32, String)],
+) -> String? {
+  let pipeline = @lower.pipeline(
+    @lower.bound_preparation(occurrence.preparation),
+  )
+  guard acquisition.composed_model_input_slot() is Some(input) &&
+    @pipeline.input_at(pipeline, input) is Some((name, _)) &&
+    !ports.any(entry => entry.1 == name) else {
+    return None
+  }
+  Some(name)
 }
 
 ///|
@@ -456,8 +467,8 @@ pub fn client_infer_composed_sources_matches(
 }
 
 ///|
-/// A Result import borrows its producer. Independent consumers must instead
-/// prove their own receiving ports against the original captured inventory.
+/// Bind a Lookup already selected by the Effect owner, or borrow the original
+/// Source observations through the same sibling entry used by File Model Work.
 pub fn bind_client_infer_effect_sibling(
   original : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
@@ -470,24 +481,13 @@ pub fn bind_client_infer_effect_sibling(
   completed : String,
   keyed : ClientKeyedLookupObservation?,
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
+  guard keyed is Some(observed) else {
+    return bind_client_infer_composed_sibling(original, occurrence)
+  }
   guard physical_equal(original.occurrence.owner, occurrence.owner) &&
     client_infer_occurrence_coordinates(original.occurrence) !=
     client_infer_occurrence_coordinates(occurrence) else {
     return Err(ForeignInput)
-  }
-  if keyed is None &&
-    (
-      original.keyed is None ||
-      (
-        original.keyed is Some((_, observed, _)) &&
-        model_effect_keyed_sibling_import_matches(
-          original.occurrence,
-          occurrence,
-          observed.lookup.left.acquisition,
-        )
-      )
-    ) {
-    return bind_client_infer_composed_sibling(original, occurrence)
   }
   admit_client_infer_composed_sources_owned(
     occurrence,
@@ -499,13 +499,13 @@ pub fn bind_client_infer_effect_sibling(
     authority,
     started,
     completed,
-    keyed~,
+    keyed=Some(observed),
   )
 }
 
 ///|
-/// Bind the same admitted observations at the sibling's checked receiving
-/// ports. An inherited keyed observation stays with its original lookup.
+/// A dependent Model borrows its producer's provenance. A separate consumer
+/// of the same Lookup binds its own checked ports to the completed original.
 pub fn bind_client_infer_composed_sibling(
   original : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
@@ -518,28 +518,45 @@ pub fn bind_client_infer_composed_sibling(
     client_infer_occurrence_coordinates(occurrence) else {
     return Err(ForeignInput)
   }
-  if original.keyed is Some((_, observed, _)) {
-    return if model_effect_keyed_sibling_import_matches(
-        original.occurrence,
-        occurrence,
-        observed.lookup.left.acquisition,
-      ) {
-      Ok(original)
-    } else {
-      Err(UnsupportedBindings)
-    }
+  if original.keyed is Some((_, observed, _)) &&
+    model_effect_keyed_sibling_import_matches(
+      original.occurrence,
+      occurrence,
+      observed.lookup.left.acquisition,
+    ) {
+    return Ok(original)
   }
   guard select_client_direct_acquisition_occurrences(occurrence.owner, 1000000)
     is Ok(direct) &&
     client_infer_direct_source_ports(occurrence, direct) is Ok(ports) &&
-    !ports.is_empty() else {
-    return Err(ForeignInput)
-  }
-  guard client_infer_source_observation_ports(occurrence, direct, ports)
+    !ports.is_empty() &&
+    client_infer_source_observation_ports(occurrence, direct, ports)
     is Ok(observation_ports) else {
     return Err(ForeignInput)
   }
-  Ok({ ..original, occurrence, ports, observation_ports, })
+  let rebound = match original.keyed {
+    None => None
+    Some((_, observed, observation)) => {
+      let lookup = observed.lookup
+      guard client_keyed_lookup_task_completed(lookup) &&
+        ports.length() == original.inputs.length() &&
+        client_model_keyed_observation_sources_match(
+          lookup,
+          occurrence,
+          original.inputs.map(input => input.source),
+        ) &&
+        client_infer_keyed_receiving_input(
+          occurrence,
+          lookup.left.acquisition,
+          ports,
+        )
+        is Some(name) else {
+        return Err(UnsupportedBindings)
+      }
+      Some((name, observed, observation))
+    }
+  }
+  Ok({ ..original, occurrence, ports, observation_ports, keyed: rebound, })
 }
 
 ///|

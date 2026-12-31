@@ -376,14 +376,31 @@ test "independent Model tasks share the same checked Lookup occurrence" {
     .checked_source_lineage(second.stage, @pipeline.Step(second.step), 1000000)
     .unwrap()
   assert_false(path.reaches_step(first.stage, first.step))
-  let (check, binding) = checked_keyed_source_original(prepared, Some(first), 1000000)
+  let (check, binding) = checked_keyed_source_original(
+      prepared,
+      Some(first),
+      1000000,
+    )
     .unwrap()
     .unwrap()
   let shared = bind_client_keyed_acquisition_original(
-    KeyedPure(prepared), prepared, check, binding,
+    KeyedPure(prepared),
+    prepared,
+    check,
+    binding,
   ).unwrap()
   assert_true(client_infer_occurrence_matches_keyed_source(first, shared))
   assert_true(client_infer_occurrence_matches_keyed_source(second, shared))
+  assert_false(model_effect_keyed_sibling_import_matches(first, second, shared))
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let first_ports = client_infer_direct_source_ports(first, direct).unwrap()
+  let second_ports = client_infer_direct_source_ports(second, direct).unwrap()
+  assert_true(
+    client_infer_keyed_receiving_input(first, shared, first_ports) is Some(_),
+  )
+  assert_true(
+    client_infer_keyed_receiving_input(second, shared, second_ports) is Some(_),
+  )
   let (elsewhere, first_lookup, _) = client_keyed_plan_test_inputs(
     plural=true,
     independent=Some((true, true)),
