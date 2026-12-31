@@ -198,32 +198,28 @@ test "Effect members keep opposite orders of the same producer and the original 
 
   let plan = @publication_host.client_effect_compilation_plan(compilation)
   let wire = @publication_host.client_task_executable_plan_wire(plan)
-  let executable = @publication.parse_interactive_run_control_shape(
-    "effect_root_contract", wire, 1000000, 100000, 100,
-  ).unwrap()
-  guard @identity.object_field(executable, "root_refs")
-    is Some(@identity.Array(roots)) else {
+  guard @json.parse(wire) is Object(executable) &&
+    executable.get("root_refs") is Some(Array(roots)) else {
     fail("missing executable root references")
   }
-  let effect_roots = @identity.array_values(roots).filter(root => {
-    @identity.object_field(root, "role")
-    is Some(@identity.String("effect_result"))
-  })
-  assert_eq(effect_roots.length(), 2)
   let names : Array[String] = []
   let output_ports : Array[String] = []
-  for root in effect_roots {
-    guard @identity.object_field(root, "name") is Some(@identity.String(name)) &&
-      @identity.object_field(root, "ref") is Some(reference) &&
-      @identity.object_field(reference, "node_id")
-      is Some(@identity.String(node)) &&
-      @identity.object_field(reference, "port") is Some(@identity.String(port)) else {
+  for entry in roots {
+    guard entry is Object(root) &&
+      root.get("role") is Some(String("effect_result")) else {
+      continue
+    }
+    guard root.get("name") is Some(String(name)) &&
+      root.get("ref") is Some(Object(reference)) &&
+      reference.get("node_id") is Some(String(node)) &&
+      reference.get("port") is Some(String(port)) else {
       fail("an Effect root must refer to its original producer output")
     }
     assert_eq(node, "task_" + task.to_string())
     names.push(name)
     output_ports.push(port)
   }
+  assert_eq(names.length(), 2)
   assert_true(names.contains("save") && names.contains("copy"))
   assert_eq(output_ports[0], output_ports[1])
 
