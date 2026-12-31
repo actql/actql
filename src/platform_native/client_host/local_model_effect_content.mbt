@@ -1034,6 +1034,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
         }
       })
     },
+    read => read(),
     () => self.read_lifetime.is_live() && (ports.execution_current)(),
     resource,
     quote => {

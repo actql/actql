@@ -332,7 +332,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
             .bind(@local.accounted_client_source_capture_source)
             is Some(input) &&
             snapshots.get(index)
-            is Some(QueryModelFileSnapshot(snapshot, requirement, capacity)) &&
+            is Some(QueryModelFileSnapshot(snapshot, requirement, capacity, _)) &&
             self.access.source is ManagedRelationFiles(_, sources, _) &&
             sources.get(index) is Some(port) else {
             return Err(FileWorkSourceBinding)

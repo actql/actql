@@ -27,12 +27,14 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
       body,
       binding,
       @local.RestoredQuery(checked, capacity),
-      None,
+      Some(declaration),
       fund,
     ).bind(received => {
-      guard received is QueryModelFileSnapshot(snapshot, original, receiver) &&
+      guard received
+        is QueryModelFileSnapshot(snapshot, original, receiver, Some(listing)) &&
         physical_equal(original, checked) &&
-        physical_equal(receiver, capacity) else {
+        physical_equal(receiver, capacity) &&
+        physical_equal(listing, declaration) else {
         return Err(@local.ClientSourceCaptureIssue::BindingMismatch)
       }
       Ok(snapshot)

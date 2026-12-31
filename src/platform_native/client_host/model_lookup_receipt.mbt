@@ -207,12 +207,22 @@ priv enum NativeSavedLookupStep {
 }
 
 ///|
+type NativeSavedLookupPageRead = () -> Result[
+  Array[@host.ClientLookupOriginalPage],
+  NativeLocalAdoptionIssue,
+]
+
+///|
 /// Reconstruct the same signed holding and read its Journal pages once. Local
 /// preparation can hold a Business loan, but reading pages must use the
 /// caller's original Journal Read between the two preparation operations.
 fn NativeSavedLookupReceipt::restore(
   self : Self,
   in_execution : (() -> NativeSavedLookupStep raise Error) -> NativeSavedLookupStep raise Error,
+  in_read : (NativeSavedLookupPageRead) -> Result[
+    Array[@host.ClientLookupOriginalPage],
+    NativeLocalAdoptionIssue,
+  ],
   current : () -> Bool,
   resource : @values.ReferenceIssuer,
   fund_capacity : (@execution.ExecutionCapacity) -> Bool,
@@ -272,7 +282,7 @@ fn NativeSavedLookupReceipt::restore(
     raise NativeSavedLookupRefusal::LookupBinding
   }
   let pages = match
-    read_work.read_model_lookup_pages(connection, snapshot, limits) {
+    in_read(() => read_work.read_model_lookup_pages(connection, snapshot, limits)) {
     Ok(originals) => originals
     Err(issue) => raise NativeSavedLookupRefusal::LookupJournal(issue)
   }

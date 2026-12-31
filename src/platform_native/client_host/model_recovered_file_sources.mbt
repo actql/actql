@@ -19,6 +19,7 @@ priv enum NativeRecoveredModelFileSnapshot {
     NativeWaitingModelQuerySource,
     @planning.QueryRequirement,
     @local.ClientInstalledCaptureCapacity,
+    @rows.RowDeclaration?,
   )
 }
 
@@ -49,7 +50,7 @@ fn read_recovered_model_file_snapshot(
           @planning.query_requirement_cid(requirement) else {
           return Err(BindingMismatch)
         }
-        Ok(QueryModelFileSnapshot(snapshot, requirement, capacity))
+        Ok(QueryModelFileSnapshot(snapshot, requirement, capacity, declaration))
       })
   }
 }
@@ -61,7 +62,7 @@ fn NativeRecoveredModelFileSnapshot::original(
   match self {
     WholeModelFileSnapshot(_, capacity, _) =>
       @host.Whole(@local.installed_whole_source_original(capacity))
-    QueryModelFileSnapshot(_, requirement, _) => @host.Query(requirement)
+    QueryModelFileSnapshot(_, requirement, _, _) => @host.Query(requirement)
   }
 }
 
@@ -77,13 +78,36 @@ fn NativeRecoveredModelFileSnapshot::wires(
         snapshot.started,
         snapshot.completed,
       )
-    QueryModelFileSnapshot(snapshot, _, _) =>
+    QueryModelFileSnapshot(snapshot, _, _, _) =>
       (
         snapshot.evidence,
         snapshot.logical,
         snapshot.started,
         snapshot.completed,
       )
+  }
+}
+
+///|
+// Recover the checked Source view and its selected listing declaration. A
+// saved row cannot select its own issuer or supply a substitute view CID.
+fn NativeRecoveredModelFileSnapshot::source_view(
+  self : Self,
+) -> (@planning.QuerySourceEvidenceFacts, @rows.RowDeclaration?)? {
+  match self {
+    WholeModelFileSnapshot(_, capacity, declaration) => {
+      let acquisition = @local.installed_whole_source_acquisition(capacity)
+      let listing = declaration.filter(_ => {
+        @rows.row_input_acquisition_is_listing(acquisition)
+      })
+      @planning.source_acquisition_evidence_facts(
+        @local.installed_whole_source_original(capacity),
+      ).map(facts => (facts, listing))
+    }
+    QueryModelFileSnapshot(_, requirement, _, declaration) =>
+      @planning.query_requirement_source_evidence_facts(requirement).map(facts => {
+        (facts, declaration)
+      })
   }
 }
 
@@ -99,14 +123,13 @@ fn NativeRecoveredModelFileSnapshot::restore(
   @local.ClientAccountedSourceCapture,
   @local.ClientSourceCaptureIssue,
 ] {
+  let reference_issuer = self.source_view().bind(view => {
+    listings.reference_issuer_for_snapshot(view, request, current)
+  })
   match self {
-    WholeModelFileSnapshot(snapshot, capacity, declaration) => {
-      let reference_issuer = declaration.bind(original => {
-        listings.reference_issuer(original, capacity, request, current)
-      })
+    WholeModelFileSnapshot(snapshot, capacity, _) =>
       snapshot.restore(capacity, binding, ledger, current, reference_issuer?)
-    }
-    QueryModelFileSnapshot(snapshot, requirement, capacity) =>
+    QueryModelFileSnapshot(snapshot, requirement, capacity, _) =>
       @local.restore_accounted_client_source_capture(
         requirement,
         snapshot.requirement_cid,
@@ -117,6 +140,7 @@ fn NativeRecoveredModelFileSnapshot::restore(
         ledger,
         capacity,
         current,
+        reference_issuer?,
       )
   }
 }
@@ -150,6 +174,25 @@ fn NativeLocalFileRun::recovered_listing_origins(
   self : Self,
 ) -> NativeLocalListingOrigins {
   self.model_listing_origins(None)
+}
+
+///|
+fn NativeLocalListingOrigins::reference_issuer_for_snapshot(
+  self : Self,
+  view : (@planning.QuerySourceEvidenceFacts, @rows.RowDeclaration?),
+  request : @host.ClientRequestIdentity,
+  current : () -> Bool,
+) -> @values.ReferenceIssuer? {
+  let (facts, declaration) = view
+  declaration.bind(original => {
+    self.reference_issuer_for_view(
+      original,
+      facts.source_ref,
+      facts.source_contract_cid,
+      request,
+      current,
+    )
+  })
 }
 
 ///|
@@ -770,20 +813,23 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
           capacities.queries.get(query_index) is Some(capacity) else {
           return Err(RecoveredFileSelection)
         }
-        let requirement = match port.input {
+        let (requirement, declaration) = match port.input {
           ReadRows(input) =>
-            @rows.row_acquisition_requirement(input.acquisition)
+            (
+              @rows.row_acquisition_requirement(input.acquisition),
+              Some(input.declaration),
+            )
           RestoredQuery(original) => {
             guard physical_equal(original, capacity) &&
               port.input.registered_requirement() is Some(requirement) else {
               return Err(RecoveredFileSelection)
             }
-            requirement
+            (requirement, None)
           }
           BorrowInput(_) | SupplyRows(_) => return Err(RecoveredFileSelection)
         }
         query_index += 1
-        (@local.RestoredQuery(requirement, capacity), None)
+        (@local.RestoredQuery(requirement, capacity), declaration)
       }
     }
     let snapshot = match
@@ -801,7 +847,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     receiving.push(
       match snapshot {
         WholeModelFileSnapshot(value, capacity, _) => Whole(capacity, value)
-        QueryModelFileSnapshot(value, _, capacity) =>
+        QueryModelFileSnapshot(value, _, capacity, _) =>
           Query(capacity, value.descriptor, value.rows)
       },
     )

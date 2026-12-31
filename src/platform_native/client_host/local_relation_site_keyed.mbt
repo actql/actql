@@ -632,21 +632,15 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
   for rank, _ in captures {
     guard @host.client_keyed_native_source_index(lookup, rank) is Some(index) &&
       recovery.snapshots.get(index) is Some(saved) &&
-      (match saved.original() {
-        @host.Whole(original) =>
-          @planning.source_acquisition_evidence_facts(original)
-        @host.Query(requirement) =>
-          @planning.query_requirement_source_evidence_facts(requirement)
-      })
-      is Some(source) else {
+      saved.source_view() is Some((source, declaration) as view) else {
       return Err(FileWorkSourceBinding)
     }
     if origin.matches_listing(source.source_ref, source.source_contract_cid) {
       guard resource is None &&
-        recovery.listings.reference_issuer_for_view(
-          origin.declaration,
-          source.source_ref,
-          source.source_contract_cid,
+        declaration is Some(selected) &&
+        physical_equal(selected, origin.declaration) &&
+        recovery.listings.reference_issuer_for_snapshot(
+          view,
           work.request,
           current,
         )
@@ -689,6 +683,13 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
   }
   original.restore(
     receive => receive(),
+    read => {
+      read_work.with_scheduled_model_original_read(
+        self.access.base.operation,
+        read,
+        journal_store_operation_issue,
+      )
+    },
     current,
     resource,
     quote => {
