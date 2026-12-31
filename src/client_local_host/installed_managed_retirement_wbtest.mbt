@@ -67,8 +67,7 @@ test "installed managed retirement tombstone rejects new borrows" {
   )
   assert_true(begin_installed_managed_run_source_read(value, 0) is Err(Retired))
   assert_true(
-    borrow_installed_managed_dispatch_preparation(value, prepared, request)
-    is Err(Retired),
+    managed_run_publication_body(value, prepared) is Err(ForeignOriginal),
   )
   assert_true(
     installed_managed_publication_dag(value, prepared) is Err(Retired),

@@ -2057,7 +2057,7 @@ fn effect_preparation_test_capacity(
 }
 
 ///|
-test "staged Effect plan adopts the one initial Ledger and retains its actual dispatch borrow" {
+test "staged Effect plan adopts one Ledger and retains a publication body loan" {
   let (prepared, request, contracts) = effect_operation_plan_inputs()
   let plan = effect_operation_plan_fixture(prepared, request, contracts)
   let quote = prepared_installed_effect_managed_requirements(plan)
@@ -2099,9 +2099,8 @@ test "staged Effect plan adopts the one initial Ledger and retains its actual di
       ledger,
     ),
   )
-  let holder = borrow_installed_effect_dispatch_preparation(run, plan, request)
-    .unwrap()
-    .unwrap()
+  let original = effect_unit_publication_body(run, plan, request).unwrap()
+  let holder = @resources.borrow_preparation_body_sibling(original).unwrap()
   assert_true(
     physical_equal(
       @resources.preparation_body_borrow_value(holder).unwrap(),
@@ -2109,14 +2108,14 @@ test "staged Effect plan adopts the one initial Ledger and retains its actual di
     ),
   )
   assert_true(
-    borrow_installed_effect_dispatch_preparation(run, plan, request)
-    is Err(CleanupPending),
+    @resources.borrow_preparation_body_sibling(original)
+    is Err(@resources.InvalidExtent),
   )
   assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 10L)
   assert_true(installed_preparation_payload_severed(run, request))
   assert_true(
-    borrow_installed_effect_dispatch_preparation(run, plan, request) is Err(_),
+    effect_unit_publication_body(run, plan, request) is Err(ForeignOriginal),
   )
   assert_true(@resources.return_preparation_body_borrow(holder).unwrap())
   retire_installed_managed_run(run).unwrap()
@@ -2169,11 +2168,11 @@ test "staged Effect plan refuses foreign original input plan and request before 
     initial, input, capacity, prepared, request, plan,
   ).unwrap()
   assert_true(
-    borrow_installed_effect_dispatch_preparation(run, copied_plan, request)
+    effect_unit_publication_body(run, copied_plan, request)
     is Err(ForeignOriginal),
   )
   assert_true(
-    borrow_installed_effect_dispatch_preparation(run, plan, copied_request)
+    effect_unit_publication_body(run, plan, copied_request)
     is Err(ForeignOriginal),
   )
   retire_installed_managed_run(run).unwrap()
@@ -2287,7 +2286,7 @@ test "staged Source Effect keeps original captures and final plan on the initial
 }
 
 ///|
-test "pure staged preparation retains its original dispatch and same generic retirement" {
+test "pure staged preparation retains its original publication body during retirement" {
   let prepared = single_source_free_capacity_prepared()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
@@ -2338,11 +2337,8 @@ test "pure staged preparation retains its original dispatch and same generic ret
   let run = begin_preparation_owned_installed_managed_run(
     initial, input, capacity, prepared, request, source_free,
   ).unwrap()
-  let holder = borrow_installed_managed_dispatch_preparation(
-      run, prepared, request,
-    )
-    .unwrap()
-    .unwrap()
+  let original = managed_run_publication_body(run, prepared).unwrap()
+  let holder = @resources.borrow_preparation_body_sibling(original).unwrap()
   assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
   assert_true(@resources.return_preparation_body_borrow(holder).unwrap())
   retire_installed_managed_run(run).unwrap()
