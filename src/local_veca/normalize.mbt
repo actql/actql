@@ -94,7 +94,7 @@ fn normalize_source_field(
 struct NormalizeExecution {
   state : NormalizeState
   session : @bounded.Session[NormalizeState, @records.Completed, NormalizeIssue]
-  mut token : @bounded.Token?
+  token : Ref[@bounded.Token?]
   max_noninterruptible_value_nodes : Int32
 }
 
@@ -516,7 +516,7 @@ fn start_normalize_source(
   Ok({
     state,
     session,
-    token: Some(token),
+    token: Ref(Some(token)),
     max_noninterruptible_value_nodes: limits.max_value_nodes,
   })
 }
@@ -574,11 +574,8 @@ pub fn start_normalize_view(
     @lower.preparation_carrier_at(@lower.bound_preparation(owner), target)
     is Some(input_carrier) &&
     @carrier_runtime.producer_view_kind(input) == @carrier.VectorsKind &&
-    @carrier_runtime.producer_read_reference_matches_operation_input(
-      @carrier_runtime.producer_view_read_reference(input),
-      owner,
-      step,
-      0,
+    @carrier_runtime.producer_view_matches_operation_input(
+      input, owner, step, 0,
     ) &&
     @carrier_runtime.producer_view_record_count(input) is Some(_) else {
     return Err(InvalidKernel)
@@ -630,27 +627,16 @@ pub fn advance_normalize(
   value : NormalizeExecution,
   quantum : Int32,
 ) -> Result[NormalizePoll, NormalizeIssue] {
-  guard value.token is Some(token) else {
-    return Err(Execution(@bounded.Terminal))
-  }
-  match @bounded.advance(value.session, token, quantum) {
+  match @bounded.advance_owned_token(value.session, value.token, quantum) {
     Err(issue) => Err(Execution(issue))
-    Ok(@bounded.ContinueWith(next, progress~, work~)) => {
-      value.token = Some(next)
+    Ok(@bounded.ContinueWith(_, progress~, work~)) =>
       Ok(Continue(progress~, work~))
-    }
-    Ok(@bounded.Completed(output, progress~, work~)) => {
-      value.token = None
+    Ok(@bounded.Completed(output, progress~, work~)) =>
       Ok(Complete(output, progress~, work~))
-    }
-    Ok(@bounded.FailedWith(issue, progress~, work~)) => {
-      value.token = None
+    Ok(@bounded.FailedWith(issue, progress~, work~)) =>
       Ok(Failed(issue, progress~, work~))
-    }
-    Ok(@bounded.StoppedWith(reason, progress~, work~)) => {
-      value.token = None
+    Ok(@bounded.StoppedWith(reason, progress~, work~)) =>
       Ok(Stopped(reason, progress~, work~))
-    }
   }
 }
 

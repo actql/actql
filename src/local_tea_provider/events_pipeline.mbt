@@ -33,8 +33,7 @@ priv struct Execution {
   mut session : @tea.SessionExecution?
   mut watermarked : @records.Completed?
   mut projection : @bridge.EventsToRowsExecution?
-  mut stage_progress : Int64
-  mut stage_work : Int64
+  progress : @bounded.StageProgress
   mut terminal : Bool
   mut reclaimed : Bool
 }
@@ -138,32 +137,15 @@ fn provider_capacity(
 }
 
 ///|
-fn delta(current : Int64, prior : Int64) -> Int64? {
-  if current < prior {
-    None
-  } else {
-    Some(current - prior)
-  }
-}
-
-///|
-fn reset_stage(value : Execution) -> Unit {
-  value.stage_progress = 0L
-  value.stage_work = 0L
-}
-
-///|
 fn continue_poll(
   value : Execution,
   progress : Int64,
   work : Int64,
 ) -> @local.ManagedProviderPoll? {
-  guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-    delta(work, value.stage_work) is Some(work_delta) else {
+  guard value.progress.update(progress, work)
+    is Some((progress_delta, work_delta)) else {
     return None
   }
-  value.stage_progress = progress
-  value.stage_work = work
   Some(@local.managed_provider_continue(progress_delta, work_delta))
 }
 
@@ -172,19 +154,19 @@ fn terminal_poll(
   value : Execution,
   progress : Int64,
   work : Int64,
-  stopped : Bool,
-  failure~ : @connector.FixedComputeIssue = issue(),
+  terminal : @bounded.TerminalProgress[@connector.FixedComputeIssue],
 ) -> @local.ManagedProviderPoll? {
-  guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-    delta(work, value.stage_work) is Some(work_delta) else {
+  guard value.progress.difference(progress, work)
+    is Some((progress_delta, work_delta)) else {
     return None
   }
   value.terminal = true
   value.phase = Terminal
-  if stopped {
-    Some(@local.managed_provider_stopped_poll(progress_delta, work_delta))
-  } else {
-    Some(@local.managed_provider_failed(failure, progress_delta, work_delta))
+  match terminal {
+    ProgressStopped =>
+      Some(@local.managed_provider_stopped_poll(progress_delta, work_delta))
+    ProgressFailed(issue) =>
+      Some(@local.managed_provider_failed(issue, progress_delta, work_delta))
   }
 }
 
@@ -223,7 +205,7 @@ fn advance_execution(
         }
         value.rows = Some(started)
         value.phase = Rows
-        reset_stage(value)
+        value.progress.reset()
       }
       Rows => {
         guard value.rows is Some(active) else { return fail_execution(value) }
@@ -236,17 +218,13 @@ fn advance_execution(
             return Ok(poll)
           }
           Ok(@bridge.Complete(output, progress~, work~)) => {
-            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-              delta(work, value.stage_work) is Some(work_delta) else {
+            guard value.progress.difference(progress, work)
+              is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
             if @execution.generated_sequence_step_count(value.generated) == 1 {
-              let material = match @records.completed_material(output) {
-                Ok(value) => value
-                Err(_) => {
-                  @records.discard_completed(output) |> ignore
-                  return fail_execution(value)
-                }
+              guard @records.take_completed_material(output) is Ok(material) else {
+                return fail_execution(value)
               }
               value.terminal = true
               value.phase = Terminal
@@ -267,13 +245,15 @@ fn advance_execution(
             }
           }
           Ok(@bridge.Failed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -450,7 +430,7 @@ fn advance_execution(
           _ => return fail_execution(value)
         }
         value.phase = Watermark
-        reset_stage(value)
+        value.progress.reset()
       }
       Watermark =>
         if value.watermark is Some(active) {
@@ -463,18 +443,13 @@ fn advance_execution(
               return Ok(poll)
             }
             Ok(@tea.Complete(output, progress~, work~)) => {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
+              guard value.progress.difference(progress, work)
+                is Some((progress_delta, work_delta)) else {
                 return fail_execution(value)
               }
               if value.projection_step is None {
-                let material = match @records.completed_material(output) {
-                  Ok(value) => value
-                  Err(_) => {
-                    @records.discard_completed(output) |> ignore
-                    return fail_execution(value)
-                  }
+                guard @records.take_completed_material(output) is Ok(material) else {
+                  return fail_execution(value)
                 }
                 value.terminal = true
                 value.phase = Terminal
@@ -496,13 +471,20 @@ fn advance_execution(
               }
             }
             Ok(@tea.Failed(_, progress~, work~)) => {
-              guard terminal_poll(value, progress, work, false) is Some(poll) else {
+              guard terminal_poll(
+                  value,
+                  progress,
+                  work,
+                  ProgressFailed(issue()),
+                )
+                is Some(poll) else {
                 return fail_execution(value)
               }
               return Ok(poll)
             }
             Ok(@tea.Stopped(_, progress~, work~)) => {
-              guard terminal_poll(value, progress, work, true) is Some(poll) else {
+              guard terminal_poll(value, progress, work, ProgressStopped)
+                is Some(poll) else {
                 return fail_execution(value)
               }
               return Ok(poll)
@@ -518,19 +500,14 @@ fn advance_execution(
               return Ok(poll)
             }
             Ok(@tea.DedupeComplete(output, progress~, work~)) => {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
+              guard value.progress.difference(progress, work)
+                is Some((progress_delta, work_delta)) else {
                 @records.discard_completed(output) |> ignore
                 return fail_execution(value)
               }
               if value.projection_step is None {
-                let material = match @records.completed_material(output) {
-                  Ok(material) => material
-                  Err(_) => {
-                    @records.discard_completed(output) |> ignore
-                    return fail_execution(value)
-                  }
+                guard @records.take_completed_material(output) is Ok(material) else {
+                  return fail_execution(value)
                 }
                 value.terminal = true
                 value.phase = Terminal
@@ -562,14 +539,20 @@ fn advance_execution(
                   )
                 _ => issue()
               }
-              guard terminal_poll(value, progress, work, false, failure~)
+              guard terminal_poll(
+                  value,
+                  progress,
+                  work,
+                  ProgressFailed(failure),
+                )
                 is Some(poll) else {
                 return fail_execution(value)
               }
               return Ok(poll)
             }
             Ok(@tea.DedupeStopped(_, progress~, work~)) => {
-              guard terminal_poll(value, progress, work, true) is Some(poll) else {
+              guard terminal_poll(value, progress, work, ProgressStopped)
+                is Some(poll) else {
                 return fail_execution(value)
               }
               return Ok(poll)
@@ -585,19 +568,14 @@ fn advance_execution(
               return Ok(poll)
             }
             Ok(@tea.EventWindowComplete(output, progress~, work~)) => {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
+              guard value.progress.difference(progress, work)
+                is Some((progress_delta, work_delta)) else {
                 @records.discard_completed(output) |> ignore
                 return fail_execution(value)
               }
               if value.projection_step is None {
-                let material = match @records.completed_material(output) {
-                  Ok(material) => material
-                  Err(_) => {
-                    @records.discard_completed(output) |> ignore
-                    return fail_execution(value)
-                  }
+                guard @records.take_completed_material(output) is Ok(material) else {
+                  return fail_execution(value)
                 }
                 value.terminal = true
                 value.phase = Terminal
@@ -619,13 +597,20 @@ fn advance_execution(
               }
             }
             Ok(@tea.EventWindowFailed(_, progress~, work~)) => {
-              guard terminal_poll(value, progress, work, false) is Some(poll) else {
+              guard terminal_poll(
+                  value,
+                  progress,
+                  work,
+                  ProgressFailed(issue()),
+                )
+                is Some(poll) else {
                 return fail_execution(value)
               }
               return Ok(poll)
             }
             Ok(@tea.EventWindowStopped(_, progress~, work~)) => {
-              guard terminal_poll(value, progress, work, true) is Some(poll) else {
+              guard terminal_poll(value, progress, work, ProgressStopped)
+                is Some(poll) else {
                 return fail_execution(value)
               }
               return Ok(poll)
@@ -641,9 +626,8 @@ fn advance_execution(
               return Ok(poll)
             }
             Ok(@tea.SessionComplete(output, progress~, work~)) => {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
+              guard value.progress.difference(progress, work)
+                is Some((progress_delta, work_delta)) else {
                 return fail_execution(value)
               }
               if value.projection_step is None && value.relation_output {
@@ -674,7 +658,7 @@ fn advance_execution(
                 }
                 value.projection = Some(started)
                 value.phase = Projection
-                reset_stage(value)
+                value.progress.reset()
                 // The projection now owns the completed Relation records.
                 // Do not replace this handoff with the Events Bridge phase,
                 // including when completion itself reported no new work.
@@ -682,12 +666,8 @@ fn advance_execution(
                   @local.managed_provider_continue(progress_delta, work_delta),
                 )
               } else if value.projection_step is None {
-                let material = match @records.completed_material(output) {
-                  Ok(value) => value
-                  Err(_) => {
-                    @records.discard_completed(output) |> ignore
-                    return fail_execution(value)
-                  }
+                guard @records.take_completed_material(output) is Ok(material) else {
+                  return fail_execution(value)
                 }
                 value.terminal = true
                 value.phase = Terminal
@@ -709,7 +689,13 @@ fn advance_execution(
               }
             }
             Ok(@tea.SessionFailed(failure, progress~, work~)) => {
-              guard terminal_poll(value, progress, work, false) is Some(poll) else {
+              guard terminal_poll(
+                  value,
+                  progress,
+                  work,
+                  ProgressFailed(issue()),
+                )
+                is Some(poll) else {
                 return fail_execution(value)
               }
               if failure
@@ -728,7 +714,8 @@ fn advance_execution(
               return Ok(poll)
             }
             Ok(@tea.SessionStopped(_, progress~, work~)) => {
-              guard terminal_poll(value, progress, work, true) is Some(poll) else {
+              guard terminal_poll(value, progress, work, ProgressStopped)
+                is Some(poll) else {
                 return fail_execution(value)
               }
               return Ok(poll)
@@ -804,7 +791,7 @@ fn advance_execution(
         }
         value.projection = Some(started)
         value.phase = Projection
-        reset_stage(value)
+        value.progress.reset()
       }
       Projection => {
         guard value.projection is Some(active) else {
@@ -819,8 +806,8 @@ fn advance_execution(
             return Ok(poll)
           }
           Ok(@bridge.Complete(output, progress~, work~)) => {
-            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-              delta(work, value.stage_work) is Some(work_delta) else {
+            guard value.progress.difference(progress, work)
+              is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
             discard(value.watermarked) |> ignore
@@ -834,13 +821,15 @@ fn advance_execution(
             )
           }
           Ok(@bridge.Failed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1099,8 +1088,7 @@ pub fn provider(
         session: None,
         watermarked: None,
         projection: None,
-        stage_progress: 0L,
-        stage_work: 0L,
+        progress: @bounded.stage_progress(),
         terminal: false,
         reclaimed: false,
       }

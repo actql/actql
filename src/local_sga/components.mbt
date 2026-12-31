@@ -975,78 +975,17 @@ fn start_components_source(
   if control_work_limit < 0 {
     return Err(ComponentsWorkLimit)
   }
-  let output = match
-    @execution.prepare_admitted_output(
-      owner,
-      @pipeline.Step(step),
-      max_rows,
-      limits,
+  let (output, rows, live, port) = match
+    prepare_graph_row_output(
+      source, preparation, owner, step, max_rows, limits, max_entries, max_name_bytes,
+      inputs,
     ) {
-    Ok(value) => value
-    Err(issue) => return Err(ComponentsOutput(issue))
+    Ok(prepared) => prepared
+    Err(GraphRowInvalidInput) => return Err(InvalidComponentsKernel)
+    Err(GraphRowOutput(issue)) => return Err(ComponentsOutput(issue))
+    Err(GraphRowCompletion(issue)) => return Err(ComponentsCompletion(issue))
   }
-  let rows : Ref[@execution.AdmittedOutputRows?] = Ref(None)
-  let live = Ref(true)
   let accepted = Ref(false)
-  let port_result = match source {
-    Accumulated(_) => return Err(InvalidComponentsKernel)
-    Stored(read) if @lifecycle.producer_read_reference_matches_input(
-        @graph.producer_read_carrier_reference(read),
-        owner,
-        0,
-      ) => {
-      let retained_inputs = [
-        @execution.trusted_output_carrier_input(
-          @graph.producer_read_carrier_reference(read),
-        ),
-      ]
-      for input in inputs {
-        retained_inputs.push(@execution.trusted_output_relation_input(input))
-      }
-      @execution.prepare_trusted_output_port_with_inputs(
-        preparation,
-        @pipeline.Step(step),
-        max_entries,
-        max_name_bytes,
-        fn(_) { if live.val { rows.val } else { None } },
-        inputs=retained_inputs,
-      )
-    }
-    Stored(_) =>
-      @execution.prepare_trusted_output_port(
-        preparation,
-        @pipeline.Step(step),
-        max_entries,
-        max_name_bytes,
-        fn(_) { if live.val { rows.val } else { None } },
-        inputs~,
-      )
-    Viewed(view) => {
-      guard inputs.is_empty() else {
-        @execution.cancel_admitted_output(output) |> ignore
-        return Err(InvalidComponentsKernel)
-      }
-      @execution.prepare_trusted_output_port_with_inputs(
-        preparation,
-        @pipeline.Step(step),
-        max_entries,
-        max_name_bytes,
-        fn(_) { if live.val { rows.val } else { None } },
-        inputs=[
-          @execution.trusted_output_carrier_input(
-            @lifecycle.producer_view_read_reference(view),
-          ),
-        ],
-      )
-    }
-  }
-  let port = match port_result {
-    Ok(value) => value
-    Err(issue) => {
-      @execution.cancel_admitted_output(output) |> ignore
-      return Err(ComponentsCompletion(issue))
-    }
-  }
   let state : ComponentsState = {
     source,
     node_count: nodes,

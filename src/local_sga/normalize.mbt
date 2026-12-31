@@ -50,7 +50,7 @@ priv struct NormalizeState {
 ///|
 struct NormalizeExecution {
   session : @bounded.Session[NormalizeState, @graph.Completed, NormalizeIssue]
-  mut token : @bounded.Token?
+  token : Ref[@bounded.Token?]
 }
 
 ///|
@@ -479,12 +479,7 @@ pub fn start_normalize_view(
     is Some(@lower.GraphNormalizeStep(_)) &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
     @lower.operation(node) == "SGA.normalize" &&
-    @lifecycle.producer_read_reference_matches_operation_input(
-      @lifecycle.producer_view_read_reference(input),
-      owner,
-      step,
-      0,
-    ) &&
+    @lifecycle.producer_view_matches_operation_input(input, owner, step, 0) &&
     @lifecycle.producer_view_graph_definition(input) is Ok(profile) &&
     @lifecycle.producer_view_node_count(input) is Some(nodes) &&
     @lifecycle.producer_view_edge_count(input) is Some(edges) else {
@@ -519,7 +514,7 @@ pub fn start_normalize_view(
   let (session, token) = @bounded.start(
     control, state, normalize_step, cleanup_normalize_state, @graph.discard_completed,
   )
-  Ok({ session, token: Some(token), })
+  Ok({ session, token: Ref(Some(token)), })
 }
 
 ///|
@@ -527,27 +522,16 @@ pub fn advance_normalize(
   value : NormalizeExecution,
   quantum : Int32,
 ) -> Result[NormalizePoll, NormalizeIssue] {
-  guard value.token is Some(token) else {
-    return Err(NormalizeExecutionIssue(@bounded.Terminal))
-  }
-  match @bounded.advance(value.session, token, quantum) {
+  match @bounded.advance_owned_token(value.session, value.token, quantum) {
     Err(issue) => Err(NormalizeExecutionIssue(issue))
-    Ok(@bounded.ContinueWith(next, progress~, work~)) => {
-      value.token = Some(next)
+    Ok(@bounded.ContinueWith(_, progress~, work~)) =>
       Ok(NormalizeContinue(progress~, work~))
-    }
-    Ok(@bounded.Completed(output, progress~, work~)) => {
-      value.token = None
+    Ok(@bounded.Completed(output, progress~, work~)) =>
       Ok(NormalizeComplete(output, progress~, work~))
-    }
-    Ok(@bounded.FailedWith(issue, progress~, work~)) => {
-      value.token = None
+    Ok(@bounded.FailedWith(issue, progress~, work~)) =>
       Ok(NormalizeFailed(issue, progress~, work~))
-    }
-    Ok(@bounded.StoppedWith(reason, progress~, work~)) => {
-      value.token = None
+    Ok(@bounded.StoppedWith(reason, progress~, work~)) =>
       Ok(NormalizeStopped(reason, progress~, work~))
-    }
   }
 }
 

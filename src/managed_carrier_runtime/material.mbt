@@ -130,3 +130,49 @@ pub fn reclaim_material(value : Material) -> Bool {
   }
   (value.reclaim)()
 }
+
+///|
+pub enum CompletedMaterialInput {
+  MaterialStageInput(@lower.BoundPrepared, Int32, @lower.BoundPrepared)
+  MaterialOperationInput(@lower.BoundPrepared, Int32, Int32)
+}
+
+///|
+pub(open) trait CompletedMaterialSource {
+  fn material_completion(Self) -> CompletionReference
+  fn material_input_view(Self, CompletedMaterialInput) -> ProducerView?
+  fn reclaim_material_completion(Self) -> Bool
+}
+
+///|
+/// Preserve the exact checked edge before the concrete storage view is lent.
+pub fn[E, T] read_completed_material_input(
+  value : Completed[E, T],
+  input : CompletedMaterialInput,
+) -> Result[ProducerRead[E, T], ProducerReadIssue] {
+  match input {
+    MaterialStageInput(receiver, index, producer) =>
+      prepare_producer_read(receiver, index, producer, value)
+    MaterialOperationInput(receiver, step, index) =>
+      prepare_step_producer_read(receiver, step, index, value)
+  }
+}
+
+///|
+pub fn[S : CompletedMaterialSource] prepare_completed_material(
+  source : S,
+  snapshot : SnapshotFactory?,
+) -> Result[Material, Issue] {
+  prepare_material(
+    source.material_completion(),
+    (receiver, index, producer) => {
+      source.material_input_view(MaterialStageInput(receiver, index, producer))
+    },
+    (receiver, step, index, producer) => {
+      guard physical_equal(receiver, producer) else { return None }
+      source.material_input_view(MaterialOperationInput(receiver, step, index))
+    },
+    () => source.reclaim_material_completion(),
+    snapshot_factory=snapshot,
+  )
+}

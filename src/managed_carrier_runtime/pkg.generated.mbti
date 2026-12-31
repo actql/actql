@@ -69,6 +69,8 @@ pub fn material_storage_bytes(Material) -> Int64?
 
 pub fn prepare_binding(@lowering_relation.BoundPrepared, @pipeline_typing.Target) -> Result[Binding, Issue]
 
+pub fn[S : CompletedMaterialSource] prepare_completed_material(S, SnapshotFactory?) -> Result[Material, Issue]
+
 pub fn prepare_graph_producer_view(ProducerReadReference, Int32, Int32, (Int32) -> @value_admission.CheckedValue?, (Int32, Int32) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Result[Int32?, GraphNodeLookupIssue], (Int32) -> (Int32, Int32)?, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32) -> Int32?, (Int32) -> Int32?, (Int32) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Int32??, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32) -> String?, (Int32) -> String?) -> Result[ProducerView, ViewIssue]
 
 pub fn prepare_material(CompletionReference, (@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared) -> ProducerView?, (@lowering_relation.BoundPrepared, Int32, Int32, @lowering_relation.BoundPrepared) -> ProducerView?, () -> Bool, snapshot_factory? : SnapshotFactory?) -> Result[Material, Issue]
@@ -133,6 +135,8 @@ pub fn producer_view_graph_definition(ProducerView) -> Result[@carrier_contract.
 
 pub fn producer_view_kind(ProducerView) -> @carrier_contract.Kind
 
+pub fn producer_view_matches_operation_input(ProducerView, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
+
 pub fn producer_view_matches_read(ProducerView, ProducerReadReference) -> Bool
 
 pub fn producer_view_node_count(ProducerView) -> Int32?
@@ -156,6 +160,8 @@ pub fn producer_view_record_count(ProducerView) -> Int32?
 pub fn producer_view_record_field(ProducerView, Int32, Int32) -> Result[(@relation_schema.FieldName, @value_admission.CheckedValue), ViewIssue]
 
 pub fn producer_view_record_field_count(ProducerView, Int32) -> Result[Int32, ViewIssue]
+
+pub fn[E, T] read_completed_material_input(Completed[E, T], CompletedMaterialInput) -> Result[ProducerRead[E, T], ProducerReadIssue]
 
 pub fn receipt_matches(Receipt, @lowering_relation.BoundPrepared, @pipeline_typing.Target) -> Bool
 
@@ -187,6 +193,11 @@ pub fn[E, T] revoke_completed(Completed[E, T]) -> Bool
 type Binding
 
 type Completed[E, T]
+
+pub enum CompletedMaterialInput {
+  MaterialStageInput(@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared)
+  MaterialOperationInput(@lowering_relation.BoundPrepared, Int32, Int32)
+}
 
 type CompletionReference
 
@@ -294,3 +305,8 @@ pub(all) enum ViewIssue {
 // Type aliases
 
 // Traits
+pub(open) trait CompletedMaterialSource {
+  fn material_completion(Self) -> CompletionReference
+  fn material_input_view(Self, CompletedMaterialInput) -> ProducerView?
+  fn reclaim_material_completion(Self) -> Bool
+}

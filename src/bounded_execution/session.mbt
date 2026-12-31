@@ -260,3 +260,20 @@ pub fn[S, T, E] cleanup(session : Session[S, T, E]) -> Result[Bool, Issue] {
   }
   Ok(changed)
 }
+
+///|
+/// Move the current token only after the bounded operation accepts it.
+pub fn[S, T, E] advance_owned_token(
+  session : Session[S, T, E],
+  current : Ref[Token?],
+  quantum : Int32,
+) -> Result[Observation[T, E], Issue] {
+  guard current.val is Some(token) else { return Err(Terminal) }
+  advance(session, token, quantum).map(observation => {
+    current.val = match observation {
+      ContinueWith(next, ..) => Some(next)
+      _ => None
+    }
+    observation
+  })
+}

@@ -533,3 +533,18 @@ pub fn producer_view_record_field(
     None => Err(InvalidField)
   }
 }
+
+///|
+pub fn producer_view_matches_operation_input(
+  value : ProducerView,
+  owner : @lower.BoundPrepared,
+  step : Int32,
+  input : Int32,
+) -> Bool {
+  producer_read_reference_matches_operation_input(
+    producer_view_read_reference(value),
+    owner,
+    step,
+    input,
+  )
+}

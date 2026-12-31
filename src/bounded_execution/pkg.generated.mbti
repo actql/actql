@@ -3,10 +3,13 @@ package "actql/actql/bounded_execution"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
 }
 
 // Values
 pub fn[S, T, E] advance(Session[S, T, E], Token, Int32) -> Result[Observation[T, E], Issue]
+
+pub fn[S, T, E] advance_owned_token(Session[S, T, E], @ref.Ref[Token?], Int32) -> Result[Observation[T, E], Issue]
 
 pub fn[S, T, E] cleanup(Session[S, T, E]) -> Result[Bool, Issue]
 
@@ -23,6 +26,8 @@ pub fn request_cancel(Control) -> Bool
 pub fn request_deadline(Control) -> Bool
 
 pub fn[S, T, E] session_stopped(Session[S, T, E]) -> Bool
+
+pub fn stage_progress() -> StageProgress
 
 pub fn[S, T, E] start(Control, S, (S, Int32, Reader) -> KernelStep[T, E], (S) -> Bool, (T) -> Bool) -> (Session[S, T, E], Token)
 
@@ -62,10 +67,20 @@ type Reader
 
 type Session[S, T, E]
 
+type StageProgress
+pub fn StageProgress::difference(Self, Int64, Int64) -> (Int64, Int64)?
+pub fn StageProgress::reset(Self) -> Unit
+pub fn StageProgress::update(Self, Int64, Int64) -> (Int64, Int64)?
+
 #derive(Eq, @debug.Debug)
 pub(all) enum StopReason {
   Cancelled
   Deadline
+}
+
+pub(all) enum TerminalProgress[E] {
+  ProgressStopped
+  ProgressFailed(E)
 }
 
 type Token

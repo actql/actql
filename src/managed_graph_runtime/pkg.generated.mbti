@@ -90,6 +90,7 @@ pub fn producer_read_view(ProducerRead) -> Result[@managed_carrier_runtime.Produ
 
 // Types and methods
 type Completed
+pub impl @managed_carrier_runtime.CompletedMaterialSource for Completed
 
 type CompletionReference
 

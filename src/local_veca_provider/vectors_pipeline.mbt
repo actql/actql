@@ -64,8 +64,7 @@ priv struct Execution {
   nearest_inputs : Array[@veca.NearestProducerInput?]
   mut nearest : @veca.NearestExecution?
   mut ranking : @veca.RankingExecution?
-  mut stage_progress : Int64
-  mut stage_work : Int64
+  progress : @bounded.StageProgress
   mut terminal : Bool
   mut reclaimed : Bool
 }
@@ -240,21 +239,6 @@ fn provider_capacity(
 }
 
 ///|
-fn delta(current : Int64, prior : Int64) -> Int64? {
-  if current < prior {
-    None
-  } else {
-    Some(current - prior)
-  }
-}
-
-///|
-fn reset_stage(value : Execution) -> Unit {
-  value.stage_progress = 0L
-  value.stage_work = 0L
-}
-
-///|
 fn relation_inputs(
   inputs : Array[@local.ManagedProviderInput],
 ) -> Array[@execution.ProducerRead]? {
@@ -302,12 +286,10 @@ fn continue_poll(
   progress : Int64,
   work : Int64,
 ) -> @local.ManagedProviderPoll? {
-  guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-    delta(work, value.stage_work) is Some(work_delta) else {
+  guard value.progress.update(progress, work)
+    is Some((progress_delta, work_delta)) else {
     return None
   }
-  value.stage_progress = progress
-  value.stage_work = work
   Some(@local.managed_provider_continue(progress_delta, work_delta))
 }
 
@@ -316,18 +298,19 @@ fn terminal_poll(
   value : Execution,
   progress : Int64,
   work : Int64,
-  stopped : Bool,
+  terminal : @bounded.TerminalProgress[@connector.FixedComputeIssue],
 ) -> @local.ManagedProviderPoll? {
-  guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-    delta(work, value.stage_work) is Some(work_delta) else {
+  guard value.progress.difference(progress, work)
+    is Some((progress_delta, work_delta)) else {
     return None
   }
   value.terminal = true
   value.phase = Terminal
-  if stopped {
-    Some(@local.managed_provider_stopped_poll(progress_delta, work_delta))
-  } else {
-    Some(@local.managed_provider_failed(issue(), progress_delta, work_delta))
+  match terminal {
+    ProgressStopped =>
+      Some(@local.managed_provider_stopped_poll(progress_delta, work_delta))
+    ProgressFailed(issue) =>
+      Some(@local.managed_provider_failed(issue, progress_delta, work_delta))
   }
 }
 
@@ -383,7 +366,7 @@ fn advance_execution(
         }
         value.binding_execution = Some(started)
         value.phase = BindingRows
-        reset_stage(value)
+        value.progress.reset()
       }
       BindingRows => {
         guard value.binding_execution is Some(active) else {
@@ -398,8 +381,8 @@ fn advance_execution(
             return Ok(poll)
           }
           Ok(@execution.BoundedBindingRowsComplete(output, progress~, work~)) => {
-            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-              delta(work, value.stage_work) is Some(work_delta) else {
+            guard value.progress.difference(progress, work)
+              is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
             value.terminal = true
@@ -411,13 +394,15 @@ fn advance_execution(
             )
           }
           Ok(@execution.BoundedBindingRowsFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@execution.BoundedBindingRowsStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -444,7 +429,7 @@ fn advance_execution(
           }
           value.kernel = Some(Pool(started))
           value.phase = Kernel
-          reset_stage(value)
+          value.progress.reset()
           continue
         }
         let started = match
@@ -462,7 +447,7 @@ fn advance_execution(
         }
         value.rows = Some(started)
         value.phase = Rows
-        reset_stage(value)
+        value.progress.reset()
       }
       Rows => {
         guard value.rows is Some(active) else { return fail_execution(value) }
@@ -475,20 +460,16 @@ fn advance_execution(
             return Ok(poll)
           }
           Ok(@bridge.Complete(output, progress~, work~)) => {
-            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-              delta(work, value.stage_work) is Some(work_delta) else {
+            guard value.progress.difference(progress, work)
+              is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
             if @execution.completion_preparation_selected_step(
                 @execution.generated_completion_preparation(value.generated),
               )
               is Some(_) {
-              let material = match @records.completed_material(output) {
-                Ok(value) => value
-                Err(_) => {
-                  @records.discard_completed(output) |> ignore
-                  return fail_execution(value)
-                }
+              guard @records.take_completed_material(output) is Ok(material) else {
+                return fail_execution(value)
               }
               value.terminal = true
               value.phase = Terminal
@@ -513,13 +494,15 @@ fn advance_execution(
             }
           }
           Ok(@bridge.Failed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -680,7 +663,7 @@ fn advance_execution(
         }
         value.kernel = Some(started)
         value.phase = Kernel
-        reset_stage(value)
+        value.progress.reset()
       }
       Kernel => {
         guard value.kernel is Some(active) else { return fail_execution(value) }
@@ -737,18 +720,13 @@ fn advance_execution(
               return fail_execution(value)
             }
             if value.direct_normalize || value.direct_score || value.direct_pool {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
+              guard value.progress.difference(progress, work)
+                is Some((progress_delta, work_delta)) else {
                 @records.discard_completed(completed) |> ignore
                 return fail_execution(value)
               }
-              let material = match @records.completed_material(completed) {
-                Ok(material) => material
-                Err(_) => {
-                  @records.discard_completed(completed) |> ignore
-                  return fail_execution(value)
-                }
+              guard @records.take_completed_material(completed) is Ok(material) else {
+                return fail_execution(value)
               }
               value.terminal = true
               value.phase = Terminal
@@ -769,13 +747,15 @@ fn advance_execution(
             }
           }
           2 => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           3 => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -868,7 +848,7 @@ fn advance_execution(
         }
         value.projection = Some(started)
         value.phase = Projection
-        reset_stage(value)
+        value.progress.reset()
       }
       Projection => {
         guard value.projection is Some(active) else {
@@ -883,8 +863,8 @@ fn advance_execution(
             return Ok(poll)
           }
           Ok(@bridge.Complete(output, progress~, work~)) => {
-            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-              delta(work, value.stage_work) is Some(work_delta) else {
+            guard value.progress.difference(progress, work)
+              is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
             discard(value.transformed) |> ignore
@@ -898,13 +878,15 @@ fn advance_execution(
             )
           }
           Ok(@bridge.Failed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -941,7 +923,7 @@ fn advance_execution(
         }
         value.nearest_bridge = Some(started)
         value.phase = NearestBridge
-        reset_stage(value)
+        value.progress.reset()
       }
       NearestBridge => {
         guard value.nearest_bridge is Some(active) else {
@@ -966,13 +948,15 @@ fn advance_execution(
             }
           }
           Ok(@bridge.Failed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1121,7 +1105,7 @@ fn advance_execution(
         }
         value.nearest = Some(started)
         value.phase = Nearest
-        reset_stage(value)
+        value.progress.reset()
       }
       Nearest => {
         guard value.nearest is Some(active) else {
@@ -1136,8 +1120,8 @@ fn advance_execution(
             return Ok(poll)
           }
           Ok(@veca.NearestComplete(output, progress~, work~)) => {
-            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-              delta(work, value.stage_work) is Some(work_delta) else {
+            guard value.progress.difference(progress, work)
+              is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
             value.terminal = true
@@ -1149,13 +1133,15 @@ fn advance_execution(
             )
           }
           Ok(@veca.NearestFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@veca.NearestStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1190,7 +1176,7 @@ fn advance_execution(
         }
         value.ranking = Some(started)
         value.phase = Ranking
-        reset_stage(value)
+        value.progress.reset()
       }
       Ranking => {
         guard value.ranking is Some(active) else {
@@ -1205,8 +1191,8 @@ fn advance_execution(
             return Ok(poll)
           }
           Ok(@veca.RankingComplete(output, progress~, work~)) => {
-            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-              delta(work, value.stage_work) is Some(work_delta) else {
+            guard value.progress.difference(progress, work)
+              is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
             value.terminal = true
@@ -1218,13 +1204,15 @@ fn advance_execution(
             )
           }
           Ok(@veca.RankingFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@veca.RankingStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1527,8 +1515,7 @@ pub fn provider(
         nearest_inputs: Array::make(2, None),
         nearest: None,
         ranking: None,
-        stage_progress: 0L,
-        stage_work: 0L,
+        progress: @bounded.stage_progress(),
         terminal: false,
         reclaimed: false,
       }

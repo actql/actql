@@ -64,8 +64,7 @@ priv struct Execution {
   mut transform : @sga.SubgraphExecution?
   mut delta_apply : @sga.DeltaApplyExecution?
   mut relation : RelationExecution?
-  mut stage_progress : Int64
-  mut stage_work : Int64
+  progress : @bounded.StageProgress
   mut terminal : Bool
   mut reclaimed : Bool
 }
@@ -596,32 +595,15 @@ fn input_at(
 }
 
 ///|
-fn delta(current : Int64, prior : Int64) -> Int64? {
-  if current < prior {
-    None
-  } else {
-    Some(current - prior)
-  }
-}
-
-///|
-fn reset_stage(value : Execution) -> Unit {
-  value.stage_progress = 0L
-  value.stage_work = 0L
-}
-
-///|
 fn continue_poll(
   value : Execution,
   progress : Int64,
   work : Int64,
 ) -> @local.ManagedProviderPoll? {
-  guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-    delta(work, value.stage_work) is Some(work_delta) else {
+  guard value.progress.update(progress, work)
+    is Some((progress_delta, work_delta)) else {
     return None
   }
-  value.stage_progress = progress
-  value.stage_work = work
   Some(@local.managed_provider_continue(progress_delta, work_delta))
 }
 
@@ -630,19 +612,19 @@ fn terminal_poll(
   value : Execution,
   progress : Int64,
   work : Int64,
-  stopped : Bool,
-  failure~ : @connector.FixedComputeIssue = issue(),
+  terminal : @bounded.TerminalProgress[@connector.FixedComputeIssue],
 ) -> @local.ManagedProviderPoll? {
-  guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-    delta(work, value.stage_work) is Some(work_delta) else {
+  guard value.progress.difference(progress, work)
+    is Some((progress_delta, work_delta)) else {
     return None
   }
   value.terminal = true
   value.phase = Terminal
-  if stopped {
-    Some(@local.managed_provider_stopped_poll(progress_delta, work_delta))
-  } else {
-    Some(@local.managed_provider_failed(failure, progress_delta, work_delta))
+  match terminal {
+    ProgressStopped =>
+      Some(@local.managed_provider_stopped_poll(progress_delta, work_delta))
+    ProgressFailed(issue) =>
+      Some(@local.managed_provider_failed(issue, progress_delta, work_delta))
   }
 }
 
@@ -662,8 +644,8 @@ fn complete_graph_poll(
   progress : Int64,
   work : Int64,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
-  guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-    delta(work, value.stage_work) is Some(work_delta) else {
+  guard value.progress.difference(progress, work)
+    is Some((progress_delta, work_delta)) else {
     @graph.discard_completed(output) |> ignore
     return fail_execution(value)
   }
@@ -729,7 +711,7 @@ fn advance_execution(
           Err(_) => return fail_execution(value)
         }
         value.phase = Unioning
-        reset_stage(value)
+        value.progress.reset()
       }
       Unioning => {
         guard value.union is Some(active) else { return fail_execution(value) }
@@ -751,14 +733,15 @@ fn advance_execution(
             )
           Ok(@sga.UnionFailed(cause, progress~, work~)) => {
             let failure = union_failure(cause)
-            guard terminal_poll(value, progress, work, false, failure~)
+            guard terminal_poll(value, progress, work, ProgressFailed(failure))
               is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@sga.UnionStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -786,7 +769,7 @@ fn advance_execution(
           Err(_) => return fail_execution(value)
         }
         value.phase = Meaning
-        reset_stage(value)
+        value.progress.reset()
       }
       Meaning => {
         guard value.mean is Some(active) else { return fail_execution(value) }
@@ -807,13 +790,15 @@ fn advance_execution(
               work,
             )
           Ok(@sga.MeanFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@sga.MeanStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -840,7 +825,7 @@ fn advance_execution(
           Err(_) => return fail_execution(value)
         }
         value.phase = Normalizing
-        reset_stage(value)
+        value.progress.reset()
       }
       Normalizing => {
         guard value.normalization is Some(active) else {
@@ -863,13 +848,15 @@ fn advance_execution(
               work,
             )
           Ok(@sga.NormalizeFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@sga.NormalizeStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -898,14 +885,15 @@ fn advance_execution(
             )
           Ok(@sga.DeltaApplyFailed(cause, progress~, work~)) => {
             let failure = delta_apply_failure(cause)
-            guard terminal_poll(value, progress, work, false, failure~)
+            guard terminal_poll(value, progress, work, ProgressFailed(failure))
               is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@sga.DeltaApplyStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -950,7 +938,7 @@ fn advance_execution(
         }
         value.constructions.push(started)
         value.phase = Construction
-        reset_stage(value)
+        value.progress.reset()
       }
       Construction => {
         guard value.constructions.last() is Some(active) else {
@@ -966,9 +954,8 @@ fn advance_execution(
           }
           Ok(@bridge.Complete(output, progress~, work~)) => {
             if constructor_material(value.generated) {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
+              guard value.progress.difference(progress, work)
+                is Some((progress_delta, work_delta)) else {
                 @graph.discard_completed(output) |> ignore
                 return fail_execution(value)
               }
@@ -1034,14 +1021,15 @@ fn advance_execution(
                 @connector.GraphDuplicateEdgeKey
               _ => issue()
             }
-            guard terminal_poll(value, progress, work, false, failure~)
+            guard terminal_poll(value, progress, work, ProgressFailed(failure))
               is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1106,7 +1094,7 @@ fn advance_execution(
           Err(_) => return fail_execution(value)
         }
         value.phase = Transform
-        reset_stage(value)
+        value.progress.reset()
       }
       Transform => {
         guard value.transform is Some(active) else {
@@ -1134,14 +1122,15 @@ fn advance_execution(
                 @connector.GraphSubgraphSelectionRejected
               _ => issue()
             }
-            guard terminal_poll(value, progress, work, false, failure~)
+            guard terminal_poll(value, progress, work, ProgressFailed(failure))
               is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@sga.SubgraphStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1552,7 +1541,7 @@ fn advance_execution(
         }
         value.relation = Some(started)
         value.phase = Projection
-        reset_stage(value)
+        value.progress.reset()
       }
       Projection => {
         guard value.relation is Some(active) else {
@@ -1677,8 +1666,8 @@ fn advance_execution(
             return Ok(poll)
           }
           Ok(RelationComplete(output, progress, work)) => {
-            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-              delta(work, value.stage_work) is Some(work_delta) else {
+            guard value.progress.difference(progress, work)
+              is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
             discard(value.graph) |> ignore
@@ -1692,13 +1681,15 @@ fn advance_execution(
             )
           }
           Ok(RelationFailed(progress, work)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(RelationStopped(progress, work)) => {
-            guard terminal_poll(value, progress, work, true) is Some(poll) else {
+            guard terminal_poll(value, progress, work, ProgressStopped)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -2283,8 +2274,7 @@ pub fn provider(
         transform: None,
         delta_apply: None,
         relation: None,
-        stage_progress: 0L,
-        stage_work: 0L,
+        progress: @bounded.stage_progress(),
         terminal: false,
         reclaimed: false,
       }

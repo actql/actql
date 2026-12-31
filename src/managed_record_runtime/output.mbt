@@ -495,33 +495,43 @@ pub fn producer_read_view(
 pub fn completed_material(
   value : Completed,
 ) -> Result[@lifecycle.Material, Issue] {
-  @lifecycle.prepare_material(
-    completed_carrier_reference(value),
-    (receiver, input_index, expected_producer) => {
-      match
-        prepare_producer_read(receiver, input_index, expected_producer, value) {
-        Ok(read) =>
-          match producer_read_view(read) {
-            Ok(view) => Some(view)
-            Err(_) => None
-          }
-        Err(_) => None
-      }
-    },
-    (receiver, consumer_step, input_index, expected_producer) => {
-      if !physical_equal(receiver, expected_producer) {
-        None
-      } else {
-        match prepare_step_read(receiver, consumer_step, input_index, value) {
-          Ok(read) =>
-            match producer_read_view(read) {
-              Ok(view) => Some(view)
-              Err(_) => None
-            }
-          Err(_) => None
-        }
-      }
-    },
-    fn() { discard_completed(value) },
-  ).map_err(issue => Lifecycle(issue))
+  @lifecycle.prepare_completed_material(value, None).map_err(issue => {
+    Lifecycle(issue)
+  })
+}
+
+///|
+pub impl @lifecycle.CompletedMaterialSource for Completed with fn material_completion(
+  self : Completed,
+) {
+  completed_carrier_reference(self)
+}
+
+///|
+pub impl @lifecycle.CompletedMaterialSource for Completed with fn material_input_view(
+  self : Completed,
+  input,
+) {
+  @lifecycle.read_completed_material_input(self.core, input)
+  .to_option()
+  .bind(core => producer_read_view({ core, }).to_option())
+}
+
+///|
+pub impl @lifecycle.CompletedMaterialSource for Completed with fn reclaim_material_completion(
+  self : Completed,
+) {
+  discard_completed(self)
+}
+
+///|
+/// Transfer a complete record generation from its kernel to the driver.
+/// Reclaim it if no material owner can accept it.
+pub fn take_completed_material(
+  value : Completed,
+) -> Result[@lifecycle.Material, Issue] {
+  completed_material(value).map_err(issue => {
+    discard_completed(value) |> ignore
+    issue
+  })
 }
