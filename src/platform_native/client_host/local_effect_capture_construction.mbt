@@ -63,7 +63,6 @@ pub struct NativeLocalEffectCaptureConstruction {
   mut source_snapshot : Int64?
   // Live only inside one synchronous Source export, including on failure
   // until that same operation's cleanup. Other exports are retained below.
-  mut source_copy : Int64?
 }
 
 ///|
@@ -78,7 +77,6 @@ pub fn NativeLocalEffectCaptureConstruction::new(
     retained: 0L,
     workspace,
     source_snapshot: None,
-    source_copy: None,
   }
 }
 
@@ -98,7 +96,6 @@ fn NativeLocalEffectCaptureConstruction::registered(
     retained: 0L,
     workspace: 0L,
     source_snapshot: None,
-    source_copy: None,
   }
 }
 
@@ -134,13 +131,6 @@ fn NativeLocalEffectCaptureConstruction::yield_operation_workspace(
 }
 
 ///|
-pub fn NativeLocalEffectCaptureConstruction::begin_source_copy(
-  self : Self,
-) -> Unit {
-  self.source_copy = Some(0L)
-}
-
-///|
 pub fn NativeLocalEffectCaptureConstruction::begin_source_snapshot(
   self : Self,
 ) -> Unit {
@@ -152,14 +142,6 @@ pub fn NativeLocalEffectCaptureConstruction::return_source_snapshot(
   self : Self,
 ) -> Unit {
   self.source_snapshot = None
-}
-
-///|
-pub fn NativeLocalEffectCaptureConstruction::return_source_workspace(
-  self : Self,
-) -> Unit {
-  self.source_snapshot = None
-  self.source_copy = None
 }
 
 ///|
@@ -415,26 +397,6 @@ pub fn native_local_effect_contract_extent_walk_capacity(
 }
 
 ///|
-/// Fund the bounded walk of the returned artifact on the existing recipe.
-pub fn NativeLocalEffectCaptureConstruction::retain_result_artifact(
-  self : Self,
-  artifact : @host.ClientEffectLocalResultArtifact,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[Unit, NativeLocalEffectProposalIssue] {
-  self
-  .prepare_body_result(
-    native_local_effect_contract_extent_walk_capacity(max_depth),
-  )
-  .bind(_ => {
-    let backing = @host.client_effect_local_result_artifact_retained_bytes(
-      artifact, max_nodes, max_depth,
-    ).bind(retained => @execution.execution_capacity(retained, retained))
-    self.prepare_body_result(backing)
-  })
-}
-
-///|
 pub fn NativeLocalEffectCaptureConstruction::prepare_canonical(
   self : Self,
   report : (NativeLocalEffectProposalIssue) -> Unit,
@@ -589,7 +551,6 @@ pub fn NativeLocalEffectCaptureConstruction::retain_lookup_dependency_array(
   slots : Int32,
 ) -> Bool {
   guard self.source_snapshot is None &&
-    self.source_copy is None &&
     @execution.preparation_representation_cost({
       record_headers: 2L,
       reference_slots: 1L + slots.to_int64(),
@@ -659,18 +620,11 @@ pub fn native_local_effect_import_workspace(
   high_water : Int64,
   live_snapshot : Int64,
   constructor_workspace : Int64,
-  source_copy~ : Int64 = 0L,
 ) -> Int64? {
   let fixed_workspace = @execution.execution_capacity_execution_bytes(fixed) -
     @execution.execution_capacity_retained_bytes(fixed)
-  guard @execution.checked_preparation_add_product(
-      live_snapshot, source_copy, 1L,
-    )
-    is Some(live) else {
-    return None
-  }
   @execution.checked_preparation_add_product(
-    live,
+    live_snapshot,
     Int64::max(fixed_workspace, constructor_workspace),
     1L,
   ).map(required => Int64::max(high_water, required))
@@ -683,18 +637,12 @@ pub fn NativeLocalEffectCaptureConstruction::reserve_source_snapshot(
   additional : Int64,
   constructor_workspace : Int64,
 ) -> Bool {
-  let source_copy = self.source_copy.unwrap_or(0L)
   guard self.source_snapshot == Some(0L) &&
-    @execution.checked_preparation_add_product(
-      source_copy, constructor_workspace, 1L,
-    )
-    is Some(snapshot_peak) &&
     native_local_effect_import_workspace(
       self.fixed_capacity(),
-      Int64::max(self.workspace, snapshot_peak),
+      Int64::max(self.workspace, constructor_workspace),
       additional,
       0L,
-      source_copy~,
     )
     is Some(workspace) else {
     report(Managed(InsufficientCapacity))
@@ -726,8 +674,7 @@ pub fn NativeLocalEffectCaptureConstruction::prepare_body_result(
   capacity : @execution.ExecutionCapacity?,
   previous_workspace_returned~ : Bool = false,
 ) -> Result[Unit, NativeLocalEffectProposalIssue] {
-  if previous_workspace_returned &&
-    (self.source_snapshot is Some(_) || self.source_copy is Some(_)) {
+  if previous_workspace_returned && self.source_snapshot is Some(_) {
     return Err(Managed(InsufficientCapacity))
   }
   // Only a synchronous caller that has returned its whole previous workspace
@@ -750,7 +697,6 @@ pub fn NativeLocalEffectCaptureConstruction::prepare_body_result(
       self.source_snapshot.unwrap_or(0L),
       @execution.execution_capacity_execution_bytes(body) -
       @execution.execution_capacity_retained_bytes(body),
-      source_copy=self.source_copy.unwrap_or(0L),
     )
     is Some(workspace) else {
     return Err(Managed(InsufficientCapacity))
@@ -765,7 +711,7 @@ pub fn NativeLocalEffectCaptureConstruction::prepare_body_result(
 pub fn NativeLocalEffectCaptureConstruction::yield_returned_workspace(
   self : Self,
 ) -> Result[Unit, @local.ClientInstalledManagedRunIssue] {
-  if self.source_snapshot is Some(_) || self.source_copy is Some(_) {
+  if self.source_snapshot is Some(_) {
     return Err(AlreadyBound)
   }
   self.yield_operation_workspace().map(_ => self.workspace = 0L)
@@ -908,43 +854,11 @@ pub fn NativeLocalEffectCaptureConstruction::reserve_row_copy(
       self.workspace,
       self.source_snapshot.unwrap_or(0L),
       decoder,
-      source_copy=self.source_copy.unwrap_or(0L),
     )
     is Some(workspace) else {
     return Err(Managed(InsufficientCapacity))
   }
   self.resize_result(self.recipe, retained, workspace)
-}
-
-///|
-// Source import closes this private copy before the enclosing constructor
-// returns. Charge its whole live prefix alongside the current scratch and
-// the retained artifacts, without accumulating earlier, closed copies.
-pub fn NativeLocalEffectCaptureConstruction::reserve_source_row_copy(
-  self : Self,
-  additional : Int64,
-  decoder : Int64,
-) -> Result[Unit, NativeLocalEffectProposalIssue] {
-  guard self.source_copy is Some(prior) &&
-    @execution.checked_preparation_add_product(prior, additional, 1L)
-    is Some(source_copy) &&
-    native_local_effect_import_workspace(
-      self.fixed_capacity(),
-      self.workspace,
-      self.source_snapshot.unwrap_or(0L),
-      decoder,
-      source_copy~,
-    )
-    is Some(workspace) else {
-    return Err(Managed(InsufficientCapacity))
-  }
-  match self.resize_result(self.recipe, self.retained, workspace) {
-    Err(issue) => Err(issue)
-    Ok(_) => {
-      self.source_copy = Some(source_copy)
-      Ok(())
-    }
-  }
 }
 
 ///|

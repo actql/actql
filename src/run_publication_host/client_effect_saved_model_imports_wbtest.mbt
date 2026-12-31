@@ -266,6 +266,14 @@ test "saved Model Scope reads only the direct Result name from two Unit imports"
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   assert_eq(client_infer_occurrence_result_import_bound(occurrence), 2)
   assert_eq(client_infer_occurrence_result_import_count(occurrence), 1)
+  let provenance = occurrence.provenance.unwrap()
+  assert_true(
+    effect_model_result_receiver(provenance, occurrence.task, 0)
+    is OtherUnitInput,
+  )
+  assert_true(
+    effect_model_result_receiver(provenance, occurrence.task, 1) is ModelPort,
+  )
   // The first declaration belongs to the neighboring Task.
   assert_true(client_infer_direct_result_interface(occurrence, 0) is None)
   assert_eq(
@@ -315,6 +323,10 @@ test "saved Model Scope keeps the checked Result through an intervening Compute 
   assert_eq(client_infer_occurrence_result_import_count(occurrence), 0)
   let provenance = occurrence.provenance.unwrap()
   assert_eq(provenance.result_import_ordinals().to_owned(), [0])
+  assert_true(
+    effect_model_result_receiver(provenance, occurrence.task, 0)
+    is CommittedPredecessor,
+  )
   let original = provenance.result_imports()[0]
   assert_true(original.receiver.consumer < occurrence.task)
   assert_eq(original.interface.input_name, "incoming")
@@ -342,6 +354,35 @@ test "saved Model Scope keeps the checked Result through an intervening Compute 
     is Err(ForeignInput),
   )
   assert_true(read("[" + entry + "," + entry + "]") is Err(ForeignInput))
+}
+
+///|
+test "one Model Unit selects direct and predecessor Result imports by their original ordinals" {
+  let document =
+    #|{"version":"actql/0.1","id":"mixed-receiving-result","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"hello"}]},"as":"seed_rows"},{"from":"seed_rows","assert_rows":{"unique_by":["id"]},"as":"checked"}],"results":{"rows":{"from":"checked","fields":["id","text"]}}},{"id":"classify","inputs":{"ancestor_rows":{"result":{"stage":"seed","result":"rows"}},"direct_rows":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"ancestor_rows","select":["id","text"],"as":"side"},{"from":"direct_rows","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"direct"},{"from":"side","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inherited"}],"results":{"first":{"from":"direct","fields":["id","outcome"]},"second":{"from":"inherited","fields":["id","outcome"]}}}],"results":{"first":{"from":{"stage":"classify","result":"first"}},"second":{"from":{"stage":"classify","result":"second"}}}}
+  let prepared = client_composed_infer_test_program(authored=Some(document))
+  guard prepared_client_composed_infer_occurrences(prepared).unwrap()
+    is [direct, inherited] else {
+    fail("expected both original Model occurrences")
+  }
+  assert_eq(direct.stage, inherited.stage)
+  assert_true(direct.task < inherited.task)
+  let direct_ports = direct.provenance.unwrap()
+  let inherited_ports = inherited.provenance.unwrap()
+  assert_true(
+    effect_model_result_receiver(direct_ports, direct.task, 1) is ModelPort,
+  )
+  assert_true(
+    effect_model_result_receiver(direct_ports, direct.task, 0) is OtherUnitInput,
+  )
+  assert_true(
+    effect_model_result_receiver(inherited_ports, inherited.task, 0)
+    is CommittedPredecessor,
+  )
+  assert_true(
+    effect_model_result_receiver(inherited_ports, inherited.task, 1)
+    is OtherUnitInput,
+  )
 }
 
 ///|

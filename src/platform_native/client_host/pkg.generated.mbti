@@ -371,7 +371,7 @@ pub fn native_local_effect_extra_unit_results(@run_publication_host.PreparedClie
 
 pub fn native_local_effect_import_construction(@run_publication_host.PreparedClientEffectComputation, @execution_relation.RowWireLimits) -> (@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) raise NativeLocalFileEffectPlanIssue
 
-pub fn native_local_effect_import_workspace(@execution_relation.ExecutionCapacity, Int64, Int64, Int64, source_copy? : Int64) -> Int64?
+pub fn native_local_effect_import_workspace(@execution_relation.ExecutionCapacity, Int64, Int64, Int64) -> Int64?
 
 pub fn native_local_effect_invocation_metadata_capacity() -> @execution_relation.ExecutionCapacity?
 
@@ -2145,10 +2145,8 @@ pub struct NativeLocalEffectCaptureConstruction {
   mut retained : Int64
   mut workspace : Int64
   mut source_snapshot : Int64?
-  mut source_copy : Int64?
 }
 pub fn NativeLocalEffectCaptureConstruction::append_proposal_row(Self, Array[(String, String)], (String, String)) -> Result[Unit, NativeLocalEffectProposalIssue]
-pub fn NativeLocalEffectCaptureConstruction::begin_source_copy(Self) -> Unit
 pub fn NativeLocalEffectCaptureConstruction::begin_source_snapshot(Self) -> Unit
 pub fn NativeLocalEffectCaptureConstruction::bind_dependency_inventory_sources(Self, @actql/actql/run_publication.PreparedCapturedEffectDependencyInventory, Array[@actql/actql/run_publication.CapturedLocalEffectSourceEvidence], Int32, Int32, Int32, Int64?) -> Result[@actql/actql/run_publication.PreparedCapturedEffectDependencyInventory, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::export_row_funding(Self, Int64, (NativeLocalEffectProposalIssue) -> Unit) -> ((@execution_relation.ExecutionCapacity) -> Bool, (Int32, Int32, Int32) -> Bool, @ref.Ref[Int64], (Int64, Int64) -> Bool)
@@ -2165,16 +2163,13 @@ pub fn NativeLocalEffectCaptureConstruction::prepare_snapshot(Self, (NativeLocal
 pub fn NativeLocalEffectCaptureConstruction::rebase(Self, Array[@execution_relation.ExecutionCapacity]) -> Result[Unit, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::reserve_proposal_projection(Self, Int64, Int64) -> Result[Unit, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::reserve_row_copy(Self, Int64, Int64) -> Result[Unit, NativeLocalEffectProposalIssue]
-pub fn NativeLocalEffectCaptureConstruction::reserve_source_row_copy(Self, Int64, Int64) -> Result[Unit, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::reserve_source_snapshot(Self, (NativeLocalEffectProposalIssue) -> Unit, Int64, Int64) -> Bool
 pub fn NativeLocalEffectCaptureConstruction::resize(Self, (NativeLocalEffectProposalIssue) -> Unit, Array[@execution_relation.ExecutionCapacity], Int64, Int64) -> Bool
 pub fn NativeLocalEffectCaptureConstruction::resize_result(Self, Array[@execution_relation.ExecutionCapacity], Int64, Int64) -> Result[Unit, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::retain_export_metadata(Self, @execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedRelationExportReceipt) -> Result[Unit, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::retain_lookup_dependency_array(Self, (NativeLocalEffectProposalIssue) -> Unit, Int32) -> Bool
-pub fn NativeLocalEffectCaptureConstruction::retain_result_artifact(Self, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], Int32, Int32) -> Result[Unit, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::retain_wire(Self, String) -> Result[Unit, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::return_source_snapshot(Self) -> Unit
-pub fn NativeLocalEffectCaptureConstruction::return_source_workspace(Self) -> Unit
 pub fn NativeLocalEffectCaptureConstruction::yield_returned_workspace(Self) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
 pub fn NativeLocalEffectCaptureConstruction::yield_source_import_workspace(Self) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -2462,7 +2457,6 @@ pub(all) struct NativeLocalEffectProposals {
   mut measured_model_capture : Bool
   mut _retained_lookup_dependencies : Array[@actql/actql/run_publication.CapturedEffectDependencyBody]
   mut _retained_direct_evidence : Array[@run_publication_host.ClientEffectAcquiredEvidence]
-  source_imports : Array[NativeLocalEffectSourceImport]
   mut imports : @run_publication_host.ClientEffectImportedEvidence?
   import_observations : Array[@run_publication_host.ClientEffectResultImportObservation]
   // private fields
@@ -2593,21 +2587,6 @@ pub(all) enum NativeLocalEffectSourceIdentityIssue {
   Content(NativeTerminalContentIssue)
   Coverage
 }
-
-pub(all) struct NativeLocalEffectSourceImport {
-  source : @run_publication_host.ClientEffectAcquiredEvidence
-  artifacts : Array[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]]
-  names : Array[String]
-  captures : Array[@run_publication_host.ClientEffectDependencyCapture]
-  mut snapshot : @execution_relation.CompletedRelationSnapshotPreparation?
-  mut _snapshot_wire : String?
-  mut manifest : @run_publication_host.ClientEffectLocalManifest?
-  mut managed_export : @client_local_host.LocalValuesEffectResultExport?
-  mut exported : @physical_strategy_host.CapturedEffectLocalResultExport?
-  mut stream : @execution_relation.CompletedOutputExport?
-  mut receipt : @execution_relation.CompletedRelationExportReceipt?
-}
-pub fn NativeLocalEffectSourceImport::close_export(Self) -> Unit
 
 pub(all) struct NativeLocalEffectUnitResult {
   index : Int32

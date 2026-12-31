@@ -44,7 +44,6 @@ pub(all) struct NativeLocalEffectProposals {
     @publication.CapturedEffectDependencyBody,
   ]
   mut _retained_direct_evidence : Array[@host.ClientEffectAcquiredEvidence]
-  source_imports : Array[NativeLocalEffectSourceImport]
   mut imports : @host.ClientEffectImportedEvidence?
   import_observations : Array[@host.ClientEffectResultImportObservation]
 }
@@ -87,7 +86,6 @@ pub fn native_local_effect_proposals(
     measured_model_capture: false,
     _retained_lookup_dependencies: [],
     _retained_direct_evidence: [],
-    source_imports: [],
     imports: None,
     import_observations: [],
   }
@@ -125,10 +123,6 @@ pub fn NativeLocalEffectProposals::close(self : Self) -> Bool {
   self.origin = None
   self.imports = None
   self.import_observations.clear()
-  for source in self.source_imports {
-    source.close_export()
-  }
-  self.source_imports.clear()
   self._retained_local_manifest = None
   self._retained_direct_source_manifests.clear()
   // Direct Effect members borrow their Result owners' retained evidence.
@@ -252,56 +246,6 @@ fn NativeLocalEffectUnitResult::close(self : Self) -> Unit {
   }
   if self.managed_export is Some(value) {
     value.close()
-    self.managed_export = None
-  }
-}
-
-///|
-// A caller record on the SAME capture operation, never a Source/Run owner.
-// Retain each original before its next fallible constructor or cleanup step.
-pub(all) struct NativeLocalEffectSourceImport {
-  source : @host.ClientEffectAcquiredEvidence
-  artifacts : Array[@host.ClientEffectLocalResultArtifact]
-  names : Array[String]
-  captures : Array[@host.ClientEffectDependencyCapture]
-  mut snapshot : @execution.CompletedRelationSnapshotPreparation?
-  mut _snapshot_wire : String?
-  mut manifest : @host.ClientEffectLocalManifest?
-  mut managed_export : @local.LocalValuesEffectResultExport?
-  mut exported : @strategy.CapturedEffectLocalResultExport?
-  mut stream : @execution.CompletedOutputExport?
-  mut receipt : @execution.CompletedRelationExportReceipt?
-}
-
-///|
-pub fn NativeLocalEffectSourceImport::close_export(self : Self) -> Unit {
-  self._snapshot_wire = None
-  if self.snapshot is Some(snapshot) {
-    snapshot.cancel()
-    self.snapshot = None
-  }
-  if self.receipt is Some(receipt) {
-    // This Source import preserves the receipt's immutable identities and
-    // measurements. Only its temporary export had a row/reference view.
-    @execution.cancel_completed_relation_export_receipt(
-      receipt,
-      discard_reference_inventory=true,
-    )
-    self.receipt = None
-  }
-  if self.stream is Some(stream) {
-    @execution.cancel_completed_output_export(stream)
-    self.stream = None
-  }
-  if self.exported is Some(exported) {
-    @execution.cancel_completed_result_relation_export(
-      @strategy.captured_effect_local_result_export_preparation(exported),
-    )
-    |> ignore
-    self.exported = None
-  }
-  if self.managed_export is Some(exported) {
-    exported.close()
     self.managed_export = None
   }
 }

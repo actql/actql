@@ -150,32 +150,25 @@ fn with_native_mock_capture_construction(
 }
 
 ///|
-test "Native first member retains one original capture before input and full recipe growth" {
+test "Native first member reserves each original Source snapshot on the same capture" {
   with_native_mock_capture_construction(fn(construction) raise {
-    construction.begin_source_copy()
-    construction.reserve_source_row_copy(40L, 20L).unwrap()
-    assert_eq(construction.source_copy, Some(40L))
+    let funding = construction.funding
+    construction.begin_source_snapshot()
+    assert_true(construction.reserve_source_snapshot(_ => (), 40L, 20L))
+    assert_eq(construction.source_snapshot, Some(40L))
     assert_eq(construction.workspace, 60L)
-    // The previous Source frame returned. The next copy begins at zero
-    // and uses the same reservation, including its earlier execution peak.
-    construction.return_source_workspace()
-    construction.begin_source_copy()
-    construction.reserve_source_row_copy(30L, 20L).unwrap()
-    assert_eq(construction.source_copy, Some(30L))
+    construction.return_source_snapshot()
+    construction.begin_source_snapshot()
+    // The original base uses 30 retained bytes and 20 scratch bytes.
+    assert_false(construction.reserve_source_snapshot(_ => (), 19951L, 20L))
+    assert_true(physical_equal(construction.funding, funding))
+    assert_eq(construction.source_snapshot, Some(0L))
     assert_eq(construction.workspace, 60L)
-    assert_eq(construction.retained, 0L)
-    // Checked cap: 20000 E minus base 30, decoder 20, live copy 30.
-    assert_true(
-      construction.reserve_source_row_copy(19921L, 20L)
-      is Err(Managed(InsufficientCapacity)),
-    )
-    assert_eq(construction.source_copy, Some(30L))
-    assert_eq(construction.workspace, 60L)
-    construction.reserve_source_row_copy(19920L, 20L).unwrap()
-    assert_eq(construction.source_copy, Some(19950L))
+    assert_true(construction.reserve_source_snapshot(_ => (), 19950L, 20L))
+    assert_eq(construction.source_snapshot, Some(19950L))
     assert_eq(construction.workspace, 19970L)
     assert_eq(construction.retained, 0L)
-    construction.return_source_workspace()
+    construction.return_source_snapshot()
   })
 }
 
@@ -469,13 +462,13 @@ test "Native proposal return drops only its old workspace before the next constr
     assert_eq(construction.retained, 30L)
     assert_eq(construction.workspace, 19940L)
 
-    // The copied Source prefix still belongs to the live original phase.
-    construction.begin_source_copy()
-    construction.reserve_source_row_copy(10L, 20L).unwrap()
+    // The Source snapshot still belongs to the live original phase.
+    construction.begin_source_snapshot()
+    assert_true(construction.reserve_source_snapshot(_ => (), 10L, 20L))
     assert_true(construction.yield_returned_workspace() is Err(AlreadyBound))
     assert_eq(construction.workspace, 19940L)
-    assert_eq(construction.source_copy, Some(10L))
-    construction.return_source_workspace()
+    assert_eq(construction.source_snapshot, Some(10L))
+    construction.return_source_snapshot()
 
     construction.yield_returned_workspace().unwrap()
     assert_true(physical_equal(construction.recipe, original_recipe))

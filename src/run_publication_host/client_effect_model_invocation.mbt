@@ -94,52 +94,31 @@ fn effect_model_observation_matches_scope(
 }
 
 ///|
-/// The Unit declares an import once. Its actual receiving task decides whether
-/// it is in the Model Scope or has already been consumed on the way to INFER.
+/// Resolve each authored ordinal from the original operand's checked paths.
+/// The same Unit may contain ports with different receiving Tasks.
 priv enum EffectModelResultReceiver {
-  ModelPort(Int32)
-  CommittedPredecessor(Int32)
+  OtherUnitInput
+  ModelPort
+  CommittedPredecessor
 }
 
 ///|
 fn effect_model_result_receiver(
-  scope : ClientInferCallScope,
-  captured : @strategy.CapturedEffectResultImport,
-  output : @execution.CompletedOutput,
+  provenance : @strategy_view.CheckedOperandProvenance,
+  task : Int32,
   ordinal : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-) -> EffectModelResultReceiver? {
-  let occurrence = scope.plan.occurrence
-  let graph = occurrence.owner.graph
-  guard occurrence.provenance is Ok(original) &&
-    client_infer_scope_result_position(scope, ordinal) is Some(position) else {
-    return None
+) -> EffectModelResultReceiver {
+  if !provenance.result_import_ordinals().contains(ordinal) {
+    return OtherUnitInput
   }
-  if original
+  if provenance
     .result_imports()
     .iter()
-    .any(port => {
-      port.ordinal == ordinal && port.receiver.consumer == occurrence.task
-    }) {
-    return Some(ModelPort(position))
+    .any(port => port.ordinal == ordinal && port.receiver.consumer == task) {
+    ModelPort
+  } else {
+    CommittedPredecessor
   }
-  guard @strategy.graph_task_count(graph) <= max_work else { return None }
-  for port in original.result_imports() {
-    guard port.ordinal == ordinal else { continue }
-    if @strategy.captured_effect_result_import_consumed_by_model(
-        captured,
-        graph,
-        occurrence.task,
-        output,
-        port.edge_index,
-        max_depth,
-        max_work,
-      ) {
-      return Some(CommittedPredecessor(position))
-    }
-  }
-  None
 }
 
 ///|
@@ -157,6 +136,7 @@ fn model_effect_captured_imports_match(
     is Some(count) &&
     @checked.unit_import_cid_count(program, occurrence.stage) == Some(count) &&
     original.observations.length() == count &&
+    occurrence.provenance is Ok(provenance) &&
     physical_equal(original.owner, owner) &&
     client_effect_local_invocation_matches(
       original.invocation,
@@ -208,26 +188,33 @@ fn model_effect_captured_imports_match(
       ) else {
       return false
     }
-    if client_infer_reached_result_interface(occurrence, ordinal) is None {
-      // The Unit inventory also certifies imports used by other operations.
-      // Those bindings were checked against the pinned Effect input above.
-      continue
+    match effect_model_result_receiver(provenance, occurrence.task, ordinal) {
+      OtherUnitInput => continue
+      ModelPort => ()
+      CommittedPredecessor => {
+        // Only a completed receiving path can lend a predecessor's port.
+        guard @strategy.graph_task_count(occurrence.owner.graph) <= max_work &&
+          provenance
+          .result_imports()
+          .iter()
+          .any(port => {
+            port.ordinal == ordinal &&
+            @strategy.captured_effect_result_import_consumed_by_model(
+              observed.captured,
+              occurrence.owner.graph,
+              occurrence.task,
+              output,
+              port.edge_index,
+              max_depth,
+              max_work,
+            )
+          }) else {
+          return false
+        }
+      }
     }
-    guard effect_model_result_receiver(
-        scope,
-        observed.captured,
-        output,
-        ordinal,
-        max_depth,
-        max_work,
-      )
-      is Some(receiver) else {
-      return false
-    }
-    let position = match receiver {
-      ModelPort(index) | CommittedPredecessor(index) => index
-    }
-    guard scope.original_result_inputs[position].original
+    guard client_infer_scope_result_position(scope, ordinal) is Some(position) &&
+      scope.original_result_inputs[position].original
       is Effect(artifact, manifest) &&
       physical_equal(artifact, observed.artifact) &&
       physical_equal(manifest, observed.manifest) else {

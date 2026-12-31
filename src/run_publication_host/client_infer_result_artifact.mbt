@@ -539,14 +539,6 @@ pub fn client_infer_occurrence_reached_result_import_at(
 }
 
 ///|
-pub fn client_infer_occurrence_has_reached_result_imports(
-  occurrence : ClientInferOccurrence,
-) -> Bool {
-  occurrence.provenance is Ok(original) &&
-  !original.result_import_ordinals().is_empty()
-}
-
-///|
 pub fn client_infer_occurrence_uses_result_input(
   occurrence : ClientInferOccurrence,
   input : ClientWholeUnitResultInput,

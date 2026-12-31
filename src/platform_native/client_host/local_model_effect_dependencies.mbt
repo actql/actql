@@ -140,28 +140,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
       retain(body)
     }
   }
-  // The imported producer's complete original Artifact/Manifest closure is
-  // additional to the Model observation and Lookup protocol, never replaced
-  // by their CIDs or the narrower contributing Source metadata.
-  for source in proposals.source_imports {
-    append(
-      "local_computation",
-      None,
-      @host.client_effect_local_invocation_json(
-        @host.client_effect_acquired_invocation(source.source),
-      ),
-    )
-    if source.manifest is Some(original) {
-      append(
-        "local_manifest",
-        None,
-        @host.client_effect_local_manifest_json(original),
-      )
-    }
-    for capture in source.captures {
-      retain_capture(capture)
-    }
-  }
   for observed in proposals.import_observations {
     append(
       "result_import_observation",
@@ -228,8 +206,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   let captured_source = self.model_read.map_or(false, read => {
     !read.captures.is_empty()
   })
-  if proposals.source_imports.is_empty() &&
-    (captured_source || !self.model_source_units.is_empty()) {
+  if captured_source || !self.model_source_units.is_empty() {
     guard self.model_read is Some(read) &&
       read.identities.length() == read.captures.length() else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
@@ -339,12 +316,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
       }
     }
   }
-  let source_evidence = if proposals.imports is Some(_) {
-    proposals.source_imports.map(source => source.source)
-  } else {
-    proposals._retained_direct_evidence
-  }
-  for acquired in source_evidence {
+  for acquired in proposals._retained_direct_evidence {
     append_source(acquired)
   }
   // Sibling Results remain retained for the COMPLETE Unit Manifest above.

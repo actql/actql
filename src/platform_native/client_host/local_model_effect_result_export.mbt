@@ -4,7 +4,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_local_result_export(
   held : NativeLocalEffectProposals,
   index : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  scoped_source_copy~ : Bool = false,
 ) -> @local.LocalValuesEffectResultExport raise Error {
   guard self.suffix is Some(execution) &&
     self.effect_capture is Some(captured) &&
@@ -16,7 +15,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_local_result_export(
   let row = bridge.row
   // The synchronous bridge first reserves its startup controls, then offers
   // copied prefixes. Startup stays on the retained lane for every export.
-  let mut started = false
   execution
   .prepare_effect_result_export(
     captured,
@@ -27,13 +25,10 @@ fn NativeLocalFileEffectWork::prepare_model_effect_local_result_export(
     bridge.name_bytes,
     model_effect_publication_limits(limits),
     reserve_row_copy=Some((bytes, decoder) => {
-      let result = if scoped_source_copy && started {
-        construction.reserve_source_row_copy(bytes, decoder)
-      } else {
-        construction.reserve_row_copy(bytes, decoder)
-      }
-      started = true
-      report_native_local_effect_proposal_issue(result, report)
+      report_native_local_effect_proposal_issue(
+        construction.reserve_row_copy(bytes, decoder),
+        report,
+      )
     }),
   )
   .map_err(issue => NativeLocalEffectProposalIssue::ManagedExport(issue))

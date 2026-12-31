@@ -108,6 +108,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
+    selection === '--project-shared-lookup-model-imports' ||
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
     selection === '--model-effect-writer-undeclared' ||
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
@@ -6067,6 +6068,25 @@ const sharedLookupModelResultProgram = (() => {
   };
 })();
 
+function sharedLookupModelImportStoreProgram(receivers: 'direct' | 'mixed') {
+  const [listing, main] = sharedLookupModelStoreProgram.stages;
+  const [join, unique, first, second, serialize] = main.steps;
+  const imported = {result: {stage: 'lookup_rows', result: 'rows'}};
+  const boundary = {id: 'lookup_rows', inputs: main.inputs, steps: [join, unique],
+    results: {rows: {from: 'unique', fields: ['id', 'text']}}};
+  const secondInput = receivers === 'mixed'
+    ? [{from: 'second_rows', select: ['id', 'text'], as: 'selected'}]
+    : [];
+  return {...sharedLookupModelStoreProgram, id: `shared-file-lookup-model-store-${receivers}`, stages: [
+    listing, boundary, {...main, inputs: {first_rows: imported, second_rows: imported}, steps: [
+      {...first, from: 'first_rows'},
+      ...secondInput,
+      {...second, from: receivers === 'mixed' ? 'selected' : 'second_rows'},
+      serialize,
+    ]},
+  ]};
+}
+
 type EngineAcceptanceTransport = 'cli' | 'local' | 'https';
 type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number] | 100 | 128 | 129;
   internalResult?: true;
@@ -6589,11 +6609,18 @@ const sharedLookupApprovals = [
   {selection: 'shared-lookup-cli', entry: 'cli'},
   {selection: 'shared-lookup-sdk', entry: 'sdk'},
 ] as const;
+const sharedLookupImportApprovals = [
+  {selection: 'shared-lookup-direct-cli', entry: 'cli', receivers: 'direct'},
+  {selection: 'shared-lookup-direct-sdk', entry: 'sdk', receivers: 'direct'},
+  {selection: 'shared-lookup-mixed-cli', entry: 'cli', receivers: 'mixed'},
+  {selection: 'shared-lookup-mixed-sdk', entry: 'sdk', receivers: 'mixed'},
+] as const;
 type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store'
   | 'lookup-result-cli' | 'lookup-result-sdk'
   | 'lookup-result-two-model-cli' | 'lookup-result-two-model-sdk' | 'lookup-result-cancel-second-sdk'
   | typeof csvApprovalSelections[number] | typeof valuesResultSelections[number]
   | typeof filteredCsvApprovals[number]['selection'] | typeof sharedLookupApprovals[number]['selection']
+  | typeof sharedLookupImportApprovals[number]['selection']
   | 'csv-int64' | 'read-only-effect';
 
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
@@ -6609,7 +6636,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const csvModelEntry = cases === 'csv-cli' ? 'cli' : cases === 'csv-sdk' ? 'sdk' : undefined;
   const csvInt64Only = cases === 'csv-int64';
   const filteredCsv = filteredCsvApprovals.find(({selection}) => selection === cases);
-  const sharedLookupEntry = sharedLookupApprovals.find(({selection}) => selection === cases)?.entry;
+  const sharedLookupImports = sharedLookupImportApprovals.find(({selection}) => selection === cases);
+  const sharedLookupEntry = sharedLookupImports?.entry ?? sharedLookupApprovals.find(({selection}) => selection === cases)?.entry;
   const valuesResultEntry = cases.startsWith('values-result-') ? (cases.endsWith('-cli') ? 'cli' : 'sdk') : undefined;
   const twoStageValuesResult = cases.startsWith('values-result-two-stage-');
   const readOnlyEffect = cases === 'read-only-effect';
@@ -6819,7 +6847,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : variant === 'csv' ? csvProgram
           : valuesResult ? canonicalText(twoStageValuesResult ? valuesModelTwoStageResult : valuesModelJsonResult)
           : sharedPureLookup ? canonicalText(sharedLookupModelResultProgram)
-          : sharedLookup ? canonicalText(sharedLookupModelStoreProgram)
+          : sharedLookup ? canonicalText(sharedLookupImports
+            ? sharedLookupModelImportStoreProgram(sharedLookupImports.receivers) : sharedLookupModelStoreProgram)
           : jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
           : valuesStore ? valuesModelStoreProgram : format !== 'json'
           ? statement + (store ? save : ' |> RESULT answer')
@@ -7575,7 +7604,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         assert.equal(restGets, 0);
         if (units || sharedLookup) assert.deepEqual({modelSends, restGets}, {modelSends: sendsBeforeColdRead, restGets: getsBeforeColdRead});
         const verified = {
-          projectModelApproval: unitName ?? name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
+          projectModelApproval: sharedLookupImports?.selection ?? unitName ?? name,
+          runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
           ...(filteredCsv ? {scenario: store ? 'csv-store-model-filtered' : 'csv-model-filtered'} : {}),
           ...sharedLookupReport,
           ...(signedStore ? {modelApprovalPid, effectApprovalPid: approved.pid} : {}),
@@ -8407,13 +8437,15 @@ try {
     await checkProjectModelApproval('all');
   } else if (selection === '--project-model-approval-csv') {
     await checkProjectCsvModelApproval();
-  } else if (selection === '--project-shared-lookup-model-approval') {
+  } else if (selection === '--project-shared-lookup-model-approval' || selection === '--project-shared-lookup-model-imports') {
     const failures = [];
-    for (const {entry, selection: approval} of sharedLookupApprovals) {
+    const approvals = selection === '--project-shared-lookup-model-imports' ? sharedLookupImportApprovals : sharedLookupApprovals;
+    for (const {entry, selection: approval} of approvals) {
       try {
         await checkProjectModelApproval(approval);
       } catch (cause) {
-        failures.push(new Error(`Shared Lookup approval (${entry})`, {cause}));
+        const label = selection === '--project-shared-lookup-model-imports' ? approval : entry;
+        failures.push(new Error(`Shared Lookup approval (${label})`, {cause}));
       }
     }
     if (failures.length) throw new AggregateError(failures, 'Shared Lookup approval checks failed');
