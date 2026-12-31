@@ -2879,8 +2879,6 @@ pub fn issue_client_infer_occurrence_call_scope(ClientInferOccurrence, ClientInf
 
 pub fn issue_client_keyed_lookup_observation(ClientKeyedLookupInput, String, String) -> Result[ClientKeyedLookupObservation, ClientKeyedRequestIssue]
 
-pub fn issue_client_keyed_native_effect_source_unit(PreparedClientEffectComputation, ClientKeyedLookupInput, Int32, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientEffectAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
-
 pub fn issue_client_local_compiled_run(PreparedClientProgram, ClientRunCompilation, String, String, String) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
 
 pub fn issue_client_local_run_retention_policy(ClientLocalRunPolicyProfile, String) -> Result[@run_publication.PublicationContract, ClientLocalRunPolicyProfileIssue]

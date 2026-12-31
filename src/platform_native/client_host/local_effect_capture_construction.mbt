@@ -61,8 +61,6 @@ pub struct NativeLocalEffectCaptureConstruction {
   // One live export snapshot awaiting typed Relation admission. Failure
   // leaves the active extent on the original operation until cleanup.
   mut source_snapshot : Int64?
-  // Live only inside one synchronous Source export, including on failure
-  // until that same operation's cleanup. Other exports are retained below.
 }
 
 ///|
@@ -718,9 +716,8 @@ pub fn NativeLocalEffectCaptureConstruction::yield_returned_workspace(
 }
 
 ///|
-// The Source-import frame has returned. Keep its retained basis and all
-// additional issued bodies. Do not reacquire the cold issuer's fixed scratch
-// when the next original measures its own construction.
+// Return the proposal's temporary frame before borrowing Model imports.
+// Keep the retained recipe and original bodies on the same operation.
 pub fn NativeLocalEffectCaptureConstruction::yield_source_import_workspace(
   self : Self,
 ) -> Result[Unit, @local.ClientInstalledManagedRunIssue] {
