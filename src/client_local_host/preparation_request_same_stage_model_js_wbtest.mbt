@@ -285,7 +285,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
         []
       },
       providers=Some([Some(provider)]),
-      components_factory=None,
+      components_factory=model_input_fixture_component,
     ),
   ) catch {
     issue => Err(issue)

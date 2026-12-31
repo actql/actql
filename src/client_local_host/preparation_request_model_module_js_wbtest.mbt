@@ -189,7 +189,7 @@ test "Model module constructor reserves before factory and retains same module t
             true,
             0,
             factory,
-            components_factory=None,
+            components_factory=model_input_fixture_component,
           ),
         ) catch {
           issue => Err(issue)
@@ -233,7 +233,7 @@ test "Model module constructor reserves before factory and retains same module t
         0,
         factory,
         terminal_content=None,
-        components_factory=None,
+        components_factory=model_input_fixture_component,
       )
       assert_true(
         parent.program_source_free is Some(same) &&
@@ -297,7 +297,7 @@ test "source-free Model component enters its one module after original input and
     true,
     0,
     _ => [],
-    components_factory=Some((index, extent, prefix, _) => {
+    components_factory=(index, extent, prefix, _) => {
       guard index == 0 else { abort("expected the first checked Model component") }
       calls.val += 1
       input_prefix.val = Some(prefix)
@@ -311,7 +311,7 @@ test "source-free Model component enters its one module after original input and
       @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
         Err(@connector.ComputeUnsupported)
       })
-    }),
+    },
     terminal_content=None,
   )
   assert_eq(calls.val, 1)
@@ -359,7 +359,7 @@ test "Model module current refusal enters no factory and preserves original fail
           []
         },
         terminal_content=None,
-        components_factory=None,
+        components_factory=model_input_fixture_component,
       ),
     ) catch {
       issue => Err(issue)
@@ -416,7 +416,7 @@ test "Model captured module retains original protocol refusal without factory or
           calls.val += 1
           []
         },
-        components_factory=None,
+        components_factory=model_input_fixture_component,
       ),
     ) catch {
       issue => Err(issue)
@@ -658,7 +658,7 @@ test "original source-free Model Host preserves the guard-distinct graph and off
     true,
     0,
     _ => [],
-    components_factory=Some((index, _, prefix, _) => {
+    components_factory=(index, _, prefix, _) => {
       guard index == 0 else { abort("expected the first checked Model component") }
       original_prefix.val = Some(prefix)
       let provider = @infer_host.composed_local_provider(
@@ -674,7 +674,7 @@ test "original source-free Model Host preserves the guard-distinct graph and off
       )
       component.val = Some(provider)
       provider
-    }),
+    },
     terminal_content=None,
   )
   let selected = original.configuration.unwrap()

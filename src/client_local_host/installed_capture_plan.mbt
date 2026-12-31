@@ -22,8 +22,6 @@ struct ClientInstalledManagedCapturePlan {
   capacity_plan : ClientLocalCapacityPlan
   configuration : ClientPreparedLocalConfiguration?
   serialization : @publication_host.ClientSerializationPlanGraph?
-  mut model_input_prefix : @execution.GeneratedSequence?
-  mut model_input_suffix : @execution.GeneratedSequence?
   mut compilation : @publication_host.ClientRunCompilation?
   limits : @resources.LedgerLimits
 }
@@ -418,8 +416,6 @@ fn prepare_installed_managed_capture_plan_owned(
     capacity_plan: compute.capacity_plan,
     configuration: Some(compute.configuration),
     serialization: None,
-    model_input_prefix: None,
-    model_input_suffix: None,
     compilation: None,
     limits,
   })
@@ -531,8 +527,6 @@ pub fn prepare_installed_managed_whole_serialization_sources_plan(
     capacity_plan: client_local_capacity_plan([], 0),
     configuration: None,
     serialization: Some(component),
-    model_input_prefix: None,
-    model_input_suffix: None,
     compilation: None,
     limits: {
       planning_work: 0,

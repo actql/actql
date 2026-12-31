@@ -24,6 +24,7 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
     None,
     input_only=true,
   ).unwrap()
+  let views = Ref(None)
   let plan = prepare_request_model_capture_module(
     f.parent,
     f.input,
@@ -41,10 +42,9 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
     0,
     _ => [],
     whole_sources=[source],
-    components_factory=Some(model_input_fixture_component),
+    components_factory=record_model_input_fixture(views),
   )
-  let prefix = prepared_request_model_input_prefix(plan).unwrap()
-  let suffix = prepared_request_model_input_suffix(plan).unwrap()
+  let (prefix, suffix) = views.val.unwrap()
   let (task, _, infer) = @publication_host.client_infer_occurrence_coordinates(
     f.occurrence,
   )
@@ -134,6 +134,7 @@ test "Query Model suffix keeps the admitted Compute domain and the original Sour
       query,
       evidence,
     )
+    let views = Ref(None)
     let original = prepare_request_model_capture_module(
       f.parent,
       f.input,
@@ -154,7 +155,7 @@ test "Query Model suffix keeps the admitted Compute domain and the original Sour
         ..registration,
         rows: { ..registration.rows, max_rows: bound, },
       }),
-      components_factory=Some(model_input_fixture_component),
+      components_factory=record_model_input_fixture(views),
     )
     guard original.captures is [capture] else {
       fail("expected the original Query capture")
@@ -174,7 +175,7 @@ test "Query Model suffix keeps the admitted Compute domain and the original Sour
     }
     assert_eq(@sourceviews.query_acquisition_capture(query), port.target)
     assert_eq(port.target, @pipeline.Step(prefix.at_receipt))
-    let suffix = prepared_request_model_input_suffix(original).unwrap().unwrap()
+    let suffix = views.val.unwrap().1.unwrap()
     let (_, _, infer) = @publication_host.client_infer_occurrence_coordinates(
       f.occurrence,
     )

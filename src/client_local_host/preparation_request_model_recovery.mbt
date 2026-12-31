@@ -754,7 +754,7 @@ fn[I] prepare_request_recovered_model_plan(
   let mut input_segments = 0L
   let mut suffix_steps = 0L
   for graph in graphs {
-    guard graph.serialization is None else { raise Installed(Unsupported) }
+    guard installed_model_uses_relation_component(graph) else { raise Installed(Unsupported) }
     input_segments += model_component_sequence_count(graph)
     suffix_steps += model_component_suffix_steps(graph)
   }
@@ -867,9 +867,9 @@ fn[I] prepare_request_recovered_model_plan(
     }
   }
   let installed = sequences => {
-    installed_model_components(graphs, sequences).map(components => {
-      installed_model_component_providers(provider_factory, components_factory, components)
-    })
+    installed_model_component_providers(
+      graphs, sequences, provider_factory, components_factory,
+    )
   }
   let terminal_content = match content {
     None => None

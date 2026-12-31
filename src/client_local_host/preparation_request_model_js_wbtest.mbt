@@ -278,7 +278,7 @@ fn request_model_fixture(
         true,
         0,
         factory,
-        components_factory=None,
+        components_factory=model_input_fixture_component,
       )
     } else {
       let captures = Array::makei(2, index => {
@@ -329,7 +329,7 @@ fn request_model_fixture(
         0,
         factory,
         terminal_content=None,
-        components_factory=None,
+        components_factory=model_input_fixture_component,
       )
     } else {
       prepare_installed_mock_model_source_free_with_contracts(
