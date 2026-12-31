@@ -144,14 +144,24 @@ fn fixture_completed_model_predecessor(
     limits.measurement.max_bytes,
     limits.input,
   ).unwrap()
-  for _ in 0..<2000 {
-    match @local.advance_managed_provider(execution, 1).unwrap() {
-      @local.Continue(..) => ()
+  // Continue must report positive work. Bound this synchronous fixture by
+  // the original producer allowance, including the last poll's work.
+  let work_limit = limits.input.max_work.to_int64()
+  for _ in 0..<limits.input.max_work {
+    let used = @local.managed_provider_cumulative_work(execution).unwrap()
+    guard used < work_limit else {
+      abort("original fixture producer exhausted its work allowance")
+    }
+    let quantum = Int64::min(128L, work_limit - used).to_int()
+    let poll = @local.advance_managed_provider(execution, quantum).unwrap()
+    let total = @local.managed_provider_cumulative_work(execution).unwrap()
+    match poll {
+      @local.Continue(..) if total > used => ()
       @local.Complete(output, ..) => return output
       _ => abort("original fixture producer failed")
     }
   }
-  abort("original fixture producer exceeded its bounded poll count")
+  abort("original fixture producer exhausted its work allowance")
 }
 
 ///|

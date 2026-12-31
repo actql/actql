@@ -117,9 +117,15 @@ fn[I] begin_preparation_owned_installed_capture_run_original(
     !physical_equal(plan.request, request) {
     return Err(ForeignOriginal)
   }
-  // Both fixed constructors now retain this opaque body type. The ordinary
-  // entry must still refuse Model rather than discarding its Scope census.
-  if !installed_managed_run_purpose_supported(prepared) {
+  // Carry the capture's bound component through the original owner check.
+  let content = plan.serialization
+    .map(component => BoundPureContent(component))
+    .unwrap_or(NoEffectContent)
+  if !installed_managed_owner_shape_supported(
+      Pure(prepared),
+      BuiltModels([]),
+      content,
+    ) {
     return Err(Unsupported)
   }
   match check_preparation_owned_without_inventory(initial, input, capacity) {
