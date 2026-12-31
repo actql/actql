@@ -74,8 +74,8 @@ pub fn prepared_composed_bounds(
     is Some((proof_retained, proof_execution)) &&
     @relation.checked_preparation_add_product(
       proof_retained,
-      per_item_retained,
       items.to_int64(),
+      per_item_retained,
     )
     is Some(item_retained) &&
     @relation.checked_preparation_add_product(

@@ -183,7 +183,7 @@ test "the checked Model Plan funds mapping beside retained proofs and returns bo
     ..@publication_host.client_standard_values_sequence_limits(),
     max_rows: @input.client_local_materialized_row_ceiling(policy).unwrap(),
   }
-  for items in [1, 100, 128, 129, 655, 656, 1000] {
+  for items in [0, 1, 100, 128, 129, 655, 656, 1000] {
     let rows : Array[String] = []
     for index in 0..<items {
       rows.push("{\"id\":\"" + index.to_string() + "\",\"text\":\"hello\"}")
@@ -194,7 +194,7 @@ test "the checked Model Plan funds mapping beside retained proofs and returns bo
     )
     let prepared = fixture_prepared(
       source=program,
-      host_items=items,
+      host_items=if items == 0 { 1000 } else { items },
       environment_wire=environment,
     )
     let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
@@ -240,7 +240,11 @@ test "the checked Model Plan funds mapping beside retained proofs and returns bo
         component.execution_bytes + startup_execution + proof_execution,
       ),
     )
-    assert_true(proof_execution > proof_retained)
+    if items == 0 {
+      assert_eq((proof_retained, proof_execution), (0L, 0L))
+    } else {
+      assert_true(proof_execution > proof_retained)
+    }
     let ledger = @resources.create_ledger(bounds.model.ledger).unwrap()
     let coheld = @resources.reserve_capacity(
       ledger,
