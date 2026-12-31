@@ -24,8 +24,7 @@ fn client_effect_funded_infer_inventory(
   fund : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   client_funded_infer_inventory(
-    compilation.compiled.owner,
-    compilation.compiled.infers,
+    compilation.compiled,
     () => client_effect_compilation_infer_originals(compilation),
     fund,
   )
@@ -35,11 +34,12 @@ fn client_effect_funded_infer_inventory(
 // Shared metadata-only projection of an already-issued original inventory.
 // Its family retains the nominal occurrence check; no compiler is rerun.
 fn client_funded_infer_inventory(
-  owner : PreparedClientProgram,
-  components : Array[ClientInferPlanGraph],
+  compilation : ClientTaskCompilation,
   original_parts : () -> Array[(ClientInferPlanGraph, ClientInferOccurrence)]?,
   fund : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
+  let owner = compilation.owner
+  let components = compilation.infers
   let count = components.length().to_int64()
   // Per entry: seven fixed keys, CID/kind and three Int decimal spellings,
   // quotes, commas and object punctuation fit 304 UTF16 units. Each retained
@@ -90,7 +90,7 @@ fn client_funded_infer_inventory(
       // The private issued-graph pin is stronger than reconstructing a new
       // graph from mutable copied fields and comparing its wire afterward.
       if !physical_equal(graph, components[index]) ||
-        !client_effect_funded_graph_original_bindings(graph) ||
+        !client_funded_graph_original_bindings(compilation, index, graph) ||
         client_infer_graph_original_parts(
           graph,
           owner,
@@ -144,62 +144,107 @@ fn client_funded_infer_inventory(
 }
 
 ///|
-// Read only the issuer-retained canonical graph nodes. The logical graph pins
-// the Model execution and lookup Source/schema identities; physical profile
-// bodies remain with the private original component, not a new wire selector.
-fn client_effect_funded_graph_original_bindings(
+fn client_funded_plan_text(
+  value : @canonical.CanonicalValue,
+  name : String,
+) -> String? {
+  match @canonical.object_field(value, name) {
+    Some(@canonical.String(value)) => Some(value)
+    _ => None
+  }
+}
+
+///|
+// A Model component owns its own barrier. The enclosing compilation retained
+// the Model at this index only after validating the shared Lookup Task.
+fn client_funded_graph_original_bindings(
+  compilation : ClientTaskCompilation,
+  index : Int32,
   graph : ClientInferPlanGraph,
 ) -> Bool {
-  let text = (value : @canonical.CanonicalValue, name : String) => {
-    match @canonical.object_field(value, name) {
-      Some(@canonical.String(value)) => Some(value)
-      _ => None
-    }
-  }
+  guard physical_equal(graph.owner, compilation.owner) else { return false }
   let mut model = false
-  let mut lookup = false
   for node in graph.graph_nodes {
-    match text(node, "profile_id") {
-      Some("actql-infer/0.1") => {
-        guard !model &&
-          @canonical.object_field(node, "barrier") is Some(body) &&
-          text(body, "barrier_cid") == Some(graph.barrier_cid) &&
-          text(body, "model_execution_contract_cid") ==
-          Some(@environment.model_execution_cid(graph.execution)) &&
-          text(body, "model_task_contract_cid") ==
-          Some(
-            @environment.model_task_identity(
-              @environment.model_execution_task(graph.execution),
-            ).2,
-          ) else {
-          return false
-        }
-        model = true
-      }
-      Some("actql-lookup/0.1") => {
-        guard !lookup &&
-          graph.keyed is Some(component) &&
-          @canonical.object_field(node, "barrier") is Some(body) &&
-          @publication.file_read_profile_contract_bindings(component.profile)
-          is Some((source, request, response)) &&
-          @planning.keyed_source_evidence_facts(
-            component.original.fragments.acquisition.facts,
-          )
-          is Some(facts) &&
-          source == facts.source_view_contract_cid &&
-          response == facts.carrier_schema_contract_cid &&
-          text(body, "source_view_contract_cid") == Some(source) &&
-          text(body, "request_schema_cid") == Some(request) &&
-          text(body, "output_contract_cid") ==
-          Some(component.original.output_contract_cid) &&
-          text(body, "lookup_execution_cid") ==
-          Some(component.original.lookup_execution_cid) else {
-          return false
-        }
-        lookup = true
-      }
-      _ => ()
+    if client_funded_plan_text(node, "profile_id") != Some("actql-infer/0.1") {
+      continue
     }
+    guard !model &&
+      @canonical.object_field(node, "barrier") is Some(body) &&
+      client_funded_plan_text(body, "barrier_cid") == Some(graph.barrier_cid) &&
+      client_funded_plan_text(body, "model_execution_contract_cid") ==
+      Some(@environment.model_execution_cid(graph.execution)) &&
+      client_funded_plan_text(body, "model_task_contract_cid") ==
+      Some(
+        @environment.model_task_identity(
+          @environment.model_execution_task(graph.execution),
+        ).2,
+      ) else {
+      return false
+    }
+    model = true
   }
-  model && lookup == (graph.keyed is Some(_))
+  model &&
+  (match compilation.lookup_bound_infers.bind(originals => originals.get(index)) {
+    None => graph.keyed is None
+    Some(original) => physical_equal(original, graph)
+  })
+}
+
+///|
+// The exact shared Lookup is verified against the canonical Plan during its
+// compilation, while that original tree is still borrowed by the issuer.
+fn client_compiled_lookup_original_matches(
+  prepared : PreparedClientProgram,
+  graph : @canonical.CanonicalValue,
+  component : ClientKeyedPlanComponent,
+) -> Bool {
+  let original = component.original
+  let fragments = original.fragments
+  let acquisition = fragments.acquisition
+  guard @canonical.object_field(graph, "nodes") is Some(@canonical.Array(nodes)) &&
+    physical_equal(fragments.program, prepared) &&
+    client_keyed_plan_program_matches(acquisition, prepared) &&
+    physical_equal(fragments.preparation, acquisition.owner) &&
+    physical_equal(original.policies.original, acquisition.check) &&
+    check_client_keyed_native_acquisition_profile(
+      acquisition,
+      component.profile,
+    )
+    is Ok(_) &&
+    @publication.file_read_profile_contract_bindings(component.profile)
+    is Some((source, request, _)) &&
+    request == original.request_schema_cid &&
+    @environment.lookup_execution_policy(
+      @acquisition.lookup_bounds_policy(acquisition.binding.bounds),
+    )
+    is Some(execution) &&
+    @environment.lookup_execution_cid(execution) ==
+    original.lookup_execution_cid &&
+    component.barrier.node_id == original.barrier_id &&
+    component.barrier.output_contract_cid == original.output_contract_cid else {
+    return false
+  }
+  let mut found = false
+  for node in @canonical.array_values(nodes) {
+    if client_funded_plan_text(node, "node_id") !=
+      Some(component.barrier.node_id) {
+      continue
+    }
+    guard !found &&
+      client_funded_plan_text(node, "profile_id") == Some("actql-lookup/0.1") &&
+      @canonical.object_field(node, "barrier") is Some(body) &&
+      client_funded_plan_text(body, "barrier_id") == Some(original.barrier_id) &&
+      client_funded_plan_text(body, "barrier_cid") ==
+      Some(component.barrier.logical_cid) &&
+      client_funded_plan_text(body, "source_view_contract_cid") == Some(source) &&
+      client_funded_plan_text(body, "request_schema_cid") == Some(request) &&
+      client_funded_plan_text(body, "output_contract_cid") ==
+      Some(original.output_contract_cid) &&
+      client_funded_plan_text(body, "lookup_execution_cid") ==
+      Some(original.lookup_execution_cid) else {
+      return false
+    }
+    found = true
+  }
+  found
 }

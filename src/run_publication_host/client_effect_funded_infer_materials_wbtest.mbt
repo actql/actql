@@ -213,7 +213,7 @@ test "funded Model inventory rejects replaced execution against its sealed origi
   )
   let changed = { ..original, execution: foreign, }
   assert_true(physical_equal(changed.graph, original.original_graph))
-  assert_false(client_effect_funded_graph_original_bindings(changed))
+  assert_false(client_funded_graph_original_bindings(compilation.compiled, 0, changed))
   let copied = {
     ..compilation,
     compiled: {
@@ -233,7 +233,90 @@ test "funded Model inventory rejects replaced execution against its sealed origi
     is Err(Compilation(ForeignInferOwner)),
   )
   assert_eq(seen, ["model_inventory"])
-  let (_, _, graphs) = plural_keyed_original_materials_fixture(declared=true)
-  assert_true(client_effect_funded_graph_original_bindings(graphs[0]))
-  assert_true(client_effect_funded_graph_original_bindings(graphs[1]))
+}
+
+///|
+test "funded independent Effect Models retain their shared compiled Lookup original" {
+  let (pure, profile) = shared_lookup_model_program(declared=true)
+  let prepared = keyed_effect_original_prepared_fixture(
+    prepared_client_composed_infer_occurrences(pure).unwrap()[0],
+    2,
+  )
+  let occurrences = prepared_client_effect_infer_occurrences(prepared).unwrap()
+  assert_eq(occurrences.length(), 2)
+  let limits = run_materials_limits()
+  let graphs = occurrences.map(occurrence => {
+    let acquisition = select_client_effect_model_keyed_acquisition(
+        prepared, occurrence,
+      )
+      .unwrap()
+      .unwrap()
+    issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      client_infer_graph_test_execution(
+        occurrence.owner,
+        occurrence=Some(occurrence),
+      ),
+      limits.sequence,
+      limits.max_evidence_bytes,
+      limits.max_evidence_nodes,
+      limits.max_evidence_depth,
+      keyed_native_read=Some((acquisition, profile)),
+    ).unwrap()
+  })
+  let compilation = issue_prepared_client_effect_compilation(
+    prepared,
+    run_materials_manifests(),
+    limits.sequence,
+    limits.max_sequence_steps,
+    limits.max_sequence_work,
+    limits.max_evidence_bytes,
+    limits.max_evidence_nodes,
+    limits.max_evidence_depth,
+    infers=graphs,
+    source_free_policy=None,
+  ).unwrap()
+  let compiled = compilation.compiled
+  let first = graphs[0].keyed.unwrap()
+  let second = graphs[1].keyed.unwrap()
+  assert_true(
+    physical_equal(
+      first.original.fragments.acquisition.check,
+      second.original.fragments.acquisition.check,
+    ),
+  )
+  assert_eq(first.barrier.logical_cid, second.barrier.logical_cid)
+  let wire = client_effect_original_infer_inputs(compilation).unwrap().unwrap()
+  let funded = client_effect_original_infer_inputs(
+      compilation,
+      before_body=Some((_, _, _, _) => true),
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(funded, wire)
+  let restored = read_plural_client_infer_run_graphs(
+    compiled.owner,
+    funded,
+    limits,
+  ).unwrap()
+  for index, graph in restored {
+    assert_eq(graph.graph.wire, graphs[index].graph.wire)
+    assert_eq(
+      graph.keyed.unwrap().barrier.logical_cid,
+      first.barrier.logical_cid,
+    )
+  }
+  for changed in [{ ..graphs[0], }, { ..graphs[0], keyed: None, }] {
+    let replaced = {
+      ..compilation,
+      compiled: { ..compiled, infers: [changed, graphs[1]], },
+    }
+    assert_true(
+      client_effect_original_infer_inputs(
+        replaced,
+        before_body=Some((_, _, _, _) => true),
+      )
+      is Err(Compilation(ForeignInferOwner)),
+    )
+  }
 }

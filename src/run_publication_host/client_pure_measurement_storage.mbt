@@ -123,6 +123,7 @@ fn client_pure_measurement_storage_owned(
   let mut component_nodes = 0L
   let mut component_edges = 0L
   let mut component_count = components.length().to_int64()
+  let mut has_lookup_component = false
   let mut content_fragments = 0L
   let mut content_inputs = 0L
   for component in components {
@@ -146,6 +147,7 @@ fn client_pure_measurement_storage_owned(
     }
     component_nodes = next_nodes
     component_edges = next_edges
+    has_lookup_component = has_lookup_component || component.keyed is Some(_)
   }
   if serialization is Some(component) {
     guard components.is_empty() &&
@@ -356,11 +358,14 @@ fn client_pure_measurement_storage_owned(
     @execution.checked_preparation_add_product(words, measured_fragments, 4L)
     is Some(words) &&
     @shape.collection_construction_extent({
-      records,
-      record_references: references + 9L,
+      // Keep one position-aligned original Model vector only when the
+      // combined Plan contains Lookup components.
+      records: records + (if has_lookup_component { 1L } else { 0L }),
+      record_references: references + (if has_lookup_component { 11L } else { 10L }),
       record_words: words,
-      reference_arrays: arrays + (if content_fragments > 0L { 6L } else { 5L }),
-      reference_items: items,
+      reference_arrays: arrays + (if content_fragments > 0L { 6L } else { 5L }) +
+      (if has_lookup_component { 1L } else { 0L }),
+      reference_items: items + (if has_lookup_component { component_count } else { 0L }),
       scalar_arrays: 1L,
       scalar_items: results,
       maps: if content_fragments > 0L {
