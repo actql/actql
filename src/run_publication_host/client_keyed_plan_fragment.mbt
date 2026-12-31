@@ -279,6 +279,7 @@ fn issue_client_keyed_plan_fragments(
       max_nodes,
       max_depth,
       source_selection=Some([original.left_input]),
+      forwarded_input=Some(original.left.output),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
