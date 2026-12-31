@@ -585,3 +585,55 @@ test "successful managed view and verified receipts survive admission scratch di
     assert_true(@execution.managed_completed_output_available(output))
   }
 }
+
+///|
+test "DuckDB managed column INSERT and view keep the checked input and SQL byte boundary" {
+  let (source, output) = managed_scratch_test_source()
+  let owner = typed_receiver(
+    source, "[{\"filter\":\"n > 0\"},{\"select\":[\"n\"]}]",
+  )
+  let input = @execution.prepare_managed_producer_read(
+    owner, 0, source, output, 100, 1000,
+  ).unwrap()
+  let query = @duckdb.prepare_managed_fixed_query(
+    input,
+    "held",
+    native_compile_limits(),
+  ).unwrap()
+  let insert =
+    #|INSERT INTO "held" SELECT "__actql_import"."c0", CASE WHEN "__actql_import"."valid" AND "__actql_import"."o" = row_number() OVER () - 1 THEN "__actql_import"."o" ELSE NULL END FROM (SELECT unnest(c0) AS "c0", unnest(o) AS "o", length(c0) = length(o) AS "valid" FROM read_json(?, format='newline_delimited', auto_detect=false, columns={c0:'DOUBLE[]',o:'BIGINT[]'}, ignore_errors=false)) AS "__actql_import"
+  let view =
+    #|CREATE TEMP VIEW "held" AS SELECT "__actql_import"."c0" AS "n", "__actql_import"."o" AS "__actql_input_ordinal" FROM (SELECT unnest(c0) AS "c0", unnest(o) AS "o" FROM read_json(?, format='newline_delimited', auto_detect=false, columns={c0:'DOUBLE[]',o:'BIGINT[]'}, ignore_errors=false)) AS "__actql_import"
+  assert_eq(
+    @duckdb.managed_fixed_query_column_file_sql_at(query, 0, insert.length()),
+    Some(insert),
+  )
+  assert_eq(
+    @duckdb.managed_fixed_query_column_file_view_sql_at(query, 0, view.length()),
+    Some(view),
+  )
+  assert_eq(
+    @duckdb.managed_fixed_query_column_file_sql_at(
+      query,
+      0,
+      insert.length() - 1,
+    ),
+    None,
+  )
+  assert_eq(
+    @duckdb.managed_fixed_query_column_file_view_sql_at(
+      query,
+      0,
+      view.length() - 1,
+    ),
+    None,
+  )
+  assert_eq(
+    @duckdb.managed_fixed_query_column_file_sql_at(query, 1, insert.length()),
+    None,
+  )
+  assert_eq(
+    @duckdb.managed_fixed_query_column_file_view_sql_at(query, 1, view.length()),
+    None,
+  )
+}

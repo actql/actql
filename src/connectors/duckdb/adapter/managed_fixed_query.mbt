@@ -524,6 +524,33 @@ pub fn[T] prepare_managed_fixed_query_selection(
 }
 
 ///|
+// Resolve only the checked input and its installed column types. INSERT and
+// view retain their own SQL, including their distinct ordinal checks.
+fn[T] managed_column_file_input(
+  value : ManagedFixedQuery[T],
+  input_index : Int32,
+  max_sql_bytes : Int32,
+) -> (String, @schema.Schema, Array[String])? {
+  guard value.inputs.get(input_index) is Some(input) else { return None }
+  let schema = @execution.managed_producer_read_schema(input)
+  guard max_sql_bytes > 0 &&
+    @schema.field_count(schema) > 0 &&
+    managed_fixed_query_input_table(value, input_index) is Some(table) else {
+    return None
+  }
+  let physical = []
+  for index in 0..<@schema.field_count(schema) {
+    guard @schema.field_at(schema, index) is Some(field) else { return None }
+    match field.contract.shape {
+      @contract.Number => physical.push("DOUBLE")
+      @contract.Text(_) => physical.push("VARCHAR")
+      _ => return None
+    }
+  }
+  Some((table, schema, physical))
+}
+
+///|
 /// Finite installed physical codec for Number and Text columns. Each bounded
 /// newline-delimited object contains `c0` through `cN` typed column lists.
 /// This compiles only the import; exact Store generation, integrity, use
@@ -541,21 +568,9 @@ pub fn[T] managed_fixed_query_column_file_sql_at(
   input_index : Int32,
   max_sql_bytes : Int32,
 ) -> String? {
-  guard value.inputs.get(input_index) is Some(input) else { return None }
-  let schema = @execution.managed_producer_read_schema(input)
-  guard max_sql_bytes > 0 &&
-    @schema.field_count(schema) > 0 &&
-    managed_fixed_query_input_table(value, input_index) is Some(table) else {
+  guard managed_column_file_input(value, input_index, max_sql_bytes)
+    is Some((table, _, physical)) else {
     return None
-  }
-  let physical = []
-  for index in 0..<@schema.field_count(schema) {
-    guard @schema.field_at(schema, index) is Some(field) else { return None }
-    match field.contract.shape {
-      @contract.Number => physical.push("DOUBLE")
-      @contract.Text(_) => physical.push("VARCHAR")
-      _ => return None
-    }
   }
   let output = { builder: StringBuilder(), remaining: max_sql_bytes, }
   try {
@@ -629,21 +644,9 @@ pub fn[T] managed_fixed_query_column_file_view_sql_at(
   input_index : Int32,
   max_sql_bytes : Int32,
 ) -> String? {
-  guard value.inputs.get(input_index) is Some(input) else { return None }
-  let schema = @execution.managed_producer_read_schema(input)
-  guard max_sql_bytes > 0 &&
-    @schema.field_count(schema) > 0 &&
-    managed_fixed_query_input_table(value, input_index) is Some(table) else {
+  guard managed_column_file_input(value, input_index, max_sql_bytes)
+    is Some((table, schema, physical)) else {
     return None
-  }
-  let physical = []
-  for index in 0..<@schema.field_count(schema) {
-    guard @schema.field_at(schema, index) is Some(field) else { return None }
-    match field.contract.shape {
-      @contract.Number => physical.push("DOUBLE")
-      @contract.Text(_) => physical.push("VARCHAR")
-      _ => return None
-    }
   }
   let output = { builder: StringBuilder(), remaining: max_sql_bytes, }
   try {
