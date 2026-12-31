@@ -192,3 +192,43 @@ test "Debug missing selected provider remains a boundary capability refusal" {
   // This is checked graph preparation only. No Model constructor/provider,
   // Source, Run, Sample, control operation or execution has been invoked.
 }
+
+///|
+test "checked intervals retain each named intermediate output and receiving edge" {
+  let document =
+    #|{"version":"actql/0.1","id":"task-interval-output-ports","stages":[{"id":"main","inputs":{},"steps":[{"as":"seed","values":{"schema":{"id":{"type":"number","nullable":false},"aux":{"type":"number","nullable":false}},"rows":[{"id":1,"aux":9}]}},{"from":"seed","filter":"id > 0","as":"middle"},{"from":"middle","select":["id"],"as":"last"}],"results":{"ids":{"from":"middle","fields":["id"]},"extra":{"from":"middle","fields":["aux"]},"final":{"from":"last","fields":["id"]}}},{"id":"first","inputs":{"received":{"result":{"stage":"main","result":"ids"}}},"steps":[],"results":{"rows":{"from":"received","fields":["id"]}}},{"id":"second","inputs":{"received":{"result":{"stage":"main","result":"extra"}}},"steps":[],"results":{"rows":{"from":"received","fields":["aux"]}}}],"results":{"ids":{"from":{"stage":"main","result":"ids"}},"extra":{"from":{"stage":"main","result":"extra"}},"final":{"from":{"stage":"main","result":"final"}},"first":{"from":{"stage":"first","result":"rows"}},"second":{"from":{"stage":"second","result":"rows"}}}}
+  let graph = input_result_prepared(document).graph
+  let producer = @strategy.graph_stage_operation_task(graph, 0, 1).unwrap()
+  let interval = @strategy.graph_task_interval(graph, producer).unwrap()
+  assert_eq((interval.unit, interval.first, interval.end), (0, 0, 2))
+  assert_eq(@strategy.graph_stage_operation_task(graph, 0, 0), Some(producer))
+  let next = @strategy.graph_stage_operation_task(graph, 0, 2).unwrap()
+  assert_true(producer != next)
+  let following = @strategy.graph_task_interval(graph, next).unwrap()
+  assert_eq((following.first, following.end), (2, 3))
+  let consumers = Set([])
+  let names = Set([])
+  for port in @strategy.graph_task_output_ports(graph, producer).unwrap() {
+    match port {
+      @strategy_view.TaskDataOutput(edge) => {
+        assert_eq(@strategy.data_edge_producer(edge), producer)
+        assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(1))
+        let task = @strategy.data_edge_consumer(edge)
+        let slot = @strategy.data_edge_input(edge)
+        assert_eq(
+          @strategy.graph_task_input_origin_at(graph, task, slot),
+          Some(@strategy.data_edge_input_origin(edge)),
+        )
+        consumers.insert(task)
+      }
+      @strategy_view.TaskNamedOutput(result) => {
+        let port = @execution.managed_result_occurrence_port(result)
+        assert_eq(@results.port_target(port), @pipeline.Step(1))
+        names.insert(@execution.managed_result_occurrence_name(result))
+      }
+    }
+  }
+  assert_eq(names, Set(["ids", "extra"]))
+  assert_eq(consumers, Set([next, 2, 3]))
+  assert_true(@strategy.graph_ordered_inputs_complete(graph))
+}

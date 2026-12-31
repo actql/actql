@@ -50,13 +50,12 @@ fn expand_debug_logical_dag(
   let program = logical.program
   let work = Ref(remaining)
   try {
-    let boundaries : Array[Int32?] = []
+    let boundaries : Array[(Int32, Int32)] = []
     for stage in 0..<logical.owners.length() {
       carrier_work(work)
       let prepared = @lower.bound_preparation(logical.owners[stage])
       let count = @pipeline.step_count(@lower.pipeline(prepared))
       if stage < logical.captured_prefix || count <= 1 {
-        boundaries.push(None)
         continue
       }
       // The current selected-task remapper has no independently owned raw
@@ -84,10 +83,10 @@ fn expand_debug_logical_dag(
         // prefix or a Debug request alone cannot admit an analytic provider.
         if @lower.payload(node) is @lower.Analytic(_) &&
           selected_relation_dag is None {
-          guard carrier_segment_shape(prepared, work) is Some(shape) else {
+          guard checked_debug_relation_dag(prepared, work) is Some(relation_dag) else {
             return Err(BoundaryUnavailable(stage, step))
           }
-          selected_relation_dag = Some(shape.relation_dag)
+          selected_relation_dag = Some(relation_dag)
         }
         if !carrier_node_supports_selected_execution(
             node,
@@ -112,13 +111,16 @@ fn expand_debug_logical_dag(
           }
         }
       }
-      boundaries.push(Some(-1))
+      for step in 1..<count {
+        carrier_work(work)
+        boundaries.push((stage, step))
+      }
     }
     expand_internal_carrier_tasks_with_work(
       logical,
       max_tasks,
       work,
-      split_override=Some(boundaries),
+      boundaries,
     ).map_err(issue => Graph(issue))
   } catch {
     CarrierWorkStop => Err(Graph(WorkLimit))

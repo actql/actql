@@ -196,7 +196,7 @@ pub fn graph_has_original_task_bindings(
   physical_equal(graph.task_outputs, original.task_outputs) &&
   physical_equal(graph.data, original.data) &&
   physical_equal(graph.control, original.control) &&
-  physical_equal(graph.input_counts, original.input_counts) &&
+  physical_equal(graph.task_inputs, original.task_inputs) &&
   physical_equal(graph.operations, original.operations) &&
   physical_equal(graph.numeric, original.numeric) &&
   physical_equal(graph.results, original.results) &&

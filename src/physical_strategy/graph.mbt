@@ -53,7 +53,7 @@ struct CheckedDAG {
   stage_tasks : Array[Array[Int32]]
   serialization_models : Map[(Int32, Int32), Array[(Int32, Int32)]]
   targets : Array[@pipeline.Target?]
-  input_counts : Array[Int32]
+  task_inputs : Array[Array[TaskInputOrigin]]
   task_intervals : Array[TaskInterval]
   input_layouts : Array[TaskInputLayout]
   task_outputs : Array[Array[TaskOutputPort]]
@@ -571,6 +571,7 @@ fn prepare_checked_logical_dag_owned(
   }
   let data = []
   let supplied_slots = []
+  let task_inputs : Array[Array[TaskInputOrigin]] = []
   let control = []
   for stage in 0..<count {
     let gate_count = @context.program_incoming_gates_count(gates, stage).unwrap()
@@ -677,7 +678,10 @@ fn prepare_checked_logical_dag_owned(
       return Err(WorkLimit)
     }
     work -= input_count
+    let inputs : Array[TaskInputOrigin] = Array(capacity=input_count)
+    task_inputs.push(inputs)
     for input in 0..<input_count {
+      inputs.push(DeclaredInput(input))
       guard @checked.unit_input_completeness(program, stage, input)
         is Some(requirement) else {
         return Err(MissingProducer(stage, input))
@@ -924,11 +928,7 @@ fn prepare_checked_logical_dag_owned(
         @lower.preparation_output_target(@lower.bound_preparation(owners[task]))
       }
     }),
-    input_counts: Array::makei(count, task => {
-      @pipeline.input_count(
-        @lower.pipeline(@lower.bound_preparation(owners[task])),
-      )
-    }),
+    task_inputs,
     task_intervals: Array::makei(count, unit => {
       { unit, first: 0, end: @lower.node_count(@lower.bound_preparation(owners[unit])), }
     }),
@@ -1117,7 +1117,7 @@ pub fn prepare_source_acquisition_task_projection(
       }
     }),
     targets: [graph.targets[task]],
-    input_counts: [graph.input_counts[task]],
+    task_inputs: [graph.task_inputs[task]],
     task_intervals: [graph.task_intervals[task]],
     input_layouts: [graph.input_layouts[task]],
     task_outputs: [
@@ -1181,7 +1181,7 @@ pub fn graph_task_target(
 
 ///|
 pub fn graph_task_input_count(graph : CheckedDAG, index : Int32) -> Int32? {
-  graph.input_counts.get(index)
+  graph.task_inputs.get(index).map(inputs => inputs.length())
 }
 
 ///|
