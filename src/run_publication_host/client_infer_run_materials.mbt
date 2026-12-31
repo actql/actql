@@ -32,7 +32,12 @@ pub fn admit_client_infer_run_materials(
   }
   let graphs = match input.infer_inputs_wire {
     Some(wire) =>
-      match read_plural_client_infer_run_graphs(input.prepared, wire, limits) {
+      match
+        read_plural_client_infer_run_graphs(
+          KeyedPure(input.prepared),
+          wire,
+          limits,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -270,10 +275,14 @@ pub fn[E] visit_client_infer_contract_inventory_json_children(
 
 ///|
 fn read_plural_client_infer_run_graphs(
-  prepared : PreparedClientProgram,
+  original_owner : ClientKeyedProgramOwner,
   wire : String,
   limits : ClientValuesRunMaterialsLimits,
 ) -> Result[Array[ClientInferPlanGraph], ClientTaskRunMaterialsIssue] {
+  let prepared = match original_owner {
+    KeyedPure(program) => program
+    KeyedEffect(effect) => client_effect_program_view(effect)
+  }
   let invalid = ClientTaskRunMaterialsIssue::Input(
     MaterialsEvidence("infer_execution_contracts"),
   )
@@ -350,16 +359,16 @@ fn read_plural_client_infer_run_graphs(
           )
           is Ok(profile) &&
           @publication.publication_contract_name(profile) == kind &&
-          checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
-          is Ok(Some((stage, input, join))) &&
-          stage == occurrence.stage &&
-          join < occurrence.step &&
-          prepare_client_keyed_acquisition(
-            occurrence.owner,
-            stage,
-            input,
-            1000000,
-            join_step=Some(join),
+          checked_keyed_source_original(
+            prepared,
+            Some(occurrence),
+            client_standard_program_preparation_limits().max_graph_work,
+          )
+          is Ok(Some((check, binding))) &&
+          binding.stage == occurrence.stage &&
+          @acquisition.keyed_join_step(binding.join) < occurrence.step &&
+          bind_client_keyed_acquisition_original(
+            original_owner, prepared, check, binding,
           )
           is Ok(keyed) else {
           return Err(invalid)

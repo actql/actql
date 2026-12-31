@@ -676,21 +676,21 @@ test "saved plural INFER remains bounded and refuses ordinary Task Source and Ef
   }
   assert_true(
     read_plural_client_infer_run_graphs(
-      prepared,
+      KeyedPure(prepared),
       inventory,
       run_materials_limits(),
     )
     is Ok(_),
   )
   assert_true(
-    read_plural_client_infer_run_graphs(prepared, inventory, {
+    read_plural_client_infer_run_graphs(KeyedPure(prepared), inventory, {
       ..run_materials_limits(),
       max_evidence_bytes: @utf8.encode(inventory).length() - 1,
     })
     is Err(_),
   )
   assert_true(
-    read_plural_client_infer_run_graphs(prepared, inventory, {
+    read_plural_client_infer_run_graphs(KeyedPure(prepared), inventory, {
       ..run_materials_limits(),
       max_evidence_nodes: 1,
     })
@@ -1016,7 +1016,11 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     is Some(@canonical.String(inventory)) else {
     fail("original issued Model inventory")
   }
-  let inverse = read_plural_client_infer_run_graphs(prepared, inventory, bounds).unwrap()
+  let inverse = read_plural_client_infer_run_graphs(
+    KeyedPure(prepared),
+    inventory,
+    bounds,
+  ).unwrap()
   assert_eq(inverse.length(), 129)
   for index in 0..<occurrences.length() {
     assert_true(
@@ -1049,7 +1053,7 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     fail("incomplete saved Model inventory")
   }
   assert_true(
-    read_plural_client_infer_run_graphs(prepared, incomplete, bounds)
+    read_plural_client_infer_run_graphs(KeyedPure(prepared), incomplete, bounds)
     is Err(Input(MaterialsEvidence("infer_execution_contracts"))),
   )
   let partition_bytes = Array::make(129, 1L)

@@ -95,7 +95,11 @@ test "plural original materials retain the actual first native-read compiler pro
   let (prepared, graphs) = plural_keyed_original_materials_fixture()
   let limits = run_materials_limits()
   let wire = issued_plural_keyed_inventory(prepared, graphs)
-  let restored = read_plural_client_infer_run_graphs(prepared, wire, limits).unwrap()
+  let restored = read_plural_client_infer_run_graphs(
+    KeyedPure(prepared),
+    wire,
+    limits,
+  ).unwrap()
   assert_eq(restored.length(), 2)
   for index in 0..<2 {
     assert_eq(restored[index].graph.wire, graphs[index].graph.wire)
@@ -149,7 +153,7 @@ test "plural native profile admission binds the same Source schema and occurrenc
     ] {
     assert_true(
       read_plural_client_infer_run_graphs(
-        prepared,
+        KeyedPure(prepared),
         plural_keyed_inventory_profile(wire, 0, Some(changed)),
         bounds,
       )
@@ -160,7 +164,7 @@ test "plural native profile admission binds the same Source schema and occurrenc
   // no keyed join; equal Task/execution CIDs cannot widen its original ports.
   assert_true(
     read_plural_client_infer_run_graphs(
-      prepared,
+      KeyedPure(prepared),
       plural_keyed_inventory_profile(wire, 1, Some(Json::string(profile))),
       bounds,
     )
@@ -222,7 +226,8 @@ test "plural native original encoder preserves owner wire order and original cap
       is Err(Input(MaterialsConstructionRefused("model_inventory"))),
     )
     assert_true(
-      read_plural_client_infer_run_graphs(prepared, wire, limited) is Err(_),
+      read_plural_client_infer_run_graphs(KeyedPure(prepared), wire, limited)
+      is Err(_),
     )
   }
 }
@@ -233,7 +238,11 @@ test "legacy plural entries keep the logical graph without the original native r
   let bounds = run_materials_limits()
   let original = issued_plural_keyed_inventory(prepared, graphs)
   let removed = plural_keyed_inventory_profile(original, 0, None)
-  let restored = read_plural_client_infer_run_graphs(prepared, removed, bounds).unwrap()
+  let restored = read_plural_client_infer_run_graphs(
+    KeyedPure(prepared),
+    removed,
+    bounds,
+  ).unwrap()
   assert_true(client_infer_plan_native_keyed_read_profile(restored[0]) is None)
   // Physical read selection is excluded from the logical graph. Its original
   // custody is part of the executable Plan compared below.
@@ -274,7 +283,7 @@ test "plural Node original materials preserve the actual declared-file contract 
   let bounds = run_materials_limits()
   let wire = issued_plural_keyed_inventory(prepared, graphs)
   let restored = match
-    read_plural_client_infer_run_graphs(prepared, wire, bounds) {
+    read_plural_client_infer_run_graphs(KeyedPure(prepared), wire, bounds) {
     Ok(value) => value
     Err(_) => fail("NodeDeclaredProfileRestoreRejected")
   }
@@ -334,7 +343,7 @@ test "plural file profile kind is closed paired and never a Native fallback for 
       ] {
       assert_true(
         read_plural_client_infer_run_graphs(
-          prepared,
+          KeyedPure(prepared),
           plural_keyed_inventory_field(wire, field, value),
           bounds,
         )
