@@ -1148,3 +1148,104 @@ test "Effect Model source plan refuses a later Lookup behind a Model before Run 
     _ => fail("the original graph preparation refusal")
   }
 }
+
+///|
+test "independent same-Unit Lookup is still pending at the earlier Model approval" {
+  let (environment, profile) = client_keyed_plan_test_environment(plural=true)
+  let document =
+    #|{"version":"actql/0.1","id":"lookup-after-independent-model","stages":[
+    #|  {"id":"listing","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},
+    #|   "steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],
+    #|   "results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},
+    #|  {"id":"main","inputs":{"listed":{"result":{"stage":"listing","result":"rows"}},
+    #|     "first_remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}},
+    #|     "second_remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"second"}}},
+    #|   "steps":[
+    #|     {"from":"listed","filter":"id <> ''","as":"left"},
+    #|     {"from":"left","join":{"with":"first_remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"first_join"},
+    #|     {"from":"first_join","assert_rows":{"unique_by":["id"]},"as":"first_unique"},
+    #|     {"from":"first_unique","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"first"},
+    #|     {"from":"left","join":{"with":"second_remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"second_join"},
+    #|     {"from":"second_join","assert_rows":{"unique_by":["id"]},"as":"second_unique"},
+    #|     {"from":"second_unique","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"second"}],
+    #|   "results":{"first":{"from":"first","fields":["id","outcome"]},"second":{"from":"second","fields":["id","outcome"]}}}],
+    #| "results":{"first":{"from":{"stage":"main","result":"first"}},"second":{"from":{"stage":"main","result":"second"}}}}
+  let pure = prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  let first = prepared_client_composed_infer_occurrences(pure).unwrap()[0]
+  let prepared = keyed_effect_original_prepared_fixture(first, 2)
+  guard prepared_client_effect_infer_occurrences(prepared)
+    is Some([first, second]) else {
+    fail("both Model occurrences belong to the checked Effect")
+  }
+  assert_eq((first.stage, first.step, second.stage, second.step), (1, 3, 1, 6))
+  let bounds = run_materials_limits()
+  let models = [first, second].map(occurrence => {
+    let keyed = select_client_effect_model_keyed_acquisition(
+        prepared, occurrence,
+      )
+      .unwrap()
+      .unwrap()
+    let execution = client_infer_graph_test_execution(
+      occurrence.owner,
+      occurrence=Some(occurrence),
+    )
+    issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      execution,
+      bounds.sequence,
+      bounds.max_evidence_bytes,
+      bounds.max_evidence_nodes,
+      bounds.max_evidence_depth,
+      keyed_native_read=Some((keyed, profile)),
+    ).unwrap()
+  })
+  let first_lookup = client_infer_plan_lookup_task(models[0]).unwrap()
+  let later_lookup = client_infer_plan_lookup_task(models[1]).unwrap()
+  assert_true(first_lookup < first.task && first.task < later_lookup)
+  assert_true(later_lookup < second.task)
+  let coordinates = models.map(model => {
+    let acquisition = model.keyed.unwrap().original.fragments.acquisition
+    client_keyed_acquisition_coordinates(acquisition).unwrap()
+  })
+  assert_eq(coordinates, [(first.stage, first_lookup, 1), (second.stage, later_lookup, 4)])
+  let graph = first.owner.graph
+  assert_eq(
+    @strategy.graph_task_unit_index(graph, later_lookup),
+    Some(first.stage),
+  )
+  let completed = FixedArray::make(@strategy.graph_task_count(graph), false)
+  for _ in 0..<first.task {
+    let do_next = @strategy.next_dependency_ready_task(graph, task => {
+      completed[task]
+    }).unwrap()
+    assert_true(do_next < first.task)
+    completed[do_next] = true
+  }
+  assert_eq(
+    @strategy.next_dependency_ready_task(graph, task => completed[task]),
+    Some(first.task),
+  )
+  assert_eq(
+    @strategy.next_dependency_ready_task(
+      graph,
+      task => completed[task],
+      first_task=later_lookup,
+    ),
+    Some(later_lookup),
+  )
+  // The waiting write requires all selected Lookup receipts. The scheduler
+  // reaches the Model approval with only the first Lookup completed.
+  assert_true(completed[first_lookup])
+  assert_false(completed[later_lookup])
+  @local_query_time.check_effect_model_approval_source_plan(
+    prepared,
+    models[:],
+    _ => true,
+  )
+}
