@@ -167,7 +167,7 @@ test "published STORE journals a completed candidate-key Sort and Drop with or w
     published_selection_store_targets(environment, limits),
   )
   let prefix =
-    #|{"version":"actql/0.1","id":"store-normalization","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"value":{"type":"string","nullable":false},"spare":{"type":"string","nullable":false}},"rows":[{"id":"one","value":"original","spare":"discarded"}]}},
+    #|{"version":"actql/0.1","id":"store-normalization","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"value":{"type":"string","nullable":false},"spare":{"type":"string","nullable":false}},"rows":[{"id":"one","value":"original","spare":"discarded"}]},"as":"seed"},
   let suffix =
     #|{"drop":["spare"]},{"assert_rows":{"unique_by":["id"]}},{"sort":[{"dir":"asc","field":"value","nulls":"last"}],"as":"sorted"}],"results":{"out":{"from":"sorted","fields":["id","value"]}},"effects":{"save":{"command":{"contract":"command:fixture.upload.v1","from":{"result":"out"},"input":{"id":{"field":"id"},"value":{"field":"value"}},"target":{"published_store":{"mapping_ref":"mapping:fixture.archive.v1","target_ref":"connector://storage/archive"}}}}}}],"results":{"answer":{"from":{"stage":"source","result":"out"}}}}
   let mut prior = None
