@@ -454,24 +454,15 @@ pub fn borrow_generated_component_workspace(
     current.selected_prefix_end == segment.selected_prefix_end {
     return Some(current)
   }
-  // Both selectors expose the original step coordinates in increasing
-  // order. Match them without re-generating or renumbering the sequence.
-  let mut selected = 0
-  for index in 0..<generated_sequence_step_count(current) {
-    if generated_sequence_step_index_at(current, index) ==
-      generated_sequence_step_index_at(segment, selected) {
-      selected += 1
-      if selected == count {
-        return Some({
-          ..current,
-          selected_steps: segment.selected_steps,
-          selected_prefix_end: segment.selected_prefix_end,
-          retained_ids: segment.retained_ids,
-        })
-      }
-    }
-  }
-  None
+  let (first, end) = generated_sequence_interval(segment)
+  let (available_first, available_end) = generated_sequence_interval(current)
+  guard first >= available_first && end <= available_end else { return None }
+  Some({
+    ..current,
+    selected_steps: segment.selected_steps,
+    selected_prefix_end: segment.selected_prefix_end,
+    retained_ids: segment.retained_ids,
+  })
 }
 
 ///|

@@ -57,6 +57,18 @@ test "generated composition owns its selection and contexts and reuses no counte
   assert_true(select_generated_sequence_range(generated, -1, 2) is None)
   assert_true(select_generated_sequence_range(generated, 3, 2) is None)
   assert_true(select_generated_sequence_range(generated, 0, 4) is None)
+  let owner = generated_sequence_owner(generated)
+  let narrowed = borrow_generated_task_interval(suffix, owner, 3, 4).unwrap()
+  assert_eq(generated_sequence_step_count(narrowed), 1)
+  assert_eq(generated_sequence_step_index_at(narrowed, 0), Some(3))
+  assert_true(physical_equal(narrowed.contexts, generated.contexts))
+  assert_true(borrow_generated_task_interval(suffix, owner, 1, 4) is None)
+  let exact = borrow_generated_task_interval(suffix, owner, 2, 4).unwrap()
+  assert_true(physical_equal(exact, suffix))
+  let foreign = @lower.sequence_owner(
+    prepared_sequence(row_owner(",{\"select\":[\"a\"]}")),
+  )
+  assert_true(borrow_generated_task_interval(suffix, foreign, 2, 4) is None)
   let limits : SequenceExecutionLimits = {
     rows: run_limits(),
     max_work: 100000,
