@@ -1436,7 +1436,12 @@ pub fn quiesce_installed_managed_run(
   }
   for read in value.reads {
     if read is Some(read) && read.ledger is Some(_) {
-      return Err(CleanupPending)
+      // The catalog provider returns its own physical holding. Once that
+      // return is confirmed, the same Read can release this logical alias.
+      guard read.capture is Some(BorrowedInput(_, _, _)) &&
+        retire_installed_source_read(read) is Ok(_) else {
+        return Err(CleanupPending)
+      }
     }
   }
   for read in value.keyed_reads {

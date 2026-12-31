@@ -11,7 +11,7 @@ struct ClientInstalledSourceRead {
   mut acquisition : @row_source_host.RowAcquisition?
   mut whole_input : ClientInstalledWholeSourceCapacity?
   mut run : @row_source_host.RowRun?
-  mut capture : @row_source_host.RowSourceCapture?
+  mut capture : ClientInstalledPendingCapture?
   mut order_residual : InstalledSourceOrderResidual?
   mut start : InstalledSourceReadStart
 }
@@ -401,8 +401,10 @@ pub fn retire_installed_source_read(
   if value.start is Constructing {
     return Err(CleanupPending)
   }
-  if value.ledger is None {
-    return Ok(())
+  guard value.ledger is Some(ledger) else { return Ok(()) }
+  if value.capture is Some(BorrowedInput(_, _, holding)) &&
+    @resources.holding_available(ledger, holding) {
+    return Err(CleanupPending)
   }
   if value.run is Some(run) {
     match @row_source_host.close_accounted_row_run(run) {

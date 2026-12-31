@@ -1006,7 +1006,7 @@ pub fn capture_installed_whole_source_read(
     @row_source_host.capture_row_run(run)
     .map_err(issue => ClientInstalledSourceReadIssue::Acquisition(issue))
     .map(capture => {
-      read.capture = Some(capture)
+      read.capture = Some(OriginalRows(capture))
       capture
     })
   })

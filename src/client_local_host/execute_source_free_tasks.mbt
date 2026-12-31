@@ -764,7 +764,6 @@ pub fn prepare_installed_pending_source_scope(
     plan.graph.bound_source_decisions() is Ok(decisions) else {
     return Err(failed_local_values_execution(UnsupportedGraph))
   }
-  let deferred_queries : Map[Int32, ClientInstalledPendingCapture] = Map([])
   let receive = async fn(
     task,
     acquisition,
@@ -781,13 +780,7 @@ pub fn prepare_installed_pending_source_scope(
       }
       @graph.Lookup(_, _, _) => return Err(UnsupportedGraph)
     }
-    let saved = match deferred_queries.get(occurrence) {
-      Some(_) as retained => retained
-      None =>
-        installed_pending_source_capture_original(owner, occurrence).map(capture => {
-          OriginalRows(capture)
-        })
-    }
+    let saved = installed_pending_source_receipt_original(owner, occurrence)
     let receipt = match saved {
       Some(original) => Ok(original)
       None => {
@@ -807,7 +800,6 @@ pub fn prepare_installed_pending_source_scope(
         complete_installed_pending_source_capture(
           owner, run, task, acquisition, receipt,
         )
-        .map(_ => deferred_queries.remove(occurrence))
         .map_err(refuse_capture)
       } else {
         // A Model can require the original Source evidence before the Source
@@ -816,12 +808,7 @@ pub fn prepare_installed_pending_source_scope(
           return Err(Fenced)
         }
         check_installed_pending_source_receipt(owner, run, acquisition, receipt)
-        .map(checked => {
-          checked.retain_original()
-          if receipt is BorrowedInput(_, _, _) {
-            deferred_queries[occurrence] = receipt
-          }
-        })
+        .map(InstalledCheckedSourceReceipt::retain_original)
         .map_err(refuse_capture)
       }
     })
@@ -940,7 +927,6 @@ pub fn prepare_installed_pending_source_scope(
         @strategy.captured_task_completed(run, port.task) {
         return false
       }
-      !deferred_queries.contains(occurrence) &&
       !(owner.reads.get(occurrence) is Some(Some(read)) &&
       read.capture is Some(_))
     }

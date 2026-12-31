@@ -1030,6 +1030,32 @@ fn check_installed_pending_source_receipt(
         @resources.holding_available(@strategy.captured_dag_ledger(run), holding) else {
         return Err(PendingCaptureRead)
       }
+      match owner.reads.get(occurrence) {
+        Some(None) => {
+          let ledger = @strategy.captured_dag_ledger(run)
+          guard begin_installed_managed_run_source_read(owner, occurrence)
+            is Ok(read) else {
+            return Err(PendingCaptureRead)
+          }
+          read.start = Started
+          read.requirement = Some(requirement)
+          read.capture = Some(receipt)
+          guard check_installed_source_read_retained_ledger(read, ledger) is Ok(_) &&
+            @resources.holding_available(ledger, holding) else {
+            return Err(PendingCaptureRead)
+          }
+        }
+        Some(Some(read)) => {
+          guard require_installed_source_read_current(read) is Ok(_) &&
+            read.capture is Some(BorrowedInput(original_requirement, original_input, original_holding)) &&
+            physical_equal(requirement, original_requirement) &&
+            physical_equal(input, original_input) &&
+            physical_equal(holding, original_holding) else {
+            return Err(PendingCaptureRead)
+          }
+        }
+        None => return Err(PendingCaptureRead)
+      }
       return Ok(CheckedBorrowedQuery(port.task, input))
     }
     OriginalRows(capture) => capture
@@ -1041,8 +1067,10 @@ fn check_installed_pending_source_receipt(
     read.run is Some(original) else {
     return Err(PendingCaptureRead)
   }
-  if read.capture is Some(retained) && !physical_equal(retained, capture) {
-    return Err(PendingCaptureRead)
+  match read.capture {
+    None => ()
+    Some(OriginalRows(retained)) if physical_equal(retained, capture) => ()
+    Some(_) => return Err(PendingCaptureRead)
   }
   match decision.delivery {
     @graph.Completed(port, _) => {
@@ -1099,7 +1127,7 @@ fn check_installed_pending_source_receipt(
 fn InstalledCheckedSourceReceipt::retain_original(self : Self) -> Unit {
   match self {
     CheckedQueryRows(_, read, capture) | CheckedWholeRows(read, capture, _, _) =>
-      read.capture = Some(capture)
+      read.capture = Some(OriginalRows(capture))
     CheckedBorrowedQuery(_) => ()
   }
 }
@@ -1148,13 +1176,29 @@ pub fn installed_pending_source_capture_original(
   owner : ClientInstalledManagedRun,
   occurrence : Int32,
 ) -> @row_source_host.RowSourceCapture? {
+  match installed_pending_source_receipt_original(owner, occurrence) {
+    Some(OriginalRows(capture)) => Some(capture)
+    _ => None
+  }
+}
+
+///|
+fn installed_pending_source_receipt_original(
+  owner : ClientInstalledManagedRun,
+  occurrence : Int32,
+) -> ClientInstalledPendingCapture? {
   guard owner.reads.get(occurrence) is Some(Some(read)) &&
-    require_installed_source_read_current(read) is Ok(_) &&
-    read.run is Some(run) &&
-    @row_source_host.row_run_normal_available(run) else {
+    require_installed_source_read_current(read) is Ok(ledger) else {
     return None
   }
-  read.capture
+  match read.capture {
+    Some(OriginalRows(_)) as original if read.run is Some(run) &&
+      @row_source_host.row_run_normal_available(run) => original
+    Some(BorrowedInput(_, input, holding)) as original if
+      @resources.holding_available(ledger, holding) &&
+      @query.captured_source_available(input) => original
+    _ => None
+  }
 }
 
 ///|

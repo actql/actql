@@ -2905,6 +2905,88 @@ async fn check_retry_query_cleanup(refuse_right : Bool) -> Unit {
 }
 
 ///|
+test "a catalog receipt stays on its Source Read until the original provider returns" {
+  let value = installed_query_tasks_fixture(pending=true)
+  let selected = value.plan.captures[0]
+  let acquisition = selected.acquisition.unwrap()
+  let provider = @row_source_host.start_accounted_row_acquisition(
+    acquisition,
+    "original-catalog-receipt",
+    _ => true,
+    value.ledger,
+    4096L,
+    4096L,
+  ).unwrap()
+  @row_source_host.begin_row_run(provider, 4096, 2, 2).unwrap()
+  @row_source_host.accept_row_run_page(provider, b"[{\"id\":1}]").unwrap()
+  |> ignore
+  @row_source_host.finish_row_run(provider).unwrap()
+  @row_source_host.begin_row_capture(provider).unwrap()
+  let mut finished = false
+  for _ in 0..<1000 {
+    if @row_source_host.advance_row_capture(provider, 256).unwrap().0 {
+      finished = true
+      break
+    }
+  }
+  assert_true(finished)
+  let captured = @row_source_host.capture_row_run(provider).unwrap()
+  let source = @row_source_host.row_capture_source(captured).unwrap()
+  value.plan.captures[0] = {
+    ..selected,
+    acquisition: None,
+    query_selected: true,
+  }
+  let lend = () => {
+    let reservation = @resources.reserve_attempt(value.ledger, 0L, 8L, 0L).unwrap()
+    let holding = @resources.retain_allocation(value.ledger, reservation, 8L).unwrap()
+    @resources.settle_reservation(value.ledger, reservation).unwrap()
+    holding
+  }
+  let original = lend()
+  let foreign = lend()
+  let dag = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let before = @resources.ledger_usage(value.ledger)
+  let receipt = BorrowedInput(selected.requirement, source, original)
+  assert_true(
+    check_installed_pending_source_receipt(value.owner, dag, 0, receipt)
+    is Ok(_),
+  )
+  let read = value.owner.reads[0].unwrap()
+  assert_false(@strategy.captured_task_completed(dag, 0))
+  assert_true(
+    installed_pending_source_receipt_original(value.owner, 0)
+    is Some(BorrowedInput(_, input, holding)) &&
+    physical_equal(input, source) &&
+    physical_equal(holding, original),
+  )
+  assert_true(
+    check_installed_pending_source_receipt(
+      value.owner,
+      dag,
+      0,
+      BorrowedInput(selected.requirement, source, foreign),
+    )
+    is Err(PendingCaptureRead),
+  )
+  complete_installed_pending_source_capture(value.owner, dag, 0, 0, receipt).unwrap()
+  assert_true(@strategy.captured_task_source_original_matches(dag, 0, source))
+  assert_eq(@resources.ledger_usage(value.ledger), before)
+  @strategy.stop_captured_dag(dag)
+  assert_true(@strategy.retire_captured_task_consumers(dag))
+  assert_true(retire_installed_source_read(read) is Err(CleanupPending))
+  assert_true(@resources.holding_available(value.ledger, original))
+  @resources.release_allocation(value.ledger, original).unwrap()
+  @resources.release_allocation(value.ledger, foreign).unwrap()
+  @row_source_host.close_accounted_row_run(provider).unwrap()
+  retire_installed_source_read(read).unwrap()
+  assert_true(installed_pending_source_receipt_original(value.owner, 0) is None)
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
 async test "the pending DAG refuses a capture outside its selected Read on the same Ledger" {
   let value = installed_query_tasks_fixture(pending=true)
   let acquisition = prepared_installed_managed_capture_acquisition(
