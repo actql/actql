@@ -709,6 +709,31 @@ fn NativeLocalJournalCapture::matches_direct_effect_owned_plan(
 }
 
 ///|
+fn NativeLocalJournalCapture::retain_direct_registered_http_unknown(
+  self : Self,
+  store : @publication_store.Store,
+  ledger : @host.ClientDirectEffectLedgerPlan,
+  dispatch : @effect.EffectLedgerEntry,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[
+  (@host.ClientDirectEffectLedgerPlan, @effect.EffectItemProgress),
+  NativeDirectRegisteredRowIssue,
+] {
+  let fund = (bytes, nodes, depth) => {
+    self.fund_direct_effect_journal_encoding(bytes, nodes, depth)
+  }
+  match ledger.prepare_unknown([dispatch], fund) {
+    Ok(Some(unknown)) =>
+      self
+      .commit_direct_effect_observation(store, unknown, current)
+      .map(_ => (unknown, @effect.ItemUnknown))
+      .map_err(issue => DirectRowJournal(@host.DirectHttpJournal(issue)))
+    Ok(None) => Err(DirectRowNeedsReconciliation(Some(ledger)))
+    Err(issue) => Err(DirectRowJournal(@host.DirectHttpRecord(issue)))
+  }
+}
+
+///|
 fn NativeLocalJournalCapture::read_direct_registered_response(
   self : Self,
   first : NativeClientWorkFirstStart,
@@ -1836,7 +1861,14 @@ async fn NativeLocalFileEffectWork::check_direct_registered_target(
     _ => Err(DirectRowReturn)
   }
   complete_registered_preflight_read(
-    checked.map_err(issue => DirectRowRequest(issue)),
+    checked
+    .bind(value => {
+      match value {
+        Some(allowed) => Ok(allowed)
+        None => Err(HostAttestationUnavailable)
+      }
+    })
+    .map_err(issue => DirectRowRequest(issue)),
     retired,
   )
 }
@@ -1965,20 +1997,12 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
       ) else {
         return Err(DirectRowNotSent(next, issue))
       }
-      let fund = (bytes, nodes, depth) => {
-        journal.fund_direct_effect_journal_encoding(bytes, nodes, depth)
-      }
-      return match next.prepare_unknown([dispatch], fund) {
-        Ok(Some(unknown)) =>
-          journal
-          .commit_direct_effect_observation(store, unknown, () => {
-            still_current(journal)
-          })
-          .map(_ => (unknown, @effect.ItemUnknown))
-          .map_err(issue => DirectRowJournal(@host.DirectHttpJournal(issue)))
-        Ok(None) => Err(DirectRowNeedsReconciliation(Some(next)))
-        Err(issue) => Err(DirectRowJournal(@host.DirectHttpRecord(issue)))
-      }
+      return journal.retain_direct_registered_http_unknown(
+        store,
+        next,
+        dispatch,
+        () => still_current(journal),
+      )
     }
     Ok(@effect.Acquired((next, @host.DirectHttpUnsent(issue)))) =>
       return Err(DirectRowNotSent(next, issue))
@@ -2011,9 +2035,10 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
     Ok(value) => value
     Err(issue) => return Err(DirectRowJournal(issue))
   }
-  let outcome_wire = match (owner.project)(ordinal, response) {
-    Ok(RegisteredTerminal(wire)) => wire
-    Ok(RegisteredConfirmation(confirmation)) => {
+  let outcome = match
+    observe_registered_effect_projection((owner.project)(ordinal, response)) {
+    Ok(Some(RegisteredTerminal(wire))) => Some(wire)
+    Ok(Some(RegisteredConfirmation(confirmation))) => {
       guard delivery.confirmation_slot is Some(slot) else {
         return Err(DirectRowRequest(HostAttestationUnavailable))
       }
@@ -2067,7 +2092,23 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
         Err(_) => return Err(DirectRowNeedsReconciliation(Some(next)))
       }
     }
+    Ok(None) => None
     Err(issue) => return Err(DirectRowRequest(issue))
+  }
+  guard outcome is Some(outcome_wire) else {
+    guard journal.matches_direct_effect_owned_plan(
+      first,
+      next.write,
+      still_current,
+    ) else {
+      return Err(DirectRowNeedsReconciliation(Some(next)))
+    }
+    return journal.retain_direct_registered_http_unknown(
+      store,
+      next,
+      dispatch,
+      () => still_current(journal),
+    )
   }
   journal
   .record_direct_registered_outcome(

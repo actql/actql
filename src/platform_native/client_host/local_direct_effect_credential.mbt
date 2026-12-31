@@ -49,6 +49,25 @@ fn[Cause] observe_registered_effect_exchange(
 }
 
 ///|
+fn registered_effect_transport_unresolved(
+  issue : @effect.EffectSendFailure[
+    @credential_resource.NativeLocalCredentialExchangeIssue[
+      NativeRegisteredEffectExchangeIssue,
+    ],
+  ],
+) -> Bool {
+  match issue {
+    @effect.DefinitelyNotSent(
+      CredentialExchangePhysical(RegisteredExchangePhysical),
+    )
+    | @effect.PossiblySent(
+      CredentialExchangePhysical(RegisteredExchangePhysical),
+    ) => true
+    _ => false
+  }
+}
+
+///|
 fn NativeDirectEffectTransportIssue::application_issue(
   self : Self,
 ) -> NativeLocalSavedEffectAnswerIssue {
@@ -406,7 +425,7 @@ async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
   ],
   stop : () -> Unit,
   primitives : @filesystem.LocalRootPrimitives?,
-) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise {
+) -> Result[String?, NativeLocalInitialHostAttestationIssue] noraise {
   let read = confirmation.operation
   let request = confirmation.request
   let origin = self.site.origin
@@ -445,7 +464,7 @@ async fn[Reply] NativeDirectRegisteredDelivery::observe_direct_effect_read(
   ],
   stop : () -> Unit,
   primitives : @filesystem.LocalRootPrimitives?,
-) -> Result[Reply, NativeLocalInitialHostAttestationIssue] noraise {
+) -> Result[Reply?, NativeLocalInitialHostAttestationIssue] noraise {
   let read = observation.operation
   let request = observation.request
   let origin = self.site.origin
@@ -513,12 +532,13 @@ async fn[Reply] NativeDirectRegisteredDelivery::observe_direct_effect_read(
             if !read_current(capture) {
               return Err(HostAttestationJournal(AuthorizationDenied))
             }
-            (observation.project)(value)
+            observe_registered_effect_projection((observation.project)(value))
           })
           .map_err(registered_effect_read_issue)
           .bind(result => result)
         Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(issue))) =>
           Err(HostAttestationCredential(issue))
+        Err(issue) if registered_effect_transport_unresolved(issue) => Ok(None)
         Err(_) => Err(HostAttestationUnavailable)
       }
     },

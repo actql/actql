@@ -1107,14 +1107,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
     ) {
     Ok(observed) =>
       observe_registered_effect_projection((confirmation.project)(observed))
-    Err(
-      @effect.DefinitelyNotSent(
-        CredentialExchangePhysical(RegisteredExchangePhysical),
-      )
-      | @effect.PossiblySent(
-        CredentialExchangePhysical(RegisteredExchangePhysical),
-      ),
-    ) => Ok(None)
+    Err(issue) if registered_effect_transport_unresolved(issue) => Ok(None)
     Err(_) => Err(HostAttestationUnavailable)
   }
 }

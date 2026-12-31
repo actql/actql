@@ -683,6 +683,25 @@ test "Native response custody rejects unattached rows and cannot bootstrap over 
 #cfg(target="native")
 async test "approved Effect reuses its original HTTP observation across reopen without a second send" {
   for
+    issue in [
+      RegisteredExchangePhysical,
+      RegisteredExchangeFenced,
+      RegisteredExchangeResource,
+    ] {
+    assert_eq(
+      registered_effect_transport_unresolved(
+        @effect.DefinitelyNotSent(CredentialExchangePhysical(issue)),
+      ),
+      issue is RegisteredExchangePhysical,
+    )
+    assert_eq(
+      registered_effect_transport_unresolved(
+        @effect.PossiblySent(CredentialExchangePhysical(issue)),
+      ),
+      issue is RegisteredExchangePhysical,
+    )
+  }
+  for
     (
       name,
       receives_response,
