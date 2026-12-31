@@ -1155,3 +1155,84 @@ fn request_model_provider_count(families : Int32, models : Int32) -> Int32? {
   }
   Some(total.to_int())
 }
+
+///|
+/// A signed Model's waiting write retains every original Lookup receipt.
+/// Before admission, verify that an unopened receipt cannot depend on a Model
+/// whose checkpoint would already need it. Data and StageSuccess both count.
+pub fn check_effect_model_approval_source_plan(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  models : ArrayView[@publication_host.ClientInferPlanGraph],
+  fund : (Int64) -> Bool,
+) -> Unit raise ClientRequestProgramPlanIssue {
+  if !models.iter().any(model => @publication_host.client_infer_plan_lookup_task(model) is Some(_)) {
+    return
+  }
+  let graph = @strategy.checked_effect_computation_graph(
+    @publication_host.prepared_client_effect_computation_graph(prepared),
+  )
+  let tasks = @strategy.graph_task_count(graph)
+  let edges = graph.data_count().to_int64() + graph.control_count().to_int64()
+  guard edges <= 2147483647L &&
+    @execution.preparation_array_representation(
+      5L, 3L * tasks.to_int64() + 2L * edges, false,
+    )
+    is Some(arrays) &&
+    @execution.compose_preparation_representation([
+      arrays,
+      // The current edge pair is temporary and both edge iterators remain
+      // live until the index closes. No pair enters the retained index.
+      {
+        record_headers: 4L,
+        reference_slots: 6L,
+        scalar_words: 2L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      },
+    ])
+    is Some(extent) &&
+    @execution.preparation_representation_cost(extent) is Some(bytes) &&
+    fund(bytes) else {
+    raise Installed(InsufficientCapacity)
+  }
+  let invalid = ClientRequestProgramPlanIssue::ModelGraph(UnsupportedProgram)
+  let heads = FixedArray::make(tasks, -1)
+  let previous = FixedArray::make(edges.to_int(), -1)
+  let predecessor = FixedArray::make(edges.to_int(), -1)
+  let lookup = FixedArray::make(tasks, false)
+  let model_or_ancestor = FixedArray::make(tasks, false)
+  let predecessors = graph.data_iter().map(edge => (edge.producer, edge.consumer))
+    .concat(graph.control_iter().map(edge => (edge.predecessor, edge.consumer)))
+  let mut index = 0
+  for (parent, child) in predecessors {
+    guard parent >= 0 && parent < child && child < tasks else {
+      raise invalid
+    }
+    previous[index] = heads[child]
+    predecessor[index] = parent
+    heads[child] = index
+    index += 1
+  }
+  for model in models {
+    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(model.occurrence)
+    guard task >= 0 && task < tasks else { raise invalid }
+    model_or_ancestor[task] = true
+    if @publication_host.client_infer_plan_lookup_task(model) is Some(receiving) {
+      guard receiving >= 0 && receiving < tasks else { raise invalid }
+      lookup[receiving] = true
+    }
+  }
+  for task in 0..<tasks {
+    let mut edge = heads[task]
+    while edge >= 0 {
+      if model_or_ancestor[predecessor[edge]] {
+        if lookup[task] {
+          raise invalid
+        }
+        model_or_ancestor[task] = true
+        break
+      }
+      edge = previous[edge]
+    }
+  }
+}

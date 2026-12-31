@@ -143,11 +143,12 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
   guard writers is SelectedEffectWriters(_) else {
     return Err(refuse_effect(ImplementationUnavailable))
   }
-  let models = match environment.registrations.effect_route(
+  let model_route = environment.registrations.effect_route(
     @host.prepared_client_effect_infer_count(prepared),
     http_available=environment.runtime is Some(runtime) &&
       runtime.has_model_http_transport(),
-  ) {
+  )
+  let models = match model_route {
     Ok(None) => []
     Ok(Some(OperatorRoute)) => {
       guard environment.runtime is Some(runtime) else {
@@ -193,6 +194,20 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
     Ok(Some(ConflictingRegistrations)) =>
       return Err(refuse_effect(Compilation(ModelRegistrationConflict)))
     Err(issue) => return Err(refuse_effect(Compilation(issue)))
+  }
+  if model_route is Ok(Some(model_route)) {
+    try {
+      // The first Model reservation already funds its selected Graph vector.
+      // The dependency scratch returns on this original Read before adoption.
+      let graphs = models.map(model => model.graph)
+      @local.check_effect_model_approval_source_plan(
+        prepared,
+        graphs[:],
+        bytes => self.fund_saved_result_read_metadata(bytes, bytes, retain_output=false),
+      )
+    } catch {
+      issue => return Err(refuse(EffectModelPlanPreparation(model_route, Graph(issue))))
+    }
   }
   in_preparation(() => {
     self

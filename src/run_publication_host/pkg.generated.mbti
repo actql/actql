@@ -1384,6 +1384,8 @@ pub fn client_infer_plan_graph_serialization(ClientInferPlanGraph) -> ClientSeri
 
 pub fn client_infer_plan_graph_wire(ClientInferPlanGraph) -> String
 
+pub fn client_infer_plan_lookup_task(ClientInferPlanGraph) -> Int32?
+
 pub fn client_infer_plan_native_keyed_read_profile(ClientInferPlanGraph) -> @run_publication.PublicationContract?
 
 pub fn client_infer_plan_parameters_cid(ClientInferPlanGraph) -> String
