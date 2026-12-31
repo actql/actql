@@ -1534,7 +1534,7 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     `${step.env.TMPDIR}/actql-installed-source-interop-*/report.json`));
   const originalInterop = interopCases.filter(step => !addedInterop.includes(step));
   const additional = cases.slice(additionalBoundary);
-  assert.deepEqual([originalInterop.length, additionalBoundary - boundary, additional.length], [11, 20, 5]);
+  assert.deepEqual([originalInterop.length, additionalBoundary - boundary, additional.length], [11, 20, 7]);
   assert.deepEqual(selected(cases, connectors!), cases.slice(boundary, additionalBoundary));
   assert.deepEqual(selected(cases, acceptance!), additional);
   assert.deepEqual(selected(cases, acceptance!, diagnostic), []);
@@ -1558,12 +1558,14 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
       [['git', 'rev-parse', 'HEAD'], argv]);
     assert.equal(observed.status, 7, observed.stderr);
   }
+  const lookupSelections = ['--project-listing-union-content', '--pure-lookup-consumers', '--project-shared-lookup-model-approval'];
+  const runShapesArgv = ['scripts/test-installed-run-shapes.mjs', consumer, platform, revision];
   const acceptanceArgv = [
     ['scripts/test-installed-static-plan-explanation.mjs', consumer, platform, revision],
-    ['scripts/test-installed-local-source-interop.mjs', consumer, platform, revision, duckdb, '--project-listing-union-content'],
+    ...lookupSelections.map(selection => ['scripts/test-installed-local-source-interop.mjs', consumer, platform, revision, duckdb, selection]),
     ['scripts/test-native-cli-source-free-install.mjs', '--wide-result-capacity', consumer, platform, revision,
       join(shell.root, 'phase2-source-wide-result-capacity')],
-    ['scripts/test-installed-run-shapes.mjs', consumer, platform, revision],
+    runShapesArgv,
   ];
   const acceptanceCommands = additional.filter(step => step.run !== undefined);
   assert.equal(acceptanceCommands.length, acceptanceArgv.length);
@@ -1577,14 +1579,14 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
       [['git', 'rev-parse', 'HEAD'], ['node', ...argv]]);
     assert.equal(observed.status, 7, observed.stderr);
   }
-  const shapeMatrix = acceptanceCommands[3]!;
-  const shapeReport = additional[4]!;
+  const shapeMatrix = acceptanceCommands.at(-1)!;
+  const shapeReport = additional.at(-1)!;
   assert.equal(shapeMatrix.id, 'installed-run-shapes');
   assert.equal(shapeMatrix.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
   assert.equal(shapeMatrix.env.SOURCE_RUN_SCOPE, '${{ matrix.scope }}');
   assert.deepEqual(selected(cases, modelImports!), [shapeMatrix, shapeReport]);
   assert.deepEqual(selected(cases, modelImports!, diagnostic), []);
-  const modelImportsArgv = ['node', ...acceptanceArgv[3]!, '--additional-model-imports'];
+  const modelImportsArgv = ['node', ...runShapesArgv, '--additional-model-imports'];
   const modelImportsRun = shell.run(shapeMatrix.run!, {env: {SOURCE_RUN_SCOPE: modelImports!},
     stdout: {git: revision}, refuse: modelImportsArgv.join(' ')});
   assert.deepEqual(modelImportsRun.calls.map(({command, argv}) => [command, ...argv]),
@@ -1600,7 +1602,9 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     assert(evaluate(shapeMatrix.if!, {...previousFailure, matrix: {scope}}));
     assert(evaluate(shapeReport.if!, {...previousFailure, matrix: {scope}}));
   }
-  assert.equal(additional[1]!.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
+  for (const step of acceptanceCommands.slice(1, 1 + lookupSelections.length)) {
+    assert.equal(step.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
+  }
   assert.deepEqual(selected(addedInterop, 'all', diagnostic), [...largeApproval, ...listing, ...lease, ...reports]);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'failure'), []);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'success', true), []);
