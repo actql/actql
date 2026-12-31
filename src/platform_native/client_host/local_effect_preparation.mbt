@@ -1,6 +1,6 @@
 ///|
 /// The checked implementation and the original suppliers for this Effect.
-pub(all) enum NativeLocalEffectPreparationRoute {
+priv enum NativeLocalEffectPreparationRoute {
   RegisteredFileEffect(NativeLocalRegisteredEffectPreparation)
   ProjectFileEffect(
     NativeRegisteredEffectInputs,
@@ -11,15 +11,15 @@ pub(all) enum NativeLocalEffectPreparationRoute {
 }
 
 ///|
-pub struct NativeLocalRegisteredEffectPreparation {
-  priv plan : NativeRegisteredEffectPlan
-  priv inputs : NativeRegisteredEffectInputs
+priv struct NativeLocalRegisteredEffectPreparation {
+  plan : NativeRegisteredEffectPlan
+  inputs : NativeRegisteredEffectInputs
 }
 
 ///|
 /// Validate the installed Runtime while the caller still owns its original
 /// Read. Only its selected Plan and input data cross into the Request.
-pub fn NativeLocalPackagedRuntime::registered_file_effect_route_in_original_read(
+fn NativeLocalPackagedRuntime::registered_file_effect_route_in_original_read(
   self : Self,
   plan : NativeRegisteredEffectPlan,
   inputs : NativeRegisteredEffectInputs,
@@ -39,8 +39,22 @@ pub(all) struct NativeLocalEffectPreparationMaterial {
   namespace_id : String
   issued_at : String
   valid_until : String
-  models : Array[NativeLocalEffectModelInput]
   values : @local.ClientLocalValuesInstallationData?
+}
+
+///|
+/// Installation facts projected from the caller's original Read. The Model
+/// HTTP port can be absent even when the Runtime can prepare a registered
+/// Effect. Opening-owned Mock providers are resolved only for selected tasks.
+pub(all) struct NativeLocalFileEffectEnvironment[E] {
+  runtime : NativeLocalPackagedRuntime?
+  registrations : NativeLocalModelRegistrations
+  mock : ((@host.ClientInferOccurrence) -> Result[
+    (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
+    E,
+  ])?
+  project_writes : Result[(Array[LocalProjectMockWriteInstallation], Int32)?, E]
+  listings : NativeLocalListingOrigins
 }
 
 ///|
@@ -69,9 +83,137 @@ pub(all) enum NativeLocalEffectPreparationIssue {
 }
 
 ///|
+/// Preserve the individual failure stages for each caller's existing reply.
+pub(all) enum NativeLocalFileEffectPreparationFailure {
+  EffectPlanPreparation(NativeLocalEffectPreparationIssue)
+  EffectModelPlanPreparation(NativeLocalModelRoute, NativeLocalFileEffectModelPlanIssue)
+  ModelInstallationUnavailable(NativeLocalModelRoute)
+}
+
+///|
+fn NativeLocalPackagedRuntime::file_effect_model_http_installed(
+  self : Self,
+) -> Bool {
+  match self.model_transport {
+    NativeCommandModelTransport(_) => self.has_native_model_http_transport()
+    RuntimeWithoutNativeModelTransport => self.has_model_http_transport()
+  }
+}
+
+///|
+/// Select and prepare an Effect and its Models from one set of original
+/// installation facts. Only graph construction and adoption enter the
+/// Request preparation scope; provider selection uses the original Read.
+pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
+  self : Self,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
+  contracts : @local.ClientInstalledSequenceContracts,
+  material : NativeLocalEffectPreparationMaterial,
+  environment : NativeLocalFileEffectEnvironment[E],
+  registered : NativeRegisteredEffectPlan?,
+  source_inputs : NativeRegisteredEffectInputs,
+  custody : NativeLocalEffectPreparationCustody,
+  principal : String,
+  clock : () -> String,
+  in_preparation : (() -> Result[Unit, E]) -> Result[Unit, E],
+  refuse : (NativeLocalFileEffectPreparationFailure) -> E,
+) -> Result[Unit, E] {
+  guard native_client_submitted_preparation(material.preparation)
+    is EffectComputation(prepared) else {
+    return Err(refuse(EffectPlanPreparation(Original)))
+  }
+  let refuse_effect = issue => refuse(EffectPlanPreparation(issue))
+  let models = match environment.registrations.effect_route(
+    @host.prepared_client_effect_infer_count(prepared),
+    http_available=environment.runtime is Some(runtime) &&
+      runtime.file_effect_model_http_installed(),
+  ) {
+    Ok(None) => []
+    Ok(Some(OperatorRoute)) => {
+      guard environment.runtime is Some(runtime) else {
+        return Err(refuse_effect(Compilation(ModelWorkUnavailable)))
+      }
+      if runtime.model_transport is NativeCommandModelTransport(_) &&
+        registered is None &&
+        environment.project_writes is Ok(None) {
+        return Err(refuse(ModelInstallationUnavailable(OperatorRoute)))
+      }
+      match
+        self.prepare_file_effect_http_models(
+          runtime,
+          environment.registrations.http,
+          prepared,
+          parent,
+          input,
+          contracts,
+          in_preparation,
+          issue => refuse(EffectModelPlanPreparation(OperatorRoute, issue)),
+          registered~,
+          listings=environment.listings,
+        ) {
+        Ok(models) => models
+        Err(issue) => return Err(issue)
+      }
+    }
+    Ok(Some(MockRoute)) => {
+      guard environment.mock is Some(select) else {
+        return Err(refuse(ModelInstallationUnavailable(MockRoute)))
+      }
+      match
+        prepare_native_local_file_effect_mock_models(
+          prepared,
+          registered,
+          environment.listings,
+          parent,
+          input,
+          contracts,
+          select,
+          in_preparation,
+          issue => refuse(EffectModelPlanPreparation(MockRoute, issue)),
+        ) {
+        Ok(models) => models
+        Err(issue) => return Err(issue)
+      }
+    }
+    Ok(Some(ConflictingRegistrations)) =>
+      return Err(refuse_effect(Compilation(ModelRegistrationConflict)))
+    Err(issue) => return Err(refuse_effect(Compilation(issue)))
+  }
+  let route = match registered {
+    Some(plan) => {
+      guard environment.runtime is Some(runtime) else {
+        return Err(refuse_effect(Runtime))
+      }
+      match
+        runtime.registered_file_effect_route_in_original_read(plan, source_inputs) {
+        Ok(route) => route
+        Err(issue) => return Err(refuse_effect(issue))
+      }
+    }
+    None =>
+      match environment.project_writes {
+        Ok(Some((writes, max_bytes))) =>
+          ProjectFileEffect(source_inputs, writes, max_bytes)
+        Ok(None) => EffectPreflightOnly(source_inputs)
+        Err(issue) => return Err(issue)
+      }
+  }
+  in_preparation(() => {
+    self
+    .prepare_effect_work_in_request(
+      parent, input, body, contracts, material, route, models, custody, principal,
+      clock,
+    )
+    .map_err(refuse_effect)
+  })
+}
+
+///|
 /// Build and adopt the Effect under one Request entry, before any physical
 /// start. Only the assembled original implementation can transfer custody.
-pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
+fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
   input : I,
@@ -79,6 +221,7 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
   contracts : @local.ClientInstalledSequenceContracts,
   material : NativeLocalEffectPreparationMaterial,
   route : NativeLocalEffectPreparationRoute,
+  models : Array[NativeLocalEffectModelInput],
   custody : NativeLocalEffectPreparationCustody,
   principal : String,
   clock : () -> String,
@@ -119,8 +262,8 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
           material.valid_until,
           before_body=fund,
           request=Some(request),
-          infers=material.models.map(value => value.graph),
-          models=material.models,
+          infers=models.map(value => value.graph),
+          models=models,
           source_inputs~,
           writers~,
           values=material.values,

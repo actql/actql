@@ -889,19 +889,46 @@ pub fn[I, E] prepare_native_local_file_effect_mock_models(
   in_preparation : (() -> Result[Unit, E]) -> Result[Unit, E],
   refuse : (NativeLocalFileEffectModelPlanIssue) -> E,
 ) -> Result[Array[NativeLocalEffectModelInput], E] {
+  file_effect_model_occurrences_in_preparation(
+    prepared, registered, listings, in_preparation, refuse,
+  ).bind(occurrences => {
+    prepare_file_effect_model_graphs(
+      occurrences, listings, parent, input, contracts, select_provider, in_preparation,
+      refuse,
+    )
+  })
+}
+
+///|
+fn[E] file_effect_model_occurrences_in_preparation(
+  prepared : @host.PreparedClientEffectComputation,
+  registered : NativeRegisteredEffectPlan?,
+  listings : NativeLocalListingOrigins,
+  in_preparation : (() -> Result[Unit, E]) -> Result[Unit, E],
+  refuse : (NativeLocalFileEffectModelPlanIssue) -> E,
+) -> Result[Array[@host.ClientInferOccurrence], E] {
   let mut occurrences = []
-  if in_preparation(() => {
-      native_local_file_effect_model_occurrences(
-        prepared,
-        registered,
-        listings~,
-      )
-      .map_err(refuse)
-      .map(selected => occurrences = selected)
-    })
-    is Err(issue) {
-    return Err(issue)
-  }
+  in_preparation(() => {
+    native_local_file_effect_model_occurrences(prepared, registered, listings~)
+    .map_err(refuse)
+    .map(selected => occurrences = selected)
+  }).map(_ => occurrences)
+}
+
+///|
+fn[I, E] prepare_file_effect_model_graphs(
+  occurrences : Array[@host.ClientInferOccurrence],
+  listings : NativeLocalListingOrigins,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  contracts : @local.ClientInstalledSequenceContracts,
+  select_provider : (@host.ClientInferOccurrence) -> Result[
+    (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
+    E,
+  ],
+  in_preparation : (() -> Result[Unit, E]) -> Result[Unit, E],
+  refuse : (NativeLocalFileEffectModelPlanIssue) -> E,
+) -> Result[Array[NativeLocalEffectModelInput], E] {
   let mut models : Array[NativeLocalEffectModelInput]? = None
   for index, occurrence in occurrences {
     let (execution, provider) = match select_provider(occurrence) {
@@ -942,7 +969,7 @@ pub fn[I, E] prepare_native_local_file_effect_mock_models(
 /// The CLI and SDK lend the same checked Graphs and installed HTTP settings.
 /// Selection and policy validation use the current original Read. Only the
 /// bounded graph constructor borrows the Request preparation scope.
-pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
+fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
   configured : ArrayView[LocalModelHttpInstallationSettings],
@@ -955,18 +982,11 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
   registered~ : NativeRegisteredEffectPlan? = None,
   listings~ : NativeLocalListingOrigins,
 ) -> Result[Array[NativeLocalEffectModelInput], E] {
-  let mut occurrences = []
-  match
-    in_preparation(() => {
-      native_local_file_effect_model_occurrences(
-        prepared,
-        registered,
-        listings~,
-      )
-      .map_err(refuse)
-      .map(selected => occurrences = selected)
-    }) {
-    Ok(_) => ()
+  let occurrences = match
+    file_effect_model_occurrences_in_preparation(
+      prepared, registered, listings, in_preparation, refuse,
+    ) {
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let limits = @host.client_local_model_task_limits()
@@ -976,43 +996,27 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
     Err(issue) => return Err(refuse(Configuration(issue)))
   }
   let http_plan : NativeModelHttpPlan = { configurations: None, }
-  let mut models = None
-  for index, occurrence in occurrences {
-    let (execution, installation) = match
-      self.prepare_native_model_occurrence_in_original_read(
-        runtime, http_plan, configurations, occurrence, limits,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(refuse(Selection(issue)))
-    }
-    match
-      in_preparation(() => {
-        native_local_effect_keyed_model_profile(occurrence, listings)
-        .bind(profile => {
-          prepare_file_effect_model_graph(
-            parent,
-            input,
-            occurrence,
-            execution.execution_contract(),
-            HttpModel(installation),
-            contracts,
-            vector_count=if index == 0 { occurrences.length() } else { 0 },
-            keyed_native_profile=profile,
-          )
-        })
-        .map_err(refuse)
-        .map(model => {
-          if models is None {
-            models = Some(Array(capacity=occurrences.length()))
-          }
-          models.unwrap().push(model)
-        })
-      }) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
+  let models = match
+    prepare_file_effect_model_graphs(
+      occurrences,
+      listings,
+      parent,
+      input,
+      contracts,
+      occurrence => {
+        self
+        .prepare_native_model_occurrence_in_original_read(
+          runtime, http_plan, configurations, occurrence, limits,
+        )
+        .map(pair => (pair.0.execution_contract(), HttpModel(pair.1)))
+        .map_err(issue => refuse(Selection(issue)))
+      },
+      in_preparation,
+      refuse,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  guard models is Some(models) else { return Err(refuse(Unsupported)) }
   let graphs = models.map(model => model.graph)
   let installations = Array(capacity=models.length())
   for model in models {

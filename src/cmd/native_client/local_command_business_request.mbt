@@ -401,7 +401,7 @@ fn[T] LocalCommandPreparationOriginal::effect_source_stop(
 ///|
 priv enum LocalCommandEffectModelPreparationIssue {
   RequestStop(String)
-  EffectModelPlan(@local_host.NativeLocalFileEffectModelPlanIssue)
+  EffectPreparation(@local_host.NativeLocalEffectPreparationIssue)
 }
 
 ///|
@@ -451,127 +451,45 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
     physical_equal(intent, self.intent) &&
     business.request_body is Some(@local_host.Effect(borrow)) &&
     @local_host.native_client_submitted_preparation(self.preparation)
-    is EffectComputation(prepared) &&
+    is EffectComputation(_) &&
     business.request_run is None &&
     business.effect_model is None else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let registrations = self.original.model_registrations(
-    http_installations.unwrap_or([])[:],
-  )
-  let route = match
-    registrations.effect_route(
-      @run_host.prepared_client_effect_infer_count(prepared),
-      http_available=self.original.runtime is Some(runtime) &&
-        runtime.has_native_model_http_transport(),
-    ) {
-    Ok(route) => route
-    Err(issue) => return Err(Compilation(issue))
-  }
-  let http = if route is Some(OperatorRoute) {
-    let declared = self.original.project.bind(project => {
-      project.mock_declarations
-    })
-    guard self.original.runtime is Some(runtime) &&
-      (declared is Some(_) || registered_effect is Some(_)) else {
-      stop("LocalOriginalModelHttpEffectUnavailable")
-    }
-    let models = self.capture.prepare_file_effect_http_models(
-      runtime,
-      registrations.http,
-      prepared,
-      parent,
-      input,
-      self.installed_contracts,
-      step => {
-        self.original.with_business_request(self.capture, () => step()) catch {
-          ClientStop(message) => Err(RequestStop(message))
+  let project = self.original.project.bind(project => project.mock_declarations)
+  let environment : @local_host.NativeLocalFileEffectEnvironment[
+    LocalCommandEffectModelPreparationIssue,
+  ] = {
+    runtime: self.original.runtime,
+    registrations: self.original.model_registrations(
+      http_installations.unwrap_or([])[:],
+    ),
+    mock: project.map(mock => {
+      occurrence => {
+        mock
+        .select_request_mock_model(occurrence, self.environment, () => {
+          self.capture.configuration_in_original_read()
+        })
+        .map_err(message => RequestStop(message))
+      }
+    }),
+    project_writes: match project {
+      Some(mock) =>
+        match mock.write_installations {
+          Some(writes) =>
+            Ok(Some((writes, native_mock_effect_record_bytes(installation)))) catch {
+              ClientStop(message) => Err(RequestStop(message))
+            }
+          None => Err(EffectPreparation(Construction(TargetUnavailable)))
         }
-      },
-      issue => EffectModelPlan(issue),
-      registered=registered_effect,
-      listings=self.original.file.model_listing_origins(
-        self.original.project
-        .bind(project => project.mock_declarations)
-        .bind(declared => declared.file_sources),
-      ),
-    )
-    match models {
-      Ok(value) => Some(value)
-      Err(EffectModelPlan(issue)) =>
-        return Err(Compilation(EffectModelPreparation(issue)))
-      Err(RequestStop(message)) => stop(message)
-    }
-  } else {
-    None
+      None => Ok(None)
+    },
+    listings: self.original.file.model_listing_origins(
+      project.bind(mock => mock.file_sources),
+    ),
   }
-  let models : Array[@local_host.NativeLocalEffectModelInput] = if http
-    is Some(selected) {
-    selected
-  } else if route is None {
-    []
-  } else {
-    guard route is Some(MockRoute) &&
-      self.original.project is Some(project) &&
-      project.mock_declarations is Some(mock) else {
-      stop("LocalOriginalModelUnavailable")
-    }
-    match
-      @local_host.prepare_native_local_file_effect_mock_models(
-        prepared,
-        registered_effect,
-        self.original.file.model_listing_origins(mock.file_sources),
-        parent,
-        input,
-        self.installed_contracts,
-        occurrence => {
-          mock
-          .select_request_mock_model(occurrence, self.environment, () => {
-            self.capture.configuration_in_original_read()
-          })
-          .map_err(message => RequestStop(message))
-        },
-        step => {
-          self.original.with_business_request(self.capture, () => step()) catch {
-            ClientStop(message) => Err(RequestStop(message))
-          }
-        },
-        issue => EffectModelPlan(issue),
-      ) {
-      Ok(value) => value
-      Err(EffectModelPlan(Unsupported)) => stop("LocalOriginalModelUnavailable")
-      Err(EffectModelPlan(issue)) =>
-        return Err(Compilation(EffectModelPreparation(issue)))
-      Err(RequestStop(message)) => stop(message)
-    }
-  }
-  let effect_route : @local_host.NativeLocalEffectPreparationRoute = match
-    registered_effect {
-    Some(plan) => {
-      guard self.original.runtime is Some(runtime) else { return Err(Runtime) }
-      match
-        runtime.registered_file_effect_route_in_original_read(
-          plan, source_inputs,
-        ) {
-        Ok(route) => route
-        Err(issue) => return Err(issue)
-      }
-    }
-    _ if self.original.project is Some(project) &&
-      project.mock_declarations is Some(mock) => {
-      guard mock.write_installations is Some(writes) else {
-        return Err(Construction(TargetUnavailable))
-      }
-      ProjectFileEffect(
-        source_inputs,
-        writes,
-        native_mock_effect_record_bytes(installation),
-      )
-    }
-    _ => EffectPreflightOnly(source_inputs)
-  }
-  self.original.with_business_request(self.capture, () => {
-    self.capture.prepare_effect_work_in_request(
+  match
+    self.capture.prepare_file_effect_in_original_read(
       parent,
       input,
       borrow,
@@ -583,10 +501,11 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
         namespace_id: installation.namespace_id,
         issued_at: now,
         valid_until: until,
-        models,
         values: installation.source_free,
       },
-      effect_route,
+      environment,
+      registered_effect,
+      source_inputs,
       {
         model_work: business.model_work,
         retain_work: state => business.effect_model = Some(state),
@@ -602,6 +521,26 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
       },
       self.principal,
       current_time,
-    )
-  })
+      step => {
+        self.original.with_business_request(self.capture, () => step()) catch {
+          ClientStop(message) => Err(RequestStop(message))
+        }
+      },
+      failure => {
+        match failure {
+          EffectPlanPreparation(issue) => EffectPreparation(issue)
+          ModelInstallationUnavailable(OperatorRoute) =>
+            RequestStop("LocalOriginalModelHttpEffectUnavailable")
+          ModelInstallationUnavailable(_)
+          | EffectModelPlanPreparation(MockRoute, Unsupported) =>
+            RequestStop("LocalOriginalModelUnavailable")
+          EffectModelPlanPreparation(_, issue) =>
+            EffectPreparation(Compilation(EffectModelPreparation(issue)))
+        }
+      },
+    ) {
+    Ok(value) => Ok(value)
+    Err(EffectPreparation(issue)) => Err(issue)
+    Err(RequestStop(message)) => stop(message)
+  }
 }
