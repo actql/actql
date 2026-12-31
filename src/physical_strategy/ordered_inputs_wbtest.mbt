@@ -134,3 +134,36 @@ test "source-free input completeness checks task zero too" {
     ),
   )
 }
+
+///|
+test "an ordered receipt needs its original supplying Task" {
+  let output : CompletedSourcePort = {
+    task: 2,
+    target: @pipeline.Step(1),
+    chain_index: 1,
+  }
+  let work = Ref(4)
+  assert_true(
+    ordered_source_output_stop(
+      [local_input_slot(2, 0), local_input_slot(2, 1)],
+      output,
+      work,
+    )
+    is None,
+  )
+  assert_true(
+    ordered_source_output_stop(
+      [local_input_slot(1, 0), local_input_slot(2, 1)],
+      output,
+      work,
+    )
+    is Some(Residual(ImplementationUnavailable)),
+  )
+  assert_eq(work.val, 0)
+  let exhausted = Ok(
+    ordered_source_output_stop([local_input_slot(2, 0)], output, work),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(exhausted is Err(CarrierWorkStop))
+}

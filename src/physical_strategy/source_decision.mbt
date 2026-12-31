@@ -346,19 +346,15 @@ pub fn bind_source_decisions(
       guard by_occurrence.get(index) is Some(input) else {
         return Err(MissingSourceDecision(index))
       }
-      guard bind_source_delivery(graph, input, work) is Some(delivery) else {
+      guard bind_source_delivery(graph, input, work)
+        is Some((delivery, stopped_by)) else {
         return Err(ForeignSourcePort(index))
       }
-      let (prefilter, stopped_by, source_chain) = match input.read_plan {
+      let (prefilter, source_chain) = match input.read_plan {
         QueryRead(query, assessment) =>
-          (
-            assessment.query_prefilter(query),
-            assessment.stopped_by(),
-            assessment.original_unary_steps(),
-          )
-        OriginalRead(_, assessment) =>
-          (None, assessment.stopped_by(), assessment.original_unary_steps())
-        KeyedRead => (None, @planning.LookupBoundary, [])
+          (assessment.query_prefilter(query), assessment.original_unary_steps())
+        OriginalRead(_, assessment) => (None, assessment.original_unary_steps())
+        KeyedRead => (None, [])
       }
       let entry = entries.length()
       let direct_read = match delivery {
@@ -462,7 +458,7 @@ fn bind_source_delivery(
   graph : CheckedDAG,
   selected : SourceDecisionInput,
   work : Ref[Int32],
-) -> SourceDelivery? raise CarrierWorkStop {
+) -> (SourceDelivery, @planning.SourceDecisionStop)? raise CarrierWorkStop {
   let subject = @checked.source_execution_subject(selected.original)
   let stage = subject.stage
   guard @context.program_identity_stage_requests(subject.owner, stage)
@@ -485,7 +481,7 @@ fn bind_source_delivery(
         return None
       }
       bind_completed_source_port(graph, stage, assessment, prefix, work).map(port => {
-        Completed(port, prefix)
+        (Completed(port, prefix), assessment.stopped_by())
       })
     }
     (@checked.CarrierResponse, OriginalRead(source, assessment)) => {
@@ -503,27 +499,46 @@ fn bind_source_delivery(
         checked_whole_source_ports(graph, subject, input, work) is Some(ports) else {
         return None
       }
+      let supply = ports[:]
       if @planning.checked_ordered_source_take(assessment) is Some(take) {
         guard take.completed_prefix() is Some(prefix) &&
           bind_completed_source_port(graph, stage, assessment, prefix, work)
           is Some(output) else {
           return None
         }
-        carrier_work(work, amount=ports.length())
-        // The currently installed ordered receipt can complete exactly this
-        // receiving Task. A different task would require a graph rewrite.
-        guard ports.all(slot => slot.consumer == output.task) else {
-          return None
+        if ordered_source_output_stop(supply, output, work) is Some(reason) {
+          return Some((Supply(supply), reason))
         }
         return Some(
-          OrderedCandidate({ supply: ports[:], output, prefix, take, }),
+          (
+            OrderedCandidate({ supply, output, prefix, take, }),
+            assessment.stopped_by(),
+          ),
         )
       }
-      Some(Supply(ports[:]))
+      Some((Supply(supply), assessment.stopped_by()))
     }
     (@checked.KeyedRequest(binding), KeyedRead) =>
-      bind_lookup_source_delivery(graph, subject, binding, work)
+      bind_lookup_source_delivery(graph, subject, binding, work).map(delivery => {
+        (delivery, @planning.LookupBoundary)
+      })
     _ => None
+  }
+}
+
+///|
+/// Both ports have already matched the nominal Source and their checked
+/// positions. An ordered receipt can replace only its own receiving Task.
+fn ordered_source_output_stop(
+  supply : ArrayView[LocalInputSlot],
+  output : CompletedSourcePort,
+  work : Ref[Int32],
+) -> @planning.SourceDecisionStop? raise CarrierWorkStop {
+  carrier_work(work, amount=supply.length())
+  if supply.all(port => port.consumer == output.task) {
+    None
+  } else {
+    Some(Residual(ImplementationUnavailable))
   }
 }
 
