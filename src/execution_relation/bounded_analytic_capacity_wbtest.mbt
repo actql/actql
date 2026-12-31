@@ -262,3 +262,46 @@ test "INT64 window sums stage new results and extrema reuse their argument colum
     ]),
   )
 }
+
+///|
+test "ROW_NUMBER and a column SUM OVER preserve the borrowed input quote" {
+  let owner = bound_pipeline(
+    (
+      #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"amount":{"type":"number","nullable":false}},"rows":[{"id":1,"amount":5},{"id":2,"amount":2}]},"as":"seed"},{"analytic":{"partition_by":[],"order_by":[{"id":"asc"}],"frame":{"start":"unbounded_preceding","end":"current_row"},"functions":{"row_no":{"fn":"row_number"},"running":{"fn":"sum","field":"amount"}}}}]
+    ),
+  )
+  let sequence = prepared_sequence(owner)
+  let generated = prepare_generated_sequence(
+    registered_relation_contracts(),
+    sequence,
+    [],
+    ["analytic_1"],
+    100000,
+    10000,
+  ).unwrap()
+  let selected = select_generated_sequence_step(generated, 1).unwrap()
+  let kernel = row_kernel(owner, 1)
+  let base = string_group_constructor_limits()
+  let limits = { ..base, rows: { ..base.rows, max_rows: 1000, }, }
+  let measure : FixedInputGuardMeasureLimits = {
+    max_work: 100000,
+    max_nodes: 100,
+    max_bytes: 5000,
+    max_depth: 10,
+  }
+  assert_true(bounded_analytic_borrows_input(kernel))
+  assert_eq(
+    bounded_analytic_staged_result_capacity(kernel, limits, None),
+    Some(0L),
+  )
+  let bounded = generated_bounded_sequence_capacity(selected, limits, measure).unwrap()
+  let expanded = generated_bounded_sequence_capacity(selected, limits, {
+    ..measure,
+    max_nodes: 2830000,
+    max_bytes: 10000000,
+  }).unwrap()
+  let generic = generated_sequence_capacity(selected, limits, measure).unwrap()
+  assert_eq(expanded.execution_bytes, bounded.execution_bytes)
+  assert_eq(expanded.retained_bytes, bounded.retained_bytes)
+  assert_true(bounded.execution_bytes < generic.execution_bytes)
+}
