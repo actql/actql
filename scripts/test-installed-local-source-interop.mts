@@ -90,7 +90,8 @@ const internalResult = selection === '--engine-internal-result' &&
     ...(extra[2] === 'same-unit' ? {sameUnit: true as const} : {}),
     ...(extra[2] === 'later-source' ? {sourceAfterInfer: true as const} : {})} as const : undefined;
 const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
-if (internalResult) assert(engineStoreDefaultsFile && isAbsolute(engineStoreDefaultsFile));
+const sharedLookupProductStore = selection === '--project-shared-lookup-sdk-product-store';
+if (internalResult || sharedLookupProductStore) assert(engineStoreDefaultsFile && isAbsolute(engineStoreDefaultsFile));
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeModelApprovalEntry !== undefined ||
   engineAcceptanceOutput !== undefined || internalResult !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
@@ -107,6 +108,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
+    sharedLookupProductStore ||
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
     selection === '--model-effect-writer-undeclared' ||
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
@@ -6809,7 +6811,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           ...(signedStore || acceptance || sharedPureLookup ? {fixture: {
             modelItems: expectedModelSends, ...(signedStore || acceptance && store ? {storeReview} : {}),
             ...(acceptance ? {engineCsvRows: acceptance.rows} : {}),
-            ...(acceptance?.internalResult ? {engineStoreDefaultsFile} : {}),
+            ...(acceptance?.internalResult || sharedLookupProductStore ? {engineStoreDefaultsFile} : {}),
             ...(acceptance?.sourceAfterInfer ? {secondTable: true} : {}),
           }} : {})}), {flag: 'wx'});
         const runtime = await realpath(runtimeArguments[0] ?? join(localNode, '_build/local-runtime'));
@@ -8299,6 +8301,8 @@ try {
     await checkProjectModelApproval('all');
   } else if (selection === '--project-model-approval-csv') {
     await checkProjectCsvModelApproval();
+  } else if (sharedLookupProductStore) {
+    await checkProjectModelApproval('shared-lookup-sdk');
   } else if (selection === '--project-shared-lookup-model-approval') {
     const failures = [];
     for (const {entry, selection: approval} of sharedLookupApprovals) {
