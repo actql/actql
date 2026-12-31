@@ -6383,6 +6383,7 @@ fn request_captured_models_original_case(
   }
   if whole_position is Some(position) {
     assert_eq(sources.length(), 2)
+    let query_occurrence = 1 - position
     let authored_graph = @publication_host.prepared_client_graph(prepared)
     let authored = @publication_host.select_client_direct_acquisition_occurrences(
       prepared, 1000000,
@@ -6482,6 +6483,18 @@ fn request_captured_models_original_case(
         @publication_host.client_direct_acquisition_occurrence_at(direct, index),
       )
     }
+    guard restored_routes[query_occurrence]
+      is @sourceviews.QueryRoute(saved_query) else {
+      fail("the saved Query keeps its original occurrence")
+    }
+    let saved_reads = test_model_source_plan_reads(
+      prepared, restored, restored_routes,
+    )
+    let (saved_physical, _) = @publication_host.bind_client_source_decisions(
+      restored,
+      saved_reads[:],
+      1000000,
+    ).unwrap()
     abort_request_preparation_after_cleanup(saved).unwrap()
     assert_eq(@resources.ledger_usage(saved.ledger).live_reservations, 0)
     for index, route in sources {
@@ -6545,14 +6558,14 @@ fn request_captured_models_original_case(
       is Err(SourceDecisionWorkLimit),
     )
     let (values, fragment, ordered) = installed_sequence_bodies(contracts)
-    guard sources[1 - position] is @sourceviews.QueryRoute(query) &&
+    guard sources[query_occurrence] is @sourceviews.QueryRoute(query) &&
       sources[position] is @sourceviews.WholeInputRoute(whole) else {
       fail("expected both original read kinds")
     }
     let requirement = prepare_selected_local_query_occurrence_requirement(
       prepared,
       direct,
-      1 - position,
+      query_occurrence,
       query,
       contracts,
       values,
@@ -6560,16 +6573,42 @@ fn request_captured_models_original_case(
       ordered,
       None,
     ).unwrap()
+    let (_, _, query_task) = @publication_host.client_direct_acquisition_occurrence_at(
+      direct, query_occurrence,
+    ).unwrap()
+    let sequence = @planning.query_material_owner(
+      @planning.query_requirement_material(requirement),
+    )
+    assert_true(
+      physical_equal(@query.query_sequence_requirement(sequence), query),
+    )
     assert_true(
       physical_equal(
-        @query.query_sequence_requirement(
-          @planning.query_material_owner(
-            @planning.query_requirement_material(requirement),
-          ),
-        ),
+        @query.query_sequence_owner(sequence),
+        @strategy.graph_task_owner(physical, query_task).unwrap(),
+      ),
+    )
+    assert_true(
+      physical_equal(
+        installed_bound_task_query(physical, query_task).unwrap(),
         query,
       ),
     )
+    assert_true(
+      physical_equal(
+        installed_bound_task_query(saved_physical, query_task).unwrap(),
+        saved_query,
+      ),
+    )
+    assert_eq(physical.capture_count(), 1)
+    assert_eq(saved_physical.capture_count(), 1)
+    if position == 0 {
+      // The only packed Query is at position zero. Task zero consumes Whole.
+      assert_eq(query_task, 1)
+      assert_eq(@strategy.graph_captured_prefix(physical), 0)
+      assert_true(installed_bound_task_query(physical, 0) is None)
+      assert_true(installed_bound_task_query(saved_physical, 0) is None)
+    }
     let query_capacity = installed_selected_query_capture_capacity(
       requirement, 1024L, 2048L,
     ).unwrap()
