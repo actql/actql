@@ -1194,8 +1194,7 @@ fn open_checked_dag(
   // task still selects the final step; a segmented Carrier task retains its
   // original intermediate coordinate instead of relabeling it as final.
   for edge in graph.data_iter() {
-    if !graph.is_capture_task(edge.producer) &&
-      graph_task_target(graph, edge.producer) != Some(edge.target) {
+    if !@graph.graph_data_producer_target_matches(graph, edge) {
       return Err(UnsupportedGraph)
     }
   }

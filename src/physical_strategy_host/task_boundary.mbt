@@ -1117,7 +1117,7 @@ fn paused_dependency_target(
   graph : CheckedDAG,
   edge : @graph.DataEdge,
 ) -> Result[@graph.DataEdge, CapturedPausedDependencyIssue] {
-  if graph_task_target(graph, edge.producer) != Some(edge.target) {
+  if !@graph.graph_data_producer_target_matches(graph, edge) {
     return Err(DependencyUnavailable(UnsupportedGraph))
   }
   Ok(edge)

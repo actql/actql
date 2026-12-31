@@ -1188,6 +1188,53 @@ pub fn graph_task_target(
 }
 
 ///|
+/// The original output port of a task, including a completed acquisition.
+/// The Compute target accessor remains limited to Compute admission.
+pub fn graph_task_original_output_target(
+  graph : CheckedDAG,
+  task : Int32,
+) -> @pipeline.Target? {
+  if graph_task_target(graph, task) is Some(target) {
+    return Some(target)
+  }
+  match graph.bound_source_decisions() {
+    Ok(decisions) => {
+      guard graph_task_original_index(graph, task) is Some(original) &&
+        decisions.receiving(original) is Some(receiving) else {
+        return None
+      }
+      let mut target = None
+      for entry in receiving {
+        if decisions.at(entry) is Some({ delivery: Completed(port, _), .. }) &&
+          port.task == original {
+          guard target is None else { return None }
+          target = Some(port.target)
+        }
+      }
+      target
+    }
+    Err(_) =>
+      if graph.is_capture_task(task) {
+        // The static capture graph has no route binding. Its original
+        // acquisition terminates at the prepared task's checked output.
+        source_input_reactivated_task_target(graph, task)
+      } else {
+        None
+      }
+  }
+}
+
+///|
+/// Check precisely the producer's original output at this checked Data edge.
+/// Callers own edge admission, currentness and their physical input proof.
+pub fn graph_data_producer_target_matches(
+  graph : CheckedDAG,
+  edge : DataEdge,
+) -> Bool {
+  graph_task_original_output_target(graph, edge.producer) == Some(edge.target)
+}
+
+///|
 pub fn graph_task_input_count(graph : CheckedDAG, index : Int32) -> Int32? {
   graph.task_inputs.get(index).map(inputs => inputs.length())
 }
