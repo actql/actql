@@ -14,6 +14,9 @@ priv enum ModelAttemptProofReport {
 }
 
 ///|
+let model_attempt_proof_codec_bytes : Int32 = 16384
+
+///|
 fn model_attempt_proof_report(
   plan : ModelPhysicalRequestPlan,
 ) -> ModelAttemptProofReport {
@@ -48,17 +51,12 @@ pub fn durable_model_attempt_proof_bounds(
     is Some(retained) else {
     return None
   }
-  if !original_model_attempt_proof_required(items) {
-    return Some((retained, 0L))
+  if items == 0 {
+    return Some((0L, 0L))
   }
   @relation.checked_preparation_add_product(retained, workspace, 1L).map(execution => {
     (retained, execution)
   })
-}
-
-///|
-fn original_model_attempt_proof_required(items : Int32) -> Bool {
-  items > 128
 }
 
 ///|
@@ -92,10 +90,34 @@ fn model_attempt_proof_construction(
     .length()
     .to_int64() +
     12L * 20L
-  let wire = Int64::min(16384L, 6L * text)
   // Count the closed report fields plus its optional one-pair metadata.
   // Include their parser/converter records and writer key/value tuples.
   let report_fields = if report is WithProviderReport { 9L } else { 0L }
+  let maps = if report is WithProviderReport { 5L } else { 3L }
+  let entries = 48L +
+    report_fields +
+    (if report is WithProviderReport { 1L } else { 0L })
+  // These three sealed values keep their canonical trees and final Strings.
+  // Count repeated keys, all nine body CIDs, and the three added self CIDs.
+  let leaf_count = 3L
+  let cid_length = 71L
+  let canonical_text = text +
+    "versionversionslot_cidslot_cidattempt_cid".length().to_int64() +
+    6L * cid_length +
+    leaf_count * "self_cid".length().to_int64()
+  // JSON scalar punctuation and object delimiters are independent of the
+  // UTF-16 owned by the tree. All three wire ceilings apply after sealing.
+  let wire = model_attempt_proof_codec_bytes.to_int64()
+  let sealed_wire = Int64::min(
+    leaf_count * wire,
+    6L * canonical_text + 8L * entries + 2L * (maps + leaf_count),
+  )
+  let sealed_text = canonical_text +
+    sealed_wire +
+    leaf_count * cid_length +
+    "model_call_attemptmodel_attempt_accountingmodel_attempt_outcome"
+    .length()
+    .to_int64()
   guard @shape.collection_construction_extent({
       records: 96L + 8L * report_fields,
       record_references: 256L + 16L * report_fields,
@@ -104,14 +126,8 @@ fn model_attempt_proof_construction(
       reference_items: 192L + 8L * report_fields,
       scalar_arrays: 0L,
       scalar_items: 0L,
-      maps: if report is WithProviderReport {
-        5L
-      } else {
-        3L
-      },
-      map_entries: 48L +
-      report_fields +
-      (if report is WithProviderReport { 1L } else { 0L }),
+      maps,
+      map_entries: entries,
     })
     is Some(tree) &&
     @encode.text_writer_construction_inventory(wire.to_int(), 256, 8)
@@ -123,8 +139,8 @@ fn model_attempt_proof_construction(
       model_attempt_proof_controls.reference_slots,
       scalar_words: tree.scalar_words +
       model_attempt_proof_controls.scalar_words,
-      owned_utf16_units: 8L * wire,
-      owned_wire_bytes: 3L * wire,
+      owned_utf16_units: sealed_text,
+      owned_wire_bytes: 0L,
     })
     is Some(retained) &&
     @relation.preparation_representation_cost({
@@ -169,9 +185,6 @@ fn prepare_original_model_attempt_proof(
   slot_cid : String,
 ) -> Result[Unit, ModelExecutionIssue] {
   if state.original_startup is None ||
-    !original_model_attempt_proof_required(
-      @relation.prepared_infer_rows_count(state.rows),
-    ) ||
     !model_slot_send_eligible(state, slot) ||
     !(state.source is Provider(_)) {
     return Ok(())
@@ -207,10 +220,7 @@ fn prepare_original_model_attempt_report(
   state : ModelState,
   request : ModelRequest,
 ) -> Result[Unit, ModelExecutionIssue] {
-  if state.original_startup is None ||
-    !original_model_attempt_proof_required(
-      @relation.prepared_infer_rows_count(state.rows),
-    ) {
+  if state.original_startup is None {
     return Ok(())
   }
   // The original flat proof was prepaid during request construction. Only
@@ -224,12 +234,7 @@ fn prepare_original_model_attempt_report(
     retained >= base else {
     return Err(OutputIdentity)
   }
-  grow_original_model_attempt_proof(
-    state,
-    retained - base,
-    workspace,
-    preserve_workspace=true,
-  )
+  grow_original_model_attempt_proof(state, retained - base, workspace)
 }
 
 ///|
@@ -237,7 +242,6 @@ fn grow_original_model_attempt_proof(
   state : ModelState,
   retained : Int64,
   workspace : Int64,
-  preserve_workspace~ : Bool = false,
 ) -> Result[Unit, ModelExecutionIssue] {
   let old_r = state.attempt_proof_capacity
     .map(value => value.retained)
@@ -245,18 +249,13 @@ fn grow_original_model_attempt_proof(
   let old_e = state.attempt_proof_capacity
     .map(value => value.execution)
     .unwrap_or(0L)
-  let workspace = if preserve_workspace {
-    Int64::max(old_e - old_r, workspace)
-  } else {
-    workspace
-  }
+  let workspace = Int64::max(old_e - old_r, workspace)
   guard @relation.checked_preparation_add_product(old_r, retained, 1L)
     is Some(next_r) &&
     @relation.checked_preparation_add_product(next_r, workspace, 1L)
     is Some(next_e) else {
     return Err(InvalidLimits)
   }
-  let next_e = Int64::max(old_e, next_e)
   match check_original_mock_capacity(state, next_r - old_r, next_e - old_e) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -309,17 +308,14 @@ fn retain_settled_model_attempt_proof(state : ModelState, slot : Int32) -> Bool 
     trace.evidence is Some(evidence) else {
     return true
   }
-  let report = match state.physical_plans.get(slot) {
-    Some(plan) => model_attempt_proof_report(plan)
-    None => BaseProof
-  }
-  guard model_attempt_proof_construction(state.task, report)
-    is Some((prepaid, _)) &&
-    settled_model_attempt_proof_retained_bytes(evidence) is Some(retained) &&
-    retained < prepaid else {
-    return true
+  guard model_attempt_proof_sealed_capacity(state, slot, evidence)
+    is Some((prepaid, retained)) else {
+    return false
   }
   let released = prepaid - retained
+  if released == 0L {
+    return true
+  }
   let remaining_retained = capacity.retained - released
   let remaining_execution = capacity.execution - released
   match
@@ -336,6 +332,28 @@ fn retain_settled_model_attempt_proof(state : ModelState, slot : Int32) -> Bool 
       true
     }
   }
+}
+
+///|
+// A finished leaf can outlive a writer and can coexist with the other
+// unreturned frames. Each admitted slot funds its own retained share of this
+// same token, including through the settlement/physical return cut.
+fn model_attempt_proof_sealed_capacity(
+  state : ModelState,
+  slot : Int32,
+  evidence : ModelAttemptEvidence,
+) -> (Int64, Int64)? {
+  let report = match state.physical_plans.get(slot) {
+    Some(plan) => model_attempt_proof_report(plan)
+    None => BaseProof
+  }
+  guard original_model_attempt_proof_capacity_current(state) &&
+    model_attempt_proof_construction(state.task, report) is Some((prepaid, _)) &&
+    settled_model_attempt_proof_retained_bytes(evidence) is Some(retained) &&
+    retained <= prepaid else {
+    return None
+  }
+  Some((prepaid, retained))
 }
 
 ///|

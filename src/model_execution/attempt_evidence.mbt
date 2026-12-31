@@ -90,7 +90,7 @@ fn seal_model_call_attempt(
   provider : String,
 ) -> Result[@publication.RunEvidenceValue, ModelExecutionIssue] {
   try {
-    let writer = @encode.writer(16384, 256, 8)
+    let writer = @encode.writer(model_attempt_proof_codec_bytes, 256, 8)
     @encode.begin_object(writer)
     for
       (name, value) in [
@@ -112,7 +112,7 @@ fn seal_model_call_attempt(
     @publication.seal_run_evidence_value(
       "model_call_attempt",
       @encode.finish(writer),
-      16384,
+      model_attempt_proof_codec_bytes,
       256,
       8,
     ).map_err(issue => InvocationEvidence(issue))
@@ -328,14 +328,33 @@ pub fn model_execution_attempt_evidence(
     return Err(issue)
   }
   if execution.state.original_startup is Some(_) &&
-    original_model_attempt_proof_required(execution.state.requests.length()) &&
     !original_model_attempt_proof_capacity_current(execution.state) {
     return Err(Ledger(@resources.RetentionLimit))
   }
+  let report = saved_failure_report(execution.state, slot, trace)
+  let evidence = match
+    seal_model_attempt_proof(trace, execution.state.limits, report) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if execution.state.original_startup is Some(_) &&
+    model_attempt_proof_sealed_capacity(execution.state, slot, evidence) is None {
+    return Err(Ledger(@resources.RetentionLimit))
+  }
+  trace.evidence = Some(evidence)
+  Ok(evidence)
+}
+
+///|
+fn seal_model_attempt_proof(
+  trace : ModelAttemptTrace,
+  limits : ModelExecutionLimits,
+  report : @publication.ModelCaptureObservation?,
+) -> Result[ModelAttemptEvidence, ModelExecutionIssue] {
   try {
     let attempt_cid = @publication.run_evidence_value_identity(trace.attempt)
     let slot_cid = @publication.run_evidence_value_identity(trace.call)
-    let writer = @encode.writer(16384, 256, 8)
+    let writer = @encode.writer(model_attempt_proof_codec_bytes, 256, 8)
     @encode.begin_object(writer)
     for
       (name, value) in [
@@ -353,8 +372,7 @@ pub fn model_execution_attempt_evidence(
     @encode.key(writer, "uncertain_wire_bytes")
     @encode.decimal_number_value(
       writer,
-      (execution.state.limits.max_request_bytes +
-      execution.state.limits.max_response_bytes).to_string(),
+      (limits.max_request_bytes + limits.max_response_bytes).to_string(),
     )
     for
       (name, value) in [
@@ -385,15 +403,14 @@ pub fn model_execution_attempt_evidence(
       @publication.seal_run_evidence_value(
         "model_attempt_accounting",
         @encode.finish(writer),
-        16384,
+        model_attempt_proof_codec_bytes,
         256,
         8,
       ) {
       Ok(value) => value
       Err(issue) => return Err(InvocationEvidence(issue))
     }
-    let report = saved_failure_report(execution.state, slot, trace)
-    let writer = @encode.writer(16384, 256, 8)
+    let writer = @encode.writer(model_attempt_proof_codec_bytes, 256, 8)
     @encode.begin_object(writer)
     for
       (name, value) in [
@@ -418,21 +435,19 @@ pub fn model_execution_attempt_evidence(
       @publication.seal_run_evidence_value(
         "model_attempt_outcome",
         @encode.finish(writer),
-        16384,
+        model_attempt_proof_codec_bytes,
         256,
         8,
       ) {
       Ok(value) => value
       Err(issue) => return Err(InvocationEvidence(issue))
     }
-    let evidence : ModelAttemptEvidence = {
+    Ok({
       attempt: trace.attempt,
       accounting,
       outcome,
       authority: trace.authority,
-    }
-    trace.evidence = Some(evidence)
-    Ok(evidence)
+    })
   } catch {
     _ => Err(OutputIdentity)
   }
