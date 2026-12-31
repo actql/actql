@@ -231,63 +231,96 @@ fn capture_keyed_parent_listing(
 ///|
 test "managed keyed Host retains the original configuration and rejects a foreign Ledger" {
   let (parent, owner, plan, declaration, keyed) = keyed_capture_parent_fixture()
-  let (read, rows, capture) = capture_keyed_parent_listing(
-    owner, plan, declaration,
-  )
-  let source = @row_source_host.row_capture_source(capture).unwrap()
-  let left = @publication_host.prepare_client_keyed_capture_left_read(
-    keyed, source, 1000, 4096,
-  ).unwrap()
-  // A different Ledger is an explicit negative fixture, never a fallback.
-  let foreign = @resources.create_ledger(
-    @resources.ledger_limits(parent.ledger),
-  ).unwrap()
-  let wrong = @publication_host.start_client_keyed_lookup_input(
-    left, foreign, 4096, 100000,
-  ).unwrap()
-  let wrong_ledger = Ok(
-    open_installed_managed_keyed_capture_host(
-      owner,
-      plan.prepared,
-      plan.request,
-      wrong,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
-  assert_true(wrong_ledger is Err(Keyed(_)))
-  assert_true(owner.source_free_captured is None)
-  @publication_host.stop_client_keyed_lookup_input(wrong)
-  while !@publication_host.cleanup_client_keyed_lookup_input(wrong, 10).unwrap() {
-
-  }
-  let left = @publication_host.prepare_client_keyed_capture_left_read(
-    keyed, source, 1000, 4096,
-  ).unwrap()
-  let lookup = @publication_host.start_client_keyed_lookup_input(
-    left,
-    parent.ledger,
-    4096,
-    100000,
-  ).unwrap()
-  let (_, dag, sequences) = open_installed_managed_keyed_capture_host(
+  let (_, dag, sequences) = open_installed_managed_pending_capture_host(
     owner,
     plan.prepared,
     plan.request,
-    lookup,
+    keyed=Some(keyed),
   )
+  let graph = @strategy.captured_dag_graph(dag)
+  assert_true(physical_equal(graph, plan.graph))
   assert_true(physical_equal(@strategy.captured_dag_ledger(dag), parent.ledger))
   assert_true(physical_equal(sequences, plan.sequences))
   assert_true(
     owner.source_free_captured is Some(original) &&
     physical_equal(original, dag),
   )
+  let (lookup_index, slot, decisions) = @publication_host.bound_client_keyed_source_port(
+    keyed, graph,
+  ).unwrap()
+  let left_inputs = decisions.lookup_left_acquisitions(lookup_index).unwrap()
+  guard left_inputs is [left_index] &&
+    decisions.at(left_index) is Some({ delivery: Completed(port, _), .. }) else {
+    fail("expected the bound Direct input of the original Lookup")
+  }
+  let (read, rows, capture) = capture_keyed_parent_listing(
+    owner, plan, declaration,
+  )
+  complete_installed_pending_source_capture(
+    owner,
+    dag,
+    port.task,
+    left_index,
+    OriginalRows(capture),
+  ).unwrap()
+  assert_true(@strategy.captured_task_completed(dag, port.task))
+  let source = @row_source_host.row_capture_source(capture).unwrap()
+  let make_left = () => {
+    @publication_host.prepare_client_keyed_capture_left_read(
+      keyed, source, 1000, 4096,
+    ).unwrap()
+  }
+  let foreign = @resources.create_ledger(
+    @resources.ledger_limits(parent.ledger),
+  ).unwrap()
+  let wrong = @publication_host.start_client_keyed_lookup_input(
+    make_left(),
+    foreign,
+    4096,
+    100000,
+  ).unwrap()
+  let before = @resources.ledger_usage(parent.ledger)
+  assert_true(
+    @publication_host.complete_client_keyed_lookup_dag_input(
+      wrong, dag, lookup_index,
+    )
+    is Err(ForeignLeft),
+  )
+  assert_eq(@resources.ledger_usage(parent.ledger), before)
+  assert_false(
+    @strategy.captured_task_has_prepared_supplied_input(
+      dag,
+      slot.consumer,
+      slot.input,
+    ),
+  )
+  @publication_host.stop_client_keyed_lookup_input(wrong)
+  while !@publication_host.cleanup_client_keyed_lookup_input(wrong, 10).unwrap() {
+
+  }
+  assert_eq(@resources.ledger_usage(foreign).live_reservations, 0)
+  let lookup = @publication_host.start_client_keyed_lookup_input(
+    make_left(),
+    parent.ledger,
+    4096,
+    100000,
+  ).unwrap()
+  @publication_host.complete_client_keyed_lookup_dag_input(
+    lookup, dag, lookup_index,
+  ).unwrap()
+  assert_true(
+    @strategy.captured_task_has_prepared_supplied_input(
+      dag,
+      slot.consumer,
+      slot.input,
+    ),
+  )
   let repeated_open = Ok(
-    open_installed_managed_keyed_capture_host(
+    open_installed_managed_pending_capture_host(
       owner,
       plan.prepared,
       plan.request,
-      lookup,
+      keyed=Some(keyed),
     ),
   ) catch {
     issue => Err(issue)

@@ -1887,35 +1887,97 @@ test "Effect Query and Whole use the original projected File page without prepay
 
 ///|
 test "Effect keyed requirements use packed Query positions and never borrow a neighbouring requirement" {
-  let two = effect_operation_source_plan_fixture(additional_source=true)
-  let whole = effect_operation_source_plan_fixture(whole_inputs=true).whole_sources[0]
-  assert_true(whole is Some(_))
-  let a = two.captures[0]
-  let b = two.captures[1]
-  assert_false(physical_equal(a.requirement, b.requirement))
-  for slots in [[whole, None], [None, whole], [None, whole, None]] {
-    let plan = {
-      ..two,
-      whole_sources: slots,
-      captures: if slots.length() == 2 {
-        [a]
-      } else {
-        [a, b]
-      },
-    }
-    for occurrence, source in slots {
+  let verify = (
+    plan : ClientInstalledEffectManagedPlan,
+    positions : Array[Int32],
+  ) => {
+    assert_eq(plan.captures.length(), positions.length())
+    for occurrence in 0..<plan.transport_bytes.length() {
       let requirement = prepared_installed_effect_managed_query_requirement(
         plan, occurrence,
       )
-      if source is Some(_) {
-        assert_true(requirement is Err(ForeignOriginal))
-      } else {
-        let expected = if occurrence == 2 { b } else { a }
-        assert_true(physical_equal(requirement.unwrap(), expected.requirement))
+      match positions.search(occurrence) {
+        Some(packed) => {
+          assert_true(plan.whole_sources[occurrence] is None)
+          assert_true(
+            physical_equal(
+              requirement.unwrap(),
+              plan.captures[packed].requirement,
+            ),
+          )
+        }
+        None => {
+          assert_true(plan.whole_sources[occurrence] is Some(_))
+          assert_true(requirement is Err(ForeignOriginal))
+        }
       }
     }
     assert_true(
-      prepared_installed_effect_managed_query_requirement(plan, slots.length())
+      prepared_installed_effect_managed_query_requirement(
+        plan,
+        plan.transport_bytes.length(),
+      )
+      is Err(ForeignOriginal),
+    )
+  }
+  let without_filter = (document : String, whole : Int32) => {
+    let parsed = try! @json.parse(document)
+    guard parsed is Object(fields) &&
+      fields["stages"] is Array(stages) &&
+      stages[whole] is Object(stage) &&
+      stage["steps"] is Array([_, select]) else {
+      abort("expected the original Filter and Select")
+    }
+    stage["steps"] = Json::array([select])
+    parsed
+  }
+  for slot in 0..<2 {
+    let plan = effect_operation_source_plan_fixture(
+      additional_source=true,
+      installed_rows=true,
+      document_for=Some(document => {
+        without_filter(document, 1 - slot).stringify()
+      }),
+    )
+    assert_eq(plan.transport_bytes.length(), 2)
+    verify(plan, [slot])
+  }
+  let three = effect_operation_source_plan_fixture(
+    additional_source=true,
+    installed_rows=true,
+    whole_source_count=3,
+    document_for=Some(document => {
+      let parsed = without_filter(document, 1)
+      guard parsed is Object(fields) &&
+        fields["stages"] is Array(stages) &&
+        stages[2] is Object(apply) &&
+        apply["inputs"] is Object(inputs) &&
+        apply["steps"] is Array(steps) &&
+        steps[1] is Object(filter) else {
+        abort("expected the original two-input Effect producer")
+      }
+      let third =
+        #|{"id":"acquire_last","inputs":{"remote":{"connector":"operation-source","resource":"r"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id"]}}}
+      stages.insert(2, try! @json.parse(third))
+      inputs["last"] = try! @json.parse(
+        "{\"result\":{\"stage\":\"acquire_last\",\"result\":\"rows\"}}",
+      )
+      let join =
+        #|{"from":"both","cross_join":{"with":"last","max_output_rows":10,"select":{"id":"left.id"}},"as":"three"}
+      steps.insert(1, try! @json.parse(join))
+      filter["from"] = Json::string("three")
+      parsed.stringify()
+    }),
+  )
+  assert_eq(three.transport_bytes.length(), 3)
+  verify(three, [0, 2])
+  let first = three.captures[0]
+  let last = three.captures[1]
+  assert_false(physical_equal(first.requirement, last.requirement))
+  let swapped = { ..three, captures: [last, first], }
+  for slot in [0, 2] {
+    assert_true(
+      prepared_installed_effect_managed_query_requirement(swapped, slot)
       is Err(ForeignOriginal),
     )
   }

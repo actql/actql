@@ -4126,7 +4126,40 @@ fn original_composed_keyed_consumer(
       None,
     )
     if parallel {
-      assert_true(bound is Err(@publication_host.ForeignInput))
+      let independent = bound.unwrap()
+      assert_true(
+        @publication_host.client_infer_composed_sources_matches(
+          independent, second,
+        ),
+      )
+      assert_eq(independent.ports, [(1, "rows")])
+      guard @publication_host.client_infer_composed_source_observations(
+          independent,
+        )
+        is [observed] else {
+        fail("expected only the independent Model's original Source")
+      }
+      let (evidence, logical, _, _) = @publication.model_source_observation_originals(
+        observed,
+      )
+      assert_true(physical_equal(evidence, observations[1]))
+      assert_true(physical_equal(logical, logicals[1]))
+      assert_true(independent.keyed is None)
+      assert_true(
+        @publication_host.bind_client_infer_effect_sibling(
+          source_closure,
+          second,
+          sources,
+          identities,
+          logicals,
+          observations,
+          authority,
+          started,
+          completed,
+          Some(keyed_observation),
+        )
+        is Err(@publication_host.ForeignInput),
+      )
       assert_true(
         @publication_host.bind_client_infer_composed_sibling(
           source_closure, second,

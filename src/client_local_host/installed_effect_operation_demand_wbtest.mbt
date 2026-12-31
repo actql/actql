@@ -522,13 +522,15 @@ fn effect_operation_source_plan_fixture(
     7L,
     true,
   ).unwrap()
+  let effect_stage = @syntax.stages(
+      @publication_host.prepared_client_effect_computation_source(prepared),
+    )
+    .map(stage => @syntax.effect_names(stage).contains("save"))
+    .search(true)
+    .unwrap()
   let demand = prepare_installed_effect_operation_demand(
     prepared,
-    if additional_source {
-      2
-    } else {
-      1
-    },
+    effect_stage,
     "save",
     [extent],
     [extent],
@@ -538,11 +540,7 @@ fn effect_operation_source_plan_fixture(
     Some(capacity) =>
       prepare_installed_effect_operation_demand_with_controls(
         prepared,
-        if additional_source {
-          2
-        } else {
-          1
-        },
+        effect_stage,
         "save",
         demand.member_extents,
         demand.row_extents,
