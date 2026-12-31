@@ -171,7 +171,9 @@ class NativeTimingProtocol(unittest.TestCase):
         for timing, selection in ((None, 'model-confirmations'), ('1', None), ('1', '1')):
             rows = self.run_protocol('model-effect-refusal-proposal', timing, selection)
             self.assertFalse(any(key == marker for key, _ in rows))
-        for phase, stage, reason in (('task', 15, 13), ('handoff', 16, 22), ('proposal', 17, 8)):
+        cases = (('task', 15, 13), ('handoff', 16, 22), ('proposal', 17, 8),
+                 ('unit', 18, 3), ('acquisition', 18, 15), ('funding', 18, 31))
+        for phase, stage, reason in cases:
             with self.subTest(phase=phase):
                 rows = self.run_protocol('model-effect-refusal-' + phase, '1', 'model-confirmations')
                 timing, = [value for key, value in rows if key == 'ACTQL_NATIVE_TIMINGS']

@@ -96,3 +96,55 @@ fn observe_native_effect_proposal_failure(
   }
   native_model_dependency_failure(17, reason)
 }
+
+///|
+fn observe_native_model_unit_observation_failure(
+  issue : @host.ClientEffectAcquiredEvidenceIssue,
+) -> Unit {
+  if issue is Invocation(cause) {
+    native_model_dependency_failure(
+      18,
+      native_whole_model_invocation_reason(cause),
+    )
+  }
+}
+
+///|
+// The Unit observation and acquisition can both report Source. Keep the
+// closed constructor and its origin before the common public projection.
+fn observe_native_model_unit_acquisition_failure(
+  issue : @host.ClientEffectAcquiredEvidenceIssue,
+) -> Unit {
+  let reason = match issue {
+    Invocation(cause) => 8 + native_whole_model_invocation_reason(cause)
+    Relation(WrongEvidence) => 17
+    Relation(WrongScope) => 18
+    Relation(WrongRetention) => 19
+    Relation(KeySetRole(_, _)) => 20
+    Relation(KeySetArity(_)) => 21
+    Relation(KeySetContract(_, _)) => 22
+    Relation(KeySetOrder(_, _, _)) => 23
+    Relation(Encoding) => 24
+    Relation(Contract(_)) => 25
+    Dependency(MissingUnit) => 26
+    Dependency(MissingDependency) => 27
+    Dependency(Encoding(_)) => 28
+    Dependency(ForeignBody) => 29
+    Dependency(BudgetExceeded) => 30
+  }
+  native_model_dependency_failure(18, reason)
+}
+
+///|
+fn observe_native_model_unit_funding_failure(
+  issue : NativeLocalEffectProposalIssue,
+) -> Unit {
+  let reason = match issue {
+    Managed(Preparation(Resource(RetentionLimit))) => 31
+    Managed(Preparation(Resource(ExecutionLimit))) => 32
+    Managed(InsufficientCapacity) => 33
+    Managed(_) => 34
+    _ => return
+  }
+  native_model_dependency_failure(18, reason)
+}

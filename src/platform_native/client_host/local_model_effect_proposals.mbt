@@ -28,7 +28,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         model_unit,
         work._retained_limits.identity.wire.max_nodes,
       )
-      .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
+      .map_err(issue => {
+        observe_native_model_unit_observation_failure(issue)
+        NativeLocalEffectProposalIssue::Source(issue)
+      })
       .require_native_local_effect_proposal(report)
     let root = @infer.original_local_model_unit_acquisition_root(
       unit_observation,
@@ -309,6 +312,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           }
           original
         } else {
+          let report_funding = issue => {
+            observe_native_model_unit_funding_failure(issue)
+            report(issue)
+          }
           let imports : @infer.ModelResultImports = if held.imports is None &&
             !root_scope.result_inputs.is_empty() &&
             root.held.owner.saved_call_scope is Some(saved) {
@@ -316,7 +323,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
               held,
               @host.client_infer_plan_graph_coordinates(acquisition_root.graph).1,
               work._retained_limits.output_work,
-              report,
+              report_funding,
             )
             guard held.imports is Some(bound) else {
               raise NativeLocalEffectProposalStop::ImportsUnavailable
@@ -336,7 +343,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             let frame = @local.installed_effect_imported_model_evidence_frame_capacity(
               source_slots, 1024, 20,
             )
-            if construction.prepare_body(report, frame) {
+            if construction.prepare_body(report_funding, frame) {
               let capacity = frame.unwrap()
               inventory_workspace = @execution.execution_capacity_execution_bytes(
                   capacity,
@@ -352,7 +359,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           )
           let before_body = Some((kind, geometry) => {
             construction.prepare_body(
-              report,
+              report_funding,
               @local.installed_effect_imported_model_evidence_body_capacity(
                 kind, geometry, cid, inventory_workspace,
               ),
@@ -369,7 +376,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             before_inventory~,
             before_body~,
           )
-          .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
+          .map_err(issue => {
+            observe_native_model_unit_acquisition_failure(issue)
+            NativeLocalEffectProposalIssue::Source(issue)
+          })
           .require_native_local_effect_proposal(report)
         }
         // Retain the Model Invocation on its original Unit. A downstream

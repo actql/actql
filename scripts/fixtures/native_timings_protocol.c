@@ -73,14 +73,23 @@ int main(int argc, char **argv) {
 #undef OBS
   } else if (strncmp(argv[1], "model-effect-refusal-", 21) == 0) {
     const char *phase = argv[1] + 21;
-    actql_native_model_dependency_failure(18, 1);
+    actql_native_model_dependency_failure(18, 35);
     actql_native_model_dependency_failure(17, 35);
     if (strcmp(phase, "task") == 0) {
       actql_native_model_dependency_failure(15, 13);
     } else if (strcmp(phase, "handoff") == 0) {
       actql_native_model_dependency_failure(16, 22);
     } else {
-      assert(strcmp(phase, "proposal") == 0);
+      if (strcmp(phase, "unit") == 0) {
+        actql_native_model_dependency_failure(18, 3);
+      } else if (strcmp(phase, "acquisition") == 0) {
+        actql_native_model_dependency_failure(18, 15);
+      } else if (strcmp(phase, "funding") == 0) {
+        actql_native_model_dependency_failure(18, 31);
+        actql_native_model_dependency_failure(18, 16);
+      } else {
+        assert(strcmp(phase, "proposal") == 0);
+      }
       actql_native_model_dependency_failure(17, 8);
     }
     actql_native_model_dependency_failure(16, 63);
