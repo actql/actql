@@ -103,7 +103,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
-    selection === '--project-model-approval-csv-int64' ||
+    selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
     selection === '--engine-public-acceptance' ||
@@ -5543,7 +5543,7 @@ async function runPhase() {
     const {items} = await client.checkpoints({checkpointId: checkpoint});
     const effect = phase === 'approve-effect';
     const kind = effect ? 'effect_set' : 'model_invocation';
-    if (effect) assert.equal(checkpoint, expectedCheckpoint);
+    if (effect || expectedCheckpoint) assert.equal(checkpoint, expectedCheckpoint);
     assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [[kind, checkpoint]]);
     if (phase === 'submit') {
       console.log(JSON.stringify({submissionRef, ref: run.ref, runId: waiting.run_id, checkpoint,
@@ -5869,6 +5869,36 @@ const valuesModelStoreJsonProgram = {
     }}},
   })),
 };
+
+const sharedLookupModelStoreProgram = (() => {
+  const [terminal] = valuesModelStoreJsonProgram.stages;
+  return {
+    id: 'shared-file-lookup-model-store',
+    version: 'actql/0.1',
+    stages: [{
+      id: 'listing',
+      inputs: {files: {connector: 'local', resource: 'files', view: 'records',
+        request: {glob: null, paths: ['first']}}},
+      steps: [{from: 'files', select: ['path', 'resource', 'version'], as: 'listed'}],
+      results: {rows: {from: 'listed', fields: ['path', 'resource', 'version']}},
+    }, {
+      ...terminal,
+      inputs: {listed: {result: {stage: 'listing', result: 'rows'}},
+        contents: {connector: 'local', resource: 'contents', view: 'records'}},
+      steps: [
+        {from: 'listed', join: {with: 'contents', kind: 'inner',
+          on: [{left: 'resource', right: 'resource'}, {left: 'version', right: 'version'}],
+          select: {id: 'left.path', text: 'right.path'}}, as: 'joined'},
+        {from: 'joined', assert_rows: {unique_by: ['id']}, as: 'unique'},
+        {...terminal.steps[2], from: 'unique', as: 'first'},
+        {...terminal.steps[2], from: 'unique', as: 'second'},
+        {...terminal.steps[3], from: 'second'},
+      ],
+      results: {...terminal.results, first: {from: 'first', fields: ['id', 'outcome']}},
+    }],
+    results: {...valuesModelStoreJsonProgram.results, first: {from: {stage: 'main', result: 'first'}}},
+  };
+})();
 
 type EngineAcceptanceTransport = 'cli' | 'local' | 'https';
 const engineAcceptanceRows = [1, 200, 400, 1000] as const;
@@ -6338,10 +6368,15 @@ const filteredCsvApprovals = [
   {selection: 'csv-store-model-filtered-allow-cli', entry: 'cli', variant: 'csv-file-store', storeRefusal: 'ACTQL_E_ACCOUNT_DENIED'},
   {selection: 'csv-store-model-filtered-allow-sdk', entry: 'sdk', variant: 'csv-file-store', storeRefusal: 'ACTQL_E_ACCOUNT_DENIED'},
 ] as const;
+const sharedLookupApprovals = [
+  {selection: 'shared-lookup-cli', entry: 'cli'},
+  {selection: 'shared-lookup-sdk', entry: 'sdk'},
+] as const;
 type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store'
   | 'lookup-result-cli' | 'lookup-result-sdk'
   | typeof csvApprovalSelections[number] | typeof valuesResultSelections[number]
-  | typeof filteredCsvApprovals[number]['selection'] | 'csv-int64' | 'read-only-effect';
+  | typeof filteredCsvApprovals[number]['selection'] | typeof sharedLookupApprovals[number]['selection']
+  | 'csv-int64' | 'read-only-effect';
 
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   refusalCases: ModelPreparationRefusalCase[] = [],
@@ -6354,6 +6389,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const csvModelEntry = cases === 'csv-cli' ? 'cli' : cases === 'csv-sdk' ? 'sdk' : undefined;
   const csvInt64Only = cases === 'csv-int64';
   const filteredCsv = filteredCsvApprovals.find(({selection}) => selection === cases);
+  const sharedLookupEntry = sharedLookupApprovals.find(({selection}) => selection === cases)?.entry;
   const valuesResultEntry = cases.startsWith('values-result-') ? (cases.endsWith('-cli') ? 'cli' : 'sdk') : undefined;
   const twoStageValuesResult = cases.startsWith('values-result-two-stage-');
   const readOnlyEffect = cases === 'read-only-effect';
@@ -6368,7 +6404,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const root = join(scratch.path, unitName ?? (refusalCases.length ? 'project-model-preparation-refusal'
     : lookupResultEntry ? `pure-lookup-infer-${lookupResultEntry}`
     : filteredCsv ? cases : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64'
-    : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}-${csvVariant}` : valuesResultEntry ? cases : 'project-model-approval'));
+    : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}-${csvVariant}`
+    : valuesResultEntry || sharedLookupEntry ? cases : 'project-model-approval'));
   await mkdir(root, {mode: 0o700});
   const key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key, '-out', certificate,
@@ -6431,12 +6468,14 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       if (csvModelEntry && entry !== csvModelEntry) continue;
       if (filteredCsv && entry !== filteredCsv.entry) continue;
       if (valuesResultEntry && entry !== valuesResultEntry) continue;
+      if (sharedLookupEntry && entry !== sharedLookupEntry) continue;
       // The public CLI resolves its runtime from the Native platform package.
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       // Both installations use exactly the same VALUES Program and reviewer.
       const variants = units ? [units.store ? 'json-values-file-store' : 'values-result'] as const
         : lookupResult ? ['lookup-result'] as const
+        : sharedLookupEntry ? ['shared-lookup-file-store'] as const
         : filteredCsv ? [filteredCsv.variant]
         : valuesResultEntry ? ['values-result'] as const : csvInt64Only ? ['csv-int64'] as const : [
         'none', 'unused-declared', 'file', 'file-rest', 'listing', 'file-store', 'large-file-store', 'large-file',
@@ -6454,14 +6493,15 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const large = variant.startsWith('large-');
         const lookup = lookupResult || variant.endsWith('lookup-file-store');
         const twoRowSource = variant === 'two-row-source-lookup-file-store';
+        const sharedLookup = variant === 'shared-lookup-file-store';
         const resident = variant.startsWith('resident-');
         const declared = variant.startsWith('declared');
         const sdkOpen = variant === 'sdk-open-csv-file-store';
         if (sdkOpen && entry !== 'cli') continue;
         const signed64 = variant === 'csv-int64';
         const csv = units ? units.input === 'csv' : variant === 'csv' || variant === 'csv-file-store' || sdkOpen || signed64;
-        const expectedModelOccurrences = units?.checkOnly === 'two-models' ? 2 : 1;
-        const expectedModelSends = acceptance?.rows ?? 1;
+        const expectedModelOccurrences = sharedLookup || units?.checkOnly === 'two-models' ? 2 : 1;
+        const expectedModelSends = acceptance?.rows ?? (sharedLookup ? 2 : 1);
         const sources = valuesStore || valuesResult ? 'csv-file-store' : resident ? 'resident-lookup-file-store'
           : lookup && !declared ? 'lookup-file-store' : large || variant === 'listing' ? 'file-store'
           : variant === 'unused-declared' ? 'declared' : sdkOpen || signed64 ? 'csv-file-store' : variant;
@@ -6510,7 +6550,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               {mode: 0o600, flag: 'wx'});
           }
         }
-        const format = jsonValuesStore || valuesResult ? 'json' : valuesStore || csv ? 'aql'
+        const format = jsonValuesStore || valuesResult || sharedLookup ? 'json' : valuesStore || csv ? 'aql'
           : store || large || declared || lookupResult || variant === 'listing' ? 'sql' : 'json';
         const program = join(project, 'original.' + format), reference = join(project, 'submission.json');
         const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
@@ -6556,6 +6596,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const source = units ? canonicalText(modelUnitImportProgram(units))
           : variant === 'csv' ? csvProgram
           : valuesResult ? canonicalText(twoStageValuesResult ? valuesModelTwoStageResult : valuesModelJsonResult)
+          : sharedLookup ? canonicalText(sharedLookupModelStoreProgram)
           : jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
           : valuesStore ? valuesModelStoreProgram : format !== 'json'
           ? statement + (store ? save : ' |> RESULT answer')
@@ -6610,6 +6651,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           } finally {db.close();}
         };
         let originals: ReturnType<typeof lookupOriginals> | undefined;
+        let beforeFirstModelApproval: {modelSends: number; effectReceipts: number} | undefined;
         // The signing and cold processes cannot obtain the selected row again.
         const withdrawInput = async () => {
           if (csvModelEntry !== undefined || twoStageValuesResult) {
@@ -6625,6 +6667,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             } finally {db.close();}
           }
           if (lookup) originals = lookupOriginals();
+          if (sharedLookup) beforeFirstModelApproval = {modelSends, effectReceipts: await checkUnwritten()};
           if (resident) await rename(join(project, 'records.duckdb'), join(project, 'withheld.duckdb'));
           if (lookup || large || declared || csv) {
             const input = declared ? 'drive.json' : csv ? 'data/events.csv' : 'data/first';
@@ -6643,7 +6686,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         };
         const checkUnwritten = async () => {
           assert.deepEqual(await readdir(destination), []);
-          assert.equal(effectReceiptCount(), 0);
+          const effectReceipts = effectReceiptCount();
+          assert.strictEqual(effectReceipts, 0);
+          return effectReceipts;
         };
         const storeEvidence = () => {
           const db = new DatabaseSync(journal, {readOnly: true});
@@ -6744,7 +6789,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             consumer, 30000);
           assert.equal(restGets, 0);
         }
-        const selectionAfterOpen = csv || valuesStore ? projectSelection() : undefined;
+        const selectionAfterOpen = csv || valuesStore || sharedLookup ? projectSelection() : undefined;
         let submitted, approved, runId;
         let initialPlan;
         let explainedPlan;
@@ -6752,6 +6797,32 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         let runDefinitionCid: string | undefined;
         let internalWaitingPlan: ReturnType<typeof readEngineInternalPlan> | undefined;
         let modelApprovalPid: number | undefined;
+        const checkSharedLookupCheckpoint = async (pid: number, original: string, next: string) => {
+          assert(next && next !== original);
+          assert(originals && beforeFirstModelApproval);
+          const after = lookupOriginals();
+          const receiptCount = (records: typeof after, namespace: string) =>
+            records.filter(([kind]) => kind === namespace).length;
+          const betweenApprovals = {
+            modelSendsBetweenApprovals: modelSends - beforeFirstModelApproval.modelSends,
+            additionalLookupActivationRecordsBetweenApprovals: receiptCount(after, 'client_lookup_activation_originals') -
+              receiptCount(originals, 'client_lookup_activation_originals'),
+            additionalLookupPageRecordsBetweenApprovals: receiptCount(after, 'client_lookup_page_originals') -
+              receiptCount(originals, 'client_lookup_page_originals'),
+            effectWritesBetweenApprovals: await checkUnwritten() - beforeFirstModelApproval.effectReceipts,
+          };
+          assert.deepEqual(betweenApprovals, {
+            modelSendsBetweenApprovals: 1,
+            additionalLookupActivationRecordsBetweenApprovals: 0,
+            additionalLookupPageRecordsBetweenApprovals: 0,
+            effectWritesBetweenApprovals: 0,
+          });
+          assert.equal(restGets, 0);
+          assert.deepEqual(after, originals);
+          assert.deepEqual(modelWork(), {entries: 1, settlements: 1});
+          return {firstModelApprovalPid: pid, ...betweenApprovals};
+        };
+        let sharedLookupApproval: Awaited<ReturnType<typeof checkSharedLookupCheckpoint>> | undefined;
         let settlementRestart: {cutPid: number; observerPid: number; saved: ReturnType<typeof readOriginalModelCalls>} | undefined;
         let verifyStoreReviewRetired: ReturnType<ReturnType<typeof observeEffectRetirement>> | undefined;
         const readWaitingStoreReview = (runId: string) => {
@@ -6836,7 +6907,17 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             checkOriginalDecisions();
           }
           await withdrawInput();
-          const checkpoint = submitted.value.checkpoint.checkpoint_id;
+          let checkpoint = submitted.value.checkpoint.checkpoint_id;
+          if (sharedLookup) {
+            const next = await native('approve', checkpoint, '--signer', 'direct-model-reviewer', '--wait', '--json');
+            assert.equal(next.value.run_id, runId);
+            assert.equal(next.value.status, 'waiting_checkpoint');
+            assert.equal(next.value.control?.physical_stop, 'confirmed');
+            assert.equal(next.value.result_available, false);
+            assert.equal(next.value.checkpoint.kind, 'model_invocation');
+            sharedLookupApproval = await checkSharedLookupCheckpoint(next.pid, checkpoint, next.value.checkpoint.checkpoint_id);
+            checkpoint = next.value.checkpoint.checkpoint_id;
+          }
           if (engineStopped === 'cancel') {
             await native('cancel', runId, '--json');
             approved = await native('status', runId, '--json');
@@ -6893,6 +6974,15 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             checkOriginalDecisions();
           }
           await withdrawInput();
+          let modelCheckpoint = submitted.value.checkpoint;
+          if (sharedLookup) {
+            const next = await sdk('advance', reference, modelCheckpoint);
+            assert.equal(next.value.runId, runId);
+            assert.deepEqual(next.value.ref, submitted.value.ref);
+            assert.equal(next.value.checkpointKind, 'model_invocation');
+            sharedLookupApproval = await checkSharedLookupCheckpoint(next.pid, modelCheckpoint, next.value.checkpoint);
+            modelCheckpoint = next.value.checkpoint;
+          }
           if (engineStopped === 'cancel') {
             approved = await sdk('cancel', reference);
           } else if (engineStopped === 'revoked') {
@@ -6938,14 +7028,14 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             }
             const waiting = cutSettlement
               ? await sdk(signedStore ? 'resume-settlement-store' : 'resume-settlement', reference)
-              : await sdk('advance', reference);
+              : await sdk('advance', reference, sharedLookup ? modelCheckpoint : '');
             if (!signedStore) {
               approved = waiting;
             } else {
               assert.equal(waiting.value.runId, runId);
               assert.deepEqual(waiting.value.ref, submitted.value.ref);
               assert.equal(waiting.value.checkpointKind, 'effect_set');
-              assert.notEqual(waiting.value.checkpoint, submitted.value.checkpoint);
+              assert.notEqual(waiting.value.checkpoint, modelCheckpoint);
               assert(waiting.value.checkpoint);
               assert.equal(modelSends - before, expectedModelSends);
               await checkUnwritten();
@@ -7053,7 +7143,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const sendsBeforeColdRead = modelSends;
         const getsBeforeColdRead = restGets;
         const cold = await (async () => {
-          if (entry === 'cli' && (filteredCsv || valuesResult || (store && (csv || valuesStore)))) {
+          if (entry === 'cli' && (filteredCsv || valuesResult || sharedLookup || (store && (csv || valuesStore)))) {
             const status = await native('status', runId, '--json');
             assert.equal(status.value.run_id, runId);
             assert.equal(status.value.status, 'succeeded');
@@ -7134,6 +7224,12 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           if (store) assert.deepEqual(await stored(), committed);
         }
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
+        if (sharedLookup) {
+          assert(sharedLookupApproval && modelApprovalPid);
+          assert.equal(new Set([submitted.pid, sharedLookupApproval.firstModelApprovalPid, modelApprovalPid,
+            approved.pid, cold.pid]).size, 5);
+          assert.deepEqual(modelWork(), {entries: 2, settlements: 2});
+        }
         if (signedStore) assert(modelApprovalPid && ![submitted.pid, approved.pid, cold.pid].includes(modelApprovalPid));
         if (settlementRestart) {
           assert(runDefinitionCid);
@@ -7142,13 +7238,19 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.equal(new Set(pids).size, pids.length);
           assert.deepEqual(readOriginalModelCalls(journal, runDefinitionCid, 1), settlementRestart.saved);
         }
-        if (lookup) assert.deepEqual(lookupOriginals(), originals);
+        const terminalLookupOriginals = lookup ? lookupOriginals() : undefined;
+        if (lookup) assert.deepEqual(terminalLookupOriginals, originals);
+        const sharedLookupReport = sharedLookupApproval && terminalLookupOriginals && {
+          ...sharedLookupApproval, lookupReceipts: terminalLookupOriginals.length,
+        };
+        if (sharedLookup) assert(sharedLookupReport);
         assert.equal(modelSends - before, expectedModelSends);
         assert.equal(restGets, 0);
-        if (units) assert.deepEqual({modelSends, restGets}, {modelSends: sendsBeforeColdRead, restGets: getsBeforeColdRead});
+        if (units || sharedLookup) assert.deepEqual({modelSends, restGets}, {modelSends: sendsBeforeColdRead, restGets: getsBeforeColdRead});
         const verified = {
           projectModelApproval: unitName ?? name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
           ...(filteredCsv ? {scenario: store ? 'csv-store-model-filtered' : 'csv-model-filtered'} : {}),
+          ...sharedLookupReport,
           ...(signedStore ? {modelApprovalPid, effectApprovalPid: approved.pid} : {}),
           ...(signedStore || filteredCsv || units || twoStageValuesResult || lookupResult ? {
             submitPid: submitted.pid, approvalPid: approved.pid, additionalModelSends: modelSends - sendsBeforeColdRead,
@@ -7201,7 +7303,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       csvSizing?.observeBytes(savedMaterialBytes);
       return;
     }
-    if (units || largeFileOnly || valuesStoreOnly || csvInt64Only || valuesResultEntry || filteredCsv) {
+    if (units || largeFileOnly || valuesStoreOnly || csvInt64Only || valuesResultEntry || filteredCsv || sharedLookupEntry) {
       assert.ifError(failure);
       return;
     }
@@ -7954,6 +8056,16 @@ try {
     await checkProjectModelApproval('all');
   } else if (selection === '--project-model-approval-csv') {
     await checkProjectCsvModelApproval();
+  } else if (selection === '--project-shared-lookup-model-approval') {
+    const failures = [];
+    for (const {entry, selection: approval} of sharedLookupApprovals) {
+      try {
+        await checkProjectModelApproval(approval);
+      } catch (cause) {
+        failures.push(new Error(`Shared Lookup approval (${entry})`, {cause}));
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Shared Lookup approval checks failed');
   } else if (selection === '--project-model-approval-csv-int64') {
     await checkProjectModelApproval('csv-int64');
   } else if (selection === '--project-csv-bindings') {
