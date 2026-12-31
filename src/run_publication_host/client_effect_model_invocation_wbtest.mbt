@@ -262,8 +262,8 @@ test "plural Model scope selection never substitutes for required original impor
     let sources : ClientInferComposedSources = {
       occurrence,
       inputs: [],
-    ports: [],
-    observation_ports: [],
+      ports: [],
+      observation_ports: [],
       keyed: None,
     }
     assert_true(

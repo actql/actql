@@ -455,11 +455,7 @@ fn prepare_installed_zero_acquisition_plan(
   }
 
   let graph = installed_managed_owner_graph(owner)
-  if !installed_managed_owner_shape_supported(
-      owner,
-      models,
-      content,
-    ) ||
+  if !installed_managed_owner_shape_supported(owner, models, content) ||
     @strategy.graph_captured_prefix(graph) != 0 ||
     !@strategy.graph_source_free_inputs_complete(graph) {
     return Err(Unsupported)

@@ -30,7 +30,11 @@ fn serialization_generation_test_run(
     owner, component, manifests, limits,
   ).unwrap()
   let compilation = issue_measured_client_serialization_compilation(
-    owner, component, manifests, construction, nodes_out=Ref(0L),
+    owner,
+    component,
+    manifests,
+    construction,
+    nodes_out=Ref(0L),
   ).unwrap()
   issue_client_task_compiled_run(
     owner,

@@ -170,7 +170,11 @@ test "acquired Serialize Plan retains its complete checked policy without source
     owner, component, manifests, limits,
   ).unwrap()
   let compilation = issue_measured_client_serialization_compilation(
-    owner, component, manifests, construction, nodes_out=Ref(0L),
+    owner,
+    component,
+    manifests,
+    construction,
+    nodes_out=Ref(0L),
   ).unwrap()
   let run = issue_client_task_compiled_run(
     owner,

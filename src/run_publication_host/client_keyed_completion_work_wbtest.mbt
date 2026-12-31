@@ -53,7 +53,8 @@ fn exercise_generic_keyed_dependency_collection(
     keyed_work_resource().replace(old="sha256:" + "d".repeat(64), new=cid)
   })
   let listing = "[" +
-    rows.mapi((row, version) => {
+    rows
+    .mapi((row, version) => {
       "{\"path\":\"file-" +
       version.to_string() +
       ".txt\",\"resource\":" +
@@ -61,7 +62,8 @@ fn exercise_generic_keyed_dependency_collection(
       ",\"version\":\"v" +
       version.to_string() +
       "\"}"
-    }).join(",") +
+    })
+    .join(",") +
     "]"
   let (lookup, cleanup, declaration) = keyed_work_original_fixture(
     listing,

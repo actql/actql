@@ -36,28 +36,41 @@ pub fn[I] prepare_request_terminal_content_provider(
     owner.program_domain_compilation_inputs
     is Some(RequestSerializationCompilation(_, _, selected_contracts, selected)) &&
     physical_equal(selected_contracts, contracts) &&
-    @publication_host.client_compiled_run_serialization(compiled) is Some(component) &&
+    @publication_host.client_compiled_run_serialization(compiled)
+    is Some(component) &&
     physical_equal(selected, component) &&
-    @publication_host.validate_client_run_binding(request, prepared, compiled, definition)
+    @publication_host.validate_client_run_binding(
+      request, prepared, compiled, definition,
+    )
     is Ok(_) else {
     raise Module(Preparation(ForeignOriginal))
   }
-  let demand = match prepare_request_serialization_output_limits(
-      owner, input, compiled, component,
-      () => client_terminal_serialization_workspace_limits(component, input_rows=component.max_rows),
+  let demand = match
+    prepare_request_serialization_output_limits(
+      owner,
+      input,
+      compiled,
+      component,
+      () => {
+        client_terminal_serialization_workspace_limits(
+          component,
+          input_rows=component.max_rows,
+        )
+      },
       terminal=true,
     ) {
     Ok(value) => value
     Err(issue) => raise Module(Preparation(issue))
   }
-  guard installed_terminal_content_provider(prepared, contracts, component, ports, demand)
+  guard installed_terminal_content_provider(
+      prepared, contracts, component, ports, demand,
+    )
     is Some(provider) else {
     raise Plan(Unsupported)
   }
   owner.phase = ProgramPlanReserved
   provider
 }
-
 
 ///|
 /// Install the checked terminal task on the original source-free module.
@@ -69,14 +82,18 @@ pub fn[I] prepare_request_source_free_terminal_module(
   original_run : ClientInstalledCaptureRun,
   contracts : ClientInstalledSequenceContracts,
   ports : ClientTerminalModelContentPorts,
-  provider_factory : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider],
+  provider_factory : (@execution.ExecutionCapacity) -> Array[
+    @local.ManagedProvider,
+  ],
 ) -> Unit raise ClientRequestCapturePlanIssue {
   guard owner.compiled_program is Some(prepared) &&
     owner.program_source_free is None &&
     owner.program_captured is None &&
     !@publication_host.prepared_client_has_checked_sources(prepared) &&
     owner.program_domain_compilation_inputs
-    is Some(RequestSerializationCompilation(manifests, compilation_limits, _, _)) &&
+    is Some(
+      RequestSerializationCompilation(manifests, compilation_limits, _, _),
+    ) &&
     owner.program_compilation is Some(@publication_host.Tasks(compilation)) else {
     raise Module(Preparation(ForeignOriginal))
   }
@@ -85,23 +102,35 @@ pub fn[I] prepare_request_source_free_terminal_module(
   )
   let installed = contracts.original
   let original = prepare_installed_zero_acquisition_plan(
-    Pure(prepared),
-    contracts,
-    installed.values_body,
-    installed.fragment_body,
-    installed.ordered_body,
-    BuiltModels([]),
-    BoundPureContent(terminal.component),
-  ).map_err(issue => ClientRequestCapturePlanIssue::Plan(issue)).unwrap_or_error()
-  let provider_factory = installed_content_provider_factory(provider_factory, Some(terminal))
+      Pure(prepared),
+      contracts,
+      installed.values_body,
+      installed.fragment_body,
+      installed.ordered_body,
+      BuiltModels([]),
+      BoundPureContent(terminal.component),
+    )
+    .map_err(issue => ClientRequestCapturePlanIssue::Plan(issue))
+    .unwrap_or_error()
+  let provider_factory = installed_content_provider_factory(
+    provider_factory,
+    Some(terminal),
+  )
   let plan = attach_installed_compute_configuration(
-    prepared, original, false, provider_factory,
-    work_policy=SourceFreeInstallation,
-  ).map_err(issue => ClientRequestCapturePlanIssue::Plan(issue)).unwrap_or_error()
+      prepared,
+      original,
+      false,
+      provider_factory,
+      work_policy=SourceFreeInstallation,
+    )
+    .map_err(issue => ClientRequestCapturePlanIssue::Plan(issue))
+    .unwrap_or_error()
   plan.compilation = Some(@publication_host.Tasks(compilation))
   owner.program_source_free = Some(plan)
   prepare_request_program_module_body(
-    owner, input, contracts,
+    owner,
+    input,
+    contracts,
     manifests~,
     compilation_limits~,
     retained_output=false,

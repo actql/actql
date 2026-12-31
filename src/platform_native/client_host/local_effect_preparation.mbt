@@ -85,7 +85,10 @@ pub(all) enum NativeLocalEffectPreparationIssue {
 /// Preserve the individual failure stages for each caller's existing reply.
 pub(all) enum NativeLocalFileEffectPreparationFailure {
   EffectPlanPreparation(NativeLocalEffectPreparationIssue)
-  EffectModelPlanPreparation(NativeLocalModelRoute, NativeLocalFileEffectModelPlanIssue)
+  EffectModelPlanPreparation(
+    NativeLocalModelRoute,
+    NativeLocalFileEffectModelPlanIssue,
+  )
   MockInstallationUnavailable
   ProjectEffectRecordCodecUnavailable
 }
@@ -121,7 +124,9 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
         return Err(refuse_effect(Runtime))
       }
       match
-        runtime.registered_file_effect_route_in_original_read(plan, source_inputs) {
+        runtime.registered_file_effect_route_in_original_read(
+          plan, source_inputs,
+        ) {
         Ok(route) => (route, RegisteredEffectWriters(plan))
         Err(issue) => return Err(refuse_effect(issue))
       }
@@ -139,7 +144,10 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
       )
     }
   }
-  let writers = select_native_local_effect_writers(material.preparation, selected_writers)
+  let writers = select_native_local_effect_writers(
+    material.preparation,
+    selected_writers,
+  )
   guard writers is SelectedEffectWriters(_) else {
     return Err(refuse_effect(ImplementationUnavailable))
   }
@@ -209,8 +217,8 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
   in_preparation(() => {
     self
     .prepare_effect_work_in_request(
-      parent, input, body, contracts, material, route, writers, models, custody, principal,
-      clock,
+      parent, input, body, contracts, material, route, writers, models, custody,
+      principal, clock,
     )
     .map_err(refuse_effect)
   })
@@ -261,7 +269,7 @@ fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
           before_body=fund,
           request=Some(request),
           infers=models.map(value => value.graph),
-          models=models,
+          models~,
           source_inputs~,
           writers~,
           values=material.values,

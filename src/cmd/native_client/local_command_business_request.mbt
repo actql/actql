@@ -472,7 +472,9 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
       }
     }),
     project_writes: project.bind(mock => {
-      mock.write_installations.map(writes => (writes, installation.store_record_bytes))
+      mock.write_installations.map(writes => {
+        (writes, installation.store_record_bytes)
+      })
     }),
     listings: self.original.file.model_listing_origins(
       project.bind(mock => mock.file_sources),
@@ -521,7 +523,8 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
           EffectPlanPreparation(issue) => EffectPreparation(issue)
           ProjectEffectRecordCodecUnavailable =>
             RequestStop("LocalOriginalStoreRecordCodecUnavailable")
-          MockInstallationUnavailable | EffectModelPlanPreparation(MockRoute, Unsupported) =>
+          MockInstallationUnavailable
+          | EffectModelPlanPreparation(MockRoute, Unsupported) =>
             RequestStop("LocalOriginalModelUnavailable")
           EffectModelPlanPreparation(_, issue) =>
             EffectPreparation(Compilation(EffectModelPreparation(issue)))

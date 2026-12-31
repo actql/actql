@@ -207,7 +207,6 @@ fn confirm_native_generated_content_reference(
   .map_err(issue => TerminalContentReference(issue))
 }
 
-
 ///|
 /// A source-free terminal uses the original Values Work and the same scheduled
 /// Content task, Result bridge, and Store acknowledgement as captured work.
@@ -225,14 +224,23 @@ pub async fn NativeLocalJournalCapture::publish_original_terminal_content(
   clock : () -> Double,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   retain_work : (Result[NativeClientValuesWork, NativeClientValuesWorkFailure]) -> Unit,
-) -> Result[NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue] noraise {
+) -> Result[
+  NativeClientSavedRunState,
+  NativeLocalValuesExecutionPublicationIssue,
+] noraise {
   let { run, operation, store, publisher, .. } = execution
-  guard @local.installed_source_free_requirements_original(owner, publisher.request, prepared)
+  guard @local.installed_source_free_requirements_original(
+      owner,
+      publisher.request,
+      prepared,
+    )
     is Some((requirements, contracts, values, fragment, ordered)) &&
-    result_payload_bytes > 0L && result_payload_bytes <= 2147483647L else {
+    result_payload_bytes > 0L &&
+    result_payload_bytes <= 2147483647L else {
     return Err(Preparation(Limits))
   }
-  let (intent, occurrence) = match publisher.original_values_publication_intent(attempt, now()) {
+  let (intent, occurrence) = match
+    publisher.original_values_publication_intent(attempt, now()) {
     Ok(value) => value
     Err(issue) => return Err(Generation(issue))
   }
@@ -281,9 +289,12 @@ pub async fn NativeLocalJournalCapture::publish_original_terminal_content(
     }
     None => return finish_failure(Preparation(Limits))
   }
-  let generation = match native_model_content_result_binding(
-    run.compiled, run.definition, content.generation,
-  ) {
+  let generation = match
+    native_model_content_result_binding(
+      run.compiled,
+      run.definition,
+      content.generation,
+    ) {
     Ok(Some(value)) => value
     Ok(None) => return finish_failure(TerminalContent(TerminalContentOriginal))
     Err(issue) => return finish_failure(SourceWork(issue))
@@ -295,50 +306,62 @@ pub async fn NativeLocalJournalCapture::publish_original_terminal_content(
       Err(issue) => return finish_failure(Generation(issue))
     }
   }
-  let contexts = match original_source_result_contexts(
-    run.compiled,
-    run.definition,
-    run.retention,
-    generation.policy,
-    [],
-    intent,
-    generations[:],
-    result_payload_bytes,
-    content=Some(generation),
-  ) {
+  let contexts = match
+    original_source_result_contexts(
+      run.compiled,
+      run.definition,
+      run.retention,
+      generation.policy,
+      [],
+      intent,
+      generations[:],
+      result_payload_bytes,
+      content=Some(generation),
+    ) {
     Ok(value) => value
     Err(issue) => return finish_failure(SourceSave(ResultContexts(issue)))
   }
   retain(ResultContexts(contexts))
   let custody = content.custody
-  match work.prepare_original_values_publication(
-    publisher,
-    reference,
-    contexts,
-    authoring,
-    intent,
-    occurrence,
-    result_payload_bytes.to_int(),
-    retain_service=Some(service => retain(RetainedService(service))),
-  ) {
+  match
+    work.prepare_original_values_publication(
+      publisher,
+      reference,
+      contexts,
+      authoring,
+      intent,
+      occurrence,
+      result_payload_bytes.to_int(),
+      retain_service=Some(service => retain(RetainedService(service))),
+    ) {
     Ok((pending, terminal, entries)) => {
       retain(PreparedSave(pending))
       self.finish_original_local_publication(
-        publisher, reference, run.compiled, pending, Atomic(terminal), entries, retain,
+        publisher,
+        reference,
+        run.compiled,
+        pending,
+        Atomic(terminal),
+        entries,
+        retain,
         operation=Some(operation),
         terminal_content=custody,
       )
     }
     Err(issue) if issue.save_was_cancelled() =>
       self.finish_original_pure_cancelled(
-        publisher, reference, run.compiled,
+        publisher,
+        reference,
+        run.compiled,
         operation=Some(operation),
         terminal_content=custody,
         retain~,
         returned_source_credentials=[],
       )
     Err(issue) => {
-      let failure = NativeLocalValuesExecutionPublicationIssue::Preparation(issue)
+      let failure = NativeLocalValuesExecutionPublicationIssue::Preparation(
+        issue,
+      )
       let returned_work = work.close()
       operation.finish_original_business(
         Err(failure),
@@ -349,9 +372,17 @@ pub async fn NativeLocalJournalCapture::publish_original_terminal_content(
             original_publication_capacity_failure(failure) is Some(confirmed) &&
             return_unpublished_model_content(operation, custody, retain) {
             self.defer_returned_model_result_failure(
-              operation, work.start, publisher, reference, run.compiled, [],
-              confirmed, Some(retain), returned_source_credentials=[],
-            ) |> ignore
+              operation,
+              work.start,
+              publisher,
+              reference,
+              run.compiled,
+              [],
+              confirmed,
+              Some(retain),
+              returned_source_credentials=[],
+            )
+            |> ignore
           }
         },
       )

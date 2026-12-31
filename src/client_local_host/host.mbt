@@ -430,8 +430,9 @@ fn open_checked_local_host(
         match acquisition_ledger {
           Some(ledger) =>
             @strategy.open_source_inputs_dag(graph, [captured], ledger).map_err(issue => {
-              @publication_host.ClientRunOpenIssue::Run(issue)
-            })
+                @publication_host.ClientRunOpenIssue::Run(issue)
+              },
+            )
           None =>
             @publication_host.open_prepared_captured_client_run(
               prepared, captured, limits,

@@ -83,7 +83,9 @@ pub fn[I] prepare_request_serialization_compilation(
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.compiled_program is Some(prepared) &&
-    @publication_host.client_serialization_plan_matches_program(component, prepared) &&
+    @publication_host.client_serialization_plan_matches_program(
+      component, prepared,
+    ) &&
     owner.program_compilation is None &&
     !owner.program_body_attempted &&
     owner.program_artifact_work is None &&
@@ -111,8 +113,18 @@ pub fn[I] prepare_request_serialization_compilation(
   }
   match owner.program_domain_compilation_inputs {
     Some(
-      RequestSerializationGraph(old_manifests, old_limits, old_contracts, old_component)
-      | RequestSerializationCompilation(old_manifests, old_limits, old_contracts, old_component),
+      RequestSerializationGraph(
+        old_manifests,
+        old_limits,
+        old_contracts,
+        old_component,
+      )
+      | RequestSerializationCompilation(
+        old_manifests,
+        old_limits,
+        old_contracts,
+        old_component,
+      ),
     ) => {
       guard physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
@@ -125,7 +137,9 @@ pub fn[I] prepare_request_serialization_compilation(
     None => ()
   }
   owner.program_domain_compilation_inputs = Some(
-    RequestSerializationCompilation(manifests, compilation_limits, contracts, component),
+    RequestSerializationCompilation(
+      manifests, compilation_limits, contracts, component,
+    ),
   )
   owner.phase = Selecting
   let result : Result[

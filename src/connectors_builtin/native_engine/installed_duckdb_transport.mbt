@@ -157,9 +157,16 @@ pub async fn InstalledNativeWholeTransport::read(
   capacity~ : @local.ClientInstalledWholeSourceCapacity,
 ) -> InstalledNativeWholeRead noraise {
   let order = match @local.installed_whole_source_read_decision(source_read) {
-    Ok(decision) => client_duckdb_order_candidate(
-      capacity, decision, source.database_schema, source.table, self.bounds.max_sql_bytes,
-    ).map_err(issue => @driver.CooperativeSourceFailure::OrderPlanningRefused(issue))
+    Ok(decision) =>
+      client_duckdb_order_candidate(
+        capacity,
+        decision,
+        source.database_schema,
+        source.table,
+        self.bounds.max_sql_bytes,
+      ).map_err(issue => {
+        @driver.CooperativeSourceFailure::OrderPlanningRefused(issue)
+      })
     Err(_) => Err(@driver.CooperativeSourceFailure::Capture)
   }
   let order = match order {

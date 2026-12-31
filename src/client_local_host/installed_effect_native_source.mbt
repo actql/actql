@@ -421,7 +421,8 @@ pub fn prepared_installed_effect_managed_whole_source(
   ClientInstalledManagedRunIssue,
 ] {
   match prepared_installed_effect_saved_source_receiver(plan, occurrence) {
-    Ok(RestoredWhole(source)) => Ok((source.original, source.acquisition, source))
+    Ok(RestoredWhole(source)) =>
+      Ok((source.original, source.acquisition, source))
     _ => Err(ForeignOriginal)
   }
 }

@@ -1047,7 +1047,9 @@ async fn native_mock_readme_content_join_adopt(
         leaf(1),
         "2099-01-03T00:00:00.000Z",
         leaf(2),
-        65536, 4096, 32,
+        65536,
+        4096,
+        32,
       ).unwrap(),
     )
   } else {
@@ -1172,7 +1174,8 @@ async fn native_mock_readme_content_join_adopt(
     assert_eq(sources.length(), 2)
     assert_true(
       @publication.result_retention_bounds_equal(
-        retention, relation.response_retention,
+        retention,
+        relation.response_retention,
       ),
     )
     Some(relation.response_retention)

@@ -52,7 +52,8 @@ pub fn prepare_checked_native_source_order(
     name_bytes: limits.max_sql_bytes,
     expression: limits.expressions,
   }
-  let kernel = match source_numeric_order(schema, owner, take.order, pushdown_limits) {
+  let kernel = match
+    source_numeric_order(schema, owner, take.order, pushdown_limits) {
     Ok(Some(kernel)) => kernel
     Ok(None) => return Err(UnsupportedShape)
     Err(issue) => return Err(Planning(issue))

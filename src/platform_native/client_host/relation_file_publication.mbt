@@ -342,7 +342,11 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     (false, None) => {
       let content = if self.model_content is Some(work) {
         guard work.generation is Some(generation) &&
-          @host.client_serialization_generation_capture_for(generation, self.compiled, self.definition)
+          @host.client_serialization_generation_capture_for(
+            generation,
+            self.compiled,
+            self.definition,
+          )
           is Some(completed) else {
           return Err(SourceBindingMismatch)
         }

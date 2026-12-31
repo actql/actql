@@ -290,7 +290,8 @@ fn prepare_native_client_local_values_work(
   }
   let source_free_terminal = content is Some(SourceFreeContent(_, _, _))
   let content_task = if source_free_terminal {
-    guard !model && !@host.prepared_client_has_checked_sources(prepared) &&
+    guard !model &&
+      !@host.prepared_client_has_checked_sources(prepared) &&
       !@host.client_compiled_run_has_infers(compiled) &&
       managed is Some(owner) &&
       @local.installed_managed_run_compilation_original(owner, prepared)
@@ -553,9 +554,12 @@ fn prepare_native_client_local_values_work(
     publication_invocation: invocation,
     publication: None,
   }
-  let scheduled_model = match
-    (terminal_content, content, scheduled_model) {
-    (Some(content), Some(ModelContentRun(reads, _, publisher, retain)), Some(driver)) =>
+  let scheduled_model = match (terminal_content, content, scheduled_model) {
+    (
+      Some(content),
+      Some(ModelContentRun(reads, _, publisher, retain)),
+      Some(driver),
+    ) =>
       Some(
         content.with_model_driver(driver, () => {
           content.finish_model_generation(
@@ -573,9 +577,11 @@ fn prepare_native_client_local_values_work(
         }),
       )
     (Some(content), Some(SourceFreeContent(_, publisher, retain)), None) =>
-      Some(content.with_model_driver((_, _) => None, () => {
-        content.finish_source_free_generation(work, publisher, retain)
-      }))
+      Some(
+        content.with_model_driver((_, _) => None, () => {
+          content.finish_source_free_generation(work, publisher, retain)
+        }),
+      )
     _ => scheduled_model
   }
   let tasks = @local.open_source_free_local_tasks_guarded(
@@ -711,9 +717,16 @@ pub fn NativeClientValuesWork::publication_limits(
   max_payload_bytes : Int32,
 ) -> (@execution.RetainedRowDecodeLimits, @host.PublicationOutputExportLimits)? {
   guard self.requirements is Some(original) else { return None }
-  original.publication_limits(self.prepared, max_payload_bytes).map(pair => {
+  original
+  .publication_limits(self.prepared, max_payload_bytes)
+  .map(pair => {
     let (rows, limits) = pair
-    (rows, self.terminal_content.bind(content => content.result_limits).unwrap_or(limits))
+    (
+      rows,
+      self.terminal_content
+      .bind(content => content.result_limits)
+      .unwrap_or(limits),
+    )
   })
 }
 

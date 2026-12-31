@@ -389,7 +389,9 @@ fn retained_effect_source_store(
     .unwrap()
   stop_custodies.push((stop_custody, store))
   if custody_probe is Some(probe) {
-    let loan = consumer.prepare_result_export(resident_compute_limits()).unwrap()
+    let loan = consumer
+      .prepare_result_export(resident_compute_limits())
+      .unwrap()
     assert_eq(loan.next().unwrap(), Some("[{\"id\":3}"))
     probe.result = Some(loan)
     let lost = Ref(false)

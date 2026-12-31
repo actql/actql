@@ -38,8 +38,11 @@ async fn InstalledNativeWholeTransport::validated_query(
     WholeSource(fallback) => return Ok(WholeInput(fallback))
     OrderedSource(candidate) => candidate
   }
-  let fallback = reason =>
-    Ok(WholeInput(OrderedFallback(query.pushdown_steps, ResidualReason(reason))))
+  let fallback = reason => {
+    Ok(
+      WholeInput(OrderedFallback(query.pushdown_steps, ResidualReason(reason))),
+    )
+  }
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let bounds = self.bounds.result
   guard ordered_validation_remainder(bounds, query.count, self.width)
@@ -162,7 +165,8 @@ async fn InstalledNativeWholeTransport::validated_query(
       guard active() else {
         return Err(CooperativeAcquisition(SourceNotCurrent))
       }
-      if value is WholeInput(OrderedFallback(_, @local.OrderedCompanionCapacity(_))) {
+      if value
+        is WholeInput(OrderedFallback(_, @local.OrderedCompanionCapacity(_))) {
         // The witness has already used one row and three cells. A full
         // response must still fit this Read's remaining physical allowance.
         if n > after_witness.max_rows {

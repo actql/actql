@@ -45,7 +45,9 @@ pub fn prepare_completion(
     contracts,
     sequence,
     retained_ids: retained_ids.copy(),
-    input_origins: declared_completion_input_origins(@lower.sequence_owner(sequence)),
+    input_origins: declared_completion_input_origins(
+      @lower.sequence_owner(sequence),
+    ),
     selected_step: None,
     selected_terminal_step: None,
     serialization_output: None,

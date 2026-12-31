@@ -35,8 +35,21 @@ pub fn prepare_installed_capture_plan_for_sources(
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_capture_plan_for_sources_owned(
-    prepared, request, sources, transport, scratch, contracts, values, fragment, ordered,
-    retained_output, provider_factory, query_time, invocation, compute_engine, None,
+    prepared,
+    request,
+    sources,
+    transport,
+    scratch,
+    contracts,
+    values,
+    fragment,
+    ordered,
+    retained_output,
+    provider_factory,
+    query_time,
+    invocation,
+    compute_engine,
+    None,
   )
 }
 
@@ -52,7 +65,9 @@ fn prepare_installed_capture_plan_for_sources_owned(
   fragment : String?,
   ordered : String?,
   retained_output : Bool,
-  provider_factory : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider],
+  provider_factory : (@execution.ExecutionCapacity) -> Array[
+    @local.ManagedProvider,
+  ],
   query_time : @publication_host.ClientQueryTimePreparation?,
   invocation : ClientInstalledCapturePlanInvocation?,
   compute_engine : @connector.CapabilityDescription?,
@@ -96,7 +111,9 @@ fn prepare_installed_capture_plan_for_sources_owned(
     source_capacities,
     direct_occurrences=Some(direct),
     retained_output~,
-    prepare_providers=_ => Ok(installed_content_provider_factory(provider_factory, terminal)),
+    prepare_providers=_ => {
+      Ok(installed_content_provider_factory(provider_factory, terminal))
+    },
     content=match terminal {
       Some(original) => BoundPureContent(original.component)
       None => NoEffectContent

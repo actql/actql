@@ -63,7 +63,12 @@ fn original_source_result_contexts(
   ] = []
   for index, generation in generations {
     let (retention, input_relation_cids, policy) = match generated {
-      Some((binding, retention)) if native_content_result_port_matches(graph, index, binding.task, binding.target) => (retention, [binding.input], binding.policy)
+      Some((binding, retention)) if native_content_result_port_matches(
+          graph,
+          index,
+          binding.task,
+          binding.target,
+        ) => (retention, [binding.input], binding.policy)
       _ => (retention, input_relation_cids, policy)
     }
     results.push({

@@ -120,7 +120,9 @@ fn NativeLookupPreparation::prepare_evidence(
     limits.identity.wire.max_depth,
   )
   .map(relation => relation.response_retention)
-  .map_err(issue => SourceProof("LocalOriginalLookupLeftArtifactUnavailable", issue))
+  .map_err(issue => {
+    SourceProof("LocalOriginalLookupLeftArtifactUnavailable", issue)
+  })
 }
 
 ///|
@@ -282,7 +284,9 @@ fn NativeSavedLookupReceipt::restore(
     raise NativeSavedLookupRefusal::LookupBinding
   }
   let pages = match
-    in_read(() => read_work.read_model_lookup_pages(connection, snapshot, limits)) {
+    in_read(() => {
+      read_work.read_model_lookup_pages(connection, snapshot, limits)
+    }) {
     Ok(originals) => originals
     Err(issue) => raise NativeSavedLookupRefusal::LookupJournal(issue)
   }

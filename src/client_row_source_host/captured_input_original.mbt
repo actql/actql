@@ -263,8 +263,7 @@ fn row_captured_input_fence(
         (allow_dag || physical.allocation is RowOwned(_)) else {
         return false
       }
-      live_row_captured_input_allocation(capture, physical)
-      is Some(holding) &&
+      live_row_captured_input_allocation(capture, physical) is Some(holding) &&
       physical_equal(holding, original)
     }
     BorrowedQuery(_, _, _, owner, token, holding) =>

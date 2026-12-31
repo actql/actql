@@ -62,7 +62,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   quantum : Int32,
   max_rounds : Int32,
   current_time : () -> String,
-  scheduled_content~ : (NativeLocalScheduledContent, (NativeLocalValuesPublicationStage) -> Unit)?,
+  scheduled_content~ : (
+    NativeLocalScheduledContent,
+    (NativeLocalValuesPublicationStage) -> Unit,
+  )?,
   decision_store~ : @publication_store.Store? = None,
   keyed_publisher~ : NativeLocalPublisherBinding? = None,
   project_file_site~ : NativeLocalSiteInventory? = None,
@@ -509,7 +512,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   }
   guard @local.installed_managed_capture_publication_geometry_original(
       managed, prepared, request,
-    ) is Some((_, rows, entries, evidence_entries)) else {
+    )
+    is Some((_, rows, entries, evidence_entries)) else {
     return refuse(Configuration)
   }
   let plan = ManagedSourceFileExecution(rows, entries, evidence_entries)
@@ -531,20 +535,30 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }
     },
   )
-  let (setup, run, _) = (if pre_captured is Some(_) {
-    @local.open_installed_managed_capture_host(
-      managed, prepared, request, captured_inputs, bind_compute~,
-    )
-  } else {
-    @local.open_installed_managed_pending_capture_host(
-      managed, prepared, request,
-      keyed=keyed.map(value => value.0.acquisition),
-      bind_compute~,
-    )
-  }) catch {
+  let (setup, run, _) = try {
+    if pre_captured is Some(_) {
+      @local.open_installed_managed_capture_host(
+        managed,
+        prepared,
+        request,
+        captured_inputs,
+        bind_compute~,
+      )
+    } else {
+      @local.open_installed_managed_pending_capture_host(
+        managed,
+        prepared,
+        request,
+        keyed=keyed.map(value => value.0.acquisition),
+        bind_compute~,
+      )
+    }
+  } catch {
     issue => return refuse(InstalledCapture(issue))
   }
-  let capture_at = fn(index : Int32) -> Result[NativeRelationSourceCapture, NativeClientSourceWorkIssue] {
+  let capture_at = fn(
+    index : Int32,
+  ) -> Result[NativeRelationSourceCapture, NativeClientSourceWorkIssue] {
     if borrowed_reads is Some(received) && received[index] is Some(capture) {
       return Ok(BorrowedCapture(capture))
     }
@@ -563,12 +577,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     definition,
     source: match resumed {
       Some((recovery, _)) => RestoredWhole(restored, recovery.snapshots)
-      None =>
-        Managed(
-          () => received_count,
-          capture_at,
-          close_sources,
-        )
+      None => Managed(() => received_count, capture_at, close_sources)
     },
     run: Some(run),
     source_usage: pre_captured.map(value => value.0).unwrap_or(diagnostic_usage),
@@ -879,15 +888,17 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             return Err(@local.Fenced)
           }
           let receipt = match (start, resumed) {
-            (FirstValuesStart(first), None) if work.bind_lookup_first_start(first) =>
-              LiveLookupReceipt
+            (FirstValuesStart(first), None) if work.bind_lookup_first_start(
+                first,
+              ) => LiveLookupReceipt
             (ResumedModelValuesStart(original), Some((recovery, _))) =>
-              match native_saved_lookup_read_work(
-                work,
-                results.works,
-                original.owner,
-                access.base.connection,
-              ) {
+              match
+                native_saved_lookup_read_work(
+                  work,
+                  results.works,
+                  original.owner,
+                  access.base.connection,
+                ) {
                 Some(reader) => SavedLookupReceipt(recovery, reader)
                 None => {
                   acquisition_failure = Some((FileWorkSourceBinding, None))
@@ -1006,9 +1017,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         keyed_publisher is Some(publisher) else {
         return refuse(FileWorkSourceBinding)
       }
-      Some(content.with_model_driver((_, _) => None, () => {
-        content.finish_captured_generation(owner, publisher, retain)
-      }))
+      Some(
+        content.with_model_driver((_, _) => None, () => {
+          content.finish_captured_generation(owner, publisher, retain)
+        }),
+      )
     }
     None => scheduled_model
   }
@@ -1083,10 +1096,15 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         (None, Some(failure)) => failure
         (None, None) =>
           (
-            owner.model_content.bind(content => content.model_issue)
+            owner.model_content
+            .bind(content => content.model_issue)
             .unwrap_or_else(() => {
-              model_failure_holder.bind(value => value.val).unwrap_or(
-                LocalExecution(@local.local_values_execution_failure_issue(failure)),
+              model_failure_holder
+              .bind(value => value.val)
+              .unwrap_or(
+                LocalExecution(
+                  @local.local_values_execution_failure_issue(failure),
+                ),
               )
             }),
             None,

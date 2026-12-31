@@ -127,13 +127,7 @@ pub fn start_model_output_preparation(
     }
   }
   state.output_uses += 1
-  Ok({
-    execution,
-    materialization,
-    port,
-    completed: None,
-    reclaimed: false,
-  })
+  Ok({ execution, materialization, port, completed: None, reclaimed: false, })
 }
 
 ///|

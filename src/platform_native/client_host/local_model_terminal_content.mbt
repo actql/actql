@@ -194,12 +194,13 @@ fn NativeLocalScheduledContent::finish_source_free_generation(
     physical_equal(work.definition, publisher.definition) else {
     return Err(ModelContent(TerminalContentOriginal))
   }
-  let owner : NativeScheduledContentOwner[Unit] = SourceFreeRequest(work, retain)
+  let owner : NativeScheduledContentOwner[Unit] = SourceFreeRequest(
+    work, retain,
+  )
   try {
-    self.finish_generation(
-      publisher, owner,
-      () => work.require_current() is Ok(_) && publisher.current(),
-    )
+    self.finish_generation(publisher, owner, () => {
+      work.require_current() is Ok(_) && publisher.current()
+    })
     Ok(())
   } catch {
     NativeScheduledContentSourceStop(issue) => Err(issue)
@@ -238,7 +239,12 @@ fn native_model_content_result_binding(
   let result = @host.client_compiled_run_serialization(compiled).bind(component => {
     let target = @pipeline_typing.Step(component.step)
     for index in 0..<@strategy.graph_result_count(graph) {
-      if native_content_result_port_matches(graph, index, component.task, target) {
+      if native_content_result_port_matches(
+          graph,
+          index,
+          component.task,
+          target,
+        ) {
         return Some((component.task, target))
       }
     }
@@ -269,7 +275,6 @@ fn native_model_content_result_binding(
   )
 }
 
-
 ///|
 fn native_content_result_port_matches(
   graph : @strategy.CheckedDAG,
@@ -279,5 +284,8 @@ fn native_content_result_port_matches(
 ) -> Bool {
   @strategy.graph_result_task(graph, index) == Some(task) &&
   @strategy.graph_result_occurrence(graph, index) is Some(original) &&
-  @results.target(@results.port_result(@execution.managed_result_occurrence_port(original))) == target
+  @results.target(
+    @results.port_result(@execution.managed_result_occurrence_port(original)),
+  ) ==
+  target
 }

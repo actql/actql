@@ -805,7 +805,8 @@ pub fn select_generated_sequence_range(
   first : Int32,
   last : Int32,
 ) -> GeneratedSequence? {
-  guard generated.selected_steps is None && last >= first &&
+  guard generated.selected_steps is None &&
+    last >= first &&
     last < generated_sequence_step_count(generated) else {
     return None
   }

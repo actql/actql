@@ -144,9 +144,7 @@ fn[T] original_read_child(
 }
 
 ///|
-fn[T] original_read_children_current(
-  claim : FundedReadClaim[T],
-) -> Bool {
+fn[T] original_read_children_current(claim : FundedReadClaim[T]) -> Bool {
   guard claim.children is Some(group) &&
     !(claim.phase is Reclaimed) &&
     claim.descriptor.ledger.original_inventory is Some(_) else {

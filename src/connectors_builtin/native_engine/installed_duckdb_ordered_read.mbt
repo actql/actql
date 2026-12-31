@@ -40,14 +40,18 @@ fn client_duckdb_order_candidate(
 ) -> Result[ClientDuckDBOrderPlan, @planning.QueryPlanningIssue] {
   let steps = decision.pushdown_steps()
   guard decision.delivery is @strategy_view.OrderedCandidate(candidate) else {
-    return Ok(WholeSource(
-      match @local.installed_whole_order_stopping_reason(decision) {
-        Some(reason) => OrderedFallback(steps, reason)
-        None => NoOrderedCandidate
-      },
-    ))
+    return Ok(
+      WholeSource(
+        match @local.installed_whole_order_stopping_reason(decision) {
+          Some(reason) => OrderedFallback(steps, reason)
+          None => NoOrderedCandidate
+        },
+      ),
+    )
   }
-  let refusal = reason => Ok(WholeSource(OrderedFallback(steps, ResidualReason(reason))))
+  let refusal = reason => {
+    Ok(WholeSource(OrderedFallback(steps, ResidualReason(reason))))
+  }
   let source = @local.installed_whole_source_original(capacity)
   let acquisition = @local.installed_whole_source_acquisition(capacity)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
@@ -61,36 +65,40 @@ fn client_duckdb_order_candidate(
   }
   // The bounded output quote covers immediate scalar cells only.
   for index in 0..<width {
-    match @schema.field_contract(@schema.field_at(schema, index).unwrap()).shape {
+    match
+      @schema.field_contract(@schema.field_at(schema, index).unwrap()).shape {
       @contract.Number | @contract.Boolean => ()
       _ => return refusal(SemanticMismatch)
     }
   }
-  let order = match @duckdb_input.prepare_checked_native_source_order(
-    source,
-    @row_source_host.row_input_bound_owner(acquisition),
-    candidate.take,
-    steps,
-    {
-      max_entries: limits.retention.max_work,
-      max_sql_bytes: sql_bytes,
-      expressions: {
-        max_nodes: limits.retention.max_nodes,
-        max_work: limits.retention.max_work,
-        max_depth: limits.retention.max_depth,
-        max_literal_nodes: limits.retention.max_nodes,
-        max_literal_text_bytes: limits.retention.max_text_bytes,
+  let order = match
+    @duckdb_input.prepare_checked_native_source_order(
+      source,
+      @row_source_host.row_input_bound_owner(acquisition),
+      candidate.take,
+      steps,
+      {
+        max_entries: limits.retention.max_work,
+        max_sql_bytes: sql_bytes,
+        expressions: {
+          max_nodes: limits.retention.max_nodes,
+          max_work: limits.retention.max_work,
+          max_depth: limits.retention.max_depth,
+          max_literal_nodes: limits.retention.max_nodes,
+          max_literal_text_bytes: limits.retention.max_text_bytes,
+        },
       },
-    },
-  ).bind(order => order.render(database_schema, table)) {
+    ).bind(order => order.render(database_schema, table)) {
     Ok(value) => value
     Err(Planning(issue)) => return Err(issue)
     Err(Limit | InvalidLimits) => return refusal(ImplementationUnavailable)
     Err(_) => return refusal(SemanticMismatch)
   }
   guard @row_source_host.row_input_ordered_output_context(
-    acquisition, candidate.take.output_step,
-  ) is Ok(completion) else {
+      acquisition,
+      candidate.take.output_step,
+    )
+    is Ok(completion) else {
     return refusal(SemanticMismatch)
   }
   Ok(OrderedSource({ acquisition, query: order, completion, }))
@@ -151,9 +159,14 @@ fn reserve_ordered_read(
     }) {
     Ok(value) => value
     Err(issue) if issue.is_memory_limit() =>
-      return Ok(WholeInput(
-        OrderedFallback(query.pushdown_steps, @local.OrderedCompanionCapacity(issue)),
-      ))
+      return Ok(
+        WholeInput(
+          OrderedFallback(
+            query.pushdown_steps,
+            @local.OrderedCompanionCapacity(issue),
+          ),
+        ),
+      )
     Err(issue) => return Err(issue)
   }
   let output = match
@@ -167,19 +180,21 @@ fn reserve_ordered_read(
     Err(_) => return Err(@row_source_host.InvalidSpecification)
   }
   retained.val = Some(output)
-  Ok(OrderedInput({
-    run,
-    companion,
-    acquisition,
-    query,
-    completion,
-    output,
-    expected: slice.to_int(),
-    cells: cells.to_int(),
-    physical: None,
-    finished: false,
-    validation,
-  }))
+  Ok(
+    OrderedInput({
+      run,
+      companion,
+      acquisition,
+      query,
+      completion,
+      output,
+      expected: slice.to_int(),
+      cells: cells.to_int(),
+      physical: None,
+      finished: false,
+      validation,
+    }),
+  )
 }
 
 ///|

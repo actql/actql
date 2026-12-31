@@ -91,7 +91,9 @@ fn client_keyed_operation_lineage(
   if count > max_work {
     return Err(@strategy_view.GraphIssue::WorkLimit)
   }
-  guard @strategy_view.graph_task_operation_receiving_slot(graph, task, owner, step, 0)
+  guard @strategy_view.graph_task_operation_receiving_slot(
+      graph, task, owner, step, 0,
+    )
     is Some(slot) else {
     return Ok(None)
   }
@@ -112,9 +114,9 @@ fn client_keyed_operation_lineage(
       @strategy.graph_task_unit_index(graph, edge.producer) is Some(producer) else {
       return Err(@strategy_view.GraphIssue::ForeignPort(task, edge.input))
     }
-    return graph.checked_source_lineage(producer, edge.target, remaining).map(
-      path => Some(path),
-    )
+    return graph
+      .checked_source_lineage(producer, edge.target, remaining)
+      .map(path => Some(path))
   }
   Ok(None)
 }

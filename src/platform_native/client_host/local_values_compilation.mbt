@@ -194,29 +194,30 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
   returned : () -> Unit,
   source_free_max_work~ : Int32? = None,
   requirements~ : @local.ClientLocalRequirements? = None,
-) -> Result[
-  NativeLocalAdoptedComputation,
-  NativeLocalComputationRequestIssue,
-] {
+) -> Result[NativeLocalAdoptedComputation, NativeLocalComputationRequestIssue] {
   if captured {
     return admit_original_local_capture_request(owner, request, body, returned)
-    .map(managed => { managed, content: None })
-    .map_err(issue => ComputationCaptureRequest(issue))
+      .map(managed => { managed, content: None, })
+      .map_err(issue => ComputationCaptureRequest(issue))
   }
   if @host.client_compiled_run_serialization(self.compiled) is Some(component) {
-    let content = NativeLocalScheduledContent::new(self.compiled, component.task)
-    return adopt_original_terminal_content_request(
-      owner,
-      input,
-      request,
+    let content = NativeLocalScheduledContent::new(
       self.compiled,
-      self.definition,
-      contracts,
-      content,
-      body,
-      returned,
-    ).map(managed => { managed, content: Some(content) })
-    .map_err(issue => ComputationTerminalRequest(issue))
+      component.task,
+    )
+    return adopt_original_terminal_content_request(
+        owner,
+        input,
+        request,
+        self.compiled,
+        self.definition,
+        contracts,
+        content,
+        body,
+        returned,
+      )
+      .map(managed => { managed, content: Some(content), })
+      .map_err(issue => ComputationTerminalRequest(issue))
   }
   adopt_original_local_values_request(
     owner,
@@ -226,7 +227,8 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
     self,
     source_free_max_work~,
     requirements~,
-  ).map(managed => { managed, content: None })
+  )
+  .map(managed => { managed, content: None, })
   .map_err(issue => ComputationValuesRequest(issue))
 }
 

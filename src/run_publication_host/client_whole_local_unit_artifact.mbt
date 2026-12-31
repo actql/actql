@@ -218,7 +218,9 @@ pub fn prepare_client_whole_local_unit_publication(
       let geometry = match
         @acquisition.parameterized_request_canonical_geometry(
           @acquisition.source_acquisition_request(acquisition),
-          max_bytes, max_nodes, max_depth,
+          max_bytes,
+          max_nodes,
+          max_depth,
         ) {
         Ok(value) => value
         Err(_) => return Err(Invocation(Encoding))

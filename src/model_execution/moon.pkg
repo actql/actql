@@ -27,7 +27,7 @@ import {
 }
 
 import {
-  "actql/actql/model_execution/fixtures/original_inputs" @original_inputs,
+  "actql/actql/model_execution/fixtures/original_inputs",
   "actql/actql/carrier_contract" @carrier,
   "actql/actql/connectors/local",
   "actql/actql/relation_evidence" @evidence,

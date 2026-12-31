@@ -198,7 +198,9 @@ fn[T, ScopeIssue] NativeScheduledContentOwner::in_request(
   action : () -> T raise Error,
 ) -> T raise Error {
   match self {
-    ActiveRequest(_, _, _, _) | CapturedRequest(_, _) | SourceFreeRequest(_, _) => action()
+    ActiveRequest(_, _, _, _)
+    | CapturedRequest(_, _)
+    | SourceFreeRequest(_, _) => action()
     BorrowRequest(journal, ports, _) => ports.with_request(journal, action)
   }
 }
@@ -212,7 +214,9 @@ fn[T, ScopeIssue] NativeScheduledContentOwner::require_content(
     Ok(value) => value
     Err(issue) =>
       match self {
-        ActiveRequest(_, _, _, _) | CapturedRequest(_, _) | SourceFreeRequest(_, _) =>
+        ActiveRequest(_, _, _, _)
+        | CapturedRequest(_, _)
+        | SourceFreeRequest(_, _) =>
           raise NativeScheduledContentSourceStop(
             match issue {
               TerminalContentCapacity => FileWorkControlQuote
@@ -272,8 +276,13 @@ fn[ScopeIssue] NativeScheduledContentOwner::input_evidence(
       }
       let { input, receipt, limits, .. } = completion
       @host.bind_client_acquired_serialization_input_identity(
-        work.compiled, input, receipt, original,
-        limits.contract_bytes, limits.contract_nodes, limits.contract_depth,
+        work.compiled,
+        input,
+        receipt,
+        original,
+        limits.contract_bytes,
+        limits.contract_nodes,
+        limits.contract_depth,
       )
     }
     SourceFreeRequest(work, _) => {
@@ -287,8 +296,12 @@ fn[ScopeIssue] NativeScheduledContentOwner::input_evidence(
       }
       let { input, receipt, limits, .. } = completion
       @host.bind_client_serialization_input_identity(
-        work.compiled, input, receipt,
-        limits.contract_bytes, limits.contract_nodes, limits.contract_depth,
+        work.compiled,
+        input,
+        receipt,
+        limits.contract_bytes,
+        limits.contract_nodes,
+        limits.contract_depth,
       )
     }
     BorrowRequest(_, _, Acquired(evidence)) => {
@@ -335,17 +348,29 @@ fn[ScopeIssue] NativeScheduledContentOwner::fund(
       work.grow_publication_identity(0L, capacity, coheld=true)
     SourceFreeRequest(work, _) => work.fund_scheduled_content(capacity)
     BorrowRequest(_, _, Acquired(evidence)) => return evidence.grow(capacity)
-    BorrowRequest(_, _, Model(work, run, plan, _)) => {
-      match @local.reserve_effect_unit_publication_capacity(run, plan, work.request, capacity) {
+    BorrowRequest(_, _, Model(work, run, plan, _)) =>
+      match
+        @local.reserve_effect_unit_publication_capacity(
+          run,
+          plan,
+          work.request,
+          capacity,
+        ) {
         Ok(_) => return
-        Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(Installed(issue))
+        Err(issue) =>
+          raise NativeLocalDirectFileEffectIssue::Evidence(Installed(issue))
       }
-    }
   }
   match funded {
     Ok(_) => ()
-    Err(InstalledRun(Resource(Resource(ExecutionLimit | RetentionLimit)) as limits)) =>
-      raise NativeScheduledContentSourceStop(ModelContent(TerminalContentPlan(limits)))
+    Err(
+      InstalledRun(
+        Resource(Resource(ExecutionLimit | RetentionLimit)) as limits,
+      ),
+    ) =>
+      raise NativeScheduledContentSourceStop(
+        ModelContent(TerminalContentPlan(limits)),
+      )
     Err(issue) => raise NativeScheduledContentSourceStop(issue)
   }
 }
@@ -386,7 +411,10 @@ fn[ScopeIssue] NativeLocalScheduledContent::finish_generation(
       reference_current=current,
       retain=custody => {
         self.custody = Some(custody)
-        if owner is (ActiveRequest(_, _, _, retain) | CapturedRequest(_, retain) | SourceFreeRequest(_, retain)) {
+        if owner
+          is (ActiveRequest(_, _, _, retain)
+          | CapturedRequest(_, retain)
+          | SourceFreeRequest(_, retain)) {
           retain(GeneratedTerminalContent(custody))
         }
       },

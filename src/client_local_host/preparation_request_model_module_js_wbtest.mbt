@@ -298,7 +298,9 @@ test "source-free Model component enters its one module after original input and
     0,
     _ => [],
     components_factory=(index, extent, prefix, _) => {
-      guard index == 0 else { abort("expected the first checked Model component") }
+      guard index == 0 else {
+        abort("expected the first checked Model component")
+      }
       calls.val += 1
       input_prefix.val = Some(prefix)
       let during = @resources.preparation_capacity_working_extents(
@@ -663,7 +665,9 @@ test "original source-free Model Host preserves the guard-distinct graph and off
     0,
     _ => [],
     components_factory=(index, _, prefix, _) => {
-      guard index == 0 else { abort("expected the first checked Model component") }
+      guard index == 0 else {
+        abort("expected the first checked Model component")
+      }
       original_prefix.val = Some(prefix)
       let provider = @infer_host.composed_local_provider(
         occurrence,
@@ -784,15 +788,17 @@ test "original source-free Model Host preserves the guard-distinct graph and off
     foreign_prepared,
   ).unwrap()
   let foreign_prefix = select_installed_model_component(
-    prepare_client_local_sequences(
-      foreign_prepared,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-    ).unwrap()[@publication_host.client_infer_occurrence_coordinates(foreign_occurrence).0],
-    foreign_occurrence,
-  ).unwrap().0
+      prepare_client_local_sequences(
+        foreign_prepared,
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+      ).unwrap()[@publication_host.client_infer_occurrence_coordinates(
+        foreign_occurrence,
+      ).0],
+      foreign_occurrence,
+    ).unwrap().0
   assert_eq(@execution.generated_sequence_step_count(foreign_prefix), 12)
   assert_false(
     physical_equal(

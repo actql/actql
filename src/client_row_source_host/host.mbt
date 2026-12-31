@@ -608,8 +608,7 @@ priv enum RowAllocationOwner {
 fn RowAllocationOwner::same_original(self : Self, current : Self) -> Bool {
   match (self, current) {
     (Unallocated, Unallocated) => true
-    (RowOwned(original), RowOwned(actual)) =>
-      physical_equal(original, actual)
+    (RowOwned(original), RowOwned(actual)) => physical_equal(original, actual)
     (CapturedTaskOwned(original, task), CapturedTaskOwned(actual, actual_task)) =>
       physical_equal(original, actual) && task == actual_task
     _ => false

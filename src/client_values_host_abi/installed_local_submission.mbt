@@ -195,7 +195,9 @@ fn InstalledLocalSubmission::close(
       .close_operation()
       .bind(_ => {
         self.file
-        .close_request_scope(self.scope, self.managed, () => self.forget_managed())
+        .close_request_scope(self.scope, self.managed, () => {
+          self.forget_managed()
+        })
         .map_err(issue => RequestScope(issue))
       })
     },
@@ -1210,10 +1212,7 @@ fn InstalledLocalSubmission::adopt_run(
   prepare_capture : ((
     @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
     @installed_host.NativeLocalValuesRunDefinition,
-  ) -> Result[
-    Unit,
-    InstalledLocalSubmissionIssue,
-  ])?,
+  ) -> Result[Unit, InstalledLocalSubmissionIssue])?,
   source_free_max_work~ : Int32? = None,
   requirements~ : @client.ClientLocalRequirements? = None,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
@@ -1626,10 +1625,7 @@ async fn InstalledLocalSubmission::run_computation(
       ((
         @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
         @installed_host.NativeLocalValuesRunDefinition,
-      ) -> Result[
-        Unit,
-        InstalledLocalSubmissionIssue,
-      ])?,
+      ) -> Result[Unit, InstalledLocalSubmissionIssue])?,
       @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],
     ) = match selected {
       Some(Model(_, _) | TerminalContent(_)) =>

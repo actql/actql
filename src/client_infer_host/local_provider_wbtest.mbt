@@ -175,7 +175,9 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
   let foreign_occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     foreign_prepared,
   ).unwrap()
-  let foreign_suffix = fixture_model_segments(foreign_prepared, foreign_occurrence).1.unwrap()
+  let foreign_suffix = fixture_model_segments(
+    foreign_prepared, foreign_occurrence,
+  ).1.unwrap()
   let foreign = @relation.prepare_generated_sequence(
     contracts,
     @relation.generated_prepared_sequence(foreign_suffix),
@@ -340,7 +342,9 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
         @local.Assertion,
       ),
     )
-    let foreign_prefix = fixture_model_segments(foreign_prepared, foreign_occurrence).0
+    let foreign_prefix = fixture_model_segments(
+        foreign_prepared, foreign_occurrence,
+      ).0
     let boundary = @publication_host.client_infer_occurrence_coordinates(
         occurrence,
       ).2

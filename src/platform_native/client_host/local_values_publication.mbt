@@ -100,16 +100,29 @@ pub fn NativeClientValuesWork::publication_invocation(
     let issued = match self.terminal_content {
       None =>
         @local.issue_program_publication_invocation(
-          owner, self.prepared, self.compiled, self.definition, policy,
-          max_wire_bytes, max_nodes, max_depth,
+          owner,
+          self.prepared,
+          self.compiled,
+          self.definition,
+          policy,
+          max_wire_bytes,
+          max_nodes,
+          max_depth,
         )
       Some(content) => {
         guard content.generation is Some(generation) else {
           return Err(BindingMismatch)
         }
         @local.issue_scheduled_source_free_content_invocation(
-          owner, self.prepared, self.compiled, self.definition, self.run,
-          generation, max_wire_bytes, max_nodes, max_depth,
+          owner,
+          self.prepared,
+          self.compiled,
+          self.definition,
+          self.run,
+          generation,
+          max_wire_bytes,
+          max_nodes,
+          max_depth,
         )
       }
     }
@@ -340,7 +353,12 @@ fn local_values_publication_context_matches(
       return false
     }
     let matches = match content {
-      Some(binding) if native_content_result_port_matches(graph, index, binding.task, binding.target) =>
+      Some(binding) if native_content_result_port_matches(
+          graph,
+          index,
+          binding.task,
+          binding.target,
+        ) =>
         result.input_relation_cids is [input] &&
         input == binding.input &&
         result.effective_data_policy_cid == binding.policy
@@ -548,8 +566,11 @@ pub fn NativeClientValuesWork::prepare_local_publication(
         Some(content) => {
           guard content.generation is Some(generation) &&
             @host.client_serialization_generation_capture_for(
-              generation, self.compiled, self.definition,
-            ) is Some(original) else {
+              generation,
+              self.compiled,
+              self.definition,
+            )
+            is Some(original) else {
             return Err(BindingMismatch)
           }
           [original]

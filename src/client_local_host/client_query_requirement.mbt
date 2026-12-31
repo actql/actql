@@ -347,7 +347,8 @@ fn installed_local_query_guard_rows(
       None => Some(fallback_rows)
       Some(bound) =>
         match @planning.query_acquisition_source_evidence_facts(query) {
-          Some(facts) => installed_registered_source_rows(bound, facts.source_ref)
+          Some(facts) =>
+            installed_registered_source_rows(bound, facts.source_ref)
           None => None
         }
     }

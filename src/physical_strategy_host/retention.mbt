@@ -955,8 +955,7 @@ pub fn captured_task_allocation_matches(
   task : Int32,
   holding : @resources.Holding,
 ) -> Bool {
-  captured_task_original_allocation(run, task)
-  is Some(original) &&
+  captured_task_original_allocation(run, task) is Some(original) &&
   physical_equal(original, holding)
 }
 
@@ -983,9 +982,7 @@ pub fn borrow_captured_task_source_allocation(
 ) -> @resources.Holding? {
   guard captured_task_source_original_matches(run, task, source) &&
     captured_task_original_allocation(run, task) is Some(holding) &&
-    @resources.captured_allocation_available(
-      run.ledger, reservation, holding,
-    ) else {
+    @resources.captured_allocation_available(run.ledger, reservation, holding) else {
     return None
   }
   Some(holding)

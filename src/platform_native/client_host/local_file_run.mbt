@@ -734,11 +734,17 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
   }
   let original_run = (request, run.compiled, run.definition)
   let scheduled_content = @host.client_compiled_run_serialization(run.compiled).map(component => {
-    NativeLocalScheduledContent::new(run.compiled, component.task)
-  })
+      NativeLocalScheduledContent::new(run.compiled, component.task)
+    },
+  )
   let terminal_content = if scheduled_content is Some(content) {
     let provider = @local.prepare_request_terminal_content_provider(
-      parent, input, prepared, original_run, contracts, content.ports(),
+      parent,
+      input,
+      prepared,
+      original_run,
+      contracts,
+      content.ports(),
     ) catch {
       issue => return Err(refuse(Capture(false, issue)))
     }

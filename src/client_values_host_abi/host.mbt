@@ -131,8 +131,7 @@ pub(all) enum ClientValuesHostTaskCompilationIssue {
 pub fn client_values_host_compile_tasks(
   prepared : @host.PreparedClientProgram,
 ) -> Result[@host.ClientTaskCompilation, ClientValuesHostTaskCompilationIssue] {
-  let manifests = match
-    client_values_host_compilation_manifests() {
+  let manifests = match client_values_host_compilation_manifests() {
     Ok(manifests) => manifests
     Err(issue) => return Err(Manifests(issue))
   }

@@ -150,8 +150,12 @@ pub fn prepare_local_dispatch_plan(
     guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
       @strategy.graph_task_interval(graph, task) is Some(interval) &&
       @execution.borrow_generated_task_interval(
-        sequence, owner, interval.first, interval.end,
-      ) is Some(physical) else {
+        sequence,
+        owner,
+        interval.first,
+        interval.end,
+      )
+      is Some(physical) else {
       return Err(Configuration(ForeignPreparation))
     }
     physical_sequences.push(physical)

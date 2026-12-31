@@ -784,7 +784,10 @@ test "keyed Model construction retains original imported Result as its direct le
   assert_true(@pipeline.input_at(pipeline, 0) is Some(("left_rows", _)))
   assert_true(@pipeline.input_at(pipeline, 1) is Some(("remote", _)))
   assert_true(
-    prepared_client_infer_graph_measurement_storage(occurrence, native_keyed=true)
+    prepared_client_infer_graph_measurement_storage(
+      occurrence,
+      native_keyed=true,
+    )
     is Some(_),
     msg="original imported Result left metadata must remain measurable",
   )
@@ -1032,10 +1035,17 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
   ).unwrap()
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   let (check, binding) = checked_keyed_source_original(
-    prepared, Some(occurrence), 1000000,
-  ).unwrap().unwrap()
+      prepared,
+      Some(occurrence),
+      1000000,
+    )
+    .unwrap()
+    .unwrap()
   let keyed = bind_client_keyed_acquisition_original(
-    KeyedPure(prepared), prepared, check, binding,
+    KeyedPure(prepared),
+    prepared,
+    check,
+    binding,
   ).unwrap()
   let (source_stage, source_task, join_step) = client_keyed_acquisition_coordinates(
     keyed,
@@ -1043,7 +1053,11 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
   assert_true(source_stage < occurrence.stage && source_task < occurrence.task)
   assert_eq(occurrence.step, 0)
   let slot = @strategy_view.graph_task_operation_receiving_slot(
-    prepared.graph, occurrence.task, occurrence.preparation, 0, 0,
+    prepared.graph,
+    occurrence.task,
+    occurrence.preparation,
+    0,
+    0,
   ).unwrap()
   assert_eq(
     @strategy.graph_task_input_origin_at(prepared.graph, occurrence.task, slot),
@@ -1051,13 +1065,18 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
   )
   assert_true(
     @strategy_view.graph_task_operation_receiving_slot(
-      prepared.graph, occurrence.task, keyed.owner, 0, 0,
+      prepared.graph,
+      occurrence.task,
+      keyed.owner,
+      0,
+      0,
     )
     is None,
   )
-  let edges = prepared.graph.data_iter().filter(edge => {
-      edge.consumer == occurrence.task && edge.input == slot
-    }).to_array()
+  let edges = prepared.graph
+    .data_iter()
+    .filter(edge => edge.consumer == occurrence.task && edge.input == slot)
+    .to_array()
   guard edges is [original] else { fail("one authored Result input") }
   assert_eq(
     @strategy.graph_task_unit_index(prepared.graph, original.producer),
@@ -1073,24 +1092,40 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
     Some("received"),
   )
   let (_, foreign, _) = client_keyed_plan_test_inputs()
-  assert_false(client_infer_occurrence_matches_keyed_source(occurrence, foreign))
+  assert_false(
+    client_infer_occurrence_matches_keyed_source(occurrence, foreign),
+  )
   assert_true(
     client_infer_keyed_receiving_input(occurrence, foreign, ports) is None,
   )
   assert_true(
-    prepared_client_infer_graph_measurement_storage(occurrence, native_keyed=true)
+    prepared_client_infer_graph_measurement_storage(
+      occurrence,
+      native_keyed=true,
+    )
     is Some(_),
   )
   let limits = client_standard_values_sequence_limits()
   let execution = client_infer_graph_test_execution(
-    prepared, occurrence=Some(occurrence),
+    prepared,
+    occurrence=Some(occurrence),
   )
   let construction = measure_installed_client_composed_infer_graph_construction(
-    occurrence, execution, limits, 1000000, 100000, 100,
+    occurrence,
+    execution,
+    limits,
+    1000000,
+    100000,
+    100,
     keyed_native_read=Some((keyed, profile)),
   ).unwrap()
   let model = issue_installed_client_composed_infer_plan_graph(
-    occurrence, execution, limits, 1000000, 100000, 100,
+    occurrence,
+    execution,
+    limits,
+    1000000,
+    100000,
+    100,
     construction=Some(construction),
     keyed_native_read=Some((keyed, profile)),
   ).unwrap()
@@ -1280,7 +1315,8 @@ test "Effect Model source plan refuses a later Lookup behind a Model before Run 
     original_models.iter().map(pair => pair.0),
   )
   let (first, _, profile) = client_keyed_plan_test_inputs(
-    plural=true, independent=Some((true, true)),
+    plural=true,
+    independent=Some((true, true)),
   )
   let prepared = keyed_effect_original_prepared_fixture(first, 3)
   let occurrences = prepared_client_effect_infer_occurrences(prepared).unwrap()
@@ -1288,26 +1324,40 @@ test "Effect Model source plan refuses a later Lookup behind a Model before Run 
   let bounds = run_materials_limits()
   let graphs = []
   for occurrence in occurrences {
-    let keyed = select_client_effect_model_keyed_acquisition(prepared, occurrence)
-      .unwrap().unwrap()
+    let keyed = select_client_effect_model_keyed_acquisition(
+        prepared, occurrence,
+      )
+      .unwrap()
+      .unwrap()
     let execution = client_infer_graph_test_execution(
-      occurrence.owner, occurrence=Some(occurrence),
+      occurrence.owner,
+      occurrence=Some(occurrence),
     )
     graphs.push(
       issue_installed_client_composed_infer_plan_graph(
-        occurrence, execution, bounds.sequence, bounds.max_evidence_bytes,
-        bounds.max_evidence_nodes, bounds.max_evidence_depth,
+        occurrence,
+        execution,
+        bounds.sequence,
+        bounds.max_evidence_bytes,
+        bounds.max_evidence_nodes,
+        bounds.max_evidence_depth,
         keyed_native_read=Some((keyed, profile)),
       ).unwrap(),
     )
   }
   let graph = occurrences[0].owner.graph
   let later = client_infer_plan_lookup_task(graphs[1]).unwrap()
-  assert_true(client_infer_plan_lookup_task(graphs[0]).unwrap() < occurrences[0].task)
+  assert_true(
+    client_infer_plan_lookup_task(graphs[0]).unwrap() < occurrences[0].task,
+  )
   assert_true(occurrences[0].task < later && later < occurrences[1].task)
-  assert_true(graph.control_iter().any(edge => {
-    edge.predecessor == occurrences[0].task && edge.consumer <= later
-  }))
+  assert_true(
+    graph
+    .control_iter()
+    .any(edge => {
+      edge.predecessor == occurrences[0].task && edge.consumer <= later
+    }),
+  )
   try {
     @local_query_time.check_effect_model_approval_source_plan(
       prepared,
@@ -1386,7 +1436,10 @@ test "independent same-Unit Lookup is still pending at the earlier Model approva
     let acquisition = client_infer_plan_native_keyed_acquisition(model).unwrap()
     client_keyed_acquisition_coordinates(acquisition).unwrap()
   })
-  assert_eq(coordinates, [(first.stage, first_lookup, 1), (second.stage, later_lookup, 4)])
+  assert_eq(coordinates, [
+    (first.stage, first_lookup, 1),
+    (second.stage, later_lookup, 4),
+  ])
   let graph = first.owner.graph
   assert_eq(
     @strategy.graph_task_unit_index(graph, later_lookup),

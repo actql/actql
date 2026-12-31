@@ -41,7 +41,12 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
     let borrow_original = borrow_values ||
       (
         content is Some(component) &&
-        native_content_result_port_matches(graph, index, component.task, @pipeline_typing.Step(component.step))
+        native_content_result_port_matches(
+          graph,
+          index,
+          component.task,
+          @pipeline_typing.Step(component.step),
+        )
       )
     let bridge = match
       execution.prepare_result_export(

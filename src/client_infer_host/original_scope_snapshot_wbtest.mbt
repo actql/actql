@@ -100,7 +100,12 @@ fn original_129_snapshot_start(
   token_reservation : Int64,
   duration_ms : Int64,
   quantities : @resources.QuantityAmounts?,
-) -> (Execution, @resources.Ledger, @publication_host.ClientModelReadConsumer, @relation.GeneratedSequence) raise {
+) -> (
+  Execution,
+  @resources.Ledger,
+  @publication_host.ClientModelReadConsumer,
+  @relation.GeneratedSequence,
+) raise {
   let rows = Array::makei(129, i => {
     "{\"id\":\"r" + i.to_string() + "\",\"text\":\"hello\"}"
   })
@@ -129,7 +134,9 @@ fn original_129_snapshot_start(
   )
   let (occurrence, prefix) = original_composed_test_input(prepared)
   // Reuse the admitted 129-row sequence budget for both compilation stages.
-  let sequence = @publication_host.prepared_client_values_sequence_limits(prepared)
+  let sequence = @publication_host.prepared_client_values_sequence_limits(
+    prepared,
+  )
   assert_eq(sequence.max_rows, 129)
   let plan = fixture_checked_model_plan(
     occurrence,

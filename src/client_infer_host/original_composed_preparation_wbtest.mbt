@@ -367,7 +367,9 @@ fn original_restored_composed_test_saved(
   @publication_host.ClientInferSavedCallScope,
   @input.ClientInferRetainedInputExport,
 ) raise {
-  let (input, _, scope, binding) = call_identity_fixture_with_plan(prepared, plan)
+  let (input, _, scope, binding) = call_identity_fixture_with_plan(
+    prepared, plan,
+  )
   let completed = @input.client_infer_completed_input(input).unwrap()
   let exported = @input.export_client_infer_retained_input(completed, binding).unwrap()
   let saved = @publication_host.read_client_infer_saved_call_scope(

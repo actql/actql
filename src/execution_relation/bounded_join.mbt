@@ -834,7 +834,8 @@ pub fn start_bounded_join(
   // The bounded Join binds its original operation ports above. A fused
   // prefix can leave other inputs in the enclosing Stage.
   let completion = completion_preparation_with_origins(
-    generated, operation_completion_input_origins(owner, step),
+    generated,
+    operation_completion_input_origins(owner, step),
   )
   let port_preparation = match
     start_trusted_output_preparation(

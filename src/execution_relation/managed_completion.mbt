@@ -226,7 +226,8 @@ fn managed_completion_inputs_match(
   let owner = completion_preparation_owner(preparation)
   for slot, input in inputs {
     if !managed_input_binding_matches_task_input(input, owner, origins[slot]) ||
-      managed_input_binding_profile_cid(input) != managed_execution_profile_cid(profile) {
+      managed_input_binding_profile_cid(input) !=
+      managed_execution_profile_cid(profile) {
       return false
     }
   }

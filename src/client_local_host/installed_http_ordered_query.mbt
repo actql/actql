@@ -44,7 +44,9 @@ pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(
   guard decision.delivery is @graph.OrderedCandidate(candidate) else {
     if installed_whole_order_stopping_reason(decision) is Some(reason) {
       retain_installed_source_order_residual(
-        read, decision.pushdown_steps(), reason,
+        read,
+        decision.pushdown_steps(),
+        reason,
       )
     }
     return Ok(None)

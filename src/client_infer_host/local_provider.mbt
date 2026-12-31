@@ -258,13 +258,9 @@ pub fn composed_local_provider(
     is Some(provider) {
     return provider
   }
-  @local.managed_provider_with_inputs(_ => false, _ => None, (
-    _,
-    _,
-    _,
-    _,
-    _,
-  ) => Err(@connector.ComputeUnsupported))
+  @local.managed_provider_with_inputs(_ => false, _ => None, (_, _, _, _, _) => {
+    Err(@connector.ComputeUnsupported)
+  })
 }
 
 ///|

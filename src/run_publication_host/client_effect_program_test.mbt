@@ -1353,7 +1353,8 @@ test "two independent acquisitions retain the checked Effect graph owner" {
     assert_true(
       @run_publication_host.bind_client_effect_compiled_run(
         prepared, allowed, definition,
-      ) is Ok(_),
+      )
+      is Ok(_),
     )
     let occurrences = @run_publication_host.select_client_effect_direct_acquisition_occurrences(
       prepared, 1000000,

@@ -190,9 +190,10 @@ fn assert_mixed_model_acquisition_relations(
         "2026-11-11T00:00:01.000Z",
         "2026-11-11T00:00:02.000Z",
       ).unwrap()
-      let inline = sources.inputs[sources.ports.iter().find_first(port => {
-        port.1 == "inline"
-      }).unwrap().0]
+      let inline = sources.inputs[sources.ports
+        .iter()
+        .find_first(port => port.1 == "inline")
+        .unwrap().0]
       let program = @checked.effect_program_static_checked_computation(
         prepared.candidate,
       )

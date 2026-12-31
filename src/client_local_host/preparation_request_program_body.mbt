@@ -720,13 +720,15 @@ fn[I] retain_request_program_module_inputs(
         None =>
           owner.program_source_free.bind(plan => {
             match plan.compilation {
-              Some(@publication_host.Tasks(compilation)) => compilation.serialization
+              Some(@publication_host.Tasks(compilation)) =>
+                compilation.serialization
               _ => None
             }
           })
       }
       physical_equal(contracts, original_contracts) &&
-      selected is Some(original) && physical_equal(original, component)
+      selected is Some(original) &&
+      physical_equal(original, component)
     }
     _ => false
   }
@@ -1097,8 +1099,7 @@ fn[I] prepare_request_compilation_owned(
       }
       ModelPlanReserved
     }
-    Some(RequestSerializationCompilation(_, _, _, _)) =>
-      ContentPlanReserved
+    Some(RequestSerializationCompilation(_, _, _, _)) => ContentPlanReserved
     None => ProgramPlanReserved
   }
   let sequence = @publication_host.prepared_client_values_sequence_limits(

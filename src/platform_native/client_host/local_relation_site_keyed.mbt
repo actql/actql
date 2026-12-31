@@ -568,7 +568,10 @@ fn native_saved_lookup_read_work(
   }
   let mut selected = None
   for work in works {
-    guard work.resumption is Some({ owner: current, mode: ClaimedModel, connection: active_connection }) &&
+    guard work.resumption
+      is Some(
+        { owner: current, mode: ClaimedModel, connection: active_connection, },
+      ) &&
       native_lookup_resume_owner_matches(owner, current) else {
       continue
     }
@@ -701,7 +704,9 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
       return Err(KeyedSource(issue))
     NativeSavedLookupRefusal::LookupCapacity => return Err(FileWorkControlQuote)
     NativeSavedLookupRefusal::LookupJournal(issue) =>
-      return Err(OriginalOperation(OriginalOperation(None, StoreOperationCapture(issue))))
+      return Err(
+        OriginalOperation(OriginalOperation(None, StoreOperationCapture(issue))),
+      )
     _ => return Err(FileWorkSourceBinding)
   }
   self.keyed_lookup = Some(lookup)

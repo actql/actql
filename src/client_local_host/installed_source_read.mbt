@@ -37,10 +37,14 @@ pub fn installed_whole_order_stopping_reason(
   guard steps.any(step => step.operation is OrderBy || step.operation is Limit) else {
     return None
   }
-  Some(ResidualReason(match decision.stopped_by {
-    Residual(reason) => reason
-    _ => ImplementationUnavailable
-  }))
+  Some(
+    ResidualReason(
+      match decision.stopped_by {
+        Residual(reason) => reason
+        _ => ImplementationUnavailable
+      },
+    ),
+  )
 }
 
 ///|

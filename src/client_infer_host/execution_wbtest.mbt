@@ -657,7 +657,9 @@ fn fixture_model_segments(
   prepared : @publication_host.PreparedClientProgram,
   occurrence : @publication_host.ClientInferOccurrence,
 ) -> (@relation.GeneratedSequence, @relation.GeneratedSequence?) {
-  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(occurrence)
+  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
   let sequences = @input.prepare_client_local_sequences(
     prepared,
     infer_fixture_installed_contracts(),

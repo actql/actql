@@ -308,15 +308,24 @@ fn acquired_serialization_generation_fixture(
       ).unwrap()
     None => {
       let construction = @publication_host.measure_prepared_client_serialization_compilation_construction(
-        prepared, component, manifests,
+        prepared,
+        component,
+        manifests,
         {
-          max_facts: 1000, max_witnesses: 1000,
-          max_wire_bytes: 1000000, max_executable_plan_bytes: 1000000,
-          max_nodes: 100000, max_depth: 100,
+          max_facts: 1000,
+          max_witnesses: 1000,
+          max_wire_bytes: 1000000,
+          max_executable_plan_bytes: 1000000,
+          max_nodes: 100000,
+          max_depth: 100,
         },
       ).unwrap()
       @publication_host.issue_measured_client_serialization_compilation(
-        prepared, component, manifests, construction, nodes_out=Ref(0L),
+        prepared,
+        component,
+        manifests,
+        construction,
+        nodes_out=Ref(0L),
       ).unwrap()
     }
   }

@@ -802,7 +802,9 @@ pub fn prepare_installed_effect_managed_source_plan(
           fragment_body,
           ordered_body,
           compute_rows=Some(rows),
-          selected_acquisition=Some(task => installed_bound_task_query(graph, task)),
+          selected_acquisition=Some(task => {
+            installed_bound_task_query(graph, task)
+          }),
           complete_input_rows=Some((task, registered_rows) => {
             installed_complete_input_rows_for_task(
               graph,

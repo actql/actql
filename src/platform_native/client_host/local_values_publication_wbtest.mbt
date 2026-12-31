@@ -264,7 +264,11 @@ test "Content Result cites its checked task input and policy rather than the ori
   let graph = @host.prepared_client_graph(compiled.owner)
   let task = @strategy.graph_result_task(graph, 0).unwrap()
   let original_result = @strategy.graph_result_occurrence(graph, 0).unwrap()
-  let target = @results.target(@results.port_result(@execution.managed_result_occurrence_port(original_result)))
+  let target = @results.target(
+    @results.port_result(
+      @execution.managed_result_occurrence_port(original_result),
+    ),
+  )
   let source_policy = result.effective_data_policy_cid
   let source_input = "sha256:" + "a".repeat(64)
   let content_input = "sha256:" + "b".repeat(64)
@@ -295,8 +299,14 @@ test "Content Result cites its checked task input and policy rather than the ori
   let unknown_port = { ..original, target: @pipeline_typing.Input(-1), }
   assert_false(
     local_values_publication_context_matches(
-      compiled, definition, request, source_policy, Some([source_input]),
-      [generated], intent, content=Some(unknown_port),
+      compiled,
+      definition,
+      request,
+      source_policy,
+      Some([source_input]),
+      [generated],
+      intent,
+      content=Some(unknown_port),
     ),
   )
   for

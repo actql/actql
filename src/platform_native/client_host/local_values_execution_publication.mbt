@@ -529,12 +529,15 @@ async fn[E] NativePurePublication::stage_acquired(
         100000,
         now,
         scheduled_content=original.model_content.map(content => {
-          (content, stage => {
-            if stage is GeneratedTerminalContent(value) {
-              custody.val = Some(value)
-            }
-            retain(stage)
-          })
+          (
+            content,
+            stage => {
+              if stage is GeneratedTerminalContent(value) {
+                custody.val = Some(value)
+              }
+              retain(stage)
+            },
+          )
         }),
         decision_store=Some(store),
         keyed_publisher=Some(publisher),

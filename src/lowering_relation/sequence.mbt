@@ -173,7 +173,8 @@ pub fn prepare_sequence_for_task_interval(
   limits : SequenceLimits,
 ) -> Result[PreparedSequence, SequenceIssue] {
   let count = owner.prepared.nodes.length()
-  guard first >= 0 && end <= count &&
+  guard first >= 0 &&
+    end <= count &&
     (first < end || (count == 0 && first == 0 && end == 0)) else {
     return Err(SequenceLimit)
   }
@@ -188,7 +189,11 @@ pub fn prepare_sequence_for_task_interval(
     limits,
     completed_producer=Some(first - 1),
     infer_boundary=if barrier is Some(Infer(_)) { Some(first) } else { None },
-    serialization_boundary=if barrier is Some(Serialize(_)) { Some(first) } else { None },
+    serialization_boundary=if barrier is Some(Serialize(_)) {
+      Some(first)
+    } else {
+      None
+    },
   )
 }
 

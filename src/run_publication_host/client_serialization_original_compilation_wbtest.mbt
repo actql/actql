@@ -76,7 +76,11 @@ test "serialization final writer observation keeps original Plan and typed failu
     owner, component, manifests, limits,
   ).unwrap()
   let original = issue_measured_client_serialization_compilation(
-    owner, component, manifests, construction, nodes_out=Ref(0L),
+    owner,
+    component,
+    manifests,
+    construction,
+    nodes_out=Ref(0L),
   ).unwrap()
   let parsed = @source.parse_json_bytes_measured(
     @utf8.encode(original.plan.plan.wire),
@@ -85,7 +89,10 @@ test "serialization final writer observation keeps original Plan and typed failu
   let expected = 2L * parsed.usage.nodes.to_int64() - 1L
   let bytes = @utf8.encode(original.plan.plan.wire).length()
   let exact = measure_prepared_client_serialization_compilation_construction(
-    owner, component, manifests, { ..limits, max_executable_plan_bytes: bytes, },
+    owner,
+    component,
+    manifests,
+    { ..limits, max_executable_plan_bytes: bytes, },
   ).unwrap()
   let observed = Ref(-1L)
   let actual = issue_measured_client_serialization_compilation(
@@ -149,7 +156,11 @@ test "same serialization compiler construction bounds cover the original complet
     ),
   )
   let original = issue_measured_client_serialization_compilation(
-    owner, component, manifests, geometry, nodes_out=Ref(0L),
+    owner,
+    component,
+    manifests,
+    geometry,
+    nodes_out=Ref(0L),
   ).unwrap()
   let parsed = @source.parse_json_bytes_measured(
     @utf8.encode(original.plan.plan.wire),

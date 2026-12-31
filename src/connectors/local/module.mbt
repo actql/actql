@@ -771,12 +771,14 @@ fn local_module_relation_obligation_segment(
   for provider in installed.managed_providers {
     if managed_provider_accepts(provider, sequence) {
       guard provider.infer_relation_prefix
-        is Some({
-          prefix,
-          boundary,
-          execution: input_execution,
-          measurement: input_measurement,
-        }) &&
+        is Some(
+          {
+            prefix,
+            boundary,
+            execution: input_execution,
+            measurement: input_measurement,
+          },
+        ) &&
         boundary > 0 &&
         step < boundary &&
         physical_equal(

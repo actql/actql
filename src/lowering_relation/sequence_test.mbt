@@ -94,7 +94,9 @@ test "task interval lowers its two authored operations while retaining predecess
   let sequence = @lowering_relation.prepare_sequence_for_task_interval(
     owner, 2, 4, limits,
   ).unwrap()
-  assert_true(physical_equal(@lowering_relation.sequence_owner(sequence), owner))
+  assert_true(
+    physical_equal(@lowering_relation.sequence_owner(sequence), owner),
+  )
   assert_true(
     @lowering_relation.sequence_step(sequence, 1)
     is Some(@lowering_relation.CompletedProducerBoundary(1)),

@@ -335,7 +335,9 @@ fn installed_managed_owner_shape_supported(
       })
     (Pure(prepared), BoundPureContent(component)) =>
       serialized == [(component.task, component.step)] &&
-      @publication_host.client_serialization_plan_matches_program(component, prepared)
+      @publication_host.client_serialization_plan_matches_program(
+        component, prepared,
+      )
     (Effect(_), BoundPureContent(_)) => false
     (Effect(prepared), BoundEffectContent(original)) =>
       installed_effect_content_preparation_matches(original, prepared)
@@ -372,7 +374,8 @@ pub fn installed_source_free_requirements_original(
     value.preparation is Some(PureManaged(_, admitted)) &&
     physical_equal(admitted, prepared) &&
     value.source_free_preparation is Some(plan) &&
-    plan.owner is Pure(owner) && physical_equal(owner, prepared) &&
+    plan.owner is Pure(owner) &&
+    physical_equal(owner, prepared) &&
     plan.configuration is Some(_) else {
     return None
   }
@@ -391,7 +394,15 @@ pub fn installed_source_free_requirements_original(
       simultaneous: None,
     },
   }
-  Some((requirements, plan.installed_contracts, plan.values_body, plan.fragment_body, plan.ordered_body))
+  Some(
+    (
+      requirements,
+      plan.installed_contracts,
+      plan.values_body,
+      plan.fragment_body,
+      plan.ordered_body,
+    ),
+  )
 }
 
 ///|
@@ -705,7 +716,13 @@ fn installed_managed_run_requirements_owned(
     }
     let original = match
       prepare_installed_zero_acquisition_plan(
-        owner, installed_contracts, values_body, fragment_body, ordered_body, models, NoEffectContent,
+        owner,
+        installed_contracts,
+        values_body,
+        fragment_body,
+        ordered_body,
+        models,
+        NoEffectContent,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)

@@ -641,7 +641,14 @@ fn admit_effect_content_sources(
     return Err(mismatch)
   }
   admit_serialization_source_originals(
-    owner, component, sources, original, authority, started, completed, None,
+    owner,
+    component,
+    sources,
+    original,
+    authority,
+    started,
+    completed,
+    None,
   ).map(captured => { ..captured, effect_inputs: Some(units), })
 }
 
@@ -718,8 +725,13 @@ fn admit_serialization_source_originals(
   started : String,
   completed : String,
   keyed : ClientKeyedLookupObservation?,
-) -> Result[ClientSerializationCapturedInput, @publication.RunEvidenceValueIssue] {
-  let mismatch = @publication.RunEvidenceReferenceMismatch("content_source_owner")
+) -> Result[
+  ClientSerializationCapturedInput,
+  @publication.RunEvidenceValueIssue,
+] {
+  let mismatch = @publication.RunEvidenceReferenceMismatch(
+    "content_source_owner",
+  )
   let named_sources = []
   let mut first_source = None
   let names : Map[(Int32, String), Unit] = Map([])
@@ -808,18 +820,32 @@ fn admit_serialization_source_originals(
     let acquisition = right.lookup.left.acquisition
     let subject = @checked.source_execution_subject(acquisition.check)
     guard client_keyed_acquisition_reaches_serialization(
-        owner, acquisition, component.task, component.step,
+        owner,
+        acquisition,
+        component.task,
+        component.step,
       ) &&
       @planning.keyed_source_evidence_facts(acquisition.facts) is Some(facts) &&
-      @pipeline.input_at(@lower.pipeline(@lower.bound_preparation(acquisition.owner)), subject.input)
+      @pipeline.input_at(
+        @lower.pipeline(@lower.bound_preparation(acquisition.owner)),
+        subject.input,
+      )
       is Some((name, _)) &&
       !names.contains((subject.stage, name)) &&
-      !evidence_ids.contains(@publication.run_evidence_value_identity(right.source)) else {
+      !evidence_ids.contains(
+        @publication.run_evidence_value_identity(right.source),
+      ) else {
       return Err(mismatch)
     }
     let observed = @publication.admit_model_source_observation(
-      right.source, right.input, facts.source_ref, facts.source_contract_cid,
-      authority, facts.source_data_policy_cid, started, completed,
+      right.source,
+      right.input,
+      facts.source_ref,
+      facts.source_contract_cid,
+      authority,
+      facts.source_data_policy_cid,
+      started,
+      completed,
     )
     match observed {
       Ok(value) => named_sources.push((name, value))

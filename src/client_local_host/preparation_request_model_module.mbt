@@ -363,18 +363,21 @@ pub fn select_installed_model_component(
     }
   }
   guard @execution.generated_sequence_step_at(sequence, step)
-    is Some(@lower.InferBoundary(boundary)) && boundary == step &&
+    is Some(@lower.InferBoundary(boundary)) &&
+    boundary == step &&
     @execution.select_generated_sequence_prefix(sequence, step - 1)
     is Some(prefix) &&
     @publication_host.client_infer_occurrence_output_step(occurrence)
-    is Some(last) && last >= step else {
+    is Some(last) &&
+    last >= step else {
     return None
   }
   if last == step {
     Some((prefix, None))
   } else {
-    @execution.select_generated_sequence_range(sequence, step + 1, last)
-    .map(suffix => (prefix, Some(suffix)))
+    @execution.select_generated_sequence_range(sequence, step + 1, last).map(suffix => {
+      (prefix, Some(suffix))
+    })
   }
 }
 
@@ -386,9 +389,9 @@ fn installed_model_components_for_graph(
   let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
     graph.occurrence,
   )
-  sequences.get(task).bind(sequence => {
-    select_installed_model_component(sequence, graph.occurrence)
-  })
+  sequences
+  .get(task)
+  .bind(sequence => select_installed_model_component(sequence, graph.occurrence))
 }
 
 ///|
@@ -414,7 +417,10 @@ fn installed_model_component_providers(
   base : InstalledTaskProviderFactory,
   component : InstalledModelComponentFactory,
 ) -> Result[InstalledTaskProviderFactory, ClientInstalledManagedRunIssue] {
-  let count = graphs.iter().filter(installed_model_uses_relation_component).count()
+  let count = graphs
+    .iter()
+    .filter(installed_model_uses_relation_component)
+    .count()
   if count == 0 {
     return Ok(base)
   }
@@ -513,15 +519,7 @@ pub fn[I] prepare_request_model_source_free_module(
   ] = preparation_module_call(
     () => {
       let prepared = begin_request_model_module(
-        owner,
-        input,
-        request,
-        compiled,
-        definition,
-        compilation,
-        contracts,
-        0,
-        installed_providers,
+        owner, input, request, compiled, definition, compilation, contracts, 0, installed_providers,
         query_time,
       ) catch {
         issue => return Err(issue)
@@ -550,7 +548,10 @@ pub fn[I] prepare_request_model_source_free_module(
           terminal_content=provider,
           prepare_providers=sequences => {
             installed_model_component_providers(
-              compilation.infers, sequences, provider_factory, components_factory,
+              compilation.infers,
+              sequences,
+              provider_factory,
+              components_factory,
             )
           },
           query_time=query_time.map(value => (value, request)),
@@ -692,10 +693,7 @@ fn installed_terminal_content_provider(
     step => (ports.retain)(step, demand),
     None,
     true,
-  ).map(provider => ClientInstalledContentProvider::{
-    component,
-    provider,
-  })
+  ).map(provider => ClientInstalledContentProvider::{ component, provider, })
 }
 
 ///|
@@ -865,9 +863,7 @@ pub fn[I] prepare_request_model_capture_module(
       } else {
         guard owner.program_data is Some(data) &&
           program_check_data_extent_cost(data) is Some(variable) &&
-          @execution.checked_preparation_add_product(
-            bytes, variable, 1L,
-          )
+          @execution.checked_preparation_add_product(bytes, variable, 1L)
           is Some(complete) else {
           return Err(Preparation(Policy))
         }
@@ -1066,7 +1062,10 @@ pub fn[I] prepare_request_model_capture_module(
           retained_output~,
           prepare_providers=sequences => {
             installed_model_component_providers(
-              compilation.infers, sequences, provider_factory, components_factory,
+              compilation.infers,
+              sequences,
+              provider_factory,
+              components_factory,
             )
           },
           query_time~,

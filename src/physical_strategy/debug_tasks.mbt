@@ -117,10 +117,7 @@ fn expand_debug_logical_dag(
       }
     }
     expand_internal_carrier_tasks_with_work(
-      logical,
-      max_tasks,
-      work,
-      boundaries,
+      logical, max_tasks, work, boundaries,
     ).map_err(issue => Graph(issue))
   } catch {
     CarrierWorkStop => Err(Graph(WorkLimit))

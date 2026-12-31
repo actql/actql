@@ -126,23 +126,38 @@ fn prepare_installed_managed_serialization(
   let installed = contracts.original
   let graph = @publication_host.prepared_client_graph(prepared)
   guard @publication_host.client_serialization_original_input(
-      graph, component.task, component.barrier,
-    ) is Some((_, predecessor)) else {
+      graph,
+      component.task,
+      component.barrier,
+    )
+    is Some((_, predecessor)) else {
     return Err(ForeignOriginal)
   }
   let original_time = query_time.map(original => (original, request))
   let sequence = if whole_inputs == 0 && predecessor is Some((_, source)) {
     prepare_bound_client_serialization_prefix(
-      Pure(prepared), component.task, component.barrier, contracts,
-      installed.values_body, installed.fragment_body, installed.ordered_body,
-      CheckedRelationPredecessor(source), original_time,
+      Pure(prepared),
+      component.task,
+      component.barrier,
+      contracts,
+      installed.values_body,
+      installed.fragment_body,
+      installed.ordered_body,
+      CheckedRelationPredecessor(source),
+      original_time,
     )
   } else {
     prepare_serialization_prefix_sequence(
-      prepared, component.task, component.step, contracts, installed.values_body,
-      installed.fragment_body, installed.ordered_body,
+      prepared,
+      component.task,
+      component.step,
+      contracts,
+      installed.values_body,
+      installed.fragment_body,
+      installed.ordered_body,
       @publication_host.prepared_client_captured_prefix_count(prepared) > 0,
-      whole_inputs > 0, original_time,
+      whole_inputs > 0,
+      original_time,
     )
   }
   guard sequence is Some(sequence) else { return Err(Unsupported) }

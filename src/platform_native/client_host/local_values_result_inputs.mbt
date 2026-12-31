@@ -64,7 +64,8 @@ fn native_values_result_input_edges(
       scalar_items: tasks.to_int64() + 1L + slots,
       maps: 0L,
       map_entries: 0L,
-    }) is Some(layout) &&
+    })
+    is Some(layout) &&
     @execution.preparation_representation_cost({
       record_headers: layout.record_headers,
       reference_slots: layout.reference_slots,
@@ -72,7 +73,8 @@ fn native_values_result_input_edges(
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     }).bind(bytes => @execution.execution_capacity(bytes, bytes))
-    is Some(capacity) && fund(capacity) else {
+    is Some(capacity) &&
+    fund(capacity) else {
     return None
   }
   let offsets = FixedArray::make(tasks + 1, 0)
@@ -90,8 +92,10 @@ fn native_values_result_input_edges(
     let edge = @strategy.graph_data_at(graph, index).unwrap()
     let task = @strategy.data_edge_consumer(edge)
     let slot = @strategy.data_edge_input(edge)
-    guard task >= 0 && task < tasks &&
-      slot >= 0 && slot < offsets[task + 1] - offsets[task] else {
+    guard task >= 0 &&
+      task < tasks &&
+      slot >= 0 &&
+      slot < offsets[task + 1] - offsets[task] else {
       return None
     }
     let offset = offsets[task] + slot
@@ -102,9 +106,7 @@ fn native_values_result_input_edges(
 }
 
 ///|
-fn close_native_values_result_inputs(
-  inputs : NativeValuesResultInputs,
-) -> Bool {
+fn close_native_values_result_inputs(inputs : NativeValuesResultInputs) -> Bool {
   let units = inputs.units
   inputs.edges = None
   let mut returned = true
@@ -206,8 +208,10 @@ fn NativeClientValuesWork::stage_result_inputs(
     }
     let edge = @strategy.graph_data_at(graph, index).unwrap()
     guard @strategy.graph_task_unit_index(
-      graph, @strategy.data_edge_producer(edge),
-    ) is Some(unit) else {
+        graph,
+        @strategy.data_edge_producer(edge),
+      )
+      is Some(unit) else {
       return Err(UnsupportedGraph)
     }
     let original = match units.get(unit) {
@@ -236,7 +240,8 @@ fn NativeClientValuesWork::stage_result_inputs(
         value
       }
     }
-    let result = match native_completed_unit_result_input_index(original.pins, port) {
+    let result = match
+      native_completed_unit_result_input_index(original.pins, port) {
       Ok(result) => result
       Err(@strategy.MissingOutput) => return Err(MissingOutput)
       Err(issue) => return Err(Driver(Execution(issue)))

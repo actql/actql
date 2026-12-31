@@ -13,8 +13,11 @@ fn client_keyed_plan_metadata_storage_original(
     @strategy.graph_task_owner(graph, slot.consumer) is Some(preparation) &&
     @strategy.graph_task_input_origins(graph, slot.consumer) is Some(ports) &&
     @strategy_view.graph_task_operation_receiving_slot(
-      graph, slot.consumer, preparation,
-      @acquisition.keyed_join_step(binding.join), 0,
+      graph,
+      slot.consumer,
+      preparation,
+      @acquisition.keyed_join_step(binding.join),
+      0,
     )
     is Some(left_slot) else {
     return None
@@ -67,7 +70,8 @@ fn client_keyed_plan_metadata_storage_original(
   // The exact same task/join labels are emitted by both constructors. Decimal
   // labels are measured from these actual Ints, not a user row/byte ceiling.
   let task_label = client_compilation_task_node_id(slot.consumer)
-  let prefix = task_label + "_lookup_" +
+  let prefix = task_label +
+    "_lookup_" +
     @acquisition.keyed_join_step(binding.join).to_string()
   Some({
     record_headers: collections.record_headers,

@@ -292,7 +292,8 @@ pub fn issue_program_captured_publication_invocation(
     )
   } else {
     guard plan.direct_occurrences is Some(occurrences) &&
-      captured_publication_source_originals(plan, captures, requirements) is Some(originals) else {
+      captured_publication_source_originals(plan, captures, requirements)
+      is Some(originals) else {
       return Err(ForeignOriginal)
     }
     @publication_host.issue_client_compiled_direct_sources_invocation(
@@ -342,7 +343,8 @@ fn captured_publication_source_originals(
   let originals = []
   let mut packed = 0
   for index in 0..<captures.length() {
-    if prepared_installed_managed_whole_source_capacity(plan, index) is Some(source) {
+    if prepared_installed_managed_whole_source_capacity(plan, index)
+      is Some(source) {
       originals.push(@publication_host.WholeSourceOriginal(source.original))
     } else {
       guard requirements.get(packed) is Some(requirement) &&
