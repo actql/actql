@@ -101,6 +101,7 @@ async fn original_composed_keyed_consumer(
   source_metadata_wire_bytes~ : Int32 = 16777216,
   installed_page_identity~ : Bool = false,
   declared_dependency_closure~ : Bool = false,
+  foreign_lookup_source~ : Bool = false,
   restart~ : Array[(String, Bytes, Bytes, Array[(String, String, String)])]? = None,
   borrowed_source_cleanup~ : Bool = false,
   borrowed_source_failure~ : Bool = false,
@@ -2331,27 +2332,15 @@ async fn original_composed_keyed_consumer(
       Err(@publication_host.Physical(_)) => fail("left metadata: Physical")
       Err(_) => fail("left metadata: other typed refusal")
     }
-    let retention = if declared_activation_record {
-      @publication_host.prepare_client_keyed_declared_file_retention(
-        lookup,
-        original_request,
-        "sha256:" + "1".repeat(64),
-        "2026-11-06T01:00:00.000Z",
-        "2026-11-06T02:00:00.000Z",
-        "2026-11-06T04:00:00.000Z",
-        "sha256:" + "3".repeat(64),
-        "sha256:" + "4".repeat(64),
-        16777216,
-      ).unwrap()
-    } else {
-      original_composed_keyed_metadata_retention()
-    }
-    if declared_dependency_closure {
-      @publication_host.bind_client_keyed_declared_file_physical_source(
-        lookup,
-        [declaration],
-      ).unwrap()
-    }
+    // Preserve the fixture Run's existing absolute retention selection.
+    // Lookup receives the issued original, just like the live Run does.
+    let retention = original_composed_keyed_metadata_retention(
+      extension=if declared_activation_record {
+        "2026-11-06T04:00:00.000Z"
+      } else {
+        "2026-11-06T03:00:00.000Z"
+      },
+    )
     let before = @resources.ledger_usage(ledger)
     // Both identities have the same schema and row contents, but only the
     // original captured Source identity may occupy its selected slot.
@@ -2515,6 +2504,15 @@ async fn original_composed_keyed_consumer(
       @resources.ledger_usage(ledger).reserved_retention_bytes -
       before_relation.reserved_retention_bytes <
       1048576L,
+    )
+    assert_true(
+      @publication.result_retention_bounds_equal(retention, relation.retention),
+    )
+    assert_true(
+      @publication.result_retention_bounds_equal(
+        retention,
+        relation.response_retention,
+      ),
     )
     let derivation = @publication.publication_contract_json(
       @publication.result_ordering_derivation_contract(relation.ordering),
@@ -3310,11 +3308,14 @@ async fn original_composed_keyed_consumer(
       "\",\"capture_authority_cid\":\"" +
       scope +
       "\"}"
+    let response_retention = @publication_host.client_keyed_native_left_relation(
+        lookup,
+      ).unwrap().response_retention
     let raw = @publication_host.prepare_client_keyed_native_raw_response(
       model.compiled,
       model.definition,
       request,
-      original_composed_keyed_metadata_retention(),
+      response_retention,
       binding,
       "sha256:" + @sha.hex(response),
       response.length(),
@@ -3327,6 +3328,7 @@ async fn original_composed_keyed_consumer(
         max_text_units: 16777216,
       },
     ).unwrap()
+    assert_true(physical_equal(raw.retention, response_retention))
     let before = @resources.ledger_usage(ledger)
     @publication_host.prepare_client_keyed_declared_file_raw_store(request, raw).unwrap()
     let after = @resources.ledger_usage(ledger)
@@ -3478,13 +3480,28 @@ async fn original_composed_keyed_consumer(
   body_lookup.val = Some(lookup)
   body_armed.val = keyed_body_reentry || keyed_body_stop
   let right_result = if declared_dependency_closure {
+    let profile = @publication_host.client_infer_plan_native_keyed_read_profile(
+      model.graph,
+    ).unwrap()
+    let physical = @row_source_host.row_declaration_file_read_physical_source(
+      declaration, profile,
+    ).unwrap()
+    let physical_source = if foreign_lookup_source {
+      ("sha256:" + "f".repeat(64), physical.1)
+    } else {
+      physical
+    }
     @publication_host.finish_client_keyed_lookup_publication_input(
       lookup,
       16777216,
       1024,
       20,
       retain_body=true,
-      native_completion=Some((activation_at, 0L)),
+      native_completion=Some({
+        recorded_at: activation_at,
+        now_ms: 0L,
+        physical_source: Some(physical_source),
+      }),
     )
   } else if publication_early {
     @publication_host.finish_client_keyed_lookup_publication_input(
@@ -3504,6 +3521,17 @@ async fn original_composed_keyed_consumer(
     assert_true(body_observed.val && body_cleanup_deferred.val)
     assert_true(body_backing_preserved.val)
     assert_true(right_result is Err(_))
+  }
+  if foreign_lookup_source {
+    assert_true(
+      right_result
+      is Err(@publication_host.Assembly("foreign_declared_file_source_body")),
+    )
+    assert_true(
+      @publication_host.client_keyed_lookup_native_completion(lookup) is None,
+    )
+  }
+  if keyed_body_stop || foreign_lookup_source {
     assert_true(
       @publication_host.client_keyed_lookup_input_identity(lookup) is None,
     )
@@ -3607,6 +3635,32 @@ async fn original_composed_keyed_consumer(
     assert_true(same(original_activation, original_page, 1, run_cid) is None)
     assert_true(same(original_activation, original_page, 0, "another") is None)
     let done = @publication_host.client_keyed_lookup_native_completion(lookup).unwrap()
+    let response_retention = @publication_host.client_keyed_native_left_relation(
+        lookup,
+      ).unwrap().response_retention
+    assert_true(
+      @publication.result_retention_bounds_equal(
+        response_retention,
+        done.retention,
+      ),
+    )
+    assert_eq(
+      @publication.publication_contract_identity(read.retention),
+      @publication.publication_contract_identity(done.retention),
+    )
+    let available = @publication.result_retention_available_until(
+      response_retention,
+    ).unwrap()
+    assert_eq(available, "2026-11-06T01:00:00.000Z")
+    assert_eq(
+      @publication.result_retention_interval_state(done.retention, available),
+      Ok("available"),
+    )
+    let deletion = @publication.result_retention_delete_by(response_retention).unwrap()
+    assert_eq(
+      @publication.result_retention_interval_state(done.retention, deletion),
+      Ok("delete_due"),
+    )
     assert_eq(
       @publication.publication_contract_identity(read.evidence),
       @publication.publication_contract_identity(done.evidence),
@@ -4934,21 +4988,21 @@ async test "mixed completed Unit and inline Direct Source keep both Model compil
 }
 
 ///|
-fn original_composed_keyed_metadata_retention() -> @publication.PublicationContract {
-  @publication.seal_publication_contract(
-    "result_retention_policy",
-    "{\"version\":\"actql-result-retention-policy/0.1\",\"retention_contract_cid\":\"sha256:" +
-    "1".repeat(64) +
-    "\",\"effective_data_policy_cid\":\"sha256:" +
-    "2".repeat(64) +
-    "\",\"available_until\":\"2026-11-06T01:00:00.000Z\",\"delete_by\":\"2026-11-06T02:00:00.000Z\",\"extension_ceiling_at\":\"2026-11-06T03:00:00.000Z\",\"metadata_retention_policy_cid\":\"sha256:" +
-    "3".repeat(64) +
-    "\",\"metadata_delete_by\":\"2026-11-06T04:00:00.000Z\",\"clock_contract_cid\":\"sha256:" +
-    "4".repeat(64) +
-    "\"}",
-    10000,
-    1000,
-    32,
+fn original_composed_keyed_metadata_retention(
+  extension~ : String = "2026-11-06T03:00:00.000Z",
+) -> @publication.PublicationContract {
+  @publication.issue_initial_result_retention(
+    "sha256:" + "1".repeat(64),
+    "sha256:" + "2".repeat(64),
+    "2026-11-06T01:00:00.000Z",
+    "2026-11-06T02:00:00.000Z",
+    extension,
+    "sha256:" + "3".repeat(64),
+    "2026-11-06T04:00:00.000Z",
+    "sha256:" + "4".repeat(64),
+    16384,
+    1024,
+    20,
   ).unwrap()
 }
 
@@ -5021,6 +5075,38 @@ async test "declared-file completed lookup retains its full original dependency 
     )
     assert_eq(restart.length(), 1)
   }
+}
+
+///|
+async test "declared-file completion refuses a foreign physical SourceView and returns its original reservation" {
+  original_composed_keyed_consumer(
+    whole=true,
+    captured_source_metadata=true,
+    pre_dispatch_plan=true,
+    native_transport=true,
+    native_activation=true,
+    declared_activation_record=true,
+    source_identity_bodies=true,
+    declared_raw_page=true,
+    declared_dependency_closure=true,
+    foreign_lookup_source=true,
+  )
+}
+
+///|
+async test "declared-file completion returns the original reservation after stop during assembly" {
+  original_composed_keyed_consumer(
+    whole=true,
+    captured_source_metadata=true,
+    pre_dispatch_plan=true,
+    native_transport=true,
+    native_activation=true,
+    declared_activation_record=true,
+    source_identity_bodies=true,
+    declared_raw_page=true,
+    declared_dependency_closure=true,
+    keyed_body_stop=true,
+  )
 }
 
 ///|

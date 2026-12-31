@@ -673,7 +673,7 @@ fn capture_input_row_run(
         return Err(Physical(issue))
       }
     }
-    physical.holding = Some(holding)
+    physical.allocation = RowOwned(holding)
     // Keep the SAME admitted row arrays, decoded text, metadata and original
     // observer in their holding. Parsing/validation/hash have now returned;
     // RowWireIdentity retains only its original owner and scalar identity,

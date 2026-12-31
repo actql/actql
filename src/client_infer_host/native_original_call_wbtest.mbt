@@ -249,7 +249,7 @@ fn native_original_call_fixture(
           advance: () => {
             if original.val is None {
               match @model.advance_native_decision_projection(projection) {
-                Ok(None) => return Ok(None)
+                Ok(None) => return Ok(@model.PreflightContinue)
                 Ok(Some(view)) => {
                   original.val = Some(view)
                   views[request.slot] = view
@@ -268,7 +268,7 @@ fn native_original_call_fixture(
               native_call_installation(),
               @environment.initial_jev_decision_profile(),
               start,
-            ).map(plan => Some(plan))
+            ).map(plan => @model.PreflightPrepared(plan))
           },
           cleanup: () => {
             @model.retire_native_decision_projection(projection)

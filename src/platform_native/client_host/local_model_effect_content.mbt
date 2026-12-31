@@ -226,7 +226,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
         )
     }
   }
-  let (preparation, rows, binding_wire, response_bytes) = ports.with_request(
+  let (preparation, response_retention, rows, binding_wire, response_bytes) = ports.with_request(
     journal,
     () => {
       let rows = @host.client_keyed_left_read_rows(left).unwrap_or_else(() => {
@@ -340,8 +340,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
         }
         Ok((original, captured))
       })
-      match prepared {
-        Ok(_) => ()
+      let response_retention = match prepared {
+        Ok(retention) => retention
         Err(SourceProof(code, issue)) =>
           raise NativeLocalFileEffectContentIssue::Source(
             code,
@@ -351,6 +351,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       }
       (
         preparation,
+        response_retention,
         rows,
         native_lookup_content_binding(
           first.definition,
@@ -648,7 +649,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       let raw : NativeLocalLookupResponseOriginal = {
         work,
         request,
-        retention: installation.retention,
+        retention: response_retention,
         binding: binding_wire,
         store,
         protection: protection.unwrap(),
@@ -824,7 +825,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
           }
         }
         content
-        .bind_lookup_raw_retention(installation.retention, protection.unwrap())
+        .bind_lookup_raw_retention(response_retention, protection.unwrap())
         .unwrap_or_else(() => {
           refuse_model_effect_content("LocalOriginalRawRetentionUnavailable")
         })
@@ -921,17 +922,17 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
         refuse_model_effect_content("LocalOriginalContentBindingUnavailable")
       }
     }
-    @host.finish_client_keyed_lookup_publication_input(
-      lookup,
-      16384,
-      1024,
-      20,
-      retain_body=true,
-      native_completion=Some(((ports.clock)(), native_file_monotonic_now())),
-    ).unwrap_or_else(() => {
-      refuse_model_effect_content("LocalOriginalContentAssemblyUnavailable")
-    })
-    |> ignore
+    if finish_native_model_lookup_publication(
+        lookup,
+        ports.clock,
+        item.physical,
+      )
+      is Err(issue) {
+      raise NativeLocalFileEffectContentIssue::Source(
+        "LocalOriginalContentAssemblyUnavailable",
+        @row_file.Lookup(issue),
+      )
+    }
   })
 }
 

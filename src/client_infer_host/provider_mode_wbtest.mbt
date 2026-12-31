@@ -58,7 +58,7 @@ test "physical preflight mode mismatch refuses before Entry and either transport
               },
             )
           }
-          plan.map(value => Some(value))
+          plan.map(value => @model.PreflightPrepared(value))
         },
         cleanup: () => true,
       })

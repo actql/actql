@@ -3470,10 +3470,12 @@ const run = async () => {
       assert.deepEqual(original.admission.ref, execution.ref);
     }
   }
-  const state = await execution.wait();
+  const state = phase === 'read' && selection === 'ordered-result-dependencies'
+    ? await execution.status() : await execution.wait();
   assert.equal(state.status, 'succeeded');
   if (selection === 'ordered-result-dependencies') {
-    assert.equal(state.control.physical_stop, 'confirmed');
+    if (state.control !== undefined) assert.equal(state.control.physical_stop, 'confirmed');
+    assert.equal(state.result_available, true);
     assert.equal(starts, phase === 'submit' ? 1 : 0);
     const results = {};
     for (const name of ['first', 'second']) {
@@ -3483,7 +3485,7 @@ const run = async () => {
         artifact: (await selected.describe()).resultArtifactCid,
       };
     }
-    console.log(JSON.stringify({ref: execution.ref, runId: state.run_id, starts, results}));
+    console.log(JSON.stringify({ref: execution.ref, runId: state.run_id, revision: state.revision, starts, results}));
     return;
   }
   if (geometryCase) {
@@ -3654,6 +3656,7 @@ async function checkOrderedResultDependencies(entry: 'cli' | 'sdk' = 'cli') {
     type OrderedResults = {
       ref: RunReference;
       runId: string;
+      revision: number;
       starts: number;
       results: Record<string, {rows: {id: number}[]; artifact: string}>;
     };
@@ -3676,6 +3679,7 @@ async function checkOrderedResultDependencies(entry: 'cli' | 'sdk' = 'cli') {
     assert.equal(cold.starts, 0);
     assert.deepEqual(cold.ref, before.ref);
     assert.equal(cold.runId, before.runId);
+    assert.equal(cold.revision, before.revision);
     assert.deepEqual(cold.results, before.results);
     return;
   }

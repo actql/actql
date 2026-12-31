@@ -106,8 +106,7 @@ test "CSV measured Query keeps wire growth through parser retirement and returns
       reservation,
       provider_capacity: Some(provider),
       execution_scratch: 0L,
-      holding: None,
-      dag: None,
+      allocation: Unallocated,
       cleanup_confirmed: None,
       retained_companion: None,
     }
@@ -119,7 +118,7 @@ test "CSV measured Query keeps wire growth through parser retirement and returns
     ).unwrap()
     let held = original + measured.to_int64()
     let holding = @resources.retain_allocation(ledger, reservation, held).unwrap()
-    physical.holding = Some(holding)
+    physical.allocation = RowOwned(holding)
     settle_row_capture_capacity(true, physical).unwrap()
     let (r, e) = projected_query_remainder(physical, provider, progress, rows).unwrap()
     assert_eq(r, fields + rows + backing)

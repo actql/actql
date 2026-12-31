@@ -165,7 +165,7 @@ fn first_m1_original_request_check(
       advance: () => {
         advances.val += 1
         if observed.val || rejected.val {
-          return Ok(None)
+          return Ok(@model.PreflightWait)
         }
         match @model.advance_chat_projection(cursor) {
           Ok(Some(value)) => {
@@ -185,7 +185,7 @@ fn first_m1_original_request_check(
           Ok(None) => ()
         }
         // No physical Plan/Entry/SDK is created from a read-only projection.
-        Ok(None)
+        Ok(@model.PreflightContinue)
       },
       cleanup: () => {
         if !release.val {

@@ -14,6 +14,15 @@ pub struct ClientKeyedNativeCompletion {
 }
 
 ///|
+/// Finish under the original Read using its observed clock and the physical
+/// SourceView already selected for this Lookup's installed reader.
+pub(all) struct ClientKeyedNativePublicationCompletion {
+  recorded_at : String
+  now_ms : Int64
+  physical_source : (String, String)?
+}
+
+///|
 /// Borrow immutable completed protocol DATA. The same lookup/Source still
 /// owns current access, durable persistence and retirement; this is no ACK.
 pub fn client_keyed_lookup_native_completion(
@@ -59,13 +68,13 @@ pub fn client_model_keyed_lookup_publication_original(
 // captured children and peak backing for their existing cleanup owner.
 fn prepare_native_keyed_lookup_completion(
   lookup : ClientKeyedLookupInput,
-  recorded_at : String,
-  now_ms : Int64,
+  completion : ClientKeyedNativePublicationCompletion,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   defer_catalog~ : Bool = false,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
+  let { recorded_at, now_ms, physical_source, } = completion
   guard max_bytes > 0 &&
     max_nodes > 0 &&
     max_depth > 0 &&
@@ -98,6 +107,20 @@ fn prepare_native_keyed_lookup_completion(
     )
     is Some(policy) else {
     return Err(Assembly("unavailable_native_completion_originals"))
+  }
+  let dependency_source = if @publication.read_profile_uses_installed_rows(
+      component.profile,
+    ) {
+    guard physical_source is Some((cid, _) as original) &&
+      @publication.file_read_profile_physical_source_contract_cid(
+        component.profile,
+      ) ==
+      Some(cid) else {
+      return Err(Assembly("foreign_declared_file_source_body"))
+    }
+    Some(original)
+  } else {
+    None
   }
   let elapsed = now_ms - started_ms
   if elapsed > 9007199254740991L ||
@@ -174,10 +197,11 @@ fn prepare_native_keyed_lookup_completion(
     Ok(settled) => settled.value
     Err(issue) => return Err(issue)
   }
-  if @publication.read_profile_uses_installed_rows(component.profile) {
+  if dependency_source is Some(physical_source) {
     prepare_declared_file_lookup_dependencies(
       lookup,
       result,
+      physical_source,
       max_nodes,
       max_depth,
       defer_catalog~,

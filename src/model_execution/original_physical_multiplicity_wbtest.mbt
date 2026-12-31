@@ -22,7 +22,7 @@ test "original physical multiplicity keeps all rows but constructs only eligible
     }).unwrap()
     let preflight : ModelPhysicalPreflight = _ => {
       starts.val += 1
-      Ok({ advance: () => Ok(None), cleanup: () => released.val, })
+      Ok({ advance: () => Ok(PreflightWait), cleanup: () => released.val, })
     }
     let active = original.start(provider, mask, quantities, preflight)
     let mut reached = false
@@ -95,7 +95,7 @@ test "original physical multiplicity rejects two eligible rows before any physic
   }).unwrap()
   let preflight : ModelPhysicalPreflight = _ => {
     starts.val += 1
-    Ok({ advance: () => Ok(None), cleanup: () => true, })
+    Ok({ advance: () => Ok(PreflightWait), cleanup: () => true, })
   }
   let active = original.start(provider, [true, true], quantities, preflight)
   let mut refused = false

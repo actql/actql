@@ -26,7 +26,7 @@ pub fn finish_ordered_row_query(
     run.page_charge is None &&
     row_provider_cleanup_bound(run) &&
     run.physical is Some(physical) &&
-    physical.holding is None &&
+    physical.allocation is Unallocated &&
     cancel_row_source_read(read) else {
     return Err(InvalidState)
   }
@@ -78,7 +78,7 @@ pub fn finish_ordered_row_query(
       physical.reservation,
       @execution.execution_capacity_retained_bytes(initial),
     ) {
-    Ok(holding) => physical.holding = Some(holding)
+    Ok(holding) => physical.allocation = RowOwned(holding)
     Err(issue) => return Err(Physical(issue))
   }
   run.attempt.state = OrderedInput(read.input, Some((source, receipt, scope)))

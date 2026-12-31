@@ -50,7 +50,7 @@ fn original_request_call_fixture(
                 }
                 call
               },
-            ).map(value => Some(value))
+            ).map(value => @model.PreflightPrepared(value))
           },
           cleanup: () => true,
         })

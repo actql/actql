@@ -111,8 +111,7 @@ test "listing capture keeps report and encoding overlap through pending cleanup"
     reservation,
     execution_scratch: 5L,
     provider_capacity: None,
-    holding: Some(holding),
-    dag: None,
+    allocation: RowOwned(holding),
     cleanup_confirmed: None,
     retained_companion: None,
   }
@@ -161,8 +160,7 @@ test "nonlisting capture keeps its prior settlement with no supplementary fields
     reservation,
     execution_scratch: 5L,
     provider_capacity: None,
-    holding: Some(holding),
-    dag: None,
+    allocation: RowOwned(holding),
     cleanup_confirmed: None,
     retained_companion: None,
   }

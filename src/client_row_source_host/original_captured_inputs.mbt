@@ -29,8 +29,8 @@ pub fn row_captured_inputs_construction_inventory(
 }
 
 ///|
-// The caller funds the inventory before entry. Snapshot every original before
-// callbacks, then check all current pairs and the census after all callbacks.
+// The caller funds the inventory before entry. Check the complete snapshot
+// after Source callbacks and before admitting it to the original census.
 pub fn retain_row_captured_inputs(
   captures : Array[RowSourceCapture],
   ledger : @resources.Ledger,
@@ -45,11 +45,11 @@ pub fn retain_row_captured_inputs(
       max_work,
     )
     is Some(value) &&
+    row_captured_inputs_current(value) &&
     @resources.original_captured_inputs_prefix_available(
       ledger,
       value.originals,
-    ) &&
-    row_captured_inputs_fence(value, ledger, false) else {
+    ) else {
     return None
   }
   Some(value)
@@ -72,11 +72,11 @@ pub fn borrow_row_captured_inputs(
       max_work,
     )
     is Some(value) &&
+    row_captured_inputs_current(value) &&
     @resources.original_borrowed_captured_inputs_available(
       ledger,
       value.originals,
-    ) &&
-    row_captured_inputs_fence(value, ledger, false) else {
+    ) else {
     return None
   }
   Some(value)
@@ -99,9 +99,7 @@ fn snapshot_row_captured_inputs(
     }
     originals.push(pair)
   }
-  let value = RowCapturedInputs::{ ledger, captures, originals, }
-  guard row_captured_inputs_current(value) else { return None }
-  Some(value)
+  Some({ ledger, captures, originals, })
 }
 
 ///|
@@ -119,20 +117,14 @@ pub fn row_captured_inputs_borrowed_available(
 
 ///|
 fn row_captured_inputs_current(value : RowCapturedInputs) -> Bool {
+  row_captured_inputs_sources_current(value) &&
+  row_captured_inputs_fence(value, value.ledger, false)
+}
+
+///|
+fn row_captured_inputs_sources_current(value : RowCapturedInputs) -> Bool {
   for index in 0..<value.captures.length() {
     if row_captured_inputs_source_current(value, index) is None {
-      return false
-    }
-  }
-  for index, capture in value.captures {
-    let (reservation, holding) = value.originals[index]
-    if !row_captured_input_fence(
-        capture,
-        value.ledger,
-        reservation,
-        holding,
-        false,
-      ) {
       return false
     }
   }
@@ -144,21 +136,9 @@ pub fn row_captured_inputs_live(
   value : RowCapturedInputs,
   ledger : @resources.Ledger,
 ) -> Bool {
-  if !physical_equal(value.ledger, ledger) {
-    return false
-  }
-  for index in 0..<value.captures.length() {
-    if row_captured_inputs_source_current(value, index) is None {
-      return false
-    }
-  }
-  for index, capture in value.captures {
-    let (reservation, holding) = value.originals[index]
-    if !row_captured_input_fence(capture, ledger, reservation, holding, true) {
-      return false
-    }
-  }
-  true
+  physical_equal(value.ledger, ledger) &&
+  row_captured_inputs_sources_current(value) &&
+  row_captured_inputs_fence(value, ledger, true)
 }
 
 ///|
@@ -323,11 +303,11 @@ pub fn borrow_row_captured_input_originals(
   max_work : Int32,
 ) -> RowCapturedInputs? {
   guard snapshot_row_captured_inputs(captures, ledger, max_work) is Some(value) &&
+    row_captured_inputs_current(value) &&
     @resources.original_borrowed_captured_inputs_available(
       ledger,
       value.originals,
-    ) &&
-    row_captured_inputs_fence(value, ledger, false) else {
+    ) else {
     return None
   }
   Some(value)
@@ -367,11 +347,11 @@ pub fn retain_row_captured_input_originals(
   max_work : Int32,
 ) -> RowCapturedInputs? {
   guard snapshot_row_captured_inputs(captures, ledger, max_work) is Some(value) &&
+    row_captured_inputs_current(value) &&
     @resources.original_captured_inputs_prefix_available(
       ledger,
       value.originals,
-    ) &&
-    row_captured_inputs_fence(value, ledger, false) else {
+    ) else {
     return None
   }
   Some(value)
@@ -434,8 +414,7 @@ fn row_captured_inputs_source_current(
     return None
   }
   let source = capture.source
-  let before_holding = physical.holding
-  let before_dag = physical.dag
+  let allocation = physical.allocation
   if !@query.captured_source_matches_query(
       source,
       @planning.query_material_owner(
@@ -453,26 +432,13 @@ fn row_captured_inputs_source_current(
     ) {
     return None
   }
-  let same_holding = match before_holding {
-    None => physical.holding is None
-    Some(expected) =>
-      physical.holding is Some(current) && physical_equal(current, expected)
-  }
-  let same_dag = match before_dag {
-    None => physical.dag is None
-    Some((expected, task)) =>
-      physical.dag is Some((current, current_task)) &&
-      physical_equal(current, expected) &&
-      current_task == task
-  }
   guard !run.closed &&
     @planning.query_evidence_registration_live(issuer.registration) &&
     run.attempt.state is Captured(current_observation) &&
     physical_equal(current_observation, observation) &&
     run.physical is Some(current_physical) &&
     physical_equal(current_physical, physical) &&
-    same_holding &&
-    same_dag &&
+    allocation.same_original(physical.allocation) &&
     value.captures.get(index) is Some(current_input) &&
     current_input.original is Live(current_capture) &&
     physical_equal(current_capture, capture) &&

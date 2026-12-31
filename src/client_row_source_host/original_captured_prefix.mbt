@@ -23,8 +23,7 @@ pub fn row_capture_original_prefix_requirement(
   guard !run.closed &&
     run.physical is Some(physical) &&
     physical_equal(physical.ledger, ledger) &&
-    physical.dag is None &&
-    physical.holding is Some(holding) &&
+    physical.allocation is RowOwned(holding) &&
     (match prefix {
       None =>
         @resources.original_captured_prefix_available(
@@ -70,8 +69,7 @@ pub fn row_capture_original_borrowed_requirement(
   guard !run.closed &&
     run.physical is Some(physical) &&
     physical_equal(physical.ledger, ledger) &&
-    physical.dag is None &&
-    physical.holding is Some(holding) &&
+    physical.allocation is RowOwned(holding) &&
     @resources.original_borrowed_captured_allocation_available(
       ledger,
       physical.reservation,

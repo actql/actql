@@ -955,15 +955,40 @@ pub fn captured_task_allocation_matches(
   task : Int32,
   holding : @resources.Holding,
 ) -> Bool {
+  captured_task_original_allocation(run, task)
+  is Some(original) &&
+  physical_equal(original, holding)
+}
+
+///|
+fn captured_task_original_allocation(
+  run : CapturedDAG,
+  task : Int32,
+) -> @resources.Holding? {
   run.resources
   .get(task)
   .bind(value => value)
   .bind(resource => resource.holding)
-  .map(original => {
-    physical_equal(original, holding) &&
-    @resources.holding_available(run.ledger, holding)
-  })
-  .unwrap_or(false)
+  .filter(holding => @resources.holding_available(run.ledger, holding))
+}
+
+///|
+/// Lend the transferred allocation identity while its original Source port
+/// is live. The DAG still owns physical cleanup and returns the allocation.
+pub fn borrow_captured_task_source_allocation(
+  run : CapturedDAG,
+  task : Int32,
+  source : @query.CapturedInputSource,
+  reservation : @resources.Reservation,
+) -> @resources.Holding? {
+  guard captured_task_source_original_matches(run, task, source) &&
+    captured_task_original_allocation(run, task) is Some(holding) &&
+    @resources.captured_allocation_available(
+      run.ledger, reservation, holding,
+    ) else {
+    return None
+  }
+  Some(holding)
 }
 
 ///|

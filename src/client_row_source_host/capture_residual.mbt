@@ -59,7 +59,7 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
   let execution_limits = configuration.limits.execution
   guard run.physical is Some(owner) &&
     run.page_charge is None &&
-    owner.holding is None else {
+    owner.allocation is Unallocated else {
     return Err(InvalidState)
   }
   // AwaitingCleanup holds only the finished scan. Its original-input

@@ -218,141 +218,6 @@ fn prepare_client_keyed_declared_file_activation_record_original(
 }
 
 ///|
-/// Resolve this installed lookup's existing Host retention metadata before
-/// any Source Relation or attempt writer. Policies come from the same checked
-/// component; only the Host's already resolved custody clocks/contracts enter.
-/// No permission, extension, Resource or second preparation is issued here.
-pub fn prepare_client_keyed_declared_file_retention(
-  lookup : ClientKeyedLookupInput,
-  request : ClientRequestIdentity,
-  retention_contract : String,
-  available_until : String,
-  delete_by : String,
-  metadata_delete_by : String,
-  metadata_policy : String,
-  clock_contract : String,
-  max_bytes : Int32,
-) -> Result[@publication.PublicationContract, ClientKeyedRequestIssue] {
-  guard !lookup.closed &&
-    !lookup.growing &&
-    !lookup.identifying &&
-    lookup.planned_requests is None &&
-    lookup.left.requests == 0L &&
-    lookup.left.attempts == 0L &&
-    lookup.left.lookup_issue is None &&
-    lookup.left.composed is Some(original) &&
-    client_composed_keyed_original_component(original) is Some(component) &&
-    client_composed_keyed_original_request_matches(original, request) &&
-    @publication.read_profile_uses_installed_rows(component.profile) else {
-    return Err(Assembly("foreign_declared_file_retention"))
-  }
-  lookup.identifying = true
-  defer {
-    lookup.identifying = false
-  }
-  let state = match keyed_lookup_source_metadata_state(lookup, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if state.retention_base is Some(_) {
-    return Err(Assembly("retention_already_prepared"))
-  }
-  let units = retention_contract.length().to_int64() +
-    available_until.length().to_int64() +
-    delete_by.length().to_int64() +
-    2L * metadata_delete_by.length().to_int64() +
-    metadata_policy.length().to_int64() +
-    clock_contract.length().to_int64() +
-    component.original.response_data_policy_cid.length().to_int64()
-  guard max_bytes > 0 &&
-    @execution.checked_preparation_add_product(2048L, units, 6L) is Some(bound) else {
-    return Err(Assembly("capacity_overflow"))
-  }
-  let bytes = Int64::min(bound, max_bytes.to_int64()).to_int()
-  let controls = @shape.collection_construction_extent({
-    records: 11L,
-    record_references: 20L,
-    record_words: 2L,
-    reference_arrays: 3L,
-    reference_items: 10L,
-    scalar_arrays: 0L,
-    scalar_items: 0L,
-    maps: 0L,
-    map_entries: 0L,
-  }).unwrap()
-  let extra_controls = @execution.preparation_representation_cost({
-    record_headers: controls.record_headers,
-    reference_slots: controls.reference_slots,
-    scalar_words: controls.scalar_words,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }).unwrap()
-  let constructed = with_keyed_protocol_construction(
-    lookup,
-    bytes,
-    11L,
-    11,
-    2,
-    fn(_) {
-      guard !lookup.closed &&
-        lookup.planned_requests is None &&
-        lookup.left.lookup_issue is None &&
-        state.retention_base is None else {
-        return Err(Assembly("retired_declared_file_retention"))
-      }
-      let wire = try {
-        let writer = @encode.writer(bytes, 10, 2)
-        @encode.begin_object(writer)
-        for
-          (name, value) in [
-            ("version", "actql-result-retention-policy/0.1"),
-            ("retention_contract_cid", retention_contract),
-            (
-              "effective_data_policy_cid",
-              component.original.response_data_policy_cid,
-            ),
-            ("available_until", available_until),
-            ("delete_by", delete_by),
-            ("extension_ceiling_at", metadata_delete_by),
-            ("metadata_retention_policy_cid", metadata_policy),
-            ("metadata_delete_by", metadata_delete_by),
-            ("clock_contract_cid", clock_contract),
-          ] {
-          @encode.key(writer, name)
-          @encode.string_value(writer, value)
-        }
-        @encode.end_object(writer)
-        @encode.finish(writer)
-      } catch {
-        _ => return Err(Assembly("declared_file_retention_encoding"))
-      }
-      let result = match
-        native_lookup_seal("result_retention_policy", wire, bytes, 11, 2) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      Ok(keyed_protocol_built(result, contracts=[result]))
-    },
-    result => {
-      state.retention_base = Some(result)
-      Ok(())
-    },
-    extra_controls~,
-  )
-  let result = match constructed {
-    Ok(settled) => settled.value
-    Err(issue) => return Err(issue)
-  }
-  guard !lookup.closed &&
-    lookup.left.lookup_issue is None &&
-    state.retention_base is Some(same) &&
-    physical_equal(same, result) else {
-    return Err(Assembly("retired_declared_file_retention"))
-  }
-  Ok(result)
-}
-
-///|
 /// The admitted component and retained LEFT Relation, not a copied profile or
 /// labels, select this existing request-plan purpose before even an empty batch.
 pub fn start_client_keyed_declared_file_request_plan(
@@ -710,6 +575,7 @@ pub fn prepare_client_keyed_declared_file_raw_capture(
 fn prepare_declared_file_lookup_dependencies(
   lookup : ClientKeyedLookupInput,
   completed : ClientKeyedNativeCompletion,
+  physical_source : (String, String),
   max_nodes : Int32,
   max_depth : Int32,
   defer_catalog~ : Bool = false,
@@ -720,7 +586,7 @@ fn prepare_declared_file_lookup_dependencies(
     lookup.left.lookup_issue is None &&
     lookup.native_sources is Some(state) &&
     state.dependency_bodies is None &&
-    state.retention_base is Some(retention) &&
+    state.relation is Some(left) &&
     lookup.native_completion is Some(same) &&
     physical_equal(same, completed) else {
     return Err(Assembly("foreign_declared_file_dependency_entry"))
@@ -790,7 +656,7 @@ fn prepare_declared_file_lookup_dependencies(
         keyed_lookup_native_dependency_bodies_from_original(
           lookup,
           completed,
-          retention,
+          left.response_retention,
           {
             max_entries: 4096,
             max_total_bytes: 16777216,
@@ -799,7 +665,7 @@ fn prepare_declared_file_lookup_dependencies(
           },
           max_nodes,
           max_depth,
-          state.physical_source,
+          Some(physical_source),
           Some((bytes, nodes, depth) => before(bytes, nodes, depth, None)),
           serial~,
           retain_catalog=!defer_catalog,
@@ -810,85 +676,4 @@ fn prepare_declared_file_lookup_dependencies(
       cursor.seal(lookup, bodies)
     },
   )
-}
-
-///|
-/// Borrow the SAME installing declaration selected by original Graph preparation
-/// before planning. The profile owner already checked and retained this View;
-/// no Source, Graph, policy, permission or replacement metadata is issued here.
-pub fn bind_client_keyed_declared_file_physical_source(
-  lookup : ClientKeyedLookupInput,
-  declarations : Array[@row_host.RowDeclaration],
-) -> Result[Unit, ClientKeyedRequestIssue] {
-  guard !lookup.closed &&
-    !lookup.growing &&
-    !lookup.identifying &&
-    lookup.left.lookup_issue is None &&
-    lookup.left.attempts == 0L &&
-    lookup.planned_requests is None &&
-    lookup.native_sources is Some(state) &&
-    state.physical_source is None &&
-    lookup.left.composed is Some(original) &&
-    client_composed_keyed_original_component(original) is Some(component) &&
-    @publication.read_profile_uses_installed_rows(component.profile) else {
-    return Err(Assembly("foreign_declared_file_source_body"))
-  }
-  // Getter/Some/original-pair controls only. The immutable String belongs to
-  // the same installed declaration; later dependency parsing is funded there.
-  guard client_protocol_metadata_construction_bytes(1, 6L)
-    is Some((controls, _)) else {
-    return Err(Assembly("capacity_overflow"))
-  }
-  // This is retained-only alias/control backing, not a temporary codec scope.
-  // Preserve its exact old amount and original current observation without
-  // creating and then discarding a construction phase.
-  match
-    keyed_lookup_body_grow(
-      lookup,
-      lookup.retained_bytes,
-      lookup.execution_bytes,
-      controls,
-      None,
-    ) {
-    Ok(_) => ()
-    Err(issue) => {
-      keyed_lookup_fail(lookup.left, issue) |> ignore
-      return Err(issue)
-    }
-  }
-  if lookup.closed ||
-    lookup.left.lookup_issue is Some(_) ||
-    !client_keyed_left_available(lookup.left) {
-    let issue = Assembly("retired_publication_input")
-    keyed_lookup_fail(lookup.left, issue) |> ignore
-    return Err(issue)
-  }
-  guard !lookup.closed &&
-    lookup.left.lookup_issue is None &&
-    lookup.planned_requests is None &&
-    state.physical_source is None else {
-    return Err(Assembly("retired_declared_file_source_body"))
-  }
-  let mut selected = None
-  for declaration in declarations {
-    if @row_host.row_declaration_file_read_physical_source(
-        declaration,
-        component.profile,
-      )
-      is Some(body) {
-      guard selected is None &&
-        @publication.file_read_profile_physical_source_contract_cid(
-          component.profile,
-        ) ==
-        Some(body.0) else {
-        return Err(Assembly("foreign_declared_file_source_body"))
-      }
-      selected = Some(body)
-    }
-  }
-  guard selected is Some(body) else {
-    return Err(Assembly("missing_declared_file_source_body"))
-  }
-  state.physical_source = Some(body)
-  Ok(())
 }

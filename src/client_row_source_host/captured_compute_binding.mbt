@@ -33,8 +33,7 @@ pub fn check_row_capture_compute_original(
     @strategy.captured_task_source_original_matches(dag, task, capture.source) &&
     run.physical is Some(physical) &&
     physical_equal(physical.ledger, @strategy.captured_dag_ledger(dag)) &&
-    physical.dag is None &&
-    physical.holding is Some(holding) &&
+    physical.allocation is RowOwned(holding) &&
     @resources.holding_available(physical.ledger, holding) &&
     !@resources.reservation_pending(physical.reservation) else {
     return false

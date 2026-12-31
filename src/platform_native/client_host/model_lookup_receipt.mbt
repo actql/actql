@@ -16,6 +16,28 @@ priv enum NativeLookupSchedule {
 }
 
 ///|
+/// Finish under the caller's original Read. The checked physical SourceView
+/// and retained left relation supply the dependency originals.
+fn finish_native_model_lookup_publication(
+  lookup : @host.ClientKeyedLookupInput,
+  clock : () -> String,
+  physical_source : (String, String)?,
+) -> Result[Unit, @host.ClientKeyedRequestIssue] {
+  @host.finish_client_keyed_lookup_publication_input(
+    lookup,
+    16384,
+    1024,
+    20,
+    retain_body=true,
+    native_completion=Some({
+      recorded_at: clock(),
+      now_ms: native_file_monotonic_now(),
+      physical_source,
+    }),
+  ).map(_ => ())
+}
+
+///|
 priv struct NativeLookupPreparation {
   lookup : @host.ClientKeyedLookupInput
   request : @host.ClientRequestIdentity
@@ -36,7 +58,7 @@ fn NativeLookupPreparation::prepare_evidence(
     (@host.ClientInferSourceOriginal, @host.ClientLookupSourceOrigin),
     NativeLookupEvidenceIssue,
   ],
-) -> Result[Unit, NativeLookupEvidenceIssue] {
+) -> Result[@publication.PublicationContract, NativeLookupEvidenceIssue] {
   let {
     lookup,
     request,
@@ -88,19 +110,17 @@ fn NativeLookupPreparation::prepare_evidence(
       )
     }
   }
-  if @host.prepare_client_keyed_native_left_relation(
-      lookup,
-      request,
-      retention,
-      issuer,
-      record_bytes,
-      limits.identity.wire.max_nodes,
-      limits.identity.wire.max_depth,
-    )
-    is Err(issue) {
-    return Err(SourceProof("LocalOriginalLookupLeftArtifactUnavailable", issue))
-  }
-  Ok(())
+  @host.prepare_client_keyed_native_left_relation(
+    lookup,
+    request,
+    retention,
+    issuer,
+    record_bytes,
+    limits.identity.wire.max_nodes,
+    limits.identity.wire.max_depth,
+  )
+  .map(relation => relation.response_retention)
+  .map_err(issue => SourceProof("LocalOriginalLookupLeftArtifactUnavailable", issue))
 }
 
 ///|

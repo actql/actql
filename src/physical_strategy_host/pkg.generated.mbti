@@ -98,6 +98,8 @@ pub fn borrow_captured_result_output(CapturedDAG, Int32, @execution_relation.Man
 
 pub fn borrow_captured_table_input_output(CapturedDAG, Int32, @execution_relation.ManagedTableInputOccurrence, Int32) -> Result[CapturedTableInputBorrow, RunIssue]
 
+pub fn borrow_captured_task_source_allocation(CapturedDAG, Int32, @execution_query.CapturedInputSource, @physical_resources.Reservation) -> @physical_resources.Holding?
+
 pub fn borrow_resident_table(CapturedDAG, ResidentTable, Int32, Int32, Int32, (ResidentTable, @execution_relation.ProducerRead) -> Result[Unit, RunIssue], input_index? : Int32) -> Result[ResidentRead, RunIssue]
 
 pub fn cancel_captured_effect_pin_admission(CapturedEffectPinAdmission) -> Result[Bool, RunIssue]

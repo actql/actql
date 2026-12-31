@@ -203,6 +203,24 @@ pub fn row_captured_input_source_original(
 }
 
 ///|
+fn live_row_captured_input_allocation(
+  capture : RowSourceCapture,
+  physical : RowPhysical,
+) -> @resources.Holding? {
+  match physical.allocation {
+    Unallocated => None
+    RowOwned(holding) => Some(holding)
+    CapturedTaskOwned(dag, task) =>
+      @strategy.borrow_captured_task_source_allocation(
+        dag,
+        task,
+        capture.source,
+        physical.reservation,
+      )
+  }
+}
+
+///|
 fn row_captured_input_pair(
   value : RowCapturedInput,
   ledger : @resources.Ledger,
@@ -212,8 +230,7 @@ fn row_captured_input_pair(
       guard !capture.run.closed &&
         capture.run.physical is Some(physical) &&
         physical_equal(physical.ledger, ledger) &&
-        physical.dag is None &&
-        physical.holding is Some(holding) else {
+        live_row_captured_input_allocation(capture, physical) is Some(holding) else {
         return None
       }
       Some((physical.reservation, holding))
@@ -242,16 +259,13 @@ fn row_captured_input_fence(
       guard !capture.run.closed &&
         capture.run.physical is Some(physical) &&
         physical_equal(physical.ledger, ledger) &&
-        physical_equal(physical.reservation, reservation) else {
+        physical_equal(physical.reservation, reservation) &&
+        (allow_dag || physical.allocation is RowOwned(_)) else {
         return false
       }
-      match (physical.dag, physical.holding) {
-        (None, Some(holding)) => physical_equal(holding, original)
-        (Some((dag, task)), None) =>
-          allow_dag &&
-          @strategy.captured_task_allocation_matches(dag, task, original)
-        _ => false
-      }
+      live_row_captured_input_allocation(capture, physical)
+      is Some(holding) &&
+      physical_equal(holding, original)
     }
     BorrowedQuery(_, _, _, owner, token, holding) =>
       physical_equal(owner, ledger) &&

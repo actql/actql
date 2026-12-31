@@ -596,6 +596,27 @@ struct RowPageCharge {
 }
 
 ///|
+// The capture keeps its reservation when the DAG takes the holding, but can
+// only observe that holding through the original live task.
+priv enum RowAllocationOwner {
+  Unallocated
+  RowOwned(@resources.Holding)
+  CapturedTaskOwned(@strategy.CapturedDAG, Int32)
+}
+
+///|
+fn RowAllocationOwner::same_original(self : Self, current : Self) -> Bool {
+  match (self, current) {
+    (Unallocated, Unallocated) => true
+    (RowOwned(original), RowOwned(actual)) =>
+      physical_equal(original, actual)
+    (CapturedTaskOwned(original, task), CapturedTaskOwned(actual, actual_task)) =>
+      physical_equal(original, actual) && task == actual_task
+    _ => false
+  }
+}
+
+///|
 priv struct RowPhysical {
   ledger : @resources.Ledger
   reservation : @resources.Reservation
@@ -603,8 +624,7 @@ priv struct RowPhysical {
   // Supplementary provider backing stays in this original reservation through
   // capture and the reader's real cleanup, never in a separately issued loan.
   mut provider_capacity : @execution.ExecutionCapacity?
-  mut holding : @resources.Holding?
-  mut dag : (@strategy.CapturedDAG, Int32)?
+  mut allocation : RowAllocationOwner
   // Keep keyed transport cleanup authority after invalidating issuer access.
   mut cleanup_confirmed : (() -> Bool)?
   mut retained_companion : RowInputCompanion?
@@ -753,8 +773,7 @@ fn install_row_reservation(
     reservation,
     execution_scratch,
     provider_capacity,
-    holding: None,
-    dag: None,
+    allocation: Unallocated,
     cleanup_confirmed: None,
     retained_companion: None,
   })
@@ -1299,7 +1318,7 @@ pub fn close_accounted_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
       return Err(InvalidState)
     }
   }
-  if physical.dag is Some((dag, task)) {
+  if physical.allocation is CapturedTaskOwned(dag, task) {
     @strategy.close_captured_task_output(dag, task)
     @strategy.refresh_captured_retention(dag)
   }
@@ -1313,9 +1332,9 @@ pub fn close_accounted_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
       Err(issue) => return Err(Physical(issue))
     }
   }
-  if physical.holding is Some(holding) {
+  if physical.allocation is RowOwned(holding) {
     match @resources.release_allocation(physical.ledger, holding) {
-      Ok(_) => physical.holding = None
+      Ok(_) => physical.allocation = Unallocated
       Err(issue) => return Err(Physical(issue))
     }
   }
@@ -1460,7 +1479,7 @@ pub fn capture_row_run(run : RowRun) -> Result[RowSourceCapture, RowHostIssue] {
       Ok(value) => value
       Err(issue) => return Err(Physical(issue))
     }
-    physical.holding = Some(holding)
+    physical.allocation = RowOwned(holding)
     match
       settle_row_capture_capacity(
         configuration.listing_rows is Some(ReportListingRows(_, _)) ||
@@ -1505,8 +1524,7 @@ fn transfer_row_capture_task(
   let run = capture.run
   guard !run.closed &&
     run.physical is Some(physical) &&
-    physical.holding is Some(holding) &&
-    physical.dag is None &&
+    physical.allocation is RowOwned(holding) &&
     physical_equal(physical.ledger, @strategy.captured_dag_ledger(dag)) else {
     return Err(Physical(ForeignOwner))
   }
@@ -1540,8 +1558,7 @@ fn transfer_row_capture_task(
       Err(issue) => return Err(Physical(issue))
     }
   }
-  physical.dag = Some((dag, task))
-  physical.holding = None
+  physical.allocation = CapturedTaskOwned(dag, task)
   Ok(())
 }
 

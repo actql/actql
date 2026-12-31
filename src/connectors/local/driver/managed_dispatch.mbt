@@ -1329,8 +1329,29 @@ pub fn[T] start_local_managed_dispatch(
   // releases its owned state. Cache the existing owner's cumulative work
   // before dropping its last driver reference, without inventing cleanup work.
   let provider_completion_retained = Ref(false)
+  let completed_provider_borrows_inputs = fn() {
+    provider_completion_retained.val &&
+    provider_execution.val is Some(_) &&
+    (!bridges.is_empty() || !retained_imports.is_empty())
+  }
+  let close_provider_bridges = fn() {
+    for handle in bridges {
+      if handle.val is Some(bridge) {
+        @execution.close_managed_producer_bridge(bridge)
+      }
+    }
+  }
+  let finish_provider_inputs = fn(active) {
+    provider_completion_retained.val = @local.managed_provider_retained_completion(
+      active,
+    )
+    if !completed_provider_borrows_inputs() {
+      close_provider_bridges()
+    }
+  }
   let provider_reclamation_steps = Ref(0L)
   let release_provider_scratch = fn() {
+    let inputs_borrowed = completed_provider_borrows_inputs()
     let observe = fn() {
       if provider_execution.val is Some(active) {
         let cursor = @local.managed_provider_cleanup_continuation(active)
@@ -1348,6 +1369,9 @@ pub fn[T] start_local_managed_dispatch(
       (ordinary.val is Some(_) || carrier.val is Some(_)),
       final_provider_work,
     )
+    if inputs_borrowed && provider_execution.val is None && live.val {
+      close_provider_bridges()
+    }
     observe()
     released
   }
@@ -1457,6 +1481,9 @@ pub fn[T] start_local_managed_dispatch(
     if live.val {
       return true
     }
+    if completed_provider_borrows_inputs() {
+      return false
+    }
     // Successful scratch retirement already detached every input owner.
     if scratch_retirement.phase == Retired {
       input_stop.phase = Stopped
@@ -1478,6 +1505,7 @@ pub fn[T] start_local_managed_dispatch(
       (settled.val && (finalization_ready.val || carrier.val is Some(_)))) ||
       scratch_uses.val != 0 ||
       (provider_execution.val is Some(_) && !provider_completion_retained.val) ||
+      completed_provider_borrows_inputs() ||
       relation_snapshot_cancel.val is Some(_) ||
       (!live.val && input_stop.phase != Stopped) {
       return
@@ -2649,11 +2677,7 @@ pub fn[T] start_local_managed_dispatch(
             }
             ordinary.val = Some(output)
             execution_finished.val = true
-            for handle in bridges {
-              if handle.val is Some(bridge) {
-                @execution.close_managed_producer_bridge(bridge)
-              }
-            }
+            finish_provider_inputs(active)
             Ok({
               complete: true,
               waiting: false,
@@ -2672,11 +2696,7 @@ pub fn[T] start_local_managed_dispatch(
             }
             carrier.val = Some(material)
             execution_finished.val = true
-            for handle in bridges {
-              if handle.val is Some(bridge) {
-                @execution.close_managed_producer_bridge(bridge)
-              }
-            }
+            finish_provider_inputs(active)
             Ok({
               complete: true,
               waiting: false,
@@ -4599,10 +4619,14 @@ pub fn[T] start_local_managed_dispatch(
       if scratch_uses.val != 0 {
         return false
       }
-      if !stop_owned_inputs() {
-        return false
+      // A retained completion still uses its admitted inputs. Reclaim the
+      // same provider first in this case so its return can release the bridge.
+      let inputs_returned = if completed_provider_borrows_inputs() {
+        release_provider_scratch() && stop_owned_inputs()
+      } else {
+        stop_owned_inputs() && release_provider_scratch()
       }
-      if !release_provider_scratch() {
+      if !inputs_returned {
         return false
       }
       if relation_snapshot_cancel.val is Some(cancel) {
@@ -4651,10 +4675,11 @@ pub fn[T] start_local_managed_dispatch(
         finalization_completed.val is Some(_) &&
         retained.val is Some(_) &&
         ordinary.val is Some(_)
+      let inputs_borrowed = completed_provider_borrows_inputs()
       if ((!disposed.val || live.val) && !completed_relation) ||
         scratch_uses.val != 0 ||
         relation_snapshot_cancel.val is Some(_) ||
-        (!completed_relation && input_stop.phase != Stopped) ||
+        (!completed_relation && input_stop.phase != Stopped && !inputs_borrowed) ||
         carrier.val is Some(_) ||
         !retired_carriers.is_empty() ||
         (retained.val is Some(_) && !completed_relation) ||
@@ -4662,7 +4687,7 @@ pub fn[T] start_local_managed_dispatch(
         return -1L
       }
       let provider_pending = match provider_execution.val {
-        Some(active) if !provider_completion_retained.val => {
+        Some(active) if !provider_completion_retained.val || inputs_borrowed => {
           let cursor = @local.managed_provider_cleanup_continuation(active)
           if cursor < 0L {
             return -1L

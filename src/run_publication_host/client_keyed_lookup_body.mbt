@@ -61,7 +61,12 @@ fn keyed_lookup_body_grow(
 // existing identity path and cannot be upgraded by replaying an equal input.
 fn finish_keyed_lookup_identity_bodies(
   lookup : ClientKeyedLookupInput,
-  native_completion~ : (String, Int64, Int32, Int32, Int32)? = None,
+  native_completion~ : (
+    ClientKeyedNativePublicationCompletion,
+    Int32,
+    Int32,
+    Int32,
+  )? = None,
   generic_completion~ : (String, Int32, Int32, Int32)? = None,
   defer_catalog~ : Bool = false,
 ) -> Result[@execution.SuppliedRelationRead, ClientKeyedRequestIssue] {
@@ -109,7 +114,12 @@ fn finish_keyed_lookup_identity_bodies(
 ///|
 fn build_keyed_lookup_identity_bodies(
   lookup : ClientKeyedLookupInput,
-  native_completion~ : (String, Int64, Int32, Int32, Int32)? = None,
+  native_completion~ : (
+    ClientKeyedNativePublicationCompletion,
+    Int32,
+    Int32,
+    Int32,
+  )? = None,
   generic_completion~ : (String, Int32, Int32, Int32)? = None,
   defer_catalog~ : Bool = false,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
@@ -200,12 +210,11 @@ fn build_keyed_lookup_identity_bodies(
     Ok(settled) => settled.value.0
     Err(issue) => return Err(issue)
   }
-  if native_completion is Some((at, now_ms, max_bytes, max_nodes, max_depth)) {
+  if native_completion is Some((completion, max_bytes, max_nodes, max_depth)) {
     match
       prepare_native_keyed_lookup_completion(
         lookup,
-        at,
-        now_ms,
+        completion,
         max_bytes,
         max_nodes,
         max_depth,
@@ -427,9 +436,7 @@ fn clear_keyed_lookup_identity_bodies(lookup : ClientKeyedLookupInput) -> Unit {
     state.sources.clear()
     state.sources.shrink_to_fit()
     state.relation = None
-    state.retention_base = None
     state.dependency_bodies = None
-    state.physical_source = None
     state.request = None
   }
   lookup.native_sources = None

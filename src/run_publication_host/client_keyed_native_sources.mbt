@@ -31,9 +31,7 @@ priv struct ClientKeyedNativeSourceState {
   mut source_identity_custody : ClientKeyedSourceIdentityCustody
   mut request : ClientRequestIdentity?
   mut relation : ClientKeyedNativeLeftRelation?
-  mut retention_base : @publication.PublicationContract?
   mut dependency_bodies : Array[@publication.CapturedEffectDependencyBody]?
-  mut physical_source : (String, String)?
 }
 
 ///|
@@ -42,6 +40,7 @@ pub struct ClientKeyedNativeLeftRelation {
   ordering : @publication.ResultOrderingEvidence
   scope : @publication.PublicationContract
   retention : @publication.PublicationContract
+  response_retention : @publication.PublicationContract
 }
 
 ///|
@@ -660,7 +659,7 @@ pub fn prepare_client_keyed_native_left_relation(
     is Some(sort_text) &&
     @execution.preparation_representation_cost({
       record_headers: 12L + 10L * source_count,
-      reference_slots: 32L + 14L * source_count,
+      reference_slots: 34L + 14L * source_count,
       scalar_words: 16L + 8L * source_count,
       owned_utf16_units: sort_text,
       owned_wire_bytes: 0L,
@@ -715,6 +714,20 @@ pub fn prepare_client_keyed_native_left_relation(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
+      // Rebind only the response policy. Both retain the accepted Run's
+      // original clocks and custody, even when the two data policies differ.
+      let response_policy = component.original.response_data_policy_cid
+      let response_retention = if response_policy == policy.cid {
+        selected_retention
+      } else {
+        match
+          funding.issue_retention(
+            retention, response_policy, max_bytes, max_nodes, max_depth,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+      }
       // Derivation inputs are a sorted distinct CID set (artifacts.md), while
       // state.sources and the checked computation retain every actual occurrence.
       // Assemble that set from admitted originals before issuing the new body;
@@ -764,7 +777,13 @@ pub fn prepare_client_keyed_native_left_relation(
         Ok(value) => value
         Err(issue) => return Err(funding.refusal.unwrap_or(Identity(issue)))
       }
-      let result = { artifact, ordering, scope, retention: selected_retention, }
+      let result = {
+        artifact,
+        ordering,
+        scope,
+        retention: selected_retention,
+        response_retention,
+      }
       let contracts = [
         artifact,
         scope,
@@ -773,6 +792,10 @@ pub fn prepare_client_keyed_native_left_relation(
       ]
       if !physical_equal(retention, selected_retention) {
         contracts.push(selected_retention)
+      }
+      if !physical_equal(selected_retention, response_retention) &&
+        !physical_equal(retention, response_retention) {
+        contracts.push(response_retention)
       }
       Ok(keyed_protocol_built(result, contracts~))
     },
@@ -855,9 +878,7 @@ fn keyed_lookup_source_metadata_state(
         source_identity_custody: BorrowedOriginal,
         request: Some(request),
         relation: None,
-        retention_base: None,
         dependency_bodies: None,
-        physical_source: None,
       }
       lookup.native_sources = Some(state)
       state

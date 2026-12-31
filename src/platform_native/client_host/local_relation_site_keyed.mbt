@@ -354,10 +354,10 @@ fn NativeLocalModelLookupOriginal::prepare(
     }
     Ok((original, capture))
   })
-  match result {
+  let response_retention = match result {
     Err(SourceBinding(_)) => return Err(FileWorkSourceBinding)
     Err(SourceProof(_, issue)) => return Err(KeyedSource(issue))
-    Ok(_) => ()
+    Ok(retention) => retention
   }
   preparation.prepare_requests(profile, schedule, left_rows, step => step()) catch {
     NativeLookupPlanRefusal::RequestPlan(_, issue) =>
@@ -376,7 +376,7 @@ fn NativeLocalModelLookupOriginal::prepare(
   }
   Ok({
     work,
-    retention: self.retention,
+    retention: response_retention,
     binding,
     protection,
     record_bytes,
@@ -466,15 +466,15 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
     return Err(FileWorkSourceBinding)
   }
   if model is Some(original) {
-    if @host.finish_client_keyed_lookup_publication_input(
+    let physical_source = @host.client_infer_plan_native_keyed_read_profile(
+      original.work.graph,
+    ).bind(profile => {
+      @rows.row_declaration_file_read_physical_source(plan.declaration, profile)
+    })
+    if finish_native_model_lookup_publication(
         lookup,
-        16384,
-        1024,
-        20,
-        retain_body=true,
-        native_completion=Some(
-          ((original.work.current_time)(), native_file_monotonic_now()),
-        ),
+        original.work.current_time,
+        physical_source,
       )
       is Err(issue) {
       return Err(KeyedSource(issue))

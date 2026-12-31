@@ -7,7 +7,7 @@ test "current preflight refusal retains the original acquired child cleanup" {
   let original : ModelRequestPreflight = {
     advance: () => {
       advances.val += 1
-      Ok(None)
+      Ok(PreflightContinue)
     },
     cleanup: () => {
       cleanups.val += 1
@@ -32,12 +32,12 @@ test "current preflight delegates the same bounded result without changing work"
   let original : ModelRequestPreflight = {
     advance: () => {
       advances.val += 1
-      Ok(None)
+      Ok(PreflightContinue)
     },
     cleanup: () => true,
   }
   let guarded = guard_model_request_preflight_current(original, () => live.val)
-  assert_true((guarded.advance)() is Ok(None))
+  assert_true((guarded.advance)() is Ok(PreflightContinue))
   assert_eq(advances.val, 1)
   live.val = false
   assert_true((guarded.advance)() is Err(Cancelled))
@@ -69,7 +69,7 @@ test "factory current loss reaches original Model custody before refusal and ret
     let acquired : ModelRequestPreflight = {
       advance: () => {
         advances.val += 1
-        Ok(None)
+        Ok(PreflightContinue)
       },
       cleanup: () => {
         cleanups.val += 1

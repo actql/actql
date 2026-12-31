@@ -418,7 +418,7 @@ fn row_response_workspace_capture_current(value : RowRunResponseBorrow) -> Bool 
       } else {
         // OrderedInput can also hold no receipt while finalizing. Its input
         // holding is installed only after the original receipt is sealed.
-        physical.holding is Some(_)
+        physical.allocation is RowOwned(_)
       })
     _ => false
   }
@@ -456,7 +456,7 @@ pub fn retire_row_run_response_workspace(
       // measured wire growth on this token and return just the retired portion
       // of the provider plus parser peak. Rows and borrowed text stay live.
       guard value.run.attempt.state is Captured(_) &&
-        physical.holding is Some(_) &&
+        physical.allocation is RowOwned(_) &&
         value.run.page_charge is None &&
         progress.parser is None else {
         return Err(InvalidState)

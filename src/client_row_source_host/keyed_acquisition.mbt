@@ -611,7 +611,7 @@ pub fn retain_keyed_row_run(
     }
     // Retain the handle before settlement: a failed settle cannot lose custody
     // or allow a retry to reserve the same response a second time.
-    physical.holding = Some(holding)
+    physical.allocation = RowOwned(holding)
     run.attempt.state = KeyedRetained(retained)
     match @resources.settle_reservation(physical.ledger, physical.reservation) {
       Ok(_) => ()

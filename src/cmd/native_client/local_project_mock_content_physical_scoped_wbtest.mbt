@@ -1038,26 +1038,22 @@ async fn native_mock_readme_content_join_adopt(
     }
     let leaf = index => if leaves.is_empty() { cid } else { leaves[index].1 }
     Some(
-      @publication.seal_publication_contract(
-        "result_retention_policy",
-        "{\"version\":\"actql-result-retention-policy/0.1\",\"retention_contract_cid\":\"" +
-        leaf(0) +
-        "\",\"effective_data_policy_cid\":\"" +
-        cid +
-        "\",\"available_until\":\"2099-01-01T00:00:00.000Z\",\"delete_by\":\"2099-01-02T00:00:00.000Z\",\"extension_ceiling_at\":\"2099-01-02T00:00:00.000Z\",\"metadata_retention_policy_cid\":\"" +
-        leaf(1) +
-        "\",\"metadata_delete_by\":\"2099-01-03T00:00:00.000Z\",\"clock_contract_cid\":\"" +
-        leaf(2) +
-        "\"}",
-        65536,
-        4096,
-        32,
+      @publication.issue_initial_result_retention(
+        leaf(0),
+        cid,
+        "2099-01-01T00:00:00.000Z",
+        "2099-01-02T00:00:00.000Z",
+        "2099-01-02T00:00:00.000Z",
+        leaf(1),
+        "2099-01-03T00:00:00.000Z",
+        leaf(2),
+        65536, 4096, 32,
       ).unwrap(),
     )
   } else {
     None
   }
-  if source_artifacts {
+  let raw_retention = if source_artifacts {
     let metadata_remainder = @env.get_env_var(
         "ACTQL_TEST_NATIVE_METADATA_REMAINDER",
       ) ==
@@ -1192,6 +1188,14 @@ async fn native_mock_readme_content_join_adopt(
       fail("original contributing Source scopes")
     }
     assert_eq(sources.length(), 2)
+    assert_true(
+      @publication.result_retention_bounds_equal(
+        retention, relation.response_retention,
+      ),
+    )
+    Some(relation.response_retention)
+  } else {
+    raw_retention
   }
   let binding_wire = @local_host.local_project_mock_relation_wire({
     "content_store_id": "native-readme-component",
@@ -1908,7 +1912,21 @@ async fn native_mock_readme_content_join_adopt(
             "ACTQL_TEST_NATIVE_LOOKUP_COMPLETION",
           ) ==
           Some("1") {
-          Some(("2026-10-26T00:00:00.002Z", local_monotonic_now()))
+          Some({
+            recorded_at: "2026-10-26T00:00:00.002Z",
+            now_ms: local_monotonic_now(),
+            physical_source: original.file_sources.bind(files => {
+              files
+              .get(0)
+              .bind(file => {
+                file._retained_listings
+                .get(0)
+                .bind(item => {
+                  item.1._retained_read_profile.physical_source_body()
+                })
+              })
+            }),
+          })
         } else {
           None
         },

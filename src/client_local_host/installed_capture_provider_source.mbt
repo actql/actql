@@ -27,32 +27,106 @@ pub fn begin_installed_original_source_read(
   slot : Int32,
   coordinates~ : (Int32, Int32, Int32)? = None,
 ) -> Result[ClientInstalledOriginalSourceRead, ClientInstalledManagedRunIssue] {
-  if coordinates is Some((stage, input, task)) {
-    match installed_managed_source_occurrence(owner, prepared, request, slot) {
+  if coordinates is Some(expected) {
+    let actual = match
+      installed_managed_source_occurrence(owner, prepared, request, slot) {
       Err(issue) => return Err(issue)
-      Ok((expected_stage, expected_input, expected_task)) =>
-        if expected_stage != stage ||
-          expected_input != input ||
-          expected_task != task {
-          return Ok(SourceOccurrenceMismatch)
-        }
+      Ok(value) => value
+    }
+    if actual != expected {
+      return Ok(SourceOccurrenceMismatch)
     }
   }
-  if owner.captured_preparation is Some(plan) &&
-    prepared_installed_managed_whole_source_capacity(plan, slot) is Some(_) {
-    return begin_installed_managed_whole_source_read_at(
-      owner, prepared, request, declaration, slot,
-    ).map(data => {
-      let (read, original, acquisition, capacity) = data
-      OriginalWholeRead(read, original, acquisition, capacity)
-    })
+  begin_installed_selected_original_source_read(
+    owner,
+    Pure(prepared),
+    request,
+    declaration,
+    slot,
+  )
+}
+
+///|
+// The admitted plan already selected the shape of this individual receipt.
+// Opening it still uses the corresponding original owner and current fence.
+fn begin_installed_selected_original_source_read(
+  owner : ClientInstalledManagedRun,
+  prepared : ClientLocalSequenceOwner,
+  request : @publication_host.ClientRequestIdentity,
+  declaration : @row_source_host.RowDeclaration,
+  slot : Int32,
+) -> Result[ClientInstalledOriginalSourceRead, ClientInstalledManagedRunIssue] {
+  let kind = match
+    installed_original_source_input_kind(owner, prepared, request, slot) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  begin_installed_managed_capture_source_read(
-    owner, prepared, request, declaration, slot,
-  ).map(data => {
-    let (read, requirement, acquisition, capacity) = data
-    OriginalQueryRead(read, requirement, acquisition, capacity)
-  })
+  match kind {
+    WholeSourceInput => {
+      let read = match prepared {
+        Pure(prepared) =>
+          begin_installed_managed_whole_source_read_at(
+            owner, prepared, request, declaration, slot,
+          )
+        Effect(prepared) =>
+          begin_installed_effect_managed_whole_source_read(
+            owner, prepared, request, declaration, slot,
+          )
+      }
+      read.map(data => {
+        let (read, original, acquisition, capacity) = data
+        OriginalWholeRead(read, original, acquisition, capacity)
+      })
+    }
+    QuerySourceInput => {
+      let read = match prepared {
+        Pure(prepared) =>
+          begin_installed_managed_capture_source_read(
+            owner, prepared, request, declaration, slot,
+          )
+        Effect(_) =>
+          begin_installed_effect_managed_source_read(owner, declaration, slot)
+      }
+      read.map(data => {
+        let (read, requirement, acquisition, capacity) = data
+        OriginalQueryRead(read, requirement, acquisition, capacity)
+      })
+    }
+  }
+}
+
+///|
+// Lowering packs the two plan inventories differently. Borrow the selected
+// Whole capacity from its own slot before interpreting the common shape.
+fn installed_original_source_input_kind(
+  owner : ClientInstalledManagedRun,
+  prepared : ClientLocalSequenceOwner,
+  request : @publication_host.ClientRequestIdentity,
+  slot : Int32,
+) -> Result[
+  ClientInstalledEffectSourceInputKind,
+  ClientInstalledManagedRunIssue,
+] {
+  let whole = match prepared {
+    Pure(_) =>
+      owner.captured_preparation.bind(plan => {
+        prepared_installed_managed_whole_source_capacity(plan, slot)
+      })
+    Effect(prepared) => {
+      guard owner.original is Some(original) &&
+        physical_equal(original, owner) &&
+        owner.ledger is Some(_) &&
+        physical_equal(owner.request, request) &&
+        owner.preparation is Some(PlannedEffectManaged(_, plan)) &&
+        physical_equal(plan.prepared, prepared) &&
+        physical_equal(plan.request, request) &&
+        plan.whole_sources.get(slot) is Some(selected) else {
+        return Err(ForeignOriginal)
+      }
+      selected.map(pair => pair.1)
+    }
+  }
+  Ok(if whole is Some(_) { WholeSourceInput } else { QuerySourceInput })
 }
 
 ///|

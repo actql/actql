@@ -9,8 +9,7 @@ test "listing encoding cannot reuse pending or settled Source execution" {
     reservation,
     execution_scratch: 5L,
     provider_capacity: None,
-    holding: None,
-    dag: None,
+    allocation: Unallocated,
     cleanup_confirmed: None,
     retained_companion: None,
   }

@@ -448,7 +448,7 @@ pub fn start_model_http_chat_preflight(
   Ok({
     advance: () => {
       match advance_model_http_chat_request_projection(projection) {
-        Ok(None) => Ok(None)
+        Ok(None) => Ok(PreflightContinue)
         Ok(Some(original)) =>
           prepare_original_model_http_chat_plan(
             original,
@@ -456,7 +456,7 @@ pub fn start_model_http_chat_preflight(
             quantities,
             start,
             measured_transfer~,
-          ).map(plan => Some(plan))
+          ).map(plan => PreflightPrepared(plan))
         Err(issue) => Err(portable_chat_projection_issue(issue))
       }
     },

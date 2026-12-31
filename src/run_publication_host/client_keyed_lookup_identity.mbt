@@ -246,7 +246,7 @@ pub fn finish_client_keyed_lookup_publication_input(
   max_nodes : Int32,
   max_depth : Int32,
   retain_body~ : Bool = false,
-  native_completion~ : (String, Int64)? = None,
+  native_completion~ : ClientKeyedNativePublicationCompletion? = None,
   generic_completion~ : (String, Int32, Int32, Int32)? = None,
   defer_catalog~ : Bool = false,
 ) -> Result[@execution.SuppliedRelationRead, ClientKeyedRequestIssue] {
@@ -295,7 +295,7 @@ pub fn finish_client_keyed_lookup_publication_input(
         defer_catalog~,
         generic_completion~,
         native_completion=native_completion.map(value => {
-          (value.0, value.1, max_bytes, max_nodes, max_depth)
+          (value, max_bytes, max_nodes, max_depth)
         }),
       )
     } else {
@@ -342,7 +342,7 @@ pub fn finish_client_keyed_lookup_publication_input(
       defer_catalog~,
       generic_completion~,
       native_completion=native_completion.map(value => {
-        (value.0, value.1, max_bytes, max_nodes, max_depth)
+        (value, max_bytes, max_nodes, max_depth)
       }),
     )
   } else {
