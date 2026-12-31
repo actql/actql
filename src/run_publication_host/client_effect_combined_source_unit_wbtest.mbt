@@ -2309,6 +2309,7 @@ fn combined_source_unit_completed_fixture(
               ForeignOwner => "foreign_owner"
               ForeignInput => "foreign_input"
               UnsupportedBindings => "unsupported_bindings"
+              KeyedAcquisition(_) => "keyed_acquisition"
               Encoding => "encoding"
               Evidence(_) => "evidence"
             }
