@@ -830,52 +830,56 @@ fn public_effect_mapping_closure(
     return
   }
   assert_eq(@strategy.checked_effect_source_count(graph_owner), 2)
+  let graph = @strategy.checked_effect_computation_graph(graph_owner)
   let first_source = @strategy.checked_effect_source_at(graph_owner, 0).unwrap()
   assert_eq(@strategy.checked_effect_source_member(first_source), 0)
-  assert_eq(
-    @strategy.checked_effect_source_stage(first_source),
-    if split_before {
-      2
-    } else {
-      1
-    },
-  )
-  if split_source {
-    // One producer task, then constructor, MATCH and filter. The intermediate
-    // Result belongs to MATCH; the final Result belongs to the following filter.
-    assert_eq(
-      @strategy.checked_effect_source_task(first_source),
-      if split_intermediate {
-        2
-      } else {
-        3
-      },
-    )
-  } else if split_before {
-    assert_eq(@strategy.checked_effect_source_task(first_source), 4)
+  let stage = if split_before { 2 } else { 1 }
+  let (first_step, result_step) = if split_source {
+    (1, if split_intermediate { 1 } else { 2 })
   } else {
-    assert_eq(@strategy.checked_effect_source_task(first_source), 1)
+    (0, 0)
   }
+  let task = @strategy.checked_effect_source_task(first_source)
+  assert_eq(@strategy.checked_effect_source_stage(first_source), stage)
   let occurrence = @strategy.checked_effect_source_occurrence(first_source)
+  let result_port = @execution.managed_result_occurrence_port(occurrence)
+  let target = @publication.port_target(result_port)
+  assert_true(target == @pipeline.Step(result_step))
+  assert_eq(@strategy.graph_stage_target_task(graph, stage, target), Some(task))
+  let result_interval = @strategy.graph_task_interval(graph, task).unwrap()
   assert_eq(
-    @strategy.graph_stage_target_task(
-      @strategy.checked_effect_computation_graph(graph_owner),
-      if split_before {
-        2
-      } else {
-        1
-      },
-      @publication.port_target(
-        @execution.managed_result_occurrence_port(occurrence),
-      ),
-    ),
-    Some(@strategy.checked_effect_source_task(first_source)),
+    (result_interval.unit, result_interval.first, result_interval.end),
+    (stage, first_step, result_step + 1),
   )
+  if split_source || split_before {
+    let graph_task = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+    let interval = @strategy.graph_task_interval(graph, graph_task).unwrap()
+    assert_eq((interval.unit, interval.first, interval.end), (1, 0, 1))
+  }
+  if split_intermediate {
+    let later = @strategy.graph_stage_operation_task(graph, stage, 2).unwrap()
+    let interval = @strategy.graph_task_interval(graph, later).unwrap()
+    assert_eq((interval.unit, interval.first, interval.end), (stage, 2, 3))
+  }
+  if split_before {
+    let middle = @strategy.graph_stage_target_task(graph, 1, @pipeline.Step(2)).unwrap()
+    let interval = @strategy.graph_task_interval(graph, middle).unwrap()
+    assert_eq((interval.unit, interval.first, interval.end), (1, 1, 3))
+    assert_true(
+      graph
+      .data_iter()
+      .any(edge => {
+        @strategy.data_edge_producer(edge) == middle &&
+        @strategy.data_edge_consumer(edge) == task &&
+        @strategy.data_edge_target(edge) == @pipeline.Step(2)
+      }),
+    )
+  }
   assert_eq(@execution.managed_result_occurrence_name(occurrence), "out")
   assert_true(
     physical_equal(
       @execution.managed_result_occurrence_owner(occurrence),
-      owners[if split_before { 2 } else { 1 }],
+      owners[stage],
     ),
   )
   assert_true(
@@ -895,12 +899,6 @@ fn public_effect_mapping_closure(
   )
   assert_true(@strategy.checked_effect_source_at(graph_owner, 1) is None)
   if split_before {
-    assert_eq(
-      @strategy.graph_task_count(
-        @strategy.checked_effect_computation_graph(graph_owner),
-      ),
-      5,
-    )
     return
   }
   assert_true(
@@ -912,16 +910,6 @@ fn public_effect_mapping_closure(
       @strategy.checked_effect_computation_owner(graph_owner),
       static_candidate,
     ),
-  )
-  assert_eq(
-    @strategy.graph_task_count(
-      @strategy.checked_effect_computation_graph(graph_owner),
-    ),
-    if split_source {
-      4
-    } else {
-      2
-    },
   )
   assert_true(
     @strategy.graph_program_has_effects(
