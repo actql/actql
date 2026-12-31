@@ -477,10 +477,11 @@ test "fused physical task cannot manufacture a boundary for its internal logical
     @strategy.captured_dag_strategy_revision(run),
   ).unwrap()
   let task = @strategy.next_captured_task(run).unwrap()
-  assert_true(
-    @strategy.graph_task_selected_step(@strategy.captured_dag_graph(run), task)
-    is None,
-  )
+  let interval = @strategy.graph_task_interval(
+    @strategy.captured_dag_graph(run),
+    task,
+  ).unwrap()
+  assert_eq((interval.unit, interval.first, interval.end), (0, 0, 3))
   @strategy.authorize_captured_task_activation(
     run,
     task,

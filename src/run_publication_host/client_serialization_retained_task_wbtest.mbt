@@ -23,23 +23,24 @@ test "intermediate SERIALIZE Result owns an exact retained task without repeatin
   // Each selected occurrence has one existing completion/holding owner. The
   // original remote capture remains one task and is not split or repeated.
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
-  assert_eq(@strategy.graph_task_count(graph), 5)
-  assert_eq(prepared_client_serialization_occurrences(owner), [(3, 2)])
+  assert_eq(@strategy.graph_task_count(graph), 4)
+  assert_eq(prepared_client_serialization_occurrences(owner), [(2, 2)])
   assert_eq(
     @strategy.graph_stage_target_task(graph, 1, @pipeline.Step(2)),
-    Some(3),
+    Some(2),
   )
   assert_eq(
     @strategy.graph_stage_target_task(graph, 1, @pipeline.Step(3)),
-    Some(4),
+    Some(3),
   )
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(2))
-  assert_eq(@strategy.graph_task_input_count(graph, 3), Some(1))
+  let interval = @strategy.graph_task_interval(graph, 2).unwrap()
+  assert_eq((interval.unit, interval.first, interval.end), (1, 2, 3))
+  assert_eq(@strategy.graph_task_input_count(graph, 2), Some(1))
   let mut inputs = 0
   for index in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, index).unwrap()
-    if @strategy.data_edge_consumer(edge) == 3 {
-      assert_eq(@strategy.data_edge_producer(edge), 2)
+    if @strategy.data_edge_consumer(edge) == 2 {
+      assert_eq(@strategy.data_edge_producer(edge), 1)
       assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(1))
       assert_eq(@strategy.data_edge_operation_input(edge), Some((2, 0)))
       inputs += 1
@@ -49,10 +50,10 @@ test "intermediate SERIALIZE Result owns an exact retained task without repeatin
   prepare_client_query_acquisition(owner, 0, 0).unwrap() |> ignore
   let sequence_limits = run_materials_limits().sequence
   let prefix = issue_prepared_client_serialization_prefix_fragment(
-    owner, 3, 2, 10000, sequence_limits, 1000000, 100000, 100,
+    owner, 2, 2, 10000, sequence_limits, 1000000, 100000, 100,
   ).unwrap()
   let measured = measure_prepared_client_serialization_prefix_construction(
-    owner, 3, 2, 10000, sequence_limits, 1000000, 100000, 100,
+    owner, 2, 2, 10000, sequence_limits, 1000000, 100000, 100,
   ).unwrap()
   let actual = content_construction_geometry(prefix.wire)
   assert_true(actual.0 <= measured.fragment.0)
@@ -73,7 +74,7 @@ test "intermediate SERIALIZE Result owns an exact retained task without repeatin
   let wire = client_task_executable_plan_wire(
     client_effect_compilation_plan(plan),
   )
-  assert_true(wire.contains("task_3_serialize_2"))
-  assert_true(wire.contains("\"node_id\":\"task_4\""))
+  assert_true(wire.contains("task_2_serialize_2"))
+  assert_true(wire.contains("\"node_id\":\"task_3\""))
   assert_false(wire.contains("REL.serialize"))
 }

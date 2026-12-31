@@ -82,16 +82,17 @@ test "captured INFER retains its original result port before a managed Graph suf
   }
   assert_eq(prepared_client_captured_prefix_count(prepared), 1)
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
-  assert_eq(client_infer_occurrence_coordinates(occurrence), (0, 0, 4))
+  assert_eq(client_infer_occurrence_coordinates(occurrence), (2, 0, 4))
   assert_eq(client_infer_occurrence_output_step(occurrence), Some(4))
   let graph = prepared.graph
-  assert_eq(@strategy.graph_task_count(graph), 5)
-  assert_true(graph.task_extent_at(0) is Some(@strategy_view.Prefix(4)))
-  assert_eq(@strategy.graph_task_prefix_end(graph, 0), Some(4))
-  assert_eq(@strategy.graph_task_selected_step(graph, 0), None)
-  for consumer in 1..<5 {
-    let step = consumer + 4
-    assert_eq(@strategy.graph_task_selected_step(graph, consumer), Some(step))
+  let expected = [(0, 2), (2, 4), (4, 5), (5, 6), (6, 7), (7, 9)]
+  assert_eq(@strategy.graph_task_count(graph), expected.length())
+  for consumer, (step, end) in expected {
+    let interval = @strategy.graph_task_interval(graph, consumer).unwrap()
+    assert_eq((interval.unit, interval.first, interval.end), (0, step, end))
+    if consumer == 0 {
+      continue
+    }
     let edge = @strategy.graph_data_at(graph, consumer - 1).unwrap()
     assert_eq(
       (edge.producer, edge.consumer, edge.target),
@@ -99,7 +100,7 @@ test "captured INFER retains its original result port before a managed Graph suf
     )
     assert_eq(@strategy.data_edge_operation_input(edge), Some((step, 0)))
   }
-  assert_eq(@strategy.graph_result_task(graph, 0), Some(4))
+  assert_eq(@strategy.graph_result_task(graph, 0), Some(5))
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
   let bounds = {
     ..run_materials_limits(),
@@ -171,23 +172,23 @@ fn captured_infer_result_fixture() -> (
     { ..base_limits, program: client_standard_program_preparation_limits(), },
   ).unwrap()
   let occurrence = prepared_client_effect_infer_occurrence(owner).unwrap()
-  assert_eq(client_infer_occurrence_coordinates(occurrence), (2, 2, 3))
-  assert_eq(
-    @strategy.graph_task_target(occurrence.owner.graph, 2),
-    Some(@pipeline.Step(4)),
-  )
-  assert_eq(@strategy.graph_task_prefix_end(occurrence.owner.graph, 2), Some(4))
-  assert_eq(
-    @strategy.graph_task_selected_step(occurrence.owner.graph, 3),
-    Some(5),
-  )
+  assert_eq(client_infer_occurrence_coordinates(occurrence), (3, 2, 3))
+  let graph = occurrence.owner.graph
+  for (task, first, end) in [(2, 0, 3), (3, 3, 4), (4, 4, 5), (5, 5, 6)] {
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    assert_eq((interval.unit, interval.first, interval.end), (2, first, end))
+    assert_eq(
+      @strategy.graph_task_target(graph, task),
+      Some(@pipeline.Step(end - 1)),
+    )
+  }
   assert_eq(
     @strategy.graph_stage_target_task(
       occurrence.owner.graph,
       2,
       @pipeline.Step(4),
     ),
-    Some(2),
+    Some(4),
   )
   assert_eq(
     @strategy.graph_stage_target_task(
@@ -195,7 +196,7 @@ fn captured_infer_result_fixture() -> (
       2,
       @pipeline.Step(5),
     ),
-    Some(3),
+    Some(5),
   )
   assert_eq(
     @results.port_target(
@@ -275,7 +276,9 @@ test "captured JOIN INFER Result retains its original intermediate producer in a
     allowed, "namespace-a", "intermediate-infer-result", "2026-10-20T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  assert_true(bind_client_effect_compiled_run(owner, allowed, definition) is Ok(_))
+  assert_true(
+    bind_client_effect_compiled_run(owner, allowed, definition) is Ok(_),
+  )
   let foreign = captured_infer_result_fixture().0
   assert_true(
     issue_prepared_client_effect_compilation(

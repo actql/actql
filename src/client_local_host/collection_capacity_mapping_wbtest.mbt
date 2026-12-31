@@ -99,16 +99,14 @@ test "collection Append startup fits the original Local execution authority" {
   ).unwrap()
   let physical = Array::makei(original.sequences.length(), index => {
     let sequence = original.sequences[index]
-    match @strategy.graph_task_selected_step(configuration.graph, index) {
-      Some(step) =>
-        @execution.select_generated_sequence_step(sequence, step).unwrap()
-      None =>
-        match @strategy.graph_task_prefix_end(configuration.graph, index) {
-          Some(last) =>
-            @execution.select_generated_sequence_prefix(sequence, last).unwrap()
-          None => sequence
-        }
-    }
+    let owner = @strategy.graph_task_owner(configuration.graph, index).unwrap()
+    let interval = @strategy.graph_task_interval(configuration.graph, index).unwrap()
+    @execution.borrow_generated_task_interval(
+      sequence,
+      owner,
+      interval.first,
+      interval.end,
+    ).unwrap()
   })
   let installed = @local.prepare_local_compute_module(
     configuration.registry,

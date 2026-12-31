@@ -122,7 +122,11 @@ test "explicit Debug original Values graph is reserved at exact and one-short be
             @checked.unit_pipeline(checked, 0).unwrap(),
           ),
         )
-        assert_eq(@strategy.graph_task_selected_step(graph, step), Some(step))
+        let interval = @strategy.graph_task_interval(graph, step).unwrap()
+        assert_eq(
+          (interval.unit, interval.first, interval.end),
+          (0, step, step + 1),
+        )
         assert_eq(
           @strategy.graph_stage_operation_task(graph, 0, step),
           Some(step),

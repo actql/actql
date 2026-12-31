@@ -621,10 +621,10 @@ test "Serialize selects a preceding Model only when its checked input comes from
     #|  ],"results":{model_publication"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}
     #|],"results":{"answer":{"from":{"stage":"publish","result":"answer"}}}}
   for
-    (input, original_target, selected_step) in [
-      ("inferred", @pipeline.Step(2), Some(5)),
-      ("unique", @pipeline.Step(1), None),
-      ("previous", @pipeline.Input(0), None),
+    (input, original_target) in [
+      ("inferred", @pipeline.Step(2)),
+      ("unique", @pipeline.Step(1)),
+      ("previous", @pipeline.Input(0)),
     ] {
     // The separately published Model still consumes its original assertion
     // when the Content input comes solely from the imported Result.
@@ -661,7 +661,8 @@ test "Serialize selects a preceding Model only when its checked input comes from
     let graph = prepared.graph
     assert_eq(@strategy.graph_task_unit_index(graph, task), Some(1))
     assert_eq(step, 5)
-    assert_eq(@strategy.graph_task_selected_step(graph, task), selected_step)
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    assert_eq((interval.unit, interval.first, interval.end), (1, 5, 6))
     let owner = @lower.bound_preparation(
       @strategy.graph_task_owner(graph, task).unwrap(),
     )

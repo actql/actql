@@ -461,13 +461,20 @@ test "read-only listing UNION with a content key retains the original deferred c
   let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
   let sequence = client_standard_values_sequence_limits()
   let reads = Array::makei(client_direct_acquisition_occurrence_count(direct), index => {
-    let (stage, _, task) = client_direct_acquisition_occurrence_at(direct, index).unwrap()
+    let (stage, _, task) = client_direct_acquisition_occurrence_at(
+      direct, index,
+    ).unwrap()
     let original = originals[stage]
     let assessment = @planning.assess_checked_source_pushdown(
       WholeInputRoute(original),
       @strategy.graph_task_owner(graph, task).unwrap(),
       None,
-      { work: 1000000, bindings: sequence.max_bindings, name_bytes: sequence.max_name_bytes, expression: sequence.expressions, },
+      {
+        work: 1000000,
+        bindings: sequence.max_bindings,
+        name_bytes: sequence.max_name_bytes,
+        expression: sequence.expressions,
+      },
     ).unwrap()
     @strategy_view.OriginalRead(original, assessment)
   })
@@ -787,7 +794,8 @@ test "split keyed Effect gives its Named Result and Writer their original produc
   let (_, task, join) = client_keyed_acquisition_coordinates(keyed).unwrap()
   assert_eq(@strategy.graph_captured_prefix(graph), 2)
   assert_eq(@strategy.graph_task_count(graph), 4)
-  assert_eq(@strategy.graph_task_prefix_end(graph, task), Some(join))
+  let interval = @strategy.graph_task_interval(graph, task).unwrap()
+  assert_eq(interval.end, join + 1)
   assert_eq(@strategy.graph_result_task(graph, 0), Some(task))
   let writer = @strategy.checked_effect_source_at(owner.graph, 0).unwrap()
   assert_eq(@strategy.checked_effect_source_count(owner.graph), 1)

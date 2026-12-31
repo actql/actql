@@ -254,9 +254,10 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
         content,
       )
       assert_eq(@strategy.graph_task_unit_index(graph, content_task), Some(1))
+      let interval = @strategy.graph_task_interval(graph, content_task).unwrap()
       assert_eq(
-        @strategy.graph_task_selected_step(graph, content_task),
-        Some(content_step),
+        (interval.unit, interval.first, interval.end),
+        (1, content_step, content_step + 1),
       )
       let serialization_input = graph
         .data_iter()

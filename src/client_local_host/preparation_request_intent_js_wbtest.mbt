@@ -1140,11 +1140,14 @@ fn request_numeric_100000_profile_fixture(
     let plan = original_plan.capacity_plan
     let original = plan.sequences[0]
     let graph = plan.graph.unwrap()
-    let selected = match @strategy.graph_task_selected_step(graph, 0) {
-      Some(step) =>
-        @execution.select_generated_sequence_step(original, step).unwrap()
-      None => original
-    }
+    let owner = @strategy.graph_task_owner(graph, 0).unwrap()
+    let interval = @strategy.graph_task_interval(graph, 0).unwrap()
+    let selected = @execution.borrow_generated_task_interval(
+      original,
+      owner,
+      interval.first,
+      interval.end,
+    ).unwrap()
     let provider = @local.local_bounded_relation_provider(
       plan.execution,
       plan.measurement,

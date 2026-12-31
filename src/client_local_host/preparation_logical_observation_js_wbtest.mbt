@@ -492,7 +492,8 @@ test "logical installed loan preserves a fused original graph as explicit unproj
   let captured = run.source_free_captured.unwrap()
   let graph = @strategy.captured_dag_graph(captured)
   let task = @strategy.next_captured_task(captured).unwrap()
-  assert_true(@strategy.graph_task_selected_step(graph, task) is None)
+  let interval = @strategy.graph_task_interval(graph, task).unwrap()
+  assert_eq((interval.unit, interval.first, interval.end), (0, 0, 3))
   attach_installed_logical_observation(observation, captured).unwrap()
   assert_true(physical_equal(graph, @strategy.captured_dag_graph(captured)))
   let execution = execute_source_free_local_tasks_guarded(setup, 64, 100000, () => {
