@@ -288,6 +288,7 @@ pub struct CheckedSourceLineage {
   // private fields
 }
 pub fn CheckedSourceLineage::contains(Self, @program_check.SourceExecution) -> Result[Bool, GraphIssue]
+pub fn CheckedSourceLineage::reaches_step(Self, Int32, Int32) -> Bool
 pub fn CheckedSourceLineage::receives(Self, Int32, Int32) -> Bool
 
 #derive(Eq, @debug.Debug)

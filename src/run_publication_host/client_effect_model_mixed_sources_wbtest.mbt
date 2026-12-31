@@ -319,22 +319,13 @@ test "inline Source and original import closure survives the following Model bou
         ),
       ),
   )
-  assert_true(
-    client_infer_composed_source_boundary(occurrence),
-    msg="original mixed Source boundary",
-  )
-  assert_false(
-    client_infer_composed_source_boundary(second),
-    msg="following Model preserves the original boundary",
-  )
-  assert_true(
-    client_infer_composed_source_precedes(occurrence, second),
-    msg="original checked Model edge",
-  )
-  assert_true(
-    client_infer_composed_source_origin(second) is Some(_),
-    msg="following Model has its original Source boundary",
-  )
+  guard client_infer_composed_source_origin(occurrence) is Some(first_origin) &&
+    client_infer_composed_source_origin(second) is Some(second_origin) else {
+    fail("both Models must retain their original source boundary")
+  }
+  let coordinates = client_infer_occurrence_coordinates(occurrence)
+  assert_eq(client_infer_occurrence_coordinates(first_origin), coordinates)
+  assert_eq(client_infer_occurrence_coordinates(second_origin), coordinates)
   assert_true(client_infer_composed_sources_matches(accepted, second))
   assert_eq(
     infer_scope_expected_sources(second).unwrap().map(value => value.0),

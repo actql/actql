@@ -50,42 +50,71 @@ fn ClientInferResultArtifactInput::matches_producer_sources(
 /// A Query-backed Model needs the same terminal proof when its checked output
 /// is imported by another Model. Standalone Query results keep their existing
 /// output custody; a mere authored Result name does not start a terminal claim.
-fn client_infer_requires_result_handoff(occurrence : ClientInferOccurrence) -> Bool {
+fn client_infer_requires_result_handoff(
+  occurrence : ClientInferOccurrence,
+) -> Result[Bool, ClientInferCallScopeIssue] {
   let graph = occurrence.owner.graph
   guard prepared_client_composed_infer_occurrences(occurrence.owner)
     is Some(models) else {
-    return false
+    return Err(ForeignInput)
   }
-  for index in 0..<@strategy.graph_data_count(graph) {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    if @strategy.data_edge_producer(edge) != occurrence.task ||
-      !(@strategy_view.graph_result_input_port(graph, index) is Ok(Some(_))) {
+  for model in models {
+    if model.stage == occurrence.stage {
       continue
     }
-    let consumer = @strategy.data_edge_consumer(edge)
-    if models.any(model => {
-      model.task == consumer ||
-      client_infer_task_precedes(graph, consumer, model.task)
-    }) {
-      return true
+    guard graph.checked_source_lineage(
+      model.stage, @pipeline.Step(model.step), 1000000,
+    ) is Ok(receiving) else {
+      return Err(ForeignInput)
+    }
+    if !receiving.reaches_step(occurrence.stage, occurrence.step) {
+      continue
+    }
+    for index in 0..<@strategy.graph_data_count(graph) {
+      let edge = @strategy.graph_data_at(graph, index).unwrap()
+      if edge.producer != occurrence.task {
+        continue
+      }
+      guard @strategy_view.graph_result_input_port(graph, index) is Ok(port) else {
+        return Err(ForeignInput)
+      }
+      if port is None {
+        continue
+      }
+      guard edge.source_input is Some(input) &&
+        @strategy.graph_task_unit_index(graph, edge.consumer) is Some(unit) else {
+        return Err(ForeignInput)
+      }
+      if !receiving.receives(unit, input) {
+        continue
+      }
+      guard graph.checked_source_lineage(occurrence.stage, edge.target, 1000000)
+        is Ok(exported) else {
+        return Err(ForeignInput)
+      }
+      if exported.reaches_step(occurrence.stage, occurrence.step) {
+        return Ok(true)
+      }
     }
   }
-  false
+  Ok(false)
 }
 
 ///|
 fn client_infer_input_custody(
   occurrence : ClientInferOccurrence,
   sources : ClientInferComposedSources?,
-) -> ClientInferCallScopeCustody {
-  if sources is Some(tuple) &&
-    client_infer_composed_unkeyed_sources_original(tuple, occurrence) &&
-    (client_infer_composed_whole_sources_original(tuple, occurrence) ||
-     client_infer_requires_result_handoff(occurrence)) {
-    PendingWholeOutcome
-  } else {
-    OrdinaryInput
+) -> Result[ClientInferCallScopeCustody, ClientInferCallScopeIssue] {
+  guard sources is Some(tuple) &&
+    client_infer_composed_unkeyed_sources_original(tuple, occurrence) else {
+    return Ok(OrdinaryInput)
   }
+  if client_infer_composed_whole_sources_original(tuple, occurrence) {
+    return Ok(PendingWholeOutcome)
+  }
+  client_infer_requires_result_handoff(occurrence).map(required => {
+    if required { PendingWholeOutcome } else { OrdinaryInput }
+  })
 }
 
 ///|
@@ -227,6 +256,9 @@ pub fn issue_client_infer_occurrence_call_scope(
     Err(_) => return Err(UnsupportedBindings)
   }
   let identity = prepared_client_identity(owner)
+  guard client_infer_input_custody(occurrence, sources) is Ok(custody) else {
+    return Err(ForeignInput)
+  }
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
   }
@@ -346,7 +378,7 @@ pub fn issue_client_infer_occurrence_call_scope(
     original_result_inputs: result_inputs,
     source_ports: sources.map(tuple => tuple.observation_ports).unwrap_or([]),
     saved_origin: None,
-    custody: client_infer_input_custody(occurrence, sources),
+    custody,
     whole_terminal: Unclaimed,
     unit_definition_cid,
     source_ordinal: step,
@@ -898,20 +930,13 @@ fn infer_scope_expected_direct_sources(
   guard client_direct_acquisition_occurrences_match_program(direct, owner) else {
     return Err(ForeignInput)
   }
-  let original = client_infer_composed_source_origin(occurrence)
-  if original is Some(first) &&
-    client_infer_occurrence_coordinates(first) !=
-    client_infer_occurrence_coordinates(occurrence) {
-    return infer_scope_expected_direct_sources(first, direct)
-  }
-  if direct.scope_requires_source_observations() && original is None {
-    return Err(ForeignInput)
-  }
-  guard client_infer_direct_source_ports(occurrence, direct) is Ok(ports) else {
+  guard client_infer_direct_source_ports(occurrence, direct) is Ok(receiving) &&
+    client_infer_source_origin(occurrence, direct, receiving)
+    is Ok((original, ports)) else {
     return Err(ForeignInput)
   }
   let pipeline = @lower.pipeline(
-    @lower.bound_preparation(occurrence.preparation),
+    @lower.bound_preparation(original.preparation),
   )
   let expected : Array[(String, @planning.QuerySourceEvidenceFacts)] = []
   for (slot, name) in ports {
@@ -921,11 +946,11 @@ fn infer_scope_expected_direct_sources(
     }
     expected.push((name, facts))
   }
-  match checked_keyed_source_coordinates(owner, Some(occurrence)) {
+  match checked_keyed_source_coordinates(owner, Some(original)) {
     Ok(None) => ()
     Ok(Some((stage, input, join))) => {
-      guard stage == occurrence.stage &&
-        join < occurrence.step &&
+      guard stage == original.stage &&
+        join < original.step &&
         prepare_client_keyed_acquisition(
           owner,
           stage,
@@ -935,7 +960,7 @@ fn infer_scope_expected_direct_sources(
         )
         is Ok(keyed) &&
         client_keyed_acquisition_coordinates(keyed) is Some((_, task, _)) &&
-        task == occurrence.task &&
+        task == original.task &&
         @planning.keyed_source_evidence_facts(keyed.facts) is Some(facts) else {
         return Err(ForeignInput)
       }
@@ -1408,6 +1433,9 @@ pub fn restore_client_infer_call_scope(
       return Err(ForeignInput)
     }
   }
+  guard client_infer_input_custody(occurrence, sources) is Ok(custody) else {
+    return Err(ForeignInput)
+  }
   let single = sources is None && named_sources.length() == 1
   Ok({
     owner: occurrence.owner,
@@ -1430,7 +1458,7 @@ pub fn restore_client_infer_call_scope(
     original_result_inputs: result_inputs,
     source_ports: sources.map(tuple => tuple.observation_ports).unwrap_or([]),
     saved_origin: Some(value),
-    custody: client_infer_input_custody(occurrence, sources),
+    custody,
     whole_terminal: Unclaimed,
     unit_definition_cid,
     source_ordinal: occurrence.step,

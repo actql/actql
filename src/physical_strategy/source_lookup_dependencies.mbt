@@ -244,6 +244,15 @@ pub fn CheckedSourceLineage::receives(
 }
 
 ///|
+pub fn CheckedSourceLineage::reaches_step(
+  self : Self,
+  stage : Int32,
+  step : Int32,
+) -> Bool {
+  self.sites.contains(SourceStepAt(stage, step))
+}
+
+///|
 pub fn CheckedDAG::checked_source_lineage(
   self : Self,
   stage : Int32,

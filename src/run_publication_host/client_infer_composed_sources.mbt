@@ -96,12 +96,17 @@ fn client_infer_direct_source_ports(
   let owner = occurrence.owner
   let graph = owner.graph
   let program = @strategy.graph_program(graph)
-  let pipeline = @lower.pipeline(@lower.bound_preparation(occurrence.preparation))
+  let pipeline = @lower.pipeline(
+    @lower.bound_preparation(occurrence.preparation),
+  )
   guard client_infer_occurrence_matches(occurrence, owner) &&
     client_direct_acquisition_occurrences_match_program(direct, owner) &&
     graph.checked_source_lineage(
-      occurrence.stage, @pipeline.Step(occurrence.step), 1000000,
-    ) is Ok(lineage) else {
+      occurrence.stage,
+      @pipeline.Step(occurrence.step),
+      1000000,
+    )
+    is Ok(lineage) else {
     return Err(ForeignInput)
   }
   let ports : Array[(Int32, String)] = []
@@ -111,18 +116,26 @@ fn client_infer_direct_source_ports(
       Ok(false) => continue
       Err(_) => return Err(ForeignInput)
     }
-    guard model_effect_checked_source_port_name(program, occurrence.stage, check)
+    guard model_effect_checked_source_port_name(
+        program,
+        occurrence.stage,
+        check,
+      )
       is Some(name) &&
       @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(input)) &&
       lineage.receives(occurrence.stage, input) else {
       return Err(ForeignInput)
     }
     if ports.any(previous => {
-      previous.1 == name &&
-      !model_effect_checks_share_result_port(
-        program, occurrence.stage, name, direct.checks[previous.0], check,
-      )
-    }) {
+        previous.1 == name &&
+        !model_effect_checks_share_result_port(
+          program,
+          occurrence.stage,
+          name,
+          direct.checks[previous.0],
+          check,
+        )
+      }) {
       return Err(ForeignInput)
     }
     ports.push((slot, name))
@@ -138,13 +151,7 @@ fn client_infer_source_observation_ports(
   direct : ClientDirectAcquisitionOccurrences,
   receiving : Array[(Int32, String)],
 ) -> Result[Array[(Int32, String)], ClientInferCallScopeIssue] {
-  if client_infer_composed_source_origin(occurrence) is Some(origin) &&
-    client_infer_occurrence_coordinates(origin) !=
-    client_infer_occurrence_coordinates(occurrence) {
-    client_infer_direct_source_ports(origin, direct)
-  } else {
-    Ok(receiving)
-  }
+  client_infer_source_origin(occurrence, direct, receiving).map(value => value.1)
 }
 
 ///|
@@ -204,7 +211,8 @@ pub fn admit_client_infer_composed_sources_owned(
   }
   for (slot, _) in ports {
     if direct.bindings[slot] is CaptureTask(task) &&
-      task >= occurrence.task && !same_unit {
+      task >= occurrence.task &&
+      !same_unit {
       return Err(ForeignInput)
     }
   }
@@ -213,7 +221,12 @@ pub fn admit_client_infer_composed_sources_owned(
     let original = originals[slot]
     let binding = direct.bindings[slot]
     guard client_infer_source_tuple_matches(
-      owner, captures[slot], identities[slot], original, slot, direct,
+      owner,
+      captures[slot],
+      identities[slot],
+      original,
+      slot,
+      direct,
     ) else {
       return Err(ForeignInput)
     }
@@ -358,93 +371,72 @@ pub fn admit_client_infer_composed_sources_owned(
 // Resolve the first Model that receives the checked Source ancestry. A later
 // Model retains this provenance while Local supplies its actual completed
 // Result input; the Source closure cannot replace the producer port.
+fn client_infer_source_origin(
+  occurrence : ClientInferOccurrence,
+  direct : ClientDirectAcquisitionOccurrences,
+  receiving : Array[(Int32, String)],
+) -> Result[
+  (ClientInferOccurrence, Array[(Int32, String)]),
+  ClientInferCallScopeIssue,
+] {
+  let owner = occurrence.owner
+  guard !receiving.is_empty() &&
+    client_infer_occurrence_matches(occurrence, owner) &&
+    owner.graph.checked_source_lineage(
+      occurrence.stage,
+      @pipeline.Step(occurrence.step),
+      1000000,
+    )
+    is Ok(lineage) &&
+    prepared_client_composed_infer_occurrences(owner) is Some(models) else {
+    return Err(ForeignInput)
+  }
+  let roots : Array[(ClientInferOccurrence, Array[(Int32, String)])] = []
+  for previous in models {
+    if client_infer_occurrence_coordinates(previous) ==
+      client_infer_occurrence_coordinates(occurrence) ||
+      !lineage.reaches_step(previous.stage, previous.step) {
+      continue
+    }
+    guard client_infer_direct_source_ports(previous, direct) is Ok(ports) else {
+      return Err(ForeignInput)
+    }
+    if ports.length() != receiving.length() ||
+      !ports.iter().zip(receiving.iter()).all(pair => pair.0.0 == pair.1.0) {
+      continue
+    }
+    guard owner.graph.checked_source_lineage(
+        previous.stage,
+        @pipeline.Step(previous.step),
+        1000000,
+      )
+      is Ok(previous_lineage) else {
+      return Err(ForeignInput)
+    }
+    if !roots.any(root => {
+        previous_lineage.reaches_step(root.0.stage, root.0.step)
+      }) {
+      roots.push((previous, ports))
+    }
+  }
+  match roots {
+    [] => Ok((occurrence, receiving))
+    [root] => Ok(root)
+    _ => Err(ForeignInput)
+  }
+}
+
+///|
 fn client_infer_composed_source_origin(
   occurrence : ClientInferOccurrence,
 ) -> ClientInferOccurrence? {
-  if !client_infer_occurrence_matches(occurrence, occurrence.owner) {
-    return None
-  }
-  if client_infer_composed_source_boundary(occurrence) {
-    return Some(occurrence)
-  }
-  guard prepared_client_composed_infer_occurrences(occurrence.owner)
-    is Some(originals) else {
-    return None
-  }
-  let candidates = originals.filter(original => {
-    (
-      original.task < occurrence.task ||
-      (original.task == occurrence.task && original.step < occurrence.step)
-    ) &&
-    client_infer_composed_source_boundary(original) &&
-    client_infer_composed_source_precedes(original, occurrence)
-  })
-  match candidates {
-    [original] => Some(original)
-    _ => None
-  }
-}
-
-///|
-fn client_infer_composed_source_boundary(
-  occurrence : ClientInferOccurrence,
-) -> Bool {
-  let owner = occurrence.owner
-  guard select_client_direct_acquisition_occurrences(owner, 1000000)
+  guard select_client_direct_acquisition_occurrences(occurrence.owner, 1000000)
     is Ok(direct) &&
     client_infer_direct_source_ports(occurrence, direct) is Ok(ports) &&
-    !ports.is_empty() &&
-    prepared_client_composed_infer_occurrences(owner) is Some(models) else {
-    return false
+    client_infer_source_origin(occurrence, direct, ports) is Ok(original) else {
+    return None
   }
-  !models.any(previous => {
-    previous.task < occurrence.task &&
-    client_infer_composed_source_precedes(previous, occurrence) &&
-    client_infer_direct_source_ports(previous, direct) is Ok(upstream) &&
-    upstream.length() == ports.length() &&
-    upstream.iter().zip(ports.iter()).all(pair => pair.0.0 == pair.1.0)
-  })
-}
-
-///|
-fn client_infer_composed_source_precedes(
-  original : ClientInferOccurrence,
-  occurrence : ClientInferOccurrence,
-) -> Bool {
-  client_infer_occurrence_matches(original, occurrence.owner) &&
-  client_infer_task_precedes(occurrence.owner.graph, original.task, occurrence.task)
-}
-
-///|
-fn client_infer_task_precedes(
-  graph : @strategy.CheckedDAG,
-  ancestor : Int32,
-  task : Int32,
-) -> Bool {
-  if ancestor >= task {
-    return false
-  }
-  let reached = [ancestor]
-  let mut cursor = 0
-  while cursor < reached.length() {
-    let producer = reached[cursor]
-    cursor += 1
-    for index in 0..<@strategy.graph_data_count(graph) {
-      guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-        return false
-      }
-      if @strategy.data_edge_producer(edge) == producer {
-        let consumer = @strategy.data_edge_consumer(edge)
-        if consumer == task {
-          return true
-        }
-        if consumer < task && !reached.contains(consumer) {
-          reached.push(consumer)
-        }
-      }
-    }
-  }
-  false
+  Some(original.0)
 }
 
 ///|
@@ -681,9 +673,10 @@ fn ClientInferSourceInput::original_stage(self : Self) -> Int32? {
         ),
       )
       guard @acquisition.pipeline_request_at(
-        @acquisition.query_acquisition_owner(query),
-        @acquisition.query_acquisition_source_index(query),
-      ) is Some(@acquisition.Direct(mode, _)) else {
+          @acquisition.query_acquisition_owner(query),
+          @acquisition.query_acquisition_source_index(query),
+        )
+        is Some(@acquisition.Direct(mode, _)) else {
         return None
       }
       mode
@@ -728,12 +721,17 @@ fn ClientInferSourceInput::matches_run(
     }
     Whole(acquisition) => {
       guard self.original_stage() is Some(unit) &&
-        @acquisition.source_acquisition_input(acquisition) is @pipeline.Input(port) &&
+        @acquisition.source_acquisition_input(acquisition)
+        is @pipeline.Input(port) &&
         @strategy.graph_stage_operation_task(graph, unit, 0) is Some(task) else {
         return false
       }
       @strategy.captured_source_input_original_matches(
-        run, task, port, self.source, after_completion~,
+        run,
+        task,
+        port,
+        self.source,
+        after_completion~,
       )
     }
   }
@@ -828,7 +826,11 @@ pub fn client_infer_composed_direct_source(
     client_infer_occurrence_matches(value.occurrence, occurrence.owner) &&
     client_infer_occurrence_coordinates(value.occurrence) ==
     client_infer_occurrence_coordinates(occurrence) &&
-    client_captured_infer_prefix(occurrence, occurrence.owner, value.inputs[0].source)
+    client_captured_infer_prefix(
+      occurrence,
+      occurrence.owner,
+      value.inputs[0].source,
+    )
     is Some(_) else {
     return None
   }
@@ -839,7 +841,9 @@ pub fn client_infer_composed_direct_source(
 fn client_infer_composed_named_source_observations(
   value : ClientInferComposedSources,
 ) -> Array[(String, @publication.ModelSourceObservation)] {
-  let inputs = value.observation_ports.map(port => (port.1, value.inputs[port.0].observation))
+  let inputs = value.observation_ports.map(port => {
+    (port.1, value.inputs[port.0].observation)
+  })
   if value.keyed is Some((name, _, observation)) {
     inputs.push((name, observation))
   }

@@ -3,9 +3,30 @@
 // synthetic; these component cases establish no provider or Host acceptance.
 fn mixed_whole_infer_test_program(
   roots~ : String? = None,
+  import_prefix_result~ : Bool = false,
 ) -> PreparedClientProgram raise {
   let document =
     #|{"version":"actql/0.1","id":"mixed-whole-model","stages":[{"id":"source","inputs":{"original":{"connector":"crm/main","resource":"r"}},"steps":[{"derive":{"adjusted":{"add":[{"field":"amount"},{"literal":1}]}}},{"select":["id",{"amount":"adjusted"}],"as":"rows"}],"results":{"rows":{"from":"rows","fields":["id","amount"]}}},{"id":"review","inputs":{"imported":{"result":{"stage":"source","result":"rows"}},"local":{"connector":"crm/right","resource":"r"}},"from":"imported","steps":[{"join":{"with":"local","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":2,"select":{"id":"left.id","amount":"left.amount"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"assessed"}],"results":{"rows":{"from":"assessed","fields":["id","outcome","value"]}}},{"id":"confirm","inputs":{"reviewed":{"result":{"stage":"review","result":"rows"}}},"steps":[{"derive":{"text":{"literal":"confirm"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"confirmed"}],"results":{"rows":{"from":"confirmed","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"confirm","result":"rows"}}}}
+  let document = if import_prefix_result {
+    let unnamed =
+      #|"amount":"left.amount"}}},{"derive"
+    let named =
+      #|"amount":"left.amount"}},"as":"joined"},{"derive"
+    let assessed =
+      #|"rows":{"from":"assessed","fields":["id","outcome","value"]}
+    let with_prefix =
+      #|"rows":{"from":"assessed","fields":["id","outcome","value"]},"prefix":{"from":"joined","fields":["id","amount"]}
+    let terminal =
+      #|"stage":"review","result":"rows"
+    let prefix =
+      #|"stage":"review","result":"prefix"
+    document
+    .replace(old=unnamed, new=named)
+    .replace(old=assessed, new=with_prefix)
+    .replace(old=terminal, new=prefix)
+  } else {
+    document
+  }
   let document = match roots {
     None => document
     Some(value) =>
@@ -338,6 +359,39 @@ test "mixed Whole Model sources retain imported producer and local ordinal throu
   live.val = false
   assert_false(client_infer_composed_sources_matches(sources, models[0]))
   assert_false(client_infer_composed_sources_matches(sources, models[1]))
+}
+
+///|
+test "a Result from the same Task cannot lend a different Model step" {
+  let prepared = mixed_whole_infer_test_program(import_prefix_result=true)
+  let models = prepared_client_composed_infer_occurrences(prepared).unwrap()
+  let earlier = models[0]
+  let later = models[1]
+  let graph = prepared.graph
+  let edge = graph
+    .data_iter()
+    .find_first(edge => {
+      edge.consumer == later.task && edge.producer == earlier.task
+    })
+    .unwrap()
+  assert_eq(edge.target, @pipeline.Step(0))
+  assert_not_eq(edge.target, @pipeline.Step(earlier.step))
+  let checked = graph
+    .checked_source_lineage(later.stage, @pipeline.Step(later.step), 1000000)
+    .unwrap()
+  assert_true(checked.reaches_step(earlier.stage, 0))
+  assert_false(checked.reaches_step(earlier.stage, earlier.step))
+  assert_true(client_infer_requires_result_handoff(earlier) is Ok(false))
+  guard client_infer_composed_source_origin(later) is Some(origin) else {
+    fail("the later Model has its own checked source boundary")
+  }
+  assert_eq(
+    client_infer_occurrence_coordinates(origin),
+    client_infer_occurrence_coordinates(later),
+  )
+  let inherited = mixed_whole_infer_test_program()
+  let first = prepared_client_composed_infer_occurrences(inherited).unwrap()[0]
+  assert_true(client_infer_requires_result_handoff(first) is Ok(true))
 }
 
 ///|
