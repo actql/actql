@@ -29,6 +29,7 @@ type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source
     dependentModel?: ModelDependencyPositions; storeReview?: 'initial-local' | 'external-signature';
     additionalResultNames?: readonly string[];
     engineCsvRows?: number;
+    engineStoreDefaultsFile?: string;
     terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
@@ -78,6 +79,18 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   await mkdir(directory, {mode: 0o700});
   for (const name of await readdir(project)) {
     if (name !== 'source') await rename(join(project, name), join(directory, name === 'operator.json' ? 'config.json' : name));
+  }
+  if (fixture?.engineStoreDefaultsFile !== undefined) {
+    const originals = await json(fixture.engineStoreDefaultsFile);
+    const fields = ['result_payload_bytes', 'store_capacity_bytes', 'store_objects', 'store_record_bytes'];
+    assert.deepEqual(Object.keys(originals).sort(), fields);
+    for (const field of fields) {
+      assert(Number.isSafeInteger(originals[field]) && originals[field] > 0, field);
+    }
+    const path = join(directory, 'run.json');
+    const run = await json(path);
+    Object.assign(run.native.run, originals);
+    await write(path, run);
   }
 
   const original = await json(resolve(import.meta.dirname, 'public-model-task-signed64.json'));
@@ -238,7 +251,9 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       if (eightRows && fixtureRows === undefined) assert.equal(Buffer.byteLength(csv), 1794);
       await writeFile(join(project, 'data/events.csv'), csv);
       if (fixture?.secondTable) {
-        await writeFile(join(project, 'data/labels.csv'), 'id,name\n1,first\n2,other\n', {mode: 0o600, flag: 'wx'});
+        const labels = fixtureRows === undefined ? 'id,name\n1,first\n2,other\n'
+          : 'id,name\n1,engine-row-1\n2,engine-row-2\n';
+        await writeFile(join(project, 'data/labels.csv'), labels, {mode: 0o600, flag: 'wx'});
       }
     }
     if (withStore) {

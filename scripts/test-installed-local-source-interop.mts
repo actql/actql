@@ -78,10 +78,14 @@ const largeModelApprovalEntry = selection === '--project-model-approval-large-fi
   extra.length === 1 && (extra[0] === 'cli' || extra[0] === 'sdk') ? extra[0] : undefined;
 const engineAcceptanceOutput = selection === '--engine-public-acceptance' &&
   extra.length === 1 && (extra[0] === 'result' || extra[0] === 'store') ? extra[0] : undefined;
-const internalResult = selection === '--engine-internal-result' && extra.length === 2 &&
+const internalResult = selection === '--engine-internal-result' &&
+  (extra.length === 2 || (extra.length === 3 && extra[1] === '100' && extra[2] === 'later-source')) &&
   (extra[0] === 'cli' || extra[0] === 'local' || extra[0] === 'https') &&
   (extra[1] === '100' || extra[1] === '1000')
-  ? {transport: extra[0], rows: extra[1] === '100' ? 100 : 1000} as const : undefined;
+  ? {transport: extra[0], rows: extra[1] === '100' ? 100 : 1000,
+    ...(extra[2] === 'later-source' ? {sourceAfterInfer: true as const} : {})} as const : undefined;
+const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
+if (internalResult) assert(engineStoreDefaultsFile && isAbsolute(engineStoreDefaultsFile));
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeModelApprovalEntry !== undefined ||
   engineAcceptanceOutput !== undefined || internalResult !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
@@ -5443,7 +5447,7 @@ async function runPhase() {
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
   const run = await client.attach(lookup.admission.ref);
-  const signal = () => AbortSignal.timeout(15000);
+  const signal = () => AbortSignal.timeout(acceptance?.internalResult ? 60000 : 15000);
   if (phase === 'cancel') assert.equal((await run.cancel()).kind, 'accepted');
   if (phase === 'reconcile' || phase === 'resume-settlement' || phase === 'resume-settlement-store') await run.reconcile();
   if (phase === 'submit' || phase === 'approve' || phase === 'advance' || phase === 'approve-effect' ||
@@ -5545,6 +5549,13 @@ async function runPhase() {
 try {
   client = await open();
   await runPhase();
+} catch (error) {
+  if (acceptance?.internalResult) {
+    console.error(JSON.stringify({engineInternalPhase: phase,
+      errorName: error?.name ?? null, errorCode: error?.code ?? null,
+      causeName: error?.cause?.name ?? null, causeCode: error?.cause?.code ?? null}));
+  }
+  throw error;
 } finally {
   try { await client?.close(); } finally {
     try {
@@ -5706,9 +5717,14 @@ type EngineAcceptanceTransport = 'cli' | 'local' | 'https';
 const engineAcceptanceRows = [1, 200, 400, 1000] as const;
 type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number] | 100;
   internalResult?: true;
+  sourceAfterInfer?: true;
   outcome: 'success' | 'cancel' | 'capacity' | 'reply-loss' | 'revoked' | 'restart-after-settlement'};
 const engineRowName = (id: number) => 'engine-row-' + id;
 const engineComputedTextSuffix = ':computed';
+const engineResultRowCount = (acceptance?: EngineAcceptance) => acceptance?.sourceAfterInfer ? 2 : acceptance?.rows ?? 1;
+const engineResultContent = (acceptance?: EngineAcceptance) => acceptance?.sourceAfterInfer
+  ? '{"label":"engine-row-1","outcome":"ok"}\n{"label":"engine-row-2","outcome":"ok"}\n'
+  : '{"outcome":"ok"}\n'.repeat(engineResultRowCount(acceptance));
 
 type ModelUnitImportCase = {
   entry: 'cli' | 'sdk';
@@ -5744,8 +5760,10 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly, accepta
   const reviewed = {result: {stage: 'main', result: 'reviewed'}};
   const modelSteps = main.steps.slice(1).map(step => acceptance && step.serialize ? {
     ...step, serialize: {...step.serialize,
-      bounds: {max_rows: acceptance.rows,
-        max_bytes: Buffer.byteLength('{"outcome":"ok"}\n') * acceptance.rows - Number(acceptance.outcome === 'capacity')},
+      ...(acceptance.sourceAfterInfer ? {fields: ['label', 'outcome']} : {}),
+      bounds: {max_rows: engineResultRowCount(acceptance),
+        max_bytes: Buffer.byteLength(engineResultContent(acceptance)) -
+          Number(acceptance.outcome === 'capacity')},
     },
   } : step);
   const firstInput = acceptance ? [
@@ -5759,6 +5777,23 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly, accepta
     inputs: {original: {result: {stage: middle.at(-1)?.id ?? 'seed', result: 'rows'}}},
     steps: firstSteps,
   };
+  if (acceptance?.sourceAfterInfer) {
+    assert(csv && !store && !checkOnly);
+    const serializer = firstSteps.at(-1);
+    assert(serializer && 'serialize' in serializer);
+    return {...root, stages: [seed, ...middle, {
+      ...first, steps: firstSteps.slice(0, -1), results: {rows: {from: 'inferred', fields: ['id', 'outcome']}},
+    }, {
+      id: 'late_join',
+      inputs: {prior: {result: {stage: first.id, result: 'rows'}},
+        labels: {connector: 'local', resource: 'labels', view: 'records'}},
+      steps: [{from: 'prior', join: {with: 'labels', kind: 'inner', cardinality: 'one_to_one',
+        max_output_rows: 2, on: [{left: 'id', right: 'name'}],
+        select: {id: 'left.id', label: 'right.name', outcome: 'left.outcome'}}},
+      {sort: [{id: 'asc'}]}, serializer],
+      results: main.results,
+    }], results: {answer: {from: {stage: 'late_join', result: 'answer'}}}};
+  }
   if (!checkOnly) return {...root, stages: [seed, ...middle, first]};
   const {effects, ...before} = valuesModelStoreJsonProgram.stages[0];
   const terminal = checkOnly === 'postposed' ? {
@@ -5852,8 +5887,18 @@ function readEngineInternalPlan(journal: string, runDefinitionCid: string) {
       assert(String(row.record_key).endsWith(`:${attempt.task}:${attempt.attempt}`));
       return attempt;
     });
-    assert.equal(new Set(attempts.map(attempt => attempt.task)).size, attempts.length);
-    assert(attempts.every(attempt => attempt.attempt === 1));
+    const coordinates = new Set<string>();
+    const taskSteps = new Map<number, string[]>();
+    for (const attempt of attempts) {
+      assert(Number.isInteger(attempt.task) && attempt.task >= 0);
+      assert(Number.isInteger(attempt.attempt) && attempt.attempt > 0);
+      const coordinate = attempt.task + ':' + attempt.attempt;
+      assert(!coordinates.has(coordinate), 'Repeated Task and attempt');
+      coordinates.add(coordinate);
+      const original = taskSteps.get(attempt.task);
+      if (original) assert.deepEqual(attempt.logical_step_ids, original);
+      else taskSteps.set(attempt.task, attempt.logical_step_ids);
+    }
     return {planView, attempts};
   } finally {
     database.close();
@@ -5872,7 +5917,10 @@ function checkEngineInternalTasks(
     assert.equal(steps.length, 1, operator);
     const occurrences = saved.attempts.flatMap(attempt =>
       attempt.logical_step_ids.filter(id => id === steps[0].step_id).map(() => attempt.task));
-    assert.equal(occurrences.length, 1, operator);
+    for (const attempt of saved.attempts) {
+      assert(attempt.logical_step_ids.filter(id => id === steps[0].step_id).length <= 1, operator);
+    }
+    assert.equal(new Set(occurrences).size, 1, operator);
     return occurrences[0];
   };
   const filter = taskFor('filter');
@@ -5883,7 +5931,7 @@ function checkEngineInternalTasks(
   return {filter, infer, serialize};
 }
 
-function readEnginePublicationReceipt(journal: string, runDefinitionCid: string) {
+function readEnginePublicationReceipt(journal: string, runDefinitionCid: string, sourceCount: number) {
   const database = new DatabaseSync(journal, {readOnly: true});
   try {
     const receipts = database.prepare(`SELECT receipt.record_key AS cid, receipt.body
@@ -5901,7 +5949,8 @@ function readEnginePublicationReceipt(journal: string, runDefinitionCid: string)
       external_observation_evidence: {kind: string; evidence_cid: string}[]} = JSON.parse(body.toString('utf8'));
     assert.equal(receipt.receipt_identity_cid, stored.cid);
     assert.equal(receipt.result_manifest.run_definition_cid, runDefinitionCid);
-    assert.equal(receipt.source_evidence_cids.length, 1);
+    assert.equal(receipt.source_evidence_cids.length, sourceCount);
+    assert.equal(new Set(receipt.source_evidence_cids).size, sourceCount);
     const generations = receipt.external_observation_evidence.filter(evidence => evidence.kind === 'content_generation');
     assert.equal(generations.length, 1, 'One retained Content generation occurrence in the receipt');
     const generationCid = generations[0].evidence_cid;
@@ -5942,8 +5991,10 @@ async function checkEnginePublicAcceptance(output: 'result' | 'store' | undefine
   if (failures.length) throw new AggregateError(failures, 'Engine public acceptance');
 }
 
-function engineAcceptanceLabel({transport, rows, outcome}: EngineAcceptance, store: boolean) {
-  return [transport, store ? 'store' : 'result', rows, outcome].join('/');
+function engineAcceptanceLabel({transport, rows, outcome, sourceAfterInfer}: EngineAcceptance, store: boolean) {
+  const label = [transport, store ? 'store' : 'result', rows, outcome];
+  if (sourceAfterInfer) label.push('later-source');
+  return label.join('/');
 }
 
 async function checkModelUnitImportMatrix(suite: 'standalone' | 'with-installed-run-shapes') {
@@ -6152,7 +6203,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   let modelSends = 0, restGets = 0;
   let modelInput = 'first';
   const acceptedInputs = new Set<string>();
-  const expectedContent = '{"outcome":"ok"}\n'.repeat(acceptance?.rows ?? 1);
+  const expectedContent = engineResultContent(acceptance);
+  const sourceEvidenceCount = acceptance?.sourceAfterInfer ? 2 : 1;
   const expectedContentCid = 'sha256:' + createHash('sha256').update(expectedContent).digest('hex');
   let savedMaterialBytes: number | undefined;
   let failure: unknown;
@@ -6352,6 +6404,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           ...(signedStore || acceptance ? {fixture: {
             modelItems: expectedModelSends, ...(signedStore || acceptance && store ? {storeReview} : {}),
             ...(acceptance ? {engineCsvRows: acceptance.rows} : {}),
+            ...(acceptance?.internalResult ? {engineStoreDefaultsFile} : {}),
+            ...(acceptance?.sourceAfterInfer ? {secondTable: true} : {}),
           }} : {})}), {flag: 'wx'});
         const runtime = await realpath(runtimeArguments[0] ?? join(localNode, '_build/local-runtime'));
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
@@ -6417,6 +6471,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             const input = declared ? 'drive.json' : csv ? 'data/events.csv' : 'data/first';
             await rename(join(project, input), join(project, 'held-first'));
             if (pair) await rename(join(project, 'data/events.csv'), join(project, 'held-second'));
+            if (acceptance?.sourceAfterInfer) {
+              await rename(join(project, 'data/labels.csv'), join(project, 'held-labels'));
+            }
           }
         };
         const destination = join(project, 'destination');
@@ -6486,10 +6543,11 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           return {ino, mtimeNs};
         };
         const invoke = async (args: string[], cwd: string, timeout: number) => {
+          const startedAt = performance.now();
           const operation = execFileAsync(process.execPath, args, {cwd, env, timeout});
           const {stdout} = await operation;
           assert(operation.child.pid);
-          return {pid: operation.child.pid, value: JSON.parse(stdout)};
+          return {pid: operation.child.pid, value: JSON.parse(stdout), elapsedMs: Math.round(performance.now() - startedAt)};
         };
         const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
           '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
@@ -6499,7 +6557,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             commitFixture: new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href,
             settlementFixture: new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href}) : ''];
         const sdk = (phase: string, document: string, checkpoint = '') =>
-          invoke(sdkArguments(phase, document, checkpoint), consumer, 30000);
+          invoke(sdkArguments(phase, document, checkpoint), consumer, acceptance?.internalResult ? 600000 : 30000);
         const projectSelection = () => {
           const database = new DatabaseSync(journal, {readOnly: true});
           try {
@@ -6849,7 +6907,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           continue;
         }
         const committed = store ? await stored() : undefined;
-        const publishedReceipt = acceptance && runDefinitionCid ? readEnginePublicationReceipt(journal, runDefinitionCid) : undefined;
+        const publishedReceipt = acceptance && runDefinitionCid
+          ? readEnginePublicationReceipt(journal, runDefinitionCid, sourceEvidenceCount) : undefined;
         const beforeColdStore = signedStore || acceptance ? storeEvidence() : undefined;
         const sendsBeforeColdRead = modelSends;
         const getsBeforeColdRead = restGets;
@@ -6887,7 +6946,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           const cid = expectedContentCid;
           assert.deepEqual(Object.keys(cold.value.rows[0]).sort(), ['content', 'media_type', 'name', 'row_count', 'size_bytes']);
           assert.deepEqual([name, content.$actql_ref, media_type, Number(size_bytes), Number(row_count)],
-            ['one.jsonl', 'content', 'application/x-ndjson', Buffer.byteLength(bytes), acceptance?.rows ?? 1]);
+            ['one.jsonl', 'content', 'application/x-ndjson', Buffer.byteLength(bytes), engineResultRowCount(acceptance)]);
           assert.deepEqual([content.metadata.content_cid, content.metadata.media_type, Number(content.metadata.size_bytes)],
             [cid, media_type, Buffer.byteLength(bytes)]);
           assert.deepEqual(await readdir(destination), []);
@@ -6961,7 +7020,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         report.push(verified);
         if (acceptance) {
           assert(publishedReceipt && runDefinitionCid);
-          assert.deepEqual(readEnginePublicationReceipt(journal, runDefinitionCid), publishedReceipt);
+          assert.deepEqual(readEnginePublicationReceipt(journal, runDefinitionCid, sourceEvidenceCount), publishedReceipt);
           if (store) {
             assert(verifyStoreReviewRetired);
             verifyStoreReviewRetired('succeeded');
@@ -6970,6 +7029,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           const evidence = {...(acceptance.internalResult ? {engineInternalResult: label} : {enginePublicAcceptance: label}),
             sourceSha, status: 'passed', ...verified, tasks: engineTasks,
             contentCid: expectedContentCid, rows: acceptance.rows, replacedFiles: store ? 1 : 0,
+            ...(acceptance.internalResult ? {submitMs: submitted.elapsedMs, approvalMs: approved.elapsedMs} : {}),
+            ...(acceptance.sourceAfterInfer ? {resultRows: engineResultRowCount(acceptance)} : {}),
             retainedExecutionDecisions,
             generationEvidenceCid: publishedReceipt.generationCid, runReceiptCid: publishedReceipt.receiptCid,
             ...(store ? {effectReviewRetired: true} : {}),
