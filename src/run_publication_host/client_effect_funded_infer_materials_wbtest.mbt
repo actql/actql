@@ -64,7 +64,7 @@ test "funded plural Model materials keep complete original inventory without gra
     fail("issued Effect Model inventory")
   }
   let restored = read_plural_client_infer_run_graphs(
-    compilation.compiled.owner,
+    KeyedEffect(compilation.owner),
     inventory,
     limits,
   ).unwrap()
@@ -285,7 +285,6 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
     )
   }
   let compilation = compile(graphs).unwrap()
-  let compiled = compilation.compiled
   let first = graphs[0].keyed.unwrap().component
   let second = graphs[1].keyed.unwrap().component
   assert_true(
@@ -304,15 +303,31 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
     .unwrap()
     .unwrap()
   let restored = read_plural_client_infer_run_graphs(
-    compiled.owner,
+    KeyedEffect(prepared),
     funded,
     limits,
   ).unwrap()
+  let foreign_prepared = keyed_effect_original_prepared_fixture(
+    prepared_client_composed_infer_occurrences(pure).unwrap()[0],
+    2,
+  )
   for index, graph in restored {
     assert_eq(graph.graph.wire, graphs[index].graph.wire)
     assert_eq(
       graph.keyed.unwrap().component.barrier.logical_cid,
       first.barrier.logical_cid,
+    )
+    let expected = graphs[index].keyed.unwrap().component.original.fragments.acquisition
+    guard select_client_effect_composed_model_keyed_acquisition(prepared, graph)
+      is Ok(Some(keyed)) else {
+      fail("restored Lookup must retain the checked Effect owner")
+    }
+    assert_true(physical_equal(keyed.check, expected.check))
+    assert_true(
+      select_client_effect_composed_model_keyed_acquisition(
+        foreign_prepared, graph,
+      )
+      is Err(ForeignPipeline),
     )
   }
   let original = first.original

@@ -242,11 +242,7 @@ pub fn admit_client_effect_run_materials(
   let infers = match (original_compilation, body.infer_inputs_wire) {
     (None, Some(wire)) =>
       match
-        read_plural_client_infer_run_graphs(
-          client_effect_program_view(prepared),
-          wire,
-          limits,
-        ) {
+        read_plural_client_infer_run_graphs(KeyedEffect(prepared), wire, limits) {
         Ok(value) => value
         Err(_) =>
           return Err(Input(MaterialsEvidence("infer_execution_contracts")))
