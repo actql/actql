@@ -884,12 +884,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     ("rows", client_whole_local_result_artifact_cid(artifact), manifest.cid),
   ])
   let rebind = restore_whole_result_artifact_input(
-    saved,
-    input,
-    0,
-    artifact,
-    manifest,
-    Some(reader_original),
+    saved, input, 0, artifact, manifest, reader_original,
   ).unwrap()
   check_restored_result_port_owner(
     saved,
@@ -920,13 +915,15 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   )
   assert_true(
     restore_whole_result_artifact_input(
-      saved,
-      input,
-      1,
-      artifact,
-      manifest,
-      None,
+      saved, input, 1, artifact, manifest, reader_original,
     )
+    is Err(ForeignInput),
+  )
+  assert_true(
+    restore_whole_result_artifact_input(saved, input, 0, artifact, manifest, {
+      ..reader_original,
+      occurrence: sibling,
+    })
     is Err(ForeignInput),
   )
   assert_true(

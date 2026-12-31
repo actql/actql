@@ -3905,7 +3905,7 @@ pub fn restore_prepared_client_effect_normalization(PreparedClientEffectComputat
 
 pub fn restore_prepared_client_local_normalization(PreparedClientProgram, ClientLocalNormalization, String, String) -> Result[@run_publication.RunEvidenceValue, ClientLocalNormalizationIssue]
 
-pub fn restore_whole_result_artifact_input(ClientInferSavedCallScope, @execution_relation.CompletedOutput, Int32, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, ClientInferWholeResultReaderOriginal?) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
+pub fn restore_whole_result_artifact_input(ClientInferSavedCallScope, @execution_relation.CompletedOutput, Int32, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, ClientInferWholeResultReaderOriginal) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
 
 pub fn retain_client_infer_whole_result_reader(ClientInferOccurrence, ClientWholeUnitResultInput) -> ClientInferWholeResultReaderOriginal?
 

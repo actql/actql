@@ -15,7 +15,7 @@ priv enum ClientInferResultArtifactOriginal {
   Whole(
     ClientWholeLocalResultArtifact,
     ClientWholeLocalResultManifest,
-    ClientInferWholeResultReaderOriginal?,
+    ClientInferWholeResultReaderOriginal,
   )
 }
 
@@ -304,7 +304,7 @@ pub fn restore_whole_result_artifact_input(
   import_index : Int32,
   artifact : ClientWholeLocalResultArtifact,
   manifest : ClientWholeLocalResultManifest,
-  reader : ClientInferWholeResultReaderOriginal?,
+  reader : ClientInferWholeResultReaderOriginal,
 ) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
   let occurrence = saved.occurrence
   let owner = artifact.invocation.owner
@@ -317,15 +317,12 @@ pub fn restore_whole_result_artifact_input(
       artifact,
       manifest,
     )
-    is Some(interface) else {
-    return Err(ForeignInput)
-  }
-  if reader is Some(original) &&
-    !(physical_equal(original.occurrence, occurrence) &&
-    original.import_index == import_index &&
-    physical_equal(original.artifact, artifact) &&
-    physical_equal(original.manifest, manifest) &&
-    client_infer_whole_result_reader_retained(original)) {
+    is Some(interface) &&
+    physical_equal(reader.occurrence, occurrence) &&
+    reader.import_index == import_index &&
+    physical_equal(reader.artifact, artifact) &&
+    physical_equal(reader.manifest, manifest) &&
+    client_infer_whole_result_reader_retained(reader) else {
     return Err(ForeignInput)
   }
   Ok({
@@ -790,7 +787,7 @@ pub fn prepare_client_infer_retained_whole_result_artifact_input(
   Ok({
     occurrence,
     input,
-    original: Whole(artifact, manifest, Some(original)),
+    original: Whole(artifact, manifest, original),
     interface,
     restored_from: None,
   })

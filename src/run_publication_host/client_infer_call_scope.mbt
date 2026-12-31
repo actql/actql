@@ -457,7 +457,7 @@ pub fn client_infer_call_scope_matches_whole_result_reader(
     scope.result_inputs.get(position) is Some(input) &&
     scope.original_result_inputs.get(position) is Some(original) &&
     physical_equal(input, original) &&
-    input.original is Whole(artifact, manifest, Some(consumed)) &&
+    input.original is Whole(artifact, manifest, consumed) &&
     physical_equal(consumed, reader) &&
     physical_equal(artifact, reader.artifact) &&
     physical_equal(manifest, reader.manifest) else {

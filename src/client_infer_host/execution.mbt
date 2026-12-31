@@ -1184,7 +1184,7 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
           WholeResult(index, artifact, manifest, reader) =>
             if active.saved_call_scope is Some(saved) {
               @publication_host.restore_whole_result_artifact_input(
-                saved, completed, index, artifact, manifest, Some(reader),
+                saved, completed, index, artifact, manifest, reader,
               )
             } else {
               @publication_host.prepare_client_infer_retained_whole_result_artifact_input(
