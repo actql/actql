@@ -587,12 +587,10 @@ fn checked_client_content_producer(
         content: (task, step),
       })
     } else if selected is RelationContent &&
-      checked_client_infer_input_content_edge(
-        graph, model_task, stage, infer_step, preparation,
-      )
-      is Some(edge) &&
-      @strategy.data_edge_producer(edge) == task &&
-      @strategy.data_edge_target(edge) == @pipeline.Step(step) {
+      @strategy_view.graph_model_content_input(graph, model_task, infer_step)
+      is Some(input) &&
+      @strategy.data_edge_producer(input.content) == task &&
+      @strategy.data_edge_target(input.content) == @pipeline.Step(step) {
       selected = ModelContentInput
     }
     slot += 1
@@ -644,6 +642,10 @@ pub fn client_serialization_relation_producer(
 pub fn client_infer_relation_producer(
   occurrence : ClientInferOccurrence,
 ) -> (Int32, Int32)? {
+  if client_infer_content_input(occurrence) is Some(input) &&
+    @strategy.data_edge_target(input.receiver) is @pipeline.Step(step) {
+    return Some((@strategy.data_edge_producer(input.receiver), step))
+  }
   guard client_infer_original_input_target(occurrence) is Some(target) else {
     return None
   }
@@ -662,14 +664,25 @@ pub fn client_infer_relation_producer(
 pub fn client_infer_input_content_coordinates(
   occurrence : ClientInferOccurrence,
 ) -> (Int32, Int32)? {
+  guard client_infer_content_input(occurrence) is Some(input) &&
+    @strategy.data_edge_target(input.content) is @pipeline.Step(step) else {
+    return None
+  }
+  Some((@strategy.data_edge_producer(input.content), step))
+}
+
+///|
+fn client_infer_content_input(
+  occurrence : ClientInferOccurrence,
+) -> @strategy_view.CheckedModelContentInput? {
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) else {
     return None
   }
-  guard occurrence.input_content is Some(edge) &&
-    @strategy.data_edge_target(edge) is @pipeline.Step(step) else {
-    return None
-  }
-  Some((@strategy.data_edge_producer(edge), step))
+  @strategy_view.graph_model_content_input(
+    occurrence.owner.graph,
+    occurrence.task,
+    occurrence.step,
+  )
 }
 
 ///|
@@ -680,20 +693,7 @@ fn checked_client_infer_occurrence(
   step : Int32,
   preparation : @lower.BoundPrepared,
 ) -> ClientInferOccurrence {
-  {
-    owner,
-    task,
-    stage,
-    step,
-    preparation,
-    input_content: checked_client_infer_input_content_edge(
-      owner.graph,
-      task,
-      stage,
-      step,
-      preparation,
-    ),
-  }
+  { owner, task, stage, step, preparation, }
 }
 
 ///|
@@ -704,59 +704,14 @@ fn client_infer_content_original_matches(
   content : ClientSerializationPlanGraph,
 ) -> Bool {
   physical_equal(content.owner, occurrence.owner) &&
-  occurrence.input_content is Some(edge) &&
-  @strategy.data_edge_producer(edge) == content.task &&
-  @strategy.data_edge_target(edge) == @pipeline.Step(content.step) &&
+  client_infer_content_input(occurrence) is Some(input) &&
+  @strategy.data_edge_producer(input.content) == content.task &&
+  @strategy.data_edge_target(input.content) == @pipeline.Step(content.step) &&
   content.task < occurrence.task &&
   @strategy.graph_task_owner(occurrence.owner.graph, content.task)
   is Some(owner) &&
   physical_equal(@lower.serialization_owner(content.barrier), owner) &&
   content.graph_roots.is_empty()
-}
-
-///|
-fn checked_client_infer_input_content_edge(
-  graph : @strategy.CheckedDAG,
-  model_task : Int32,
-  stage : Int32,
-  model_step : Int32,
-  owner : @lower.BoundPrepared,
-) -> @strategy.DataEdge? {
-  let prepared = @lower.bound_preparation(owner)
-  guard @strategy.graph_task_input_count(graph, model_task) == Some(1) &&
-    @strategy.graph_task_input_origin_at(graph, model_task, 0) ==
-    Some(@execution.OperationOperand(model_step, 0)) &&
-    client_infer_checked_input_target(owner, model_step) is Some(input) else {
-    return None
-  }
-  for task = model_task, step = model_step, target = input {
-    guard target is @pipeline.Step(producer) &&
-      producer < step &&
-      @lower.node_at(prepared, producer) is Some(node) &&
-      @strategy.graph_stage_operation_task(graph, stage, producer)
-      is Some(original) else {
-      return None
-    }
-    let edge = if original == task {
-      None
-    } else {
-      guard client_selected_relation_edge(graph, task, owner, step, target)
-        is Some(selected) &&
-        @strategy.data_edge_producer(selected) == original else {
-        return None
-      }
-      Some(selected)
-    }
-    if @lower.payload(node) is @lower.Serialize(_) {
-      return edge
-    }
-    guard !(@lower.payload(node) is @lower.Infer(_)) &&
-      @lower.node_input_count(node) == 1 &&
-      @lower.node_input_target(node, 0) is Some(previous) else {
-      return None
-    }
-    continue original, producer, previous
-  }
 }
 
 ///|
@@ -785,15 +740,17 @@ fn client_selected_relation_edge(
   target : @pipeline.Target,
 ) -> @strategy.DataEdge? {
   guard target is @pipeline.Step(_) &&
-    @strategy.graph_task_input_origin_at(graph, task, 0) ==
-    Some(@execution.OperationOperand(step, 0)) &&
-    @strategy.graph_task_owner(graph, task) is Some(receiver) &&
-    physical_equal(receiver, owner) else {
+    @strategy_view.graph_task_operation_receiving_slot(
+      graph, task, owner, step, 0,
+    )
+    is Some(slot) else {
     return None
   }
   let mut original = None
   for edge in graph.data_iter() {
-    if edge.consumer == task && edge.operation_input == Some((step, 0)) {
+    if edge.consumer == task &&
+      edge.input == slot &&
+      edge.operation_input == Some((step, 0)) {
       guard original is None &&
         edge.target == target &&
         @strategy.graph_task_target(graph, edge.producer) == Some(target) &&

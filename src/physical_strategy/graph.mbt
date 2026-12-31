@@ -10,6 +10,14 @@ pub struct DataEdge {
 }
 
 ///|
+/// The original Model operand and the exact outgoing Content edge on its
+/// checked unary input path. Both entries borrow the graph's own edges.
+pub struct CheckedModelContentInput {
+  receiver : DataEdge
+  content : DataEdge
+}
+
+///|
 pub struct ControlEdge {
   predecessor : Int32
   consumer : Int32
@@ -38,6 +46,7 @@ struct CheckedDAG {
   owners : Array[@lower.BoundPrepared]
   stage_tasks : Array[Array[Int32]]
   serialization_models : Map[(Int32, Int32), Array[(Int32, Int32)]]
+  model_content_inputs : Map[Int32, CheckedModelContentInput]?
   targets : Array[@pipeline.Target?]
   task_inputs : Array[Array[TaskInputOrigin]]
   task_intervals : Array[TaskInterval]
@@ -918,6 +927,7 @@ fn prepare_checked_logical_dag_owned(
     owners: owners.copy(),
     stage_tasks: Array::makei(count, stage => [stage]),
     serialization_models: Map([]),
+    model_content_inputs: None,
     targets: Array::makei(count, task => {
       if task < captured_prefix {
         None
@@ -1121,6 +1131,7 @@ pub fn prepare_source_acquisition_task_projection(
       graph.task_outputs[task].filter(port => port is TaskNamedOutput(_)),
     ],
     data: [],
+    model_content_inputs: None,
     supplied_slots: [],
     source_decisions: source_decisions_for_projection(graph),
     control: [],

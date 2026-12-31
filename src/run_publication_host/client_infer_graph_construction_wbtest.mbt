@@ -684,6 +684,35 @@ fn client_request_serialized_infer_construction_fixture() -> (
 test "serialized Model construction retains the original Content producer and its lowered consumers through Graph issuance" {
   let (prepared, occurrence, execution, component) = client_request_serialized_infer_construction_fixture()
   let limits = client_standard_values_sequence_limits()
+  let checked = prepared_client_graph(prepared)
+  let original = @strategy_view.graph_model_content_input(
+    checked,
+    occurrence.task,
+    occurrence.step,
+  ).unwrap()
+  assert_true(checked_client_content_producer(checked) is ModelContentInput)
+  assert_eq(@strategy.data_edge_producer(original.content), component.task)
+  assert_eq(
+    @strategy.data_edge_target(original.content),
+    @pipeline.Step(component.step),
+  )
+  assert_eq(
+    Some(@strategy.data_edge_input(original.receiver)),
+    @strategy_view.graph_task_operation_receiving_slot(
+      checked,
+      occurrence.task,
+      occurrence.preparation,
+      occurrence.step,
+      0,
+    ),
+  )
+  assert_true(
+    checked.data_iter().any(edge => physical_equal(edge, original.receiver)),
+  )
+  assert_true(
+    checked.data_iter().any(edge => physical_equal(edge, original.content)),
+  )
+  assert_false(physical_equal(original.receiver, original.content))
   let construction = measure_installed_client_composed_infer_graph_construction(
     occurrence,
     execution,

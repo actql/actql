@@ -91,6 +91,17 @@ fn prepare_retained_task_projection_owned(
   let results = original.results
     .filter(result => result.task == consumer)
     .map(result => { ..result, task, })
+  // The retained view has only edges entering its one consumer. A
+  // transitive Content ancestor is not in that view. Remap a direct edge
+  // only when both original roles borrowed that same edge.
+  let model_content_inputs = match
+    original.model_content_inputs.bind(index => index.get(consumer)) {
+    Some(input) if physical_equal(input.receiver, input.content) =>
+      data
+      .get(input.receiver.input)
+      .map(edge => Map([(task, { receiver: edge, content: edge, })]))
+    _ => None
+  }
   let task_outputs = empty_checked_task_outputs(selected.length())
   record_checked_task_output_ports(task_outputs, data, results)
   let graph : CheckedDAG = {
@@ -110,6 +121,7 @@ fn prepare_retained_task_projection_owned(
     data,
     task_outputs,
     serialization_models: original.serialization_models,
+    model_content_inputs,
     supplied_slots: [],
     control,
     operations: selected.map(index => original.operations[index]),

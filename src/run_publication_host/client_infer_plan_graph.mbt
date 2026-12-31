@@ -245,7 +245,7 @@ pub fn issue_installed_client_composed_infer_plan_graph(
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
   let serialization = match construction {
     Some(original) => original.serialization
-    None if occurrence.input_content is Some(_) &&
+    None if client_infer_content_input(occurrence) is Some(_) &&
       keyed_native_read is None &&
       @strategy.graph_program_has_effects(occurrence.owner.graph) =>
       match
@@ -268,7 +268,7 @@ pub fn issue_installed_client_composed_infer_plan_graph(
   }
   if serialization is None &&
     (
-      occurrence.input_content is Some(_) ||
+      client_infer_content_input(occurrence) is Some(_) ||
       (
         construction is Some(_) &&
         !(checked_client_content_producer(occurrence.owner.graph)

@@ -53,8 +53,8 @@ fn closed_values_sort_scratch_layout(
 
 ///|
 /// The checked source census is available before constructing the new backing.
-/// Split and retained task graphs borrow the same index. Only their reference
-/// to it is charged separately. The walk's temporary maps never escape it.
+/// Split graphs borrow the logical lineage index. The physical direction
+/// additionally retains the checked Content and Model receiving edges.
 fn serialization_topology_capacity(
   program : @syntax.ProgramPreparationData,
   stages : Int32,
@@ -72,6 +72,10 @@ fn serialization_topology_capacity(
   let growing_arrays = Int64::min(stages, serializers) +
     Int64::min(serializers, producers)
   let arrays = stages + serializers
+  // At most one checked Content input per Model Task. The sparse index
+  // borrows the existing two DataEdges for each retained input.
+  let model_inputs = if serializers == 0L { 0L } else { models }
+  let input_maps = if model_inputs == 0L { 0L } else { 1L }
   // Prepared owns one scalar Array per Stage. The shared DAG index holds one
   // key and one producer Array per serializer. The coordinates own two words.
   guard @shape.reference_array_retained_extent(
@@ -81,10 +85,21 @@ fn serialization_topology_capacity(
     is Some(array) &&
     @shape.map_retained_extent(1L, 8L + 4L * serializers, serializers)
     is Some(index) &&
-    @shape.add_collection_construction_extents(array, index) is Some(held) &&
+    @shape.map_retained_extent(
+      input_maps,
+      8L * input_maps + 4L * model_inputs,
+      model_inputs,
+    )
+    is Some(input_index) &&
+    @shape.add_collection_construction_extents(array, index) is Some(topology) &&
+    @shape.add_collection_construction_extents(topology, input_index)
+    is Some(held) &&
     @execution.preparation_representation_cost({
-      record_headers: held.record_headers + serializers + producers,
-      reference_slots: held.reference_slots + stages + 1L,
+      record_headers: held.record_headers +
+      serializers +
+      producers +
+      model_inputs,
+      reference_slots: held.reference_slots + stages + 2L + 2L * model_inputs,
       scalar_words: held.scalar_words + 2L * (serializers + producers),
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -103,16 +118,22 @@ fn serialization_topology_capacity(
   guard @shape.collection_construction_extent({
       // Key/value tuples, plus the walk closure, seed pair, seed array and
       // transient lookup/return alternatives at one synchronous boundary.
-      records: serializers + producers + scratch_keys + 8L * scratch_maps,
-      record_references: stages + 2L + 10L * scratch_maps,
+      // The candidate receiver array coexists with the physical index,
+      // whose entries borrow two original DataEdges apiece.
+      records: serializers +
+      producers +
+      scratch_keys +
+      8L * scratch_maps +
+      model_inputs,
+      record_references: stages + 3L + 10L * scratch_maps + 2L * model_inputs,
       record_words: 2L * (serializers + producers + scratch_keys) +
       8L * scratch_maps,
-      reference_arrays: serializers,
-      reference_items: producers,
+      reference_arrays: serializers + input_maps,
+      reference_items: producers + model_inputs,
       scalar_arrays: stages,
       scalar_items: serializers,
-      maps: 1L + scratch_maps,
-      map_entries: serializers + scratch_keys,
+      maps: 1L + scratch_maps + input_maps,
+      map_entries: serializers + scratch_keys + model_inputs,
     })
     is Some(peak) &&
     @execution.preparation_representation_cost({
