@@ -42,12 +42,6 @@ test "Effect run materials preserve original evidence and reject replaced identi
     )
     is Err(@publication.RunEvidenceReferenceMismatch("local_values_run")),
   )
-  let environment_writer = @encode.writer(65536, 4096, 64)
-  @environment.emit(
-    @checked.checking_environment_wire(environment),
-    environment_writer,
-  )
-  let environment_wire = @encode.finish(environment_writer)
   let request = prepare_client_effect_request_identity(
     prepared,
     "sha256:" + "c".repeat(64),
@@ -59,15 +53,11 @@ test "Effect run materials preserve original evidence and reject replaced identi
     admit_client_request_identity_record_wire(request_wire).unwrap(),
     request,
   )
-  let wire = issue_client_effect_run_materials(
+  let wire = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
-    environment,
-    environment_wire,
-    document,
-    None,
-    effect_limits,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   // Selection is syntactic, before semantic admission by the chosen Owner.
   assert_true(
@@ -119,15 +109,11 @@ test "Effect run materials preserve original evidence and reject replaced identi
     is Err(Bindings(Evidence(_))),
   )
   assert_eq(
-    issue_client_effect_run_materials(
+    issue_prepared_client_effect_run_materials(
       restored.allowed,
       restored.run_definition,
-      environment,
-      environment_wire,
-      document,
-      None,
-      effect_limits,
       request=restored.request,
+      before_body=(_, _, _, _) => true,
     ).unwrap(),
     wire,
   )
@@ -205,18 +191,30 @@ test "Effect run materials preserve original evidence and reject replaced identi
     )
     is Err(RunMismatch),
   )
-  let changed_program = document.replace(old="\"save\":", new="\"other\":")
-  assert_true(
-    issue_client_effect_run_materials(
-      allowed,
-      definition,
-      environment,
-      environment_wire,
-      changed_program,
-      None,
+  let admit_original = candidate => {
+    admit_client_effect_run_materials(
+      candidate,
+      definition_cid,
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+      manifests,
+      explicit_client_effect_material_limits(limits),
       effect_limits,
+      graph=false,
+      expected_request=Some(request),
+      original_compilation=Some(compilation),
+      before_typed_environment=None,
+      before_compilation=None,
     )
-    is Err(RunMismatch),
+  }
+  assert_true(
+    physical_equal(admit_original(wire).unwrap().compilation, compilation),
+  )
+  let changed_program = document.replace(old="\"save\":", new="\"other\":")
+  guard @json.parse(wire) is Object(fields) else { fail("original materials") }
+  fields["program"] = Json(changed_program)
+  assert_true(
+    admit_original(Json::object(fields).stringify()) is Err(RunMismatch),
   )
   assert_true(
     admit_client_effect_run_materials(
@@ -282,15 +280,12 @@ test "acquired Effect run materials retain the original two-task graph" {
     allowed, "original-scope", "original-acquired-effect-run", "2026-10-09T00:00:00.000Z",
     "2026-10-10T00:00:00.000Z",
   ).unwrap()
-  let wire = issue_client_effect_run_materials(
-    allowed,
-    definition,
-    environment,
-    local_normalization_environment_wire,
-    document,
-    None,
-    effect_limits,
-  ).unwrap()
+  let wire = issue_prepared_client_effect_run_materials(allowed, definition, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let restored = admit_client_effect_run_materials(
     wire,
     @publication.publication_contract_identity(definition),

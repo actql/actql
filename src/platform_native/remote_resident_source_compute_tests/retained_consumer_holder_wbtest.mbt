@@ -163,19 +163,6 @@ fn retained_consumer_holder_case(
     )
   }
   if effect_materials is Some(effect) {
-    let (effect_environment, effect_environment_cid, effect_document) = if provider {
-      resident_provider_environment()
-    } else {
-      (
-        resident_effect_source_environment, resident_effect_source_bundle_cid, resident_native_effect_document,
-      )
-    }
-    let effect_environment_owner = @host.admit_client_check_environment(
-      effect_environment,
-      effect_environment_cid,
-      { text_time: false, veca: false, },
-      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-    ).unwrap()
     let changed = @host.prepare_client_effect_request_identity(
       effect.prepared,
       retained_compute_cid("c"),
@@ -194,15 +181,11 @@ fn retained_consumer_holder_case(
       )
       provider_canonical(candidate)
     } else {
-      @host.issue_client_effect_run_materials(
+      @host.issue_prepared_client_effect_run_materials(
         effect.allowed,
         effect.run_definition,
-        effect_environment_owner,
-        effect_environment,
-        effect_document,
-        None,
-        retained_compute_effect_limits(),
         request=Some(changed),
+        before_body=(_, _, _, _) => true,
       ).unwrap()
     }
     let changed_poll = @remote.admit_remote_poll_dispatch_json(

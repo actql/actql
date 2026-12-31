@@ -1,10 +1,12 @@
 import {checked} from '../../adapters/host-common/runtime-result.mjs';
+import type {Definition, EffectAdmission} from './resident-program-issuer.mjs';
 
 // The test receiver runs the common Coordinator in its own link unit.
 // Only exact dispatch, observation and acknowledgement wires cross to the
 // gateway. Opaque requests, journals and records stay with this instance.
 export type Result<T> = {readonly $tag: 1; readonly _0: T} | {readonly $tag: 0; readonly _0: unknown};
 type Receiver = {
+  residentFixtureIssuePreparedEffectRunMaterials(allowed: EffectAdmission, definition: Definition): Result<string>;
   coordinatorCommitOutputTransition(transition: unknown): Result<unknown>;
   coordinatorExactRetransmissionEligible(record: unknown, request: unknown): boolean;
   coordinatorOutputReportRefusalJson(record: unknown, body: string, reason: string): Result<string>;

@@ -4,11 +4,7 @@
 // completed rows. No Source IO, Provider, Run/state/key or authority double.
 fn plural_keyed_original_materials_fixture(
   declared~ : Bool = false,
-) -> (
-  PreparedClientProgram,
-  Array[ClientInferOccurrence],
-  Array[ClientInferPlanGraph],
-) raise {
+) -> (PreparedClientProgram, Array[ClientInferPlanGraph]) raise {
   let (first, keyed, profile) = client_keyed_plan_test_inputs(
     plural=true,
     declared~,
@@ -33,22 +29,72 @@ fn plural_keyed_original_materials_fixture(
   })
   assert_true(client_infer_plan_native_keyed_read_profile(graphs[0]) is Some(_))
   assert_true(client_infer_plan_native_keyed_read_profile(graphs[1]) is None)
-  (prepared, occurrences, graphs)
+  (prepared, graphs)
+}
+
+///|
+fn compile_plural_keyed_materials(
+  prepared : PreparedClientProgram,
+  graphs : Array[ClientInferPlanGraph],
+) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
+  let bounds = run_materials_limits()
+  issue_prepared_client_multi_infer_compilation(
+    prepared,
+    graphs,
+    run_materials_manifests(),
+    bounds.sequence,
+    bounds.max_sequence_steps,
+    bounds.max_sequence_work,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+    source_free_policy=None,
+  )
+}
+
+///|
+fn plural_keyed_materials_run(
+  prepared : PreparedClientProgram,
+  graphs : Array[ClientInferPlanGraph],
+) -> (ClientCompiledRun, @publication.PublicationContract) {
+  let compiled = issue_client_task_compiled_run(
+    prepared,
+    compile_plural_keyed_materials(prepared, graphs).unwrap(),
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = issue_client_compiled_run_definition(
+    compiled, "original-model-scope", "original-model-run", "2026-10-01T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  (compiled, definition)
+}
+
+///|
+fn issued_plural_keyed_inventory(
+  prepared : PreparedClientProgram,
+  graphs : Array[ClientInferPlanGraph],
+) -> String raise {
+  let (compiled, definition) = plural_keyed_materials_run(prepared, graphs)
+  let materials = issue_original_client_infer_run_materials(
+    compiled,
+    definition,
+    None,
+    (_, _, _, _) => true,
+  ).unwrap()
+  guard @json.parse(materials) is Object(fields) &&
+    fields.get("infer_execution_contracts_json") is Some(String(inventory)) else {
+    fail("issued plural inventory")
+  }
+  inventory
 }
 
 ///|
 test "plural original materials retain the actual first native-read compiler profile" {
-  let (prepared, occurrences, graphs) = plural_keyed_original_materials_fixture()
+  let (prepared, graphs) = plural_keyed_original_materials_fixture()
   let limits = run_materials_limits()
-  let wire = match
-    encode_client_infer_original_inventory(occurrences, graphs, limits) {
-    Ok(value) => value
-    Err(Binding(UnsupportedProgram)) =>
-      fail("OriginalInventoryBindingUnsupportedProgram")
-    Err(Input(MaterialsEvidence(name))) =>
-      fail("OriginalInventoryEvidence:" + name)
-    Err(_) => fail("OriginalInventoryOtherTypedIssue")
-  }
+  let wire = issued_plural_keyed_inventory(prepared, graphs)
   let restored = read_plural_client_infer_run_graphs(prepared, wire, limits).unwrap()
   assert_eq(restored.length(), 2)
   for index in 0..<2 {
@@ -77,9 +123,9 @@ fn plural_keyed_inventory_profile(
 
 ///|
 test "plural native profile admission binds the same Source schema and occurrence" {
-  let (prepared, occurrences, graphs) = plural_keyed_original_materials_fixture()
+  let (prepared, graphs) = plural_keyed_original_materials_fixture()
   let bounds = run_materials_limits()
-  let wire = encode_client_infer_original_inventory(occurrences, graphs, bounds).unwrap()
+  let wire = issued_plural_keyed_inventory(prepared, graphs)
   let profile = @publication.publication_contract_json(
     client_infer_plan_native_keyed_read_profile(graphs[0]).unwrap(),
   )
@@ -124,9 +170,13 @@ test "plural native profile admission binds the same Source schema and occurrenc
 
 ///|
 test "plural native original encoder preserves owner wire order and original caps" {
-  let (_, occurrences, graphs) = plural_keyed_original_materials_fixture()
-  let (_, _, foreign) = plural_keyed_original_materials_fixture()
+  let (prepared, graphs) = plural_keyed_original_materials_fixture()
+  let (_, foreign) = plural_keyed_original_materials_fixture()
   let bounds = run_materials_limits()
+  let (compiled, definition) = plural_keyed_materials_run(prepared, graphs)
+  guard compiled.compilation is Tasks(tasks) else {
+    fail("original plural task compilation")
+  }
   let damaged = {
     ..graphs[0],
     graph: { ..graphs[0].graph, wire: graphs[0].graph.wire + " ", },
@@ -139,11 +189,16 @@ test "plural native original encoder preserves owner wire order and original cap
       [graphs[0], graphs[0]],
     ] {
     assert_true(
-      encode_client_infer_original_inventory(occurrences, changed, bounds)
+      issue_original_client_infer_run_materials(
+        { ..compiled, compilation: Tasks({ ..tasks, infers: changed, }), },
+        definition,
+        None,
+        (_, _, _, _) => true,
+      )
       is Err(_),
     )
   }
-  let wire = encode_client_infer_original_inventory(occurrences, graphs, bounds).unwrap()
+  let wire = issued_plural_keyed_inventory(prepared, graphs)
   for
     limited in [
       { ..bounds, max_evidence_bytes: 8, },
@@ -151,48 +206,41 @@ test "plural native original encoder preserves owner wire order and original cap
       { ..bounds, max_evidence_depth: 1, },
     ] {
     assert_true(
-      encode_client_infer_original_inventory(occurrences, graphs, limited)
-      is Err(_),
+      issue_original_client_infer_run_materials(compiled, definition, None, (
+        purpose,
+        bytes,
+        nodes,
+        depth,
+      ) => {
+        purpose != "model_inventory" ||
+        (
+          bytes <= limited.max_evidence_bytes &&
+          nodes <= limited.max_evidence_nodes &&
+          depth <= limited.max_evidence_depth
+        )
+      })
+      is Err(Input(MaterialsConstructionRefused("model_inventory"))),
     )
     assert_true(
-      read_plural_client_infer_run_graphs(occurrences[0].owner, wire, limited)
-      is Err(_),
+      read_plural_client_infer_run_graphs(prepared, wire, limited) is Err(_),
     )
   }
 }
 
 ///|
 test "legacy plural entries neither invent native profiles nor preserve a removed native graph" {
-  let (prepared, occurrences, graphs) = plural_keyed_original_materials_fixture()
+  let (prepared, graphs) = plural_keyed_original_materials_fixture()
   let bounds = run_materials_limits()
-  let original = encode_client_infer_original_inventory(
-    occurrences, graphs, bounds,
-  ).unwrap()
+  let original = issued_plural_keyed_inventory(prepared, graphs)
   let removed = plural_keyed_inventory_profile(original, 0, None)
   let restored = read_plural_client_infer_run_graphs(prepared, removed, bounds).unwrap()
   assert_true(client_infer_plan_native_keyed_read_profile(restored[0]) is None)
   assert_true(restored[0].graph.wire != graphs[0].graph.wire)
   assert_eq(restored[1].graph.wire, graphs[1].graph.wire)
-  let legacy = encode_client_infer_original_inventory(
-    occurrences, restored, bounds,
-  ).unwrap()
+  let legacy = issued_plural_keyed_inventory(prepared, restored)
   assert_eq(legacy, removed)
-  let compile = graphs => {
-    issue_prepared_client_multi_infer_compilation(
-      prepared,
-      graphs,
-      run_materials_manifests(),
-      bounds.sequence,
-      bounds.max_sequence_steps,
-      bounds.max_sequence_work,
-      bounds.max_evidence_bytes,
-      bounds.max_evidence_nodes,
-      bounds.max_evidence_depth,
-      source_free_policy=None,
-    ).unwrap()
-  }
-  let original_plan = compile(graphs).compiled_plan
-  let removed_plan = compile(restored).compiled_plan
+  let original_plan = compile_plural_keyed_materials(prepared, graphs).unwrap().compiled_plan
+  let removed_plan = compile_plural_keyed_materials(prepared, restored).unwrap().compiled_plan
   // The existing complete compiled-plan/Run fence cannot accept stripped
   // material as the original. Legacy absence never fabricates a read profile.
   assert_true(
@@ -203,7 +251,7 @@ test "legacy plural entries neither invent native profiles nor preserve a remove
 
 ///|
 test "plural Node original materials preserve the actual declared-file contract kind" {
-  let (prepared, occurrences, graphs) = plural_keyed_original_materials_fixture(
+  let (prepared, graphs) = plural_keyed_original_materials_fixture(
     declared=true,
   )
   let profile = client_infer_plan_native_keyed_read_profile(graphs[0]).unwrap()
@@ -222,7 +270,7 @@ test "plural Node original materials preserve the actual declared-file contract 
     is Err(_),
   )
   let bounds = run_materials_limits()
-  let wire = encode_client_infer_original_inventory(occurrences, graphs, bounds).unwrap()
+  let wire = issued_plural_keyed_inventory(prepared, graphs)
   let restored = match
     read_plural_client_infer_run_graphs(prepared, wire, bounds) {
     Ok(value) => value
@@ -262,13 +310,9 @@ fn plural_keyed_inventory_field(
 ///|
 test "plural file profile kind is closed paired and never a Native fallback for Node" {
   for declared in [false, true] {
-    let (prepared, occurrences, graphs) = plural_keyed_original_materials_fixture(
-      declared~,
-    )
+    let (prepared, graphs) = plural_keyed_original_materials_fixture(declared~)
     let bounds = run_materials_limits()
-    let wire = encode_client_infer_original_inventory(
-      occurrences, graphs, bounds,
-    ).unwrap()
+    let wire = issued_plural_keyed_inventory(prepared, graphs)
     let wrong_kind = if declared {
       "native_file_content_read"
     } else {

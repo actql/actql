@@ -100,14 +100,12 @@ export function prepareResidentEffectComputation({runHost, programText,
   const original = runHost.issueEffectRunDefinition(allowed,
     'resident-scope', 'resident-run-1', createdAt, validUntil);
   const definition = runHost.privateRunDefinition(original);
-  const materials = runHost.issueEffectRunMaterials(allowed, original,
-    {environment, environmentWire, document: programText, format: 'json'});
+  const materials = runHost.issueEffectRunMaterials(allowed, original);
   const restored = runHost.admitEffectRunMaterials(materials, definition.cid);
   assert.deepEqual(runHost.privateRunDefinition(restored.definition), definition);
   assert.deepEqual(runHost.privateEffectRunEvidence(restored.allowed),
     runHost.privateEffectRunEvidence(allowed));
-  assert.equal(runHost.issueEffectRunMaterials(restored.allowed, restored.definition,
-    {environment, environmentWire, document: programText, format: 'json'}), materials);
+  assert.equal(runHost.issueEffectRunMaterials(restored.allowed, restored.definition), materials);
   const edge = runHost.prepareEffectRetainedTaskInputEdge(restored.allowed, restored.definition);
   const request = runHost.prepareEffectRequest(restored.prepared, restored.compilation,
     coordinatorAuthority, 'resident-effect-request');

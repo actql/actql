@@ -124,8 +124,15 @@ fn encode_prepared_client_effect_materials(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  // Wire-only admission compares already bounded, admitted materials. When
+  // the original Read lends a construction budget, use it for the same
+  // projection as issuance.
+  let fund_inventory = before_body.unwrap_or((_, _, _, _) => true)
   let infer_inputs_wire = match
-    client_effect_original_infer_inputs(allowed.compilation, before_body~) {
+    client_effect_original_infer_inputs(
+      allowed.compilation,
+      before_body=fund_inventory,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

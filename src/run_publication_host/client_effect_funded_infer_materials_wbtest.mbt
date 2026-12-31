@@ -42,57 +42,61 @@ test "funded single Model materials preserve original bytes and stop before exec
 test "funded plural Model materials keep complete original inventory without graph reissuance" {
   let (_, allowed, definition, request) = plural_effect_infer_fixture()
   let compilation = allowed.compilation
-  let expected = client_effect_original_infer_inputs(compilation)
-    .unwrap()
-    .unwrap()
+  let limits = run_materials_limits()
   let seen : Array[String] = []
-  let funded = client_effect_original_infer_inputs(
-      compilation,
-      before_body=Some(fn(purpose, _, _, _) {
-        seen.push(purpose)
-        true
-      }),
-    )
-    .unwrap()
-    .unwrap()
-  assert_eq(funded, expected)
-  assert_eq(seen, ["model_inventory", "model_execution", "model_execution"])
-  let expected_materials = issue_prepared_client_effect_run_materials(
+  let materials = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
     request=Some(request),
-    before_body=(_, _, _, _) => true,
+    before_body=fn(purpose, _, _, _) {
+      seen.push(purpose)
+      true
+    },
   ).unwrap()
   assert_eq(
-    issue_prepared_client_effect_run_materials(
-      allowed,
-      definition,
-      request=Some(request),
-      before_body=(_, _, _, _) => true,
-    ).unwrap(),
-    expected_materials,
+    seen.filter(value => {
+      value == "model_inventory" || value == "model_execution"
+    }),
+    ["model_inventory", "model_execution", "model_execution"],
   )
+  guard @json.parse(materials) is Object(fields) &&
+    fields.get("infer_execution_contracts_json") is Some(String(inventory)) else {
+    fail("issued Effect Model inventory")
+  }
+  let restored = read_plural_client_infer_run_graphs(
+    compilation.compiled.owner,
+    inventory,
+    limits,
+  ).unwrap()
+  assert_eq(restored.length(), compilation.compiled.infers.length())
+  for index, original in compilation.compiled.infers {
+    assert_eq(restored[index].graph.wire, original.graph.wire)
+  }
   seen.clear()
   assert_true(
-    client_effect_original_infer_inputs(
-      compilation,
-      before_body=Some(fn(purpose, _, _, _) {
-        seen.push(purpose)
-        false
-      }),
-    )
+    client_effect_original_infer_inputs(compilation, before_body=fn(
+      purpose,
+      _,
+      _,
+      _,
+    ) {
+      seen.push(purpose)
+      false
+    })
     is Err(Input(MaterialsConstructionRefused("model_inventory"))),
   )
   assert_eq(seen, ["model_inventory"])
   seen.clear()
   assert_true(
-    client_effect_original_infer_inputs(
-      compilation,
-      before_body=Some(fn(purpose, _, _, _) {
-        seen.push(purpose)
-        purpose != "model_execution"
-      }),
-    )
+    client_effect_original_infer_inputs(compilation, before_body=fn(
+      purpose,
+      _,
+      _,
+      _,
+    ) {
+      seen.push(purpose)
+      purpose != "model_execution"
+    })
     is Err(Input(MaterialsConstructionRefused("model_execution"))),
   )
   assert_eq(seen, ["model_inventory", "model_execution"])
@@ -106,10 +110,7 @@ test "funded plural Model materials keep complete original inventory without gra
     },
   }
   assert_true(
-    client_effect_original_infer_inputs(
-      copied,
-      before_body=Some((_, _, _, _) => true),
-    )
+    client_effect_original_infer_inputs(copied, before_body=(_, _, _, _) => true)
     is Err(Compilation(ForeignInferOwner)),
   )
 }
@@ -213,7 +214,9 @@ test "funded Model inventory rejects replaced execution against its sealed origi
   )
   let changed = { ..original, execution: foreign, }
   assert_true(physical_equal(changed.graph, original.original_graph))
-  assert_false(client_funded_graph_original_bindings(compilation.compiled, 0, changed))
+  assert_false(
+    client_funded_graph_original_bindings(compilation.compiled, 0, changed),
+  )
   let copied = {
     ..compilation,
     compiled: {
@@ -223,13 +226,15 @@ test "funded Model inventory rejects replaced execution against its sealed origi
   }
   let seen : Array[String] = []
   assert_true(
-    client_effect_original_infer_inputs(
-      copied,
-      before_body=Some(fn(purpose, _, _, _) {
-        seen.push(purpose)
-        true
-      }),
-    )
+    client_effect_original_infer_inputs(copied, before_body=fn(
+      purpose,
+      _,
+      _,
+      _,
+    ) {
+      seen.push(purpose)
+      true
+    })
     is Err(Compilation(ForeignInferOwner)),
   )
   assert_eq(seen, ["model_inventory"])
@@ -289,14 +294,14 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
     ),
   )
   assert_eq(first.barrier.logical_cid, second.barrier.logical_cid)
-  let wire = client_effect_original_infer_inputs(compilation).unwrap().unwrap()
-  let funded = client_effect_original_infer_inputs(
-      compilation,
-      before_body=Some((_, _, _, _) => true),
-    )
+  let funded = client_effect_original_infer_inputs(compilation, before_body=(
+      _,
+      _,
+      _,
+      _,
+    ) => true)
     .unwrap()
     .unwrap()
-  assert_eq(funded, wire)
   let restored = read_plural_client_infer_run_graphs(
     compiled.owner,
     funded,
@@ -311,17 +316,18 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
   }
   let original = first.original
   let foreign_cid = graphs[0].barrier_cid
-  for changed in [
-    { ..first, barrier: { ..first.barrier, logical_cid: foreign_cid, }, },
-    {
-      ..first,
-      original: {
-        ..original,
-        fragments: { ..original.fragments, program: pure, },
+  for
+    changed in [
+      { ..first, barrier: { ..first.barrier, logical_cid: foreign_cid, }, },
+      {
+        ..first,
+        original: {
+          ..original,
+          fragments: { ..original.fragments, program: pure, },
+        },
       },
-    },
-    { ..first, original: { ..original, lookup_execution_cid: foreign_cid, }, },
-  ] {
+      { ..first, original: { ..original, lookup_execution_cid: foreign_cid, }, },
+    ] {
     // Both Models refer to the same Lookup, so the Plan still has one node.
     // The compiler must compare that node's issued body with the original.
     let substituted = graphs.map(graph => { ..graph, keyed: Some(changed), })

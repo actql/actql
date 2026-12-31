@@ -293,12 +293,6 @@ fn retained_compute_effect_materials(
     allowed, "retained-effect", "original-effect-run", "2026-10-09T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let environment = @host.admit_client_check_environment(
-    wire_environment,
-    environment_cid,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-  ).unwrap()
   let limits = retained_compute_effect_limits()
   let caller = @host.prepare_client_effect_request_identity(
     prepared,
@@ -306,15 +300,11 @@ fn retained_compute_effect_materials(
     "original-effect-caller",
     @host.source_free_caller_input_intent_cid(),
   ).unwrap()
-  let wire = @host.issue_client_effect_run_materials(
+  let wire = @host.issue_prepared_client_effect_run_materials(
     allowed,
     definition,
-    environment,
-    wire_environment,
-    document,
-    None,
-    limits,
     request=Some(caller),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let materials = @host.admit_client_effect_run_materials(
     wire,
