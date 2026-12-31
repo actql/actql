@@ -27,6 +27,8 @@ pub fn bind_captured_ordered_query_task(CapturedInputSource, Int32) -> @executio
 
 pub fn bind_captured_ordered_source_task(CapturedInputSource, @execution_relation.SuppliedRelationRead) -> @execution_relation.CompletedOutput?
 
+pub fn bind_captured_query_registration(CapturedInputSource, String) -> Result[CapturedInputSource, CapturedSourceIssue]
+
 pub fn bind_captured_source(CapturedInputSource, @lowering_relation.BoundPrepared, Int32) -> Result[@execution_relation.BoundProducerInput, CapturedSourceIssue]
 
 pub fn bind_captured_source_operation(CapturedInputSource, @lowering_relation.BoundPrepared, Int32, Int32) -> Result[@execution_relation.BoundProducerInput, CapturedSourceIssue]
@@ -50,6 +52,8 @@ pub fn[P] capture_verified_source_input(SourceInputCapturePort[P], P) -> Result[
 pub fn captured_ordered_query_input(CapturedInputSource) -> Int32?
 
 pub fn captured_ordered_source_pushdown(CapturedInputSource) -> CapturedSourcePushdown?
+
+pub fn captured_query_receipt_operations(CapturedInputSource, @sourceview_resolution.QueryAcquisition) -> (Int32, Int32, String?)?
 
 pub fn captured_query_source_step(CapturedInputSource, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.BoundPrepared) -> Int32?
 

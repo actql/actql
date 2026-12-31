@@ -105,6 +105,8 @@ pub fn configured_capture_capacity(CaptureConfiguration) -> NativeCapacity?
 
 pub fn configured_capture_owner(CaptureConfiguration) -> CaptureConfigurationOwner
 
+pub fn configured_capture_registration(CaptureConfiguration) -> String
+
 pub fn configured_capture_requirement(CaptureConfiguration) -> @query_planning.QueryRequirement
 
 pub fn configured_native_capacity(NativeHostConfiguration) -> NativeCapacity?

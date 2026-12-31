@@ -244,6 +244,12 @@ pub(all) enum ClientRunExecutionDecisionReadIssue[E] {
 }
 
 ///|
+pub(all) enum ClientRunExecutionDecisionRange {
+  RunDecisions
+  TaskDecisions(Int32)
+}
+
+///|
 /// A single authorized Journal snapshot supplies the headers and exact bodies.
 /// Once the key leaves this Run's prefix, its body is never acquired. The
 /// existing observation budgets cap aggregate retained bytes and output nodes.
@@ -253,6 +259,7 @@ pub fn[E] read_client_run_execution_attempts(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  range~ : ClientRunExecutionDecisionRange,
   next : (String, String) -> Result[ClientJournalPhysicalHeader?, E],
   read : (ClientJournalPhysicalKey, Int64) -> Result[
     ClientJournalPhysicalRow?,
@@ -263,7 +270,11 @@ pub fn[E] read_client_run_execution_attempts(
   ClientRunExecutionDecisionReadIssue[E],
 ] {
   let namespace_name = CLIENT_RUN_EXECUTION_DECISION_NAMESPACE
-  let prefix = client_request_scope_cid(request) + ":"
+  let run_prefix = client_request_scope_cid(request) + ":"
+  let prefix = match range {
+    RunDecisions => run_prefix
+    TaskDecisions(task) => run_prefix + task.to_string() + ":"
+  }
   let mut after = prefix
   let mut remaining = max_bytes.to_int64()
   let decisions : Array[ClientRunExecutionDecision] = []

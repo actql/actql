@@ -82,9 +82,9 @@ pub fn client_managed_execution_attempt_wire(
         .collect()[:],
       )
     OrderedSource(source) => Some(source.steps)
-    ManagedCompute(_) => None
+    ManagedCompute(_) | QuerySource(_, _) | RestoredQuerySource(_) => None
   }
-  let (registration, revision, placement) = match decision {
+  let (registration, revision, placement, steps) = match decision {
     ManagedCompute(placement) | ManagedComputeSourceResidual(placement, _) => {
       guard @strategy.strategy_managed_registration_key(placement, task)
         is Some(registration) else {
@@ -94,9 +94,18 @@ pub fn client_managed_execution_attempt_wire(
         registration,
         @strategy.strategy_revision_number(placement),
         Some(placement),
+        logical_steps,
       )
     }
-    OrderedSource(source) => (source.registration, 0, None)
+    OrderedSource(source) => (source.registration, 0, None, logical_steps)
+    QuerySource(registration, operations) => {
+      guard client_query_receipt_step_ids(logical_steps, operations)
+        is Some((filter, select)) else {
+        return Err(ForeignOriginal)
+      }
+      (registration, 0, None, [filter, select])
+    }
+    RestoredQuerySource(_) => return Err(ForeignOriginal)
   }
   encode_client_execution_decision(
     max_bytes,
@@ -104,12 +113,86 @@ pub fn client_managed_execution_attempt_wire(
     max_depth,
     writer => {
       emit_managed_execution_attempt(
-        writer, task, attempt, revision, registration, logical_steps, placement,
-        pushdown,
+        writer, task, attempt, revision, registration, steps, placement, pushdown,
       )
     },
     fund_output,
   )
+}
+
+///|
+fn client_query_receipt_step_ids(
+  steps : ArrayView[ClientAttemptOriginalStep],
+  operations : @strategy.QueryReceiptOperations,
+) -> (ClientAttemptOriginalStep, ClientAttemptOriginalStep)? {
+  guard operations.filter < operations.select else { return None }
+  let mut filter = None
+  let mut select = None
+  for step in steps {
+    if step.ordinal == operations.filter {
+      guard filter is None else { return None }
+      filter = Some(step)
+    }
+    if step.ordinal == operations.select {
+      guard select is None else { return None }
+      select = Some(step)
+    }
+  }
+  match (filter, select) {
+    (Some(filter), Some(select)) if filter.id != select.id =>
+      Some((filter, select))
+    _ => None
+  }
+}
+
+///|
+/// Find the one recorded attempt for the restored Query. Acquisition can
+/// first occur after a checkpoint, so its actual attempt is read from the
+/// Journal rather than inherited from the current continuation.
+pub fn client_original_query_receipt_attempt(
+  decisions : ArrayView[ClientRunExecutionDecision],
+  steps : ArrayView[ClientAttemptOriginalStep],
+  operations : @strategy.QueryReceiptOperations,
+) -> Int32? {
+  guard decisions is [decision] &&
+    client_execution_decision_matches_query_receipt(decision, steps, operations) else {
+    return None
+  }
+  Some(decision.attempt)
+}
+
+///|
+/// A replay consumes the original receipt decision as evidence. The saved
+/// record supplies its original registration and the restored capture
+/// independently supplies the exact Filter and Select coordinates.
+fn client_execution_decision_matches_query_receipt(
+  decision : ClientRunExecutionDecision,
+  steps : ArrayView[ClientAttemptOriginalStep],
+  operations : @strategy.QueryReceiptOperations,
+) -> Bool {
+  let value = decision.value
+  guard client_query_receipt_step_ids(steps, operations)
+    is Some((filter, select)) &&
+    @canonical.object_field(value, "strategy_revision") is Some(Number(0.0)) &&
+    @canonical.object_field(value, "site") is Some(String("local")) &&
+    @canonical.object_field(value, "source_pushdown") is None &&
+    @canonical.object_field(value, "candidates") is Some(Array(candidates)) &&
+    @canonical.array_count(candidates) == 1 &&
+    @canonical.array_at(candidates, 0) is Some(candidate) &&
+    @canonical.object_field(candidate, "registration")
+    is Some(String(registration)) &&
+    !registration.is_empty() &&
+    @canonical.object_field(candidate, "state") is Some(String("selected")) &&
+    @canonical.object_field(candidate, "reason") is None &&
+    @canonical.object_field(value, "quantities") is Some(Array(quantities)) &&
+    @canonical.array_count(quantities) == 0 &&
+    @canonical.object_field(value, "logical_step_ids") is Some(Array(ids)) &&
+    @canonical.array_count(ids) == 2 &&
+    @canonical.array_at(ids, 0) is Some(String(actual_filter)) &&
+    @canonical.array_at(ids, 1) is Some(String(actual_select)) else {
+    return false
+  }
+  actual_filter == filter.id && actual_select == select.id
 }
 
 ///|

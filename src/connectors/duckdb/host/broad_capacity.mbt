@@ -302,3 +302,17 @@ pub fn configured_capture_requirement(
     Broad(value) => value.requirement
   }
 }
+
+///|
+/// The admitted registration is part of the physical Query receipt.
+pub fn configured_capture_registration(setup : CaptureConfiguration) -> String {
+  let choice = match setup.owner {
+    Native(value) => value.choice
+    Broad(value) => value.choice
+  }
+  @connector.capability_registration_selection_key(
+    @planning.acquisition_candidate_registration(
+      @planning.acquisition_choice_candidate(choice),
+    ),
+  )
+}

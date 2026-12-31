@@ -600,7 +600,15 @@ fn ResidentStartedSourceInput::retain_capture(
       @duckdb_host.native_host_source_capture_source(value)
     BroadReceipt(value) => @duckdb_host.broad_host_source_capture_source(value)
   }
-  guard source is Ok(captured) else { return Err((Capture, close)) }
+  guard source.bind(value => {
+      @query.bind_captured_query_registration(
+        value,
+        @duckdb_host.configured_capture_registration(self.input.setup),
+      )
+    })
+    is Ok(captured) else {
+    return Err((Capture, close))
+  }
   // Only confirmed physical return and detached children retire execution.
   // The original receipt and its holding stay live through final cleanup.
   match self.workspace {

@@ -178,6 +178,6 @@ pub fn captured_source_relation_identity_has_input_binding(
   match identity.origin.owner {
     InputCapture(input) =>
       @execution.supplied_relation_read_same_binding(input.read, read)
-    QueryCapture(_) | OrderedSourceCapture(_, _, _) => false
+    QueryCapture(_, _) | OrderedSourceCapture(_, _, _) => false
   }
 }
