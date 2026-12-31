@@ -237,7 +237,8 @@ pub fn admit_bigquery_http_source(
       // The candidate is selected before any lease can submit a request. If
       // the physical schema or request extent cannot carry the proof, keep the
       // existing full reader and let Common execute Sort/Take.
-      if selection.ordered_query(
+      if selection.prepare_ordered_query() is Some(prepared_order) &&
+        prepared_order.render(
           @catalog.read_projection_statement(projection),
           @catalog.bigquery_ordered_sql_dialect(projection),
           size.request_bytes,

@@ -13,12 +13,22 @@ pub struct InstalledHttpOrderedQuery {
 }
 
 ///|
-pub fn InstalledHttpSourceReadSelection::ordered_query(
+/// An assessment of the same checked Source input before a warehouse request
+/// is constructed. It carries neither a submitted request nor a receipt.
+pub struct PreparedInstalledHttpOrder {
+  assessment : @planning.CheckedSourcePushdown
+  priv read : ClientInstalledSourceRead
+  priv original : @sourceviews.SourceAcquisition
+  priv acquisition : @row_source_host.RowInputAcquisition
+  priv request : @publication_host.ClientRequestIdentity
+  priv limits : @planning.SourcePushdownLimits
+  priv columns : Array[String]
+}
+
+///|
+pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(
   self : Self,
-  projection : String,
-  dialect : @environment.OrderedSqlDialect,
-  max_request_bytes : Int32,
-) -> InstalledHttpOrderedQuery? {
+) -> PreparedInstalledHttpOrder? {
   guard self.selected is OriginalWholeRead(read, original, acquisition, _) &&
     read.managed_run is Some((run, _)) &&
     run.preparation is Some(PureManaged(_, prepared)) &&
@@ -43,12 +53,32 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
       max_literal_text_bytes: acquire_limits.retention.max_text_bytes,
     },
   }
-  let mode = @sourceviews.source_acquisition_mode(original)
-  let program = @row_source_host.row_input_program(acquisition)
+  guard assess_installed_http_source_order(original, acquisition, limits)
+    is Ok(assessment) else {
+    return None
+  }
+  Some({
+    assessment,
+    read,
+    original,
+    acquisition,
+    request: run.request,
+    limits,
+    columns,
+  })
+}
+
+///|
+pub fn PreparedInstalledHttpOrder::render(
+  self : Self,
+  projection : String,
+  dialect : @environment.OrderedSqlDialect,
+  max_request_bytes : Int32,
+) -> InstalledHttpOrderedQuery? {
+  let { assessment, read, original, acquisition, request, limits, columns, } = self
   let owner = @row_source_host.row_input_bound_owner(acquisition)
-  let declaration = @context.program_identity_source_pushdown(
-    program,
-    @sourceviews.selected_contract(@sourceviews.mode_input(mode)),
+  let acquire_limits = @row_source_host.row_input_acquisition_limits(
+    acquisition,
   )
   let max_output_rows = Int32::min(
     acquire_limits.max_rows,
@@ -57,23 +87,6 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
       acquire_limits.retention.max_work / columns.length(),
     ),
   )
-  guard @planning.assess_checked_source_pushdown(
-      original,
-      owner,
-      Some({
-        declaration,
-        assess: requirement => {
-          match requirement {
-            OrderKeys(_) | LimitRows(..) => Exact
-            _ => Residual(SemanticMismatch)
-          }
-        },
-      }),
-      limits,
-    )
-    is Ok(assessment) else {
-    return None
-  }
   let decisions = @planning.checked_source_pushdown_steps(assessment)
   guard @planning.checked_ordered_source_take(assessment) is Some(take) else {
     retain_http_order_residual(read, decisions, SemanticMismatch)
@@ -105,13 +118,44 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
     read,
     acquisition,
     original,
-    request: run.request,
+    request,
     completion,
     decisions,
     output_columns,
     take,
     sql,
   })
+}
+
+///|
+/// Assess only the checked original. SQL text, dialect and reply codec are
+/// matched later to this same assessment, before the request is submitted.
+fn assess_installed_http_source_order(
+  original : @sourceviews.SourceAcquisition,
+  acquisition : @row_source_host.RowInputAcquisition,
+  limits : @planning.SourcePushdownLimits,
+) -> Result[@planning.CheckedSourcePushdown, @planning.QueryPlanningIssue] {
+  let input = @sourceviews.mode_input(
+    @sourceviews.source_acquisition_mode(original),
+  )
+  let declaration = @context.program_identity_source_pushdown(
+    @row_source_host.row_input_program(acquisition),
+    @sourceviews.selected_contract(input),
+  )
+  @planning.assess_checked_source_pushdown(
+    original,
+    @row_source_host.row_input_bound_owner(acquisition),
+    Some({
+      declaration,
+      assess: requirement => {
+        match requirement {
+          OrderKeys(_) | LimitRows(..) => Exact
+          _ => Residual(SemanticMismatch)
+        }
+      },
+    }),
+    limits,
+  )
 }
 
 ///|

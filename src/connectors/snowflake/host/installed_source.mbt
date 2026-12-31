@@ -250,7 +250,8 @@ pub fn admit_snowflake_http_source(
         }
         contracts.push((name, contract))
       }
-      if selection.ordered_query(
+      if selection.prepare_ordered_query() is Some(prepared_order) &&
+        prepared_order.render(
           @description.read_projection_statement(projection),
           @description.snowflake_ordered_sql_dialect(projection),
           size.request_bytes,

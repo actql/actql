@@ -556,7 +556,10 @@ async fn check_whole_source_publication_fixture(
       "sha256:" + "6".repeat(64),
     )
     assert_true(
-      selected.ordered_query(
+      selected
+      .prepare_ordered_query()
+      .unwrap()
+      .render(
         "SELECT id, score FROM selected_records",
         {
           identifier: name => name,
@@ -580,6 +583,34 @@ async fn check_whole_source_publication_fixture(
       "remote",
       "sha256:" + "6".repeat(64),
     )
+    let prepared_order = selected.prepare_ordered_query().unwrap()
+    let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
+    let program = @strategy.graph_program(
+      @publication_host.prepared_client_graph(prepared),
+    )
+    let occurrences = []
+    for index in 0..<@checked.source_execution_count(program) {
+      let source = @checked.source_execution_at(program, index).unwrap()
+      if @checked.source_execution_kind(source) is @checked.CarrierResponse {
+        occurrences.push(index)
+      }
+    }
+    guard occurrences is [occurrence] else { fail("one original Source") }
+    let bound = @publication_host.bind_client_source_decisions(
+      direct,
+      [
+        {
+          occurrence,
+          original: @checked.source_execution_at(program, occurrence).unwrap(),
+          read_plan: OriginalRead(original, prepared_order.assessment),
+        },
+      ],
+      10000,
+    ).unwrap()
+    guard bound.bound_source_decisions().unwrap().at(0).unwrap().delivery
+      is OrderedCandidate(candidate) else {
+      fail("the same checked assessment must bind both outcomes")
+    }
     let dialect : @environment.OrderedSqlDialect = {
       identifier: name => "\"" + name + "\"",
       field_projection: (name, _) => Ok((None, name)),
@@ -588,14 +619,18 @@ async fn check_whole_source_publication_fixture(
     }
     let projection = "SELECT \"id\", \"score\" FROM selected_records"
     assert_true(
-      selected.ordered_query(
+      prepared_order.render(
         projection,
         { ..dialect, comparable: _ => false, },
         8192,
       )
       is None,
     )
-    let plan = selected.ordered_query(projection, dialect, 8192).unwrap()
+    let plan = prepared_order.render(projection, dialect, 8192).unwrap()
+    assert_eq(candidate.take.take_step, plan.take.take_step)
+    assert_eq(candidate.take.count, plan.take.count)
+    assert_eq(candidate.take.offset, plan.take.offset)
+    assert_eq(candidate.output.target, @pipeline.Step(plan.take.output_step))
     let completed = plan.take.completed_prefix().unwrap()
     assert_eq(completed.at_source, Some(1))
     assert_eq(completed.at_receipt, 1)
