@@ -30,7 +30,8 @@ type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source
     additionalResultNames?: readonly string[];
     engineCsvRows?: number;
     engineStoreDefaultsFile?: string;
-    terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true}};
+    terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true;
+    logicalStoreOnly?: boolean}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
@@ -123,6 +124,21 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const authorization = await writeAdoptedModelAuthorization(directory, principal, connection, metadataPeers);
 
   const environment = await json(join(directory, 'environment.json'));
+  if (fixture?.logicalStoreOnly) {
+    // Borrow the existing static STORE Catalog without installing its writer.
+    // Keep the ordinary adopted Project, Model, Account and Read/Store limits.
+    const original = await readFile(new URL(
+      '../../src/run_publication_host/client_published_store_selection_wbtest.mbt', import.meta.url), 'utf8');
+    const logicalWire = original.match(/^\s*#\|(\{"command_contracts":.+\})$/mu)?.[1];
+    assert(logicalWire, 'Expected the original published STORE Catalog fixture');
+    const logical = JSON.parse(logicalWire);
+    for (const field of ['command_contracts', 'connector_catalogs', 'contract_registry', 'mapping_contracts']) {
+      assert.deepEqual(environment[field], []);
+      environment[field] = logical[field];
+    }
+    assert.equal(environment.connector_manifest, undefined);
+    environment.connector_manifest = logical.connector_manifest;
+  }
   const resident = sources === 'resident-lookup-file-store' ? await json(project + '.resident.json') : undefined;
   if (resident) {
     const {host_policy_profile} = environment;

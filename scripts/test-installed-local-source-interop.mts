@@ -48,6 +48,7 @@ import {checkProjectFileModelApproval, checkJoinedHttpsSecondLease, checkOrdered
   type JoinedModelPhase} from './fixtures/installed-dependent-model.fixture.mjs';
 import {requireDeclaredModelResultPort} from './fixtures/native-model-custody-observation.mjs';
 import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
+import {modelObservationPolicy} from './fixtures/native-file-model-effect-policy.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {nativeOrderedMockModelDeleteFixture} from './native-project-configuration-fixture.mjs';
 import {captureNativeMockCommand, nativeLauncherEnvelope,
@@ -105,6 +106,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
+    selection === '--model-effect-writer-undeclared' ||
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
     selection === '--engine-public-acceptance' ||
     selection === '--engine-internal-result' && internalResult !== undefined ||
@@ -5730,7 +5732,7 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {connect} from '@actql/node';
 
-const [project, program, receipt, phase, code, outcomeKind] = process.argv.slice(1);
+const [project, program, receipt, phase, code, outcomeKind, format = 'aql'] = process.argv.slice(1);
 process.chdir(project);
 let physicalStarts = 0;
 const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
@@ -5739,15 +5741,17 @@ const client = await connect({mode: 'local', owner: 'local', durability: 'durabl
   }},
 }});
 try {
-  const expected = {code, classification: 'operation_failed'};
+  const expected = {code, classification: code === 'ClientProgramUnsupported' ? 'implementation_limit' : 'operation_failed'};
+  const wire = await readFile(program, 'utf8');
+  const original = format === 'json' ? JSON.parse(wire) : wire;
+  const runArguments = format === 'json' ? {} : {format: 'aql'};
   if (outcomeKind === 'ready') {
-    const source = await readFile(program, 'utf8');
     const submissionRef = phase === 'submit'
       ? client.newSubmission({nonce: 'csv-model-item-limit-sdk'})
       : JSON.parse(await readFile(receipt, 'utf8'));
     let run;
     if (phase === 'submit') {
-      run = await client.run(source, {format: 'aql', submissionRef});
+      run = await client.run(original, {...runArguments, submissionRef});
       await writeFile(receipt, JSON.stringify(submissionRef), {flag: 'wx'});
     } else {
       const saved = await client.lookupSubmission(submissionRef);
@@ -5762,9 +5766,8 @@ try {
     console.log(JSON.stringify({phase: 'ready', runId: state.run_id, ref: run.ref,
       revision: state.control.revision, problem: state.terminal_error}));
   } else if (phase === 'submit') {
-    const submissionRef = client.newSubmission({nonce: 'lookup-model-egress-sdk'});
-    const source = await readFile(program, 'utf8');
-    await assert.rejects(client.run(source, {format: 'aql', submissionRef}), error => {
+    const submissionRef = client.newSubmission({nonce: format === 'json' ? 'undeclared-writer-sdk' : 'lookup-model-egress-sdk'});
+    await assert.rejects(client.run(original, {...runArguments, submissionRef}), error => {
       assert.equal(error.code, 'SubmissionPreparationFailed');
       const outcome = error.outcome;
       assert.equal(outcome.kind, 'preparation_failed');
@@ -5781,8 +5784,7 @@ try {
     assert.deepEqual(outcome.problem, expected);
     assert.deepEqual(outcome.submissionRef, reference);
     assert.equal(outcome.admission, undefined);
-    const source = await readFile(program, 'utf8');
-    await assert.rejects(client.run(source, {format: 'aql', submissionRef: reference}), error => {
+    await assert.rejects(client.run(original, {...runArguments, submissionRef: reference}), error => {
       assert.equal(error.code, 'SubmissionPreparationFailed');
       assert.deepEqual(error.outcome, outcome);
       return true;
@@ -5796,7 +5798,18 @@ try {
 `;
 
 type ModelPreparationRefusalCase = 'lookup-model-egress' | 'csv-model-egress' | 'csv-store-model-egress' | 'csv-model-policy-mismatch'
-  | 'csv-model-item-limit' | 'csv-store-model-item-limit';
+  | 'csv-model-item-limit' | 'csv-store-model-item-limit' | 'undeclared-effect-writer';
+
+async function undeclaredEffectWriterProgram() {
+  const wbtest = await readFile(new URL(
+    '../src/run_publication_host/client_published_store_selection_wbtest.mbt', import.meta.url), 'utf8');
+  const document = wbtest.match(/^\s*#\|(\{"version":"actql\/0\.1","id":"published-store-selection",.+\})$/mu)?.[1];
+  const steps = wbtest.match(/let content_steps =\n\s*#\|(\},.+\],"results":\{"out")$/mu)?.[1];
+  assert(document && steps, 'Expected the original published STORE with Model fixture');
+  return canonicalText(JSON.parse(document.replace('}],"results":{"out"', steps)
+    .replace('"from":"selected"', '"from":"content_output"')
+    .replace('model-task:risk-score.v1', 'model-task:first.v1')));
+}
 
 const csvModelInput = 'SELECT name AS id, name AS text FROM local.events WHERE id = 1';
 const fileModelSteps = [
@@ -6232,16 +6245,17 @@ async function checkModelUnitImportMatrix(suite: 'standalone' | 'with-installed-
 }
 
 async function checkInstalledModelPreparationRefusal(root: string, endpoint: string, certificate: string,
-  installer: string, scenario: ModelPreparationRefusalCase) {
+  installer: string, scenario: ModelPreparationRefusalCase, observeProvider: () => {modelSends: number; restGets: number}) {
   const project = join(root, scenario);
   const home = join(root, 'home-' + scenario);
   const lookup = scenario === 'lookup-model-egress';
   const mismatch = scenario === 'csv-model-policy-mismatch';
+  const undeclaredWriter = scenario === 'undeclared-effect-writer';
   const itemLimit = scenario.endsWith('-item-limit');
   const store = scenario.startsWith('csv-store-');
   const phase = itemLimit ? 'ready' : 'preparation_failed';
   const itemLimitMessage = 'Model input exceeded its item limit';
-  const problem = itemLimit ? 'ACTQL_E_EXECUTION_LIMIT'
+  const problem = undeclaredWriter ? 'ClientProgramUnsupported' : itemLimit ? 'ACTQL_E_EXECUTION_LIMIT'
     : mismatch ? 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE' : 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN';
   const operator = join(home, '.config', 'actql');
   await mkdir(operator, {recursive: true, mode: 0o700});
@@ -6249,8 +6263,8 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   const nativeCli = join(platformPackage, 'bin/actql-native-client');
   const env = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
     ACTQL_TEST_NATIVE_LOCAL_CLI: nativeCli};
-  const program = join(project, 'original.aql');
-  const source = (lookup ? [
+  const program = join(project, undeclaredWriter ? 'original.json' : 'original.aql');
+  const source = undeclaredWriter ? await undeclaredEffectWriterProgram() : (lookup ? [
     'SELECT f.path AS id, f.path AS text, c.content AS original, f.path AS tag',
     'FROM LIST_FILES(local) AS f',
     'JOIN local.contents AS c USING (resource, version)',
@@ -6272,75 +6286,124 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
       : []),
   ]).join('\n');
   const policyInput = project + '.policy-program.json';
-  await writeFile(policyInput, canonicalText({file: basename(program), format: 'aql', source}), {flag: 'wx'});
+  await writeFile(policyInput, canonicalText({file: basename(program), format: undeclaredWriter ? 'json' : 'aql', source,
+    ...(undeclaredWriter ? {fixture: {modelItems: 1, logicalStoreOnly: true,
+      modelDataPolicy: JSON.parse(modelObservationPolicy([]))}} : {})}), {flag: 'wx'});
   await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, 'direct-project', certificate,
-    lookup ? 'lookup-file-store' : 'csv-file-store', platformPackage,
-    itemLimit ? '--match-model-policy' : mismatch ? '--mismatched-model-policy' : '--omit-resource-classifications',
+    lookup ? 'lookup-file-store' : undeclaredWriter ? 'csv' : 'csv-file-store', platformPackage,
+    itemLimit || undeclaredWriter ? '--match-model-policy' : mismatch ? '--mismatched-model-policy' : '--omit-resource-classifications',
     policyInput], {cwd: consumer, env, timeout: 30000});
+  if (undeclaredWriter) {
+    const config = JSON.parse(await readFile(join(project, 'source', 'config.json'), 'utf8'));
+    assert.equal(config.native.local.effect_http_installation, undefined);
+    const connectors = JSON.parse(await readFile(join(project, 'source', 'connectors.json'), 'utf8'));
+    assert.deepEqual(Object.keys(connectors.connections), ['local']);
+    await assert.rejects(stat(join(project, 'destination')), {code: 'ENOENT'});
+  }
   const native = (...args: string[]) => execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
     join(project, 'source'), '--config-file', 'config.json', '--input-root', project, ...args],
   {cwd: project, env, timeout: 30000});
-  const issued = await native('new-submission', '--request-id', scenario + '-cli');
-  await writeFile(join(project, 'cli-submission.json'), issued.stdout, {flag: 'wx'});
-  const selector = ['--submission-ref-file', 'cli-submission.json'];
-  const cliStart = native('run', '--format', 'aql', '--program-file', basename(program), '--json',
-    ...selector, '--operation-attempt-id', scenario + '-cli');
-  await assert.rejects(cliStart, (error: {code: number; stdout: string; stderr: string}) => {
-    assert.equal(error.code, 1);
-    if (itemLimit && store) {
-      const stopped = JSON.parse(error.stdout);
-      assert.deepEqual(stopped.terminal_error, {code: problem, message: itemLimitMessage});
-    } else {
-      assert.equal(error.stdout, '');
-      const diagnostic = itemLimit ? `${problem}: ${itemLimitMessage}` : problem;
-      assert(error.stderr.includes(diagnostic), error.stderr);
-    }
-    return true;
-  });
-  const cliCold = native('lookup-submission', ...selector);
-  const cliSaved = JSON.parse((await cliCold).stdout);
-  assert(cliStart.child.pid && cliCold.child.pid && cliStart.child.pid !== cliCold.child.pid);
-  assert.equal(cliSaved.phase, phase);
-  assert.deepEqual(cliSaved.submissionRef, JSON.parse(issued.stdout));
-  const cliStatus = async () => {
-    const saved = JSON.parse((await native('status', '--ref-file', 'cli-run.json', ...selector, '--json')).stdout);
-    assert.deepEqual(saved.ref, cliSaved.ref);
-    assert.deepEqual(saved.submissionRef, cliSaved.submissionRef);
-    return saved.state;
-  };
   const assertStopped = (state: WireRunStateShape) => {
     assert.deepEqual([state.status, state.control?.physical_stop, state.result_available, state.terminal_error?.code],
       ['failed', 'confirmed', false, problem]);
   };
-  if (itemLimit) {
-    assert(cliSaved.ref);
-    await writeFile(join(project, 'cli-run.json'), JSON.stringify(cliSaved.ref), {flag: 'wx'});
-    const state: WireRunStateShape = await cliStatus();
-    assertStopped(state);
-  } else {
-    assert.equal(cliSaved.ref, undefined);
-    assert.equal(cliSaved.problem.code, problem);
+  const checkCli = async () => {
+    const cliProgram = ['--format', undeclaredWriter ? 'aql-json' : 'aql', '--program-file', basename(program)];
+    const issued = await native('new-submission', '--request-id', scenario + '-cli');
+    await writeFile(join(project, 'cli-submission.json'), issued.stdout, {flag: 'wx'});
+    const selector = ['--submission-ref-file', 'cli-submission.json'];
+    const cliStart = native('run', ...cliProgram, '--json',
+      ...selector, '--operation-attempt-id', scenario + '-cli');
+    await assert.rejects(cliStart, (error: {code: number; stdout: string; stderr: string}) => {
+      assert.equal(error.code, 1);
+      if (itemLimit && store) {
+        const stopped = JSON.parse(error.stdout);
+        assert.deepEqual(stopped.terminal_error, {code: problem, message: itemLimitMessage});
+      } else if (undeclaredWriter) {
+        assert.equal(error.stdout, '');
+        assert.deepEqual(JSON.parse(error.stderr), {code: problem,
+          message: 'The original input could not be prepared with the installed implementation limits.'});
+      } else {
+        assert.equal(error.stdout, '');
+        const diagnostic = itemLimit ? `${problem}: ${itemLimitMessage}` : problem;
+        assert(error.stderr.includes(diagnostic), error.stderr);
+      }
+      return true;
+    });
+    const cliCold = native('lookup-submission', ...selector);
+    const cliSaved = JSON.parse((await cliCold).stdout);
+    assert(cliStart.child.pid && cliCold.child.pid && cliStart.child.pid !== cliCold.child.pid);
+    assert.equal(cliSaved.phase, phase);
+    assert.deepEqual(cliSaved.submissionRef, JSON.parse(issued.stdout));
+    const cliStatus = async () => {
+      const saved = JSON.parse((await native('status', '--ref-file', 'cli-run.json', ...selector, '--json')).stdout);
+      assert.deepEqual(saved.ref, cliSaved.ref);
+      assert.deepEqual(saved.submissionRef, cliSaved.submissionRef);
+      return saved.state;
+    };
+    if (itemLimit) {
+      assert(cliSaved.ref);
+      await writeFile(join(project, 'cli-run.json'), JSON.stringify(cliSaved.ref), {flag: 'wx'});
+      const state: WireRunStateShape = await cliStatus();
+      assertStopped(state);
+    } else {
+      assert.equal(cliSaved.ref, undefined);
+      assert.equal(cliSaved.problem.code, problem);
+    }
+    return {saved: cliSaved, coldPid: cliCold.child.pid, status: cliStatus};
+  };
+  const checkSdk = async () => {
+    const sdkReceipt = join(project, 'sdk-submission.json');
+    const sdk = (step: 'submit' | 'cold') => execFileAsync(process.execPath, ['--input-type=module', '-e',
+      installedModelPreparationRefusalSdk, project, program, sdkReceipt, step, problem, phase,
+      ...(undeclaredWriter ? ['json'] : [])], {cwd: consumer, env, timeout: 30000});
+    const sdkStart = sdk('submit');
+    const sdkStarted = await sdkStart;
+    const sdkCold = sdk('cold');
+    const sdkSaved = JSON.parse((await sdkCold).stdout);
+    assert(sdkStart.child.pid && sdkCold.child.pid && sdkStart.child.pid !== sdkCold.child.pid);
+    return {saved: sdkSaved, coldPid: sdkCold.child.pid, started: sdkStarted.stdout};
+  };
+  // Keep the two entrances on the same adopted Project and run their separate
+  // submissions in order. A failed entrance still leaves the other observable.
+  const beforeCli = observeProvider();
+  const [cliOutcome] = await Promise.allSettled([checkCli()]);
+  if (!undeclaredWriter && cliOutcome.status === 'rejected') throw cliOutcome.reason;
+  const beforeSdk = observeProvider();
+  const [sdkOutcome] = await Promise.allSettled([checkSdk()]);
+  if (!undeclaredWriter && sdkOutcome.status === 'rejected') throw sdkOutcome.reason;
+  const afterSdk = observeProvider();
+  const providerCounts = {
+    cli: {posts: beforeSdk.modelSends - beforeCli.modelSends, gets: beforeSdk.restGets - beforeCli.restGets},
+    sdk: {posts: afterSdk.modelSends - beforeSdk.modelSends, gets: afterSdk.restGets - beforeSdk.restGets},
+  };
+  if (undeclaredWriter) {
+    console.log(JSON.stringify({scenario, providerCounts}));
   }
-
-  const sdkReceipt = join(project, 'sdk-submission.json');
-  const sdk = (step: 'submit' | 'cold') => execFileAsync(process.execPath, ['--input-type=module', '-e',
-    installedModelPreparationRefusalSdk, project, program, sdkReceipt, step, problem, phase], {cwd: consumer, env, timeout: 30000});
-  const sdkStart = sdk('submit');
-  const sdkStarted = await sdkStart;
-  const sdkCold = sdk('cold');
-  const sdkSaved = JSON.parse((await sdkCold).stdout);
-  assert(sdkStart.child.pid && sdkCold.child.pid && sdkStart.child.pid !== sdkCold.child.pid);
+  if (cliOutcome.status === 'rejected' || sdkOutcome.status === 'rejected') {
+    const failures = [cliOutcome, sdkOutcome].flatMap((outcome, index) => outcome.status === 'rejected'
+      ? [new Error(index === 0 ? 'CLI writer/preparation refusal' : 'SDK writer/preparation refusal', {cause: outcome.reason})]
+      : []);
+    throw new AggregateError(failures, scenario);
+  }
+  const {saved: cliSaved, coldPid: cliColdPid, status: cliStatus} = cliOutcome.value;
+  const {saved: sdkSaved, coldPid: sdkColdPid, started: sdkStarted} = sdkOutcome.value;
   assert.equal(cliSaved.phase, sdkSaved.phase);
   if (itemLimit) {
     const cliStopped = await cliStatus();
     assertStopped(cliStopped);
     assert.equal(cliStopped.terminal_error?.message, itemLimitMessage);
     assert.deepEqual(cliStopped.terminal_error, sdkSaved.problem);
-    assert.deepEqual(sdkSaved, JSON.parse(sdkStarted.stdout));
+    assert.deepEqual(sdkSaved, JSON.parse(sdkStarted));
   } else {
     assert.deepEqual(cliSaved.problem, sdkSaved.problem);
   }
-  assert.deepEqual(await readdir(join(project, 'destination')), []);
+  if (undeclaredWriter) {
+    assert.deepEqual(providerCounts, {cli: {posts: 0, gets: 0}, sdk: {posts: 0, gets: 0}});
+    await assert.rejects(stat(join(project, 'destination')), {code: 'ENOENT'});
+  } else {
+    assert.deepEqual(await readdir(join(project, 'destination')), []);
+  }
 
   const database = new DatabaseSync(join(project, localSqliteFormat.storeLocation.stateDirectory,
     localSqliteFormat.storeLocation.journalDatabaseFile), {readOnly: true});
@@ -6354,7 +6417,7 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     database.close();
   }
   return {scenario, problem: sdkSaved.problem, savedPhase: cliSaved.phase, runs: itemLimit ? 2 : 0,
-    cliColdPid: cliCold.child.pid, sdkColdPid: sdkCold.child.pid};
+    cliColdPid, sdkColdPid, ...(undeclaredWriter ? {providerCounts} : {})};
 }
 
 const csvApprovalSelections = ['csv-cli', 'csv-sdk'] as const;
@@ -6454,7 +6517,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
     const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
     if (refusalCases.length) {
       for (const refusalCase of refusalCases) {
-        report.push(await checkInstalledModelPreparationRefusal(root, endpoint, certificate, installer, refusalCase));
+        report.push(await checkInstalledModelPreparationRefusal(root, endpoint, certificate, installer, refusalCase,
+          () => ({modelSends, restGets})));
       }
       assert.deepEqual({modelSends, restGets}, {modelSends: 0, restGets: 0});
       assert.ifError(failure);
@@ -8023,6 +8087,8 @@ try {
     ]);
     const failures = cases.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
     if (failures.length) throw new AggregateError(failures, 'Installed Model egress and filtered CSV recovery failed');
+  } else if (selection === '--model-effect-writer-undeclared') {
+    await checkProjectModelApproval('all', ['undeclared-effect-writer']);
   } else if (selection === '--values-model-store') {
     await checkProjectModelApproval('values-store');
   } else if (internalResult) {
