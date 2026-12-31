@@ -2830,9 +2830,11 @@ fn combined_source_unit_completed_fixture(
           )
           @execution.cancel_completed_relation_export_receipt(physical_receipt)
         }
-        let copied = @publication.issue_run_invocation(
+        let copied = @publication.issue_run_invocation_from_originals(
           client_effect_compilation_template(compilation),
           original.observation,
+          @publication.NoModelSlots,
+          @publication.NoContentGenerations,
           100000,
           10000,
           100,

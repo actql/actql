@@ -832,10 +832,6 @@ pub fn issue_confirmed_cancelled_unpublished_run_state_wire(String, String, Arra
 
 pub fn issue_confirmed_dispatch_barrier_failure_run_state_wire(String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
-pub fn issue_content_model_run_invocation(RunEvidenceValue, RunEvidenceValue, Array[BoundModelSlotCapture], Array[BoundContentGeneration], Int32, Int32, Int32) -> Result[PublicationContract, RunEvidenceValueIssue]
-
-pub fn issue_content_run_invocation(RunEvidenceValue, RunEvidenceValue, Array[BoundContentGeneration], Int32, Int32, Int32) -> Result[PublicationContract, RunEvidenceValueIssue]
-
 pub fn issue_delivery_attempt(PublicationContract, PublicationContract, PublicationContract, String, String, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
 pub fn issue_delivery_record(PublicationContract, PublicationContract?, String, Int64, String, Int64?, String?, PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
@@ -916,8 +912,6 @@ pub fn issue_manifest_read_grant(PublicationContract, PublicationContract, Strin
 
 pub fn issue_model_raw_response(BoundModelRawCapturePolicy, BoundModelInvocationScope, Int32, RunEvidenceValue, RunEvidenceValue, String, Int32, Int32, Bool, String) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
-pub fn issue_model_run_invocation(RunEvidenceValue, RunEvidenceValue, Array[BoundModelSlotCapture], Int32, Int32, Int32) -> Result[PublicationContract, RunEvidenceValueIssue]
-
 pub fn issue_native_file_lookup_batch_plan(String, PublicationContract, PublicationContract, Int32, Int32, Int32) -> Result[PublicationContract, PublicationContractIssue]
 
 pub fn issue_native_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int32, Int32, Int32) -> Result[PublicationContract, PublicationContractIssue]
@@ -962,7 +956,7 @@ pub fn issue_run_control_observation_wire(Int32, Bool, Bool, Bool, Bool) -> Resu
 
 pub fn issue_run_definition(RunPublicationAdmission, String, String, String, String, String, Int32, Int32, Int32, body_work? : ((Int32) -> Bool)?) -> Result[PublicationContract, RunPublicationAdmissionIssue]
 
-pub fn issue_run_invocation(RunEvidenceValue, RunEvidenceValue, Int32, Int32, Int32) -> Result[PublicationContract, RunEvidenceValueIssue]
+pub fn issue_run_invocation_from_originals(RunEvidenceValue, RunEvidenceValue, InvocationModelOriginals, InvocationContentOriginals, Int32, Int32, Int32) -> Result[PublicationContract, RunEvidenceValueIssue]
 
 pub fn issue_single_source_acquisition_scope(String, String, Int32, Int32, Int32) -> Result[PublicationContract, AcquisitionRelationIssue]
 
@@ -2875,6 +2869,16 @@ pub(all) struct InteractiveRelationSampleLimits {
 }
 
 type InteractiveRelationSampleSelection
+
+pub(all) enum InvocationContentOriginals {
+  NoContentGenerations
+  OriginalContentGenerations(Array[BoundContentGeneration])
+}
+
+pub(all) enum InvocationModelOriginals {
+  NoModelSlots
+  OriginalModelSlots(Array[BoundModelSlotCapture])
+}
 
 pub(all) enum LocalDebugResumeCompletion {
   ResumeAccepted(String, Double)

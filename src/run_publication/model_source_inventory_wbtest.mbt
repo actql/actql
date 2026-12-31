@@ -104,10 +104,11 @@ test "Model observation binds both sources even with no call slots" {
     )
     is Err(_),
   )
-  let invocation = issue_model_run_invocation(
+  let invocation = issue_run_invocation_from_originals(
     template,
     observation,
-    [],
+    OriginalModelSlots([]),
+    NoContentGenerations,
     4096,
     128,
     16,

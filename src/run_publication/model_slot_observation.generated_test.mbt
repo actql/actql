@@ -228,8 +228,14 @@ test "slot observation exact ordered success and failure bindings" {
     16384, 1024, 20,
   ).unwrap()
   assert_true(
-    @run_publication.issue_run_invocation(
-      template, observation, 16384, 1024, 20,
+    @run_publication.issue_run_invocation_from_originals(
+      template,
+      observation,
+      @run_publication.NoModelSlots,
+      @run_publication.NoContentGenerations,
+      16384,
+      1024,
+      20,
     )
     is Err(_),
   )
@@ -241,10 +247,11 @@ test "slot observation exact ordered success and failure bindings" {
     "observation_set", wire, 16384, 1024, 20,
   ).unwrap()
   assert_true(
-    @run_publication.issue_model_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       template,
       matched,
-      [a, b],
+      @run_publication.OriginalModelSlots([a, b]),
+      @run_publication.NoContentGenerations,
       16384,
       1024,
       20,
@@ -252,10 +259,11 @@ test "slot observation exact ordered success and failure bindings" {
     is Ok(_),
   )
   assert_true(
-    @run_publication.issue_model_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       template,
       matched,
-      [b, a],
+      @run_publication.OriginalModelSlots([b, a]),
+      @run_publication.NoContentGenerations,
       16384,
       1024,
       20,
@@ -263,10 +271,11 @@ test "slot observation exact ordered success and failure bindings" {
     is Err(_),
   )
   assert_true(
-    @run_publication.issue_model_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       template,
       matched,
-      [a],
+      @run_publication.OriginalModelSlots([a]),
+      @run_publication.NoContentGenerations,
       16384,
       1024,
       20,
@@ -278,10 +287,11 @@ test "slot observation exact ordered success and failure bindings" {
     16384, 1024, 20,
   ).unwrap()
   assert_true(
-    @run_publication.issue_model_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       foreign,
       matched,
-      [a, b],
+      @run_publication.OriginalModelSlots([a, b]),
+      @run_publication.NoContentGenerations,
       16384,
       1024,
       20,
@@ -296,10 +306,11 @@ test "slot observation exact ordered success and failure bindings" {
     "observation_set", wire, 16384, 1024, 20,
   ).unwrap()
   assert_true(
-    @run_publication.issue_model_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       foreign,
       other_program,
-      [a, b],
+      @run_publication.OriginalModelSlots([a, b]),
+      @run_publication.NoContentGenerations,
       16384,
       1024,
       20,
@@ -316,10 +327,11 @@ test "slot observation exact ordered success and failure bindings" {
     "observation_set", wire, 16384, 1024, 20,
   ).unwrap()
   assert_true(
-    @run_publication.issue_model_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       template,
       zero,
-      [],
+      @run_publication.OriginalModelSlots([]),
+      @run_publication.NoContentGenerations,
       16384,
       1024,
       20,
@@ -327,9 +339,11 @@ test "slot observation exact ordered success and failure bindings" {
     is Ok(_),
   )
   assert_true(
-    @run_publication.issue_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       template,
       evidence_test_observation(template),
+      @run_publication.NoModelSlots,
+      @run_publication.NoContentGenerations,
       16384,
       1024,
       20,
@@ -340,10 +354,11 @@ test "slot observation exact ordered success and failure bindings" {
     "sha256:1111111111111111111111111111111111111111111111111111111111111111",
   )
   assert_true(
-    @run_publication.issue_model_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       source_only,
       evidence_test_observation(source_only),
-      [],
+      @run_publication.OriginalModelSlots([]),
+      @run_publication.NoContentGenerations,
       16384,
       1024,
       20,

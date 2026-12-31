@@ -1284,8 +1284,14 @@ fn private_table_artifact_context(
     policy +
     "\"}",
   )
-  let invocation = @publication.issue_run_invocation(
-    template, observation, 65536, 4096, 32,
+  let invocation = @publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @publication.NoModelSlots,
+    @publication.NoContentGenerations,
+    65536,
+    4096,
+    32,
   ).unwrap()
   let retention = native_publication_contract(
     "result_retention_policy",

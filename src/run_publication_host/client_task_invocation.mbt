@@ -289,8 +289,14 @@ fn issue_client_observation_from_template(
     Err(issue) => return Err(issue)
   }
   let invocation = match
-    @publication.issue_run_invocation(
-      template, observation, max_wire_bytes, max_nodes, max_depth,
+    @publication.issue_run_invocation_from_originals(
+      template,
+      observation,
+      @publication.NoModelSlots,
+      @publication.NoContentGenerations,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

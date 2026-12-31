@@ -128,8 +128,14 @@ test "embedded evidence document enforces the caller's serialization ceiling" {
 test "Run Invocation binds the exact admitted ObservationSet" {
   let template = evidence_test_template(evidence_test_cid("1"))
   let observation = evidence_test_observation(template)
-  let invocation = @run_publication.issue_run_invocation(
-    template, observation, 16384, 128, 8,
+  let invocation = @run_publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @run_publication.NoModelSlots,
+    @run_publication.NoContentGenerations,
+    16384,
+    128,
+    8,
   ).unwrap()
   let wire = @run_publication.publication_contract_json(invocation)
   assert_true(
@@ -148,7 +154,15 @@ test "Run Invocation binds the exact admitted ObservationSet" {
   )
   let foreign = evidence_test_template(evidence_test_cid("8"))
   assert_true(
-    @run_publication.issue_run_invocation(foreign, observation, 16384, 128, 8)
+    @run_publication.issue_run_invocation_from_originals(
+      foreign,
+      observation,
+      @run_publication.NoModelSlots,
+      @run_publication.NoContentGenerations,
+      16384,
+      128,
+      8,
+    )
     is Err(RunEvidenceReferenceMismatch("observation.invocation_template_cid")),
   )
 }

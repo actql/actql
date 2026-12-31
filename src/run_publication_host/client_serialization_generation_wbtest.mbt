@@ -467,10 +467,11 @@ test "Serialize generation closes exact compiled component policy ceilings and l
     100,
   ).unwrap()
   assert_true(
-    @publication.issue_content_run_invocation(
+    @publication.issue_run_invocation_from_originals(
       run.template,
       wrong_availability,
-      [generation.evidence],
+      @publication.NoModelSlots,
+      @publication.OriginalContentGenerations([generation.evidence]),
       100000,
       10000,
       100,
@@ -482,9 +483,11 @@ test "Serialize generation closes exact compiled component policy ceilings and l
     ),
   )
   assert_true(
-    @publication.issue_run_invocation(
+    @publication.issue_run_invocation_from_originals(
       run.template,
       observation,
+      @publication.NoModelSlots,
+      @publication.NoContentGenerations,
       100000,
       10000,
       100,
@@ -492,10 +495,11 @@ test "Serialize generation closes exact compiled component policy ceilings and l
     is Err(@publication.RunEvidenceReferenceMismatch("content_generation_cids")),
   )
   assert_true(
-    @publication.issue_content_run_invocation(
+    @publication.issue_run_invocation_from_originals(
       run.template,
       observation,
-      [],
+      @publication.NoModelSlots,
+      @publication.OriginalContentGenerations([]),
       100000,
       10000,
       100,

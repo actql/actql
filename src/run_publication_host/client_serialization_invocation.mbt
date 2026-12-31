@@ -124,10 +124,11 @@ pub fn issue_client_serialization_invocation(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  @publication.issue_content_run_invocation(
+  @publication.issue_run_invocation_from_originals(
     run.template,
     observation,
-    [generation.evidence],
+    @publication.NoModelSlots,
+    @publication.OriginalContentGenerations([generation.evidence]),
     max_wire_bytes,
     max_nodes,
     max_depth,

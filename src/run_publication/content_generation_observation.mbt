@@ -678,29 +678,6 @@ fn receipt_content_identities(
 }
 
 ///|
-/// Match the installing checked owner's entire ordered component inventory.
-/// Do not sort or deduplicate occurrences by content CID. This checks saved
-/// evidence identity, not physical reservation/cleanup completion.
-pub fn issue_content_run_invocation(
-  template : RunEvidenceValue,
-  observation : RunEvidenceValue,
-  expected : Array[BoundContentGeneration],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[PublicationContract, RunEvidenceValueIssue] {
-  issue_run_invocation_from_originals(
-    template,
-    observation,
-    NoModelSlots,
-    OriginalContentGenerations(expected),
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 fn verify_content_invocation_observation(
   template : RunEvidenceValue,
   observation : RunEvidenceValue,
@@ -743,28 +720,4 @@ fn verify_content_invocation_observation(
     nodes[node] = true
   }
   Ok(())
-}
-
-///|
-/// Neither dedicated issuer supplies the other component's evidence. This
-/// joint path requires both complete opaque inventories under one template;
-/// saved JSON, equal CIDs or a successful physical call cannot substitute.
-pub fn issue_content_model_run_invocation(
-  template : RunEvidenceValue,
-  observation : RunEvidenceValue,
-  models : Array[BoundModelSlotCapture],
-  generations : Array[BoundContentGeneration],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[PublicationContract, RunEvidenceValueIssue] {
-  issue_run_invocation_from_originals(
-    template,
-    observation,
-    OriginalModelSlots(models),
-    OriginalContentGenerations(generations),
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
 }

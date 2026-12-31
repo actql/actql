@@ -671,26 +671,20 @@ fn emit_observation_issuance_step(
         Ok(value) => value
         Err(issue) => return Err(Model(@model.InvocationEvidence(issue)))
       }
-      let issued = if generations.is_empty() {
-        @publication.issue_model_run_invocation(
-          state.template,
-          observation,
-          state.bindings,
-          state.limits.max_wire_bytes,
-          state.max_nodes,
-          OBSERVATION_WIRE_DEPTH,
-        )
+      let content = if generations.is_empty() {
+        @publication.NoContentGenerations
       } else {
-        @publication.issue_content_model_run_invocation(
-          state.template,
-          observation,
-          state.bindings,
-          generations,
-          state.limits.max_wire_bytes,
-          state.max_nodes,
-          OBSERVATION_WIRE_DEPTH,
-        )
+        @publication.OriginalContentGenerations(generations)
       }
+      let issued = @publication.issue_run_invocation_from_originals(
+        state.template,
+        observation,
+        @publication.OriginalModelSlots(state.bindings),
+        content,
+        state.limits.max_wire_bytes,
+        state.max_nodes,
+        OBSERVATION_WIRE_DEPTH,
+      )
       let invocation = match issued {
         Ok(value) => value
         Err(issue) => return Err(Model(@model.InvocationEvidence(issue)))

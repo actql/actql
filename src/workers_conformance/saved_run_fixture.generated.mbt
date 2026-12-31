@@ -275,8 +275,14 @@ fn captured_run_test_chain(
     32,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = @publication.issue_run_invocation(
-    template, observation, 65536, 4096, 32,
+  let invocation = @publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @publication.NoModelSlots,
+    @publication.NoContentGenerations,
+    65536,
+    4096,
+    32,
   ).unwrap()
   let relation_node = @source.parse_json(
     "{\"sort\":\"relation\",\"value\":[{\"value\":7}]}",

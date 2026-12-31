@@ -15,8 +15,14 @@ test "Effect-only computation Receipt retains an exact empty public Manifest" {
     32,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = @run_publication.issue_run_invocation(
-    template, observation, 65536, 4096, 32,
+  let invocation = @run_publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @run_publication.NoModelSlots,
+    @run_publication.NoContentGenerations,
+    65536,
+    4096,
+    32,
   ).unwrap()
   let manifest = @run_publication.issue_result_manifest(
     run,
@@ -215,8 +221,14 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
     12,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = @run_publication.issue_run_invocation(
-    template, observation, 65536, 1024, 12,
+  let invocation = @run_publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @run_publication.NoModelSlots,
+    @run_publication.NoContentGenerations,
+    65536,
+    1024,
+    12,
   ).unwrap()
   let policy = ordering_test_cid("e")
   let retention = manifest_test_retention(policy)
@@ -403,8 +415,14 @@ test "Run Receipt issuer rejects a foreign captured ObservationSet" {
     12,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = @run_publication.issue_run_invocation(
-    template, observation, 65536, 1024, 12,
+  let invocation = @run_publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @run_publication.NoModelSlots,
+    @run_publication.NoContentGenerations,
+    65536,
+    1024,
+    12,
   ).unwrap()
   let retention = manifest_test_retention(ordering_test_cid("e"))
   let (definition, _, artifact) = manifest_test_result(
@@ -529,8 +547,14 @@ test "a listing Receipt embeds sealed Source evidence within the adopted record 
     8192,
     64,
   ).unwrap()
-  let invocation = @run_publication.issue_run_invocation(
-    template, observation, 65536, 8192, 64,
+  let invocation = @run_publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @run_publication.NoModelSlots,
+    @run_publication.NoContentGenerations,
+    65536,
+    8192,
+    64,
   ).unwrap()
   let (definition, _, artifact) = manifest_test_result(
     "answer",

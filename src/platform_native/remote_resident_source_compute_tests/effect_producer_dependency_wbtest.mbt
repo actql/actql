@@ -28,7 +28,15 @@ fn producer_dependency_observation(
   ).unwrap()
   (
     observation,
-    @publication.issue_run_invocation(template, observation, 65536, 4096, 64).unwrap(),
+    @publication.issue_run_invocation_from_originals(
+      template,
+      observation,
+      @publication.NoModelSlots,
+      @publication.NoContentGenerations,
+      65536,
+      4096,
+      64,
+    ).unwrap(),
   )
 }
 

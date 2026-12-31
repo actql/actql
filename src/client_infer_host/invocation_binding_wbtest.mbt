@@ -137,10 +137,11 @@ fn invocation_fixture_invocation(
       @model.bind_verified_model_slot_capture(capture, index, record).unwrap(),
     )
   }
-  @publication.issue_model_run_invocation(
+  @publication.issue_run_invocation_from_originals(
     @publication_host.client_compiled_run_template(compiled),
     observation,
-    bindings,
+    @publication.OriginalModelSlots(bindings),
+    @publication.NoContentGenerations,
     16384,
     1024,
     20,

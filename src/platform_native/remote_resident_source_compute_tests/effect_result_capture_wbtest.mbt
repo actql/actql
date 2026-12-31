@@ -95,9 +95,11 @@ fn retained_effect_result_capture(
     4096,
     64,
   ).unwrap()
-  let refreshed_invocation = @publication.issue_run_invocation(
+  let refreshed_invocation = @publication.issue_run_invocation_from_originals(
     @host.client_effect_compilation_template(materials.compilation),
     refreshed_observation,
+    @publication.NoModelSlots,
+    @publication.NoContentGenerations,
     65536,
     4096,
     64,
