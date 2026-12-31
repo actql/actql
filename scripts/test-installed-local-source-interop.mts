@@ -5926,44 +5926,69 @@ type EngineRunPlan = {
   execution_attempts?: EngineTaskAttempt[];
 };
 
+function engineTaskObservations(
+  logical: EngineRunPlan['plan_view']['logical_map'], attempts: EngineTaskAttempt[],
+) {
+  const stepIds = new Set(logical.steps.map(step => step.step_id));
+  assert.equal(stepIds.size, logical.steps.length, 'Logical Step IDs are unique');
+  const tasks = new Map<number, {logicalStepIds: string[]; attempts: Map<number, EngineTaskAttempt>}>();
+  for (const item of attempts) {
+    assert(Number.isSafeInteger(item.task) && item.task >= 0);
+    assert(Number.isSafeInteger(item.attempt) && item.attempt > 0);
+    assert(Number.isSafeInteger(item.strategy_revision) && item.strategy_revision >= 0);
+    assert(item.logical_step_ids.length > 0 && item.logical_step_ids.every(id => stepIds.has(id)));
+    assert.equal(new Set(item.logical_step_ids).size, item.logical_step_ids.length);
+    let task = tasks.get(item.task);
+    if (task) assert.deepEqual(item.logical_step_ids, task.logicalStepIds, 'Attempts preserve the checked Task Steps');
+    else {
+      task = {logicalStepIds: item.logical_step_ids, attempts: new Map()};
+      tasks.set(item.task, task);
+    }
+    assert(!task.attempts.has(item.attempt), 'Repeated Task and attempt');
+    task.attempts.set(item.attempt, item);
+  }
+  return tasks;
+}
+
 function checkEngineRunPlan(
   logical: EngineRunPlan['plan_view']['logical_map'], waiting: EngineRunPlan, recovered: EngineRunPlan,
 ): {infer: number; serialize: number} {
   assert.deepEqual(waiting.run_ref, recovered.run_ref);
   assert.deepEqual(waiting.plan_view, recovered.plan_view);
   assert.deepEqual(logical, recovered.plan_view.logical_map);
-  const logicalSteps = new Map(logical.steps.map(step => [step.step_id, step.operator]));
-  const tasks = recovered.execution_attempts;
-  assert(tasks, 'The recovered Run projects its observed task attempts');
-  assert.equal(new Set(tasks.map(item => item.task)).size, tasks.length,
-    'Every observed task has exactly one attempt');
+  const attempts = recovered.execution_attempts;
+  assert(attempts, 'The recovered Run projects its observed task attempts');
+  const tasks = engineTaskObservations(logical, attempts);
   const selectedRegistration = (item: EngineTaskAttempt) => {
     const selected = item.candidates.filter(candidate => candidate.state === 'selected');
     assert.equal(selected.length, 1);
     assert(typeof selected[0].registration === 'string' && selected[0].registration.length > 0);
     return selected[0].registration;
   };
-  for (const item of tasks) {
-    assert.equal(item.attempt, 1);
-    assert(Number.isSafeInteger(item.strategy_revision) && item.strategy_revision >= 0);
-    selectedRegistration(item);
-    assert(item.logical_step_ids.length > 0 && item.logical_step_ids.every(id => logicalSteps.has(id)));
-  }
+  for (const item of attempts) selectedRegistration(item);
+  engineTaskObservations(logical, waiting.execution_attempts ?? []);
   for (const before of waiting.execution_attempts ?? []) {
-    const after: EngineTaskAttempt | undefined =
-      tasks.find(item => item.task === before.task && item.attempt === before.attempt);
+    const after = tasks.get(before.task)?.attempts.get(before.attempt);
     assert(after, 'The saved plan keeps the original task attempt');
     assert.deepEqual(after.logical_step_ids, before.logical_step_ids);
     assert.equal(after.strategy_revision, before.strategy_revision);
     assert.equal(selectedRegistration(after), selectedRegistration(before),
       'The same attempt keeps its originally selected registration');
   }
-  const model = tasks.filter(item => item.logical_step_ids.some(id => logicalSteps.get(id) === 'infer'));
-  const content = tasks.filter(item => item.logical_step_ids.some(id => logicalSteps.get(id) === 'serialize'));
-  assert.equal(model.length, 1, 'Exactly one INFER task');
-  assert.equal(content.length, 1, 'Exactly one SERIALIZE task');
-  assert.notEqual(model[0].task, content[0].task, 'INFER and SERIALIZE have separate task owners');
-  return {infer: model[0].task, serialize: content[0].task};
+  const infer = engineTaskOwningStep(logical, tasks, 'infer');
+  const serialize = engineTaskOwningStep(logical, tasks, 'serialize');
+  assert.notEqual(infer, serialize, 'INFER and SERIALIZE have separate task owners');
+  return {infer, serialize};
+}
+
+function engineTaskOwningStep(
+  logical: EngineRunPlan['plan_view']['logical_map'], tasks: ReturnType<typeof engineTaskObservations>, operator: string,
+) {
+  const steps = logical.steps.filter(step => step.operator === operator);
+  assert.equal(steps.length, 1, operator);
+  const owners = [...tasks].filter(([, task]) => task.logicalStepIds.includes(steps[0].step_id));
+  assert.equal(owners.length, 1, `Exactly one Task owns ${operator}`);
+  return owners[0][0];
 }
 
 function readEngineInternalPlan(journal: string, runDefinitionCid: string) {
@@ -5989,19 +6014,8 @@ function readEngineInternalPlan(journal: string, runDefinitionCid: string) {
       assert(String(row.record_key).endsWith(`:${attempt.task}:${attempt.attempt}`));
       return attempt;
     });
-    const coordinates = new Set<string>();
-    const taskSteps = new Map<number, string[]>();
-    for (const attempt of attempts) {
-      assert(Number.isInteger(attempt.task) && attempt.task >= 0);
-      assert(Number.isInteger(attempt.attempt) && attempt.attempt > 0);
-      const coordinate = attempt.task + ':' + attempt.attempt;
-      assert(!coordinates.has(coordinate), 'Repeated Task and attempt');
-      coordinates.add(coordinate);
-      const original = taskSteps.get(attempt.task);
-      if (original) assert.deepEqual(attempt.logical_step_ids, original);
-      else taskSteps.set(attempt.task, attempt.logical_step_ids);
-    }
-    return {planView, attempts};
+    const tasks = engineTaskObservations(planView.logical_map, attempts);
+    return {planView, attempts, tasks};
   } finally {
     database.close();
   }
@@ -6014,17 +6028,7 @@ function checkEngineInternalTasks(
 ) {
   const saved = readEngineInternalPlan(journal, runDefinitionCid);
   assert.deepEqual(saved.planView, waiting.planView);
-  const taskFor = (operator: string) => {
-    const steps = saved.planView.logical_map.steps.filter(step => step.operator === operator);
-    assert.equal(steps.length, 1, operator);
-    const occurrences = saved.attempts.flatMap(attempt =>
-      attempt.logical_step_ids.filter(id => id === steps[0].step_id).map(() => attempt.task));
-    for (const attempt of saved.attempts) {
-      assert(attempt.logical_step_ids.filter(id => id === steps[0].step_id).length <= 1, operator);
-    }
-    assert.equal(new Set(occurrences).size, 1, operator);
-    return occurrences[0];
-  };
+  const taskFor = (operator: string) => engineTaskOwningStep(saved.planView.logical_map, saved.tasks, operator);
   const filter = taskFor('filter');
   const infer = taskFor('infer');
   const serialize = taskFor('serialize');
