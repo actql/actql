@@ -93,18 +93,6 @@ pub fn issue_client_effect_keyed_plan_graph(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let fragments = [component.left, component.barrier, component.joined]
-  for fragment in fragments {
-    guard parse_plan_identity_value(
-        fragment.wire,
-        max_bytes,
-        max_nodes,
-        max_depth,
-      )
-      is Some(_) else {
-      return Err(Encoding)
-    }
-  }
   Ok({ owner: effect, component, })
 }
 
