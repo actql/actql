@@ -1202,7 +1202,7 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_project_file_store_row(
         installation.account_configuration_cid else {
         return Err(HostAttestationUnavailable)
       }
-      Ok(receipt.typed_outcome_wire)
+      Ok(Some(receipt.typed_outcome_wire))
     },
   )
 }

@@ -573,6 +573,51 @@ async test "the common Effect row loop waits for the original response and prese
 }
 
 ///|
+async test "registered Effect projection stops every member on a scoped refusal" {
+  assert_true(
+    observe_registered_effect_projection(Ok("receipt")) is Ok(Some("receipt")),
+  )
+  let undecoded : Result[String, NativeLocalInitialHostAttestationIssue] = Err(
+    HostAttestationUnavailable,
+  )
+  assert_true(observe_registered_effect_projection(undecoded) is Ok(None))
+  for
+    issue in [
+      HostAttestationJournal(CapacityExceeded),
+      HostAttestationJournal(AuthorizationDenied),
+      HostAttestationOriginal(OriginalResourceScopePending),
+    ] {
+    let stopped : Result[String, NativeLocalInitialHostAttestationIssue] = Err(
+      issue,
+    )
+    let cursor = registered_http_set_progress([
+      {
+        effect_id: "a_original",
+        policy: ContinueMember,
+        rows: [ItemUnattempted],
+      },
+      { effect_id: "z_sibling", policy: HaltMember, rows: [ItemUnattempted], },
+    ]).unwrap()
+    let starts = []
+    let outcome = drive_effect_application_ready_rows(
+      cursor,
+      cursor.frontier().ready,
+      fn(member_index, ordinal) {
+        starts.push((member_index, ordinal))
+        observe_registered_effect_projection(stopped).map(projected => {
+          match projected {
+            Some(_) => @effect.ItemApplied
+            None => @effect.ItemUnknown
+          }
+        })
+      },
+    )
+    assert_true(outcome is EffectApplicationStopped(_))
+    assert_eq(starts, [(0, 0)])
+  }
+}
+
+///|
 test "registered progress funds member positions separately from row storage" {
   let base = registered_effect_application_controls(1L, 3L).unwrap()
   let split = registered_effect_application_controls(2L, 3L).unwrap()
