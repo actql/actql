@@ -453,9 +453,28 @@ try {
 }`;
 
 
-async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false, cancellation = false,
+function installedFileJoinProgram(files: ReturnType<typeof nativeJoinedFileInput>, inputResultNames: readonly string[]) {
+  const joined = {from: {stage: files.source.id, result: 'rows'}};
+  const base = {version: 'actql/0.1', id: 'installed-file-source-join'};
+  if (inputResultNames.length === 0) {
+    return {...base, stages: [files.source], results: {answer: joined}};
+  }
+  const capture = (id: string, remote: (typeof files.source.inputs)[keyof typeof files.source.inputs], fields: string[]) => ({
+    id, inputs: {remote}, steps: [{from: 'remote', select: fields, as: 'captured'}],
+    results: {rows: {from: 'captured', fields}},
+  });
+  const accounts = capture('accounts', files.source.inputs.account, ['id', 'notes']);
+  const usage = capture('usage', files.source.inputs.usage, ['id', 'active_users', 'trend']);
+  const left = {result: {stage: accounts.id, result: 'rows'}};
+  const right = {result: {stage: usage.id, result: 'rows'}};
+  return {...base, stages: [accounts, usage, {...files.source, inputs: {account: left, usage: right}}],
+    results: {answer: joined, ...Object.fromEntries(inputResultNames.map(name => [name, {from: left.result}]))}};
+}
+
+async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource, cancellation = false,
   https = false, residentQueryAlias = false, preferBroadForSecond = false, preferNativeCompute = false}: {
-  repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean; cancellation?: boolean;
+  repeatedSourceAttempts?: number; observedRows?: number;
+  fileSource?: 'joined' | 'joined-with-input-results'; cancellation?: boolean;
   https?: boolean; residentQueryAlias?: boolean; preferBroadForSecond?: boolean; preferNativeCompute?: boolean;
 } = {}) {
   const root = join(scratch.path, name);
@@ -465,8 +484,12 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
   const selected = await installedDistinctSourceFixture(await inspectNativeLocalSourceFixture(true), 'forward');
   const files = fileSource ? nativeJoinedFileInput() : undefined;
   const filePayload = join(root, 'source-data.json');
+  const earlierFileResults = files && fileSource === 'joined-with-input-results'
+    ? ['earlier', 'earlier_alias'].map(resultName => ({resultName, unordered: false,
+      rows: [{id: 'joined-1', notes: files.expectedInput.notes}]}))
+    : [];
   const expected = files ? [{resultName: 'answer', unordered: false,
-    rows: [{id: 'joined-1', ...files.expectedInput}]}] : selected.expectedResults;
+    rows: [{id: 'joined-1', ...files.expectedInput}]}, ...earlierFileResults] : selected.expectedResults;
   const names = expected.map(item => item.resultName).reverse();
   const source = selected.sourceOriginal;
   for (const estimate of source.native.source.estimates) {
@@ -554,9 +577,9 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
         source_file: 'source-installation.json', run_file: 'run-installation.json', read_file: 'read-installation.json'},
     }}));
   const program = join(sourceDirectory, 'source-join-program.json');
-  await writeFile(program, JSON.stringify(files ? {version: 'actql/0.1', id: 'installed-file-source-join',
-    stages: [files.source], results: {answer: {from: {stage: files.source.id, result: 'rows'}}},
-  } : selected.program));
+  await writeFile(program, JSON.stringify(files ? installedFileJoinProgram(files, earlierFileResults.map(
+    item => item.resultName,
+  )) : selected.program));
   for (const [file, rows] of files ? [] : Object.entries(selected.databaseRows)) {
     const database = await DuckDBInstance.create(join(root, file), {storage_compatibility_version: 'v1.0.0'});
     try {
@@ -669,7 +692,7 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
   const fixtureName = fileSource ? `${producer}-file` : `${producer}-${observedRows}-rows${acquisition}`;
   const residentQueryAlias = producer === 'sdk' && observedRows === 3;
   const {root, sourceDirectory, names, expected, sourceFiles, program, runtime, journal} =
-    await fixture(fixtureName, {observedRows, fileSource, residentQueryAlias,
+    await fixture(fixtureName, {observedRows, fileSource: fileSource ? 'joined-with-input-results' : undefined, residentQueryAlias,
       cancellation: producer === 'cli', preferBroadForSecond});
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
@@ -718,6 +741,8 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
   assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
   const committed = inspectCommittedSourceRun(journal);
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
+  assert.deepEqual(Object.keys(manifest.results).sort(), names.toSorted());
+  assert.equal(new Set(Object.values(manifest.results).map(result => result.result_artifact_cid)).size, names.length);
   const receipt = inspectSourceReceipt(journal);
   for (const path of [program, ...sourceFiles])
     await rename(path, path + '.withheld');
@@ -804,10 +829,8 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
     }
   }
   const logical = Object.fromEntries(names.map(name => [name, manifest.results[name].logical_result_cid]));
-  if (!fileSource) {
-    assert.notEqual(logical.answer, logical.earlier);
-    assert.equal(logical.earlier, logical.earlier_alias);
-  }
+  assert.notEqual(logical.answer, logical.earlier);
+  assert.equal(logical.earlier, logical.earlier_alias);
   assertColdSourceRun(committed, inspectCommittedSourceRun(journal), names, verifyAvailability);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
   assert.deepEqual(inspectSourceReceipt(journal), receipt);
@@ -1049,7 +1072,7 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
   const broadResidual = source === 'duckdb-broad';
   const name = `${producer}-${source}-failed-acquisition${delayedClose ? '-close' : ''}`;
   const {root, sourceDirectory, names, program, runtime, journal, sourceFiles} =
-    await fixture(name, {fileSource});
+    await fixture(name, {fileSource: fileSource ? 'joined' : undefined});
   const unavailable = sourceFiles.at(-1);
   assert(unavailable);
   const submission = join(sourceDirectory, 'submission.json');
@@ -7701,7 +7724,7 @@ async function checkInstalledSigned64SumDuckDB() {
   ] as const) {
     const label = 'installed-signed64-sum-duckdb-' + name;
     const {root, sourceDirectory, sourceFiles, program, runtime} =
-      await fixture(label, {fileSource: true, preferNativeCompute: true});
+      await fixture(label, {fileSource: 'joined', preferNativeCompute: true});
     const input = nativeJoinedFileInput();
     const [datasets] = Object.values(input.payload);
     assert(datasets);

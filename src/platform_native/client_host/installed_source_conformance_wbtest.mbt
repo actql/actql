@@ -368,6 +368,20 @@ async fn installed_acquisition_rows(
           !saved.physical_start_claimed else {
           abort("expected cancelled original before claim")
         }
+        guard ledgers.is_empty() else {
+          abort("the cancelled original opened a physical Source")
+        }
+        let index = @publication.publication_index_scope_storage_key(
+          @publication.run_definition_namespace(definition).unwrap(),
+          scope,
+          @publication.publication_contract_identity(definition),
+          4096,
+          64,
+          8,
+        ).unwrap()
+        guard host.database.read("public_index", index) is Err(@sqlite.NotFound) else {
+          abort("the cancelled original published a Result")
+        }
       }
       (entry, rows)
     })
