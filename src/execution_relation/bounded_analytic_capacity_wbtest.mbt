@@ -47,7 +47,7 @@ test "bounded analytic quote preserves staged frame Text before output admission
     max_work: 10000000,
   }
   assert_eq(
-    bounded_analytic_staged_result_capacity(kernel, limits),
+    bounded_analytic_staged_result_capacity(kernel, limits, None),
     Some(52454400L),
   )
   let tiny = {
@@ -58,8 +58,8 @@ test "bounded analytic quote preserves staged frame Text before output admission
     },
   }
   assert_eq(
-    bounded_analytic_staged_result_capacity(kernel, tiny),
-    bounded_analytic_staged_result_capacity(kernel, limits),
+    bounded_analytic_staged_result_capacity(kernel, tiny, None),
+    bounded_analytic_staged_result_capacity(kernel, limits, None),
   )
   let measure : FixedInputGuardMeasureLimits = {
     max_work: 100000,
@@ -89,11 +89,19 @@ test "staged analytic StringAgg calls share one control budget for text bytes" {
   // Two calls x ten rows x 256 bytes per Value node, plus 41 shared
   // UTF-8 bytes x 8. The budget is shared across both calls and all rows.
   assert_eq(
-    bounded_analytic_staged_result_capacity(kernel, { ..base, max_work: 41, }),
+    bounded_analytic_staged_result_capacity(
+      kernel,
+      { ..base, max_work: 41, },
+      None,
+    ),
     Some(5448L),
   )
   assert_eq(
-    bounded_analytic_staged_result_capacity(kernel, { ..base, max_work: 40, }),
+    bounded_analytic_staged_result_capacity(
+      kernel,
+      { ..base, max_work: 40, },
+      None,
+    ),
     Some(5440L),
   )
 }
@@ -198,4 +206,59 @@ test "actual analytic frames retain all Text results and preserve exact workspac
     assert_eq(active.state.workspace.live, 0)
     assert_true(completed_output_available(source))
   }
+}
+
+///|
+test "two Decimal window sums retain both coefficients before output admission" {
+  let owner = bound_pipeline(
+    (
+      #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"amount":{"type":"decimal","precision":38,"scale":2,"nullable":false},"fee":{"type":"decimal","precision":38,"scale":2,"nullable":false}},"rows":[{"id":1,"amount":"1.25","fee":"0.75"}]},"as":"seed"},{"analytic":{"partition_by":[],"order_by":[{"id":"asc"}],"frame":{"start":"unbounded_preceding","end":"current_row"},"functions":{"left_total":{"fn":"sum","field":"amount"},"right_total":{"fn":"sum","field":"fee"}}}}]
+    ),
+  )
+  let kernel = row_kernel(owner, 1)
+  let base = string_group_constructor_limits()
+  let limits = {
+    ..base,
+    rows: {
+      ..base.rows,
+      max_rows: 1000,
+      output_values: {
+        ..base.rows.output_values,
+        max_nodes: 1,
+        max_text_bytes: 1,
+      },
+    },
+  }
+  for received in [None, Some(0), Some(4), Some(1001)] {
+    let result_count = 2L *
+      Int32::min(received.unwrap_or(1000), 1000).to_int64()
+    assert_eq(
+      bounded_analytic_staged_result_capacity(kernel, limits, received),
+      execution_capacity_inventory_bytes([
+        { unit: ValueNodeSlots, count: result_count, copies: 1, },
+        { unit: DecodedTextBytes, count: result_count * 39L, copies: 1, },
+      ]),
+    )
+  }
+}
+
+///|
+test "INT64 window sums stage new results and extrema reuse their argument column" {
+  let owner = bound_pipeline(
+    (
+      #|[{"values":{"schema":{"amount":{"type":"int64","nullable":false}},"rows":[{"amount":"1"},{"amount":"2"}]},"as":"seed"},{"analytic":{"partition_by":[],"order_by":[{"amount":"asc"}],"frame":{"start":"unbounded_preceding","end":"current_row"},"functions":{"total":{"fn":"sum","field":"amount"},"least":{"fn":"min","expr":{"cast":{"value":{"field":"amount"},"target":{"type":"int64"}}}},"most":{"fn":"max","expr":{"cast":{"value":{"field":"amount"},"target":{"type":"int64"}}}},"borrowed":{"fn":"max","field":"amount"}}}}]
+    ),
+  )
+  let kernel = row_kernel(owner, 1)
+  assert_eq(
+    bounded_analytic_staged_result_capacity(
+      kernel,
+      string_group_constructor_limits(),
+      Some(2),
+    ),
+    execution_capacity_inventory_bytes([
+      // One detached SUM and two constructed argument cells per input row.
+      { unit: ValueNodeSlots, count: 6L, copies: 1, },
+    ]),
+  )
 }

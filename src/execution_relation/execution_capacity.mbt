@@ -362,7 +362,10 @@ pub fn generated_bounded_sequence_capacity_for_input(
     (borrowed_distinct || operation is @lower.SetStep(_))
   let whole_group = whole &&
     operation is @lower.RowStep(kernel) &&
-    @lower.kernel_group(kernel) is Some(_) &&
+    (
+      @lower.kernel_group(kernel) is Some(_) ||
+      @lower.kernel_analytic(kernel) is Some(_)
+    ) &&
     bounded_group_step_supported(generated, kernel)
   if !(generated.selected_steps is Some([_]) ||
     operation is @lower.ValuesStep(_) ||
@@ -609,7 +612,7 @@ pub fn generated_bounded_sequence_capacity_for_input(
   }
   let staged_analytic = match operation {
     @lower.RowStep(kernel) if bounded_group_step_supported(generated, kernel) =>
-      bounded_analytic_staged_result_capacity(kernel, limits)
+      bounded_analytic_staged_result_capacity(kernel, limits, received_rows)
     _ => None
   }
   let borrowed_analytic = staged_analytic is Some(_)

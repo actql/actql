@@ -229,9 +229,11 @@ fn bounded_group_staged_capacity(
   let slots = limits.rows.operation_entries / aggregate_contributor_slots
   let rows = Int32::min(slots, received_rows.unwrap_or(slots))
   let mut peak = 0L
-  let mut result_nodes = 0L
-  let mut result_bytes = 0L
-  let mut string_bytes = 0L
+  let mut results : BoundedAggregateResultCapacity = {
+    nodes: 0L,
+    coefficient_bytes: 0L,
+    string_bytes: 0L,
+  }
   for index in 0..<@lower.group_aggregate_count(group) {
     let aggregate = @lower.group_aggregate_at(group, index).unwrap()
     guard bounded_group_contributor(kernel, aggregate) is Some(contributor) else {
@@ -258,27 +260,22 @@ fn bounded_group_staged_capacity(
       return None
     }
     peak = Int64::max(peak, contributor_bytes)
-    if @lower.group_aggregate_function(aggregate) is @relation.StringAgg {
-      let maximum = @lower.group_aggregate_byte_limit(aggregate).unwrap()
-      // The same nonrefilling work counter charges each string byte before
-      // allocation. Saturate at that counter rather than summing declared caps.
-      let work = limits.max_work.to_int64()
-      string_bytes += Int64::min(maximum, work - string_bytes)
-      result_nodes += 1L
-    } else if @lower.group_aggregate_function(aggregate) is @relation.Sum &&
-      @lower.group_aggregate_result(aggregate).shape
-      is @contract.Decimal(precision~, ..) {
-      result_bytes += precision.to_int64() + 1L
-      result_nodes += 1L
+    guard results.add(
+        aggregate,
+        1L,
+        if contributor is ScalarContributor {
+          1L
+        } else {
+          0L
+        },
+        limits.max_work.to_int64(),
+      )
+      is Some(next) else {
+      return None
     }
+    results = next
   }
-  guard execution_capacity_inventory_bytes([
-      { unit: ValueNodeSlots, count: result_nodes, copies: 1, },
-      { unit: DecodedTextBytes, count: result_bytes + string_bytes, copies: 1, },
-    ])
-    is Some(staged_results) else {
-    return None
-  }
+  guard results.bytes() is Some(staged_results) else { return None }
   checked_preparation_add_product(peak, staged_results, 1L)
 }
 

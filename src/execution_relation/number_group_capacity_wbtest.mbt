@@ -292,7 +292,7 @@ test "Decimal grouping prices coefficients and INT64 expressions use receiving r
   let limits = string_group_constructor_limits()
   let one_output = { ..limits, rows: { ..limits.rows, max_rows: 1, }, }
   let result = execution_capacity_inventory_bytes([
-    { unit: ValueNodeSlots, count: 1L, copies: 1, },
+    { unit: ValueNodeSlots, count: 2L, copies: 1, },
     { unit: DecodedTextBytes, count: 39L, copies: 1, },
   ]).unwrap()
   let contributor = execution_capacity_inventory_bytes([
@@ -319,5 +319,26 @@ test "Decimal grouping prices coefficients and INT64 expressions use receiving r
       Some(2),
     ),
     Some(result + contributor),
+  )
+}
+
+///|
+test "GROUP retains constructed INT64 extrema after releasing the contributors" {
+  let owner = bound_pipeline(
+    (
+      #|[{"values":{"schema":{"amount":{"type":"int64","nullable":false}},"rows":[{"amount":"1"},{"amount":"2"}]},"as":"seed"},{"group":{"by":[],"aggregates":{"least":{"fn":"min","expr":{"cast":{"value":{"field":"amount"},"target":{"type":"int64"}}}},"most":{"fn":"max","expr":{"cast":{"value":{"field":"amount"},"target":{"type":"int64"}}}},"borrowed":{"fn":"max","field":"amount"}}}}]
+    ),
+  )
+  let kernel = row_kernel(owner, 1)
+  assert_eq(
+    bounded_group_staged_capacity(
+      kernel,
+      string_group_constructor_limits(),
+      Some(2),
+    ),
+    execution_capacity_inventory_bytes([
+      // Two live contributors at the evaluation peak and two finished values.
+      { unit: ValueNodeSlots, count: 4L, copies: 1, },
+    ]),
   )
 }

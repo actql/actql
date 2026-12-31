@@ -579,15 +579,15 @@ test "INT64 navigation borrows original cells and prices the constructed default
     ),
   )
   let kernel = row_kernel(owner, 0)
-  guard bounded_analytic_staged_layout(kernel) is Some((_, scalar_nodes)) else {
-    fail("INT64 navigation did not qualify for bounded input")
-  }
-  assert_eq(scalar_nodes, 1L)
+  assert_true(bounded_analytic_borrows_input(kernel))
   let limits = string_group_constructor_limits()
   let expected = execution_capacity_inventory_bytes([
     { unit: ValueNodeSlots, count: limits.rows.max_rows.to_int64(), copies: 1, },
   ])
-  assert_eq(bounded_analytic_staged_result_capacity(kernel, limits), expected)
+  assert_eq(
+    bounded_analytic_staged_result_capacity(kernel, limits, None),
+    expected,
+  )
   let int = n => Captured(@admitted.signed64_value(n))
   let table = run_analytic_domain(owner, [
     analytic_domain_row(1, Number(1), Number(1), int(9007199254740993L)),
