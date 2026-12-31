@@ -6573,6 +6573,21 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
           assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
           assert.deepEqual(storeEvidence(), frozen);
+          let reconcilePid: number | undefined;
+          if (engineStopped === 'reply-loss') {
+            const reconciliation = {kind: 'reconcile_run', reason: 'execution_unknown'};
+            assert.deepEqual(state.next_action, reconciliation);
+            const reconciled = entry === 'cli' ? await native('reconcile', runId, '--json')
+              : await sdk('reconcile', reference);
+            reconcilePid = reconciled.pid;
+            assert.equal(new Set([submitted.pid, approved.pid, cold.pid, reconcilePid]).size, 4);
+            const observed = reconciled.value.state ?? reconciled.value;
+            assert.deepEqual([observed.run_id, observed.status, observed.result_available],
+              [runId, 'needs_reconciliation', false]);
+            assert.deepEqual(observed.next_action, reconciliation);
+            if (entry === 'sdk') assert.deepEqual(reconciled.value.ref, submitted.value.ref);
+            assert.deepEqual(storeEvidence(), frozen);
+          }
           assert.equal(effectReceiptCount(), 0);
           assert.deepEqual(await readdir(destination), []);
           if (engineStopped !== 'reply-loss') {
@@ -6583,7 +6598,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.equal(restGets, 0);
           const evidence = {enginePublicAcceptance: engineAcceptanceLabel(acceptance, store),
             sourceSha, status: 'passed', runId, terminal, modelSends: sent, writes: 0,
-            coldPid: cold.pid, reason: state.terminal_error?.code,
+            coldPid: cold.pid, ...(reconcilePid === undefined ? {} : {reconcilePid}), reason: state.terminal_error?.code,
             additionalModelSends: 0, additionalWrites: 0};
           report.push(evidence);
           console.log(JSON.stringify(evidence));
