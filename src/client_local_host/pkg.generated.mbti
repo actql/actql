@@ -920,8 +920,6 @@ pub fn installed_node_model_deadline_capacity() -> @execution_relation.Execution
 
 pub fn installed_node_model_sdk_v4_request_capacity(Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_ordered_source_shape(@run_publication_host.PreparedClientProgram) -> Bool
-
 pub fn installed_original_explanation_capture_wires(ClientOriginalExplanationCapture) -> Result[(String, String), ClientOriginalExplanationCaptureIssue]
 
 pub fn installed_original_source_read(ClientInstalledOriginalSourceRead) -> ClientInstalledSourceRead?
@@ -1063,6 +1061,8 @@ pub fn installed_update_text_request_bounds(String, String, String, String, Int3
 pub fn installed_update_text_wire_extents(String, String, String, String, String, String, String, Int32, String, explicit_null? : Bool) -> InstalledUpdateTextWireExtents?
 
 pub fn installed_update_text_wire_fits(InstalledUpdateTextWireExtents, Int64, Int64, Int64, Int64) -> Bool
+
+pub fn installed_whole_order_stopping_reason(@physical_strategy.SourceDecision) -> InstalledSourceOrderStop?
 
 pub fn installed_whole_source_acquisition(ClientInstalledWholeSourceCapacity) -> @client_row_source_host.RowInputAcquisition
 
@@ -2298,6 +2298,7 @@ pub(all) enum ClientInstalledEffectRowCapacity {
 }
 
 type ClientInstalledEffectSourceInput
+pub fn ClientInstalledEffectSourceInput::with_adopted_http_reader(Self, InstalledHttpSourceReaderFactory) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientInstalledEffectSourceInputKind {

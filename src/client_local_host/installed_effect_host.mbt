@@ -654,22 +654,12 @@ fn open_installed_effect_managed_host_original(
       is Some((_, task, _)) else {
       return Err(ForeignOriginal)
     }
-    if whole {
-      @strategy.open_source_inputs_effect_run_dag(
-        checked,
-        graph,
-        sources,
-        ledger,
-        deferred_source_keyed=Some(task),
-      )
-    } else {
-      @strategy.open_captured_effect_deferred_keyed_source_run_dag(
-        checked,
-        Array::makei(first, index => (index, sources[index])),
-        ledger,
-        task,
-      )
+    guard installed_effect_inputs_match_originals(plan, sources) else {
+      return Err(ForeignOriginal)
     }
+    @strategy.open_source_inputs_effect_run_dag(
+      checked, graph, sources, ledger, deferred_source_keyed=Some(task),
+    )
   } else if plan.model is None && keyed is Some(lookup) {
     guard !whole &&
       plan.keyed_original is Some(original) &&
@@ -802,6 +792,11 @@ fn open_installed_effect_managed_host_original(
       step,
       read,
     )
+  } else if plan.model is None && !sources.is_empty() {
+    guard installed_effect_inputs_match_originals(plan, sources) else {
+      return Err(ForeignOriginal)
+    }
+    @strategy.open_source_inputs_effect_run_dag(checked, graph, sources, ledger)
   } else if first == 0 {
     @strategy.open_source_free_effect_run_dag(checked, ledger)
   } else if first == 1 {

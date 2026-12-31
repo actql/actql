@@ -29,6 +29,21 @@ pub(all) enum InstalledSourceOrderStop {
 }
 
 ///|
+/// Return the same binder residual for every installed Whole reader.
+pub fn installed_whole_order_stopping_reason(
+  decision : @graph.SourceDecision,
+) -> InstalledSourceOrderStop? {
+  let steps = decision.pushdown_steps()
+  guard steps.any(step => step.operation is OrderBy || step.operation is Limit) else {
+    return None
+  }
+  Some(ResidualReason(match decision.stopped_by {
+    Residual(reason) => reason
+    _ => ImplementationUnavailable
+  }))
+}
+
+///|
 /// The recorded cause determines the residual plan for this Read. Capacity
 /// that also applies to Whole input cannot become a residual plan.
 fn installed_source_order_residual_steps(

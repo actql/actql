@@ -654,7 +654,12 @@ async fn check_whole_source_publication_fixture(
       @planning.assess_checked_source_pushdown(
         WholeInputRoute(original),
         @row_source_host.row_input_bound_owner(acquisition),
-        Some(installed_validated_source_pushdown(original, acquisition)),
+        Some(
+          installed_validated_source_pushdown(
+            original,
+            @row_source_host.row_input_program(acquisition),
+          ),
+        ),
         { ..prepared_order.limits, work: 0, },
       )
       is Err(PlanningLimit),
@@ -1105,7 +1110,7 @@ async fn check_whole_source_publication_fixture(
             return Err(ForeignCapture)
           }
         }
-        ManagedComputeSourceResidual(_, steps) if !pushed &&
+        ManagedComputeSourceResidual(_, [{ acquisition: 0, steps, }]) if !pushed &&
           steps[0].decision ==
           Residual(
             if companion_tight {
@@ -1323,7 +1328,16 @@ async fn check_whole_source_publication_fixture(
     assert_true(retire_installed_source_read(read) is Err(_))
   }
   assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
+  // The transport acknowledgement alone cannot return a backing still
+  // borrowed by the admitted task. Close that consumer before its RowRun.
   stopped.val = true
+  if executed is Some(value) {
+    if pushed {
+      assert_true(retire_installed_source_read(read) is Err(Acquisition(InvalidState)))
+      assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
+    }
+    assert_true(value.close())
+  }
   let mut retired = false
   for _ in 0..<10000 {
     if retire_installed_source_read(read) is Ok(_) {
@@ -1352,11 +1366,77 @@ async fn check_whole_source_publication_fixture(
       ),
     )
   }
-  if executed is Some(value) {
-    assert_true(value.close())
-  }
   assert_true(retire_installed_managed_run(owner) is Err(CleanupPending))
   @resources.return_preparation_body_borrow(holder).unwrap() |> ignore
   retire_installed_managed_run(owner).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}
+
+///|
+test "bound ordered readers keep Whole supply for two independently eligible Sources" {
+  let declaration = ordered_source_test_declaration()
+  let environment = pure_provider_environment(declaration)
+  let stage =
+    #|{"id":"STAGE","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"sort":[{"score":"asc"}],"as":"sorted"},{"take":{"count":1},"as":"selected"}],"results":{"out":{"from":"selected","fields":["id","score"]}}}
+  let first = stage.replace(old="STAGE", new="first")
+  let next = stage.replace(old="STAGE", new="next")
+  for second in [false, true] {
+    let stages = if second { first + "," + next } else { first }
+    let root =
+      #|"first":{"from":{"stage":"first","result":"out"}}
+    let next_root =
+      #|,"next":{"from":{"stage":"next","result":"out"}}
+    let roots = if second { root + next_root } else { root }
+    let document = "{\"version\":\"actql/0.1\",\"id\":\"bound-order-scope\",\"stages\":[" +
+      stages +
+      "],\"results\":{" +
+      roots +
+      "}}"
+    let prepared = @publication_host.prepare_effect_free_client_program(
+      document,
+      @syntax.Json,
+      environment,
+      None,
+      @publication_host.client_standard_program_preparation_limits(),
+    ).unwrap()
+    let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
+    let limits = installed_row_input_policy(8, 4096, 1000, 20, 8)
+    let materials = []
+    let count = @publication_host.client_direct_acquisition_occurrence_count(
+      direct,
+    )
+    assert_eq(count, if second { 2 } else { 1 })
+    let originals = []
+    for slot in 0..<count {
+      let (stage, input, task) = @publication_host.client_direct_acquisition_occurrence_at(
+        direct, slot,
+      ).unwrap()
+      let original = @publication_host.prepare_client_source_acquisition(
+        prepared, stage, input,
+      ).unwrap()
+      materials.push(
+        InstalledWholeMaterial(stage, original, limits, ValidatedSlice),
+      )
+      originals.push((original, task))
+    }
+    let (bound, _) = installed_capture_source_decisions(
+      Pure(prepared),
+      direct,
+      materials.iter(),
+    ).unwrap()
+    for slot, (original, task) in originals {
+      let decision = bound.direct_source_decision(slot).unwrap()
+      assert_true(decision.matches_whole_read(original))
+      if second {
+        guard decision.delivery is @graph.Supply(ports) else {
+          fail("each unsupported ordered completion must keep its Whole port")
+        }
+        assert_eq(ports.length(), 1)
+        assert_eq(ports[0].consumer, task)
+        assert_true(decision.stopped_by is Residual(ImplementationUnavailable))
+      } else {
+        assert_true(decision.delivery is @graph.OrderedCandidate(_))
+      }
+    }
+  }
 }

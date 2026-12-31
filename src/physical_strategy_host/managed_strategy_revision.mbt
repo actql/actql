@@ -95,13 +95,20 @@ pub fn captured_managed_task_strategy(
 }
 
 ///|
+/// Internal evidence retains the exact acquisition for each residual.
+pub struct CapturedSourceResidual {
+  acquisition : Int32
+  steps : ArrayView[@environment.SourcePushdownStepDecision]
+}
+
+///|
 /// Attempt evidence identifies whether Compute starts or a verified Source
 /// result already satisfies the checked task.
 pub(all) enum CapturedExecutionDecision {
   ManagedCompute(StrategyRevision)
   ManagedComputeSourceResidual(
     StrategyRevision,
-    ArrayView[@environment.SourcePushdownStepDecision],
+    ArrayView[CapturedSourceResidual],
   )
   OrderedSource(@query.CapturedSourcePushdown)
 }
@@ -159,7 +166,7 @@ fn managed_compute_decision(
     lifetime.source_order is Some(SourceResidual(decisions)) else {
     return ManagedCompute(revision)
   }
-  ManagedComputeSourceResidual(revision, decisions)
+  ManagedComputeSourceResidual(revision, decisions[:])
 }
 
 ///|

@@ -1064,7 +1064,7 @@ fn prepare_client_local_sequences_owned(
     // A segmented task retains only its checked operation. Component views
     // later borrow this task's own lowering and fragment contexts.
     let sequence = if infer_prefix is None &&
-      selected_acquisition is None &&
+      acquisition is None &&
       serialization_input is None &&
       serialization_restore is None &&
       @strategy.graph_task_selected_step(graph, task) is Some(step) {

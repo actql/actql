@@ -458,7 +458,20 @@ test "read-only listing UNION with a content key retains the original deferred c
     }
     originals.push(value)
   }
-  let physical = @strategy.prepare_source_inputs_dag(graph, originals).unwrap()
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let sequence = client_standard_values_sequence_limits()
+  let reads = Array::makei(client_direct_acquisition_occurrence_count(direct), index => {
+    let (stage, _, task) = client_direct_acquisition_occurrence_at(direct, index).unwrap()
+    let original = originals[stage]
+    let assessment = @planning.assess_checked_source_pushdown(
+      WholeInputRoute(original),
+      @strategy.graph_task_owner(graph, task).unwrap(),
+      None,
+      { work: 1000000, bindings: sequence.max_bindings, name_bytes: sequence.max_name_bytes, expression: sequence.expressions, },
+    ).unwrap()
+    @strategy_view.OriginalRead(original, assessment)
+  })
+  let (physical, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
   let ledger = @resources.create_ledger({
     planning_work: 1000000,
     attempts: 128,
@@ -467,7 +480,7 @@ test "read-only listing UNION with a content key retains the original deferred c
     retained_bytes: 536870912L,
     execution_bytes: 536870912L,
   }).unwrap()
-  let pending = @strategy.open_pending_source_inputs_dag(physical, ledger).unwrap()
+  let pending = @strategy.open_pending_source_inputs_dag(physical, ledger, keyed_task=Some(consumer)).unwrap()
   assert_eq(@strategy.next_captured_task(pending), Some(0))
   assert_false(@strategy.captured_task_completed(pending, consumer))
   @strategy.stop_captured_dag(pending)

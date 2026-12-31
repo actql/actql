@@ -464,6 +464,8 @@ pub fn borrow_client_original_row_acquisition_ledger(ClientModelReadScope, Clien
 
 pub fn borrow_client_original_serialization_ledger(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, Int32, Int32) -> Result[@physical_resources.Ledger, ClientModelReadPreparationIssue]
 
+pub fn bound_client_keyed_source_port(ClientKeyedAcquisition, @physical_strategy.CheckedDAG) -> (Int32, @physical_strategy.LocalInputSlot, @physical_strategy.BoundSourceDecisions)?
+
 pub fn cancel_client_keyed_file_locator(ClientKeyedFileLocator) -> Unit
 
 pub fn cancel_client_keyed_row_request(ClientKeyedRequestPreparation) -> Unit

@@ -82,6 +82,49 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
 }
 
 ///|
+/// Borrow the one Lookup input of this receiving Task from its binding.
+pub fn graph_bound_source_lookup_slot(
+  graph : CheckedDAG,
+  task : Int32,
+) -> LocalInputSlot? {
+  guard graph.bound_source_decisions() is Ok(decisions) &&
+    graph.task_source_decisions(task) is Ok(receiving) else {
+    return None
+  }
+  let mut lookup = None
+  for index in receiving {
+    if decisions.at(index) is Some({ delivery: Lookup(slot, _, _), .. }) &&
+      slot.consumer == task {
+      guard lookup is None else { return None }
+      lookup = Some(slot)
+    }
+  }
+  lookup
+}
+
+///|
+/// A bound Lookup is an input obligation until the original read is delivered.
+/// Check every other input against the same graph, including existing slots.
+pub fn graph_bound_source_lookup_inputs_complete(
+  graph : CheckedDAG,
+  task : Int32,
+) -> Bool {
+  guard graph_bound_source_lookup_slot(graph, task) is Some(deferred) else {
+    return false
+  }
+  ordered_data_inputs_complete(
+    graph.input_counts,
+    graph.data,
+    supplied_slots=graph.supplied_slots_iter().filter(slot => {
+      slot.consumer != task || slot.input != deferred.input
+    }),
+    deferred_slot=Some(deferred),
+    captured_prefix=graph_captured_prefix(graph),
+    captures=Some(graph),
+  )
+}
+
+///|
 // A Source lookup may defer exactly the input of the single checked
 // Keyed request. Resolve its declaration to a pipeline input (request ordinals
 // exclude imported Result inputs).
@@ -152,27 +195,6 @@ fn graph_keyed_source_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
     return None
   }
   deferred
-}
-
-///|
-pub fn graph_with_completed_keyed_source_input(
-  graph : CheckedDAG,
-  task : Int32,
-  read : @execution.SuppliedRelationRead,
-) -> CheckedDAG? {
-  guard graph_keyed_source_plan_input(graph) is Some(slot) &&
-    task == slot.consumer &&
-    @execution.supplied_relation_read_matches_input(
-      read,
-      graph.owners[task],
-      slot.source_input,
-    ) &&
-    @execution.supplied_relation_read_available(read) else {
-    return None
-  }
-  let supplied_slots = graph.supplied_slots.copy()
-  supplied_slots.push(slot)
-  Some({ ..graph, supplied_slots, })
 }
 
 ///|

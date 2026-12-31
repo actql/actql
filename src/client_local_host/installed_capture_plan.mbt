@@ -37,7 +37,7 @@ priv enum InstalledSourceReadMaterial {
     Int32,
     @sourceviews.SourceAcquisition,
     @row_source_host.RowInputLimits,
-    @planning.SourcePushdownCapability?,
+    InstalledWholeReader,
   )
 }
 
@@ -75,7 +75,7 @@ fn installed_capture_source_decisions(
           None,
         )
       }
-      InstalledWholeMaterial(stage, source, limits, capability) => {
+      InstalledWholeMaterial(stage, source, limits, reader) => {
         guard @strategy.graph_stage_operation_task(graph, stage, 0)
           is Some(task) &&
           @strategy.graph_task_owner(graph, task) is Some(owner) else {
@@ -85,7 +85,16 @@ fn installed_capture_source_decisions(
           @sourceviews.WholeInputRoute(source),
           owner,
           limits.pushdown_limits(),
-          capability,
+          match reader {
+            ValidatedSlice =>
+              Some(
+                installed_validated_source_pushdown(
+                  source,
+                  @checked.source_identity(@strategy.graph_program(graph)),
+                ),
+              )
+            WholeRows => None
+          },
         )
       }
     }
@@ -245,7 +254,6 @@ fn prepare_installed_managed_capture_plan_owned(
   // incoming edges into Unsupported. An all-Whole plan can supply even
   // a task that originally offered a Query capture.
   let materials : Array[InstalledSourceReadMaterial] = []
-  let can_order = installed_ordered_source_shape(prepared)
   let mut query_index = 0
   for index in 0..<count {
     guard @publication_host.client_direct_acquisition_occurrence_at(
@@ -276,18 +284,8 @@ fn prepare_installed_managed_capture_plan_owned(
       let limits = @row_source_host.row_input_acquisition_limits(
         source.acquisition,
       )
-      let capability = if can_order && source.reader is ValidatedSlice {
-        Some(
-          installed_validated_source_pushdown(
-            source.original,
-            source.acquisition,
-          ),
-        )
-      } else {
-        None
-      }
       materials.push(
-        InstalledWholeMaterial(stage, source.original, limits, capability),
+        InstalledWholeMaterial(stage, source.original, limits, source.reader),
       )
       continue
     }
@@ -609,13 +607,7 @@ pub fn installed_source_captures_match_run(
 ) -> Bool {
   let graph = @strategy.captured_dag_graph(run)
   guard plan.direct_occurrences is Some(direct) &&
-    (
-      physical_equal(plan.graph, graph) ||
-      (
-        @graph.graph_keyed_source_plan_input(plan.graph) is Some(_) &&
-        @strategy.source_inputs_dag_matches_original(graph, plan.graph)
-      )
-    ) &&
+    physical_equal(plan.graph, graph) &&
     !captures.is_empty() &&
     captures.length() == installed_plan_source_count(plan) else {
     return false
@@ -887,32 +879,19 @@ pub fn open_installed_managed_pending_capture_host(
     request,
     bind_compute~,
     (plan, ledger) => {
-      if keyed is Some(acquisition) {
-        guard @publication_host.client_keyed_installed_dag_input(
-            prepared, acquisition,
-          )
-          is Some(selected) else {
-          raise Managed(ForeignOriginal)
-        }
-        if selected is @publication_host.CompletedLeftPrefix(task) {
-          guard @graph.graph_keyed_source_plan_input(plan.graph) is Some(slot) &&
-            slot.consumer == task else {
+      let keyed_task = match keyed {
+        None => None
+        Some(acquisition) => {
+          guard @publication_host.client_keyed_acquisition_matches_program(
+            acquisition, prepared,
+          ) && @publication_host.bound_client_keyed_source_port(acquisition, plan.graph)
+            is Some((_, slot, _)) else {
             raise Managed(ForeignOriginal)
           }
-          return @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
+          Some(slot.consumer)
         }
       }
-      if !plan.whole_sources.is_empty() {
-        @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
-      } else {
-        @strategy.open_multi_captured_dag(
-          plan.graph,
-          [],
-          ledger,
-          pending_acquisitions=true,
-          pending_source_inputs=keyed is Some(_),
-        )
-      }
+      @strategy.open_pending_source_inputs_dag(plan.graph, ledger, keyed_task~)
     },
   )
 }

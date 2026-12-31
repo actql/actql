@@ -211,7 +211,9 @@ pub fn source_inputs_dag_matches_original(
   if !(graph.captured_prefix <= original.captured_prefix &&
     graph.source_free_root == original.source_free_root &&
     graph_has_original_task_bindings(graph, original) &&
-    graph.supplied_slots_count() > original.supplied_slots_count()) {
+    ((graph.source_decisions is SourceDecisionsReady(_) &&
+    physical_equal(graph.supplied_slots, original.supplied_slots)) ||
+    graph.supplied_slots_count() > original.supplied_slots_count())) {
     return false
   }
   if original.bound_source_decisions() is Ok(expected) {

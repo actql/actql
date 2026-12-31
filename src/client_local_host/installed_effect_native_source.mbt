@@ -26,6 +26,7 @@ enum ClientInstalledEffectSourceInput {
     ClientInstalledEffectRowCapacity,
     @row_source_host.RowInputLimits?,
     @row_source_host.RowPageLimits?,
+    InstalledWholeReader,
   )
   InstalledEffectRegisteredQuerySource(ClientRegisteredQuerySource)
 }
@@ -45,7 +46,34 @@ pub fn prepare_installed_effect_row_source_input(
   } else {
     None
   }
-  Ok(InstalledEffectRowSource(declaration, capacity, input_limits, file_page))
+  Ok(
+    InstalledEffectRowSource(
+      declaration,
+      capacity,
+      input_limits,
+      file_page,
+      WholeRows,
+    ),
+  )
+}
+
+///|
+/// Keep the reader already admitted at this Effect Source's installation.
+pub fn ClientInstalledEffectSourceInput::with_adopted_http_reader(
+  self : Self,
+  reader : InstalledHttpSourceReaderFactory,
+) -> Self {
+  match self {
+    InstalledEffectRowSource(declaration, capacity, limits, page, _) =>
+      InstalledEffectRowSource(
+        declaration,
+        capacity,
+        limits,
+        page,
+        installed_http_whole_reader(reader),
+      )
+    InstalledEffectRegisteredQuerySource(_) => self
+  }
 }
 
 ///|
@@ -69,6 +97,7 @@ priv struct InstalledWholeBinding {
   row_capacity : ClientInstalledEffectRowCapacity
   input_limits : @row_source_host.RowInputLimits
   projected : Bool
+  reader : InstalledWholeReader
 }
 
 ///|
@@ -149,6 +178,7 @@ fn prepare_installed_effect_source_inputs(
           row_capacity,
           Some(input_limits),
           file_page,
+          reader,
         ) else {
         return Err(Unsupported)
       }
@@ -161,6 +191,7 @@ fn prepare_installed_effect_source_inputs(
           row_capacity,
           input_limits,
           projected: file_page is Some(_),
+          reader,
         }),
       )
       continue
@@ -180,14 +211,14 @@ fn prepare_installed_effect_source_inputs(
         }
         Some(source.rows)
       }
-      InstalledEffectRowSource(_, _, Some(limits), file_page) => {
+      InstalledEffectRowSource(_, _, Some(limits), file_page, _) => {
         guard facts is Some(facts) else { return Err(ForeignOriginal) }
         Some({
           source_ref: facts.source_ref,
           max_rows: installed_query_max_rows(limits, file_page),
         })
       }
-      InstalledEffectRowSource(_, _, None, _) => None
+      InstalledEffectRowSource(_, _, None, _, _) => None
     }
     let requirement = match
       prepare_local_query_requirement_owned(
@@ -205,7 +236,7 @@ fn prepare_installed_effect_source_inputs(
       Err(_) => return Err(Unsupported)
     }
     match input {
-      InstalledEffectRowSource(declaration, capacity, read_limits, file_page) => {
+      InstalledEffectRowSource(declaration, capacity, read_limits, file_page, _) => {
         let acquisition = match
           @row_source_host.prepare_row_acquisition(
             declaration,

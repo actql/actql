@@ -71,13 +71,15 @@ pub fn client_managed_execution_attempt_wire(
   fund_output~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientRunExecutionDecisionIssue] {
   let pushdown = match decision {
-    ManagedComputeSourceResidual(_, steps) =>
+    ManagedComputeSourceResidual(_, sources) =>
       Some(
-        steps
-        .to_owned()
+        sources
+        .iter()
+        .flat_map(source => source.steps.iter())
         .filter(step => {
           logical_steps.any(logical => logical.ordinal == step.step)
-        })[:],
+        })
+        .collect()[:],
       )
     OrderedSource(source) => Some(source.steps)
     ManagedCompute(_) => None

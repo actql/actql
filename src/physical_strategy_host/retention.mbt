@@ -11,7 +11,18 @@ priv struct TaskLifetime {
 ///|
 priv enum CapturedTaskSourceOrder {
   OrderedReceipt(Int32, @query.CapturedInputSource)
-  SourceResidual(ArrayView[@environment.SourcePushdownStepDecision])
+  SourceResidual(Array[CapturedSourceResidual])
+}
+
+///|
+fn TaskLifetime::retain_source_residual(
+  self : Self,
+  entry : CapturedSourceResidual,
+) -> Unit {
+  match self.source_order {
+    Some(SourceResidual(previous)) => previous.push(entry)
+    _ => self.source_order = Some(SourceResidual([entry]))
+  }
 }
 
 ///|

@@ -38,10 +38,15 @@ fn client_duckdb_order_candidate(
   table : String,
   sql_bytes : Int32,
 ) -> Result[ClientDuckDBOrderPlan, @planning.QueryPlanningIssue] {
-  guard decision.delivery is @strategy_view.OrderedCandidate(candidate) else {
-    return Ok(WholeSource(NoOrderedCandidate))
-  }
   let steps = decision.pushdown_steps()
+  guard decision.delivery is @strategy_view.OrderedCandidate(candidate) else {
+    return Ok(WholeSource(
+      match @local.installed_whole_order_stopping_reason(decision) {
+        Some(reason) => OrderedFallback(steps, reason)
+        None => NoOrderedCandidate
+      },
+    ))
+  }
   let refusal = reason => Ok(WholeSource(OrderedFallback(steps, ResidualReason(reason))))
   let source = @local.installed_whole_source_original(capacity)
   let acquisition = @local.installed_whole_source_acquisition(capacity)

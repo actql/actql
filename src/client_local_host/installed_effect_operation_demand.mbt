@@ -706,6 +706,7 @@ pub fn prepare_installed_effect_managed_source_plan(
         | SiteListingReportCapacity(_),
         _,
         _,
+        _,
       ) {
       provider_sources += 1
     }
@@ -767,7 +768,7 @@ pub fn prepare_installed_effect_managed_source_plan(
                   input.stage,
                   input.original,
                   input.input_limits,
-                  None,
+                  input.reader,
                 )
             }
           }),

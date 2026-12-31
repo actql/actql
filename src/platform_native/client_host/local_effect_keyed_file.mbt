@@ -269,11 +269,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
   }
   captures.append(self.acquisition.captured_inputs)
   let dag = @strategy.captured_effect_run_dag(captured)
-  if @strategy.graph_captured_prefix(@strategy.captured_dag_graph(dag)) == 0 {
-    guard @host.client_keyed_acquisition_coordinates(keyed)
-      is Some((_, task, _)) else {
-      raise unavailable
-    }
+  guard @host.bound_client_keyed_source_port(keyed, @strategy.captured_dag_graph(dag))
+    is Some((_, slot, _)) else {
+    raise unavailable
+  }
+  let task = slot.consumer
+  if @strategy.next_captured_task(dag) != Some(task) {
     let execution_current = () => {
       (ports.execution_current)() &&
       @local.check_installed_effect_managed_run(

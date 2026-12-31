@@ -42,15 +42,11 @@ pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(
     return Err(OrderReadRefused(ForeignOriginal))
   }
   guard decision.delivery is @graph.OrderedCandidate(candidate) else {
-    let reason = match decision.stopped_by {
-      Residual(reason) => reason
-      _ => ImplementationUnavailable
+    if installed_whole_order_stopping_reason(decision) is Some(reason) {
+      retain_installed_source_order_residual(
+        read, decision.pushdown_steps(), reason,
+      )
     }
-    retain_installed_source_order_residual(
-      read,
-      decision.pushdown_steps(),
-      ResidualReason(reason),
-    )
     return Ok(None)
   }
   guard self.columns() is Some(columns) && !columns.is_empty() else {
@@ -141,14 +137,14 @@ pub fn PreparedInstalledHttpOrder::render(
 /// attempt still checks actual comparability, rows, allowance and SQL.
 fn installed_validated_source_pushdown(
   source : @sourceviews.SourceAcquisition,
-  acquisition : @row_source_host.RowInputAcquisition,
+  program : @context.ProgramSourceIdentity,
 ) -> @planning.SourcePushdownCapability {
   let input = @sourceviews.mode_input(
     @sourceviews.source_acquisition_mode(source),
   )
   {
     declaration: @context.program_identity_source_pushdown(
-      @row_source_host.row_input_program(acquisition),
+      program,
       @sourceviews.selected_contract(input),
     ),
     assess: requirement => {

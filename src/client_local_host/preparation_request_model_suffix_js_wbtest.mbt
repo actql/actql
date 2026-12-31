@@ -161,6 +161,17 @@ test "Query Model suffix keeps the admitted Compute domain and the original Sour
       @planning.query_requirement_guards(capture.requirement).max_rows,
       bound,
     )
+    let source_sequence = @planning.query_material_owner(
+      @planning.query_requirement_material(capture.requirement),
+    )
+    let query = @query.query_sequence_requirement(source_sequence)
+    let decision = original.graph.direct_source_decision(0).unwrap()
+    guard decision.matches_query_read(query) &&
+      decision.delivery is @graph.Completed(port, prefix) else {
+      fail("the capture and the receiving task must share the admitted Query")
+    }
+    assert_eq(@sourceviews.query_acquisition_capture(query), port.target)
+    assert_eq(port.target, @pipeline.Step(prefix.at_receipt))
     let suffix = prepared_request_model_input_suffix(original).unwrap().unwrap()
     let (_, _, infer) = @publication_host.client_infer_occurrence_coordinates(
       f.occurrence,

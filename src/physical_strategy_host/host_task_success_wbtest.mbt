@@ -102,3 +102,25 @@ test "Host task success progress preserves negative observations" {
     HostTaskRejectCommonCompletion,
   )
 }
+
+///|
+test "ordered residuals on the same task retain each original acquisition" {
+  let task : TaskLifetime = {
+    live: true, pins: 0, completion: None, result_reads: None, source_order: None,
+  }
+  let first : Array[@environment.SourcePushdownStepDecision] = [
+    { step: 0, operation: OrderBy, decision: Residual(SemanticMismatch), },
+  ]
+  let second : Array[@environment.SourcePushdownStepDecision] = [
+    { step: 0, operation: OrderBy, decision: Residual(ImplementationUnavailable), },
+  ]
+  task.retain_source_residual({ acquisition: 3, steps: first[:], })
+  task.retain_source_residual({ acquisition: 5, steps: second[:], })
+  guard task.source_order is Some(SourceResidual([left, right])) else {
+    fail("both recoverable Source decisions must remain on their task")
+  }
+  assert_eq(left.acquisition, 3)
+  assert_eq(right.acquisition, 5)
+  assert_eq(left.steps[0].decision, Residual(SemanticMismatch))
+  assert_eq(right.steps[0].decision, Residual(ImplementationUnavailable))
+}

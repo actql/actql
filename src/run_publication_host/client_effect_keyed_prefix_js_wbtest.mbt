@@ -220,11 +220,30 @@ fn check_split_keyed_effect(
     resource +
     ",\"version\":\"second\"}]",
   )
-  let host = @strategy.open_captured_effect_deferred_keyed_source_run_dag(
+  let direct = select_client_effect_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  let captures = [first, second]
+  let reads = Array::makei(client_direct_acquisition_occurrence_count(direct), index => {
+    let (stage, _, _) = client_direct_acquisition_occurrence_at(direct, index).unwrap()
+    let requirement = @row_host.row_acquisition_requirement(captures[stage].4)
+    let sequence = @planning.query_material_owner(@planning.query_requirement_material(requirement))
+    let original = @query.query_sequence_requirement(sequence)
+    let assessment = @planning.assess_checked_source_pushdown(
+      QueryRoute(original),
+      @query.query_sequence_owner(sequence),
+      None,
+      { work: 1000000, bindings: 100, name_bytes: 20000, expression: limits.sequence.expressions, },
+    ).unwrap()
+    @strategy_view.QueryRead(original, assessment)
+  })
+  let (graph, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let host = @strategy.open_source_inputs_effect_run_dag(
     prepared_client_effect_run_graph(bound),
-    [(0, first.2), (1, second.2)],
+    graph,
+    [first.2, second.2],
     ledger,
-    task,
+    deferred_source_keyed=Some(task),
   ).unwrap()
   guard @acquisition.keyed_join_left(keyed.binding.join)
     is @pipeline.Step(left_step) else {

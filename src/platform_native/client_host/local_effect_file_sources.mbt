@@ -199,7 +199,10 @@ fn select_native_local_effect_site_source(
     source_ref: facts.source_ref,
     resource: view.resource,
     profile,
-    input,
+    input: match profile.http_reader {
+      Some(reader) => input.with_adopted_http_reader(reader)
+      None => input
+    },
     coordinates: occurrence.coordinates,
   })
 }

@@ -258,14 +258,14 @@ pub fn open_source_inputs_dag(
 }
 
 ///|
-/// Whole Source read ports are bound by the selected task before Compute.
+/// The original receiving tasks own all pending Source inputs.
 pub fn open_pending_source_inputs_dag(
   graph : CheckedDAG,
   ledger : @resources.Ledger,
+  keyed_task~ : Int32?,
 ) -> Result[CapturedDAG, RunIssue] {
-  let deferred = @graph.graph_keyed_source_plan_input(graph)
-  if !graph_has_checked_sources(graph) ||
-    (graph.supplied_slots_count() == 0 && deferred is None) ||
+  if graph.bound_source_decisions() is Err(_) ||
+    !graph_has_checked_sources(graph) ||
     graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
   }
@@ -276,7 +276,7 @@ pub fn open_pending_source_inputs_dag(
     [],
     pending_source_inputs=true,
     pending_acquisitions=graph.capture_count() > 0,
-    deferred_source_keyed=deferred is Some(_),
+    deferred_source_keyed=keyed_task,
   )
 }
 
@@ -355,12 +355,7 @@ pub fn complete_planned_captured_source(
     }
   }
   if order_residual is Some(steps) {
-    let selected = match run.lifetimes[task].source_order {
-      Some(SourceResidual(previous)) =>
-        previous.iter().concat(steps.iter()).collect()[:]
-      _ => steps
-    }
-    run.lifetimes[task].source_order = Some(SourceResidual(selected))
+    run.lifetimes[task].retain_source_residual({ acquisition, steps, })
   }
   run.generation += 1
   Ok(())
@@ -654,7 +649,6 @@ fn open_effect_run_captures(
   ledger : @resources.Ledger,
   supplied : Array[@execution.CapturedRows],
   pending_acquisitions~ : Bool = false,
-  deferred_source_keyed~ : Bool = false,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   if checked.computation.graph_value().source_free_root_value() {
     return Err(UnsupportedGraph)
@@ -671,7 +665,6 @@ fn open_effect_run_captures(
       ledger,
       supplied,
       pending_acquisitions~,
-      deferred_source_keyed~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -723,27 +716,6 @@ pub fn open_captured_effect_keyed_source_run_dag(
     ledger,
     task,
     read,
-  )
-}
-
-///|
-pub fn open_captured_effect_deferred_keyed_source_run_dag(
-  checked : CheckedEffectRunDAG,
-  sources : Array[(Int32, @query.CapturedInputSource)],
-  ledger : @resources.Ledger,
-  task : Int32,
-) -> Result[CapturedEffectRunDAG, RunIssue] {
-  let graph = checked.computation.graph_value()
-  guard @graph.graph_keyed_source_plan_input(graph) is Some(slot) &&
-    slot.consumer == task else {
-    return Err(ForeignCapture)
-  }
-  open_effect_run_captures(
-    checked,
-    sources,
-    ledger,
-    [],
-    deferred_source_keyed=true,
   )
 }
 
@@ -962,7 +934,7 @@ fn open_checked_dag(
   supplied_reads~ : Array[(Int32, Int32, @execution.SuppliedRelationRead)] = [],
   retained_source_tasks~ : Array[(Int32, @execution.CompletedOutput)] = [],
   deferred_keyed~ : (Int32, Int32)? = None,
-  deferred_source_keyed~ : Bool = false,
+  deferred_source_keyed~ : Int32? = None,
   pending_acquisitions~ : Bool = false,
   pending_source_inputs~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
@@ -1055,9 +1027,11 @@ fn open_checked_dag(
     outputs[task] = Some(Materialized(output))
     retained_tasks.push(task)
   }
-  if !graph_ordered_inputs_complete(graph) &&
-    !(deferred_source_keyed &&
-    @graph.graph_keyed_source_plan_input(graph) is Some(_)) &&
+  let inputs_complete = match deferred_source_keyed {
+    Some(task) => @graph.graph_bound_source_lookup_inputs_complete(graph, task)
+    None => graph_ordered_inputs_complete(graph)
+  }
+  if !inputs_complete &&
     !deferred_keyed
     .map(original => {
       graph_keyed_model_plan_inputs_complete(graph, original.0, original.1)
@@ -2348,6 +2322,10 @@ fn[Output] build_captured_next_managed_producers(
       producers[input.input] = -1
     }
   }
+  if @graph.graph_bound_source_lookup_slot(run.graph, task) is Some(slot) &&
+    producers[slot.input] == -2 {
+    producers[slot.input] = -1
+  }
   for index in 0..<producers.length() {
     if producers[index] < -1 {
       return make(0, -2)
@@ -3250,9 +3228,6 @@ fn source_inputs_original_reads(
   ),
   RunIssue,
 ] {
-  if graph.supplied_slots_count() == 0 {
-    return Err(ForeignCapture)
-  }
   let reads = []
   let seen : Array[(Int32, Int32)] = []
   let captures = []
@@ -3342,8 +3317,7 @@ pub fn open_source_inputs_effect_run_dag(
     guard deferred_keyed is None &&
       keyed is None &&
       source_results.is_empty() &&
-      @graph.graph_keyed_source_plan_input(graph) is Some(slot) &&
-      slot.consumer == task else {
+      @graph.graph_bound_source_lookup_slot(graph, task) is Some(_) else {
       return Err(ForeignCapture)
     }
   }
@@ -3419,7 +3393,7 @@ pub fn open_source_inputs_effect_run_dag(
       supplied_reads=reads,
       retained_source_tasks=completed_sources,
       deferred_keyed~,
-      deferred_source_keyed=deferred_source_keyed is Some(_),
+      deferred_source_keyed~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -3459,11 +3433,10 @@ pub fn bind_captured_completed_keyed_source_input(
   guard next_captured_task(run) == Some(task) &&
     run.managed_selections[task] is None &&
     !captured_task_activation_pending(run) &&
-    @graph.graph_with_completed_keyed_source_input(run.graph, task, read)
-    is Some(graph) else {
+    @graph.graph_bound_source_lookup_slot(run.graph, task) is Some(slot) else {
     return Err(NotReady)
   }
-  bind_captured_keyed_input(run, graph, task, read)
+  bind_captured_keyed_slot(run, slot, read)
 }
 
 ///|
@@ -3484,14 +3457,36 @@ fn bind_captured_keyed_input(
       )
     })
     .collect()
-  guard slots.length() == 1 &&
-    run.supplied_reads[task][slots[0].input] is None &&
-    next_captured_task(run) == Some(task) &&
+  guard slots.length() == 1 else { return Err(ForeignCapture) }
+  let slot = slots[0]
+  bind_captured_keyed_slot_with_graph(run, graph, slot, read)
+}
+
+///|
+fn bind_captured_keyed_slot(
+  run : CapturedDAG,
+  slot : LocalInputSlot,
+  read : @execution.SuppliedRelationRead,
+) -> Result[Unit, RunIssue] {
+  bind_captured_keyed_slot_with_graph(run, run.graph, slot, read)
+}
+
+///|
+fn bind_captured_keyed_slot_with_graph(
+  run : CapturedDAG,
+  graph : CheckedDAG,
+  slot : LocalInputSlot,
+  read : @execution.SuppliedRelationRead,
+) -> Result[Unit, RunIssue] {
+  let task = slot.consumer
+  guard next_captured_task(run) == Some(task) &&
+    run.supplied_reads[task][slot.input] is None &&
     run.managed_selections[task] is None &&
-    !captured_task_activation_pending(run) else {
+    !captured_task_activation_pending(run) &&
+    supplied_read_matches_checked_slot(graph, slot, read) &&
+    @execution.supplied_relation_read_available(read) else {
     return Err(ForeignCapture)
   }
-  let slot = slots[0]
   run.graph = graph
   retain_captured_original_supplied_read(run, task, slot.input, read)
   run.generation += 1
@@ -3528,12 +3523,13 @@ fn checked_supplied_slot(
   task : Int32,
   port : Int32,
 ) -> LocalInputSlot? {
-  for slot in graph.supplied_slots_iter() {
-    if slot.consumer == task && slot.input == port {
-      return Some(slot)
-    }
+  if @graph.graph_bound_source_lookup_slot(graph, task) is Some(slot) &&
+    slot.input == port {
+    return Some(slot)
   }
-  None
+  graph.supplied_slots_iter().find_first(slot => {
+    slot.consumer == task && slot.input == port
+  })
 }
 
 ///|

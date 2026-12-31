@@ -1,23 +1,17 @@
 ///|
-pub fn installed_ordered_source_shape(
-  prepared : @publication_host.PreparedClientProgram,
-) -> Bool {
-  let graph = @publication_host.prepared_client_graph(prepared)
-  // The public Program still has a captured prefix. Its adopted whole-Source
-  // Plan later exposes that same occurrence as a supplied input.
-  let supplied = graph.supplied_slots_count()
-  let captured = @strategy.graph_captured_prefix(graph)
-  ((supplied == 0 && captured == 1) || (supplied == 1 && captured == 0)) &&
-  !@strategy.graph_program_has_effects(graph) &&
-  @publication_host.prepared_client_serialization_occurrences(prepared).is_empty() &&
-  @publication_host.prepared_client_composed_infer_occurrences(prepared)
-  is Some([])
-}
-
-///|
 priv enum InstalledWholeReader {
   WholeRows
   ValidatedSlice
+}
+
+///|
+fn installed_http_whole_reader(
+  original : InstalledHttpSourceReaderFactory,
+) -> InstalledWholeReader {
+  match original {
+    AsyncQuery(_) => ValidatedSlice
+    Pages(_) => WholeRows
+  }
 }
 
 ///|
@@ -589,10 +583,7 @@ pub fn ClientInstalledWholeSourceCapacity::with_adopted_http_reader(
   self : Self,
   reader : InstalledHttpSourceReaderFactory,
 ) -> Self {
-  match reader {
-    AsyncQuery(_) => { ..self, reader: ValidatedSlice, }
-    Pages(_) => self
-  }
+  { ..self, reader: installed_http_whole_reader(reader), }
 }
 
 ///|

@@ -1,9 +1,8 @@
 ///|
-fn bound_client_keyed_source_port(
+pub fn bound_client_keyed_source_port(
   keyed : ClientKeyedAcquisition,
-  run : @strategy.CapturedDAG,
+  graph : @strategy_view.CheckedDAG,
 ) -> (Int32, @strategy_view.LocalInputSlot, @strategy_view.BoundSourceDecisions)? {
-  let graph = @strategy.captured_dag_graph(run)
   guard client_keyed_acquisition_coordinates(keyed) is Some((_, task, _)) &&
     graph.bound_source_decisions() is Ok(decisions) &&
     graph.task_source_decisions(task) is Ok(receiving) else {
@@ -25,7 +24,7 @@ fn client_source_keyed_composed_prefix_current(
   original : ClientComposedKeyedOriginal,
   run : @strategy.CapturedDAG,
 ) -> Bool {
-  guard bound_client_keyed_source_port(original.keyed, run)
+  guard bound_client_keyed_source_port(original.keyed, @strategy.captured_dag_graph(run))
     is Some((lookup_index, _, decisions)) &&
     decisions.lookup_left_acquisitions(lookup_index) is Some(left) &&
     left.length() == original.sources.length() &&
@@ -95,7 +94,7 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
   guard client_effect_keyed_original_available(parent) &&
     !parent.started &&
     @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
-    bound_client_keyed_source_port(parent.keyed, run) is Some((_, slot, _)) &&
+    bound_client_keyed_source_port(parent.keyed, @strategy.captured_dag_graph(run)) is Some((_, slot, _)) &&
     physical_equal(@strategy.captured_dag_ledger(run), parent.ledger) else {
     return Err(ForeignLeft)
   }
@@ -132,7 +131,7 @@ pub fn prepare_client_source_keyed_prefix_inputs(
   let graph = @strategy.captured_dag_graph(run)
   guard keyed.program is KeyedPure(prepared) &&
     @strategy_view.graph_has_original_task_bindings(graph, prepared.graph) &&
-    bound_client_keyed_source_port(keyed, run) is Some((selected, slot, _)) &&
+    bound_client_keyed_source_port(keyed, @strategy.captured_dag_graph(run)) is Some((selected, slot, _)) &&
     selected == lookup else {
     return Err(ForeignLeft)
   }

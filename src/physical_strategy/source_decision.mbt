@@ -469,7 +469,7 @@ pub fn bind_source_decisions(
       guard by_occurrence.get(index) is Some(input) else {
         return Err(MissingSourceDecision(index))
       }
-      guard bind_source_delivery(graph, input, work)
+      guard bind_source_delivery(graph, input, inputs.length(), work)
         is Some((delivery, stopped_by)) else {
         return Err(ForeignSourcePort(index))
       }
@@ -585,6 +585,7 @@ fn is_source_decision_original(check : @checked.SourceExecution) -> Bool {
 fn bind_source_delivery(
   graph : CheckedDAG,
   selected : SourceDecisionInput,
+  source_count : Int32,
   work : Ref[Int32],
 ) -> (SourceDelivery, @planning.SourceDecisionStop)? raise CarrierWorkStop {
   let subject = @checked.source_execution_subject(selected.original)
@@ -608,8 +609,8 @@ fn bind_source_delivery(
         @planning.query_receipt_completed_prefix(query) is Some(prefix) else {
         return None
       }
-      guard bind_completed_source_port(graph, stage, assessment, prefix, work)
-        is CompletionPort(port) else {
+      guard bind_query_source_port(graph, stage, assessment, prefix, work)
+        is Some(port) else {
         return None
       }
       Some((Completed(port, prefix), assessment.stopped_by()))
@@ -640,8 +641,12 @@ fn bind_source_delivery(
               (Supply(supply), @planning.Residual(ImplementationUnavailable)),
             )
           CompletionPort(output) => {
-            if ordered_source_output_stop(supply, output, work) is Some(reason) {
-              return Some((Supply(supply), reason))
+            if !ordered_source_delivery_supported(
+                graph, source_count, supply, output, work,
+              ) {
+              return Some(
+                (Supply(supply), @planning.Residual(ImplementationUnavailable)),
+              )
             }
             return Some(
               (
@@ -663,6 +668,40 @@ fn bind_source_delivery(
 }
 
 ///|
+/// Apply the v0.0.3 completion scope after verifying the original Source and
+/// both of its ports. Unsupported completion keeps the same Whole input.
+fn ordered_source_delivery_supported(
+  graph : CheckedDAG,
+  source_count : Int32,
+  supply : ArrayView[LocalInputSlot],
+  output : CompletedSourcePort,
+  work : Ref[Int32],
+) -> Bool raise CarrierWorkStop {
+  guard source_count == 1 &&
+    supply.length() == 1 &&
+    ordered_source_output_stop(supply, output, work) is None &&
+    !graph_program_has_effects(graph) else {
+    return false
+  }
+  for stage in 0..<graph.stage_tasks.length() {
+    carrier_work(work)
+    guard graph.stage_tasks[stage].get(0).bind(task => graph.owners.get(task))
+      is Some(owner) else {
+      return false
+    }
+    let prepared = @lower.bound_preparation(owner)
+    for step in 0..<@pipeline.step_count(@lower.pipeline(prepared)) {
+      carrier_work(work)
+      guard @lower.node_at(prepared, step) is Some(node) else { return false }
+      if @lower.payload(node) is (@lower.Infer(_) | @lower.Serialize(_)) {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
 /// Both ports have already matched the nominal Source and their checked
 /// positions. An ordered receipt can replace only its own receiving Task.
 fn ordered_source_output_stop(
@@ -676,6 +715,34 @@ fn ordered_source_output_stop(
   } else {
     Some(Residual(ImplementationUnavailable))
   }
+}
+
+///|
+/// A captured Task borrows the original Query result even when its authored
+/// Stage continues beyond that result. A Task with a checked terminal port
+/// still requires the exact same target.
+fn bind_query_source_port(
+  graph : CheckedDAG,
+  stage : Int32,
+  assessment : @planning.CheckedSourcePushdown,
+  prefix : @planning.CompletedPrefix,
+  work : Ref[Int32],
+) -> CompletedSourcePort? raise CarrierWorkStop {
+  let step = prefix.at_receipt
+  let target = @pipeline.Step(step)
+  guard graph_stage_operation_task(graph, stage, step) is Some(task) &&
+    graph.is_capture_task(task) &&
+    assessment.matches_owner(graph.owners[task]) &&
+    (graph.targets[task] is None || graph_stage_target_task(graph, stage, target) == Some(task)) else {
+    return None
+  }
+  for chain_index, original in assessment.original_unary_steps() {
+    carrier_work(work)
+    if original == step {
+      return Some({ task, target, chain_index, })
+    }
+  }
+  None
 }
 
 ///|
