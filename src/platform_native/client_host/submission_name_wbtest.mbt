@@ -28,12 +28,42 @@ fn named_test_setup(
 }
 
 ///|
+// Directly exercise the Journal writer that backs installed name binding. The
+// installed Read and the Account it binds are exercised in the Host fixture.
+fn NativeClientRunJournal::resolve_named_test_submission(
+  self : Self,
+  authority : NativeClientEpochAuthority,
+  namespace_id : String,
+  actor : String,
+  name : String,
+  intent : @host.ClientSubmittedIntent,
+  candidate : NativeClientSubmissionReference?,
+  scope : String,
+  now : Double,
+  current~ : () -> Bool = () => true,
+) -> Result[NativeClientNamedSubmissionLookup, NativeClientRunJournalIssue] {
+  native_client_submitted_name_index(namespace_id, actor, name, scope).bind(coordinates => {
+    self.resolve_submitted_name(
+      authority,
+      coordinates.0,
+      coordinates.1,
+      intent,
+      candidate,
+      scope,
+      now,
+      current,
+      standalone_journal_access(self.database),
+    )
+  })
+}
+
+///|
 test "Native named original resolves before candidate and survives expired same-store reopen" {
   let label = "named-original-reopen"
   let (database, journal, authority, reference) = named_test_setup(label)
   let scope = "sha256:" + "a".repeat(64)
   let intent = submitted_test_intent("SELECT 1 AS n")
-  guard journal.resolve_or_bind_submitted_name(
+  guard journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -41,7 +71,6 @@ test "Native named original resolves before candidate and survives expired same-
       intent,
       Some(reference),
       scope,
-      true,
       1001.0,
     )
     is Ok(NamedSubmission(true, original)) else {
@@ -57,7 +86,7 @@ test "Native named original resolves before candidate and survives expired same-
     reference.epoch,
     "other",
   ).unwrap()
-  guard journal.resolve_or_bind_submitted_name(
+  guard journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -65,7 +94,6 @@ test "Native named original resolves before candidate and survives expired same-
       intent,
       Some(unrelated),
       scope,
-      true,
       1002.0,
     )
     is Ok(NamedSubmission(false, retained)) else {
@@ -81,7 +109,7 @@ test "Native named original resolves before candidate and survives expired same-
     epoch_test_crypto(),
     100.0,
   ).unwrap()
-  guard journal.resolve_or_bind_submitted_name(
+  guard journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -89,7 +117,6 @@ test "Native named original resolves before candidate and survives expired same-
       intent,
       None,
       scope,
-      true,
       5000.0,
     )
     is Ok(NamedSubmission(false, original)) else {
@@ -112,8 +139,8 @@ test "Native accepted named Run only offers unstarted replay during its original
   )
   let resolve = (candidate, now) => {
     journal
-    .resolve_or_bind_submitted_name(
-      authority, "workspace", "actor", "name", intent, candidate, scope, true, now,
+    .resolve_named_test_submission(
+      authority, "workspace", "actor", "name", intent, candidate, scope, now,
     )
     .unwrap()
   }
@@ -172,7 +199,7 @@ test "Native named intent and authority scope conflict keep the same occupied in
   let scope = "sha256:" + "a".repeat(64)
   let intent = submitted_test_intent("SELECT 1 AS n")
   journal
-  .resolve_or_bind_submitted_name(
+  .resolve_named_test_submission(
     authority,
     "workspace",
     "actor",
@@ -180,13 +207,12 @@ test "Native named intent and authority scope conflict keep the same occupied in
     intent,
     Some(reference),
     scope,
-    true,
     1001.0,
   )
   .unwrap()
   |> ignore
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -194,13 +220,12 @@ test "Native named intent and authority scope conflict keep the same occupied in
       submitted_test_intent("SELECT 2 AS n"),
       None,
       scope,
-      true,
       1002.0,
     )
     is Err(ChangedIntent),
   )
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -208,7 +233,6 @@ test "Native named intent and authority scope conflict keep the same occupied in
       intent,
       None,
       "sha256:" + "b".repeat(64),
-      true,
       1002.0,
     )
     is Err(ChangedIntent),
@@ -224,7 +248,7 @@ test "Native missing name custody is unavailable without legacy reconstruction" 
   )
   let scope = "sha256:" + "a".repeat(64)
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -232,7 +256,6 @@ test "Native missing name custody is unavailable without legacy reconstruction" 
       submitted_test_intent("SELECT 1 AS n"),
       Some(reference),
       scope,
-      true,
       1001.0,
     )
     is Err(NamedSubmission(OriginalUnavailable)),
@@ -257,7 +280,7 @@ test "Native used reference and expired admission never acquire another name" {
   .unwrap()
   |> ignore
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -265,7 +288,6 @@ test "Native used reference and expired admission never acquire another name" {
       intent,
       Some(reference),
       scope,
-      true,
       1002.0,
     )
     is Err(SubmissionReferenceUsed),
@@ -275,7 +297,7 @@ test "Native used reference and expired admission never acquire another name" {
     "unused",
   ).unwrap()
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -283,7 +305,6 @@ test "Native used reference and expired admission never acquire another name" {
       intent,
       Some(fresh),
       scope,
-      true,
       5000.0,
     )
     is Err(SubmissionEpochRejected(@scope.Expired)),
@@ -343,7 +364,7 @@ fn assert_named_record_budget(
         "name-1",
       ).unwrap()
       assert_true(
-        journal.resolve_or_bind_submitted_name(
+        journal.resolve_named_test_submission(
           authority,
           "workspace",
           "actor",
@@ -351,7 +372,6 @@ fn assert_named_record_budget(
           intent,
           Some(used),
           scope,
-          true,
           1001.0,
         )
         is Err(SubmissionReferenceUsed),
@@ -359,7 +379,7 @@ fn assert_named_record_budget(
       assert_eq(journal.submitted_name_control().unwrap().0, limit - 1)
     }
     let candidate = prepare_native_client_submission_reference(seed.epoch, key).unwrap()
-    guard journal.resolve_or_bind_submitted_name(
+    guard journal.resolve_named_test_submission(
         authority,
         "workspace",
         "actor",
@@ -367,7 +387,6 @@ fn assert_named_record_budget(
         intent,
         Some(candidate),
         scope,
-        true,
         1001.0,
       )
       is Ok(NamedSubmission(true, retained)) else {
@@ -376,7 +395,7 @@ fn assert_named_record_budget(
     assert_eq(retained.reference.wire, candidate.wire)
   }
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -384,13 +403,12 @@ fn assert_named_record_budget(
       submitted_test_intent("SELECT 2 AS n"),
       Some(seed),
       scope,
-      true,
       1002.0,
     )
     is Err(ChangedIntent),
   )
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -398,7 +416,6 @@ fn assert_named_record_budget(
       intent,
       Some(seed),
       scope,
-      true,
       1002.0,
     )
     is Err(CapacityExceeded),
@@ -436,7 +453,7 @@ fn assert_named_record_budget(
   )
   assert_eq(journal.submitted_name_control().unwrap().0, limit)
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -444,14 +461,14 @@ fn assert_named_record_budget(
       intent,
       None,
       scope,
-      false,
-      5000.0,
+      1002.0,
+      current=() => false,
     )
     is Err(AuthorizationDenied),
   )
   for key in ["name-1", "name-1025"] {
     let expected = prepare_native_client_submission_reference(seed.epoch, key).unwrap()
-    guard journal.resolve_or_bind_submitted_name(
+    guard journal.resolve_named_test_submission(
         authority,
         "workspace",
         "actor",
@@ -459,7 +476,6 @@ fn assert_named_record_budget(
         intent,
         None,
         scope,
-        true,
         5000.0,
       )
       is Ok(NamedSubmission(false, retained)) else {
@@ -468,7 +484,7 @@ fn assert_named_record_budget(
     assert_eq(retained.reference.wire, expected.wire)
   }
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -476,7 +492,6 @@ fn assert_named_record_budget(
       intent,
       None,
       scope,
-      true,
       5000.0,
     )
     is Ok(UnresolvedName),
@@ -493,7 +508,7 @@ test "Native named capacity is original finite issuance without eviction" {
   let scope = "sha256:" + "a".repeat(64)
   let intent = submitted_test_intent("SELECT 1 AS n")
   journal
-  .resolve_or_bind_submitted_name(
+  .resolve_named_test_submission(
     authority,
     "workspace",
     "actor",
@@ -501,14 +516,13 @@ test "Native named capacity is original finite issuance without eviction" {
     intent,
     Some(reference),
     scope,
-    true,
     1001.0,
   )
   .unwrap()
   |> ignore
   let next = prepare_native_client_submission_reference(reference.epoch, "next").unwrap()
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -516,12 +530,11 @@ test "Native named capacity is original finite issuance without eviction" {
       intent,
       Some(next),
       scope,
-      true,
       1002.0,
     )
     is Err(CapacityExceeded),
   )
-  guard journal.resolve_or_bind_submitted_name(
+  guard journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -529,7 +542,6 @@ test "Native named capacity is original finite issuance without eviction" {
       intent,
       None,
       scope,
-      true,
       1002.0,
     )
     is Ok(NamedSubmission(false, _)) else {
@@ -548,7 +560,7 @@ test "Native name deletion and authenticator substitution refuse original custod
     let scope = "sha256:" + "a".repeat(64)
     let intent = submitted_test_intent("SELECT 1 AS n")
     journal
-    .resolve_or_bind_submitted_name(
+    .resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -556,7 +568,6 @@ test "Native name deletion and authenticator substitution refuse original custod
       intent,
       Some(reference),
       scope,
-      true,
       1001.0,
     )
     .unwrap()
@@ -590,7 +601,7 @@ test "Native name deletion and authenticator substitution refuse original custod
       )
     }
     assert_true(
-      journal.resolve_or_bind_submitted_name(
+      journal.resolve_named_test_submission(
         authority,
         "workspace",
         "actor",
@@ -598,7 +609,6 @@ test "Native name deletion and authenticator substitution refuse original custod
         intent,
         None,
         scope,
-        true,
         1002.0,
       )
       is Err(CustodyLost),
@@ -617,7 +627,7 @@ test "Native named lost commit reply retains unknown and same-name lookup after 
     let intent = submitted_test_intent("SELECT 1 AS n")
     submitted_test_fail_commit_after(database, 1, reply_lost)
     assert_true(
-      journal.resolve_or_bind_submitted_name(
+      journal.resolve_named_test_submission(
         authority,
         "workspace",
         "actor",
@@ -625,7 +635,6 @@ test "Native named lost commit reply retains unknown and same-name lookup after 
         intent,
         Some(reference),
         scope,
-        true,
         1001.0,
       )
       is Err(JournalStepFailed(step, None)) &&
@@ -644,7 +653,7 @@ test "Native named lost commit reply retains unknown and same-name lookup after 
       100.0,
     ).unwrap()
     let result = journal
-      .resolve_or_bind_submitted_name(
+      .resolve_named_test_submission(
         authority,
         "workspace",
         "actor",
@@ -652,12 +661,15 @@ test "Native named lost commit reply retains unknown and same-name lookup after 
         intent,
         None,
         scope,
-        true,
         1002.0,
       )
       .unwrap()
     if reply_lost {
-      assert_true(result is NamedSubmission(false, _))
+      guard result is NamedSubmission(false, original) else {
+        fail("the original named Submission was not recovered after COMMIT")
+      }
+      assert_eq(original.reference.wire, reference.wire)
+      assert_true(original.run_admission is None)
       assert_eq(journal.submitted_intent_custody().unwrap().0, 1)
     } else {
       assert_true(result is UnresolvedName)
@@ -686,7 +698,7 @@ test "Native named long original coordinates fit the fixed physical index withou
   let actor = "界".repeat(256)
   let name = "é".repeat(128)
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       namespace_id,
       actor,
@@ -694,7 +706,6 @@ test "Native named long original coordinates fit the fixed physical index withou
       intent,
       Some(reference),
       scope,
-      true,
       1001.0,
     )
     is Ok(NamedSubmission(true, _)),
@@ -702,7 +713,7 @@ test "Native named long original coordinates fit the fixed physical index withou
   let row = database.scan_after("client_submission_names", "").unwrap()
   assert_eq(@utf8.encode(row.key).length(), 64)
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       namespace_id,
       actor,
@@ -710,7 +721,6 @@ test "Native named long original coordinates fit the fixed physical index withou
       intent,
       None,
       scope,
-      true,
       1002.0,
     )
     is Ok(NamedSubmission(false, _)),
@@ -719,52 +729,27 @@ test "Native named long original coordinates fit the fixed physical index withou
 }
 
 ///|
-test "Native named current deny and foreign physical authority leave original rows unchanged" {
-  let (database, journal, authority, reference) = named_test_setup(
-    "named-current",
-  )
-  let scope = "sha256:" + "a".repeat(64)
-  let intent = submitted_test_intent("SELECT 1 AS n")
-  let epoch_before = database
+test "Native named custody refuses a foreign physical authority without touching either Journal" {
+  let (database, journal, authority, _) = named_test_setup("named-current")
+  defer database.close_checked().unwrap()
+  let (other, _, foreign, _) = named_test_setup("named-foreign")
+  defer other.close_checked().unwrap()
+  let before = database.read("client_submission_epoch", "authority").unwrap()
+  let before_foreign = other
     .read("client_submission_epoch", "authority")
     .unwrap()
+  assert_true(journal.submitted_name_custody(foreign) is Err(InvalidSubmission))
+  let after = database.read("client_submission_epoch", "authority").unwrap()
+  let after_foreign = other
+    .read("client_submission_epoch", "authority")
+    .unwrap()
+  assert_true(after.revision == before.revision && after.body == before.body)
   assert_true(
-    journal.resolve_or_bind_submitted_name(
-      authority,
-      "workspace",
-      "actor",
-      "name",
-      intent,
-      Some(reference),
-      scope,
-      false,
-      5000.0,
-    )
-    is Err(AuthorizationDenied),
-  )
-  let (other, _, foreign, _) = named_test_setup("named-foreign")
-  assert_true(
-    journal.resolve_or_bind_submitted_name(
-      foreign,
-      "workspace",
-      "actor",
-      "name",
-      intent,
-      Some(reference),
-      scope,
-      true,
-      5000.0,
-    )
-    is Err(InvalidSubmission),
-  )
-  assert_eq(
-    database.read("client_submission_epoch", "authority").unwrap().body,
-    epoch_before.body,
+    after_foreign.revision == before_foreign.revision &&
+    after_foreign.body == before_foreign.body,
   )
   assert_eq(journal.submitted_intent_custody().unwrap().0, 0)
   assert_eq(journal.submitted_name_custody(authority).unwrap().0, 0)
-  other.close_checked().unwrap()
-  database.close_checked().unwrap()
 }
 
 ///|
@@ -819,7 +804,7 @@ test "Native ordinary named lookup has no name-wide scan while startup retains t
   let scope = "sha256:" + "a".repeat(64)
   let intent = submitted_test_intent("SELECT 1 AS n")
   journal
-  .resolve_or_bind_submitted_name(
+  .resolve_named_test_submission(
     authority,
     "workspace",
     "actor",
@@ -827,7 +812,6 @@ test "Native ordinary named lookup has no name-wide scan while startup retains t
     intent,
     Some(reference),
     scope,
-    true,
     1001.0,
   )
   .unwrap()
@@ -836,7 +820,7 @@ test "Native ordinary named lookup has no name-wide scan while startup retains t
   // This exact physical port now refuses ANY scan_after of the names namespace.
   assert_true(database.scan_after("client_submission_names", "") is Err(_))
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -844,7 +828,6 @@ test "Native ordinary named lookup has no name-wide scan while startup retains t
       intent,
       None,
       scope,
-      true,
       1002.0,
     )
     is Ok(NamedSubmission(false, _)),
@@ -868,7 +851,7 @@ test "Native named trigger or closed-control corruption refuses without repair" 
     let scope = "sha256:" + "a".repeat(64)
     let intent = submitted_test_intent("SELECT 1 AS n")
     journal
-    .resolve_or_bind_submitted_name(
+    .resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -876,7 +859,6 @@ test "Native named trigger or closed-control corruption refuses without repair" 
       intent,
       Some(reference),
       scope,
-      true,
       1001.0,
     )
     .unwrap()
@@ -904,7 +886,7 @@ test "Native named trigger or closed-control corruption refuses without repair" 
       |> ignore
     }
     assert_true(
-      journal.resolve_or_bind_submitted_name(
+      journal.resolve_named_test_submission(
         authority,
         "workspace",
         "actor",
@@ -912,7 +894,6 @@ test "Native named trigger or closed-control corruption refuses without repair" 
         intent,
         None,
         scope,
-        true,
         1002.0,
       )
       is Err(CustodyLost),
@@ -932,7 +913,7 @@ test "Native named startup compares actual indexed census with retained and issu
   )
   let scope = "sha256:" + "a".repeat(64)
   journal
-  .resolve_or_bind_submitted_name(
+  .resolve_named_test_submission(
     authority,
     "workspace",
     "actor",
@@ -940,7 +921,6 @@ test "Native named startup compares actual indexed census with retained and issu
     submitted_test_intent("SELECT 1 AS n"),
     Some(reference),
     scope,
-    true,
     1001.0,
   )
   .unwrap()
@@ -973,7 +953,7 @@ test "Native named retained trigger update rolls back with the exact original ro
   )
   let scope = "sha256:" + "a".repeat(64)
   journal
-  .resolve_or_bind_submitted_name(
+  .resolve_named_test_submission(
     authority,
     "workspace",
     "actor",
@@ -981,7 +961,6 @@ test "Native named retained trigger update rolls back with the exact original ro
     submitted_test_intent("SELECT 1 AS n"),
     Some(reference),
     scope,
-    true,
     1001.0,
   )
   .unwrap()
@@ -1024,7 +1003,7 @@ test "Native legacy issued-only name extension cannot initialize or replace miss
   |> ignore
   let scope = "sha256:" + "a".repeat(64)
   assert_true(
-    journal.resolve_or_bind_submitted_name(
+    journal.resolve_named_test_submission(
       authority,
       "workspace",
       "actor",
@@ -1032,7 +1011,6 @@ test "Native legacy issued-only name extension cannot initialize or replace miss
       submitted_test_intent("SELECT 1 AS n"),
       Some(reference),
       scope,
-      true,
       1001.0,
     )
     is Err(CustodyLost),

@@ -94,50 +94,6 @@ fn native_client_submitted_name_index(
 }
 
 ///|
-/// Resolve before considering a candidate reference. A retained name always
-/// authenticates its original epoch without renewing it. None is lookup-only
-/// and does not issue a new nonce or start a Run.
-/// The trusted Host caller retains current callbacks and terminal fences.
-pub fn NativeClientRunJournal::resolve_or_bind_submitted_name(
-  self : NativeClientRunJournal,
-  authority : NativeClientEpochAuthority,
-  namespace_id : String,
-  actor : String,
-  name : String,
-  intent : @host.ClientSubmittedIntent,
-  candidate : NativeClientSubmissionReference?,
-  authority_scope_cid : String,
-  current_authorization : Bool,
-  now : Double,
-) -> Result[NativeClientNamedSubmissionLookup, NativeClientRunJournalIssue] {
-  if !current_authorization {
-    return Err(AuthorizationDenied)
-  }
-  if !physical_equal(self.database, authority.database) {
-    return Err(InvalidSubmission)
-  }
-  let (key, index) = match
-    native_client_submitted_name_index(
-      namespace_id, actor, name, authority_scope_cid,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let operations = standalone_journal_access(self.database)
-  self.resolve_submitted_name(
-    authority,
-    key,
-    index,
-    intent,
-    candidate,
-    authority_scope_cid,
-    now,
-    () => current_authorization,
-    operations,
-  )
-}
-
-///|
 fn NativeClientRunJournal::resolve_submitted_name(
   self : NativeClientRunJournal,
   authority : NativeClientEpochAuthority,
@@ -169,7 +125,6 @@ fn NativeClientRunJournal::resolve_submitted_name(
         intent,
         candidate,
         scope,
-        true,
         operations,
         preparing_attempt~,
       )
@@ -183,8 +138,7 @@ fn NativeClientRunJournal::resolve_submitted_name(
 }
 
 ///|
-// Same original transaction body. The public legacy adapter and the trusted
-// Host entry share this work; neither changes the inherited custody validator.
+// The installed Host uses this same custody check in its original Read and Write.
 fn NativeClientRunJournal::resolve_submitted_name_locked(
   self : NativeClientRunJournal,
   authority : NativeClientEpochAuthority,
@@ -193,7 +147,6 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
   intent : @host.ClientSubmittedIntent,
   candidate : NativeClientSubmissionReference?,
   authority_scope_cid : String,
-  current_authorization : Bool,
   operations : NativeClientJournalOperationAccess,
   preparing_attempt~ : (String, String)? = None,
 ) -> Result[NativeClientNamedSubmissionLookup, NativeClientRunJournalIssue] {
@@ -270,7 +223,7 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
             authority,
             original,
             authority_scope_cid,
-            current_authorization,
+            true,
             reads~,
           )
           .map(value => epoch = Some(value))
@@ -298,7 +251,7 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
       authority,
       candidate,
       authority_scope_cid,
-      current_authorization,
+      true,
       reads~,
     ) {
     Ok(@scope.Admissible) => ()
@@ -352,7 +305,7 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
       candidate,
       intent,
       authority_scope_cid,
-      current_authorization,
+      true,
       operations~,
       preparing_attempt~,
     ) {

@@ -175,7 +175,6 @@ test "configured HTTPS withholds the saved preparation refusal after Account wit
 test "An original submission name cannot disclose its retained intent after Account withdrawal" {
   let (intent, _, prepared) = source_policy_preparation()
   let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
-  defer close()
   let principal = "operator"
   let allowed = @utf8.encode(wire)
   let revoked_wire = wire.replace(
@@ -184,7 +183,9 @@ test "An original submission name cannot disclose its retained intent after Acco
   )
   assert_true(wire != revoked_wire)
   let account = Ref(allowed)
-  let (reference, original, refused, restored) = capture
+  let (reference, original, refused, restored, policy) = {
+    defer close()
+    capture
     .with_original_read(_ => {
       let (_, epoch) = capture
         .issue_configured_https_epoch_in_original_read(
@@ -232,9 +233,10 @@ test "An original submission name cannot disclose its retained intent after Acco
         scope,
         1003.0,
       )
-      (reference, selected, refused, restored)
+      (reference, selected, refused, restored, policy)
     })
     .unwrap()
+  }
   assert_true(refused is Err(Journal(AuthorizationDenied)))
   guard original is NamedSubmission(true, original) &&
     restored is Ok(NamedSubmission(false, saved)) else {
@@ -243,4 +245,15 @@ test "An original submission name cannot disclose its retained intent after Acco
   assert_eq(saved.reference.wire, reference.wire)
   assert_eq(saved.revision, original.revision)
   assert_true(saved.run_admission is None)
+  assert_true(
+    capture.resolve_local_submission_name_in_original_read(
+      policy,
+      "retained-name",
+      intent,
+      None,
+      scope,
+      1004.0,
+    )
+    is Err(OriginalResourceScopePending),
+  )
 }
