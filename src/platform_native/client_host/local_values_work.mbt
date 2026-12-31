@@ -10,6 +10,7 @@ struct NativeClientValuesWork {
   normalization : @host.ClientLocalNormalization
   run : @strategy.CapturedDAG
   mut execution : @local.LocalValuesExecution?
+  result_inputs : NativeValuesResultInputs?
   mut requirements : @local.ClientLocalRequirements?
   current : () -> Bool
   original_access : NativeLocalValuesOriginalAccess?
@@ -506,6 +507,35 @@ fn prepare_native_client_local_values_work(
     .observe_managed_work_cleanup(managed, start.request(), definition)
   }
   let samples = debug_start.bind(debug => debug.live)
+  let program = @strategy.graph_program(@strategy.captured_dag_graph(run))
+  let has_result_inputs = for unit in 0..<@checked.unit_count(program) {
+    if @checked.unit_result_import_count(program, unit).unwrap_or(0) > 0 {
+      break true
+    }
+  } nobreak {
+    false
+  }
+  let result_inputs : NativeValuesResultInputs? = if managed is Some(_) &&
+    has_result_inputs {
+    match native_values_first_result_receiver(run) {
+      Ok(first) =>
+        first.map(first_receiver => {
+          first_receiver,
+          edges: None,
+          units: Map([]),
+        })
+      Err(issue) =>
+        return Err(
+          values_unstarted_failure(
+            run,
+            original_access,
+            values_original_issue(original_access, Execution(issue)),
+          ),
+        )
+    }
+  } else {
+    None
+  }
   let work : NativeClientValuesWork = {
     start,
     prepared,
@@ -514,6 +544,7 @@ fn prepare_native_client_local_values_work(
     normalization,
     run,
     execution: None,
+    result_inputs,
     requirements: Some(requirements),
     current,
     original_access,
@@ -547,35 +578,6 @@ fn prepare_native_client_local_values_work(
       }))
     _ => scheduled_model
   }
-  let program = @strategy.graph_program(@strategy.captured_dag_graph(run))
-  let has_result_inputs = for unit in 0..<@checked.unit_count(program) {
-    if @checked.unit_result_import_count(program, unit).unwrap_or(0) > 0 {
-      break true
-    }
-  } nobreak {
-    false
-  }
-  let result_inputs : NativeValuesResultInputs? = if managed is Some(_) &&
-    has_result_inputs {
-    match native_values_first_result_receiver(run) {
-      Ok(first) =>
-        first.map(first_receiver => {
-          first_receiver,
-          edges: None,
-          units: Map([]),
-        })
-      Err(issue) =>
-        return Err(
-          values_unstarted_failure(
-            run,
-            original_access,
-            values_original_issue(original_access, Execution(issue)),
-          ),
-        )
-    }
-  } else {
-    None
-  }
   let tasks = @local.open_source_free_local_tasks_guarded(
     setup,
     finalization_quantum,
@@ -592,7 +594,7 @@ fn prepare_native_client_local_values_work(
     relation_commit=samples.map(driver => index => driver.sample_hook(index)),
     carrier_storage=snapshots.map(ports => ports.0),
     prepare_task=managed.bind(owner => {
-      result_inputs.map(inputs => {
+      work.result_inputs.map(inputs => {
         (task, selected) => {
           work.stage_result_inputs(
             owner, task, selected, inputs, finalization_quantum, max_finalization_rounds,
@@ -609,7 +611,7 @@ fn prepare_native_client_local_values_work(
           ports.1.retry_cleanup_in_original_operation(access.operation)
         })
         .unwrap_or(true) &&
-        result_inputs.map(close_native_values_result_inputs).unwrap_or(true)
+        work.return_result_inputs()
       }
     }),
   )
@@ -816,11 +818,19 @@ pub fn NativeClientValuesWork::close(self : NativeClientValuesWork) -> Bool {
 }
 
 ///|
+fn NativeClientValuesWork::return_result_inputs(self : Self) -> Bool {
+  self.result_inputs.map(close_native_values_result_inputs).unwrap_or(true)
+}
+
+///|
 fn NativeClientValuesWork::retire_sealed_terminal_execution(
   self : NativeClientValuesWork,
 ) -> Unit {
+  // Every Result is sealed. Return only this Work's imported views before
+  // checking the remaining pins. An incomplete return keeps the same owner.
   guard self.execution is Some(execution) &&
     values_original_cleanup_entered(self.original_access) &&
+    self.return_result_inputs() &&
     @strategy.captured_source_free_outputs_can_retire(self.run) else {
     return
   }
