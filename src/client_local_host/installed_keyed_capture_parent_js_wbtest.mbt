@@ -253,6 +253,26 @@ test "managed keyed Host retains the original configuration and rejects a foreig
     decisions.at(left_index) is Some({ delivery: Completed(port, _), .. }) else {
     fail("expected the bound Direct input of the original Lookup")
   }
+  assert_true(
+    @strategy.borrow_bound_keyed_left_input(
+      dag,
+      lookup_index,
+      1000,
+      4096,
+      borrow_managed=None,
+    )
+    is Err(NotReady),
+  )
+  assert_true(
+    @strategy.borrow_bound_keyed_left_input(
+      dag,
+      left_index,
+      1000,
+      4096,
+      borrow_managed=None,
+    )
+    is Err(ForeignCapture),
+  )
   let (read, rows, capture) = capture_keyed_parent_listing(
     owner, plan, declaration,
   )
@@ -264,6 +284,30 @@ test "managed keyed Host retains the original configuration and rejects a foreig
     OriginalRows(capture),
   ).unwrap()
   assert_true(@strategy.captured_task_completed(dag, port.task))
+  let borrowed = @strategy.borrow_bound_keyed_left_input(
+    dag,
+    lookup_index,
+    1000,
+    4096,
+    borrow_managed=None,
+  ).unwrap()
+  let same = @strategy.borrow_bound_keyed_left_input(
+    dag,
+    lookup_index,
+    1000,
+    4096,
+    borrow_managed=None,
+  ).unwrap()
+  assert_true(@execution.producer_read_same_binding(borrowed, same))
+  let (_, task, join) = @publication_host.client_keyed_acquisition_coordinates(
+    keyed,
+  ).unwrap()
+  assert_true(
+    @strategy.captured_keyed_prefix_input_matches(dag, task, join, 0, borrowed),
+  )
+  assert_false(
+    @strategy.captured_keyed_prefix_input_matches(dag, task, join, 1, borrowed),
+  )
   let source = @row_source_host.row_capture_source(capture).unwrap()
   let make_left = () => {
     @publication_host.prepare_client_keyed_capture_left_read(
@@ -327,6 +371,16 @@ test "managed keyed Host retains the original configuration and rejects a foreig
   }
   assert_true(repeated_open is Err(Managed(AlreadyBound)))
   @strategy.stop_captured_dag(dag)
+  assert_true(
+    @strategy.borrow_bound_keyed_left_input(
+      dag,
+      lookup_index,
+      1000,
+      4096,
+      borrow_managed=None,
+    )
+    is Err(Stopped),
+  )
   @publication_host.stop_client_keyed_lookup_input(lookup)
   while !@publication_host.cleanup_client_keyed_lookup_input(lookup, 10).unwrap() {
 

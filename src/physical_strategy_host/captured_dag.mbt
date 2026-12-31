@@ -1769,6 +1769,35 @@ pub fn captured_task_input(
 }
 
 ///|
+/// Lend the completed left operand at the selected Lookup's receiving Task.
+/// The scheduler keeps custody of the exact ProducerRead and its lifetime.
+pub fn borrow_bound_keyed_left_input(
+  run : CapturedDAG,
+  acquisition : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  borrow_managed~ : CapturedManagedRelationRead?,
+) -> Result[@execution.ProducerRead, RunIssue] {
+  if run.stopped {
+    return Err(Stopped)
+  }
+  guard run.graph.bound_source_decisions() is Ok(decisions) &&
+    decisions.at(acquisition) is Some({ delivery: @graph.Lookup(right, binding, _), .. }) else {
+    return Err(ForeignCapture)
+  }
+  let task = right.consumer
+  guard next_captured_task(run) == Some(task) else { return Err(NotReady) }
+  let join = @acquisition.keyed_join_step(binding.join)
+  guard captured_operation_receiving_slot(run.graph, task, join, 0)
+    is Some(left) && left != right.input else {
+    return Err(ForeignCapture)
+  }
+  captured_task_input(
+    run, task, max_entries, max_name_bytes, input_index=left, borrow_managed~,
+  )
+}
+
+///|
 /// Only the original ready consumer may prepare its lookup keys. This does
 /// not grant task activation or advance the scheduler to a later task.
 pub fn captured_effect_keyed_inputs_ready(
@@ -3252,9 +3281,8 @@ pub fn captured_keyed_prefix_input_matches(
 ) -> Bool {
   guard !run.stopped &&
     run.graph.owners_at(task) is Some(owner) &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
-    @lower.node_input_target(node, port) is Some(@pipeline.Input(input)) &&
-    run.inputs.get(task).bind(ports => ports.get(input)).bind(value => value)
+    captured_operation_receiving_slot(run.graph, task, step, port) is Some(slot) &&
+    run.inputs.get(task).bind(ports => ports.get(slot)).bind(value => value)
     is Some(original) &&
     @execution.producer_read_same_binding(original, read) &&
     @execution.producer_read_matches_operation_input(read, owner, step, port) &&
@@ -3262,6 +3290,37 @@ pub fn captured_keyed_prefix_input_matches(
     return false
   }
   !run.stopped
+}
+
+///|
+fn captured_operation_receiving_slot(
+  graph : CheckedDAG,
+  task : Int32,
+  step : Int32,
+  operand : Int32,
+) -> Int32? {
+  guard @graph.graph_task_interval(graph, task) is Some(interval) &&
+    step >= interval.first &&
+    step < interval.end &&
+    graph.owners_at(task) is Some(owner) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
+    @lower.node_input_target(node, operand) is Some(target) &&
+    @graph.graph_task_input_origins(graph, task) is Some(origins) else {
+    return None
+  }
+  let mut selected = None
+  for slot, origin in origins {
+    let matches = match origin {
+      OperationOperand(original_step, original_operand) =>
+        original_step == step && original_operand == operand
+      DeclaredInput(input) => target == @pipeline.Input(input)
+    }
+    if matches {
+      guard selected is None else { return None }
+      selected = Some(slot)
+    }
+  }
+  selected
 }
 
 ///|

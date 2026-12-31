@@ -8,6 +8,7 @@ import {
   "actql/actql/connector_sdk" @connector,
   "actql/actql/physical_resources" @resources,
   "actql/actql/program_check" @checked,
+  "actql/actql/sourceview_resolution" @acquisition,
   "actql/actql/run_publication" @publication,
   "actql/actql/effect_application" @effect,
   "actql/actql/pipeline_check_context" @context,

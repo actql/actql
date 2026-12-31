@@ -82,6 +82,8 @@ pub fn bind_checked_effect_run_dag(@physical_strategy.CheckedEffectComputationDA
 
 pub fn bind_operational_profile_template(String, PolicyRequest) -> Result[String, SearchIssue]
 
+pub fn borrow_bound_keyed_left_input(CapturedDAG, Int32, Int32, Int32, borrow_managed~ : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[@execution_relation.ProducerRead, RunIssue]
+
 pub fn borrow_captured_any_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, Int32) -> Result[CapturedAnyResultBorrow, RunIssue]
 
 pub fn borrow_captured_carrier_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, @execution_relation.CarrierManagedCompletedOutput, Int32) -> Result[CapturedResidentResultBorrow, RunIssue]
