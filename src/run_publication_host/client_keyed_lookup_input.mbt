@@ -1123,33 +1123,6 @@ pub fn client_keyed_lookup_acquisition(
 }
 
 ///|
-/// Open the original checked task graph with its verified Direct prefix and
-/// sealed keyed input on the caller's existing ledger. The keyed input is not
-/// a fabricated Source capture or task completion. Borrowed holdings remain
-/// the acquisition caller's responsibility through the final consumer stop.
-pub fn open_client_keyed_lookup_dag(
-  prepared : PreparedClientProgram,
-  lookup : ClientKeyedLookupInput,
-  ledger : @resources.Ledger,
-) -> Result[@strategy.CapturedDAG, ClientKeyedRequestIssue] {
-  let acquisition = client_keyed_lookup_acquisition(lookup)
-  guard physical_equal(ledger, lookup.ledger) &&
-    client_keyed_pending_dag_input(prepared, acquisition) is Some(task) else {
-    return Err(ForeignLeft)
-  }
-  let read = match finish_client_keyed_lookup_input(lookup) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard lookup.left.composed is None && lookup.left.source is Some(source) else {
-    return Err(ForeignLeft)
-  }
-  @strategy.open_captured_dag(prepared.graph, source, ledger, supplied_reads=[
-    (task, 1, read),
-  ]).map_err(_ => Assembly("ForeignCapturedGraph"))
-}
-
-///|
 /// Give the sealed lookup to the right input already bound by the original Plan.
 pub fn complete_client_keyed_lookup_dag_input(
   lookup : ClientKeyedLookupInput,

@@ -787,7 +787,6 @@ pub fn installed_managed_capture_plan(
 pub suberror ClientInstalledCaptureHostIssue {
   Managed(ClientInstalledManagedRunIssue)
   Run(@strategy.RunIssue)
-  Keyed(@publication_host.ClientKeyedRequestIssue)
   Compute(Error)
   Configuration
 }
@@ -1205,88 +1204,6 @@ fn installed_pending_source_receipt_original(
       @query.captured_source_available(input) => original
     _ => None
   }
-}
-
-///|
-/// The keyed input was assembled on this SAME adopted Run's Ledger. Reuse
-/// its retained configuration and generated sequences; opening the supplied
-/// port neither quotes another whole budget nor compiles the Program again.
-pub fn open_installed_managed_keyed_capture_host(
-  value : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  lookup : @publication_host.ClientKeyedLookupInput,
-) -> (
-  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  @strategy.CapturedDAG,
-  Array[@execution.GeneratedSequence],
-) raise ClientInstalledCaptureHostIssue {
-  if value.source_free_opening || value.source_free_captured is Some(_) {
-    raise Managed(AlreadyBound)
-  }
-  value.source_free_opening = true
-  defer {
-    value.source_free_opening = false
-  }
-  open_installed_managed_keyed_capture_host_owned(
-    value, prepared, request, lookup,
-  )
-}
-
-///|
-fn open_installed_managed_keyed_capture_host_owned(
-  value : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  lookup : @publication_host.ClientKeyedLookupInput,
-) -> (
-  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  @strategy.CapturedDAG,
-  Array[@execution.GeneratedSequence],
-) raise ClientInstalledCaptureHostIssue {
-  let plan = match installed_managed_capture_plan(value, prepared, request) {
-    Err(issue) => raise Managed(issue)
-    Ok(plan) => plan
-  }
-  if !plan.whole_sources.is_empty() || plan.captures.length() != 1 {
-    raise Managed(ForeignOriginal)
-  }
-  let ledger = match require_installed_managed_run(value) {
-    Err(issue) => raise Managed(issue)
-    Ok(ledger) => ledger
-  }
-  let run = match
-    @publication_host.open_client_keyed_lookup_dag(prepared, lookup, ledger) {
-    Err(issue) => raise Keyed(issue)
-    Ok(run) => run
-  }
-  bind_retained_installed_capture_host(value, plan, ledger, run)
-}
-
-///|
-fn bind_retained_installed_capture_host(
-  value : ClientInstalledManagedRun,
-  plan : ClientInstalledManagedCapturePlan,
-  ledger : @resources.Ledger,
-  run : @strategy.CapturedDAG,
-  bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
-) -> (
-  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  @strategy.CapturedDAG,
-  Array[@execution.GeneratedSequence],
-) raise ClientInstalledCaptureHostIssue {
-  guard plan.configuration is Some(configuration) else {
-    ignore(reject_client_local_run(run))
-    raise Configuration
-  }
-  bind_current_installed_compute(
-    value,
-    ledger,
-    configuration,
-    plan.sequences,
-    run,
-    bind=bind_compute.map(prepare => run => prepare(plan, run)),
-  )
 }
 
 ///|

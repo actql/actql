@@ -1148,8 +1148,6 @@ pub fn open_installed_effect_managed_keyed_host(ClientInstalledManagedRun, @run_
 
 pub fn open_installed_managed_capture_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[@execution_query.CapturedInputSource], bind_compute? : ((ClientInstalledManagedCapturePlan, @physical_strategy_host.CapturedDAG) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Error])?) -> (@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence]) raise ClientInstalledCaptureHostIssue
 
-pub fn open_installed_managed_keyed_capture_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientKeyedLookupInput) -> (@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence]) raise ClientInstalledCaptureHostIssue
-
 pub fn open_installed_managed_pending_capture_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, keyed~ : @run_publication_host.ClientKeyedAcquisition?, bind_compute? : ((ClientInstalledManagedCapturePlan, @physical_strategy_host.CapturedDAG) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Error])?) -> (@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence]) raise ClientInstalledCaptureHostIssue
 
 pub fn open_installed_managed_source_free_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, Bool, backing? : @physical_resources.Ledger?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?, ClientInstalledManagedRunIssue]
@@ -2028,7 +2026,6 @@ pub fn yield_installed_effect_operation_construction_workspace(ClientInstalledEf
 pub suberror ClientInstalledCaptureHostIssue {
   Managed(ClientInstalledManagedRunIssue)
   Run(@physical_strategy_host.RunIssue)
-  Keyed(@run_publication_host.ClientKeyedRequestIssue)
   Compute(Error)
   Configuration
 }
