@@ -505,7 +505,7 @@ fn NativeClientRelationFileWork::admit_managed_whole_model_sources(
       self.start.request(),
     )
     is Ok(plan) &&
-    @local.installed_source_captures_match_run(plan, run, captures) else {
+    @local.installed_source_captures_match_model_run(plan, run, captures) else {
     return Err(FileWorkSourceBinding)
   }
   let bindings : Array[@host.ClientInferComposedSources] = Array(

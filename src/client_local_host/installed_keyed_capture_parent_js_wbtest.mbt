@@ -411,6 +411,8 @@ async test "installed task scope awaits the original keyed input before starting
       receive,
       refuse: _ => Fenced,
     }),
+    scheduled_model=None,
+    prepare_task=None,
   ).unwrap()
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
   let (executed, _) = drive_scheduled_local_task_execution(

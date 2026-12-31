@@ -605,6 +605,30 @@ pub fn installed_source_captures_match_run(
   captures : Array[@query.CapturedInputSource],
   after_completion~ : Bool = false,
 ) -> Bool {
+  installed_source_captures_match_receipts(plan, run, captures, _ => after_completion)
+}
+
+///|
+/// The Model admission observes the actual state of each receiving task.
+/// Earlier tasks may already have consumed the input. The underlying Source
+/// must still be alive and its receipt must match the exact checked port.
+pub fn installed_source_captures_match_model_run(
+  plan : ClientInstalledManagedCapturePlan,
+  run : @strategy.CapturedDAG,
+  captures : Array[@query.CapturedInputSource],
+) -> Bool {
+  installed_source_captures_match_receipts(plan, run, captures, task => {
+    @strategy.captured_task_completed(run, task)
+  })
+}
+
+///|
+fn installed_source_captures_match_receipts(
+  plan : ClientInstalledManagedCapturePlan,
+  run : @strategy.CapturedDAG,
+  captures : Array[@query.CapturedInputSource],
+  receipt_completed : (Int32) -> Bool,
+) -> Bool {
   let graph = @strategy.captured_dag_graph(run)
   guard plan.direct_occurrences is Some(direct) &&
     physical_equal(plan.graph, graph) &&
@@ -634,7 +658,7 @@ pub fn installed_source_captures_match_run(
             task,
             port,
             source,
-            after_completion~,
+            after_completion=receipt_completed(task),
           ) {
           return false
         }

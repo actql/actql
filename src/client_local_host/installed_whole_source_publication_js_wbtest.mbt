@@ -579,7 +579,12 @@ async fn check_whole_source_publication_fixture(
         )
       }
       let steps = prepared_order.decision.pushdown_steps()
-      retain_installed_source_order_fallback(read, run, steps, OrderedCompanionCapacity(issue)).unwrap()
+      retain_installed_source_order_fallback(
+        read,
+        run,
+        steps,
+        OrderedCompanionCapacity(issue),
+      ).unwrap()
       assert_true(
         read.order_residual
         is Some(
@@ -1153,6 +1158,12 @@ async fn check_whole_source_publication_fixture(
       ),
     )
   }
+  if pending && !pushed {
+    assert_eq(
+      installed_source_captures_match_model_run(capture_plan, dag, [captured]),
+      already_supplied,
+    )
+  }
   let execute_pending = async fn() -> LocalValuesExecution? {
     let acquired : Array[(Int32, Int32, Int32, Int32)] = []
     let refused : Array[ClientInstalledPendingCaptureIssue] = []
@@ -1181,6 +1192,8 @@ async fn check_whole_source_publication_fixture(
         MissingOutput
       },
       keyed=None,
+      scheduled_model=None,
+      prepare_task=None,
     ).unwrap()
     let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
     let committed : Array[Int32] = []
@@ -1254,6 +1267,9 @@ async fn check_whole_source_publication_fixture(
         [captured],
         after_completion=true,
       ),
+    )
+    assert_true(
+      installed_source_captures_match_model_run(capture_plan, dag, [captured]),
     )
     if ordered {
       assert_eq(observed, [if pushed { "ordered" } else { "residual" }])
@@ -1333,7 +1349,9 @@ async fn check_whole_source_publication_fixture(
   stopped.val = true
   if executed is Some(value) {
     if pushed {
-      assert_true(retire_installed_source_read(read) is Err(Acquisition(InvalidState)))
+      assert_true(
+        retire_installed_source_read(read) is Err(Acquisition(InvalidState)),
+      )
       assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
     }
     assert_true(value.close())
