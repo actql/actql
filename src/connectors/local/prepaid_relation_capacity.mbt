@@ -22,13 +22,11 @@ pub fn[T] local_module_prepaid_capacity(
   }
   let is_default = installed.selected_default.get(slot)
     is Some(OriginalDefault(_))
-  let provider = if is_default {
-    None
-  } else {
-    local_module_managed_provider(installed, slot, sequence)
-  }
-  if !is_default &&
-    provider.bind(value => value.bounded_relation_capacity) is None {
+  let provider = local_module_managed_provider(installed, slot, sequence).filter(value => {
+      value.bounded_relation_capacity is Some(_)
+    },
+  )
+  if !is_default && provider is None {
     return Some(full)
   }
 
@@ -79,7 +77,9 @@ pub fn[T] local_module_prepaid_capacity(
         priced,
         priced_measurement,
         observed_output=true,
-        received_rows=demand.input_rows,
+        received_rows=@execution.generated_sequence_step_index_at(sequence, 0)
+          .bind(step => demand.step_rows.get(step))
+          .bind(rows => rows.input),
       )
     None =>
       bounded_relation_chain_capacity(
@@ -87,7 +87,11 @@ pub fn[T] local_module_prepaid_capacity(
         priced,
         priced_measurement,
         installed.managed_providers,
-        original_policy=Some((limits, measurement)),
+        pricing=Some({
+          original_limits: limits,
+          original_measurement: measurement,
+          step_rows: demand.step_rows,
+        }),
       )
   }
   guard quoted is Some(bound) &&
@@ -99,10 +103,16 @@ pub fn[T] local_module_prepaid_capacity(
 }
 
 ///|
+priv struct LocalPrepaidRelationStepRows {
+  input : Int32?
+  output : Int32
+}
+
+///|
 priv struct LocalPrepaidRelationDemand {
   nodes : Int64
   input_nodes : Int64?
-  input_rows : Int32?
+  step_rows : Map[Int32, LocalPrepaidRelationStepRows]
   text_bytes : Int32
 }
 
@@ -122,12 +132,9 @@ fn local_prepaid_relation_demand(
   )
   let count = @execution.generated_sequence_step_count(sequence)
   guard count > 0 else { return None }
-  let prior_rows : Map[Int32, Int32] = Map([])
+  let step_rows : Map[Int32, LocalPrepaidRelationStepRows] = Map([])
   let proof_work = Ref(limits.max_work)
   let mut nodes = 1L
-  // Only a single constructor consumes these exact receiving occurrences.
-  // Multi-step sequences may also borrow intermediate outputs.
-  let mut input_rows = if count == 1 { Some(0) } else { None }
   let mut input_nodes : Int64? = Some(0L)
   let mut text = 0L
   let mut cell_text : Int32? = None
@@ -144,14 +151,15 @@ fn local_prepaid_relation_demand(
     let has_decimal = local_prepaid_has_decimal(schema)
     let ports = @lower.node_input_count(node)
     let inputs = []
+    let mut input_rows = Some(0)
     for port in 0..<ports {
       guard @lower.node_input_target(node, port) is Some(target) else {
         return None
       }
       let rows = match target {
         @pipeline.Step(source) =>
-          match prior_rows.get(source) {
-            Some(rows) => Some(rows)
+          match step_rows.get(source) {
+            Some(rows) => Some(rows.output)
             None => received_rows(step, port, target)
           }
         @pipeline.Input(_) => received_rows(step, port, target)
@@ -181,7 +189,7 @@ fn local_prepaid_relation_demand(
     let declared = @lower.node_input_independent_row_count_bound(node)
     let bound = local_relation_row_bound(node, inputs)
     guard bound is Some(rows) else { return None }
-    prior_rows.set(step, rows)
+    step_rows.set(step, { input: input_rows, output: rows, })
     nodes = Int64::max(nodes, local_prepaid_scalar_nodes(rows, width))
 
     // Preserve the existing stricter quote for Text borrowed or constructed
@@ -239,7 +247,7 @@ fn local_prepaid_relation_demand(
     // Include every positional input occurrence and a receiving row forest.
     // Intermediate Results may coexist with original material or be measured
     // again by their consumer. An unproved input keeps the standing quote.
-    input_rows,
+    step_rows,
     input_nodes: input_nodes.bind(total => {
       @execution.checked_preparation_add_product(total, nodes, 1L)
     }),

@@ -384,6 +384,13 @@ fn relation_chain_reclaimed_prefix(
 }
 
 ///|
+priv struct LocalPrepaidRelationPricing {
+  original_limits : @execution.SequenceExecutionLimits
+  original_measurement : @execution.FixedInputGuardMeasureLimits
+  step_rows : Map[Int32, LocalPrepaidRelationStepRows]
+}
+
+///|
 /// Completed output remains held for every exact downstream edge. An eligible
 /// built-in-only chain confirms child cleanup and drops its execution before
 /// the next child starts, so only one scratch envelope can be live at a time.
@@ -392,10 +399,7 @@ fn bounded_relation_chain_capacity(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   family : Array[ManagedProvider],
-  original_policy~ : (
-    @execution.SequenceExecutionLimits,
-    @execution.FixedInputGuardMeasureLimits,
-  )? = None,
+  pricing~ : LocalPrepaidRelationPricing? = None,
 ) -> @execution.ExecutionCapacity? {
   let bounded_single = @execution.generated_sequence_step_count(sequence) == 1 &&
     (match @execution.generated_sequence_step_at(sequence, 0) {
@@ -417,9 +421,10 @@ fn bounded_relation_chain_capacity(
   }
   // The quote may use a proven smaller output, but the execution still
   // selects its cleanup prefix under the installed policy.
-  let (original_limits, original_measurement) = original_policy.unwrap_or(
-    (limits, measurement),
-  )
+  let (original_limits, original_measurement) = match pricing {
+    Some(proof) => (proof.original_limits, proof.original_measurement)
+    None => (limits, measurement)
+  }
   let reclaimed_prefix = relation_chain_reclaimed_prefix(
     sequence, original_limits, original_measurement, family,
   )
@@ -444,7 +449,10 @@ fn bounded_relation_chain_capacity(
       selected,
       limits,
       measurement,
-      observed_output=original_policy is Some(_),
+      observed_output=pricing is Some(_),
+      received_rows=pricing
+        .bind(proof => proof.step_rows.get(step))
+        .bind(rows => rows.input),
     )
     let child = match bounded {
       Some(value) => value

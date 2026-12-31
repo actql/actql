@@ -268,3 +268,90 @@ test "prepaid Local Interval and Text SET use the original received Relation row
     )
   }
 }
+
+///|
+test "prepaid Local GROUP uses its original receiving rows for the contributor staging" {
+  let parse_limits : @pipeline.Limits = {
+    max_steps: 10,
+    max_work: 100000,
+    max_text_bytes: 100000,
+    max_nodes: 1000,
+    max_tokens: 1000,
+    max_depth: 100,
+  }
+  let group =
+    #|{"from":"input","group":{"by":[],"aggregates":{"total":{"fn":"sum","expr":{"cast":{"value":{"field":"id"},"target":{"type":"int64"}}}}}}}
+  let chain =
+    #|{"from":"input","take":1,"as":"prefix"},{"from":"prefix","group":{"by":[],"aggregates":{"total":{"fn":"sum","expr":{"cast":{"value":{"field":"id"},"target":{"type":"int64"}}}}}}}
+  let (execution, measurement) = prepaid_relation_limits()
+  let registry = search_registry()
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let quotes = []
+  let chain_quotes = []
+  for rows in ["{\"id\":1}", "{\"id\":1},{\"id\":2}"] {
+    let source = ranking_name_bind(
+      @pipeline.check(
+        input_cursor(
+          "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[" +
+          rows +
+          "]},\"as\":\"out\"}]",
+        ),
+        [],
+        None,
+        None,
+        parse_limits,
+      ).unwrap(),
+    )
+    let values = task_test_generated(source)
+    let output = @execution.completed_output(
+      @execution.execute_generated_sequence(values, [], compute_test_limits()).unwrap(),
+      @pipeline.Step(0),
+    ).unwrap()
+    let input = @pipeline.ProducedInput(
+      @pipeline.produced_input(
+        @lower.pipeline(@lower.bound_preparation(source)),
+        @pipeline.Step(0),
+      ).unwrap(),
+    )
+    for (body, received_quotes) in [(group, quotes), (chain, chain_quotes)] {
+      let owner = ranking_name_bind(
+        @pipeline.check_with_evidence(
+          input_cursor("[" + body + "]"),
+          [("input", input)],
+          None,
+          None,
+          parse_limits,
+        ).unwrap(),
+      )
+      let sequence = task_test_generated(owner)
+      let installed = @local_connector.prepare_local_compute_module(
+        registry,
+        registration,
+        [sequence],
+        execution,
+        measurement,
+        100000,
+        1,
+      ).unwrap()
+      let standing = @local_connector.local_module_capacity_for_sequence(
+        installed, 0, sequence,
+      ).unwrap()
+      let request = prepaid_capacity_request(
+        owner,
+        source,
+        [output],
+        @local_connector.local_module_managed_capacity(installed),
+      )
+      let observed = @local_connector.local_module_prepaid_capacity(
+        installed, 0, sequence, request,
+      ).unwrap()
+      assert_true(observed.retained_bytes < standing.retained_bytes)
+      assert_true(observed.execution_bytes < standing.execution_bytes)
+      received_quotes.push(observed.execution_bytes - observed.retained_bytes)
+    }
+  }
+  assert_eq(quotes[1] - quotes[0], @execution.execution_capacity_node_bytes())
+  // TAKE remains the checked producer in the chain. Its single output
+  // reaches GROUP even when the original external receipt contains two rows.
+  assert_eq(chain_quotes[0], chain_quotes[1])
+}
