@@ -1782,18 +1782,24 @@ pub fn borrow_bound_keyed_left_input(
     return Err(Stopped)
   }
   guard run.graph.bound_source_decisions() is Ok(decisions) &&
-    decisions.at(acquisition) is Some({ delivery: @graph.Lookup(right, binding, _), .. }) else {
+    decisions.at(acquisition)
+    is Some({ delivery: @graph.Lookup(right, binding, _), .. }) else {
     return Err(ForeignCapture)
   }
   let task = right.consumer
-  guard next_captured_task(run) == Some(task) else { return Err(NotReady) }
   let join = @acquisition.keyed_join_step(binding.join)
   guard captured_operation_receiving_slot(run.graph, task, join, 0)
-    is Some(left) && left != right.input else {
+    is Some(left) &&
+    left != right.input else {
     return Err(ForeignCapture)
   }
   captured_task_input(
-    run, task, max_entries, max_name_bytes, input_index=left, borrow_managed~,
+    run,
+    task,
+    max_entries,
+    max_name_bytes,
+    input_index=left,
+    borrow_managed~,
   )
 }
 
