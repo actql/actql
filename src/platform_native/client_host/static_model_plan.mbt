@@ -195,10 +195,7 @@ fn StaticModelRead::select(
       } else {
         let described = settings.registrations.http
         guard settings.runtime is Some(runtime) &&
-          (
-            runtime.has_model_http_transport() ||
-            runtime.command_model_http_member is Some(_)
-          ) &&
+          runtime.has_model_http_transport() &&
           !described.is_empty() else {
           return Err(StaticUnavailable)
         }

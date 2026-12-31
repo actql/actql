@@ -473,17 +473,9 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
         .map_err(message => RequestStop(message))
       }
     }),
-    project_writes: match project {
-      Some(mock) =>
-        match mock.write_installations {
-          Some(writes) =>
-            Ok(Some((writes, native_mock_effect_record_bytes(installation)))) catch {
-              ClientStop(message) => Err(RequestStop(message))
-            }
-          None => Err(EffectPreparation(Construction(TargetUnavailable)))
-        }
-      None => Ok(None)
-    },
+    project_writes: project.bind(mock => {
+      mock.write_installations.map(writes => (writes, installation.store_record_bytes))
+    }),
     listings: self.original.file.model_listing_origins(
       project.bind(mock => mock.file_sources),
     ),
@@ -529,10 +521,9 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
       failure => {
         match failure {
           EffectPlanPreparation(issue) => EffectPreparation(issue)
-          ModelInstallationUnavailable(OperatorRoute) =>
-            RequestStop("LocalOriginalModelHttpEffectUnavailable")
-          ModelInstallationUnavailable(_)
-          | EffectModelPlanPreparation(MockRoute, Unsupported) =>
+          ProjectEffectRecordCodecUnavailable =>
+            RequestStop("LocalOriginalStoreRecordCodecUnavailable")
+          MockInstallationUnavailable | EffectModelPlanPreparation(MockRoute, Unsupported) =>
             RequestStop("LocalOriginalModelUnavailable")
           EffectModelPlanPreparation(_, issue) =>
             EffectPreparation(Compilation(EffectModelPreparation(issue)))

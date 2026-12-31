@@ -2506,7 +2506,8 @@ fn native_shared_file_effect_observes_and_previews(
     "2099-01-01T00:00:00.000Z",
     request=Some(request),
     source_inputs=inputs.files(),
-    writers=SelectedEffectWriters(
+    writers=@local_host.select_native_local_effect_writers(
+      preparation,
       ProjectEffectWriters(project.write_installations.unwrap()),
     ),
   )
@@ -3430,7 +3431,8 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     "2026-10-10T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
     source_inputs=inputs.files(),
-    writers=SelectedEffectWriters(
+    writers=@local_host.select_native_local_effect_writers(
+      preparation,
       ProjectEffectWriters(project.write_installations.unwrap()),
     ),
   )
@@ -4430,9 +4432,6 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let writers : @local_host.NativeLocalEffectWriters = SelectedEffectWriters(
-    ProjectEffectWriters(project.write_installations.unwrap()),
-  )
   let compile = fn(
     preparation,
     models,
@@ -4498,6 +4497,11 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     facility.arena.try_close().unwrap()
   }
   let (facility, preparation, borrow, prepared, models) = prepare()
+  let writers = @local_host.select_native_local_effect_writers(
+    preparation,
+    ProjectEffectWriters(project.write_installations.unwrap()),
+  )
+
   let direct = @run_host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
@@ -4539,7 +4543,13 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     (supplied_graphs, supplied_writers) in [
       ([], writers),
       (graphs, NoEffectWriters),
-      (graphs, SelectedEffectWriters(ProjectEffectWriters([]))),
+      (
+        graphs,
+        @local_host.select_native_local_effect_writers(
+          preparation,
+          ProjectEffectWriters([]),
+        ),
+      ),
     ] {
     try
       compile(preparation, models, supplied_graphs, sources, supplied_writers)

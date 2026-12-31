@@ -231,7 +231,9 @@ async fn InstalledLocalSubmission::run_file_effect(
         .prepare_sdk_mock_model_occurrence(occurrence)
         .map_err(issue => ModelWork(issue))
       }),
-      project_writes: Ok(sources.map(files => (files.effect_writes, max_bytes))),
+      project_writes: sources.map(files => {
+        (files.effect_writes, installation.store_record_bytes)
+      }),
       listings: self.file.model_listing_origins(
         sources.bind(files => files.listings),
       ),
@@ -276,7 +278,8 @@ async fn InstalledLocalSubmission::run_file_effect(
             EffectPlanPreparation(issue) => EffectPreparation(issue)
             EffectModelPlanPreparation(_, issue) =>
               EffectPreparation(Compilation(EffectModelPreparation(issue)))
-            ModelInstallationUnavailable(_) =>
+            ProjectEffectRecordCodecUnavailable => Configuration
+            MockInstallationUnavailable =>
               EffectPreparation(Compilation(ModelWorkUnavailable))
           }
         },

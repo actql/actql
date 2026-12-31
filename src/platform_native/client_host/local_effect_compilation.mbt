@@ -283,14 +283,38 @@ pub fn native_local_effect_request_identity(
 /// The adopted target originals used to select a normalization profile.
 /// The checked Source inventory never authorizes a mutation profile.
 pub(all) enum NativeLocalEffectWriters {
-  SelectedEffectWriters(NativeLocalSelectedEffectWriters)
+  SelectedEffectWriters(NativeLocalEffectWriterAdmission)
   NoEffectWriters
+}
+
+///|
+pub struct NativeLocalEffectWriterAdmission {
+  priv prepared : @host.PreparedClientEffectComputation
+  priv writers : NativeLocalSelectedEffectWriters
 }
 
 ///|
 pub(all) enum NativeLocalSelectedEffectWriters {
   RegisteredEffectWriters(NativeRegisteredEffectPlan)
   ProjectEffectWriters(Array[LocalProjectMockWriteInstallation])
+}
+
+///|
+/// Check the installed writers against this exact Effect before preparing any
+/// Model Graph. Compilation borrows the same admitted writers and Program.
+pub fn select_native_local_effect_writers(
+  preparation : NativeClientSubmittedPreparation,
+  writers : NativeLocalSelectedEffectWriters,
+) -> NativeLocalEffectWriters {
+  guard native_client_submitted_preparation(preparation)
+    is EffectComputation(prepared) else {
+    return NoEffectWriters
+  }
+  if writers is ProjectEffectWriters(installations) &&
+    !native_local_file_effect_writers_match(prepared, installations) {
+    return NoEffectWriters
+  }
+  SelectedEffectWriters({ prepared, writers, })
 }
 
 ///|
@@ -333,19 +357,22 @@ pub fn compile_native_local_effect(
     } nobreak {
       true
     })
-  let registered = writers is SelectedEffectWriters(RegisteredEffectWriters(_))
-  let file_mutation = match writers {
-    SelectedEffectWriters(RegisteredEffectWriters(_)) => true
-    SelectedEffectWriters(ProjectEffectWriters(installations)) =>
-      native_local_file_effect_writers_match(prepared, installations)
-    NoEffectWriters => false
+  let admitted = match writers {
+    SelectedEffectWriters(original) => {
+      guard physical_equal(original.prepared, prepared) else {
+        return Err(PreparationRequired)
+      }
+      Some(original.writers)
+    }
+    NoEffectWriters => None
   }
   let normalization = match
     @host.issue_prepared_client_effect_selected_normalization(
       prepared,
       allow_source_completion=true,
-      allow_file_mutation=file_mutation && matching_models,
-      allow_registered_command=registered && matching_models,
+      allow_file_mutation=admitted is Some(_) && matching_models,
+      allow_registered_command=admitted is Some(RegisteredEffectWriters(_)) &&
+        matching_models,
     ) {
     Ok(selected) => selected
     Err(Inventory(ProfileNotInstalled | CompletionObserved)) =>

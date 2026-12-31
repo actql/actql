@@ -950,14 +950,10 @@ pub fn NativeLocalPackagedRuntime::install_model_http_transport(
 pub fn NativeLocalPackagedRuntime::has_model_http_transport(
   self : Self,
 ) -> Bool {
-  self.model_http_transport is Some(_)
-}
-
-///|
-pub fn NativeLocalPackagedRuntime::has_native_model_http_transport(
-  self : Self,
-) -> Bool {
-  self.command_model_http_member is Some(_)
+  match self.model_transport {
+    NativeCommandModelTransport(_) => self.command_model_http_member is Some(_)
+    RuntimeWithoutNativeModelTransport => self.model_http_transport is Some(_)
+  }
 }
 
 ///|

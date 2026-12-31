@@ -645,6 +645,8 @@ pub fn saved_effect_file_application_capacity(Int32, @execution_relation.Executi
 
 pub fn saved_effect_file_next_phase_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
+pub fn select_native_local_effect_writers(NativeClientSubmittedPreparation, NativeLocalSelectedEffectWriters) -> NativeLocalEffectWriters
+
 pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteInstallation], String, String, String, String, binding_cid? : String?) -> LocalProjectMockWriteInstallation?
 
 pub fn select_native_local_registered_effect_inputs(@run_publication_host.PreparedClientEffectComputation) -> Result[NativeRegisteredEffectSelection, NativeLocalRegisteredEffectSelectionIssue]
@@ -2655,8 +2657,12 @@ pub struct NativeLocalEffectWriteValueRefusal {
   expected_type : String
 }
 
+pub struct NativeLocalEffectWriterAdmission {
+  // private fields
+}
+
 pub(all) enum NativeLocalEffectWriters {
-  SelectedEffectWriters(NativeLocalSelectedEffectWriters)
+  SelectedEffectWriters(NativeLocalEffectWriterAdmission)
   NoEffectWriters
 }
 
@@ -2705,7 +2711,7 @@ pub(all) struct NativeLocalFileEffectEnvironment[E] {
   runtime : NativeLocalPackagedRuntime?
   registrations : NativeLocalModelRegistrations
   mock : ((@run_publication_host.ClientInferOccurrence) -> Result[(@check_environment.ModelExecutionContract, NativeLocalEffectModelProvider), E])?
-  project_writes : Result[(Array[LocalProjectMockWriteInstallation], Int32)?, E]
+  project_writes : (Array[LocalProjectMockWriteInstallation], Int64)?
   listings : NativeLocalListingOrigins
 }
 
@@ -2771,7 +2777,8 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
 pub(all) enum NativeLocalFileEffectPreparationFailure {
   EffectPlanPreparation(NativeLocalEffectPreparationIssue)
   EffectModelPlanPreparation(NativeLocalModelRoute, NativeLocalFileEffectModelPlanIssue)
-  ModelInstallationUnavailable(NativeLocalModelRoute)
+  MockInstallationUnavailable
+  ProjectEffectRecordCodecUnavailable
 }
 
 pub(all) struct NativeLocalFileEffectRunOutcome {
@@ -3898,7 +3905,6 @@ pub fn NativeLocalPackagedRuntime::close(Self) -> Result[Unit, NativeLocalPackag
 pub fn NativeLocalPackagedRuntime::close_model_http_calls(Self) -> Result[Unit, NativeClientModelHttpIssue]
 pub fn NativeLocalPackagedRuntime::command_library_members(Self) -> Result[(@filesystem.NativeObservedComponentMember, @filesystem.NativeObservedComponentMember), NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::has_model_http_transport(Self) -> Bool
-pub fn NativeLocalPackagedRuntime::has_native_model_http_transport(Self) -> Bool
 pub fn NativeLocalPackagedRuntime::install_model_http_transport(Self, async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes?, () -> Bool, (() -> Unit) -> Unit) -> NativeModelCooperativeHttpObservation noraise) -> Bool
 pub fn NativeLocalPackagedRuntime::install_registered_model_transport(Self, NativeRegisteredSdkPorts) -> Bool
 pub fn NativeLocalPackagedRuntime::installed_assets(Self) -> Result[(@run_publication_host.ClientLocalProductAssets, @client_local_host.ClientInstalledSequenceContracts), NativeLocalPackagedRuntimeIssue]

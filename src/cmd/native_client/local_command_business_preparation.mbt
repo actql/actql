@@ -310,7 +310,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     .unwrap_or([][:]),
   )
   let model_route = model_registrations.pure_route(
-    http_available=runtime.physical.has_native_model_http_transport(),
+    http_available=runtime.physical.has_model_http_transport(),
     registered_available=false,
   )
   let (inputs, input_refusal, model_compilation) = match submitted {

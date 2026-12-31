@@ -7,7 +7,6 @@ priv enum NativeLocalEffectPreparationRoute {
     Array[LocalProjectMockWriteInstallation],
     Int32,
   )
-  EffectPreflightOnly(NativeRegisteredEffectInputs)
 }
 
 ///|
@@ -53,7 +52,7 @@ pub(all) struct NativeLocalFileEffectEnvironment[E] {
     (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
     E,
   ])?
-  project_writes : Result[(Array[LocalProjectMockWriteInstallation], Int32)?, E]
+  project_writes : (Array[LocalProjectMockWriteInstallation], Int64)?
   listings : NativeLocalListingOrigins
 }
 
@@ -87,17 +86,8 @@ pub(all) enum NativeLocalEffectPreparationIssue {
 pub(all) enum NativeLocalFileEffectPreparationFailure {
   EffectPlanPreparation(NativeLocalEffectPreparationIssue)
   EffectModelPlanPreparation(NativeLocalModelRoute, NativeLocalFileEffectModelPlanIssue)
-  ModelInstallationUnavailable(NativeLocalModelRoute)
-}
-
-///|
-fn NativeLocalPackagedRuntime::file_effect_model_http_installed(
-  self : Self,
-) -> Bool {
-  match self.model_transport {
-    NativeCommandModelTransport(_) => self.has_native_model_http_transport()
-    RuntimeWithoutNativeModelTransport => self.has_model_http_transport()
-  }
+  MockInstallationUnavailable
+  ProjectEffectRecordCodecUnavailable
 }
 
 ///|
@@ -125,20 +115,43 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
     return Err(refuse(EffectPlanPreparation(Original)))
   }
   let refuse_effect = issue => refuse(EffectPlanPreparation(issue))
+  let (route, selected_writers) = match registered {
+    Some(plan) => {
+      guard environment.runtime is Some(runtime) else {
+        return Err(refuse_effect(Runtime))
+      }
+      match
+        runtime.registered_file_effect_route_in_original_read(plan, source_inputs) {
+        Ok(route) => (route, RegisteredEffectWriters(plan))
+        Err(issue) => return Err(refuse_effect(issue))
+      }
+    }
+    None => {
+      guard environment.project_writes is Some((writes, record_bytes)) else {
+        return Err(refuse_effect(ImplementationUnavailable))
+      }
+      guard record_bytes > 0L && record_bytes <= 2147483647L else {
+        return Err(refuse(ProjectEffectRecordCodecUnavailable))
+      }
+      (
+        ProjectFileEffect(source_inputs, writes, record_bytes.to_int()),
+        ProjectEffectWriters(writes),
+      )
+    }
+  }
+  let writers = select_native_local_effect_writers(material.preparation, selected_writers)
+  guard writers is SelectedEffectWriters(_) else {
+    return Err(refuse_effect(ImplementationUnavailable))
+  }
   let models = match environment.registrations.effect_route(
     @host.prepared_client_effect_infer_count(prepared),
     http_available=environment.runtime is Some(runtime) &&
-      runtime.file_effect_model_http_installed(),
+      runtime.has_model_http_transport(),
   ) {
     Ok(None) => []
     Ok(Some(OperatorRoute)) => {
       guard environment.runtime is Some(runtime) else {
         return Err(refuse_effect(Compilation(ModelWorkUnavailable)))
-      }
-      if runtime.model_transport is NativeCommandModelTransport(_) &&
-        registered is None &&
-        environment.project_writes is Ok(None) {
-        return Err(refuse(ModelInstallationUnavailable(OperatorRoute)))
       }
       match
         self.prepare_file_effect_http_models(
@@ -159,7 +172,7 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
     }
     Ok(Some(MockRoute)) => {
       guard environment.mock is Some(select) else {
-        return Err(refuse(ModelInstallationUnavailable(MockRoute)))
+        return Err(refuse(MockInstallationUnavailable))
       }
       match
         prepare_native_local_file_effect_mock_models(
@@ -181,29 +194,10 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
       return Err(refuse_effect(Compilation(ModelRegistrationConflict)))
     Err(issue) => return Err(refuse_effect(Compilation(issue)))
   }
-  let route = match registered {
-    Some(plan) => {
-      guard environment.runtime is Some(runtime) else {
-        return Err(refuse_effect(Runtime))
-      }
-      match
-        runtime.registered_file_effect_route_in_original_read(plan, source_inputs) {
-        Ok(route) => route
-        Err(issue) => return Err(refuse_effect(issue))
-      }
-    }
-    None =>
-      match environment.project_writes {
-        Ok(Some((writes, max_bytes))) =>
-          ProjectFileEffect(source_inputs, writes, max_bytes)
-        Ok(None) => EffectPreflightOnly(source_inputs)
-        Err(issue) => return Err(issue)
-      }
-  }
   in_preparation(() => {
     self
     .prepare_effect_work_in_request(
-      parent, input, body, contracts, material, route, models, custody, principal,
+      parent, input, body, contracts, material, route, writers, models, custody, principal,
       clock,
     )
     .map_err(refuse_effect)
@@ -221,6 +215,7 @@ fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
   contracts : @local.ClientInstalledSequenceContracts,
   material : NativeLocalEffectPreparationMaterial,
   route : NativeLocalEffectPreparationRoute,
+  writers : NativeLocalEffectWriters,
   models : Array[NativeLocalEffectModelInput],
   custody : NativeLocalEffectPreparationCustody,
   principal : String,
@@ -233,18 +228,9 @@ fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
     return Err(Original)
   }
   let request = material.request
-  let (source_inputs, writers) = match route {
-    RegisteredFileEffect(original) =>
-      (
-        original.inputs.files(),
-        SelectedEffectWriters(RegisteredEffectWriters(original.plan)),
-      )
-    ProjectFileEffect(original, installations, _) =>
-      (
-        original.files(),
-        SelectedEffectWriters(ProjectEffectWriters(installations)),
-      )
-    EffectPreflightOnly(original) => (original.files(), NoEffectWriters)
+  let source_inputs = match route {
+    RegisteredFileEffect(original) => original.inputs.files()
+    ProjectFileEffect(original, _, _) => original.files()
   }
   let compiled = @local.construct_request_effect_materials(
     parent,
@@ -321,7 +307,6 @@ fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
       }
       result.map_err(issue => Adoption(issue))
     }
-    EffectPreflightOnly(_) => return Err(ImplementationUnavailable)
   }
   adopted.map(pair => (custody.retain_run)(pair.1))
 }
