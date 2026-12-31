@@ -78,8 +78,12 @@ const largeModelApprovalEntry = selection === '--project-model-approval-large-fi
   extra.length === 1 && (extra[0] === 'cli' || extra[0] === 'sdk') ? extra[0] : undefined;
 const engineAcceptanceOutput = selection === '--engine-public-acceptance' &&
   extra.length === 1 && (extra[0] === 'result' || extra[0] === 'store') ? extra[0] : undefined;
+const internalResult = selection === '--engine-internal-result' && extra.length === 2 &&
+  (extra[0] === 'cli' || extra[0] === 'local' || extra[0] === 'https') &&
+  (extra[1] === '100' || extra[1] === '1000')
+  ? {transport: extra[0], rows: extra[1] === '100' ? 100 : 1000} as const : undefined;
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeModelApprovalEntry !== undefined ||
-  engineAcceptanceOutput !== undefined) &&
+  engineAcceptanceOutput !== undefined || internalResult !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
@@ -97,6 +101,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
     selection === '--engine-public-acceptance' ||
+    selection === '--engine-internal-result' && internalResult !== undefined ||
     selection === '--interop-with-installed-run-shapes' ||
     selection === '--joined-https-model-lease' ||
     selection === '--saved-result-read-geometry' || selection === '--local-file-predicates' ||
@@ -5424,10 +5429,12 @@ async function runPhase() {
       console.log(JSON.stringify({physicalStarts}));
       return;
     }
-    explained = await client.explain(original, format ? {format} : undefined);
-    assert.equal(explained.plan.provider_io, 0);
-    assert.deepEqual(explained.context.items.filter(item => item.kind === 'model_task').map(item => item.task_id),
-      Array(Number(modelOccurrences)).fill('model-task:first.v1'));
+    if (!acceptance?.internalResult) {
+      explained = await client.explain(original, format ? {format} : undefined);
+      assert.equal(explained.plan.provider_io, 0);
+      assert.deepEqual(explained.context.items.filter(item => item.kind === 'model_task').map(item => item.task_id),
+        Array(Number(modelOccurrences)).fill('model-task:first.v1'));
+    }
     requireAdoptedModelCheck(checked, journal);
     assert.equal(physicalStarts, 0);
     if (format) await client.run(original, {format, submissionRef});
@@ -5452,7 +5459,7 @@ async function runPhase() {
     assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [[kind, checkpoint]]);
     if (phase === 'submit') {
       console.log(JSON.stringify({submissionRef, ref: run.ref, runId: waiting.run_id, checkpoint,
-        ...(acceptance ? {explained, waitingPlan: await run.explain()} : {})}));
+        ...(acceptance && !acceptance.internalResult ? {explained, waitingPlan: await run.explain()} : {})}));
     } else {
       const reviewer = ${JSON.stringify(projectFileStoreReviewer)};
       const keyFile = effect ? join(homedir(), '.config', 'actql', reviewer.privateKeyFile)
@@ -5527,7 +5534,8 @@ async function runPhase() {
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, true);
     const rows = await run.result('answer').all();
-    const savedPlan = acceptance || project.endsWith('-values-file-store') ? await run.explain() : undefined;
+    const savedPlan = acceptance && !acceptance.internalResult || project.endsWith('-values-file-store')
+      ? await run.explain() : undefined;
     if (phase === 'cold') assert.equal(physicalStarts, 0);
     console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, savedPlan, rows: project.endsWith('-file-store')
       ? rows.map(row => ({name: row.name, row_count: Number(row.row_count), size_bytes: Number(row.size_bytes),
@@ -5696,7 +5704,8 @@ const valuesModelStoreJsonProgram = {
 
 type EngineAcceptanceTransport = 'cli' | 'local' | 'https';
 const engineAcceptanceRows = [1, 200, 400, 1000] as const;
-type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number];
+type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number] | 100;
+  internalResult?: true;
   outcome: 'success' | 'cancel' | 'capacity' | 'reply-loss' | 'revoked' | 'restart-after-settlement'};
 const engineRowName = (id: number) => 'engine-row-' + id;
 const engineComputedTextSuffix = ':computed';
@@ -5818,6 +5827,60 @@ function checkEngineRunPlan(
   assert.equal(content.length, 1, 'Exactly one SERIALIZE task');
   assert.notEqual(model[0].task, content[0].task, 'INFER and SERIALIZE have separate task owners');
   return {infer: model[0].task, serialize: content[0].task};
+}
+
+function readEngineInternalPlan(journal: string, runDefinitionCid: string) {
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const rows = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
+    assert.equal(rows.length, 1);
+    const run = JSON.parse(Buffer.from(rows[0].body as Uint8Array).toString('utf8'));
+    assert.equal(JSON.parse(run.run_definition).run_definition_cid, runDefinitionCid);
+    const observation = JSON.parse(run.run_observation_originals);
+    const {plan_view: planViewWire} = JSON.parse(observation.plan);
+    const planView = JSON.parse(planViewWire) as EngineRunPlan['plan_view'];
+    const attempts = database.prepare(`
+      SELECT record_key, revision, body FROM actql_records
+      WHERE namespace = 'client_run_execution_decisions' ORDER BY record_key
+    `).all().map(row => {
+      const [digest, owner, wire, ...extra] = Buffer.from(row.body as Uint8Array).toString('utf8').split('\n');
+      assert.equal(extra.length, 0);
+      assert.equal(owner, runDefinitionCid);
+      assert.equal(digest, createHash('sha256').update(owner + '\n' + wire).digest('hex'));
+      assert.equal(row.revision, 0);
+      const attempt = JSON.parse(wire) as EngineTaskAttempt;
+      assert(String(row.record_key).endsWith(`:${attempt.task}:${attempt.attempt}`));
+      return attempt;
+    });
+    assert.equal(new Set(attempts.map(attempt => attempt.task)).size, attempts.length);
+    assert(attempts.every(attempt => attempt.attempt === 1));
+    return {planView, attempts};
+  } finally {
+    database.close();
+  }
+}
+
+function checkEngineInternalTasks(
+  journal: string,
+  runDefinitionCid: string,
+  waiting: ReturnType<typeof readEngineInternalPlan>,
+) {
+  const saved = readEngineInternalPlan(journal, runDefinitionCid);
+  assert.deepEqual(saved.planView, waiting.planView);
+  const taskFor = (operator: string) => {
+    const steps = saved.planView.logical_map.steps.filter(step => step.operator === operator);
+    assert.equal(steps.length, 1, operator);
+    const occurrences = saved.attempts.flatMap(attempt =>
+      attempt.logical_step_ids.filter(id => id === steps[0].step_id).map(() => attempt.task));
+    assert.equal(occurrences.length, 1, operator);
+    return occurrences[0];
+  };
+  const filter = taskFor('filter');
+  const infer = taskFor('infer');
+  const serialize = taskFor('serialize');
+  assert(filter < infer && infer < serialize);
+  assert(waiting.attempts.some(attempt => attempt.task === filter));
+  return {filter, infer, serialize};
 }
 
 function readEnginePublicationReceipt(journal: string, runDefinitionCid: string) {
@@ -6465,6 +6528,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         let advancePid: number | undefined;
         let checkpointCid: string | undefined;
         let runDefinitionCid: string | undefined;
+        let internalWaitingPlan: ReturnType<typeof readEngineInternalPlan> | undefined;
         let modelApprovalPid: number | undefined;
         let settlementRestart: {cutPid: number; observerPid: number; saved: ReturnType<typeof readOriginalModelCalls>} | undefined;
         let verifyStoreReviewRetired: ReturnType<ReturnType<typeof observeEffectRetirement>> | undefined;
@@ -6511,26 +6575,28 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             report.push({projectModelApprovalCheck: unitName});
             continue;
           }
-          const modelExplain = await native('explain', '--format', format, '--program-file', basename(program), '--explanation-json');
-          explainedPlan = modelExplain.value;
-          assert.equal(modelExplain.value.plan.provider_io, 0);
-          if (store || valuesResult) {
-            const {plan, facts} = modelExplain.value;
-            assert.equal(plan.version, store ? 'actql-effectful-static-plan-view/0.1' : 'actql-plan-view/0.1');
-            const map = (store ? plan.computation.plan_view : plan).logical_map;
-            const serialization = map.steps.filter((step: {operator: string | null}) => step.operator === 'serialize');
-            assert.equal(serialization.length, 1);
-            const [step] = serialization;
-            const fact = facts.steps.find((candidate: {step_id: string}) => candidate.step_id === step.step_id);
-            const portIds = (role: string) => step.ports
-              .filter((port: {role: string}) => port.role === role).map((port: {port_id: string}) => port.port_id);
-            assert.equal(facts.logical_map_cid, map.self_cid);
-            assert.equal(fact?.operator, 'serialize');
-            assert.deepEqual(fact.input_ports, portIds('input'));
-            assert.deepEqual(fact.output_ports, portIds('output'));
+          if (!acceptance?.internalResult) {
+            const modelExplain = await native('explain', '--format', format, '--program-file', basename(program), '--explanation-json');
+            explainedPlan = modelExplain.value;
+            assert.equal(modelExplain.value.plan.provider_io, 0);
+            if (store || valuesResult) {
+              const {plan, facts} = modelExplain.value;
+              assert.equal(plan.version, store ? 'actql-effectful-static-plan-view/0.1' : 'actql-plan-view/0.1');
+              const map = (store ? plan.computation.plan_view : plan).logical_map;
+              const serialization = map.steps.filter((step: {operator: string | null}) => step.operator === 'serialize');
+              assert.equal(serialization.length, 1);
+              const [step] = serialization;
+              const fact = facts.steps.find((candidate: {step_id: string}) => candidate.step_id === step.step_id);
+              const portIds = (role: string) => step.ports
+                .filter((port: {role: string}) => port.role === role).map((port: {port_id: string}) => port.port_id);
+              assert.equal(facts.logical_map_cid, map.self_cid);
+              assert.equal(fact?.operator, 'serialize');
+              assert.deepEqual(fact.input_ports, portIds('input'));
+              assert.deepEqual(fact.output_ports, portIds('output'));
+            }
+            assert.deepEqual(modelExplain.value.context.items.filter((item: {kind: string}) => item.kind === 'model_task')
+              .map((item: {task_id: string}) => item.task_id), Array(expectedModelOccurrences).fill('model-task:first.v1'));
           }
-          assert.deepEqual(modelExplain.value.context.items.filter((item: {kind: string}) => item.kind === 'model_task')
-            .map((item: {task_id: string}) => item.task_id), Array(expectedModelOccurrences).fill('model-task:first.v1'));
           requireAdoptedModelCheck(modelCheck.value, journal);
           assert.equal(modelSends, before);
           assert.equal(restGets, 0);
@@ -6543,13 +6609,14 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.equal(modelSends, before);
           if (signedStore || storeRefusal) await checkUnwritten();
           else if (store || valuesResult) assert.deepEqual(await readdir(destination), []);
-          if (valuesStore || acceptance) {
+          if (valuesStore || acceptance && !acceptance.internalResult) {
             initialPlan = await native('explain', '--run', runId, '--json');
             assert.equal(modelSends, before);
             assert.deepEqual(await readdir(destination), []);
           }
           if (acceptance) {
             ({checkpointCid, runDefinitionCid} = retainedCheckpoint(runId));
+            if (acceptance.internalResult) internalWaitingPlan = readEngineInternalPlan(journal, runDefinitionCid);
             assert(readModelApprovalSourceReservations(project, checkpointCid).length > 0,
               'The original waiting Model owns its selected CSV evidence');
             assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
@@ -6603,7 +6670,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             continue;
           }
           submitted = await sdk('submit', program);
-          if (acceptance) {
+          if (acceptance && !acceptance.internalResult) {
             explainedPlan = submitted.value.explained;
             initialPlan = {pid: submitted.pid, value: submitted.value.waitingPlan};
           }
@@ -6614,6 +6681,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           else if (store || valuesResult) assert.deepEqual(await readdir(destination), []);
           if (acceptance) {
             ({checkpointCid, runDefinitionCid} = retainedCheckpoint(runId));
+            if (acceptance.internalResult) internalWaitingPlan = readEngineInternalPlan(journal, runDefinitionCid);
             assert.equal(runDefinitionCid, submitted.value.ref.runDefinitionCid);
             assert(readModelApprovalSourceReservations(project, checkpointCid).length > 0,
               'The original waiting Model owns its selected CSV evidence');
@@ -6833,8 +6901,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         if (beforeColdStore) assert.deepEqual(storeEvidence(), beforeColdStore);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
         let planPid: number | undefined;
-        let engineTasks: ReturnType<typeof checkEngineRunPlan> | undefined;
-        if (valuesStore || acceptance) {
+        let engineTasks: ReturnType<typeof checkEngineRunPlan> | ReturnType<typeof checkEngineInternalTasks> | undefined;
+        if (acceptance?.internalResult) {
+          assert(runDefinitionCid && internalWaitingPlan);
+          engineTasks = checkEngineInternalTasks(journal, runDefinitionCid, internalWaitingPlan);
+          await checkUnwritten();
+        }
+        if (valuesStore || acceptance && !acceptance.internalResult) {
           const saved = entry === 'cli' ? await native('explain', '--run', runId, '--json') : cold;
           planPid = saved.pid;
           assert.notEqual(planPid, submitted.pid);
@@ -6893,7 +6966,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert(verifyStoreReviewRetired);
             verifyStoreReviewRetired('succeeded');
           }
-          const evidence = {enginePublicAcceptance: engineAcceptanceLabel(acceptance, store),
+          const label = engineAcceptanceLabel(acceptance, store);
+          const evidence = {...(acceptance.internalResult ? {engineInternalResult: label} : {enginePublicAcceptance: label}),
             sourceSha, status: 'passed', ...verified, tasks: engineTasks,
             contentCid: expectedContentCid, rows: acceptance.rows, replacedFiles: store ? 1 : 0,
             retainedExecutionDecisions,
@@ -7636,6 +7710,12 @@ try {
     if (failures.length) throw new AggregateError(failures, 'Installed Model egress and filtered CSV recovery failed');
   } else if (selection === '--values-model-store') {
     await checkProjectModelApproval('values-store');
+  } else if (internalResult) {
+    await checkProjectModelApproval('all', [], undefined, {
+      entry: internalResult.transport === 'cli' ? 'cli' : 'sdk',
+      input: 'csv', intermediates: 1, store: false,
+      acceptance: {...internalResult, outcome: 'success', internalResult: true},
+    });
   } else if (selection === '--engine-public-acceptance') {
     await checkEnginePublicAcceptance(engineAcceptanceOutput);
   } else if (selection === '--model-unit-imports') {
