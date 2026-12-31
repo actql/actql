@@ -1112,6 +1112,7 @@ async fn check_whole_source_publication_fixture(
     let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
     let committed : Array[Int32] = []
     let notifications : Array[Int32] = []
+    let boundaries : Ref[Int32] = Ref(0)
     let after_commit : async (Int32) -> Bool noraise = task => {
       guard @strategy.captured_task_completed(dag, task) else { return false }
       committed.push(task)
@@ -1127,6 +1128,12 @@ async fn check_whole_source_publication_fixture(
         if elapsed is Some(_) {
           notifications.push(task)
         }
+      }),
+      with_task_boundary_turn=Some((task, enter) => {
+        guard task == 0 else { return false }
+        boundaries.val += 1
+        enter()
+        true
       }),
       after_commit=Some(after_commit),
     )
@@ -1152,6 +1159,9 @@ async fn check_whole_source_publication_fixture(
       assert_true(@row_source_host.row_capture_source(capture) is Ok(_))
       return None
     }
+    // An ordered receipt crosses only commit. Whole input also starts the
+    // checked host task, where the same Sort/Take runs once.
+    assert_eq(boundaries.val, if pushed { 1 } else { 2 })
     assert_eq(committed, [0])
     assert_eq(notifications, [0])
     if ordered_attempt is StopAfterOrderedAttempt {

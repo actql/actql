@@ -867,10 +867,33 @@ pub fn prepare_installed_pending_source_scope(
     guard plan.graph.task_source_decisions(task) is Ok(receiving) else {
       return Err(UnsupportedGraph)
     }
-    for index, acquisition in receiving {
-      if index != 0 && !require_current() {
+    let lookup = receiving.iter().find_first(acquisition => {
+      decisions.at(acquisition) is Some(decision) &&
+      decision.delivery is @graph.Lookup(_, _, _)
+    })
+    let order = match lookup {
+      None => receiving.iter()
+      Some(selected) => {
+        guard decisions.lookup_left_acquisitions(selected) is Some(left) else {
+          return Err(UnsupportedGraph)
+        }
+        // The binding stores a set of left Sources. Only the receiving Task's
+        // own pending direct inputs can run here; an earlier Task's output
+        // remains an ordinary checked dependency edge.
+        let needed = acquisition => left.iter().any(original => original == acquisition)
+        receiving.iter().filter(needed)
+        .concat([selected].iter())
+        .concat(receiving.iter().filter(acquisition => {
+          acquisition != selected && !needed(acquisition)
+        }))
+      }
+    }
+    let mut received = 0
+    for acquisition in order {
+      if received != 0 && !require_current() {
         return Err(Fenced)
       }
+      received += 1
       guard decisions.at(acquisition) is Some(decision) else {
         return Err(UnsupportedGraph)
       }
@@ -881,7 +904,12 @@ pub fn prepare_installed_pending_source_scope(
       }
       match result {
         Ok(InputsSupplied) => ()
-        Ok(ReceivedTask(_) as receipt) => return Ok(receipt)
+        Ok(ReceivedTask(_) as receipt) => {
+          guard received == receiving.length() else {
+            return Err(UnsupportedGraph)
+          }
+          return Ok(receipt)
+        }
         Err(issue) => return Err(issue)
       }
     }
