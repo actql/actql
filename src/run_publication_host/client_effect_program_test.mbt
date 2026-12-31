@@ -1350,27 +1350,10 @@ test "two independent acquisitions retain the checked Effect graph owner" {
     let admission = @run_publication_host.client_effect_allowed_run_admission(
       allowed,
     )
-    let run = @run_publication_host.bind_client_effect_compiled_run(
-      prepared, allowed, definition,
-    ).unwrap()
-    let ledger = @resources.create_ledger({
-      planning_work: 100000,
-      attempts: 32,
-      holdings: 32,
-      transfer_bytes: 1000000L,
-      retained_bytes: 1000000L,
-      execution_bytes: 1000000L,
-    }).unwrap()
-    // Both acquisition Results belong to the static dependency closure.
-    // The empty capture list fails the existing multi-capture arity guard;
-    // it cannot substitute for either of the two original Source captures.
     assert_true(
-      @run_publication_host.open_prepared_multi_captured_client_effect_run(
-        run,
-        [],
-        ledger,
-      )
-      is Err(Run(@strategy.UnsupportedGraph)),
+      @run_publication_host.bind_client_effect_compiled_run(
+        prepared, allowed, definition,
+      ) is Ok(_),
     )
     let occurrences = @run_publication_host.select_client_effect_direct_acquisition_occurrences(
       prepared, 1000000,

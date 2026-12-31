@@ -275,21 +275,7 @@ test "captured JOIN INFER Result retains its original intermediate producer in a
     allowed, "namespace-a", "intermediate-infer-result", "2026-10-20T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let run = bind_client_effect_compiled_run(owner, allowed, definition).unwrap()
-  let ledger = @resources.create_ledger({
-    planning_work: 100000,
-    attempts: 32,
-    holdings: 32,
-    transfer_bytes: 1000000L,
-    retained_bytes: 1000000L,
-    execution_bytes: 1000000L,
-  }).unwrap()
-  // Complete dependency traversal must retain both exact Result producers.
-  // The empty capture list fails the existing arity check before capture identity.
-  assert_true(
-    open_prepared_multi_captured_client_effect_run(run, [], ledger)
-    is Err(Run(@strategy.UnsupportedGraph)),
-  )
+  assert_true(bind_client_effect_compiled_run(owner, allowed, definition) is Ok(_))
   let foreign = captured_infer_result_fixture().0
   assert_true(
     issue_prepared_client_effect_compilation(

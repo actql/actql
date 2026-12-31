@@ -1054,6 +1054,17 @@ fn combined_source_unit_completed_fixture(
     }
   })
   let (selected, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let before_open = @resources.ledger_usage(ledger)
+  assert_true(
+    @strategy.open_source_inputs_effect_run_dag(
+      prepared_client_effect_run_graph(bound),
+      selected,
+      [],
+      ledger,
+    )
+    is Err(ForeignCapture),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before_open)
   let run = @strategy.open_source_inputs_effect_run_dag(
     prepared_client_effect_run_graph(bound),
     selected,

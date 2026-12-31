@@ -657,20 +657,6 @@ pub fn open_prepared_source_free_client_effect_run(
 }
 
 ///|
-/// The two acquisition owners transfer their existing ledger and original
-/// captures; opening Compute must not re-account them on a fresh ledger.
-pub fn open_prepared_multi_captured_client_effect_run(
-  value : PreparedClientEffectRun,
-  sources : Array[(Int32, @query.CapturedInputSource)],
-  ledger : @resources.Ledger,
-) -> Result[@strategy.CapturedEffectRunDAG, ClientRunOpenIssue] {
-  @strategy.open_multi_captured_effect_run_dag(value.checked, sources, ledger).map_err(issue => {
-      Run(issue)
-    },
-  )
-}
-
-///|
 /// Compile an Effectful task through the same checked Local lowering as an
 /// Effect-free task, without discarding its static Effect owner.
 pub fn prepare_client_effect_task_sequence(
