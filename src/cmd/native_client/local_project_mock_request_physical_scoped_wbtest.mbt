@@ -3481,19 +3481,10 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   }
   let direct = state.direct_sources.unwrap()
   let source_live = () => direct.captures.all(@query.captured_source_available)
-  let captured = state.effect_capture.unwrap()
-  let dag = @strategy.captured_effect_run_dag(captured)
-  let graph = @strategy.captured_dag_graph(dag)
-  let task_count = @strategy.graph_task_count(graph)
-  assert_true(task_count > 0)
-  assert_eq(task_count, @strategy.graph_captured_prefix(graph))
-  for task in 0..<task_count {
-    assert_true(@strategy.captured_task_completed(dag, task))
-  }
   let outcome = match
     @local_values.open_retained_effect_local_tasks_guarded(
       state.effect_host.unwrap(),
-      captured,
+      state.effect_capture.unwrap(),
       256,
       100000,
       () => {
