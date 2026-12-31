@@ -1440,8 +1440,11 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
     @builtin.configured_host_driver(value.setup),
   )
   let pins = @strategy.pin_captured_completed_unit_results(run, 0, 1, 1000).unwrap()
+  let alternate = @strategy.pin_captured_completed_unit_results(run, 0, 1, 1000).unwrap()
   let original = @strategy.captured_completed_unit_result_at(pins, 0).unwrap()
-  assert_false(@strategy.captured_any_result_borrow_requires_managed_export(original))
+  assert_false(
+    @strategy.captured_any_result_borrow_requires_managed_export(original),
+  )
   let exported = Ref(None)
   let granted = Ref(None)
   let capacity_refused = Ref(false)
@@ -1453,39 +1456,71 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
   assert_eq(@strategy.data_edge_consumer(edge), expect)
   assert_eq(@strategy.data_edge_producer(edge), 0)
   let scope = prepare_installed_whole_source_values_scope(
-    value.owner, value.plan.prepared, value.plan.request, value.setup,
-    64, 1000, () => true,
+    value.owner,
+    value.plan.prepared,
+    value.plan.request,
+    value.setup,
+    64,
+    1000,
+    () => true,
     prepare_task=Some((task, selected) => {
       guard task == expect && exported.val is None else { return Err(Fenced) }
-      let open_result = (unit, fund) => prepare_local_unit_result_export(
-        selected, value.owner, value.plan.prepared, value.plan.request, unit,
-        pins, 0, 64, 1000, fund,
-      )
+      let open_result = (unit, fund) => {
+        prepare_local_unit_result_export(
+          selected,
+          value.owner,
+          value.plan.prepared,
+          value.plan.request,
+          unit,
+          pins,
+          0,
+          64,
+          1000,
+          fund,
+        )
+      }
       let one_short = capacity => {
         let retained = @execution.execution_capacity_retained_bytes(capacity)
         let executing = @execution.execution_capacity_execution_bytes(capacity)
         let available = @resources.ledger_limits(value.ledger).retained_bytes -
-          before.held_bytes - before.reserved_retention_bytes
+          before.held_bytes -
+          before.reserved_retention_bytes
         guard available >= retained &&
-          @resources.reserve_capacity(value.ledger, available - retained + 1L, 0L)
+          @resources.reserve_capacity(
+            value.ledger,
+            available - retained + 1L,
+            0L,
+          )
           is Ok(blocker) else {
           return false
         }
         let blocked = @resources.ledger_usage(value.ledger)
-        let attempt = @resources.reserve_capacity(value.ledger, retained, executing)
+        let attempt = @resources.reserve_capacity(
+          value.ledger,
+          retained,
+          executing,
+        )
         let unchanged = @resources.ledger_usage(value.ledger) == blocked
         if attempt is Ok(token) {
           @resources.settle_capacity(value.ledger, token) |> ignore
         }
-        let released = @resources.settle_capacity(value.ledger, blocker) is Ok(_)
-        capacity_refused.val = attempt is Err(RetentionLimit) && unchanged && released
+        let released = @resources.settle_capacity(value.ledger, blocker)
+          is Ok(_)
+        // The blocker legitimately records a new peak. Every live counter
+        // must return to its original value after the refusal and release.
+        capacity_refused.val = attempt is Err(RetentionLimit) &&
+          unchanged &&
+          released &&
+          @resources.ledger_usage(value.ledger) ==
+          { ..before, peak_retention_bytes: blocked.peak_retention_bytes, }
         false
       }
-      guard open_result(1, _ => abort("a foreign Unit cannot reserve Result capacity"))
+      guard open_result(1, _ => {
+          abort("a foreign Unit cannot reserve Result capacity")
+        })
         is Err(ForeignOriginal) &&
         open_result(0, one_short) is Err(Capacity) &&
-        capacity_refused.val &&
-        @resources.ledger_usage(value.ledger) == before else {
+        capacity_refused.val else {
         return Err(MissingOutput)
       }
       let funded = capacity => {
@@ -1502,13 +1537,27 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
           Err(_) => false
         }
       }
-      guard open_result(0, funded) is Ok(result) else { return Err(MissingOutput) }
+      guard open_result(0, funded) is Ok(result) else {
+        return Err(MissingOutput)
+      }
       exported.val = Some(result)
       guard result.handoff() is Some(handoff) &&
-        @strategy.retain_captured_completed_unit_result_input(handoff, 0, 128, 4096)
+        @strategy.retain_captured_completed_unit_result_input(
+          handoff, 0, 128, 4096,
+        )
         is Ok((_, read)) &&
         @strategy.captured_completed_unit_result_input_matches(handoff, 0, read) &&
-        @strategy.retain_captured_completed_unit_result_input(handoff, 1, 128, 4096)
+        @strategy.captured_completed_unit_result_export_original(
+          handoff, pins, 0,
+        )
+        is Some(_) &&
+        @strategy.captured_completed_unit_result_export_original(
+          handoff, alternate, 0,
+        )
+        is None &&
+        @strategy.retain_captured_completed_unit_result_input(
+          handoff, 1, 128, 4096,
+        )
         is Err(ForeignCandidate) else {
         return Err(MissingOutput)
       }
@@ -1519,13 +1568,18 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
   let execution = drive_local_task_execution_scope(scope).unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
   let (handoff, read) = receiver.val.unwrap()
-  assert_true(@strategy.captured_completed_unit_result_input_retained(handoff, 0, read))
+  assert_true(
+    @strategy.captured_completed_unit_result_input_retained(handoff, 0, read),
+  )
   assert_eq(@resources.ledger_usage(value.ledger).attempts, before.attempts + 1)
   let result = exported.val.unwrap()
   result.close()
   assert_true(result.handoff() is None)
-  assert_false(@strategy.captured_completed_unit_result_input_retained(handoff, 0, read))
+  assert_false(
+    @strategy.captured_completed_unit_result_input_retained(handoff, 0, read),
+  )
   assert_true(@strategy.release_captured_completed_unit_results(pins))
+  assert_true(@strategy.release_captured_completed_unit_results(alternate))
   @resources.settle_capacity(value.ledger, granted.val.unwrap()).unwrap()
   assert_true(execution.close())
   close_installed_query_tasks_fixture(value)
