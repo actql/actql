@@ -13,14 +13,15 @@ fn client_whole_model_unit_sources_match(
   original : ClientWholeLocalUnitOriginal,
   call : ClientInferCallScope,
 ) -> Bool {
-  let inputs = original.sources.inputs
-  if call.sources.length() != inputs.length() ||
-    call.named_sources.length() != inputs.length() {
+  let ports = original.sources.observation_ports
+  if call.sources.length() != ports.length() ||
+    call.named_sources.length() != ports.length() {
     return false
   }
-  for index, input in inputs {
+  for index, port in ports {
+    let input = original.sources.inputs[port.0]
     if !physical_equal(call.sources[index], input.observation) ||
-      call.named_sources[index].0 != input.name ||
+      call.named_sources[index].0 != port.1 ||
       !physical_equal(call.named_sources[index].1, input.observation) ||
       !@publication.model_source_observation_matches_authority(
         input.observation,
@@ -92,11 +93,7 @@ pub fn issue_client_whole_model_unit_invocation(
     client_whole_local_unit_original_live(whole) &&
     client_whole_model_unit_sources_match(whole, call) &&
     client_infer_call_scope_matches(call, compiled.owner, call.input) &&
-    client_infer_composed_whole_sources_match_run(
-      sources,
-      run,
-      after_completion=true,
-    ) &&
+    client_infer_composed_sources_match_run(sources, run, true) &&
     original_current() &&
     client_whole_model_outcome_matches(call, outcome) &&
     call.whole_terminal is Recorded(_) &&
@@ -137,15 +134,12 @@ pub fn issue_client_whole_model_unit_invocation(
     observations.push(imported.cid)
   }
   for input in sources.inputs {
-    guard input.original is Whole(acquisition) else {
+    guard input.original_stage() is Some(stage) else {
       return Err(ForeignSourceObservation)
     }
-    let declaration = @acquisition.declaration(
-      @acquisition.mode_input(@acquisition.source_acquisition_mode(acquisition)),
-    )
-    // An earlier Unit's File provenance is carried by the exact imported
-    // Result. Only this Unit's declared Source is an immediate observation.
-    if declaration.stage_index == original.call.plan.occurrence.stage {
+    // Imported Source provenance is carried by the exact Result.
+    // Only this Unit's declared Source is an immediate observation.
+    if stage == original.call.plan.occurrence.stage {
       observations.push(
         @publication.model_source_observation_fields(input.observation).0,
       )

@@ -842,7 +842,7 @@ pub fn bind_whole_result_artifact_input(
   reader~ : @publication_host.ClientInferWholeResultReaderOriginal? = None,
 ) -> Result[Unit, Issue] {
   guard active.composed_sources is Some(sources) &&
-    @publication_host.client_infer_composed_whole_sources_original(
+    @publication_host.client_infer_composed_unkeyed_sources_original(
       sources,
       active.occurrence,
     ) &&

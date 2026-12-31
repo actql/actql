@@ -436,9 +436,10 @@ fn model_effect_imports_match(
       return false
     }
   }
-  for input in sources.inputs {
+  for (slot, name) in sources.observation_ports {
+    let input = sources.inputs[slot]
     if !scope.named_sources.any(entry => {
-        entry.0 == input.name && physical_equal(entry.1, input.observation)
+        entry.0 == name && physical_equal(entry.1, input.observation)
       }) ||
       !(model_effect_imported_source(original, input) ||
       model_effect_inline_source(program, occurrence.stage, input.original)) {

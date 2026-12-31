@@ -10,6 +10,7 @@ pub struct ClientInferCallScope {
   source : @publication.ModelSourceObservation?
   sources : Array[@publication.ModelSourceObservation]
   named_sources : Array[(String, @publication.ModelSourceObservation)]
+  priv source_ports : Array[(Int32, String)]
   result_inputs : Array[ClientInferResultArtifactInput]
   priv original_result_inputs : Array[ClientInferResultArtifactInput]
   priv saved_origin : ClientInferSavedCallScope?
@@ -39,10 +40,37 @@ fn ClientInferResultArtifactInput::matches_producer_sources(
 ) -> Bool {
   if self.original is Whole(artifact, _, _) {
     return sources is Some(tuple) &&
-      client_infer_composed_whole_sources_original(tuple, self.occurrence) &&
+      client_infer_composed_unkeyed_sources_original(tuple, self.occurrence) &&
       client_infer_whole_result_sources_match(artifact, tuple)
   }
   true
+}
+
+///|
+/// A Query-backed Model needs the same terminal proof when its checked output
+/// is imported by another Model. Standalone Query results keep their existing
+/// output custody; a mere authored Result name does not start a terminal claim.
+fn client_infer_requires_result_handoff(occurrence : ClientInferOccurrence) -> Bool {
+  let graph = occurrence.owner.graph
+  guard prepared_client_composed_infer_occurrences(occurrence.owner)
+    is Some(models) else {
+    return false
+  }
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if @strategy.data_edge_producer(edge) != occurrence.task ||
+      !(@strategy_view.graph_result_input_port(graph, index) is Ok(Some(_))) {
+      continue
+    }
+    let consumer = @strategy.data_edge_consumer(edge)
+    if models.any(model => {
+      model.task == consumer ||
+      client_infer_task_precedes(graph, consumer, model.task)
+    }) {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -51,7 +79,9 @@ fn client_infer_input_custody(
   sources : ClientInferComposedSources?,
 ) -> ClientInferCallScopeCustody {
   if sources is Some(tuple) &&
-    client_infer_composed_whole_sources_original(tuple, occurrence) {
+    client_infer_composed_unkeyed_sources_original(tuple, occurrence) &&
+    (client_infer_composed_whole_sources_original(tuple, occurrence) ||
+     client_infer_requires_result_handoff(occurrence)) {
     PendingWholeOutcome
   } else {
     OrdinaryInput
@@ -160,13 +190,10 @@ pub fn issue_client_infer_occurrence_call_scope(
     result_bindings.length(),
   )
   if sources is Some(value) && !all_result_inputs {
-    for index in 0..<value.inputs.length() {
-      let source = value.inputs[index]
-      if value.inputs
-        .iter()
-        .take(index)
-        .any(previous => previous.name == source.name) &&
-        !result_bindings.any(binding => binding.0 == source.name) {
+    for index, port in value.ports {
+      let name = port.1
+      if value.ports.iter().take(index).any(previous => previous.1 == name) &&
+        !result_bindings.any(binding => binding.0 == name) {
         // Ancestry alone cannot supply rows under a shared Result name.
         return Err(ForeignInput)
       }
@@ -221,11 +248,12 @@ pub fn issue_client_infer_occurrence_call_scope(
       @encode.string_value(writer, cid)
     }
     if !all_result_inputs && sources is Some(value) {
-      for input in value.inputs {
-        if result_bindings.any(binding => binding.0 == input.name) {
+      for (slot, name) in value.ports {
+        if result_bindings.any(binding => binding.0 == name) {
           continue
         }
-        @encode.key(writer, input.name)
+        let input = value.inputs[slot]
+        @encode.key(writer, name)
         @encode.string_value(
           writer,
           @publication.run_evidence_value_identity(input.logical),
@@ -316,6 +344,7 @@ pub fn issue_client_infer_occurrence_call_scope(
     },
     result_inputs: result_inputs.copy(),
     original_result_inputs: result_inputs,
+    source_ports: sources.map(tuple => tuple.observation_ports).unwrap_or([]),
     saved_origin: None,
     custody: client_infer_input_custody(occurrence, sources),
     whole_terminal: Unclaimed,
@@ -397,9 +426,7 @@ fn client_infer_call_scope_generation_available(
   if !value.result_inputs.all(original => {
       if original.original is Whole(artifact, _, _) &&
         !client_infer_whole_result_scope_sources_match(
-          artifact,
-          value.named_sources,
-          value.sources,
+          artifact, value.source_ports, value.named_sources, value.sources,
         ) {
         return false
       }
@@ -880,40 +907,20 @@ fn infer_scope_expected_direct_sources(
   if direct.scope_requires_source_observations() && original is None {
     return Err(ForeignInput)
   }
-  let program = @strategy.graph_program(owner.graph)
+  guard client_infer_direct_source_ports(occurrence, direct) is Ok(ports) else {
+    return Err(ForeignInput)
+  }
   let pipeline = @lower.pipeline(
     @lower.bound_preparation(occurrence.preparation),
   )
   let expected : Array[(String, @planning.QuerySourceEvidenceFacts)] = []
-  let expected_checks : Array[(String, @checked.SourceExecution)] = []
-  for check in direct.checks {
-    let source = @checked.source_execution_subject(check).source
-    let facts = @planning.selected_source_evidence_facts(source)
-    let name = model_effect_checked_source_port_name(
-      program,
-      occurrence.stage,
-      check,
-    )
-    if name is Some(name) &&
-      @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_)) &&
-      facts is Some(facts) &&
-      !expected_checks.any(entry => {
-        entry.0 == name &&
-        !model_effect_checks_share_result_port(
-          program,
-          occurrence.stage,
-          name,
-          entry.1,
-          check,
-        )
-      }) {
-      expected.push((name, facts))
-      expected_checks.push((name, check))
-    } else {
+  for (slot, name) in ports {
+    let source = @checked.source_execution_subject(direct.checks[slot]).source
+    guard @planning.selected_source_evidence_facts(source) is Some(facts) else {
       return Err(ForeignInput)
     }
+    expected.push((name, facts))
   }
-
   match checked_keyed_source_coordinates(owner, Some(occurrence)) {
     Ok(None) => ()
     Ok(Some((stage, input, join))) => {
@@ -1421,6 +1428,7 @@ pub fn restore_client_infer_call_scope(
     named_sources,
     result_inputs: result_inputs.copy(),
     original_result_inputs: result_inputs,
+    source_ports: sources.map(tuple => tuple.observation_ports).unwrap_or([]),
     saved_origin: Some(value),
     custody: client_infer_input_custody(occurrence, sources),
     whole_terminal: Unclaimed,

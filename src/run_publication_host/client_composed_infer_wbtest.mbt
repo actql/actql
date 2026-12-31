@@ -409,7 +409,7 @@ test "historical independent INFER scopes resolve the same checked Source by its
   )
   let sibling = bind_client_infer_composed_sibling(original, occurrences[1]).unwrap()
   assert_true(client_infer_composed_sources_matches(sibling, occurrences[1]))
-  assert_eq(sibling.inputs[0].name, "items")
+  assert_eq(sibling.ports[0].1, "items")
   assert_true(physical_equal(sibling.inputs[0].source, capture))
   assert_true(physical_equal(sibling.inputs[0].identity, identity))
   assert_true(
@@ -511,7 +511,7 @@ test "historical INFER source scope follows the original checked Result through 
     let admitted = admit(occurrence).unwrap()
     assert_true(client_infer_composed_sources_matches(admitted, occurrence))
     assert_eq(admitted.inputs.length(), 1)
-    assert_eq(admitted.inputs[0].name, resolved[0].0)
+    assert_eq(admitted.ports[0].1, resolved[0].0)
     assert_true(physical_equal(admitted.inputs[0].source, capture))
     assert_true(physical_equal(admitted.inputs[0].identity, identity))
     let foreign = prepare_effect_free_client_program(

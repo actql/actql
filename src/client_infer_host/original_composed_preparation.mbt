@@ -306,15 +306,8 @@ pub fn original_composed_model_journal_matches(
   active.plan is Some(original_plan) &&
   physical_equal(original_plan, plan) &&
   active.composed_sources is Some(sources) &&
-  (if compiled.compilation is @publication_host.Effects(_) {
-    @publication_host.client_infer_composed_unkeyed_sources_original(
-      sources,
-      active.occurrence,
-    )
-  } else {
-    @publication_host.client_infer_composed_whole_sources_original(
-      sources,
-      active.occurrence,
-    )
-  })
+  @publication_host.client_infer_composed_unkeyed_sources_original(
+    sources,
+    active.occurrence,
+  )
 }

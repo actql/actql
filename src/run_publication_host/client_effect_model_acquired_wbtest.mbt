@@ -43,6 +43,8 @@ test "Model acquired closure refuses foreign originals and missing acquisition p
   let sources : ClientInferComposedSources = {
     occurrence,
     inputs: [],
+    ports: [],
+    observation_ports: [],
     keyed: None,
   }
   let (foreign, foreign_scope, _) = model_local_invocation_fixture()

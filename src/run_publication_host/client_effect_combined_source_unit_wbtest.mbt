@@ -1564,7 +1564,7 @@ fn combined_source_unit_completed_fixture(
           "2026-11-11T00:00:02.000Z",
         ).unwrap()
         assert_eq(value.inputs.length(), 2)
-        assert_true(value.inputs.all(original => original.name == "rows"))
+        assert_eq(value.ports.map(port => port.1), ["rows", "rows"])
         assert_true(
           admit_client_infer_composed_sources_owned(
             occurrence,

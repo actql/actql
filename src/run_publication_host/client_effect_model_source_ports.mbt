@@ -137,24 +137,6 @@ fn model_effect_inline_source(
 }
 
 ///|
-// Resolve a declared Source to the original consumer port. Imported Result
-// identity and Source ancestry remain distinct; the physical input kernel
-// separately requires the actual completed Result at that port.
-fn model_effect_source_port_name(
-  program : @checked.CheckedProgram,
-  unit : Int32,
-  original : ClientInferSourceOriginal,
-) -> String? {
-  for index in 0..<@checked.source_execution_count(program) {
-    let check = @checked.source_execution_at(program, index).unwrap()
-    if model_effect_source_original_matches_check(original, check) {
-      return model_effect_checked_source_port_name(program, unit, check)
-    }
-  }
-  None
-}
-
-///|
 fn model_effect_imported_source(
   imports : ClientEffectImportedEvidence,
   input : ClientInferSourceInput,
@@ -383,32 +365,6 @@ fn model_effect_checks_share_result_port(
     return a && b
   }
   false
-}
-
-///|
-fn model_effect_originals_share_result_port(
-  program : @checked.CheckedProgram,
-  unit : Int32,
-  name : String,
-  left : ClientInferSourceOriginal,
-  right : ClientInferSourceOriginal,
-) -> Bool {
-  let mut a = None
-  let mut b = None
-  for slot in 0..<@checked.source_execution_count(program) {
-    let original = @checked.source_execution_at(program, slot).unwrap()
-    if model_effect_source_original_matches_check(left, original) {
-      a = Some(original)
-    }
-    if model_effect_source_original_matches_check(right, original) {
-      b = Some(original)
-    }
-  }
-  match (a, b) {
-    (Some(a), Some(b)) =>
-      model_effect_checks_share_result_port(program, unit, name, a, b)
-    _ => false
-  }
 }
 
 ///|

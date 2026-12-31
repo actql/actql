@@ -440,17 +440,20 @@ fn client_infer_whole_result_sources_match(
 ///|
 fn client_infer_whole_result_scope_sources_match(
   artifact : ClientWholeLocalResultArtifact,
+  ports : Array[(Int32, String)],
   named : Array[(String, @publication.ModelSourceObservation)],
   sources : Array[@publication.ModelSourceObservation],
 ) -> Bool {
   let original = artifact.invocation.owner.sources.inputs
-  if named.length() != original.length() ||
-    sources.length() != original.length() {
+  if named.length() != ports.length() ||
+    sources.length() != ports.length() {
     return false
   }
-  for index, input in original {
-    if !physical_equal(input.observation, sources[index]) ||
-      !physical_equal(input.observation, named[index].1) {
+  for index, port in ports {
+    guard original.get(port.0) is Some(input) &&
+      named[index].0 == port.1 &&
+      physical_equal(input.observation, sources[index]) &&
+      physical_equal(input.observation, named[index].1) else {
       return false
     }
   }

@@ -206,6 +206,7 @@ type CheckedDAG
 pub fn CheckedDAG::bound_source_decisions(Self) -> Result[BoundSourceDecisions, SourceDecisionIssue]
 pub fn CheckedDAG::capture_count(Self) -> Int32
 pub fn CheckedDAG::captured_prefix_value(Self) -> Int32
+pub fn CheckedDAG::checked_source_lineage(Self, Int32, @pipeline_typing.Target, Int32) -> Result[CheckedSourceLineage, GraphIssue]
 pub fn CheckedDAG::control_at(Self, Int32) -> ControlEdge?
 pub fn CheckedDAG::control_count(Self) -> Int32
 pub fn CheckedDAG::control_iter(Self) -> Iter[ControlEdge]
@@ -282,6 +283,12 @@ pub struct CheckedResultOccurrence {
   task : Int32
   occurrence : @execution_relation.ManagedResultOccurrence
 }
+
+pub struct CheckedSourceLineage {
+  // private fields
+}
+pub fn CheckedSourceLineage::contains(Self, @program_check.SourceExecution) -> Result[Bool, GraphIssue]
+pub fn CheckedSourceLineage::receives(Self, Int32, Int32) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CheckedTaskIdentity {

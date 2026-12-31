@@ -23,7 +23,7 @@ fn bind_source_lookup_dependencies(
 ) -> Result[Map[Int32, Array[Int32]], SourceDecisionIssue] raise CarrierWorkStop {
   let result = Map([])
   let indexed : Map[SourceDecisionSite, Int32] = Map([])
-  guard index_lookup_result_edges(graph, work) is Some(result_inputs) else {
+  guard index_checked_source_result_edges(graph, work) is Some(result_inputs) else {
     return Err(ForeignLookupResultEdge)
   }
   for index, entry in entries {
@@ -73,7 +73,7 @@ fn bind_source_lookup_dependencies(
 ///|
 /// The splitter can copy an original imported input edge to several consumer
 /// Tasks. Index the checked producer Stage and Result port of that input once.
-fn index_lookup_result_edges(
+fn index_checked_source_result_edges(
   graph : CheckedDAG,
   work : Ref[Int32],
 ) -> Map[SourceDependencySite, SourceDependencySite]? raise CarrierWorkStop {
@@ -91,15 +91,17 @@ fn index_lookup_result_edges(
     guard edge.source_input is Some(input) else { continue }
     let unit = task_units[edge.consumer]
     let site = SourceInputAt(unit, input)
-    if imports.contains(site) {
-      continue
-    }
     match checked_graph_result_input_port(graph, edge, unit) {
-      Ok(Some(port)) =>
-        imports[site] = source_dependency_site(
+      Ok(Some(port)) => {
+        let source = source_dependency_site(
           task_units[edge.producer],
           @ports.port_target(port),
         )
+        if imports.get(site) is Some(previous) && previous != source {
+          return None
+        }
+        imports[site] = source
+      }
       Ok(None) => ()
       Err(_) => return None
     }
@@ -147,6 +149,143 @@ fn source_dependency_site(
 }
 
 ///|
+/// A checked walk borrows input and operation sites, never physical Reads.
+priv struct CheckedSourceWalk {
+  pending : Array[SourceDependencySite]
+  seen : Map[SourceDependencySite, Unit]
+}
+
+///|
+fn CheckedSourceWalk::next(
+  self : Self,
+  work : Ref[Int32],
+) -> SourceDependencySite? raise CarrierWorkStop {
+  while self.pending.pop() is Some(site) {
+    carrier_work(work)
+    if !self.seen.contains(site) {
+      self.seen[site] = ()
+      return Some(site)
+    }
+  }
+  None
+}
+
+///|
+/// Resolve the original incoming sites of an authored target. Imported
+/// Results use their checked producer target, not merely the producer Task.
+fn CheckedSourceWalk::visit(
+  self : Self,
+  graph : CheckedDAG,
+  imports : Map[SourceDependencySite, SourceDependencySite],
+  site : SourceDependencySite,
+  work : Ref[Int32],
+) -> Result[@checked.SourceExecution?, GraphIssue] raise CarrierWorkStop {
+  match site {
+    SourceInputAt(stage, input) => {
+      guard @checked.unit_input_completeness(graph.program, stage, input)
+        is Some(original) else {
+        return Err(ForeignPort(stage, input))
+      }
+      match original.binding {
+        @checked.Local(_) => Ok(None)
+        @checked.Source(check) => Ok(Some(check))
+        @checked.Imported(_, _) => {
+          guard imports.get(site) is Some(producer) else {
+            return Err(ForeignPort(stage, input))
+          }
+          self.pending.push(producer)
+          Ok(None)
+        }
+      }
+    }
+    SourceStepAt(stage, step) => {
+      guard @checked.unit_pipeline(graph.program, stage) is Some(pipeline) &&
+        @pipeline.step_at(pipeline, step) is Some(original) else {
+        return Err(ForeignPort(stage, step))
+      }
+      for i in 0..<@pipeline.input_occurrence_count(original) {
+        carrier_work(work)
+        let input = @pipeline.input_occurrence_at(original, i).unwrap()
+        self.pending.push(source_dependency_site(stage, input.target))
+      }
+      Ok(None)
+    }
+  }
+}
+
+///|
+/// Complete nominal evidence of the Sources and receiving inputs upstream
+/// of a checked target. An incomplete walk cannot supply this evidence.
+pub struct CheckedSourceLineage {
+  priv sources : Map[SourceDecisionSite, @checked.SourceExecution]
+  priv sites : Map[SourceDependencySite, Unit]
+}
+
+///|
+pub fn CheckedSourceLineage::contains(
+  self : Self,
+  check : @checked.SourceExecution,
+) -> Result[Bool, GraphIssue] {
+  let subject = @checked.source_execution_subject(check)
+  match self.sources.get(DirectDeclarationAt(subject.stage, subject.input)) {
+    Some(original) if physical_equal(original, check) => Ok(true)
+    Some(_) => Err(ForeignPort(subject.stage, subject.input))
+    None => Ok(false)
+  }
+}
+
+///|
+pub fn CheckedSourceLineage::receives(
+  self : Self,
+  stage : Int32,
+  input : Int32,
+) -> Bool {
+  self.sites.contains(SourceInputAt(stage, input))
+}
+
+///|
+pub fn CheckedDAG::checked_source_lineage(
+  self : Self,
+  stage : Int32,
+  target : @pipeline.Target,
+  max_work : Int32,
+) -> Result[CheckedSourceLineage, GraphIssue] {
+  if max_work < 0 {
+    return Err(InvalidLimits)
+  }
+  let work = Ref(max_work)
+  let sources = Map([])
+  let walk : CheckedSourceWalk = {
+    pending: [source_dependency_site(stage, target)],
+    seen: Map([]),
+  }
+  let result : Result[CheckedSourceLineage, GraphIssue] = try {
+    guard index_checked_source_result_edges(self, work) is Some(imports) else {
+      return Err(ForeignPort(stage, 0))
+    }
+    while walk.next(work) is Some(site) {
+      match walk.visit(self, imports, site, work) {
+        Ok(None) => ()
+        Ok(Some(check)) => {
+          let subject = @checked.source_execution_subject(check)
+          let declaration = DirectDeclarationAt(subject.stage, subject.input)
+          if sources.get(declaration) is Some(original) &&
+            !physical_equal(original, check) {
+            return Err(ForeignPort(subject.stage, subject.input))
+          }
+          sources[declaration] = check
+        }
+        Err(issue) => return Err(issue)
+      }
+    }
+    Ok({ sources, sites: walk.seen, })
+  } catch {
+    CarrierWorkStop => Err(WorkLimit)
+  }
+  result
+}
+
+///|
 priv enum SourceLookupTraceIssue {
   ForeignLookupLineage
   PrecedingLookup
@@ -163,56 +302,27 @@ fn trace_source_lookup_left(
   initial : SourceDependencySite,
   work : Ref[Int32],
 ) -> Result[Map[Int32, Unit], SourceLookupTraceIssue] raise CarrierWorkStop {
-  let pending = [initial]
-  let seen : Map[SourceDependencySite, Unit] = Map([])
+  let walk : CheckedSourceWalk = { pending: [initial], seen: Map([]), }
   let dependencies : Map[Int32, Unit] = Map([])
-  while pending.pop() is Some(site) {
-    carrier_work(work)
-    if seen.contains(site) {
-      continue
+  while walk.next(work) is Some(site) {
+    // This Reader needs materialized Direct ancestors. It must not start
+    // another Lookup to construct its left input.
+    if site is SourceStepAt(stage, step) &&
+      indexed.contains(LookupJoinAt(stage, step)) {
+      return Err(PrecedingLookup)
     }
-    seen[site] = ()
-    match site {
-      SourceInputAt(stage, input) => {
-        guard @checked.unit_input_completeness(graph.program, stage, input)
-          is Some(original) else {
+    match walk.visit(graph, imports, site, work) {
+      Ok(None) => ()
+      Ok(Some(check)) => {
+        let subject = @checked.source_execution_subject(check)
+        guard indexed.get(DirectDeclarationAt(subject.stage, subject.input))
+          is Some(entry) &&
+          physical_equal(entries[entry].original, check) else {
           return Err(ForeignLookupLineage)
         }
-        match original.binding {
-          @checked.Local(_) => ()
-          @checked.Source(check) => {
-            let subject = @checked.source_execution_subject(check)
-            guard indexed.get(DirectDeclarationAt(stage, subject.input))
-              is Some(entry) &&
-              physical_equal(entries[entry].original, check) else {
-              return Err(ForeignLookupLineage)
-            }
-            dependencies[entry] = ()
-          }
-          @checked.Imported(_, _) => {
-            guard imports.get(site) is Some(producer) else {
-              return Err(ForeignLookupLineage)
-            }
-            pending.push(producer)
-          }
-        }
+        dependencies[entry] = ()
       }
-      SourceStepAt(stage, step) => {
-        guard @checked.unit_pipeline(graph.program, stage) is Some(pipeline) &&
-          @pipeline.step_at(pipeline, step) is Some(original) else {
-          return Err(ForeignLookupLineage)
-        }
-        // The current Reader only supports materialized Direct ancestors.
-        // A Lookup's output would require executing that Lookup first.
-        if indexed.contains(LookupJoinAt(stage, step)) {
-          return Err(PrecedingLookup)
-        }
-        for i in 0..<@pipeline.input_occurrence_count(original) {
-          carrier_work(work)
-          let input = @pipeline.input_occurrence_at(original, i).unwrap()
-          pending.push(source_dependency_site(stage, input.target))
-        }
-      }
+      Err(_) => return Err(ForeignLookupLineage)
     }
   }
   Ok(dependencies)

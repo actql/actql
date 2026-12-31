@@ -6184,6 +6184,8 @@ pub(all) enum ClientInferCallScopeIssue {
 pub struct ClientInferComposedSources {
   occurrence : ClientInferOccurrence
   inputs : Array[ClientInferSourceInput]
+  ports : Array[(Int32, String)]
+  observation_ports : Array[(Int32, String)]
   keyed : (String, ClientKeyedLookupObservation, @run_publication.ModelSourceObservation)?
 }
 

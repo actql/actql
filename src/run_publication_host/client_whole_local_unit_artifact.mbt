@@ -25,7 +25,7 @@ fn client_whole_local_unit_publication_current(
   (match owner.model {
     Some(model) => (model.current)()
     None =>
-      client_infer_composed_whole_unit_sources_match_run(
+      client_infer_composed_unit_sources_match_run(
         owner.sources,
         owner.run,
         owner.unit,
@@ -208,25 +208,24 @@ pub fn prepare_client_whole_local_unit_publication(
     )
   }
   for input in sources {
-    guard input.original is Whole(acquisition) else {
+    guard input.original_stage() is Some(stage) else {
       return Err(Invocation(ForeignSourceObservation))
     }
-    let declaration = @acquisition.declaration(
-      @acquisition.mode_input(@acquisition.source_acquisition_mode(acquisition)),
-    )
-    if declaration.stage_index != owner.unit {
+    if stage != owner.unit {
       continue
     }
-    let request = @acquisition.source_acquisition_request(acquisition)
-    let geometry = match
-      @acquisition.parameterized_request_canonical_geometry(
-        request, max_bytes, max_nodes, max_depth,
-      ) {
-      Ok(value) => value
-      Err(_) => return Err(Invocation(Encoding))
-    }
-    if !backed("request_values", geometry) {
-      return Err(Invocation(Encoding))
+    if input.original is Whole(acquisition) {
+      let geometry = match
+        @acquisition.parameterized_request_canonical_geometry(
+          @acquisition.source_acquisition_request(acquisition),
+          max_bytes, max_nodes, max_depth,
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(Invocation(Encoding))
+      }
+      if !backed("request_values", geometry) {
+        return Err(Invocation(Encoding))
+      }
     }
     let (source, logical, _, _) = @publication.model_source_observation_originals(
       input.observation,
@@ -278,20 +277,21 @@ pub fn prepare_client_whole_local_unit_publication(
   let scopes = Array(capacity=count)
   let relations = Array(capacity=count)
   for slot, input in sources {
-    guard input.original is Whole(acquisition) else {
+    guard input.original_stage() is Some(stage) else {
       return Err(Invocation(ForeignSourceObservation))
     }
-    let declaration = @acquisition.declaration(
-      @acquisition.mode_input(@acquisition.source_acquisition_mode(acquisition)),
-    )
-    if declaration.stage_index != owner.unit {
+    if stage != owner.unit {
       continue
     }
     let index = contributions.length()
+    let original = match input.original {
+      Query(requirement) => QuerySourceOriginal(requirement)
+      Whole(acquisition) => WholeSourceOriginal(acquisition)
+    }
     let part = match
       prepare_client_local_source_unit_contribution(
         slot,
-        WholeSourceOriginal(acquisition),
+        original,
         inputs[index],
         observations[index],
         input.identity,

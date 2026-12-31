@@ -192,7 +192,7 @@ test "Whole Model siblings bind the same ordered observations at their own recei
   @strategy.stop_captured_dag(foreign_run)
   @strategy.stop_captured_dag(run)
   assert_false(client_infer_composed_whole_sources_match_run(first, run))
-  assert_eq(second.inputs.map(input => input.name), ["rows", "rows"])
+  assert_eq(second.ports.map(port => port.1), ["rows", "rows"])
   for index in 0..<first.inputs.length() {
     assert_true(
       physical_equal(first.inputs[index].source, second.inputs[index].source),
@@ -216,6 +216,61 @@ test "Whole Model siblings bind the same ordered observations at their own recei
   assert_true(
     bind_client_infer_composed_sibling(first, siblings[0]) is Err(ForeignInput),
   )
+}
+
+///|
+test "independent Models lend only their own checked Source receipt on live and saved scopes" {
+  let early =
+    #|{"id":"early","inputs":{"file":{"connector":"crm/main","resource":"r"}},"steps":[{"derive":{"adjusted":{"add":[{"field":"amount"},{"literal":1}]}}},{"select":["id",{"amount":"adjusted"}],"as":"rows"}],"results":{"rows":{"from":"rows","fields":["id","amount"]}}}
+  let first =
+    #|{"id":"first","inputs":{"earlier":{"result":{"stage":"early","result":"rows"}}},"steps":[{"derive":{"text":{"literal":"first"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"assessed"}],"results":{"rows":{"from":"assessed","fields":["id","outcome","value"]}}}
+  let late = early
+    .replace(old="early", new="late")
+    .replace(old="crm/main", new="crm/right")
+  let second = first
+    .replace(old="first", new="second")
+    .replace(old="earlier", new="later")
+    .replace(old="early", new="late")
+  let prefix =
+    #|{"version":"actql/0.1","id":"independent-model-source-ports","stages":[
+  let suffix =
+    #|],"results":{"earlier":{"from":{"stage":"first","result":"rows"}},"later":{"from":{"stage":"second","result":"rows"}}}}
+  let prepared = prepare_effect_free_client_program(
+    prefix + [early, first, late, second].join(",") + suffix,
+    Json,
+    client_composed_effect_test_environment(source_input_program_environment()),
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  let models = prepared_client_composed_infer_occurrences(prepared).unwrap()
+  assert_eq(models.length(), 2)
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let live = Ref(true)
+  let left = mixed_whole_infer_capture(prepared, 0, live)
+  let right = mixed_whole_infer_capture(prepared, 1, live)
+  let issued = admit_client_infer_composed_whole_sources(
+    models[0],
+    [left.0, right.0],
+    [left.1, right.1],
+    [left.2, right.2],
+    [left.3, right.3],
+    [left.4, right.4],
+    "sha256:" + "a".repeat(64),
+    "2026-11-12T00:00:00.000Z",
+    "2026-11-12T00:00:02.000Z",
+  ).unwrap()
+  let sibling = bind_client_infer_composed_sibling(issued, models[1]).unwrap()
+  assert_true(physical_equal(issued.inputs, sibling.inputs))
+  assert_eq(issued.ports, [(0, "earlier")])
+  assert_eq(sibling.ports, [(1, "later")])
+  for index, scope in [issued, sibling] {
+    let expected = infer_scope_expected_direct_sources(models[index], direct).unwrap()
+    let admitted = client_infer_composed_named_source_observations(scope)
+    assert_eq(admitted.map(port => port.0), expected.map(port => port.0))
+    assert_eq(admitted.length(), 1)
+    assert_true(physical_equal(admitted[0].1, issued.inputs[index].observation))
+  }
+  assert_false(client_infer_composed_sources_matches(issued, models[1]))
 }
 
 ///|
@@ -272,7 +327,7 @@ test "mixed Whole Model sources retain imported producer and local ordinal throu
     "2026-11-12T00:00:00.000Z",
     "2026-11-12T00:00:02.000Z",
   ).unwrap()
-  assert_eq(sources.inputs.map(input => input.name), ["imported", "local"])
+  assert_eq(sources.ports.map(port => port.1), ["imported", "local"])
   assert_true(client_infer_composed_whole_sources_original(sources, models[0]))
   assert_false(client_infer_composed_whole_sources_original(sources, models[1]))
   assert_false(client_infer_composed_whole_sources_original(sources, foreign))

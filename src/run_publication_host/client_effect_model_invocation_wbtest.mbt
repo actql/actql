@@ -97,6 +97,7 @@ fn model_local_invocation_for(
     saved_origin: None,
     custody: OrdinaryInput,
     whole_terminal: Unclaimed,
+    source_ports: [],
     named_sources: [],
     generation: None,
     unit_definition_cid: unit,
@@ -261,6 +262,8 @@ test "plural Model scope selection never substitutes for required original impor
     let sources : ClientInferComposedSources = {
       occurrence,
       inputs: [],
+    ports: [],
+    observation_ports: [],
       keyed: None,
     }
     assert_true(

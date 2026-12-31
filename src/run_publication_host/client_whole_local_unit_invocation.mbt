@@ -113,7 +113,7 @@ fn client_whole_local_unit_owners_match(
   physical_equal(scope.ledger, @strategy.captured_dag_ledger(run)) &&
   client_model_read_scope_live(scope, compiled, definition, plan) &&
   @strategy.captured_completed_unit_results_match(results, run, unit) &&
-  client_infer_composed_whole_sources_original(sources, plan.occurrence)
+  client_infer_composed_unkeyed_sources_original(sources, plan.occurrence)
 }
 
 ///|
@@ -202,15 +202,11 @@ pub fn prepare_client_whole_local_unit_invocation(
   }
   let observations : Array[String] = Array(capacity=count.to_int())
   for input in sources.inputs {
-    guard input.original is Whole(acquisition) else {
+    guard input.original_stage() is Some(stage) else {
       return Err(ForeignSourceObservation)
     }
-    let declaration = @acquisition.declaration(
-      @acquisition.mode_input(@acquisition.source_acquisition_mode(acquisition)),
-    )
-    // The Model's original Read includes the whole joined Source set. This
-    // producer attests only the checked inputs assigned to its own Unit.
-    if declaration.stage_index != unit {
+    // Each producer attests only the checked Source inputs of its own Unit.
+    if stage != unit {
       continue
     }
     guard @publication.model_source_observation_matches_authority(
