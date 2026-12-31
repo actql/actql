@@ -2485,10 +2485,10 @@ async function checkProjectBoundedSqlOperators() {
     const payments = Array.from({length: rows}, (_, index) => {
       const entry = index + 1;
       const amount = entry === 1 ? '9007199254740993' : String(entry * 3);
-      return [id('P', entry), id('C', entry), entry % 2 === 1 ? 'east' : 'west', amount].join(',');
+      return [id('P', entry), `${entry}.25`, entry % 2 === 1 ? 'east' : 'west', amount].join(',');
     });
     const orderKeys = rows === 1 ? [1] : rows === 5 ? [2, 4, 6] : [2, 4, 6, 8];
-    const orders = orderKeys.map(entry => [id('O', entry), id('C', entry), 'east'].join(','));
+    const orders = orderKeys.map(entry => [id('O', entry), `${entry}.25`, 'east'].join(','));
     const files = {
       'orders.csv': 'id,customer_id,region\n' + orders.join('\n') + '\n',
       'payments.csv': 'id,customer_id,region,amount\n' + payments.join('\n') + '\n',
@@ -2511,8 +2511,8 @@ async function checkProjectBoundedSqlOperators() {
         ];
         if (rows === 5) {
           const nullKeys = 'SELECT l.id AS order_id, r.id AS payment_id FROM ' +
-            "(SELECT id, NULLIF(customer_id, 'C0002') AS join_key FROM local.orders) AS l FULL JOIN " +
-            "(SELECT id, NULLIF(customer_id, 'C0002') AS join_key FROM local.payments) AS r " +
+            "(SELECT id, NULLIF(customer_id, '2.25') AS join_key FROM local.orders) AS l FULL JOIN " +
+            "(SELECT id, NULLIF(customer_id, '2.25') AS join_key FROM local.payments) AS r " +
             'ON l.join_key = r.join_key' + orderedJoin;
           const emptyRight = fullJoin.replace('local.payments AS r',
             '(SELECT id, customer_id FROM local.payments WHERE FALSE) AS r');
@@ -2533,6 +2533,34 @@ async function checkProjectBoundedSqlOperators() {
             sql: 'WITH input AS (SELECT amount, region FROM local.payments) SELECT east, west ' +
               `FROM input PIVOT(${aggregate}(amount) FOR region IN ('east' AS east, 'west' AS west))`,
             reference: `SELECT ${sample('east')}, ${sample('west')} FROM local.payments`});
+        }
+        if (rows === 5) {
+          const decimal = 'WITH amounts AS (SELECT region, CAST(customer_id AS DECIMAL(18,2)) AS amount ' +
+            'FROM local.payments) ';
+          const orderedString = "STRING_AGG(region, ',' ORDER BY id)";
+          const aggregates = [
+            ['sum-decimal', decimal + 'SELECT SUM(amount) AS total FROM amounts',
+              decimal + 'SELECT CAST(SUM(amount) AS VARCHAR) AS total FROM amounts'],
+            ['group-by-decimal', decimal + 'SELECT amount, COUNT(*) AS n FROM amounts GROUP BY amount ORDER BY amount',
+              decimal + 'SELECT CAST(amount AS VARCHAR) AS amount, CAST(COUNT(*) AS DOUBLE) AS n ' +
+                'FROM amounts GROUP BY amounts.amount ORDER BY amounts.amount'],
+            ['group-sum-decimal', decimal + 'SELECT region, SUM(amount) AS total FROM amounts GROUP BY region ORDER BY region',
+              decimal + 'SELECT region, CAST(SUM(amount) AS VARCHAR) AS total FROM amounts GROUP BY region ORDER BY region'],
+            ['string-aggregate-count', `SELECT ${orderedString} AS combined, COUNT(*) AS n FROM local.payments`,
+              `SELECT ${orderedString} AS combined, CAST(COUNT(*) AS DOUBLE) AS n FROM local.payments`],
+          ] as const;
+          for (const [name, sql, reference] of aggregates) cases.push({...paymentsOnly, name, sql, reference});
+          const expressions = [
+            ['case-zero', "CASE WHEN region = 'east' THEN amount ELSE CAST(0 AS INT64) END"],
+            ['case-null', "CASE WHEN region = 'east' THEN amount ELSE NULL END"],
+            ['if', "IF(region = 'east', amount, NULL)"],
+            ['coalesce', 'COALESCE(amount, CAST(0 AS INT64))'],
+            ['cast', 'CAST(amount AS INT64)'],
+          ] as const;
+          for (const [name, expression] of expressions) {
+            const sql = `SELECT SUM(${expression}) AS total FROM local.payments`;
+            cases.push({...paymentsOnly, name: 'sum-int64-' + name, sql, reference: sql.replaceAll('AS INT64', 'AS BIGINT')});
+          }
         }
         for (const {name, sql, reference: contrast, sources, layout: chosen, inputs} of cases) {
           try {
