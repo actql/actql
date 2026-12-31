@@ -80,11 +80,18 @@ pub fn InstalledNativeWholeTransport::acquisition_label(
 }
 
 ///|
+pub enum InstalledNativeWholeSelection {
+  NoResponseSelected
+  WholeInput
+  OrderedInput(ClientDuckDBOrderedRead)
+}
+
+///|
 pub struct InstalledNativeWholeRead {
   returned : Bool
-  failure : @driver.CooperativeSourceFailure?
+  failure : @source.ResidentSourceComputeIssue?
+  selected : InstalledNativeWholeSelection
   priv transfer_bytes : Int64
-  priv ordered : ClientDuckDBOrderedRead?
 }
 
 ///|
@@ -147,7 +154,7 @@ pub async fn InstalledNativeWholeTransport::read(
   }
   let used = Ref(0L)
   let refusal = Ref(None)
-  let ordered = Ref(None)
+  let selection = Ref(NoResponseSelected)
   stopped.val = () => false
   let transport = physical(
     source.database_path,
@@ -169,10 +176,14 @@ pub async fn InstalledNativeWholeTransport::read(
         None
       }
       match self.validated_query(
-        command, run, order, responses, current, used, refusal, remaining,
+        command, run, order, responses, current, used, remaining,
       ) {
-        Err(_) => false
+        Err(issue) => {
+          refusal.val = Some(issue)
+          false
+        }
         Ok(None) => {
+          selection.val = WholeInput
           let total = Ref(0)
           receive_installed_duckdb_columns(
             command,
@@ -181,7 +192,9 @@ pub async fn InstalledNativeWholeTransport::read(
             self.width,
             (ticket, fields, columns, rows) => {
               if rows > remaining.val.max_rows - total.val {
-                refusal.val = Some(TransportFailure(Observed(Some("Rows"))))
+                refusal.val = Some(CooperativeAcquisition(
+                  TransportFailure(Observed(Some("Rows"))),
+                ))
                 return false
               }
               guard (total.val + rows).to_int64() * self.width.to_int64() <=
@@ -198,7 +211,7 @@ pub async fn InstalledNativeWholeTransport::read(
           ) && current()
         }
         Ok(Some(companion)) => {
-          ordered.val = Some(companion)
+          selection.val = OrderedInput(companion)
           receive_installed_duckdb_columns(
             command,
             {
@@ -236,7 +249,7 @@ pub async fn InstalledNativeWholeTransport::read(
     current,
     returned,
   )
-  { returned, failure, transfer_bytes: used.val, ordered: ordered.val, }
+  { returned, failure, transfer_bytes: used.val, selected: selection.val, }
 }
 
 ///|
@@ -244,15 +257,15 @@ fn finish_installed_duckdb_read(
   transport : @physical.CooperativeSourceSettlement[
     @driver.CooperativeSourceFailure,
   ],
-  refusal : @driver.CooperativeSourceFailure?,
+  refusal : @source.ResidentSourceComputeIssue?,
   current : () -> Bool,
   returned : Bool,
-) -> @driver.CooperativeSourceFailure? {
+) -> @source.ResidentSourceComputeIssue? {
   match
     @driver.finish_cooperative_source_read(transport, None, current, returned~) {
     Ok(_) => None
     Err((Transport, _)) if refusal is Some(_) && returned && current() =>
       refusal
-    Err((issue, _)) => Some(issue)
+    Err((issue, _)) => Some(CooperativeAcquisition(issue))
   }
 }

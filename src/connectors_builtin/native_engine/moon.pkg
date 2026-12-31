@@ -31,5 +31,6 @@ import {
 }
 
 import {
+  "actql/actql/physical_resources" @resources,
   "moonbitlang/core/json",
 } for "wbtest"

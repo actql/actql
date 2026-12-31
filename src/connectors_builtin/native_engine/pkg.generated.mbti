@@ -62,11 +62,17 @@ pub struct InstalledNativeWholeInputLimits {
 
 pub struct InstalledNativeWholeRead {
   returned : Bool
-  failure : @host_native.CooperativeSourceFailure?
+  failure : @remote_resident_host.ResidentSourceComputeIssue?
+  selected : InstalledNativeWholeSelection
   // private fields
 }
 pub fn InstalledNativeWholeRead::finish_ordered_query(Self, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @run_publication_host.ClientRequestIdentity) -> Result[Unit, @client_row_source_host.RowHostIssue]
-pub fn InstalledNativeWholeRead::is_ordered_query(Self) -> Bool
+
+pub enum InstalledNativeWholeSelection {
+  NoResponseSelected
+  WholeInput
+  OrderedInput(ClientDuckDBOrderedRead)
+}
 
 pub struct InstalledNativeWholeTransport {
   // private fields

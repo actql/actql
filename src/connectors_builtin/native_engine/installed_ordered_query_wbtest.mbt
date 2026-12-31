@@ -24,22 +24,34 @@ test "ordered input refusal requires a current Read and a confirmed physical ret
   let settlement : @physical.CooperativeSourceSettlement[
     @driver.CooperativeSourceFailure,
   ] = { outcome: Declined, closed: () => true, }
-  let refusal = Some(@driver.OrderedInputRejected)
+  let refusal = Some(@source.CooperativeAcquisition(OrderedInputRejected))
   assert_true(
     finish_installed_duckdb_read(settlement, refusal, () => true, true)
-    is Some(OrderedInputRejected),
+    is Some(CooperativeAcquisition(OrderedInputRejected)),
   )
+  for limit in [@resources.ExecutionLimit, @resources.TransferLimit] {
+    let refused : @source.ResidentSourceComputeIssue? = Some(Capacity(limit))
+    assert_true(
+      finish_installed_duckdb_read(settlement, refused, () => true, true)
+      is Some(Capacity(original)) &&
+      original == limit,
+    )
+    assert_true(
+      finish_installed_duckdb_read(settlement, refused, () => true, false)
+      is Some(CooperativeAcquisition(Transport)),
+    )
+  }
   assert_true(
     finish_installed_duckdb_read(settlement, None, () => true, true)
-    is Some(Transport),
+    is Some(CooperativeAcquisition(Transport)),
   )
   assert_true(
     finish_installed_duckdb_read(settlement, refusal, () => false, true)
-    is Some(Transport),
+    is Some(CooperativeAcquisition(Transport)),
   )
   assert_true(
     finish_installed_duckdb_read(settlement, refusal, () => true, false)
-    is Some(Transport),
+    is Some(CooperativeAcquisition(Transport)),
   )
   assert_true(
     finish_installed_duckdb_read(
@@ -48,7 +60,7 @@ test "ordered input refusal requires a current Read and a confirmed physical ret
       () => true,
       true,
     )
-    is Some(TransportFailure(ReplyUnavailable)),
+    is Some(CooperativeAcquisition(TransportFailure(ReplyUnavailable))),
   )
   assert_true(
     finish_installed_duckdb_read(
@@ -57,6 +69,6 @@ test "ordered input refusal requires a current Read and a confirmed physical ret
       () => true,
       true,
     )
-    is Some(Rollback(Closed)),
+    is Some(CooperativeAcquisition(Rollback(Closed))),
   )
 }

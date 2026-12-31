@@ -120,6 +120,8 @@ fn registered_acquisition_refusal(
   cause : @resident.ResidentSourceComputeIssue,
 ) -> NativeLocalSourceReadFailure? {
   match cause {
+    Capacity(TransferLimit | RetentionLimit | ExecutionLimit as limit) =>
+      Some(FileReadLimit(limit))
     ResidualCapacity(refusal) => Some(ResidualCapacity(refusal))
     Acquisition(Database(DatabaseOpen(_) | Query(_)))
     | CooperativeAcquisition(

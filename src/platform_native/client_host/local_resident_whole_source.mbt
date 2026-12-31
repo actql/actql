@@ -86,33 +86,36 @@ async fn NativeLocalResidentWholeSource::read(
   if transport.failure is Some(issue) {
     return {
       ..result,
-      failure: registered_acquisition_refusal(CooperativeAcquisition(issue)),
+      failure: registered_acquisition_refusal(issue),
     }
   }
   if responses.consume_observation() is Err(_) || !current() {
     return result
   }
-  if transport.is_ordered_query() {
-    settled.val = true
-    guard transport.finish_ordered_query(run, acquisition, request) is Ok(_) &&
-      current() &&
-      @local.capture_installed_whole_source_read(read) is Ok(capture) else {
-      return result
+  match transport.selected {
+    NoResponseSelected => return result
+    OrderedInput(_) => {
+      settled.val = true
+      if transport.finish_ordered_query(run, acquisition, request) is Err(_) ||
+        !current() {
+        return result
+      }
     }
-    return { ..result, capture: Some(capture), }
-  }
-  if @rows.finish_row_run(run) is Err(_) {
-    return result
-  }
-  settled.val = true
-  if @rows.begin_row_capture(run) is Err(_) {
-    return result
-  }
-  while true {
-    match @rows.advance_row_capture(run, 64) {
-      Ok((true, _)) => break
-      Ok((false, _)) if yield_turn() && current() => ()
-      _ => return result
+    WholeInput => {
+      if @rows.finish_row_run(run) is Err(_) {
+        return result
+      }
+      settled.val = true
+      if @rows.begin_row_capture(run) is Err(_) {
+        return result
+      }
+      while true {
+        match @rows.advance_row_capture(run, 64) {
+          Ok((true, _)) => break
+          Ok((false, _)) if yield_turn() && current() => ()
+          _ => return result
+        }
+      }
     }
   }
   guard @local.capture_installed_whole_source_read(read) is Ok(capture) else {

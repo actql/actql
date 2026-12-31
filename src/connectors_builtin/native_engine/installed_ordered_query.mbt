@@ -32,9 +32,8 @@ async fn InstalledNativeWholeTransport::validated_query(
   responses : @local.InstalledWholeSourceResponses,
   current : () -> Bool,
   used : Ref[Int64],
-  refusal : Ref[@driver.CooperativeSourceFailure?],
   remaining : Ref[@duckdb_input.PhysicalResultLimits],
-) -> Result[ClientDuckDBOrderedRead?, Unit] noraise {
+) -> Result[ClientDuckDBOrderedRead?, @source.ResidentSourceComputeIssue] noraise {
   guard candidate is Some({ acquisition, query, completion, }) else {
     return Ok(None)
   }
@@ -57,8 +56,8 @@ async fn InstalledNativeWholeTransport::validated_query(
     @row_source_host.check_native_row_input_original(run, acquisition) is Ok(_)
   }
   let supported = Ref(false)
-  if !active() ||
-    !receive_installed_duckdb_columns(
+  guard active() else { return Err(CooperativeAcquisition(SourceNotCurrent)) }
+  if !receive_installed_duckdb_columns(
       command,
       { sql: plan.fields_sql, parameters: [], max_rows: 1, },
       responses,
@@ -73,10 +72,10 @@ async fn InstalledNativeWholeTransport::validated_query(
         supported.val = plan.matches_fields(header)
         true
       },
-    ) ||
-    !active() {
-    return Err(())
+    ) {
+    return Err(CooperativeAcquisition(Transport))
   }
+  guard active() else { return Err(CooperativeAcquisition(SourceNotCurrent)) }
   if !supported.val {
     return Ok(None)
   }
@@ -108,24 +107,20 @@ async fn InstalledNativeWholeTransport::validated_query(
         }
         true
       },
-    ) ||
-    !active() {
-    return Err(())
+    ) {
+    return Err(CooperativeAcquisition(Transport))
   }
+  guard active() else { return Err(CooperativeAcquisition(SourceNotCurrent)) }
   // A constraint refusal belongs to this Read only after its command
   // returns the complete witness and the original input is still current.
   let n = match witness.val {
     Some(Ok(n)) => n
-    Some(Err(InvalidInput)) => {
-      refusal.val = Some(OrderedInputRejected)
-      return Err(())
-    }
-    Some(Err(InputRowLimit)) => {
-      refusal.val = Some(TransportFailure(Observed(Some("Rows"))))
-      return Err(())
-    }
-    Some(Err(InvalidWitness)) => return Err(())
-    None => return Err(())
+    Some(Err(InvalidInput)) =>
+      return Err(CooperativeAcquisition(OrderedInputRejected))
+    Some(Err(InputRowLimit)) =>
+      return Err(CooperativeAcquisition(TransportFailure(Observed(Some("Rows")))))
+    Some(Err(InvalidWitness)) | None =>
+      return Err(CooperativeAcquisition(Transport))
   }
   // The header probe consumed bytes only. This witness consumed one row
   // and three cells, even if the ordered reservation subsequently declines.
@@ -135,9 +130,11 @@ async fn InstalledNativeWholeTransport::validated_query(
   let cells = rows * self.width.to_int64()
   guard cells <= limits.retention.max_nodes.to_int64() &&
     cells <= limits.retention.max_work.to_int64() &&
-    cells <= bounds.max_nodes.to_int64() &&
-    used.val < self.bounds.transfer_bytes else {
-    return Ok(None)
+    cells <= bounds.max_nodes.to_int64() else {
+    return Err(Capacity(ExecutionLimit))
+  }
+  guard used.val < self.bounds.transfer_bytes else {
+    return Err(Capacity(TransferLimit))
   }
   let frame_rows = Int64::min(slice, limits.page.max_rows.to_int64())
   let frame_bytes = Int64::min(
@@ -154,12 +151,15 @@ async fn InstalledNativeWholeTransport::validated_query(
     frame_rows,
     frame_bytes,
     (plan, n),
-  ).map_err(_ => ())
-}
-
-///|
-pub fn InstalledNativeWholeRead::is_ordered_query(self : Self) -> Bool {
-  self.ordered is Some(_)
+  )
+  .map(value => Some(value))
+  .map_err(issue => {
+    match issue {
+      Physical(limit) => Capacity(limit)
+      PhysicalCapacity(refusal) => ResidualCapacity(refusal)
+      _ => CooperativeAcquisition(Capture)
+    }
+  })
 }
 
 ///|
@@ -171,7 +171,7 @@ pub fn InstalledNativeWholeRead::finish_ordered_query(
 ) -> Result[Unit, @row_source_host.RowHostIssue] {
   guard self.returned &&
     self.failure is None &&
-    self.ordered is Some(read) &&
+    self.selected is OrderedInput(read) &&
     physical_equal(read.run, run) &&
     physical_equal(read.acquisition, acquisition) &&
     !read.finished &&

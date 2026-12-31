@@ -93,7 +93,7 @@ fn reserve_ordered_read(
   frame_rows : Int64,
   frame_bytes : Int64,
   validation : (@duckdb_input.OrderedValidation, Int32),
-) -> Result[ClientDuckDBOrderedRead?, @row_source_host.RowHostIssue] {
+) -> Result[ClientDuckDBOrderedRead, @row_source_host.RowHostIssue] {
   let owner = @row_source_host.row_input_bound_owner(acquisition)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let frame_cells = frame_rows * width.to_int64()
@@ -119,7 +119,7 @@ fn reserve_ordered_read(
       RetainedAlongsideExecution,
     )
     is Some(quote) else {
-    return Ok(None)
+    return Err(Physical(ExecutionLimit))
   }
   let retained = Ref(None)
   let companion = match
@@ -136,7 +136,6 @@ fn reserve_ordered_read(
       }
     }) {
     Ok(value) => value
-    Err(issue) if issue.is_memory_limit() => return Ok(None)
     Err(issue) => return Err(issue)
   }
   let output = match
@@ -150,21 +149,19 @@ fn reserve_ordered_read(
     Err(_) => return Err(@row_source_host.InvalidSpecification)
   }
   retained.val = Some(output)
-  Ok(
-    Some({
-      run,
-      companion,
-      acquisition,
-      query,
-      completion,
-      output,
-      expected: slice.to_int(),
-      cells: cells.to_int(),
-      physical: None,
-      finished: false,
-      validation,
-    }),
-  )
+  Ok({
+    run,
+    companion,
+    acquisition,
+    query,
+    completion,
+    output,
+    expected: slice.to_int(),
+    cells: cells.to_int(),
+    physical: None,
+    finished: false,
+    validation,
+  })
 }
 
 ///|
