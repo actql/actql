@@ -63,8 +63,11 @@ fn client_infer_requires_result_handoff(
       continue
     }
     guard graph.checked_source_lineage(
-      model.stage, @pipeline.Step(model.step), 1000000,
-    ) is Ok(receiving) else {
+        model.stage,
+        @pipeline.Step(model.step),
+        1000000,
+      )
+      is Ok(receiving) else {
       return Err(ForeignInput)
     }
     if !receiving.reaches_step(occurrence.stage, occurrence.step) {
@@ -113,7 +116,11 @@ fn client_infer_input_custody(
     return Ok(PendingWholeOutcome)
   }
   client_infer_requires_result_handoff(occurrence).map(required => {
-    if required { PendingWholeOutcome } else { OrdinaryInput }
+    if required {
+      PendingWholeOutcome
+    } else {
+      OrdinaryInput
+    }
   })
 }
 
@@ -458,7 +465,10 @@ fn client_infer_call_scope_generation_available(
   if !value.result_inputs.all(original => {
       if original.original is Whole(artifact, _, _) &&
         !client_infer_whole_result_scope_sources_match(
-          artifact, value.source_ports, value.named_sources, value.sources,
+          artifact,
+          value.source_ports,
+          value.named_sources,
+          value.sources,
         ) {
         return false
       }
@@ -826,55 +836,6 @@ fn infer_scope_expected_sources(
     expected.push((right_name, right))
     return Ok(expected)
   }
-  if select_client_single_keyed_acquisition(owner) is Ok(Some(keyed)) &&
-    @strategy.graph_captured_prefix(graph) == 1 &&
-    @strategy.graph_task_count(graph) == 1 &&
-    occurrence.task == 0 {
-    guard client_keyed_acquisition_coordinates(keyed)
-      is Some((stage, task, join)) &&
-      stage == occurrence.stage &&
-      task == occurrence.task &&
-      join < occurrence.step &&
-      client_keyed_direct_acquisition_coordinates(keyed)
-      is Some((direct_stage, input, _)) &&
-      prepare_client_query_acquisition(owner, direct_stage, input)
-      is Ok(acquisition) &&
-      @planning.query_acquisition_source_evidence_facts(acquisition)
-      is Some(left) &&
-      @planning.keyed_source_evidence_facts(keyed.facts) is Some(right) &&
-      @acquisition.pipeline_request_at(
-        @acquisition.query_acquisition_owner(acquisition),
-        @acquisition.query_acquisition_source_index(acquisition),
-      )
-      is Some(@acquisition.Direct(mode, _)) &&
-      @pipeline.input_at(
-        @lower.pipeline(@lower.bound_preparation(keyed.owner)),
-        @checked.source_execution_subject(keyed.check).input,
-      )
-      is Some((right_name, _)) else {
-      return Err(ForeignInput)
-    }
-    let name = @acquisition.declaration(@acquisition.mode_input(mode)).input_name
-    if name == right_name {
-      return Err(ForeignInput)
-    }
-    return Ok([(name, left), (right_name, right)])
-  }
-  if client_acquired_infer_prefix_owner(owner, 0, occurrence.step) is Some(_) {
-    guard prepare_client_query_acquisition(owner, occurrence.stage, 0)
-      is Ok(acquisition) &&
-      @planning.query_acquisition_source_evidence_facts(acquisition)
-      is Some(facts) &&
-      @acquisition.pipeline_request_at(
-        @acquisition.query_acquisition_owner(acquisition),
-        @acquisition.query_acquisition_source_index(acquisition),
-      )
-      is Some(@acquisition.Direct(mode, _)) else {
-      return Err(ForeignInput)
-    }
-    let name = @acquisition.declaration(@acquisition.mode_input(mode)).input_name
-    return Ok([(name, facts)])
-  }
   let count = @strategy.graph_captured_prefix(graph)
   guard direct is Ok(direct) else { return Err(ForeignInput) }
   if count < 1 || occurrence.task < count {
@@ -935,9 +896,7 @@ fn infer_scope_expected_direct_sources(
     is Ok((original, ports)) else {
     return Err(ForeignInput)
   }
-  let pipeline = @lower.pipeline(
-    @lower.bound_preparation(original.preparation),
-  )
+  let pipeline = @lower.pipeline(@lower.bound_preparation(original.preparation))
   let expected : Array[(String, @planning.QuerySourceEvidenceFacts)] = []
   for (slot, name) in ports {
     let source = @checked.source_execution_subject(direct.checks[slot]).source
@@ -946,27 +905,23 @@ fn infer_scope_expected_direct_sources(
     }
     expected.push((name, facts))
   }
-  match checked_keyed_source_coordinates(owner, Some(original)) {
+  match checked_keyed_source_original(owner, Some(original), 1000000) {
     Ok(None) => ()
-    Ok(Some((stage, input, join))) => {
-      guard stage == original.stage &&
-        join < original.step &&
-        prepare_client_keyed_acquisition(
+    Ok(Some((check, binding))) => {
+      let subject = @checked.source_execution_subject(check)
+      guard prepare_client_keyed_acquisition(
           owner,
-          stage,
-          input,
+          subject.stage,
+          subject.input,
           1000000,
-          join_step=Some(join),
+          join_step=Some(@acquisition.keyed_join_step(binding.join)),
         )
         is Ok(keyed) &&
-        client_keyed_acquisition_coordinates(keyed) is Some((_, task, _)) &&
-        task == original.task &&
+        physical_equal(keyed.check, check) &&
         @planning.keyed_source_evidence_facts(keyed.facts) is Some(facts) else {
         return Err(ForeignInput)
       }
-      let name = @acquisition.declaration(
-          @checked.source_execution_subject(keyed.check).source,
-        ).input_name
+      let name = @acquisition.declaration(subject.source).input_name
       if !(@pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_))) ||
         expected.any(entry => entry.0 == name) {
         return Err(ForeignInput)

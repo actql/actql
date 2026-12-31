@@ -168,19 +168,11 @@ pub fn admit_client_infer_composed_sources_owned(
   keyed~ : ClientKeyedLookupObservation? = None,
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
   let owner = occurrence.owner
-  let graph = owner.graph
   guard select_client_direct_acquisition_occurrences(owner, 1000000)
     is Ok(direct) else {
     return Err(ForeignInput)
   }
   let count = client_direct_acquisition_occurrence_count(direct)
-  // A single keyed Unit retains the acquired prefix and its Model suffix in
-  // one checked owner. The lookup proves both Source selections; it is not an
-  // imported Stage edge or permission to reuse an unrelated capture.
-  let keyed_unit = keyed is Some(_) &&
-    count == 1 &&
-    occurrence.task == 0 &&
-    @strategy.graph_task_count(graph) == 1
   if !client_infer_occurrence_matches(occurrence, owner) ||
     count < 1 ||
     captures.length() != count ||
@@ -201,9 +193,7 @@ pub fn admit_client_infer_composed_sources_owned(
     return Err(ForeignInput)
   }
   for (slot, _) in ports {
-    if direct.bindings[slot] is CaptureTask(task) &&
-      task >= occurrence.task &&
-      !keyed_unit {
+    if direct.bindings[slot] is CaptureTask(task) && task >= occurrence.task {
       return Err(ForeignInput)
     }
   }
@@ -278,57 +268,24 @@ pub fn admit_client_infer_composed_sources_owned(
       observation,
     })
   }
-  let keyed_input = match keyed {
-    None => {
-      // A Direct capture cannot silently discharge a keyed Source obligation.
-      match checked_keyed_source_coordinates(owner, Some(occurrence)) {
-        Ok(None) => ()
-        _ => return Err(ForeignInput)
-      }
-      None
-    }
-    Some(value) => {
+  guard checked_keyed_source_original(owner, Some(occurrence), 1000000)
+    is Ok(expected_keyed) else {
+    return Err(ForeignInput)
+  }
+  let keyed_input = match (keyed, expected_keyed) {
+    (None, None) => None
+    (Some(value), Some((expected, _))) => {
       let acquisition = value.lookup.left.acquisition
-      let composed = client_composed_keyed_lookup_sources_match(
-        value.lookup,
-        occurrence,
-        captures,
-      )
-      guard (
-          composed ||
-          (
-            count == 1 &&
-            client_keyed_acquisition_matches_program(acquisition, owner) &&
-            client_keyed_left_single_source_matches(
-              value.lookup.left,
-              inputs[0].source,
-            )
-          )
-        ) &&
-        client_keyed_acquisition_coordinates(acquisition)
-        is Some((stage, task, join)) &&
-        stage == occurrence.stage &&
-        task == occurrence.task &&
-        join < occurrence.step &&
-        (
-          composed ||
-          (match inputs[0].original {
-            Query(requirement) =>
-              client_keyed_observation_covers_sources(
-                owner, acquisition, requirement,
-              )
-            Whole(_) => false
-          })
+      guard physical_equal(acquisition.check, expected) &&
+        client_composed_keyed_lookup_sources_match(
+          value.lookup,
+          occurrence,
+          captures,
         ) &&
         client_keyed_lookup_observation_wires(value) is Some(_) &&
+        acquisition.composed_model_input_slot() is Some(source_input) &&
         @planning.keyed_source_evidence_facts(acquisition.facts) is Some(facts) else {
         return Err(ForeignInput)
-      }
-      let subject = @checked.source_execution_subject(acquisition.check)
-      let source_input = if composed {
-        client_composed_keyed_lookup_input_slot(value.lookup, occurrence).unwrap()
-      } else {
-        subject.input
       }
       guard @pipeline.input_at(pipeline, source_input) is Some((name, _)) &&
         !ports.any(entry => entry.1 == name) else {
@@ -350,6 +307,7 @@ pub fn admit_client_infer_composed_sources_owned(
       }
       Some((name, value, observation))
     }
+    _ => return Err(ForeignInput)
   }
   guard client_infer_source_observation_ports(occurrence, direct, ports)
     is Ok(observation_ports) else {
@@ -500,30 +458,13 @@ pub fn client_infer_composed_sources_matches(
           ) {
           return false
         }
-      } else {
-        let acquisition = keyed.lookup.left.acquisition
-        let composed = client_composed_keyed_lookup_sources_match(
+      } else if !client_composed_keyed_lookup_sources_match(
           keyed.lookup,
           original,
           value.inputs.map(input => input.source),
-        )
-        if (
-            !composed &&
-            (
-              value.inputs.length() != 1 ||
-              !client_keyed_acquisition_matches_program(
-                acquisition,
-                occurrence.owner,
-              ) ||
-              !client_keyed_left_single_source_matches(
-                keyed.lookup.left,
-                value.inputs[0].source,
-              )
-            )
-          ) ||
-          client_keyed_lookup_observation_wires(keyed) is None {
-          return false
-        }
+        ) ||
+        client_keyed_lookup_observation_wires(keyed) is None {
+        return false
       }
     }
   }

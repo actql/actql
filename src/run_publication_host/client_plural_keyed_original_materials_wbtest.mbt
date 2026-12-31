@@ -416,6 +416,25 @@ fn single_keyed_effect_original_fixture(
   let keyed = select_client_effect_model_keyed_acquisition(prepared, occurrence)
     .unwrap()
     .unwrap()
+  let (lookup_unit, lookup_task, join) = client_keyed_acquisition_coordinates(
+    keyed,
+  ).unwrap()
+  let (model_task, model_unit, model_step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  assert_eq(lookup_unit, model_unit)
+  assert_true(lookup_task < model_task)
+  assert_true(join < model_step)
+  let owner = occurrence.owner
+  assert_eq(
+    @strategy.graph_stage_operation_task(owner.graph, lookup_unit, join),
+    Some(lookup_task),
+  )
+  guard checked_keyed_source_original(owner, Some(occurrence), 1000000)
+    is Ok(Some((checked, _))) else {
+    fail("the Model must select its checked Lookup across the task boundary")
+  }
+  assert_true(physical_equal(checked, keyed.check))
   let bounds = run_materials_limits()
   let graph = issue_installed_client_composed_infer_plan_graph(
     occurrence,

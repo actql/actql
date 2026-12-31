@@ -329,19 +329,39 @@ fn checked_keyed_source_original(
   if count > max_work {
     return Err(WorkLimit)
   }
+  if consumer is Some(model) && !client_infer_occurrence_matches(model, owner) {
+    return Err(ForeignPipeline)
+  }
+  let mut lineage = None
   for index in 0..<count {
     let check = @checked.source_execution_at(checked, index).unwrap()
     if @checked.source_execution_kind(check) is @checked.KeyedRequest(binding) {
       let subject = @checked.source_execution_subject(check)
       let step = @acquisition.keyed_join_step(binding.join)
-      if consumer is Some(model) &&
-        (
-          subject.stage != model.stage ||
-          step >= model.step ||
-          @strategy.graph_stage_operation_task(owner.graph, subject.stage, step) !=
-          Some(model.task)
-        ) {
-        continue
+      if consumer is Some(model) {
+        if subject.stage != model.stage {
+          continue
+        }
+        let path = match lineage {
+          Some(value) => value
+          None =>
+            match
+              owner.graph.checked_source_lineage(
+                model.stage,
+                @pipeline.Step(model.step),
+                max_work - count,
+              ) {
+              Ok(value) => {
+                lineage = Some(value)
+                value
+              }
+              Err(@strategy.GraphIssue::WorkLimit) => return Err(WorkLimit)
+              Err(_) => return Err(ForeignPipeline)
+            }
+        }
+        if !path.reaches_step(subject.stage, step) {
+          continue
+        }
       }
       if selected is Some(_) {
         return Err(AmbiguousKeyedJoin)
