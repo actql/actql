@@ -703,8 +703,14 @@ fn[I] retain_request_program_module_inputs(
     @local.ManagedProvider,
   ],
 ) -> @publication_host.PreparedClientProgram raise ClientRequestProgramPlanIssue {
+  let captured_content = match (owner.program_domain_compilation_inputs, captured) {
+    (Some(RequestSerializationCompilation(_, _, original_contracts, component)), Some(plan)) =>
+      physical_equal(contracts, original_contracts) &&
+      plan.serialization is Some(selected) && physical_equal(selected, component)
+    _ => false
+  }
   if owner.program_model is Some(_) ||
-    owner.program_domain_compilation_inputs is Some(_) ||
+    (owner.program_domain_compilation_inputs is Some(_) && !captured_content) ||
     owner.program_body_attempted ||
     owner.program_artifact_work is Some(_) ||
     owner.program_artifact_work_issue is Some(_) {
@@ -722,7 +728,7 @@ fn[I] retain_request_program_module_inputs(
     owner.compiled_program is Some(prepared) else {
     raise Preparation(ForeignOriginal)
   }
-  if !installed_managed_run_purpose_supported(prepared) {
+  if !captured_content && !installed_managed_run_purpose_supported(prepared) {
     raise Installed(Unsupported)
   }
   match (owner.program_captured, captured) {
@@ -1070,8 +1076,7 @@ fn[I] prepare_request_compilation_owned(
       }
       ModelPlanReserved
     }
-    Some(RequestSerializationCompilation(_, _, _, _))
-    | Some(RequestKeyedSerializationCompilation(_, _, _, _)) =>
+    Some(RequestSerializationCompilation(_, _, _, _)) =>
       ContentPlanReserved
     None => ProgramPlanReserved
   }
@@ -1107,8 +1112,7 @@ fn[I] prepare_request_compilation_owned(
                 @publication_host.prepared_client_model_measurement_storage(
                   prepared, graphs, limits,
                 )
-              Some(RequestSerializationCompilation(_, _, _, component))
-              | Some(RequestKeyedSerializationCompilation(_, _, _, component)) =>
+              Some(RequestSerializationCompilation(_, _, _, component)) =>
                 @publication_host.prepared_client_serialization_measurement_storage(
                   prepared, component, limits,
                 )
@@ -1167,8 +1171,7 @@ fn[I] prepare_request_compilation_owned(
             @publication_host.measure_prepared_client_model_compilation_construction(
               prepared, graphs, manifests, sequence, limits,
             )
-          Some(RequestSerializationCompilation(_, _, _, component))
-          | Some(RequestKeyedSerializationCompilation(_, _, _, component)) =>
+          Some(RequestSerializationCompilation(_, _, _, component)) =>
             @publication_host.measure_prepared_client_serialization_compilation_construction(
               prepared, component, manifests, limits,
             )
@@ -1303,8 +1306,7 @@ fn[I] prepare_request_compilation_owned(
       )
       .map(value => @publication_host.ClientRunCompilation::Tasks(value))
       .map_err(issue => TaskCompilation(issue))
-    Some(RequestSerializationCompilation(_, _, _, component))
-    | Some(RequestKeyedSerializationCompilation(_, _, _, component)) =>
+    Some(RequestSerializationCompilation(_, _, _, component)) =>
       @publication_host.observe_prepared_client_serialization_plan_encoding(
         prepared,
         component,
@@ -1366,8 +1368,7 @@ fn[I] prepare_request_compilation_owned(
   }
   if domain is Some(RequestModelCompilation(_, _, _, _)) ||
     domain is Some(RequestModelsCompilation(_, _, _, _)) ||
-    domain is Some(RequestSerializationCompilation(_, _, _, _)) ||
-    domain is Some(RequestKeyedSerializationCompilation(_, _, _, _)) {
+    domain is Some(RequestSerializationCompilation(_, _, _, _)) {
     // These actual callers issue their first compiled Run/Definition just
     // after receiving this artifact. Back that co-held metadata NOW, rather
     // than treating a raw TaskCompilation as constructor funding.

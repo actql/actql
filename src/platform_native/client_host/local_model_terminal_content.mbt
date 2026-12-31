@@ -98,8 +98,43 @@ fn NativeLocalScheduledContent::finish_model_generation(
 }
 
 ///|
+/// Seal the captured Source evidence and Content on the existing scheduled
+/// Task while the original acquisition Work still holds its receipts.
+fn NativeLocalScheduledContent::finish_captured_generation(
+  self : Self,
+  work : NativeClientRelationFileWork,
+  publisher : NativeLocalPublisherBinding,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  guard work.model_content is Some(original) &&
+    physical_equal(original, self) &&
+    physical_equal(work.compiled, self.compiled) &&
+    physical_equal(work.start.request(), publisher.request) &&
+    physical_equal(work.definition, publisher.definition) else {
+    return Err(ModelContent(TerminalContentOriginal))
+  }
+  let (bytes, nodes, depth) = file_publication_contract_limits
+  match work.publication_invocation(bytes, nodes, depth) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let original : NativeScheduledContentOwner[Unit] = CapturedRequest(work, retain)
+  try {
+    self.finish_generation(
+      publisher, original,
+      () => work.require_publication_current() is Ok(_) && publisher.current(),
+    )
+    Ok(())
+  } catch {
+    NativeScheduledContentSourceStop(issue) => Err(issue)
+    _ => Err(ModelContent(TerminalContentOriginal))
+  }
+}
+
+///|
 priv struct NativeFileModelContentResult {
   task : Int32
+  target : @pipeline_typing.Target
   input : String
   policy : String
 }
@@ -123,14 +158,20 @@ fn native_model_content_result_binding(
   definition : @publication.PublicationContract,
   generation : @host.ClientSerializationGeneration?,
 ) -> Result[NativeFileModelContentResult?, NativeClientSourceWorkIssue] {
-  let task = match compiled.compilation {
-    @host.Tasks(compilation) => native_file_model_content_task(compilation)
-    _ => None
-  }
-  if task is None && generation is None {
+  let graph = @host.prepared_client_graph(compiled.owner)
+  let result = @host.client_compiled_run_serialization(compiled).bind(component => {
+    let target = @pipeline_typing.Step(component.step)
+    for index in 0..<@strategy.graph_result_count(graph) {
+      if native_content_result_port_matches(graph, index, component.task, target) {
+        return Some((component.task, target))
+      }
+    }
+    None
+  })
+  if result is None && generation is None {
     return Ok(None)
   }
-  guard task is Some(task) &&
+  guard result is Some((task, target)) &&
     generation is Some(original) &&
     @host.client_serialization_generation_capture_for(
       original, compiled, definition,
@@ -145,8 +186,22 @@ fn native_model_content_result_binding(
   Ok(
     Some({
       task,
+      target,
       input,
       policy: @publication.captured_effect_dependency_body_cid(policy),
     }),
   )
+}
+
+
+///|
+fn native_content_result_port_matches(
+  graph : @strategy.CheckedDAG,
+  index : Int32,
+  task : Int32,
+  target : @pipeline_typing.Target,
+) -> Bool {
+  @strategy.graph_result_task(graph, index) == Some(task) &&
+  @strategy.graph_result_occurrence(graph, index) is Some(original) &&
+  @results.target(@results.port_result(@execution.managed_result_occurrence_port(original))) == target
 }

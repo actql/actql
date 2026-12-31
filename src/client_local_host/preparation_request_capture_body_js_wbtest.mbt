@@ -608,6 +608,7 @@ test "captured Request retains the same accounted compilation for publication wi
     },
     manifests=request_program_module_manifests(),
     retained_output=true,
+    terminal_content=None,
     provider_factory=_ => [],
     module_limits=Some(
       @publication_host.client_standard_pure_compilation_limits(),

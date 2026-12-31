@@ -289,6 +289,13 @@ fn[I] prepare_request_serialization_graph_owned(
       ) catch {
         issue => return Err(issue)
       }
+      if @publication_host.bind_prepared_client_compiler_contracts(
+          prepared,
+          contracts.original.value.ordered_contract,
+        )
+        is Err(_) {
+        return Err(Preparation(ForeignOriginal))
+      }
       let geometry = match
         @publication_host.measure_prepared_client_serialization_graph_construction(
           prepared,

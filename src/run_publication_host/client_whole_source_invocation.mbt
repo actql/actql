@@ -68,9 +68,52 @@ pub fn issue_client_compiled_direct_sources_invocation(
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
 ] {
+  if client_compiled_run_serialization(run) is Some(_) {
+    return Err(@publication.RunEvidenceReferenceMismatch("task_run"))
+  }
+  prepare_client_compiled_direct_source_observation(
+    run,
+    definition,
+    occurrences,
+    captures,
+    identities,
+    originals,
+    sources,
+    inputs,
+    authority_scope_cid,
+    data_policy_cid,
+    capture_started_at,
+    capture_completed_at,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata~,
+    keyed~,
+  ).map(value => (value.observation, value.invocation))
+}
+
+///|
+fn prepare_client_compiled_direct_source_observation(
+  run : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  occurrences : ClientDirectAcquisitionOccurrences,
+  captures : Array[@query.CapturedInputSource],
+  identities : Array[@query.CapturedSourceRelationIdentity],
+  originals : Array[ClientDirectSourceOriginal],
+  sources : Array[@publication.RunEvidenceValue],
+  inputs : Array[@publication.RunEvidenceValue],
+  authority_scope_cid : String,
+  data_policy_cid : String,
+  capture_started_at : String,
+  capture_completed_at : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retained_source_metadata~ : Int64,
+  keyed~ : ClientKeyedLookupObservation?,
+) -> Result[ClientDirectSourceObservation, @publication.RunEvidenceValueIssue] {
   guard run.compilation is Tasks(compilation) &&
     compilation.infers.is_empty() &&
-    compilation.serialization is None &&
     bind_client_task_run(run.owner, compilation, run.admission, definition)
     is Ok(_) else {
     return Err(@publication.RunEvidenceReferenceMismatch("task_run"))
@@ -102,7 +145,7 @@ pub fn issue_client_compiled_direct_sources_invocation(
       }
     }
   }
-  issue_client_direct_source_observation(
+  prepare_client_direct_source_observation(
     run.owner,
     client_task_compilation_template(compilation),
     occurrences,

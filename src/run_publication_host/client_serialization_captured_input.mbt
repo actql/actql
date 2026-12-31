@@ -12,6 +12,7 @@ pub struct ClientSerializationCapturedInput {
   keyed : ClientKeyedLookupObservation?
   named_sources : Array[(String, @publication.ModelSourceObservation)]
   priv effect_inputs : ClientEffectSourceUnitInputs?
+  priv direct_inputs : ClientDirectSourceInputs?
   priv whole_originals : (@resources.Ledger, @row_host.RowCapturedInputs)?
 }
 
@@ -227,6 +228,7 @@ pub fn admit_client_serialization_whole_captured_inputs(
     keyed: None,
     named_sources,
     effect_inputs: None,
+    direct_inputs: None,
     whole_originals: Some((ledger, originals)),
   })
 }
@@ -490,6 +492,7 @@ fn admit_client_serialization_source_observation(
     keyed,
     named_sources,
     effect_inputs: None,
+    direct_inputs: None,
     whole_originals: None,
   })
 }
@@ -539,10 +542,12 @@ fn admit_client_serialization_source_observation_value(
 fn client_serialization_whole_captures_live(
   captured : ClientSerializationCapturedInput,
 ) -> Bool {
-  if captured.effect_inputs is Some(units) {
-    return units.source.captures.all(source => {
-      @query.captured_source_available(source)
-    })
+  if captured.keyed is Some(lookup) &&
+    client_keyed_lookup_observation_originals(lookup) is None {
+    return false
+  }
+  if captured.direct_inputs is Some(inputs) {
+    return inputs.captures.all(@query.captured_source_available)
   }
   match captured.whole_originals {
     Some((ledger, originals)) =>
@@ -561,9 +566,6 @@ fn client_serialization_captured_input_matches(
     return false
   }
   physical_equal(captured.owner, run.owner) &&
-  captured.keyed
-  .map(value => client_keyed_lookup_observation_wires(value) is Some(_))
-  .unwrap_or(true) &&
   captured.task == component.task &&
   captured.step == component.step &&
   @lower.serialization_step(input.barrier) == captured.step &&
@@ -638,6 +640,66 @@ fn admit_effect_content_sources(
     sources.occurrences.bindings == original.bindings else {
     return Err(mismatch)
   }
+  admit_serialization_source_originals(
+    owner, component, sources, original, authority, started, completed, None,
+  ).map(captured => { ..captured, effect_inputs: Some(units), })
+}
+
+///|
+/// Bind scheduled Content to the receipts already delivered to its original
+/// admitted Pure graph. Both the ordinary Run observation and the Content
+/// proof retain that one vetted acquisition inventory.
+pub fn issue_client_compiled_serialization_source_originals(
+  run : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  occurrences : ClientDirectAcquisitionOccurrences,
+  captures : Array[@query.CapturedInputSource],
+  identities : Array[@query.CapturedSourceRelationIdentity],
+  originals : Array[ClientDirectSourceOriginal],
+  sources : Array[@publication.RunEvidenceValue],
+  inputs : Array[@publication.RunEvidenceValue],
+  authority : String,
+  policy : String,
+  started : String,
+  completed : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retained_source_metadata~ : Int64,
+  keyed~ : ClientKeyedLookupObservation?,
+) -> Result[
+  (ClientSerializationCapturedInput, @publication.RunEvidenceValue, @publication.PublicationContract),
+  @publication.RunEvidenceValueIssue,
+] {
+  guard client_compiled_run_serialization(run) is Some(component) &&
+    client_serialization_plan_matches_program(component, run.owner) &&
+    client_direct_acquisition_occurrences_match_program(occurrences, run.owner) else {
+    return Err(@publication.RunEvidenceReferenceMismatch("content_source_owner"))
+  }
+  let original = prepare_client_compiled_direct_source_observation(
+    run, definition, occurrences, captures, identities, originals, sources, inputs,
+    authority, policy, started, completed, max_bytes, max_nodes, max_depth,
+    retained_source_metadata~, keyed~,
+  )
+  original.bind(value => {
+    admit_serialization_source_originals(
+      run.owner, component, value.original, occurrences, authority, started, completed, keyed,
+    ).map(captured => (captured, value.observation, value.invocation))
+  })
+}
+
+///|
+fn admit_serialization_source_originals(
+  owner : PreparedClientProgram,
+  component : ClientSerializationPlanGraph,
+  sources : ClientDirectSourceInputs,
+  original : ClientDirectAcquisitionOccurrences,
+  authority : String,
+  started : String,
+  completed : String,
+  keyed : ClientKeyedLookupObservation?,
+) -> Result[ClientSerializationCapturedInput, @publication.RunEvidenceValueIssue] {
+  let mismatch = @publication.RunEvidenceReferenceMismatch("content_source_owner")
   let named_sources = []
   let mut first_source = None
   let names : Map[(Int32, String), Unit] = Map([])
@@ -722,6 +784,28 @@ fn admit_effect_content_sources(
   guard first_source is Some((source, identity, observation)) else {
     return Err(mismatch)
   }
+  if keyed is Some(right) {
+    let acquisition = right.lookup.left.acquisition
+    let subject = @checked.source_execution_subject(acquisition.check)
+    guard client_keyed_acquisition_reaches_serialization(
+        owner, acquisition, component.task, component.step,
+      ) &&
+      @planning.keyed_source_evidence_facts(acquisition.facts) is Some(facts) &&
+      @pipeline.input_at(@lower.pipeline(@lower.bound_preparation(acquisition.owner)), subject.input)
+      is Some((name, _)) &&
+      !names.contains((subject.stage, name)) &&
+      !evidence_ids.contains(@publication.run_evidence_value_identity(right.source)) else {
+      return Err(mismatch)
+    }
+    let observed = @publication.admit_model_source_observation(
+      right.source, right.input, facts.source_ref, facts.source_contract_cid,
+      authority, facts.source_data_policy_cid, started, completed,
+    )
+    match observed {
+      Ok(value) => named_sources.push((name, value))
+      Err(issue) => return Err(issue)
+    }
+  }
   Ok({
     owner,
     task: component.task,
@@ -729,9 +813,10 @@ fn admit_effect_content_sources(
     source,
     identity,
     observation,
-    keyed: None,
+    keyed,
     named_sources,
-    effect_inputs: Some(units),
+    effect_inputs: None,
+    direct_inputs: Some(sources),
     whole_originals: None,
   })
 }

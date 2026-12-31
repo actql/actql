@@ -1204,7 +1204,7 @@ fn InstalledLocalSubmission::adopt_run(
     @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
     @installed_host.NativeLocalValuesRunDefinition,
   ) -> Result[
-    @client.ClientInstalledManagedCapturePlan?,
+    Unit,
     InstalledLocalSubmissionIssue,
   ])?,
   source_free_max_work~ : Int32? = None,
@@ -1213,14 +1213,11 @@ fn InstalledLocalSubmission::adopt_run(
   guard self.parent is Some(parent) else { return Err(Configuration) }
   self.with_request_preparation(journal, () => {
     try {
-      let whole_plan = if prepare_capture is Some(prepare) {
-        let plan = require_installed_local_submission(prepare(parent, selected))
+      if prepare_capture is Some(prepare) {
+        require_installed_local_submission(prepare(parent, selected))
         guard self.body is Some(_) else {
           raise InstalledLocalSubmissionStop(Configuration)
         }
-        plan
-      } else {
-        None
       }
       let original = require_installed_local_submission(
         selected
@@ -1229,10 +1226,9 @@ fn InstalledLocalSubmission::adopt_run(
           input,
           contracts,
           request,
-          prepare_capture is Some(_) && whole_plan is None,
+          prepare_capture is Some(_),
           self.body,
           () => self.body = None,
-          whole_plan~,
           source_free_max_work~,
           requirements~,
         )
@@ -1623,7 +1619,7 @@ async fn InstalledLocalSubmission::run_computation(
         @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
         @installed_host.NativeLocalValuesRunDefinition,
       ) -> Result[
-        @client.ClientInstalledManagedCapturePlan?,
+        Unit,
         InstalledLocalSubmissionIssue,
       ])?,
       @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],

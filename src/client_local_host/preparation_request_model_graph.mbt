@@ -304,6 +304,16 @@ pub fn[I] prepare_request_model_graph(
           issue => return Err(issue)
         }
       }
+      // Pure and Effect compilation both retain the Model occurrence's
+      // original Program. Bind its contract before measurement keeps a Task
+      // pipeline on that Program.
+      if @publication_host.bind_prepared_client_compiler_contracts(
+          occurrence.owner,
+          contracts.original.value.ordered_contract,
+        )
+        is Err(_) {
+        return Err(Preparation(ForeignOriginal))
+      }
       // Selection itself allocates the original acquisition holder only AFTER
       // the same Request has backed its metadata and policy/lowering envelope.
       let keyed_native_read = match keyed_native_profile {

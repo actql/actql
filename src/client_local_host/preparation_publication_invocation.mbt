@@ -247,25 +247,8 @@ pub fn issue_program_captured_publication_invocation(
     )
   } else {
     guard plan.direct_occurrences is Some(occurrences) &&
-      captures.length() == installed_plan_source_count(plan) &&
-      requirements.length() == plan.captures.length() else {
+      captured_publication_source_originals(plan, captures, requirements) is Some(originals) else {
       return Err(ForeignOriginal)
-    }
-    let originals = []
-    let mut packed = 0
-    for index in 0..<captures.length() {
-      if prepared_installed_managed_whole_source_capacity(plan, index)
-        is Some(source) {
-        originals.push(@publication_host.WholeSourceOriginal(source.original))
-      } else {
-        guard requirements.get(packed) is Some(requirement) &&
-          installed_plan_query_capacity(plan, index) is Some(capacity) &&
-          physical_equal(capacity.requirement, requirement) else {
-          return Err(ForeignOriginal)
-        }
-        originals.push(@publication_host.QuerySourceOriginal(requirement))
-        packed += 1
-      }
     }
     @publication_host.issue_client_compiled_direct_sources_invocation(
       compiled,
@@ -299,6 +282,87 @@ pub fn issue_program_captured_publication_invocation(
       Ok((evidence, invocation))
     }
   }
+}
+
+///|
+fn captured_publication_source_originals(
+  plan : ClientInstalledManagedCapturePlan,
+  captures : Array[@query.CapturedInputSource],
+  requirements : Array[@planning.QueryRequirement],
+) -> Array[@publication_host.ClientDirectSourceOriginal]? {
+  guard captures.length() == installed_plan_source_count(plan) &&
+    requirements.length() == plan.captures.length() else {
+    return None
+  }
+  let originals = []
+  let mut packed = 0
+  for index in 0..<captures.length() {
+    if prepared_installed_managed_whole_source_capacity(plan, index) is Some(source) {
+      originals.push(@publication_host.WholeSourceOriginal(source.original))
+    } else {
+      guard requirements.get(packed) is Some(requirement) &&
+        installed_plan_query_capacity(plan, index) is Some(capacity) &&
+        physical_equal(capacity.requirement, requirement) else {
+        return None
+      }
+      originals.push(@publication_host.QuerySourceOriginal(requirement))
+      packed += 1
+    }
+  }
+  Some(originals)
+}
+
+///|
+/// The scheduled Content task and the eventual publication share the
+/// original Direct receipts and the same completed Lookup observation.
+pub fn issue_program_captured_serialization_sources(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  captures : Array[@query.CapturedInputSource],
+  identities : Array[@query.CapturedSourceRelationIdentity],
+  requirements : Array[@planning.QueryRequirement],
+  sources : Array[@publication.RunEvidenceValue],
+  inputs : Array[@publication.RunEvidenceValue],
+  keyed : @publication_host.ClientKeyedLookupObservation?,
+  authority : String,
+  policy : String,
+  started : String,
+  completed : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retained_source_metadata~ : Int64,
+) -> Result[
+  (@publication_host.ClientSerializationCapturedInput, @publication.RunEvidenceValue, @publication.PublicationContract),
+  ClientClosedValuesPreparationIssue,
+] {
+  guard owner.captured_preparation is Some(plan) &&
+    physical_equal(plan.prepared, prepared) &&
+    physical_equal(plan.request, owner.request) &&
+    plan.serialization is Some(component) &&
+    @publication_host.client_compiled_run_serialization(compiled) is Some(original) &&
+    physical_equal(original, component) &&
+    plan.direct_occurrences is Some(occurrences) &&
+    captured_publication_source_originals(plan, captures, requirements) is Some(originals) else {
+    return Err(ForeignOriginal)
+  }
+  begin_program_publication_invocation(owner, prepared, compiled, definition).bind(_ => {
+    @publication_host.issue_client_compiled_serialization_source_originals(
+      compiled, definition, occurrences, captures, identities, originals, sources, inputs,
+      authority, policy, started, completed, max_bytes, max_nodes, max_depth,
+      retained_source_metadata~, keyed~,
+    ).map_err(issue => PublicationInvocation(issue)).bind(value => {
+      guard managed_run_publication_body(owner, prepared) is Ok(_) &&
+        captures.all(@query.captured_source_available) else {
+        return Err(ForeignOriginal)
+      }
+      owner.publication_definition = Some(definition)
+      owner.publication_invocation = Some(value.2)
+      Ok(value)
+    })
+  })
 }
 
 ///|

@@ -267,6 +267,7 @@ async fn installed_acquisition_rows(
       ),
     ),
     original_run=(identity, compiled, definition),
+    terminal_content=None,
   ).unwrap()
   assert_true(
     if whole {
@@ -340,6 +341,7 @@ async fn installed_acquisition_rows(
         16,
         100000,
         () => "1970-01-01T00:00:01.002Z",
+        scheduled_content=None,
       )
       let rows = match work {
         Ok(work) => {

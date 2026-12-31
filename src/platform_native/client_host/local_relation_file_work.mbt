@@ -20,7 +20,6 @@ priv enum NativeRelationFileSources {
 ///|
 priv enum NativeRelationFileExecutionPlan {
   ManagedSourceFileExecution(@execution.RetainedRowDecodeLimits, Int32, Int32)
-  TerminalFileExecution(@resources.Ledger)
 }
 
 ///|
@@ -285,9 +284,6 @@ fn NativeClientRelationFileWork::close_physical_children(self : Self) -> Bool {
   }
   let ports_closed = match self.execution {
     Some(execution) => execution.close()
-    None if self.plan is TerminalFileExecution(_) &&
-      self.access.source is ManagedWholeRelationFiles(owner, _, _) =>
-      @local.cleanup_installed_managed_terminal_serialization(owner) is Ok(true)
     None =>
       match self.access.source {
         ManagedRelationFiles(owner, _, _) =>

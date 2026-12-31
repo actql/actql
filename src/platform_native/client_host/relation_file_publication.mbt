@@ -26,7 +26,6 @@ pub fn NativeClientRelationFileWork::publication_entry_limits(
 ) -> (Int32, Int32)? {
   match self.plan {
     ManagedSourceFileExecution(_, bridge, evidence) => Some((bridge, evidence))
-    TerminalFileExecution(_) => None
   }
 }
 
@@ -59,10 +58,7 @@ fn NativeClientRelationFileWork::grow_publication_identity(
     is Some(admission) else {
     return Err(OriginalRunNotCurrent)
   }
-  let ledger = match self.plan {
-    TerminalFileExecution(ledger) => ledger
-    _ => @strategy.captured_dag_ledger(self.run.unwrap())
-  }
+  let ledger = @strategy.captured_dag_ledger(self.run.unwrap())
   let current = match
     @resources.prepared_run_native_capacity(admission, self.prepared, ledger) {
     Err(issue) => return Err(InstalledRun(@local.Resource(issue)))
@@ -301,7 +297,19 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
   }
   let (model, content) = match
     (@host.client_compiled_run_has_infers(self.compiled), model_leader) {
-    (false, None) => ([], [])
+    (false, None) => {
+      let content = if self.model_content is Some(work) {
+        guard work.generation is Some(generation) &&
+          @host.client_serialization_generation_capture_for(generation, self.compiled, self.definition)
+          is Some(completed) else {
+          return Err(SourceBindingMismatch)
+        }
+        [completed]
+      } else {
+        []
+      }
+      ([], content)
+    }
     (true, Some(leader)) => {
       guard leader.matches_publication_original(
           self.start.request(),

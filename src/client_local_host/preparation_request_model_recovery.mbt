@@ -885,7 +885,7 @@ fn[I] prepare_request_recovered_model_plan(
         is Some(demand) else {
         raise Installed(InsufficientCapacity)
       }
-      guard installed_model_terminal_content_provider(
+      guard installed_terminal_content_provider(
           prepared, contracts, component, ports, demand,
         )
         is Some(provider) else {

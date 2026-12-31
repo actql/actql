@@ -1246,6 +1246,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     16,
     100000,
     clock,
+    scheduled_content=None,
     decision_store=Some(store),
     keyed_publisher=Some(publisher),
     project_file_site=self.project_site,

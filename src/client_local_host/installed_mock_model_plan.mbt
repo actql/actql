@@ -6,15 +6,15 @@ fn terminal_model_content_component(
 }
 
 ///|
-priv struct ClientInstalledModelContentProvider {
-  component : @publication_host.ClientSerializationPlanGraph
-  provider : @local.ManagedProvider
+pub struct ClientInstalledContentProvider {
+  priv component : @publication_host.ClientSerializationPlanGraph
+  priv provider : @local.ManagedProvider
 }
 
 ///|
 fn terminal_model_content_provider_matches(
   compilation : @publication_host.ClientTaskCompilation,
-  content : ClientInstalledModelContentProvider?,
+  content : ClientInstalledContentProvider?,
 ) -> Bool {
   match (terminal_model_content_component(compilation), content) {
     (None, None) => true
@@ -77,7 +77,7 @@ fn prepare_installed_mock_model_source_free_with_contracts(
   ordered_body : String?,
   retained_output~ : Bool,
   prepare_providers~ : PrepareInstalledSequenceProviders,
-  terminal_content~ : ClientInstalledModelContentProvider?,
+  terminal_content~ : ClientInstalledContentProvider?,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -114,7 +114,7 @@ fn prepare_installed_mock_model_source_free_with_contracts(
       prepared,
       original,
       retained_output,
-      model_module_provider_factory(provider_factory, terminal_content),
+      installed_content_provider_factory(provider_factory, terminal_content),
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -145,7 +145,7 @@ fn prepare_installed_mock_model_capture_plan(
   direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
-  terminal_content~ : ClientInstalledModelContentProvider? = None,
+  terminal_content~ : ClientInstalledContentProvider? = None,
   source_capacities~ : Array[(Int64, Int64)],
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if !installed_mock_model_compilation_matches(prepared, compilation) {
@@ -167,10 +167,11 @@ fn prepare_installed_mock_model_capture_plan(
       ordered_body,
       BuiltModels(compilation.infers),
       source_capacities,
+      content=NoEffectContent,
       retained_output~,
       prepare_providers=sequences => {
         prepare_providers(sequences).map(factory => {
-          model_module_provider_factory(factory, terminal_content)
+          installed_content_provider_factory(factory, terminal_content)
         })
       },
       query_time~,
@@ -187,9 +188,9 @@ fn prepare_installed_mock_model_capture_plan(
 }
 
 ///|
-fn model_module_provider_factory(
+fn installed_content_provider_factory(
   providers : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider],
-  content : ClientInstalledModelContentProvider?,
+  content : ClientInstalledContentProvider?,
 ) -> (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider] {
   capacity => {
     let original = providers(capacity)

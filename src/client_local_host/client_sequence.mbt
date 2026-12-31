@@ -167,78 +167,60 @@ pub fn prepare_client_acquired_serialization_prefix(
     @publication_host.ClientRequestIdentity,
   )? = None,
 ) -> @execution.GeneratedSequence? {
-  if @publication_host.select_client_single_keyed_acquisition(prepared)
-    is Ok(Some(keyed)) {
-    // A split task ordinal is not the Direct acquisition coordinate. Retain
-    // the same checked JOIN-to-Serialize path and select only the prefix after
-    // its actual capture; no acquisition operation is executed a second time.
-    guard @publication_host.client_keyed_acquisition_reaches_serialization(
-        prepared, keyed, task, step,
-      ) &&
-      @publication_host.client_keyed_direct_acquisition_coordinates(keyed)
-      is Some((_, input, direct_task)) &&
-      (match query_time {
-        None =>
-          @publication_host.prepare_client_query_acquisition(
-            prepared, direct_task, input,
-          )
-        Some((original, request)) =>
-          @publication_host.prepare_client_query_acquisition_at_query_time(
-            prepared, direct_task, input, original, request,
-          )
-      })
-      is Ok(query) &&
-      @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) else {
-      return None
-    }
-    return prepare_client_serialization_prefix_from_input(
-      Pure(prepared),
+  let graph = @publication_host.prepared_client_graph(prepared)
+  guard @publication_host.prepare_client_serialization(
+      prepared,
       task,
       step,
-      installed_contracts,
-      values_body,
-      fragment_body,
-      ordered_body,
-      CapturedRelationRange(capture + 1),
-      query_time,
+      max_work=10000,
     )
-  }
-  if task == 1 {
-    // The checked Stage producer is bound at runtime by bind_captured_source;
-    // this is preparation of its consumer, not replay of the Source task.
-    let graph = @publication_host.prepared_client_graph(prepared)
-    guard @strategy.graph_task_count(graph) == 2 &&
-      @strategy.graph_captured_prefix(graph) == 1 &&
-      @strategy.graph_task_input_count(graph, task) == Some(1) else {
-      return None
-    }
-    return prepare_client_serialization_prefix_owned(
-      Pure(prepared),
-      task,
-      step,
-      installed_contracts,
-      values_body,
-      fragment_body,
-      ordered_body,
-      query_time~,
-    )
-  }
-  guard (match query_time {
-      None =>
-        @publication_host.prepare_client_query_acquisition(prepared, task, 0)
-      Some((original, request)) =>
-        @publication_host.prepare_client_query_acquisition_at_query_time(
-          prepared, task, 0, original, request,
-        )
-    })
-    is Ok(query) &&
-    @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) else {
+    is Ok(barrier) &&
+    @publication_host.client_serialization_original_input(graph, task, barrier)
+    is Some((target, _)) &&
+    @strategy.graph_task_unit_index(graph, task) is Some(stage) &&
+    graph.checked_source_lineage(stage, target, 10000) is Ok(lineage) else {
     return None
   }
-  prepare_client_serialization_prefix_from_input(
+  let checked = @strategy.graph_program(graph)
+  let count = @checked.source_execution_count(checked)
+  guard count <= 10000 else { return None }
+  let mut original = None
+  for index in 0..<count {
+    let source = @checked.source_execution_at(checked, index).unwrap()
+    let subject = @checked.source_execution_subject(source)
+    if subject.stage != stage ||
+      !(@checked.source_execution_kind(source) is @checked.CarrierResponse) ||
+      !(subject.request is @sourceviews.Direct(_, _)) {
+      continue
+    }
+    match lineage.contains(source) {
+      Ok(false) => continue
+      Err(_) => return None
+      Ok(true) => ()
+    }
+    let input = subject.input
+    let query = match query_time {
+      None =>
+        @publication_host.prepare_client_query_acquisition(
+          prepared, stage, input,
+        )
+      Some((read, request)) =>
+        @publication_host.prepare_client_query_acquisition_at_query_time(
+          prepared, stage, input, read, request,
+        )
+    }
+    if query is Ok(query) &&
+      @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) &&
+      lineage.reaches_step(stage, capture) {
+      guard original is None else { return None }
+      original = Some(capture)
+    }
+  }
+  guard original is Some(capture) else { return None }
+  prepare_bound_client_serialization_prefix(
     Pure(prepared),
     task,
-    step,
+    barrier,
     installed_contracts,
     values_body,
     fragment_body,

@@ -148,6 +148,23 @@ pub fn client_serialization_plan_graph_coordinates(
 }
 
 ///|
+/// The component's graph and operand belong to the original checked Program.
+pub fn client_serialization_plan_matches_program(
+  component : ClientSerializationPlanGraph,
+  prepared : PreparedClientProgram,
+) -> Bool {
+  physical_equal(component.owner, prepared) &&
+  physical_equal(component.graph, component.original_graph) &&
+  @lower.serialization_step(component.barrier) == component.step &&
+  client_serialization_original_input(
+    prepared.graph,
+    component.task,
+    component.barrier,
+  )
+  is Some(_)
+}
+
+///|
 /// Borrow the ordinary Direct inventory proved by this exact component. No
 /// capture, read grant or completion is issued by this accessor.
 pub fn client_serialization_plan_direct_occurrences(
@@ -635,6 +652,46 @@ pub fn client_serialization_relation_producer(
     @lower.serialization_step(barrier),
     @pipeline.serialization_order_input(@lower.serialization_order(barrier)),
   )
+}
+
+///|
+/// Resolve the original checked operand. An external Step needs its exact
+/// producer edge. A Step inside the receiving Task stays in its own prefix.
+pub fn client_serialization_original_input(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  barrier : @lower.PreparedSerialization,
+) -> (@pipeline.Target, (Int32, Int32)?)? {
+  let step = @lower.serialization_step(barrier)
+  guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+    physical_equal(owner, @lower.serialization_owner(barrier)) &&
+    @strategy.graph_task_unit_index(graph, task) is Some(stage) &&
+    @strategy.graph_stage_operation_task(graph, stage, step) == Some(task) else {
+    return None
+  }
+  let target = @pipeline.serialization_order_input(
+    @lower.serialization_order(barrier),
+  )
+  match target {
+    @pipeline.Step(source) => {
+      guard source < step &&
+        @strategy.graph_stage_operation_task(graph, stage, source)
+        is Some(producer) else {
+        return None
+      }
+      if producer == task {
+        Some((target, None))
+      } else {
+        guard client_serialization_relation_producer(graph, task, barrier)
+          is Some(original) &&
+          original == (producer, source) else {
+          return None
+        }
+        Some((target, Some(original)))
+      }
+    }
+    @pipeline.Input(_) => Some((target, None))
+  }
 }
 
 ///|

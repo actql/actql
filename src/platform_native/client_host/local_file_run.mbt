@@ -697,8 +697,7 @@ pub fn NativeLocalFileRun::file_diagnostic_publication(
 }
 
 ///|
-/// Prepare the compiled Source request on its original owner. Only terminal
-/// serialization needs its Whole Plan passed on to adoption.
+/// Prepare each original Source and the checked task that consumes it.
 pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
@@ -710,15 +709,7 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
   readers : NativeLocalRequestSourceReaders,
   query_contracts : () -> Result[(String, String)?, Issue],
   refuse : (NativeLocalFilePreparationIssue) -> Issue,
-) -> Result[@local.ClientInstalledManagedCapturePlan?, Issue] {
-  if @host.client_compiled_run_serialization(run.compiled) is Some(component) {
-    return self
-      .prepare_terminal_source_request(
-        parent, input, prepared, request, component, contracts, readers,
-      )
-      .map(value => Some(value))
-      .map_err(refuse)
-  }
+) -> Result[Unit, Issue] {
   if self.sources is Some(_) {
     return Err(refuse(InputOriginalUnavailable))
   }
@@ -741,6 +732,20 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
       })
     _ => None
   }
+  let original_run = (request, run.compiled, run.definition)
+  let scheduled_content = @host.client_compiled_run_serialization(run.compiled).map(component => {
+    NativeLocalScheduledContent::new(run.compiled, component.task)
+  })
+  let terminal_content = if scheduled_content is Some(content) {
+    let provider = @local.prepare_request_captured_terminal_provider(
+      parent, input, prepared, original_run, contracts, content.model_ports(),
+    ) catch {
+      issue => return Err(refuse(Capture(false, issue)))
+    }
+    Some(provider)
+  } else {
+    None
+  }
   prepare_native_local_file_request_module(
     parent,
     input,
@@ -749,13 +754,14 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
     readers,
     contracts,
     contracts_wire,
-    original_run=(request, run.compiled, run.definition),
+    original_run~,
+    terminal_content~,
     dispatch_materials~,
   )
   .map(sources => {
     self.sources = Some(sources)
+    self.model_content = scheduled_content
     self.compute = compute
-    None
   })
   .map_err(refuse)
 }

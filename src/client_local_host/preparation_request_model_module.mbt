@@ -529,7 +529,7 @@ pub fn[I] prepare_request_model_source_free_module(
       let provider = match content {
         None => None
         Some((component, ports, demand)) => {
-          guard installed_model_terminal_content_provider(
+          guard installed_terminal_content_provider(
               prepared, contracts, component, ports, demand,
             )
             is Some(provider) else {
@@ -643,13 +643,13 @@ fn count_request_model_content_provider(
 
 ///|
 /// Build the same checked Content child for initial and recovered Model Work.
-fn installed_model_terminal_content_provider(
+fn installed_terminal_content_provider(
   prepared : @publication_host.PreparedClientProgram,
   contracts : ClientInstalledSequenceContracts,
   component : @publication_host.ClientSerializationPlanGraph,
   ports : ClientTerminalModelContentPorts,
   demand : ClientSerializationOutputDemand,
-) -> ClientInstalledModelContentProvider? {
+) -> ClientInstalledContentProvider? {
   let installed = contracts.original
   guard physical_equal(prepared, component.owner) &&
     prepare_managed_client_serialization_prefix(
@@ -692,7 +692,7 @@ fn installed_model_terminal_content_provider(
     step => (ports.retain)(step, demand),
     None,
     true,
-  ).map(provider => ClientInstalledModelContentProvider::{
+  ).map(provider => ClientInstalledContentProvider::{
     component,
     provider,
   })
@@ -899,7 +899,7 @@ pub fn[I] prepare_request_model_capture_module(
       let terminal_content = match content {
         None => None
         Some((component, ports, demand)) => {
-          guard installed_model_terminal_content_provider(
+          guard installed_terminal_content_provider(
               prepared, contracts, component, ports, demand,
             )
             is Some(provider) else {

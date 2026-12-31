@@ -334,8 +334,7 @@ fn local_values_publication_context_matches(
       return false
     }
     let matches = match content {
-      Some(binding) if @strategy.graph_result_task(graph, index) ==
-        Some(binding.task) =>
+      Some(binding) if native_content_result_port_matches(graph, index, binding.task, binding.target) =>
         result.input_relation_cids is [input] &&
         input == binding.input &&
         result.effective_data_policy_cid == binding.policy

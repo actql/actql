@@ -21,6 +21,44 @@ pub type ClientInstalledCaptureRun = (
 )
 
 ///|
+/// Retain the terminal consumer on the same Request before selecting its
+/// Direct and Lookup inputs for the normal captured scheduler.
+pub fn[I] prepare_request_captured_terminal_provider(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  prepared : @publication_host.PreparedClientProgram,
+  original_run : ClientInstalledCaptureRun,
+  contracts : ClientInstalledSequenceContracts,
+  ports : ClientTerminalModelContentPorts,
+) -> ClientInstalledContentProvider raise ClientRequestCapturePlanIssue {
+  let (request, compiled, definition) = original_run
+  guard owner.phase == ContentPlanReserved &&
+    owner.program_domain_compilation_inputs
+    is Some(RequestSerializationCompilation(_, _, selected_contracts, selected)) &&
+    physical_equal(selected_contracts, contracts) &&
+    @publication_host.client_compiled_run_serialization(compiled) is Some(component) &&
+    physical_equal(selected, component) &&
+    @publication_host.validate_client_run_binding(request, prepared, compiled, definition)
+    is Ok(_) else {
+    raise Module(Preparation(ForeignOriginal))
+  }
+  let demand = match prepare_request_serialization_output_limits(
+      owner, input, compiled, component,
+      () => client_terminal_serialization_workspace_limits(component, input_rows=component.max_rows),
+      terminal=true,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise Module(Preparation(issue))
+  }
+  guard installed_terminal_content_provider(prepared, contracts, component, ports, demand)
+    is Some(provider) else {
+    raise Plan(Unsupported)
+  }
+  owner.phase = ProgramPlanReserved
+  provider
+}
+
+///|
 /// Retain a provider's selected typed Source capacities under the original
 /// Request, in the same reservation that owns the Query-time invocation.
 pub fn[I] prepare_request_installed_capture_inventory(
@@ -41,6 +79,7 @@ pub fn[I] prepare_request_installed_capture_inventory(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
+  terminal_content~ : ClientInstalledContentProvider?,
   module_limits~ : @publication_host.ClientPureCompilationLimits? = None,
   original_run~ : ClientInstalledCaptureRun? = None,
   current~ : () -> Unit = () => (),
@@ -54,7 +93,7 @@ pub fn[I] prepare_request_installed_capture_inventory(
     invocation => {
       read_inventory().bind(inventory => {
         let (sources, transport, scratch) = inventory
-        prepare_installed_capture_plan_for_sources(
+        prepare_installed_capture_plan_for_sources_owned(
           prepared,
           request,
           sources,
@@ -64,11 +103,12 @@ pub fn[I] prepare_request_installed_capture_inventory(
           values,
           fragment,
           ordered,
-          retained_output~,
-          provider_factory~,
-          query_time=invocation.map(parts => parts.0),
-          invocation~,
-          compute_engine~,
+          retained_output,
+          provider_factory,
+          invocation.map(parts => parts.0),
+          invocation,
+          compute_engine,
+          terminal_content,
         )
       })
     },

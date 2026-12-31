@@ -34,6 +34,30 @@ pub fn prepare_installed_capture_plan_for_sources(
   invocation~ : ClientInstalledCapturePlanInvocation? = None,
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
+  prepare_installed_capture_plan_for_sources_owned(
+    prepared, request, sources, transport, scratch, contracts, values, fragment, ordered,
+    retained_output, provider_factory, query_time, invocation, compute_engine, None,
+  )
+}
+
+///|
+fn prepare_installed_capture_plan_for_sources_owned(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  sources : ClientInstalledCapturePlanSources,
+  transport : Array[Int64],
+  scratch : Array[Int64],
+  contracts : ClientInstalledSequenceContracts,
+  values : String,
+  fragment : String?,
+  ordered : String?,
+  retained_output : Bool,
+  provider_factory : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider],
+  query_time : @publication_host.ClientQueryTimePreparation?,
+  invocation : ClientInstalledCapturePlanInvocation?,
+  compute_engine : @connector.CapabilityDescription?,
+  terminal : ClientInstalledContentProvider?,
+) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if !sources.whole.is_empty() && query_time is Some(selected) {
     guard invocation is Some((original, original_request, compiled, definition)) &&
       physical_equal(original, selected) &&
@@ -72,7 +96,11 @@ pub fn prepare_installed_capture_plan_for_sources(
     source_capacities,
     direct_occurrences=Some(direct),
     retained_output~,
-    prepare_providers=_ => Ok(provider_factory),
+    prepare_providers=_ => Ok(installed_content_provider_factory(provider_factory, terminal)),
+    content=match terminal {
+      Some(original) => BoundPureContent(original.component)
+      None => NoEffectContent
+    },
     query_time~,
     whole_sources=sources.whole,
     compute_engine~,

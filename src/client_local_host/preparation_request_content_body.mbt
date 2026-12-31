@@ -69,10 +69,8 @@ pub fn[I] borrow_request_content_plan_input(
 }
 
 ///|
-/// Compile source-free or original Whole-source terminal serialization on
-/// this Request. The same checked component, contracts, artifact and work receipt
-/// survive a declined grow. The caller retains its Content construction borrow
-/// and funds the complete component/output frame before this constructor.
+/// Compile the original checked terminal serialization component. The
+/// Request retains the exact component, contracts and work receipt on retry.
 pub fn[I] prepare_request_serialization_compilation(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -81,110 +79,40 @@ pub fn[I] prepare_request_serialization_compilation(
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
 ) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
-  prepare_request_serialization_compilation_owned(
-    owner,
-    input,
-    component,
-    contracts,
-    None,
-    manifests,
-    compilation_limits,
-  )
-}
-
-///|
-/// Compile the acquired Serialization component selected by this original
-/// keyed Content Plan. The Plan already retains the checked Source/transport
-/// requirements; its exact task, step and contracts are not inferred from a
-/// count or reconstructed from a legacy Node admission.
-pub fn[I] prepare_request_keyed_serialization_compilation(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  selected : ClientInstalledManagedKeyedPreparation,
-  component : @publication_host.ClientSerializationPlanGraph,
-  manifests~ : @publication_host.ClientCompilationManifests,
-  compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
-  prepare_request_serialization_compilation_owned(
-    owner,
-    input,
-    component,
-    selected.installed_contracts,
-    Some(selected),
-    manifests,
-    compilation_limits,
-  )
-}
-
-///|
-fn[I] prepare_request_serialization_compilation_owned(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  component : @publication_host.ClientSerializationPlanGraph,
-  contracts : ClientInstalledSequenceContracts,
-  keyed : ClientInstalledManagedKeyedPreparation?,
-  manifests : @publication_host.ClientCompilationManifests,
-  compilation_limits : @publication_host.ClientPureCompilationLimits,
-) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ContentPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.compiled_program is Some(prepared) &&
-    physical_equal(component.owner, prepared) &&
+    @publication_host.client_serialization_plan_matches_program(component, prepared) &&
     owner.program_compilation is None &&
-    (
-      owner.program_content is NoContent ||
-      (
-        keyed is Some(selected) &&
-        owner.program_content is KeyedContent(original, None) &&
-        physical_equal(original, selected)
-      )
-    ) &&
     !owner.program_body_attempted &&
     owner.program_artifact_work is None &&
     owner.program_artifact_work_issue is None else {
     raise Preparation(ForeignOriginal)
   }
-  match keyed {
-    None => {
-      guard (
-          !@publication_host.prepared_client_has_checked_sources(prepared) ||
-          @publication_host.client_serialization_plan_direct_occurrences(
-            component, prepared,
-          )
-          is Some(_)
-        ) &&
-        @publication_host.prepared_client_composed_infer_occurrences(prepared)
-        is Some(infers) &&
-        infers.is_empty() &&
-        @publication_host.prepared_client_serialization_occurrences(prepared) ==
-        [(component.task, component.step)] else {
-        raise Installed(Unsupported)
-      }
-    }
-    Some(selected) => {
+  match owner.program_content {
+    NoContent => ()
+    KeyedContent(selected, None) => {
       guard physical_equal(selected.prepared, prepared) &&
+        physical_equal(selected.installed_contracts, contracts) &&
         component.task == selected.serialization_task &&
-        component.step == selected.serialization_step &&
-        (
-          selected.prefix is None ||
-          (
-            owner.program_content is KeyedContent(original, None) &&
-            physical_equal(original, selected)
-          )
-        ) else {
+        component.step == selected.serialization_step else {
         raise Preparation(ForeignOriginal)
       }
     }
+    _ => raise Preparation(ForeignOriginal)
+  }
+  guard @publication_host.prepared_client_composed_infer_occurrences(prepared)
+    is Some(infers) &&
+    infers.is_empty() &&
+    @publication_host.prepared_client_serialization_occurrences(prepared) ==
+    [(component.task, component.step)] else {
+    raise Installed(Unsupported)
   }
   match owner.program_domain_compilation_inputs {
     Some(
-      RequestSerializationGraph(
-        old_manifests,
-        old_limits,
-        old_contracts,
-        old_component,
-      ),
+      RequestSerializationGraph(old_manifests, old_limits, old_contracts, old_component)
+      | RequestSerializationCompilation(old_manifests, old_limits, old_contracts, old_component),
     ) => {
       guard physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
@@ -192,66 +120,13 @@ fn[I] prepare_request_serialization_compilation_owned(
         physical_equal(old_component, component) else {
         raise Preparation(ForeignOriginal)
       }
-      owner.program_domain_compilation_inputs = Some(
-        match keyed {
-          None =>
-            RequestSerializationCompilation(
-              manifests, compilation_limits, contracts, component,
-            )
-          Some(selected) =>
-            RequestKeyedSerializationCompilation(
-              manifests, compilation_limits, selected, component,
-            )
-        },
-      )
-    }
-    Some(
-      RequestSerializationCompilation(
-        old_manifests,
-        old_limits,
-        old_contracts,
-        old_component,
-      ),
-    ) => {
-      guard keyed is None &&
-        physical_equal(old_manifests, manifests) &&
-        old_limits == compilation_limits &&
-        physical_equal(old_contracts, contracts) &&
-        physical_equal(old_component, component) else {
-        raise Preparation(ForeignOriginal)
-      }
-    }
-    Some(
-      RequestKeyedSerializationCompilation(
-        old_manifests,
-        old_limits,
-        old_keyed,
-        old_component,
-      ),
-    ) => {
-      guard keyed is Some(selected) &&
-        physical_equal(old_keyed, selected) &&
-        physical_equal(old_manifests, manifests) &&
-        old_limits == compilation_limits &&
-        physical_equal(old_component, component) else {
-        raise Preparation(ForeignOriginal)
-      }
     }
     Some(_) => raise Preparation(ForeignOriginal)
-    None =>
-      owner.program_domain_compilation_inputs = Some(
-        match keyed {
-          None =>
-            RequestSerializationCompilation(
-              manifests, compilation_limits, contracts, component,
-            )
-          Some(selected) =>
-            RequestKeyedSerializationCompilation(
-              manifests, compilation_limits, selected, component,
-            )
-        },
-      )
+    None => ()
   }
+  owner.program_domain_compilation_inputs = Some(
+    RequestSerializationCompilation(manifests, compilation_limits, contracts, component),
+  )
   owner.phase = Selecting
   let result : Result[
     @publication_host.ClientTaskCompilation,
@@ -338,8 +213,10 @@ pub fn[I] complete_request_content_preparation(
   }
   let compilation = match owner.program_domain_compilation_inputs {
     None => None
-    Some(RequestKeyedSerializationCompilation(_, _, original, component)) => {
-      guard physical_equal(original, selected) &&
+    Some(RequestSerializationCompilation(_, _, contracts, component)) => {
+      guard physical_equal(contracts, selected.installed_contracts) &&
+        component.task == selected.serialization_task &&
+        component.step == selected.serialization_step &&
         owner.program_compilation is Some(@publication_host.Tasks(compilation)) &&
         @publication_host.client_task_compilation_serialization(compilation)
         is Some(compiled_component) &&

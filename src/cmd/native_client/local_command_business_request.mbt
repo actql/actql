@@ -327,7 +327,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
       stop("LocalBusinessOriginalUnavailable")
     }
     let captured = @run_host.prepared_client_has_checked_sources(prepared)
-    let whole_plan = if captured {
+    if captured {
       match
         business.file.prepare_compiled_request(
           parent,
@@ -340,15 +340,13 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           () => Ok(query_contracts),
           issue => issue,
         ) {
-        Ok(value) => value
+        Ok(_) => ()
         Err(issue) =>
           match issue.submission_refusal() {
             Some(problem) => return Err(AcquisitionRefused(problem))
             None => local_command_file_preparation_failure(self.original, issue)
           }
       }
-    } else {
-      None
     }
     let run = match
       selected.adopt_computation_request(
@@ -356,10 +354,9 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
         input,
         self.installed_contracts,
         request,
-        captured && whole_plan is None,
+        captured,
         business.request_body,
         () => business.request_body = None,
-        whole_plan~,
         requirements=self.requirements,
         source_free_max_work=self.run_installation.source_free.bind(values => {
           values.max_work

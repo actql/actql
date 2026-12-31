@@ -26,7 +26,6 @@ fn native_whole_source_publication_task(
 // The exact objects produced from the still-held physical captures, before
 // choosing whether Source-only or Model observation owns the invocation.
 priv struct NativeRelationFileWholeEvidence {
-  captures : Array[@rows.RowSourceCapture]
   originals : Array[@host.ClientInferSourceOriginal]
   identities : Array[@execution_query.CapturedSourceRelationIdentity]
   evidences : Array[@publication.RunEvidenceValue]
@@ -246,7 +245,6 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let captures = []
   let identities = []
   let evidences = []
   let mut restored_metadata = 0L
@@ -449,7 +447,6 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
           Err(issue) => return Err(SourceEvidence(issue))
           Ok(value) => value
         }
-        captures.push(captured)
         original
       }
       (None, RestoredWhole(_, snapshots)) => {
@@ -474,7 +471,6 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     logicals.push(logical)
   }
   Ok({
-    captures,
     originals,
     identities,
     evidences,

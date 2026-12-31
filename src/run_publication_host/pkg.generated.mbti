@@ -2308,11 +2308,15 @@ pub fn client_serialization_generation_source_observations_for(ClientSerializati
 
 pub fn client_serialization_input_rows(ClientSerializationInput) -> Int32
 
+pub fn client_serialization_original_input(@physical_strategy.CheckedDAG, Int32, @lowering_relation.PreparedSerialization) -> (@pipeline_typing.Target, (Int32, Int32)?)?
+
 pub fn client_serialization_plan_direct_occurrences(ClientSerializationPlanGraph, PreparedClientProgram) -> ClientDirectAcquisitionOccurrences?
 
 pub fn client_serialization_plan_graph_coordinates(ClientSerializationPlanGraph) -> (Int32, Int32)
 
 pub fn client_serialization_plan_graph_wire(ClientSerializationPlanGraph) -> String
+
+pub fn client_serialization_plan_matches_program(ClientSerializationPlanGraph, PreparedClientProgram) -> Bool
 
 pub fn client_serialization_plan_upstream_input(ClientSerializationPlanGraph, PreparedClientProgram, Int32) -> (Int32, @pipeline_typing.Target, Int32?)?
 
@@ -2811,6 +2815,8 @@ pub fn issue_client_compiled_local_values_invocation(ClientCompiledRun, @run_pub
 pub fn issue_client_compiled_multi_task_invocation(ClientCompiledRun, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@query_planning.QueryRequirement], Array[String], Array[String], String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_compiled_run_definition(ClientCompiledRun, String, String, String, String, body_work? : ((Int32) -> Bool)?) -> Result[@run_publication.PublicationContract, ClientCompiledRunIssue]
+
+pub fn issue_client_compiled_serialization_source_originals(ClientCompiledRun, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32, retained_source_metadata~ : Int64, keyed~ : ClientKeyedLookupObservation?) -> Result[(ClientSerializationCapturedInput, @run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_compiled_source_free_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 

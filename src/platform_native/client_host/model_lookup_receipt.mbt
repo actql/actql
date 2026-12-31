@@ -160,6 +160,7 @@ fn NativeLookupPreparation::prepare_requests(
 priv struct NativeSavedLookupReceipt {
   lookup : @host.ClientKeyedLookupInput
   work : NativeClientMockModelWork
+  read_work : NativeClientMockModelWork
   connection : String
   store : @publication_store.Store
   namespace_id : String
@@ -200,6 +201,7 @@ fn NativeSavedLookupReceipt::restore(
   let {
     lookup,
     work,
+    read_work,
     connection,
     store,
     namespace_id,
@@ -249,7 +251,8 @@ fn NativeSavedLookupReceipt::restore(
   guard prepared is PreparedLookup(snapshot) else {
     raise NativeSavedLookupRefusal::LookupBinding
   }
-  let pages = match work.read_model_lookup_pages(connection, snapshot, limits) {
+  let pages = match
+    read_work.read_model_lookup_pages(connection, snapshot, limits) {
     Ok(originals) => originals
     Err(issue) => raise NativeSavedLookupRefusal::LookupJournal(issue)
   }

@@ -253,7 +253,7 @@ fn keyed_content_persist_failure(
 ///|
 priv enum NativeLocalModelLookupReceipt {
   LiveLookupReceipt
-  SavedLookupReceipt(NativeRecoveredWholeModelFiles)
+  SavedLookupReceipt(NativeRecoveredWholeModelFiles, NativeClientMockModelWork)
 }
 
 ///|
@@ -300,7 +300,7 @@ fn NativeLocalModelLookupOriginal::prepare(
   }
   let schedule = match self.receipt {
     LiveLookupReceipt => ObserveLookup(work.current_time)
-    SavedLookupReceipt(_) => ReconstructLookup
+    SavedLookupReceipt(_, _) => ReconstructLookup
   }
   let binding_refusal : NativeLookupEvidenceIssue = SourceBinding(
     "LocalOriginalSourceCaptureUnavailable",
@@ -341,7 +341,7 @@ fn NativeLocalModelLookupOriginal::prepare(
           )
         }
       }
-      SavedLookupReceipt(recovery) => {
+      SavedLookupReceipt(recovery, _) => {
         guard recovery.snapshots.get(index) is Some(saved) else {
           return Err(binding_refusal)
         }
@@ -364,7 +364,7 @@ fn NativeLocalModelLookupOriginal::prepare(
       return Err(KeyedSource(issue))
     _ => return Err(FileWorkSourceBinding)
   }
-  let protection = if left_rows == 0 || self.receipt is SavedLookupReceipt(_) {
+  let protection = if left_rows == 0 || self.receipt is SavedLookupReceipt(_, _) {
     None
   } else {
     guard work.lookup_raw_key_in_original_read(publisher.store) is Ok(key) &&
@@ -519,6 +519,55 @@ fn start_native_site_keyed_input(
 }
 
 ///|
+fn native_lookup_resume_owner_matches(
+  expected : NativeModelCompletionOwner,
+  actual : NativeModelCompletionOwner,
+) -> Bool {
+  match (expected, actual) {
+    (CheckpointOwner(a), CheckpointOwner(b)) => physical_equal(a, b)
+    (SettledOwner(a), SettledOwner(b)) => physical_equal(a, b)
+    _ => false
+  }
+}
+
+///|
+/// The acquisition Work retains the checked Lookup. Only the uniquely
+/// claimed Work on the same original Run can lend its Journal Read.
+fn native_saved_lookup_read_work(
+  acquisition : NativeClientMockModelWork,
+  works : ArrayView[NativeClientMockModelWork],
+  owner : NativeModelCompletionOwner,
+  connection : String,
+) -> NativeClientMockModelWork? {
+  guard acquisition.resumption is Some(original) &&
+    original.connection == connection &&
+    native_lookup_resume_owner_matches(owner, original.owner) &&
+    @host.client_request_identity_relation(acquisition.request, owner.request())
+    is SameRequest else {
+    return None
+  }
+  let mut selected = None
+  for work in works {
+    guard work.resumption is Some({ owner: current, mode: ClaimedModel, connection: active_connection }) &&
+      native_lookup_resume_owner_matches(owner, current) else {
+      continue
+    }
+    guard selected is None &&
+      active_connection == connection &&
+      physical_equal(work.capture, acquisition.capture) &&
+      physical_equal(work.request, acquisition.request) &&
+      physical_equal(work.definition, acquisition.definition) &&
+      physical_equal(work.compiled, acquisition.compiled) &&
+      work.principal == acquisition.principal &&
+      work.namespace_id == acquisition.namespace_id else {
+      return None
+    }
+    selected = Some(work)
+  }
+  selected
+}
+
+///|
 fn NativeClientRelationFileWork::receive_saved_keyed_input(
   self : Self,
   plan : NativeLocalSiteKeyedPlan,
@@ -532,16 +581,8 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
   retain_cleanup : (() -> Bool) -> Unit,
 ) -> Result[@host.ClientKeyedLookupInput, NativeClientSourceWorkIssue] {
   let work = model.work
-  guard model.receipt is SavedLookupReceipt(recovery) &&
+  guard model.receipt is SavedLookupReceipt(recovery, read_work) &&
     recovery.lookup is Some(body) &&
-    work.resumption is Some({ owner: actual, mode: ClaimedModel, .. }) &&
-    (match (recovery.owner, actual) {
-      (CheckpointOwner(expected), CheckpointOwner(actual)) =>
-        physical_equal(expected, actual)
-      (SettledOwner(expected), SettledOwner(actual)) =>
-        physical_equal(expected, actual)
-      _ => false
-    }) &&
     physical_equal(publisher.request, self.start.request()) &&
     current() else {
     return Err(FileWorkSourceBinding)
@@ -595,10 +636,7 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
       resource = Some(issuer)
     }
   }
-  guard resource is Some(resource) &&
-    body.length() <= @publication.SourceCapture.limit() else {
-    return Err(FileWorkSourceBinding)
-  }
+  guard resource is Some(resource) else { return Err(FileWorkSourceBinding) }
   guard self.access.source.managed_file_owner() is Some(managed) &&
     @local.installed_managed_preparation_admission_original(
       managed,
@@ -617,6 +655,7 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
   let original : NativeSavedLookupReceipt = {
     lookup,
     work,
+    read_work,
     connection: self.access.base.connection,
     store: publisher.store,
     namespace_id: publisher.namespace_id,
@@ -645,6 +684,8 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
     | NativeSavedLookupRefusal::LookupAssembly(issue) =>
       return Err(KeyedSource(issue))
     NativeSavedLookupRefusal::LookupCapacity => return Err(FileWorkControlQuote)
+    NativeSavedLookupRefusal::LookupJournal(issue) =>
+      return Err(OriginalOperation(OriginalOperation(None, StoreOperationCapture(issue))))
     _ => return Err(FileWorkSourceBinding)
   }
   self.keyed_lookup = Some(lookup)

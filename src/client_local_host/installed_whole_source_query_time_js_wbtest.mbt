@@ -162,6 +162,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
       },
       manifests~,
       retained_output=true,
+      terminal_content=None,
       provider_factory=factory,
       module_limits=Some(compilation_limits),
       original_run~,

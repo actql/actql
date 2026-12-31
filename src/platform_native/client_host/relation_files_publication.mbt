@@ -375,7 +375,23 @@ fn NativeClientRelationFileWork::managed_source_publication_invocation(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let (observation, invocation) = match
+  let (observation, invocation) = if self.model_content is Some(content) {
+    guard content.source_input is None && physical_equal(content.compiled, self.compiled) else {
+      return Err(FileWorkSourceBinding)
+    }
+    match @local.issue_program_captured_serialization_sources(
+        owner, self.prepared, self.compiled, self.definition, captures, identities,
+        requirements, evidences, logicals, keyed, scope, policy, started, completed,
+        max_wire_bytes, max_nodes, max_depth, retained_source_metadata~,
+      ) {
+      Err(issue) => return Err(Preparation(issue))
+      Ok((binding, observation, invocation)) => {
+        content.source_input = Some(binding)
+        (observation, invocation)
+      }
+    }
+  } else {
+    match
     @local.issue_program_captured_publication_invocation(
       owner,
       self.prepared,
@@ -398,6 +414,7 @@ fn NativeClientRelationFileWork::managed_source_publication_invocation(
     ) {
     Err(issue) => return Err(Preparation(issue))
     Ok(value) => value
+  }
   }
   let cids = @host.client_result_input_relation_cids(identities.iter())
   if keyed is Some(original) {

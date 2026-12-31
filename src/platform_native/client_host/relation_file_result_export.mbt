@@ -21,7 +21,6 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
   }
   let (row_limits, bridge_entries) = match self.plan {
     ManagedSourceFileExecution(rows, entries, _) => (rows, entries)
-    TerminalFileExecution(_) => return Err(Configuration)
   }
   let bridges : Array[@local.LocalValuesResultExport] = []
   let exports : Array[@host.PublicationOutputExport] = []
@@ -29,10 +28,8 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
     (task, limits) => compute.read_result(task, limits)
   })
   let borrow_values = !@host.client_compiled_run_has_infers(self.compiled)
-  let content_task = if self.model_content is Some(_) {
-    @host.client_compiled_run_serialization(self.compiled).map(component => {
-      component.task
-    })
+  let content = if self.model_content is Some(_) {
+    @host.client_compiled_run_serialization(self.compiled)
   } else {
     None
   }
@@ -43,8 +40,8 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
     // existing output on the same bridge so it can retain that reference.
     let borrow_original = borrow_values ||
       (
-        content_task is Some(task) &&
-        @strategy.graph_result_task(graph, index) == Some(task)
+        content is Some(component) &&
+        native_content_result_port_matches(graph, index, component.task, @pipeline_typing.Step(component.step))
       )
     let bridge = match
       execution.prepare_result_export(

@@ -731,6 +731,7 @@ pub fn[I] prepare_native_local_file_request_module(
   contracts : @local.ClientInstalledSequenceContracts,
   bodies : (String, String)?,
   original_run~ : @local.ClientInstalledCaptureRun,
+  terminal_content~ : @local.ClientInstalledContentProvider?,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
@@ -750,6 +751,7 @@ pub fn[I] prepare_native_local_file_request_module(
         direct,
         originals,
         original_run=Some(original_run),
+        terminal_content~,
         dispatch_materials~,
       )
     }
@@ -798,6 +800,7 @@ pub fn[I] prepare_native_local_file_request_module(
       false,
       readers.compute_capability(),
       original_run=Some(original_run),
+      terminal_content~,
       dispatch_materials~,
     )
     Ok(Query(sources, keyed))
@@ -1093,6 +1096,7 @@ fn[I] prepare_native_installed_capture_module(
   whole : Bool,
   compute_engine : @connector.CapabilityDescription?,
   original_run~ : @local.ClientInstalledCaptureRun?,
+  terminal_content~ : @local.ClientInstalledContentProvider?,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise LocalFilePreparationStop {
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
@@ -1110,6 +1114,7 @@ fn[I] prepare_native_installed_capture_module(
     retained_output=false,
     provider_factory=native_local_request_provider_factory(),
     original_run~,
+    terminal_content~,
     dispatch_materials~,
     compute_engine~,
   ) catch {
@@ -1158,6 +1163,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisitionRoute],
   original_run~ : @local.ClientInstalledCaptureRun? = None,
+  terminal_content~ : @local.ClientInstalledContentProvider?,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
@@ -1192,6 +1198,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       true,
       readers.compute_capability(),
       original_run~,
+      terminal_content~,
       dispatch_materials~,
     )
     Ok(WholeSet(sources, keyed))
@@ -1639,65 +1646,6 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_values_model_module(
   )
   self.model_content = content
   selected
-}
-
-///|
-/// Select the same Whole inputs and physical port as ordinary acquisition.
-/// The retained serialization component owns the suffix and its output demand.
-fn[I] NativeLocalFileRun::prepare_terminal_source_request(
-  self : Self,
-  parent : @local.ClientRequestPreparation[I],
-  input : I,
-  prepared : @host.PreparedClientProgram,
-  request : @host.ClientRequestIdentity,
-  component : @host.ClientSerializationPlanGraph,
-  contracts : @local.ClientInstalledSequenceContracts,
-  readers : NativeLocalRequestSourceReaders,
-) -> Result[
-  @local.ClientInstalledManagedCapturePlan,
-  NativeLocalFilePreparationIssue,
-] {
-  if self.sources is Some(_) {
-    return Err(InputOriginalUnavailable)
-  }
-  let (direct, originals) = match
-    @local.reserve_request_file_source_inputs(parent, input, request) {
-    Err(issue) => return Err(FileInputs(issue))
-    Ok(value) => value
-  }
-  guard originals.any(route => route is @sourceviews.WholeInputRoute(_)) else {
-    return Err(Selection)
-  }
-  try {
-    let (sources, capacities, transport, executing) = native_capture_inputs_result(
-      @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
-        Ok(
-          native_local_captured_whole_file_inputs(
-            prepared,
-            readers,
-            contracts,
-            direct,
-            originals,
-            whole=@local.selected_whole_source_route,
-            serialization=Some(component),
-            input_only=false,
-          ),
-        ) catch {
-          FilePreparationStop(issue) => Err(issue)
-        }
-      }),
-    )
-    @local.prepare_installed_managed_whole_serialization_sources_plan(
-      prepared, request, component, capacities, transport, executing, contracts,
-    )
-    .map(value => {
-      self.sources = Some(sources)
-      value
-    })
-    .map_err(issue => WholeCapacity(issue))
-  } catch {
-    FilePreparationStop(issue) => Err(issue)
-  }
 }
 
 ///|

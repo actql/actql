@@ -186,7 +186,6 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
   captured : Bool,
   body : NativeClientSubmittedRequestBody?,
   returned : () -> Unit,
-  whole_plan~ : @local.ClientInstalledManagedCapturePlan? = None,
   source_free_max_work~ : Int32? = None,
   requirements~ : @local.ClientLocalRequirements? = None,
 ) -> Result[
@@ -208,7 +207,7 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
       self.definition,
       body,
       returned,
-      whole_plan~,
+
     ).map_err(issue => ComputationTerminalRequest(issue))
   }
   adopt_original_local_values_request(
@@ -354,7 +353,6 @@ fn[I] adopt_original_terminal_content_request(
   definition : @publication.PublicationContract,
   body : NativeClientSubmittedRequestBody?,
   returned : () -> Unit,
-  whole_plan~ : @local.ClientInstalledManagedCapturePlan?,
 ) -> Result[@local.ClientInstalledManagedRun, NativeLocalTerminalRequestIssue] {
   guard body is Some(holder) &&
     @local.prepare_request_terminal_serialization_plan(
@@ -363,7 +361,7 @@ fn[I] adopt_original_terminal_content_request(
       request,
       compiled,
       definition,
-      whole_plan~,
+
     )
     is Ok(plan) else {
     return if body is None {

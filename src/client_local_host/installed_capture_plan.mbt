@@ -186,6 +186,7 @@ pub fn prepare_installed_managed_capture_plan(
     ordered_body,
     BuiltModels([]),
     source_capacities,
+    content=NoEffectContent,
     retained_output~,
     prepare_providers=_ => Ok(provider_factory),
     query_time~,
@@ -209,6 +210,7 @@ fn prepare_installed_managed_capture_plan_owned(
   retained_output~ : Bool,
   prepare_providers~ : PrepareInstalledSequenceProviders,
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  content~ : ClientInstalledContentShape,
   direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
   compute_engine~ : @connector.CapabilityDescription? = None,
@@ -226,7 +228,7 @@ fn prepare_installed_managed_capture_plan_owned(
   if !installed_managed_owner_shape_supported(
       Pure(prepared),
       models,
-      NoEffectContent,
+      content,
     ) ||
     count < 1 ||
     (!whole && captures.length() != @strategy.graph_captured_prefix(graph)) ||
@@ -415,7 +417,10 @@ fn prepare_installed_managed_capture_plan_owned(
     compute_sequences: compute.sequences,
     capacity_plan: compute.capacity_plan,
     configuration: Some(compute.configuration),
-    serialization: None,
+    serialization: match content {
+      BoundPureContent(component) => Some(component)
+      _ => None
+    },
     compilation: None,
     limits,
   })

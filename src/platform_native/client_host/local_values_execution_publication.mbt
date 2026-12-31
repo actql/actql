@@ -528,6 +528,14 @@ async fn[E] NativePurePublication::stage_acquired(
         16,
         100000,
         now,
+        scheduled_content=original.model_content.map(content => {
+          (content, stage => {
+            if stage is GeneratedTerminalContent(value) {
+              custody.val = Some(value)
+            }
+            retain(stage)
+          })
+        }),
         decision_store=Some(store),
         keyed_publisher=Some(publisher),
         project_file_site=original.project_site,
@@ -558,20 +566,6 @@ async fn[E] NativePurePublication::stage_acquired(
       let saved = opened
         .map_err(failure => SourceWork(failure.issue()))
         .bind(work => {
-          if work.plan is TerminalFileExecution(_) {
-            return work.prepare_terminal_source_publication(
-              publisher,
-              run,
-              selection.result_payload_bytes,
-              normalization,
-              authoring,
-              intent,
-              occurrence,
-              terminal,
-              retain,
-              custody,
-            )
-          }
           guard selection.result_payload_bytes > 0L &&
             selection.result_payload_bytes <= 2147483647L &&
             work.publication_limits(selection.result_payload_bytes.to_int())
