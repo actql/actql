@@ -88,7 +88,9 @@ pub fn[T] managed_publication_bridge_import_geometry(
       max_columns,
       max_row_bytes,
     )
-    is Some(bytes) else {
+    is Some(bytes) &&
+    trusted_output_metadata_demand(output.preparation, output.target)
+    is Some((entries, name_bytes)) else {
     return None
   }
   // Cached canonical cell nodes plus row/field wrappers bound one parser
@@ -106,11 +108,10 @@ pub fn[T] managed_publication_bridge_import_geometry(
     return None
   }
   Some({
-    entries: Int32::max(
-      output.bindings.length(),
-      @schema.field_count(receipt.schema),
-    ),
-    name_bytes: bytes,
+    // The trusted output port reads the original schema and retained identity
+    // even when the measured row envelope has no values to carry.
+    entries: Int32::max(output.bindings.length(), entries),
+    name_bytes,
     max_rows: receipt.rows,
     values: {
       max_nodes: receipt.usage.nodes,
