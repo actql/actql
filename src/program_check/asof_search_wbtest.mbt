@@ -8,10 +8,10 @@ test "asof search emitter matches independent witness-based preimage" {
     "sha256:d6b1ed513de2d9d8bb98243938ce2972591bc2147057c38abd6e3c4a28f1497b",
   ]
   let text = @encode.writer(10000, 100, 10)
-  emit_asof_search_body(subject, 6, left, right, text)
+  emit_temporal_search_limit_body(AsOfLimit, subject, 6, left, right, text)
   let canonical = @encode.finish(text)
   let hash = @encode.hashing_writer(10000, 100, 10)
-  emit_asof_search_body(subject, 6, left, right, hash)
+  emit_temporal_search_limit_body(AsOfLimit, subject, 6, left, right, hash)
   assert_eq(
     @encode.finish_hash(hash),
     "1f1a563f7cb48930f7ba22583893a293f767dc4f22e6984b67b68eedd14e3d03",

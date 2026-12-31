@@ -10,49 +10,12 @@ struct AsOfSearchLimit {
 }
 
 ///|
-fn emit_asof_search_body(
-  subject : String,
-  maximum : Int64,
-  left : Array[String],
-  right : Array[String],
-  w : @encode.Writer,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.begin_object(w)
-  @encode.key(w, "condition")
-  @encode.string_value(w, "single_visit")
-  @encode.key(w, "enforcement")
-  @encode.string_value(w, "engine_atomic")
-  @encode.key(w, "left_bounds")
-  @encode.begin_array(w)
-  for cid in left {
-    @encode.string_value(w, cid)
-  }
-  @encode.end_array(w)
-  @encode.key(w, "maximum")
-  @encode.number_value(w, maximum.to_double())
-  @encode.key(w, "right_bounds")
-  @encode.begin_array(w)
-  for cid in right {
-    @encode.string_value(w, cid)
-  }
-  @encode.end_array(w)
-  @encode.key(w, "search_contract_cid")
-  @encode.string_value(w, @context.core_contract_cid(AsOfSearchRules))
-  @encode.key(w, "subject_ref")
-  @encode.string_value(w, subject)
-  @encode.key(w, "unit")
-  @encode.string_value(w, "pair_visits")
-  @encode.key(w, "version")
-  @encode.string_value(w, "actql-asof-search-limit/0.1")
-  @encode.end_object(w)
-}
-
-///|
 pub fn emit_asof_search_limit(
   v : AsOfSearchLimit,
   w : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
-  emit_asof_search_body(
+  emit_temporal_search_limit_body(
+    AsOfLimit,
     v.subject,
     @step_bounds.asof_search_upper(v.selected.product),
     v.left_refs,
@@ -69,114 +32,21 @@ fn assemble_asof_search_limit(
   budget : IdentityBudget,
   conversion~ : ProofConversion? = None,
 ) -> AsOfSearchLimit raise UnitBuildFailure {
-  let remaining = IdentityBudget::{ ..budget, }
-  identity_charge(remaining, 1)
-  let product = selected.product
-  guard physical_equal(selected.site.pipeline, source.pipeline) &&
-    selected.site.step == source.source_ordinal &&
-    physical_equal(@step_bounds.asof_search_pipeline(product), source.pipeline) &&
-    @step_bounds.asof_search_step(product) == source.source_ordinal &&
-    @context.asof_search_bound_product(selected.bounds) is Some(expected) &&
-    physical_equal(expected, product) else {
-    raise ForeignOwner
-  }
-  let identity = @context.expression_closure_identity(
-    @context.operation_requirements_expressions(
-      @context.operation_resolution_requirements(
-        @context.asof_search_bound_owner(selected.bounds),
-      ),
-    ),
+  let evidence = reidentify_temporal_search_limit(
+    units,
+    source,
+    CheckedAsOf(selected),
+    budget,
+    conversion,
   )
-  guard @context.program_identity_stage_at(identity, selected.site.stage)
-    is Some(stage) &&
-    physical_equal(stage, source.stage) else {
-    raise ForeignOwner
-  }
-  let proofs : Array[Array[ReidentifiedStep]] = [[], []]
-  let mut found = false
-  for unit in units {
-    identity_charge(remaining, 1)
-    if physical_equal(unit.pipeline, source.pipeline) {
-      if found || unit.definition_cid != source.unit_definition_cid {
-        raise ForeignOwner
-      }
-      found = true
-    }
-  }
-  guard found else { raise ForeignOwner }
-  let references : Array[Array[String]] = [[], []]
-  for side in 0..<2 {
-    let count = @context.asof_search_bound_candidate_count(
-      selected.bounds,
-      side,
-    )
-    identity_charge(remaining, count)
-    let ordered : Array[(String, ReidentifiedStep)] = []
-    for candidate in 0..<count {
-      let membership = @context.asof_search_bound_candidate_at(
-        selected.bounds,
-        side,
-        candidate,
-      ).unwrap()
-      let rows = @capacity.target_membership_rows(membership)
-      guard physical_equal(
-          @capacity.target_membership_closure(membership),
-          @context.asof_search_bound_closure(selected.bounds),
-        ) &&
-        @capacity.target_membership_consumer_visit(membership) ==
-        selected.site.producer_visit &&
-        physical_equal(@step_bounds.target_rows_pipeline(rows), source.pipeline) &&
-        @step_bounds.asof_search_input_at(product, side) ==
-        Some(@step_bounds.target_rows_target(rows)) else {
-        raise ForeignOwner
-      }
-      let proof = reidentify_step_graph(
-        units,
-        require_step_target_rows(rows),
-        remaining,
-        conversion~,
-      )
-      let witness = @wire.program_proof_witness(proof.proof)
-      if @wire.value(witness) != @step_bounds.target_rows_value(rows) {
-        raise ForeignOwner
-      }
-      ordered.push((@wire.cid(witness), proof))
-    }
-    identity_sort(ordered, remaining)
-    let mut previous : String? = None
-    for (cid, proof) in ordered {
-      identity_charge(remaining, cid.length() + 1)
-      if previous != Some(cid) {
-        references[side].push(cid)
-        previous = Some(cid)
-      }
-      // Keep every admitted membership's original graph even when IDs coalesce.
-      proofs[side].push(proof)
-    }
-  }
-  let subject = unit_operation_subject(source, remaining)
-  let writer = identity_writer(remaining)
-  emit_asof_search_body(
-    subject,
-    @step_bounds.asof_search_upper(product),
-    references[0],
-    references[1],
-    writer,
-  ) catch {
-    e => raise Encoding(e)
-  }
-  let cid = identity_finish(remaining, writer)
-  budget.work = remaining.work
-  budget.bytes = remaining.bytes
-  budget.nodes = remaining.nodes
   {
     source,
     selected,
-    proofs,
-    left_refs: references[0],
-    right_refs: references[1],
-    subject,
-    cid,
+    proofs: evidence.proofs,
+    left_refs: evidence.left_refs,
+    right_refs: evidence.right_refs,
+    subject: evidence.subject,
+    cid: evidence.cid,
   }
 }
 

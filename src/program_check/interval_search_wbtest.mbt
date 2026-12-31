@@ -8,10 +8,10 @@ test "interval search emitter matches independent witness-based preimage" {
     "sha256:d6b1ed513de2d9d8bb98243938ce2972591bc2147057c38abd6e3c4a28f1497b",
   ]
   let text = @encode.writer(10000, 100, 10)
-  emit_interval_search_body(subject, 6, left, right, text)
+  emit_temporal_search_limit_body(IntervalLimit, subject, 6, left, right, text)
   let canonical = @encode.finish(text)
   let hash = @encode.hashing_writer(10000, 100, 10)
-  emit_interval_search_body(subject, 6, left, right, hash)
+  emit_temporal_search_limit_body(IntervalLimit, subject, 6, left, right, hash)
   assert_eq(
     @encode.finish_hash(hash),
     "b90a72a2ae077855a59b15dfda98bd74d9f2b86295f3837cf58aee2a3bad406d",
