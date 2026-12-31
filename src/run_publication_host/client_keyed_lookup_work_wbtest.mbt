@@ -5,6 +5,28 @@ fn keyed_work_resource() -> String {
 }
 
 ///|
+fn keyed_work_original_sequence(
+  prepared : PreparedClientEffectComputation,
+  plan : ClientEffectKeyedPlanGraph,
+) -> @execution.GeneratedSequence raise {
+  let assets = client_local_product_assets()
+  let (stage, task, step) = client_effect_keyed_plan_graph_coordinates(plan)
+  let fragment = Some(assets.fragment)
+  let contracts = @local_query_time.prepare_installed_sequence_contracts(
+    assets.registry, assets.values, fragment, assets.ordered,
+  ).unwrap()
+  let sequences = @local_query_time.prepare_client_effect_local_sequences(
+    prepared, contracts, assets.values, fragment, assets.ordered,
+  ).unwrap()
+  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
+  assert_eq(
+    @strategy.graph_stage_operation_task(graph, stage, step),
+    Some(task),
+  )
+  sequences[task]
+}
+
+///|
 // Actual checked generic Source capture and Request/lookup originals. This
 // component has no provider send, durable Store or physical stop acceptance.
 fn keyed_work_original_fixture(
@@ -41,15 +63,7 @@ fn keyed_work_original_fixture(
   let graph = issue_client_effect_keyed_plan_graph(
     measured, 1000000, 100000, 100,
   ).unwrap()
-  let component = graph.component
-  let generated = @execution.prepare_generated_sequence(
-    whole_source_capture_contracts(),
-    component.original.fragments.joined.sequence,
-    [],
-    [],
-    10000,
-    1000000,
-  ).unwrap()
+  let generated = keyed_work_original_sequence(prepared, graph)
   let limits = run_materials_limits()
   let compilation = issue_prepared_client_effect_compilation(
     prepared,

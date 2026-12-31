@@ -659,9 +659,14 @@ test "generic Source-only keyed compiler retains real file-content inputs withou
     component.barrier.wire.contains("actql-native-file-content-read"),
   )
   assert_eq(graph.graph_nodes.length(), 3)
+  let (stage, task, step) = client_effect_keyed_plan_graph_coordinates(graph)
+  let computation = @strategy.checked_effect_computation_graph(owner.graph)
+  let interval = @strategy.graph_task_interval(computation, task).unwrap()
+  assert_eq((interval.unit, interval.first), (stage, step))
+  assert_eq(component.original.fragments.final_step, interval.end - 1)
   assert_eq(
-    component.original.fragments.final_step,
-    @acquisition.keyed_join_step(keyed.binding.join),
+    @strategy.graph_task_target(computation, task),
+    Some(@pipeline.Step(component.original.fragments.final_step)),
   )
   for
     (fragment, bound) in [
@@ -744,12 +749,16 @@ test "generic Source-only compiler refuses an unrelated non-file read contract" 
 test "split Source-only Effect defers only its original keyed port" {
   let (owner, keyed, _) = generic_file_effect_fixture(split=true)
   let graph = client_effect_program_view(owner).graph
-  let (stage, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
+  let (stage, task, step) = client_keyed_acquisition_coordinates(keyed).unwrap()
   guard @strategy_view.graph_keyed_source_plan_input(graph) is Some(slot) else {
     fail("checked split keyed port")
   }
   assert_eq(slot.consumer, task)
-  assert_eq(keyed.composed_model_input_slot(), Some(slot.input))
+  assert_eq(keyed.composed_model_input_slot(), Some(slot.source_input))
+  assert_eq(
+    @strategy.graph_task_input_origin_at(graph, task, slot.input),
+    Some(@execution.OperationOperand(step, 1)),
+  )
   assert_false(@strategy.graph_ordered_inputs_complete(graph))
   let program = @strategy.graph_program(graph)
   assert_eq(@checked.unit_result_import_count(program, stage), Some(2))
@@ -793,17 +802,33 @@ test "split keyed Effect gives its Named Result and Writer their original produc
   let graph = client_effect_program_view(owner).graph
   let (_, task, join) = client_keyed_acquisition_coordinates(keyed).unwrap()
   assert_eq(@strategy.graph_captured_prefix(graph), 2)
-  assert_eq(@strategy.graph_task_count(graph), 4)
   let interval = @strategy.graph_task_interval(graph, task).unwrap()
-  assert_eq(interval.end, join + 1)
+  assert_eq((interval.first, interval.end), (join, join + 1))
   assert_eq(@strategy.graph_result_task(graph, 0), Some(task))
   let writer = @strategy.checked_effect_source_at(owner.graph, 0).unwrap()
+  let writer_task = @strategy.checked_effect_source_task(writer)
+  let writer_step = join + 1
   assert_eq(@strategy.checked_effect_source_count(owner.graph), 1)
-  assert_eq(@strategy.checked_effect_source_task(writer), task + 1)
-  let edge = @strategy.graph_data_at(graph, 2).unwrap()
-  assert_eq(@strategy.data_edge_producer(edge), task)
-  assert_eq(@strategy.data_edge_consumer(edge), task + 1)
-  assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(join))
+  assert_eq(
+    @strategy.graph_stage_operation_task(graph, interval.unit, writer_step),
+    Some(writer_task),
+  )
+  assert_eq(
+    @results.port_target(
+      @execution.managed_result_occurrence_port(
+        @strategy.checked_effect_source_occurrence(writer),
+      ),
+    ),
+    @pipeline.Step(writer_step),
+  )
+  let input_edges = graph.data_iter().filter(edge => {
+    edge.consumer == writer_task &&
+    @strategy.data_edge_input_origin(edge) ==
+    @execution.OperationOperand(writer_step, 0)
+  }).to_array()
+  guard input_edges is [original] else { fail("original Writer input") }
+  assert_eq(original.producer, task)
+  assert_eq(original.target, @pipeline.Step(join))
   let capacity = run_materials_limits()
   let compilation = issue_prepared_client_effect_compilation(
     owner,

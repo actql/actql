@@ -71,15 +71,7 @@ fn run_original_source_completion(
   let graph = issue_client_effect_keyed_plan_graph(
     measured, 1000000, 100000, 100,
   ).unwrap()
-  let joined_sequence = graph.component.original.fragments.joined.sequence
-  let generated = @execution.prepare_generated_sequence(
-    whole_source_capture_contracts(),
-    joined_sequence,
-    [],
-    [],
-    10000,
-    1000000,
-  ).unwrap()
+  let generated = keyed_work_original_sequence(prepared, graph)
   let limits = run_materials_limits()
   let compilation = issue_prepared_client_effect_compilation(
     prepared,
