@@ -3943,7 +3943,7 @@ pub(all) enum LocalWholeUnitResultExportIssue {
 }
 
 pub(all) enum ModelRecoveryCompilerInput {
-  TaskArtifact(@run_publication_host.PreparedClientProgram, Array[@run_publication_host.ClientInferPlanGraph], Bool)
+  TaskArtifact(@run_publication_host.PreparedClientProgram, Array[@run_publication_host.ClientInferPlanGraph])
   EffectArtifact(@run_publication_host.ClientEffectCompilationConstructionInput)
 }
 

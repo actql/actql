@@ -12,11 +12,7 @@ pub fn admit_client_infer_run_materials(
   limits : ClientValuesRunMaterialsLimits,
   restore_normalization~ : ((PreparedClientProgram, String) -> Bool)? = None,
   before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)?,
-  before_compilation~ : ((
-    PreparedClientProgram,
-    Array[ClientInferPlanGraph],
-    Bool,
-  ) -> Bool)?,
+  before_compilation~ : ((PreparedClientProgram, Array[ClientInferPlanGraph]) -> Bool)?,
   graph~ : Bool,
 ) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue] {
   let input = match
@@ -33,142 +29,46 @@ pub fn admit_client_infer_run_materials(
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
   }
-  if input.infer_inputs_wire is Some(wire) {
-    let graphs = match
-      read_plural_client_infer_run_graphs(input.prepared, wire, limits) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if before_compilation is Some(fund) && !fund(input.prepared, graphs, true) {
-      return Err(Input(MaterialsConstructionRefused("model_compilation")))
-    }
-    let compilation = match
-      issue_prepared_client_multi_infer_compilation(
-        input.prepared,
-        graphs,
-        manifests,
-        limits.sequence,
-        limits.max_sequence_steps,
-        limits.max_sequence_work,
-        limits.max_evidence_bytes,
-        limits.max_evidence_nodes,
-        limits.max_evidence_depth,
-        source_free_policy=input.source_free_policy,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Compilation(issue))
-    }
-    return read_client_task_run_materials_evidence(input, limits).bind(evidence => {
-      admit_client_task_run_materials_compilation(
-        input, compilation, expected_run_definition_cid, limits, evidence,
-      )
-    })
-  }
-  guard input.infer_input is Some((cid, wire)) else {
-    return Err(Input(MaterialsEvidence("infer_execution_contract")))
-  }
-  let legacy_step = prepared_client_infer_step(input.prepared)
-  let execution_result = if legacy_step is Some(step) {
-    read_prepared_client_infer_model_execution(
-      input.prepared,
-      step,
-      @utf8.encode(wire),
-      cid,
-      { max_bytes: 65536, max_nodes: 4096, max_depth: 64, max_members: 256, },
-      1000000,
-    )
-  } else if prepared_client_composed_infer_occurrence(input.prepared)
-    is Some(occurrence) {
-    read_client_infer_occurrence_model_execution(
-      occurrence,
-      @utf8.encode(wire),
-      cid,
-      { max_bytes: 65536, max_nodes: 4096, max_depth: 64, max_members: 256, },
-      1000000,
-    )
-  } else {
-    return Err(Input(MaterialsEvidence("infer_execution_contract")))
-  }
-  let execution = match execution_result {
-    Ok(value) => value
-    Err(_) => return Err(Input(MaterialsEvidence("infer_execution_contract")))
-  }
-  // A one-task Program can have either the historical whole-INFER compiler
-  // or the composed compiler used by the ordinary Host. Syntax alone cannot
-  // select its original: only a complete saved admission/Run match can do so.
-  // Both candidates use this same checked input and saved Model contract.
-  let modes = if legacy_step is Some(_) &&
-    prepared_client_serialization_occurrences(input.prepared).is_empty() {
-    [false, true]
-  } else {
-    [true]
-  }
-  let mut selected : ClientTaskRunMaterials? = None
-  let mut first_error : ClientTaskRunMaterialsIssue? = None
-  let mut original_evidence = None
-  for composed in modes {
-    let candidate = infer_run_materials_compilation(
-      input, execution, composed, manifests, limits, before_compilation,
-    ).bind(compilation => {
-      let evidence = match original_evidence {
-        Some(value) => value
-        None => {
-          let value = read_client_task_run_materials_evidence(input, limits)
-          original_evidence = Some(value)
-          value
-        }
+  let graphs = match input.infer_inputs_wire {
+    Some(wire) =>
+      match read_plural_client_infer_run_graphs(input.prepared, wire, limits) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
-      evidence.bind(original => {
-        admit_client_task_run_materials_compilation(
-          input, compilation, expected_run_definition_cid, limits, original,
-        )
-      })
-    })
-    match candidate {
-      Ok(value) => {
-        if selected is Some(_) {
-          return Err(Binding(UnsupportedProgram))
-        }
-        selected = Some(value)
+    None => {
+      guard input.infer_input is Some((cid, wire)) &&
+        prepared_client_composed_infer_occurrence(input.prepared)
+        is Some(occurrence) else {
+        return Err(Input(MaterialsEvidence("infer_execution_contract")))
       }
-      Err(Input(MaterialsConstructionRefused(_)) as issue) => return Err(issue)
-      Err(issue) => if first_error is None { first_error = Some(issue) }
+      let execution = match
+        read_client_infer_occurrence_model_execution(
+          occurrence,
+          @utf8.encode(wire),
+          cid,
+          {
+            max_bytes: 65536,
+            max_nodes: 4096,
+            max_depth: 64,
+            max_members: 256,
+          },
+          1000000,
+        ) {
+        Ok(value) => value
+        Err(_) =>
+          return Err(Input(MaterialsEvidence("infer_execution_contract")))
+      }
+      match infer_run_materials_installed_graph(occurrence, execution, limits) {
+        Ok(graph) => [graph]
+        Err(_) =>
+          return Err(Input(MaterialsEvidence("infer_execution_contract")))
+      }
     }
   }
-  match selected {
-    Some(value) => Ok(value)
-    None => Err(first_error.unwrap_or(Binding(UnsupportedProgram)))
-  }
-}
-
-///|
-fn infer_run_materials_compilation(
-  input : ClientRunMaterialsInput,
-  execution : @environment.ModelExecutionContract,
-  composed : Bool,
-  manifests : ClientCompilationManifests,
-  limits : ClientValuesRunMaterialsLimits,
-  before_compilation : ((
-    PreparedClientProgram,
-    Array[ClientInferPlanGraph],
-    Bool,
-  ) -> Bool)?,
-) -> Result[ClientTaskCompilation, ClientTaskRunMaterialsIssue] {
-  let graph = match
-    infer_run_materials_installed_graph(
-      input.prepared,
-      execution,
-      limits,
-      composed,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Input(MaterialsEvidence("infer_execution_contract")))
-  }
-  let graphs = [graph]
-  if before_compilation is Some(fund) && !fund(input.prepared, graphs, composed) {
+  if before_compilation is Some(fund) && !fund(input.prepared, graphs) {
     return Err(Input(MaterialsConstructionRefused("model_compilation")))
   }
-  let result = if composed {
+  let compilation = match
     issue_prepared_client_multi_infer_compilation(
       input.prepared,
       graphs,
@@ -180,50 +80,24 @@ fn infer_run_materials_compilation(
       limits.max_evidence_nodes,
       limits.max_evidence_depth,
       source_free_policy=input.source_free_policy,
-    )
-  } else {
-    issue_prepared_client_infer_compilation(
-      input.prepared,
-      graph,
-      manifests,
-      limits.max_sequence_steps,
-      limits.max_sequence_work,
-      limits.max_evidence_bytes,
-      limits.max_evidence_nodes,
-      limits.max_evidence_depth,
-    )
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Compilation(issue))
   }
-  result.map_err(issue => Compilation(issue))
+  read_client_task_run_materials_evidence(input, limits).bind(evidence => {
+    admit_client_task_run_materials_compilation(
+      input, compilation, expected_run_definition_cid, limits, evidence,
+    )
+  })
 }
 
 ///|
-// Both directions select from the same checked Program. Preserve the legacy
-// component graph, including its Result transformations, byte-for-byte. A
-// composed Program must have exactly one whole checked Model occurrence; its
-// surrounding producers and Results belong to the ordinary composed compiler.
 fn infer_run_materials_installed_graph(
-  prepared : PreparedClientProgram,
+  occurrence : ClientInferOccurrence,
   execution : @environment.ModelExecutionContract,
   limits : ClientValuesRunMaterialsLimits,
-  composed : Bool,
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
-  if !composed {
-    guard prepared_client_infer_step(prepared) is Some(step) else {
-      return Err(UnsupportedProgram)
-    }
-    return issue_installed_client_infer_plan_graph(
-      prepared,
-      step,
-      execution,
-      limits.sequence,
-      limits.max_evidence_bytes,
-      limits.max_evidence_nodes,
-      limits.max_evidence_depth,
-    )
-  }
-  guard prepared_client_composed_infer_occurrence(prepared) is Some(occurrence) else {
-    return Err(UnsupportedProgram)
-  }
+  let prepared = occurrence.owner
   match prepared_client_serialization_occurrences(prepared) {
     [] => ()
     [(task, step)] if client_terminal_model_content_coordinates(occurrence) ==

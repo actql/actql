@@ -7,24 +7,26 @@ fn infer_run_materials_fixture() -> (
 ) {
   let prepared = client_infer_prefix_test_program()
   let bounds = run_materials_limits()
-  let graph = issue_installed_client_infer_plan_graph(
-    prepared,
-    2,
-    client_infer_graph_test_execution(prepared),
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let graph = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
     bounds.sequence,
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
   ).unwrap()
-  let compilation = issue_prepared_client_infer_compilation(
+  let compilation = issue_prepared_client_multi_infer_compilation(
     prepared,
-    graph,
+    [graph],
     run_materials_manifests(),
+    bounds.sequence,
     bounds.max_sequence_steps,
     bounds.max_sequence_work,
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let compiled = issue_client_task_compiled_run(
     prepared,
@@ -677,8 +679,8 @@ test "saved INFER materials retain exact original Task settings and same Run" {
     prepared_client_identity(prepared),
   )
   assert_false(physical_equal(restored.prepared, prepared))
-  let original_graph = client_compiled_run_infer(original).unwrap()
-  let restored_graph = client_compiled_run_infer(compiled).unwrap()
+  let original_graph = client_compiled_run_infers(original)[0]
+  let restored_graph = client_compiled_run_infers(compiled)[0]
   assert_true(
     client_infer_plan_graph_matches(
       restored_graph,

@@ -754,7 +754,9 @@ fn[I] prepare_request_recovered_model_plan(
   let mut input_segments = 0L
   let mut suffix_steps = 0L
   for graph in graphs {
-    guard installed_model_uses_relation_component(graph) else { raise Installed(Unsupported) }
+    guard installed_model_uses_relation_component(graph) else {
+      raise Installed(Unsupported)
+    }
     input_segments += model_component_sequence_count(graph)
     suffix_steps += model_component_suffix_steps(graph)
   }
@@ -1175,7 +1177,6 @@ pub(all) enum ModelRecoveryCompilerInput {
   TaskArtifact(
     @publication_host.PreparedClientProgram,
     Array[@publication_host.ClientInferPlanGraph],
-    Bool,
   )
   EffectArtifact(@publication_host.ClientEffectCompilationConstructionInput)
 }
@@ -1207,7 +1208,7 @@ pub fn[E] measure_model_recovery_compiler(
     max_depth: limits.max_evidence_depth,
   }
   let storage = match original {
-    TaskArtifact(prepared, graphs, _) =>
+    TaskArtifact(prepared, graphs) =>
       @publication_host.prepared_client_model_measurement_storage(
         prepared, graphs, bounds,
       ).to_option()
@@ -1222,11 +1223,7 @@ pub fn[E] measure_model_recovery_compiler(
     Ok(_) => ()
   }
   let measured = match original {
-    TaskArtifact(prepared, [graph], false) =>
-      @publication_host.measure_prepared_client_whole_infer_compilation_construction(
-        prepared, graph, manifests, bounds,
-      ).to_option()
-    TaskArtifact(prepared, graphs, _) =>
+    TaskArtifact(prepared, graphs) =>
       @publication_host.measure_prepared_client_model_compilation_construction(
         prepared,
         graphs,
@@ -1730,10 +1727,10 @@ pub fn[I] admit_request_model_recovery_materials(
         ),
       )
     }),
-    before_compilation=Some((prepared, graphs, composed) => {
+    before_compilation=Some((prepared, graphs) => {
       note(
         measure_model_recovery_compiler(
-          TaskArtifact(prepared, graphs, composed),
+          TaskArtifact(prepared, graphs),
           manifests,
           limits,
           storage => {
