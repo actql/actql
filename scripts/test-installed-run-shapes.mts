@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
 import {once} from 'node:events';
 import {mkdir, readFile, readdir, realpath, rename, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -17,6 +18,7 @@ import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest} from './fixtures/direct-model-physical.fixture.mjs';
+import {installedCaseNormalizationCases} from './fixtures/installed-case-normalization.fixture.mjs';
 import {readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
 import {readJoinedModelLease} from './fixtures/installed-dependent-model.fixture.mjs';
 import {modelObservationPolicy} from './fixtures/native-file-model-effect-policy.mjs';
@@ -34,12 +36,13 @@ const reviewer = 'direct-model-reviewer';
 const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
 const settlementFixture = new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href;
 const [consumer, platformPackage, sourceSha, selection, ...extra] = process.argv.slice(2);
+const caseNormalizationSelected = selection === '--case-normalization';
 assert(consumer && platformPackage && sourceSha && extra.length === 0 &&
   (selection === undefined || selection === '--additional-model-imports' || selection === '--terminal-parity' ||
-    selection === '--public-run-naming' || selection === '--engine-csv-providers') &&
+    selection === '--public-run-naming' || selection === '--engine-csv-providers' || caseNormalizationSelected) &&
   [consumer, platformPackage].every(isAbsolute), 'Pass the installed consumer, Native platform package and source SHA');
 const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
-if (selection === '--engine-csv-providers') {
+if (selection === '--engine-csv-providers' || caseNormalizationSelected) {
   assert(engineStoreDefaultsFile && isAbsolute(engineStoreDefaultsFile), 'Pass the original product Store defaults');
 }
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -338,7 +341,8 @@ try {
 console.log(JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? item.toString() : item));
 `;
 
-type Case = typeof matrix.cases[number] | typeof matrix.modelImports[number] | typeof providerCases.cases[number];
+type Case = typeof matrix.cases[number] | typeof matrix.modelImports[number] | typeof providerCases.cases[number]
+  | Awaited<ReturnType<typeof installedCaseNormalizationCases>>[number];
 type Entry = 'cli' | 'sdk' | 'https';
 const terminalCases = [
   {cause: 'activation', at: 'submit', status: 'failed', posts: 0, entries: 0,
@@ -363,7 +367,7 @@ type Lookup = {kind?: string; phase?: string; requestId?: string; ref?: Ref;
   submissionRef?: unknown; admission?: {ref: Ref}; problem?: unknown; outcome?: {problem?: unknown}};
 type Check = {outcome: string; report: {verdict: string; runnable: {verdict: string; reasons: unknown[]}}};
 type Report = {name: string; phase: string; pids: Record<string, number>; requests: number; runId?: string;
-  programSha256?: string; resultName?: string;
+  programSha256?: string; resultName?: string; normalizationJournalCid?: string;
   check?: Check['report']; failure?: unknown; lastState?: ReturnType<typeof terminal>; coldFailure?: unknown;
   storage?: ReturnType<typeof journalCounts>;
   failedModelApproval?: {before: ReturnType<typeof observeModelApproval>; after: ReturnType<typeof observeModelApproval>};
@@ -385,6 +389,24 @@ function journalCounts(journal: string) {
     const count = database.prepare('SELECT count(*) AS count FROM actql_records WHERE namespace = ?');
     return Object.fromEntries(['client_runs', 'public_index', 'client_model_call_originals',
       'client_model_call_settlements', 'client_effect_row_receipt'].map(namespace => [namespace, count.get(namespace)?.count]));
+  } finally {database.close();}
+}
+
+// Exactly one isolated Run produced this receipt. Keep the saved evidence
+// bytes intact through the public cold lookup and Result read.
+function savedNormalizationReceipt(journal: string) {
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const receipts = database.prepare(`SELECT record_key, revision, body FROM actql_records
+      WHERE namespace='publication_contract' AND CASE WHEN json_valid(CAST(body AS TEXT))
+      THEN json_extract(CAST(body AS TEXT), '$.version')='actql-run-receipt/0.1' ELSE 0 END`).all();
+    assert.equal(receipts.length, 1);
+    const receipt = receipts[0];
+    assert(receipt.body instanceof Uint8Array);
+    const wire = Buffer.from(receipt.body).toString('utf8');
+    const {normalization_journal_cid: cid} = JSON.parse(wire);
+    assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
+    return {key: receipt.record_key, revision: receipt.revision, wire, cid};
   } finally {database.close();}
 }
 
@@ -1046,6 +1068,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     if ('resultName' in testCase) assert.equal(beforeCold.public_index, 1);
     const requestsBeforeCold = report.requests;
     const originalStore = await verifyStore();
+    const normalization = caseNormalizationSelected ? savedNormalizationReceipt(journal) : undefined;
     if (entry === 'cli') {
       rows = await nativeRows('first-published-result', state.run_id);
       namedRows = await nativeNamedRows('first-published-result', state.run_id);
@@ -1104,6 +1127,10 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     if (!testCase.store) assert.deepEqual(await readdir(destination), []);
     assert.equal(new Set(Object.values(report.pids)).size, Object.keys(report.pids).length);
     assert.deepEqual(journalCounts(journal), beforeCold);
+    if (normalization) {
+      assert.deepEqual(savedNormalizationReceipt(journal), normalization);
+      report.normalizationJournalCid = normalization.cid;
+    }
     assert.deepEqual(await verifyStore(), originalStore);
     assert.equal(report.requests, testCase.expectedPosts.length);
     assert.ifError(peerError);
@@ -1177,10 +1204,21 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
 assert.equal(matrix.cases.length, 27);
 assert.equal(matrix.modelImports.length, 25);
 assert.equal(providerCases.cases.length, 12);
-const allCases = [...matrix.cases, ...matrix.modelImports, ...providerCases.cases];
+const caseNormalizations = caseNormalizationSelected ? await (async () => {
+  const {DuckDBInstance}: typeof import('@duckdb/node-api') =
+    createRequire(join(localNode, 'package.json'))('@duckdb/node-api');
+  const database = await DuckDBInstance.create(':memory:');
+  try {
+    const connection = await database.connect();
+    try { return await installedCaseNormalizationCases(connection); }
+    finally { connection.closeSync(); }
+  } finally { database.closeSync(); }
+})() : [];
+const allCases = [...matrix.cases, ...matrix.modelImports, ...providerCases.cases, ...caseNormalizations];
 assert.equal(new Set(allCases.map(attempt => attempt.name)).size, allCases.length);
 const cases = selection === '--additional-model-imports' ? matrix.modelImports
-  : selection === '--engine-csv-providers' ? providerCases.cases : matrix.cases;
+  : selection === '--engine-csv-providers' ? providerCases.cases
+  : caseNormalizationSelected ? caseNormalizations : matrix.cases;
 const reports: Report[] = [];
 const failures: Error[] = [];
 async function observeCase(entry: Entry, testCase: Case, crossCheck?: CrossCheck) {
@@ -1202,6 +1240,25 @@ if (selection !== '--terminal-parity' && selection !== '--public-run-naming') {
     for (const testCase of cases) await observeCase(entry, testCase);
   }));
   assert.equal(reports.length, cases.length * 2);
+}
+if (caseNormalizationSelected) {
+  const byName = new Map(reports.map(report => [report.name, report]));
+  for (const test of caseNormalizations) {
+    const native = byName.get('cli-' + test.name);
+    const sdk = byName.get('sdk-' + test.name);
+    if (native?.phase !== 'complete' || sdk?.phase !== 'complete') continue;
+    if (native.normalizationJournalCid !== sdk.normalizationJournalCid) {
+      failures.push(new Error(test.name + ': CLI and SDK retained different original normalization journals'));
+    }
+  }
+  for (const entry of ['cli', 'sdk'] as const) {
+    const implicit = byName.get(entry + '-case-searched-int64-select');
+    const explicit = byName.get(entry + '-case-searched-int64-explicit');
+    if (implicit?.phase !== 'complete' || explicit?.phase !== 'complete') continue;
+    if (implicit.normalizationJournalCid === explicit.normalizationJournalCid) {
+      failures.push(new Error(entry + ': omitted ELSE did not receive its own normalization journal'));
+    }
+  }
 }
 if (selection === '--additional-model-imports') {
   for (const name of ['effect-import-values-and-file-model', 'effect-import-values-and-file-model-store']) {
