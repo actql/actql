@@ -262,9 +262,7 @@ test "fixed and managed candidates charge the same work and reject the same fore
     max_value_bytes: 10000,
     common_fragment: None,
   }
-  let fixed = () => {
-    @connector.prepare_fixed_compute_request([input], capacity).unwrap()
-  }
+  let fixed = () => fixture_declared_fixed_request([input], capacity).unwrap()
   let managed = () => {
     let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
       owner,

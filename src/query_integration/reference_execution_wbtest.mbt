@@ -10,7 +10,7 @@ test "independent numeric bundle executes through common reservation and retaine
     let (run, _) = captured_graph_fixture()
     let input = @strategy.captured_task_input(run, 1, 100, 10000).unwrap()
     let owner = @execution.producer_read_receiver(input)
-    let request = @connector.prepare_fixed_compute_request([input], {
+    let request = fixture_declared_fixed_request([input], {
       contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
       max_rows: 100,
       max_value_bytes: 10000,

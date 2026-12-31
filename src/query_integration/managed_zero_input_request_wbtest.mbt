@@ -12,8 +12,12 @@ test "managed request binds a checked zero-input owner explicitly" {
     )
     is Err(UnsupportedInputShape),
   )
-  let request = @connector.prepare_managed_fixed_compute_request_for_owner(
-    owner, inputs, capacity, obligations,
+  let request : @connector.ManagedFixedComputeRequest[Unit] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+    owner,
+    [][:],
+    [],
+    capacity,
+    obligations,
   ).unwrap()
   assert_true(
     physical_equal(
@@ -26,15 +30,17 @@ test "managed request binds a checked zero-input owner explicitly" {
   let foreign = zero_input_request_owner(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":8}]},\"as\":\"seed\"}]",
   )
-  assert_true(
-    @connector.prepare_managed_fixed_compute_request_for_owner(
-      owner,
-      inputs,
-      capacity,
-      @execution.process_managed_obligations(foreign),
-    )
-    is Err(ForeignPreparation),
+  let rejected : Result[
+    @connector.ManagedFixedComputeRequest[Unit],
+    @connector.FixedComputeIssue,
+  ] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+    owner,
+    [][:],
+    [],
+    capacity,
+    @execution.process_managed_obligations(foreign),
   )
+  assert_true(rejected is Err(ForeignPreparation))
 }
 
 ///|

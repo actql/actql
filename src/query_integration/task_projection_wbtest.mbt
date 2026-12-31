@@ -302,7 +302,7 @@ test "captured tasks retain selected aggregate output ceilings" {
 test "common start checks every selected aggregate output ceiling" {
   let (run, issuer) = captured_graph_fixture(collections=true)
   let input = @strategy.captured_task_input(run, 1, 100, 10000).unwrap()
-  let request = @connector.prepare_fixed_compute_request(
+  let request = fixture_declared_fixed_request(
     [input],
     dispatch_test_limits().capacity,
   ).unwrap()
@@ -415,7 +415,7 @@ test "common start checks every selected join ceiling before spending an attempt
   let inputs = [0, 1].map(port => {
     @strategy.captured_task_input(run, 3, 100, 10000, input_index=port).unwrap()
   })
-  let request = @connector.prepare_fixed_compute_request(
+  let request = fixture_declared_fixed_request(
     inputs,
     dispatch_test_limits().capacity,
   ).unwrap()

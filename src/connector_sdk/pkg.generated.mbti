@@ -166,23 +166,11 @@ pub fn prepare_capability_registry(Array[CapabilityDescription], Int32, Int32) -
 
 pub fn[T] prepare_effect_declaration(CapabilityImplementations[T], CapabilityRegistration, revision~ : String, resource~ : String, operation~ : EffectOperation, route~ : @effect_application.EffectApplyRoute, atomicity~ : @effect_application.EffectMutationAtomicity, credential_operation~ : String) -> Result[EffectDeclaration[T], EffectDeclarationIssue]
 
-pub fn prepare_fixed_compute_request(Array[@execution_relation.ProducerRead], FixedComputeCapacity) -> Result[FixedComputeRequest, FixedComputeIssue]
-
-pub fn prepare_fixed_compute_request_with_inputs(@lowering_relation.BoundPrepared, Array[@execution_relation.FixedRelationRead], FixedComputeCapacity) -> Result[FixedComputeRequest, FixedComputeIssue]
-
 pub fn[T] prepare_managed_fixed_compute_request(Array[@execution_relation.ManagedProducerRead[T]], FixedComputeCapacity, @execution_relation.ManagedObligations) -> Result[ManagedFixedComputeRequest[T], FixedComputeIssue]
 
 pub fn[T] prepare_managed_fixed_compute_request_for_bindings(@lowering_relation.BoundPrepared, ArrayView[@execution_relation.TaskInputOrigin], Array[@execution_relation.ManagedInputBinding], FixedComputeCapacity, @execution_relation.ManagedObligations) -> Result[ManagedFixedComputeRequest[T], FixedComputeIssue]
 
-pub fn[T] prepare_managed_fixed_compute_request_for_owner(@lowering_relation.BoundPrepared, Array[@execution_relation.ManagedProducerRead[T]], FixedComputeCapacity, @execution_relation.ManagedObligations) -> Result[ManagedFixedComputeRequest[T], FixedComputeIssue]
-
 pub fn prepare_resource_binding(CapabilityRegistry, CapabilityRegistration) -> Result[ResourceBinding, CapabilityInstallationIssue]
-
-pub fn prepare_selected_fixed_compute_request(@lowering_relation.BoundPrepared, Int32, Array[@execution_relation.ProducerRead], FixedComputeCapacity) -> Result[FixedComputeRequest, FixedComputeIssue]
-
-pub fn prepare_selected_fixed_compute_request_with_inputs(@lowering_relation.BoundPrepared, Int32, Array[@execution_relation.FixedRelationRead], FixedComputeCapacity) -> Result[FixedComputeRequest, FixedComputeIssue]
-
-pub fn prepare_source_free_fixed_compute_request(@lowering_relation.BoundPrepared, FixedComputeCapacity) -> Result[FixedComputeRequest, FixedComputeIssue]
 
 pub fn[T] prepared_compute_candidate(PreparedCompute[T]) -> FixedComputeCandidate
 

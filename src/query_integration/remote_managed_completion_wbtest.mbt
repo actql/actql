@@ -288,7 +288,7 @@ fn start_remote_completion_test_execution(
     ).unwrap()
     @strategy.start_captured_managed_execution(run, 1, bound).unwrap().1
   } else {
-    let request = @connector.prepare_fixed_compute_request([input], capacity).unwrap()
+    let request = fixture_declared_fixed_request([input], capacity).unwrap()
     let prepared = @connector.bind_compute_candidate(
       registration,
       request,

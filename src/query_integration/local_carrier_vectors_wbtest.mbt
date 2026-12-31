@@ -3919,8 +3919,11 @@ test "registered VecA provider preserves supplied score authority" {
       max_value_bytes: 1000,
       common_fragment: None,
     }
-    let request = @connector.prepare_selected_fixed_compute_request_with_inputs(
-      owner, 0, fixed_inputs, capacity,
+    let request = @connector.prepare_bound_fixed_compute_request(
+      owner,
+      [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:],
+      fixed_inputs,
+      capacity,
     ).unwrap()
     assert_eq(@connector.fixed_compute_request_input_count(request), 2)
     assert_true(@connector.fixed_compute_request_has_supplied_input(request))
@@ -3968,18 +3971,18 @@ test "registered VecA provider preserves supplied score authority" {
       is Err(@connector.UnsupportedInputShape),
     )
     assert_true(
-      @connector.prepare_selected_fixed_compute_request_with_inputs(
+      @connector.prepare_bound_fixed_compute_request(
         owner,
-        0,
+        [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:],
         [fixed_inputs[1], fixed_inputs[0]],
         capacity,
       )
       is Err(@connector.UnsupportedInputShape),
     )
     assert_true(
-      @connector.prepare_selected_fixed_compute_request_with_inputs(
+      @connector.prepare_bound_fixed_compute_request(
         owner,
-        0,
+        [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:],
         fixed_inputs,
         { ..capacity, max_rows: 1, },
       )
@@ -4103,8 +4106,11 @@ test "fixed Compute retains ordered completed and supplied input identities" {
     max_value_bytes: 1000,
     common_fragment: None,
   }
-  let request = @connector.prepare_selected_fixed_compute_request_with_inputs(
-    owner, 0, expected, capacity,
+  let request = @connector.prepare_bound_fixed_compute_request(
+    owner,
+    [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:],
+    expected,
+    capacity,
   ).unwrap()
   assert_eq(@connector.fixed_compute_request_input_count(request), 2)
   assert_true(@connector.fixed_compute_request_has_supplied_input(request))
@@ -4126,9 +4132,9 @@ test "fixed Compute retains ordered completed and supplied input identities" {
   exported.clear()
   assert_eq(@connector.fixed_compute_request_inputs(request).length(), 2)
   assert_true(
-    @connector.prepare_selected_fixed_compute_request_with_inputs(
+    @connector.prepare_bound_fixed_compute_request(
       owner,
-      0,
+      [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:],
       [expected[1], expected[0]],
       capacity,
     )
@@ -4174,9 +4180,9 @@ test "supplied scored ranking uses bounded materializing execution" {
         limits.guards,
       ).unwrap(),
     )
-    let request = @connector.prepare_selected_fixed_compute_request_with_inputs(
+    let request = @connector.prepare_bound_fixed_compute_request(
       owner,
-      0,
+      [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:],
       inputs.map(input => @execution.fixed_supplied_relation_read(input)),
       {
         contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",

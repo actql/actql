@@ -9,21 +9,19 @@ test "source-free fixed requests expose no ordered input ports" {
     max_value_bytes: 10000,
     common_fragment: None,
   }
-  let request = @connector.prepare_source_free_fixed_compute_request(
-    owner, capacity,
+  let request = @connector.prepare_bound_fixed_compute_request(
+    owner,
+    [][:],
+    [],
+    capacity,
   ).unwrap()
   assert_eq(@connector.fixed_compute_request_input_count(request), 0)
   assert_eq(@connector.fixed_compute_request_inputs(request).length(), 0)
   assert_true(@connector.fixed_compute_request_input(request, 0) is None)
   assert_false(@connector.fixed_compute_request_has_supplied_input(request))
-  let selected = @connector.prepare_selected_fixed_compute_request_with_inputs(
-    owner,
-    0,
-    [],
-    capacity,
-  ).unwrap()
-  assert_eq(@connector.fixed_compute_request_input_count(selected), 0)
-  assert_eq(@connector.fixed_compute_request_inputs(selected).length(), 0)
+  assert_true(
+    @connector.fixed_compute_request_input_origins(request).is_empty(),
+  )
 }
 
 ///|
@@ -36,32 +34,49 @@ test "selected fixed requests bind the checked operation input" {
     max_value_bytes: 10000,
     common_fragment: None,
   }
+  let read = @execution.fixed_completed_relation_read(input)
+  let origins = [@execution.OperationOperand(0, 0)]
   assert_true(
-    @connector.prepare_selected_fixed_compute_request(
+    @connector.prepare_bound_fixed_compute_request(
       owner,
-      0,
-      [input],
+      origins[:],
+      [read],
       capacity,
     )
     is Ok(_),
   )
   assert_true(
-    @connector.prepare_selected_fixed_compute_request(
+    @connector.prepare_bound_fixed_compute_request(
       owner,
-      1,
-      [input],
+      [@execution.OperationOperand(1, 0)][:],
+      [read],
       capacity,
     )
     is Err(@connector.UnsupportedInputShape),
   )
   assert_true(
-    @connector.prepare_selected_fixed_compute_request(
+    @connector.prepare_bound_fixed_compute_request(
       owner,
-      0,
-      [input, input],
+      origins[:],
+      [read, read],
       capacity,
     )
     is Err(@connector.UnsupportedInputShape),
+  )
+}
+
+///|
+fn fixture_declared_fixed_request(
+  inputs : Array[@execution.ProducerRead],
+  capacity : @connector.FixedComputeCapacity,
+) -> Result[@connector.FixedComputeRequest, @connector.FixedComputeIssue] {
+  let owner = @execution.producer_read_receiver(inputs[0])
+  let count = @lower.preparation_input_count(@lower.bound_preparation(owner))
+  @connector.prepare_bound_fixed_compute_request(
+    owner,
+    Array::makei(count, slot => @execution.DeclaredInput(slot))[:],
+    inputs.map(@execution.fixed_completed_relation_read),
+    capacity,
   )
 }
 
@@ -84,7 +99,7 @@ test "registered fixed Compute candidates keep the same capture and Local execut
   let local_registration = @connector.capability_registration_at(registry, 0).unwrap()
   let duckdb_registration = @connector.capability_registration_at(registry, 1).unwrap()
   let input = duckdb_captured_input(filter="id > 2")
-  let request = @connector.prepare_fixed_compute_request([input], {
+  let request = fixture_declared_fixed_request([input], {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
     max_rows: 100,
     max_value_bytes: 10000,
@@ -120,33 +135,24 @@ test "registered fixed Compute candidates keep the same capture and Local execut
   assert_eq(capacity.max_rows, 100)
   assert_eq(capacity.max_value_bytes, 10000)
   assert_true(
-    @connector.prepare_fixed_compute_request([input], {
+    fixture_declared_fixed_request([input], {
       ..capacity,
       contract_cid: "sha256:wrong",
     })
     is Err(CapacityContract),
   )
   assert_true(
-    @connector.prepare_fixed_compute_request([input], {
-      ..capacity,
-      max_rows: -1,
-    })
+    fixture_declared_fixed_request([input], { ..capacity, max_rows: -1, })
     is Err(InvalidLimits),
   )
   // Two retained input rows cannot escape a common limit of one by selecting
   // a native filter that publishes just one row.
   assert_true(
-    @connector.prepare_fixed_compute_request([input], {
-      ..capacity,
-      max_rows: 1,
-    })
+    fixture_declared_fixed_request([input], { ..capacity, max_rows: 1, })
     is Err(CommonInputRows),
   )
   assert_true(
-    @connector.prepare_fixed_compute_request([input], {
-      ..capacity,
-      max_rows: 2,
-    })
+    fixture_declared_fixed_request([input], { ..capacity, max_rows: 2, })
     is Ok(_),
   )
   let quantities : @connector.QueryQuantities = {
@@ -248,7 +254,7 @@ test "registered fixed Compute candidates keep the same capture and Local execut
     )
     is Err(Cost(PlanningLimit)),
   )
-  let common = @connector.prepare_fixed_compute_request([input], {
+  let common = fixture_declared_fixed_request([input], {
     ..capacity,
     common_fragment: Some(
       @execution.generated_sequence_requirements(generated, 100).unwrap(),
@@ -297,7 +303,7 @@ test "registered fixed Compute candidates keep the same capture and Local execut
   ).unwrap()
   let local_candidate = @connector.prepared_compute_candidate(local_binding)
   for ceiling in [0, 4, 5] {
-    let guarded_request = @connector.prepare_fixed_compute_request([input], {
+    let guarded_request = fixture_declared_fixed_request([input], {
       ..capacity,
       max_value_bytes: ceiling,
     }).unwrap()
@@ -485,7 +491,7 @@ test "registered fixed Compute candidates keep the same capture and Local execut
     )
     is Ok(Deferred),
   )
-  let other_request = @connector.prepare_fixed_compute_request([input], {
+  let other_request = fixture_declared_fixed_request([input], {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
     max_rows: 100,
     max_value_bytes: 10000,

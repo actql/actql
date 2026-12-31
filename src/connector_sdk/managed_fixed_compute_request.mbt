@@ -36,30 +36,6 @@ pub fn[T] prepare_managed_fixed_compute_request(
 }
 
 ///|
-/// Owner-explicit form for checked zero-input tasks. It preserves the same
-/// exact owner, obligation, capacity, and ordered-port checks as the input-
-/// derived entry without manufacturing a producer handle.
-pub fn[T] prepare_managed_fixed_compute_request_for_owner(
-  owner : @lower.BoundPrepared,
-  inputs : Array[@execution.ManagedProducerRead[T]],
-  capacity : FixedComputeCapacity,
-  obligations : @execution.ManagedObligations,
-) -> Result[ManagedFixedComputeRequest[T], FixedComputeIssue] {
-  match validate_managed_fixed_capacity(capacity) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  prepare_managed_fixed_compute_request_for_owner_validated(
-    owner,
-    declared_fixed_compute_origins(owner)[:],
-    inputs,
-    inputs.map(input => @execution.managed_relation_input_binding(input)),
-    capacity,
-    obligations,
-  )
-}
-
-///|
 /// Admit a complete ordered mixture of managed Relation and Carrier use sites.
 /// Payload access remains in the selected implementation; the common request
 /// retains only exact binding, capacity, and obligation evidence.

@@ -343,10 +343,10 @@ test "split JOIN retains checked step ceiling and both shared producer ports" {
     @strategy.captured_task_input(run, 4, 100, 10000, input_index=port).unwrap()
   })
   let owner = @strategy.graph_task_owner(graph, 4).unwrap()
-  let request = @connector.prepare_selected_fixed_compute_request(
+  let request = @connector.prepare_bound_fixed_compute_request(
     owner,
-    3,
-    inputs,
+    @strategy.graph_task_input_origins(graph, 4).unwrap(),
+    inputs.map(@execution.fixed_completed_relation_read),
     dispatch_test_limits().capacity,
   ).unwrap()
   let registry = search_registry()

@@ -70,26 +70,28 @@ test "fixed join request binds both captured ports through registered Local sele
     common_fragment: None,
   }
   assert_true(
-    @connector.prepare_fixed_compute_request([], capacity)
+    @connector.prepare_bound_fixed_compute_request(
+      receiver,
+      [@execution.DeclaredInput(0), @execution.DeclaredInput(1)][:],
+      [],
+      capacity,
+    )
     is Err(UnsupportedInputShape),
   )
   assert_true(
-    @connector.prepare_fixed_compute_request([inputs[0]], capacity)
+    fixture_declared_fixed_request([inputs[0]], capacity)
     is Err(UnsupportedInputShape),
   )
   assert_true(
-    @connector.prepare_fixed_compute_request([inputs[1], inputs[0]], capacity)
+    fixture_declared_fixed_request([inputs[1], inputs[0]], capacity)
     is Err(UnsupportedInputShape),
   )
   assert_true(
-    @connector.prepare_fixed_compute_request([inputs[0], inputs[0]], capacity)
+    fixture_declared_fixed_request([inputs[0], inputs[0]], capacity)
     is Err(UnsupportedInputShape),
   )
   assert_true(
-    @connector.prepare_fixed_compute_request(inputs, {
-      ..capacity,
-      max_rows: 1,
-    })
+    fixture_declared_fixed_request(inputs, { ..capacity, max_rows: 1, })
     is Err(CommonInputRows),
   )
   let short_attempt = @mock.prepare_issued_mock_query_attempt(
@@ -119,7 +121,7 @@ test "fixed join request binds both captured ports through registered Local sele
   ).unwrap()
   // The first input fits; checking only it would miss the second input's limit.
   assert_true(
-    @connector.prepare_fixed_compute_request([short, inputs[1]], {
+    fixture_declared_fixed_request([short, inputs[1]], {
       ..capacity,
       max_rows: 1,
     })
@@ -135,10 +137,10 @@ test "fixed join request binds both captured ports through registered Local sele
     1000,
   ).unwrap()
   assert_true(
-    @connector.prepare_fixed_compute_request([inputs[0], foreign], capacity)
+    fixture_declared_fixed_request([inputs[0], foreign], capacity)
     is Err(ForeignPreparation),
   )
-  let request = @connector.prepare_fixed_compute_request(inputs, capacity).unwrap()
+  let request = fixture_declared_fixed_request(inputs, capacity).unwrap()
   assert_true(
     physical_equal(@connector.fixed_compute_request_owner(request), receiver),
   )
@@ -391,8 +393,11 @@ test "fixed join request binds both captured ports through registered Local sele
     request_inputs[0],
     @execution.fixed_supplied_relation_read(supplied),
   ]
-  let mixed_request = @connector.prepare_fixed_compute_request_with_inputs(
-    receiver, mixed_inputs, capacity,
+  let mixed_request = @connector.prepare_bound_fixed_compute_request(
+    receiver,
+    [@execution.DeclaredInput(0), @execution.DeclaredInput(1)][:],
+    mixed_inputs,
+    capacity,
   ).unwrap()
   let mixed_preparation = @duckdb_compute.prepare_duckdb_dispatch_candidate(
     registry,
@@ -567,8 +572,7 @@ test "fixed join request binds both captured ports through registered Local sele
     ),
   )
   assert_true(
-    @connector.prepare_fixed_compute_request(inputs, capacity)
-    is Err(InputUnavailable),
+    fixture_declared_fixed_request(inputs, capacity) is Err(InputUnavailable),
   )
   assert_true(
     @local_connector.execute_local_fixed_compute(

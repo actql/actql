@@ -756,12 +756,17 @@ fn strategy_fixture_request(
   task : Int32,
 ) -> @connector.FixedComputeRequest {
   let input = @strategy.captured_task_input(f.run.unwrap(), task, 100, 10000).unwrap()
-  @connector.prepare_fixed_compute_request([input], {
-    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-    max_rows: 100,
-    max_value_bytes: 1000,
-    common_fragment: None,
-  }).unwrap()
+  @connector.prepare_bound_fixed_compute_request(
+    @strategy.graph_task_owner(f.graph, task).unwrap(),
+    @strategy.graph_task_input_origins(f.graph, task).unwrap(),
+    [@execution.fixed_completed_relation_read(input)],
+    {
+      contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+      max_rows: 100,
+      max_value_bytes: 1000,
+      common_fragment: None,
+    },
+  ).unwrap()
 }
 
 ///|
