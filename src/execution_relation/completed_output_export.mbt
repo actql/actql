@@ -592,17 +592,6 @@ pub fn cancel_completed_output_export(value : CompletedOutputExport) -> Unit {
 }
 
 ///|
-/// Returns one canonical row batch, or None once all original rows were read.
-/// The final array delimiter and receipt still require finish; None is not proof
-/// of storage, success, or a complete identity.
-pub fn next_completed_output_export(
-  value : CompletedOutputExport,
-  batch~ : Bool = false,
-) -> Result[String?, CompletedExportIssue] {
-  next_completed_output_export_with_growth(value, batch, None)
-}
-
-///|
 fn next_completed_output_export_with_growth(
   value : CompletedOutputExport,
   batch : Bool,
@@ -646,35 +635,18 @@ fn next_completed_output_export_with_growth(
 }
 
 ///|
-/// Return the next checked Result row as an owned canonical value alongside
-/// the same bounded bytes already hashed by the export. Only one row is
-/// parsed at a time; no environment adapter reconstructs the full Relation.
-/// The leading array delimiter is part of the stored byte batch, but not of
-/// the row value. A conversion failure poisons this export occurrence.
-/// before_measure funds the row cursor, measurement writer and open export
-/// writers before traversal. before_emit uses the measured row bound before
-/// either writer emits it. before_decode then receives the emitted
-/// batch bytes, row nodes and enclosing-array-adjusted depth before decoding.
-/// The original owner can fund reference inventory at each measured slot.
-pub fn next_completed_output_export_canonical_row(
+/// Returns one canonical row batch, or None once all original rows were read.
+/// The final array delimiter and receipt still require finish; None is not proof
+/// of storage, success, or a complete identity.
+/// The funding callbacks cover the original writer and cursor before they
+/// traverse, emit or retain the next measured part of the export.
+pub fn next_completed_output_export(
   value : CompletedOutputExport,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_utf16_units : Int32,
-  before_decode~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  batch~ : Bool = false,
   before_emit~ : ((ExecutionCapacity) -> Bool)? = None,
   before_measure~ : ((ExecutionCapacity) -> Bool)? = None,
   fund_references~ : ((Int64, Int64) -> Bool)? = None,
-) -> Result[(Int32, String, @identity.CanonicalValue)?, CompletedExportIssue] {
-  if max_nodes < 1 || max_depth < 1 || max_utf16_units < 0 {
-    return Err(CanonicalRow)
-  }
-  let index = value.row
-  let (before_bytes, before_nodes, _) = if before_decode is Some(_) {
-    @encode.observed_writer_usage(value.writer)
-  } else {
-    (0, 0, 0)
-  }
+) -> Result[String?, CompletedExportIssue] {
   let traversal = if before_measure is Some(_) {
     guard completed_output_export_workspace_slots(value.budget.limits, {
         max_columns: 0,
@@ -719,12 +691,50 @@ pub fn next_completed_output_export_canonical_row(
       Ok(fund(capacity))
     }
   })
+  next_completed_output_export_with_growth(
+    value,
+    batch,
+    fund_emit,
+    before_row_start=fund_measure,
+    fund_references~,
+  )
+}
+
+///|
+/// Return the next checked Result row as an owned canonical value alongside
+/// the same bounded bytes already hashed by the export. Only one row is
+/// parsed at a time; no environment adapter reconstructs the full Relation.
+/// The leading array delimiter is part of the stored byte batch, but not of
+/// the row value. A conversion failure poisons this export occurrence.
+/// before_measure funds the row cursor, measurement writer and open export
+/// writers before traversal. before_emit uses the measured row bound before
+/// either writer emits it. before_decode then receives the emitted
+/// batch bytes, row nodes and enclosing-array-adjusted depth before decoding.
+/// The original owner can fund reference inventory at each measured slot.
+pub fn next_completed_output_export_canonical_row(
+  value : CompletedOutputExport,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
+  before_decode~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_emit~ : ((ExecutionCapacity) -> Bool)? = None,
+  before_measure~ : ((ExecutionCapacity) -> Bool)? = None,
+  fund_references~ : ((Int64, Int64) -> Bool)? = None,
+) -> Result[(Int32, String, @identity.CanonicalValue)?, CompletedExportIssue] {
+  if max_nodes < 1 || max_depth < 1 || max_utf16_units < 0 {
+    return Err(CanonicalRow)
+  }
+  let index = value.row
+  let (before_bytes, before_nodes, _) = if before_decode is Some(_) {
+    @encode.observed_writer_usage(value.writer)
+  } else {
+    (0, 0, 0)
+  }
   let batch = match
-    next_completed_output_export_with_growth(
+    next_completed_output_export(
       value,
-      false,
-      fund_emit,
-      before_row_start=fund_measure,
+      before_emit~,
+      before_measure~,
       fund_references~,
     ) {
     Ok(Some(batch)) => batch

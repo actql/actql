@@ -3974,7 +3974,8 @@ async fn run_csv_model_publication(
   )
   let exported = Ref(None)
   let pins = Ref(None)
-  let funding = Ref(None)
+  let funding = @resources.reserve_capacity(ledger, 0L, 0L).unwrap()
+  let funded = Ref((0L, 0L))
   let execution = prepare_installed_pending_source_scope(
     owner,
     f.prepared,
@@ -4109,16 +4110,8 @@ async fn run_csv_model_publication(
         16,
         100000,
         demand => {
-          guard @resources.reserve_capacity(
-              ledger,
-              @execution.execution_capacity_retained_bytes(demand),
-              @execution.execution_capacity_execution_bytes(demand),
-            )
-            is Ok(reservation) else {
-            return false
-          }
-          funding.val = Some(reservation)
-          true
+          grow_unit_export_fixture_capacity(ledger, funding, funded, demand)
+          is Ok(_)
         },
       )
       guard original_export is Ok(value) &&
@@ -4248,9 +4241,7 @@ async fn run_csv_model_publication(
       @strategy.release_captured_completed_unit_results(original_pins),
     )
   }
-  if funding.val is Some(reservation) {
-    @resources.settle_capacity(ledger, reservation).unwrap() |> ignore
-  }
+  @resources.settle_capacity(ledger, funding).unwrap() |> ignore
   @row_source_host.close_accounted_row_run(rows).unwrap()
   retire_installed_source_read(read_owner).unwrap()
   quiesce_installed_managed_run(owner).unwrap()

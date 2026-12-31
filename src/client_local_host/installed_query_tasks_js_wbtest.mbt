@@ -1455,8 +1455,41 @@ test "installed plural Query continuation joins SAME original captures exactly o
 }
 
 ///|
+// Keep each export's peak and retained deltas on its original ledger token.
+fn grow_unit_export_fixture_capacity(
+  ledger : @resources.Ledger,
+  token : @resources.CapacityReservation,
+  current : Ref[(Int64, Int64)],
+  quote : @execution.ExecutionCapacity,
+) -> Result[Unit, @resources.LedgerIssue] {
+  let (retained, execution) = current.val
+  let next = (
+    retained + @execution.execution_capacity_retained_bytes(quote),
+    Int64::max(
+      execution,
+      retained + @execution.execution_capacity_execution_bytes(quote),
+    ),
+  )
+  @resources.grow_capacity_reservation(ledger, token, next.0, next.1).map(_ => {
+    current.val = next
+  })
+}
+
+///|
 test "a completed Query Unit exports its pinned Result to the original receiver" {
-  let value = installed_query_tasks_fixture()
+  let expected = Array::makei(100, index => {
+    "{\"id\":" + (index + 1).to_string() + "}"
+  })
+  let value = installed_query_tasks_fixture(
+    document=installed_query_tasks_document.replace(
+      old="\"max_output_rows\":4",
+      new="\"max_output_rows\":100",
+    ),
+    query_rows=Some(expected),
+    installed_input=Some(
+      installed_row_input_policy(100, 65536, 400000, 32, 100),
+    ),
+  )
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
   )
@@ -1468,7 +1501,9 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
     @strategy.captured_any_result_borrow_requires_managed_export(original),
   )
   let exported = Ref(None)
-  let granted = Ref(None)
+  let reservation = @resources.reserve_capacity(value.ledger, 0L, 0L).unwrap()
+  let reserved = Ref((0L, 0L))
+  let increases = Ref(0)
   let capacity_refused = Ref(false)
   let receiver = Ref(None)
   let before = @resources.ledger_usage(value.ledger)
@@ -1503,7 +1538,6 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
       }
       let one_short = capacity => {
         let retained = @execution.execution_capacity_retained_bytes(capacity)
-        let executing = @execution.execution_capacity_execution_bytes(capacity)
         let available = @resources.ledger_limits(value.ledger).retained_bytes -
           before.held_bytes -
           before.reserved_retention_bytes
@@ -1517,15 +1551,13 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
           return false
         }
         let blocked = @resources.ledger_usage(value.ledger)
-        let attempt = @resources.reserve_capacity(
+        let attempt = grow_unit_export_fixture_capacity(
           value.ledger,
-          retained,
-          executing,
+          reservation,
+          reserved,
+          capacity,
         )
         let unchanged = @resources.ledger_usage(value.ledger) == blocked
-        if attempt is Ok(token) {
-          @resources.settle_capacity(value.ledger, token) |> ignore
-        }
         let released = @resources.settle_capacity(value.ledger, blocker)
           is Ok(_)
         // The blocker legitimately records a new peak. Every live counter
@@ -1546,18 +1578,20 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
         return Err(MissingOutput)
       }
       let funded = capacity => {
-        let reservation = @resources.reserve_capacity(
-          value.ledger,
-          @execution.execution_capacity_retained_bytes(capacity),
-          @execution.execution_capacity_execution_bytes(capacity),
-        )
-        match reservation {
-          Ok(token) => {
-            granted.val = Some(token)
-            true
-          }
-          Err(_) => false
+        let before_growth = reserved.val
+        if grow_unit_export_fixture_capacity(
+            value.ledger,
+            reservation,
+            reserved,
+            capacity,
+          )
+          is Err(_) {
+          return false
         }
+        if reserved.val != before_growth {
+          increases.val += 1
+        }
+        true
       }
       guard open_result(0, funded) is Ok(result) else {
         return Err(MissingOutput)
@@ -1588,13 +1622,18 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
     }),
   ).unwrap()
   let execution = drive_local_task_execution_scope(scope).unwrap()
-  assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
+  assert_eq(execution.rows().unwrap(), expected)
   let (handoff, read) = receiver.val.unwrap()
   assert_true(
     @strategy.captured_completed_unit_result_input_retained(handoff, 0, read),
   )
   assert_eq(@resources.ledger_usage(value.ledger).attempts, before.attempts + 1)
   let result = exported.val.unwrap()
+  assert_eq(
+    @execution.completed_relation_export_fixed_measurement(result.receipt).row_count,
+    100,
+  )
+  assert_true(increases.val > 1)
   result.close()
   assert_true(result.handoff() is None)
   assert_false(
@@ -1602,7 +1641,7 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
   )
   assert_true(@strategy.release_captured_completed_unit_results(pins))
   assert_true(@strategy.release_captured_completed_unit_results(alternate))
-  @resources.settle_capacity(value.ledger, granted.val.unwrap()).unwrap()
+  @resources.settle_capacity(value.ledger, reservation).unwrap()
   assert_true(execution.close())
   close_installed_query_tasks_fixture(value)
 }

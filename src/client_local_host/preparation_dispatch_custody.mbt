@@ -1334,13 +1334,32 @@ fn reserve_installed_effect_result_view(
 }
 
 ///|
-// Price one exact pinned producer Result. The view/codec and bridge overlap
-// regardless of which caller owns the original Unit's Open.
+// Keep the installed Effect export's original up-front codec reservation.
 fn completed_unit_result_export_capacity(
   borrow : @strategy.CapturedAnyResultBorrow,
   rows : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
   codec : Int64,
+  managed : @execution.ManagedPublicationBridgeLimits?,
+) -> @execution.ExecutionCapacity? {
+  guard completed_unit_result_view_capacity(borrow, rows, managed) is Some(view) &&
+    @execution.checked_preparation_add_product(
+      2L * limits.schema.max_bytes.to_int64(),
+      codec,
+      2L,
+    ).bind(peak => @execution.execution_capacity(codec, peak))
+    is Some(encoding) else {
+    return None
+  }
+  @execution.add_execution_capacity(view, encoding)
+}
+
+///|
+// Price the checked index view and any already measured imported backing.
+// Stream metadata and writers have independent lifetimes.
+fn completed_unit_result_view_capacity(
+  borrow : @strategy.CapturedAnyResultBorrow,
+  rows : Int32,
   managed : @execution.ManagedPublicationBridgeLimits?,
 ) -> @execution.ExecutionCapacity? {
   let port = @execution.managed_result_occurrence_port(
@@ -1362,26 +1381,13 @@ fn completed_unit_result_export_capacity(
       map_entries: 0L,
     })
     is Some(view) &&
-    @execution.preparation_execution_capacity({
-      retained: {
-        record_headers: view.record_headers,
-        reference_slots: view.reference_slots,
-        scalar_words: view.scalar_words,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      },
-      workspace: {
-        record_headers: 0L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: limits.schema.max_bytes.to_int64(),
-        owned_wire_bytes: 0L,
-      },
-      retained_nodes: 0L,
-      workspace_nodes: 0L,
-      retained_bytes: codec,
-      workspace_bytes: codec,
-    })
+    @execution.preparation_representation_cost({
+      record_headers: view.record_headers,
+      reference_slots: view.reference_slots,
+      scalar_words: view.scalar_words,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }).bind(bytes => @execution.execution_capacity(bytes, bytes))
     is Some(capacity) else {
     return None
   }
