@@ -508,7 +508,7 @@ pub fn issue_original_client_infer_run_materials(
   let infer_input = if compilation.infers.length() == 1 {
     let graph = compilation.infers[0]
     guard client_infer_occurrence_matches_plan(graph.occurrence, graph) &&
-      client_effect_funded_graph_original_bindings(graph) &&
+      client_funded_graph_original_bindings(compilation, 0, graph) &&
       client_infer_graph_original_parts(
         graph,
         prepared,
@@ -531,8 +531,7 @@ pub fn issue_original_client_infer_run_materials(
   let infer_inputs_wire = if compilation.infers.length() > 1 {
     let value = match
       client_funded_infer_inventory(
-        prepared,
-        compilation.infers,
+        compilation,
         () => {
           guard prepared_client_composed_infer_occurrences(prepared)
             is Some(expected) &&
