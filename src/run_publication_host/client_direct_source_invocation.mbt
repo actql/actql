@@ -130,6 +130,50 @@ fn prepare_client_direct_source_observation(
   retained_source_metadata~ : Int64,
   keyed~ : ClientKeyedLookupObservation?,
 ) -> Result[ClientDirectSourceObservation, @publication.RunEvidenceValueIssue] {
+  prepare_client_observed_direct_sources(
+    prepared,
+    occurrences,
+    captures,
+    identities,
+    originals,
+    sources,
+    inputs,
+    authority_scope_cid,
+    data_policy_cid,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata~,
+    keyed~,
+  ).bind(pair => {
+    let (original, source_cids) = pair
+    issue_client_captured_observation_from_template(
+      template, source_cids, data_policy_cid, capture_started_at, capture_completed_at,
+      max_wire_bytes, max_nodes, max_depth,
+    ).map(value => { original, observation: value.0, invocation: value.1, })
+  })
+}
+
+///|
+fn prepare_client_observed_direct_sources(
+  prepared : PreparedClientProgram,
+  occurrences : ClientDirectAcquisitionOccurrences,
+  captures : Array[@query.CapturedInputSource],
+  identities : Array[@query.CapturedSourceRelationIdentity],
+  originals : Array[ClientDirectSourceOriginal],
+  sources : Array[@publication.RunEvidenceValue],
+  inputs : Array[@publication.RunEvidenceValue],
+  authority_scope_cid : String,
+  data_policy_cid : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retained_source_metadata~ : Int64,
+  keyed~ : ClientKeyedLookupObservation?,
+) -> Result[
+  (ClientDirectSourceInputs, Array[String]),
+  @publication.RunEvidenceValueIssue,
+] {
   let original = match
     prepare_client_direct_source_inputs(
       prepared,
@@ -173,15 +217,7 @@ fn prepare_client_direct_source_observation(
     }
     source_cids.push(@publication.run_evidence_value_identity(value.source))
   }
-  let (observation, invocation) = match
-    issue_client_captured_observation_from_template(
-      template, source_cids, data_policy_cid, capture_started_at, capture_completed_at,
-      max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  Ok({ original, observation, invocation, })
+  Ok((original, source_cids))
 }
 
 ///|

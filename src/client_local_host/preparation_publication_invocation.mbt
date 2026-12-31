@@ -63,22 +63,19 @@ pub fn issue_scheduled_source_free_content_invocation(
     @strategy.captured_task_completed(captured, component.task) &&
     @publication_host.client_serialization_generation_capture_for(
       generation, compiled, definition,
-    ) is Some(_) else {
+    )
+    is Some(_) else {
     return Err(ForeignOriginal)
   }
-  match begin_program_publication_invocation(owner, prepared, compiled, definition) {
+  match
+    begin_program_publication_invocation(owner, prepared, compiled, definition) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  @publication_host.issue_client_serialization_invocation(
-    compiled, definition, generation, max_wire_bytes, max_nodes, max_depth,
+  finish_program_serialization_invocation(
+    owner, prepared, compiled, definition, generation, max_wire_bytes, max_nodes,
+    max_depth,
   )
-  .map_err(issue => ClientClosedValuesPreparationIssue::PublicationInvocation(issue))
-  .map(pair => {
-    owner.publication_definition = Some(definition)
-    owner.publication_invocation = Some(pair.1)
-    pair
-  })
 }
 
 ///|
@@ -363,7 +360,7 @@ fn captured_publication_source_originals(
 ///|
 /// The scheduled Content task and the eventual publication share the
 /// original Direct receipts and the same completed Lookup observation.
-pub fn issue_program_captured_serialization_sources(
+pub fn prepare_program_captured_serialization_sources(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
@@ -383,33 +380,87 @@ pub fn issue_program_captured_serialization_sources(
   max_depth : Int32,
   retained_source_metadata~ : Int64,
 ) -> Result[
-  (@publication_host.ClientSerializationCapturedInput, @publication.RunEvidenceValue, @publication.PublicationContract),
+  @publication_host.ClientSerializationCapturedInput,
   ClientClosedValuesPreparationIssue,
 ] {
   guard owner.captured_preparation is Some(plan) &&
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, owner.request) &&
     plan.serialization is Some(component) &&
-    @publication_host.client_compiled_run_serialization(compiled) is Some(original) &&
+    @publication_host.client_compiled_run_serialization(compiled)
+    is Some(original) &&
     physical_equal(original, component) &&
     plan.direct_occurrences is Some(occurrences) &&
-    captured_publication_source_originals(plan, captures, requirements) is Some(originals) else {
+    captured_publication_source_originals(plan, captures, requirements)
+    is Some(originals) else {
     return Err(ForeignOriginal)
   }
   begin_program_publication_invocation(owner, prepared, compiled, definition).bind(_ => {
-    @publication_host.issue_client_compiled_serialization_source_originals(
-      compiled, definition, occurrences, captures, identities, originals, sources, inputs,
-      authority, policy, started, completed, max_bytes, max_nodes, max_depth,
-      retained_source_metadata~, keyed~,
-    ).map_err(issue => PublicationInvocation(issue)).bind(value => {
-      guard managed_run_publication_body(owner, prepared) is Ok(_) &&
-        captures.all(@query.captured_source_available) else {
-        return Err(ForeignOriginal)
-      }
-      owner.publication_definition = Some(definition)
-      owner.publication_invocation = Some(value.2)
-      Ok(value)
-    })
+      @publication_host.prepare_client_compiled_serialization_source_originals(
+        compiled,
+        definition,
+        occurrences,
+        captures,
+        identities,
+        originals,
+        sources,
+        inputs,
+        authority,
+        policy,
+        started,
+        completed,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        retained_source_metadata~,
+        keyed~,
+      )
+      .map_err(issue => PublicationInvocation(issue))
+      .bind(value => {
+        guard managed_run_publication_body(owner, prepared) is Ok(_) &&
+          captures.all(@query.captured_source_available) else {
+          return Err(ForeignOriginal)
+        }
+        Ok(value)
+      })
+    },
+  )
+}
+
+///|
+/// Finish the invocation on the owner that began it. The generation already
+/// carries its exact original Source observations.
+pub fn finish_program_serialization_invocation(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  generation : @publication_host.ClientSerializationGeneration,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.PublicationContract),
+  ClientClosedValuesPreparationIssue,
+] {
+  guard owner.publication_invocation_started &&
+    owner.publication_definition is None &&
+    owner.publication_invocation is None &&
+    managed_run_publication_body(owner, prepared) is Ok(_) &&
+    @publication_host.client_compiled_run_matches(compiled, prepared) else {
+    return Err(ForeignOriginal)
+  }
+  @publication_host.issue_client_serialization_invocation(
+    compiled, definition, generation, max_bytes, max_nodes, max_depth,
+  )
+  .map_err(issue => PublicationInvocation(issue))
+  .bind(pair => {
+    guard managed_run_publication_body(owner, prepared) is Ok(_) else {
+      return Err(ForeignOriginal)
+    }
+    owner.publication_definition = Some(definition)
+    owner.publication_invocation = Some(pair.1)
+    Ok(pair)
   })
 }
 

@@ -71,7 +71,7 @@ pub fn issue_client_compiled_direct_sources_invocation(
   if client_compiled_run_serialization(run) is Some(_) {
     return Err(@publication.RunEvidenceReferenceMismatch("task_run"))
   }
-  prepare_client_compiled_direct_source_observation(
+  prepare_client_compiled_direct_source_originals(
     run,
     definition,
     occurrences,
@@ -82,18 +82,27 @@ pub fn issue_client_compiled_direct_sources_invocation(
     inputs,
     authority_scope_cid,
     data_policy_cid,
-    capture_started_at,
-    capture_completed_at,
     max_wire_bytes,
     max_nodes,
     max_depth,
     retained_source_metadata~,
     keyed~,
-  ).map(value => (value.observation, value.invocation))
+  ).bind(value => {
+    issue_client_captured_observation_from_template(
+      run.template,
+      value.1,
+      data_policy_cid,
+      capture_started_at,
+      capture_completed_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    )
+  })
 }
 
 ///|
-fn prepare_client_compiled_direct_source_observation(
+fn prepare_client_compiled_direct_source_originals(
   run : ClientCompiledRun,
   definition : @publication.PublicationContract,
   occurrences : ClientDirectAcquisitionOccurrences,
@@ -104,14 +113,15 @@ fn prepare_client_compiled_direct_source_observation(
   inputs : Array[@publication.RunEvidenceValue],
   authority_scope_cid : String,
   data_policy_cid : String,
-  capture_started_at : String,
-  capture_completed_at : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   retained_source_metadata~ : Int64,
   keyed~ : ClientKeyedLookupObservation?,
-) -> Result[ClientDirectSourceObservation, @publication.RunEvidenceValueIssue] {
+) -> Result[
+  (ClientDirectSourceInputs, Array[String]),
+  @publication.RunEvidenceValueIssue,
+] {
   guard run.compilation is Tasks(compilation) &&
     compilation.infers.is_empty() &&
     bind_client_task_run(run.owner, compilation, run.admission, definition)
@@ -145,9 +155,8 @@ fn prepare_client_compiled_direct_source_observation(
       }
     }
   }
-  prepare_client_direct_source_observation(
+  prepare_client_observed_direct_sources(
     run.owner,
-    client_task_compilation_template(compilation),
     occurrences,
     captures,
     identities,
@@ -156,8 +165,6 @@ fn prepare_client_compiled_direct_source_observation(
     inputs,
     authority_scope_cid,
     data_policy_cid,
-    capture_started_at,
-    capture_completed_at,
     max_wire_bytes,
     max_nodes,
     max_depth,

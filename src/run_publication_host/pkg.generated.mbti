@@ -2816,8 +2816,6 @@ pub fn issue_client_compiled_multi_task_invocation(ClientCompiledRun, @run_publi
 
 pub fn issue_client_compiled_run_definition(ClientCompiledRun, String, String, String, String, body_work? : ((Int32) -> Bool)?) -> Result[@run_publication.PublicationContract, ClientCompiledRunIssue]
 
-pub fn issue_client_compiled_serialization_source_originals(ClientCompiledRun, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32, retained_source_metadata~ : Int64, keyed~ : ClientKeyedLookupObservation?) -> Result[(ClientSerializationCapturedInput, @run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
-
 pub fn issue_client_compiled_source_free_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_compiled_source_free_task_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
@@ -3223,6 +3221,8 @@ pub fn[E] prepare_client_checkpoint_effect_http_response(ClientJournalPhysicalRo
 pub fn prepare_client_checkpoint_replacement(ClientJournalPhysicalRow, ClientJournalPhysicalRow, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, String, Int64, @checkpoint_runtime.SealedCheckpoint, String, (Int32, Int32, Int32) -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], effect_authorization? : ClientEffectCheckpointAuthorization?, model_lease? : ClientModelResumeLease?, next_binding? : @checkpoint_runtime.ResumeBinding?, target_capture? : (ClientEffectCaptureOriginal, FixedArray[ClientEffectDispatchClaim])?, source_review? : String) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue]
 
 pub fn prepare_client_compiled_result_transformation(ClientCompiledRun, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
+
+pub fn prepare_client_compiled_serialization_source_originals(ClientCompiledRun, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32, retained_source_metadata~ : Int64, keyed~ : ClientKeyedLookupObservation?) -> Result[ClientSerializationCapturedInput, @run_publication.RunEvidenceValueIssue]
 
 pub fn[E] prepare_client_configured_checkpoint_resolution(String, String, String?, String, () -> Bool, @checkpoint_runtime.WireLimits, (Int32, Int32, Int32) -> Bool, (String) -> ClientEffectResolutionReviewer?, (String) -> Result[ClientConfiguredResolutionOriginal, E], (ClientEffectResolutionOriginalIssue) -> E, actor_after_original? : Bool) -> Result[ClientEffectResolutionProofChallenge, E]
 

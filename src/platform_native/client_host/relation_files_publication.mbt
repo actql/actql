@@ -169,10 +169,25 @@ fn NativeClientRelationFileWork::query_file_source_evidence(
 }
 
 ///|
+priv struct NativeFilePublicationSources {
+  captures : Array[@execution_query.CapturedInputSource]
+  identities : Array[@execution_query.CapturedSourceRelationIdentity]
+  requirements : Array[@planning.QueryRequirement]
+  evidences : Array[@publication.RunEvidenceValue]
+  logicals : Array[@publication.RunEvidenceValue]
+  keyed : @host.ClientKeyedLookupObservation?
+  scope : String
+  policy : String
+  started : String
+  completed : String
+  retained_source_metadata : Int64
+}
+
+///|
 // Exact Query originals for EVERY capture, never a selected primary source.
 // One synchronous identity scan is retained before each fallible advance;
 // already-completed evidence coexists in the same quoted metadata frontier.
-fn NativeClientRelationFileWork::managed_source_publication_invocation(
+fn NativeClientRelationFileWork::capture_managed_publication_sources(
   self : NativeClientRelationFileWork,
   owner : @local.ClientInstalledManagedRun,
   count : Int32,
@@ -182,19 +197,8 @@ fn NativeClientRelationFileWork::managed_source_publication_invocation(
   ],
   max_wire_bytes : Int32,
   max_nodes : Int32,
-  max_depth : Int32,
   result_controls : Int64,
-) -> Result[
-  (
-    Array[@publication.RunEvidenceValue],
-    Array[@publication.RunEvidenceValue],
-    @publication.RunEvidenceValue,
-    @publication.PublicationContract,
-    Array[String],
-    String,
-  ),
-  NativeClientSourceWorkIssue,
-] {
+) -> Result[NativeFilePublicationSources, NativeClientSourceWorkIssue] {
   guard self.run is Some(run) &&
     count > 0 &&
     count <= 1073741822 &&
@@ -222,9 +226,9 @@ fn NativeClientRelationFileWork::managed_source_publication_invocation(
   // Two original artifacts per Source plus observation/invocation/retention;
   // the independently funded Work vectors and source/scan payloads stay live.
   guard @execution.preparation_representation_cost({
-      record_headers: 15L + 9L * source_count,
-      reference_slots: 35L + 5L * source_count,
-      scalar_words: 20L + 11L * source_count,
+      record_headers: 16L + 9L * source_count,
+      reference_slots: 45L + 5L * source_count,
+      scalar_words: 21L + 11L * source_count,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
@@ -375,47 +379,39 @@ fn NativeClientRelationFileWork::managed_source_publication_invocation(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let (observation, invocation) = if self.model_content is Some(content) {
-    guard content.source_input is None && physical_equal(content.compiled, self.compiled) else {
-      return Err(FileWorkSourceBinding)
-    }
-    match @local.issue_program_captured_serialization_sources(
-        owner, self.prepared, self.compiled, self.definition, captures, identities,
-        requirements, evidences, logicals, keyed, scope, policy, started, completed,
-        max_wire_bytes, max_nodes, max_depth, retained_source_metadata~,
-      ) {
-      Err(issue) => return Err(Preparation(issue))
-      Ok((binding, observation, invocation)) => {
-        content.source_input = Some(binding)
-        (observation, invocation)
-      }
-    }
-  } else {
-    match
-    @local.issue_program_captured_publication_invocation(
-      owner,
-      self.prepared,
-      self.compiled,
-      self.definition,
-      captures,
-      identities,
-      requirements,
-      evidences,
-      logicals,
-      keyed,
-      scope,
-      policy,
-      started,
-      completed,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      retained_source_metadata~,
-    ) {
-    Err(issue) => return Err(Preparation(issue))
-    Ok(value) => value
-  }
-  }
+  Ok({
+    captures,
+    identities,
+    requirements,
+    evidences,
+    logicals,
+    keyed,
+    scope,
+    policy,
+    started,
+    completed,
+    retained_source_metadata,
+  })
+}
+
+///|
+fn NativeClientRelationFileWork::retain_source_publication_invocation(
+  self : Self,
+  sources : NativeFilePublicationSources,
+  observation : @publication.RunEvidenceValue,
+  invocation : @publication.PublicationContract,
+) -> Result[
+  (
+    Array[@publication.RunEvidenceValue],
+    Array[@publication.RunEvidenceValue],
+    @publication.RunEvidenceValue,
+    @publication.PublicationContract,
+    Array[String],
+    String,
+  ),
+  NativeClientSourceWorkIssue,
+] {
+  let { identities, evidences, logicals, keyed, policy, .. } = sources
   let cids = @host.client_result_input_relation_cids(identities.iter())
   if keyed is Some(original) {
     guard @host.client_keyed_lookup_observation_originals(original)

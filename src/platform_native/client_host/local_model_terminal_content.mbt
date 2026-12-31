@@ -110,21 +110,70 @@ fn NativeLocalScheduledContent::finish_captured_generation(
     physical_equal(original, self) &&
     physical_equal(work.compiled, self.compiled) &&
     physical_equal(work.start.request(), publisher.request) &&
-    physical_equal(work.definition, publisher.definition) else {
+    physical_equal(work.definition, publisher.definition) &&
+    self.source_input is None else {
     return Err(ModelContent(TerminalContentOriginal))
   }
   let (bytes, nodes, depth) = file_publication_contract_limits
-  match work.publication_invocation(bytes, nodes, depth) {
+  match work.require_current() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let original : NativeScheduledContentOwner[Unit] = CapturedRequest(work, retain)
+  let (managed, sources) = match
+    work.capture_source_publication_originals(bytes, nodes) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match
+    @local.prepare_program_captured_serialization_sources(
+      managed,
+      work.prepared,
+      work.compiled,
+      work.definition,
+      sources.captures,
+      sources.identities,
+      sources.requirements,
+      sources.evidences,
+      sources.logicals,
+      sources.keyed,
+      sources.scope,
+      sources.policy,
+      sources.started,
+      sources.completed,
+      bytes,
+      nodes,
+      depth,
+      retained_source_metadata=sources.retained_source_metadata,
+    ) {
+    Err(issue) => return Err(Preparation(issue))
+    Ok(input) => self.source_input = Some(input)
+  }
+  let original : NativeScheduledContentOwner[Unit] = CapturedRequest(
+    work, retain,
+  )
   try {
-    self.finish_generation(
-      publisher, original,
-      () => work.require_publication_current() is Ok(_) && publisher.current(),
+    self.finish_generation(publisher, original, () => {
+      work.require_publication_current() is Ok(_) && publisher.current()
+    })
+    guard self.generation is Some(generation) else {
+      return Err(ModelContent(TerminalContentOriginal))
+    }
+    @local.finish_program_serialization_invocation(
+      managed,
+      work.prepared,
+      work.compiled,
+      work.definition,
+      generation,
+      bytes,
+      nodes,
+      depth,
     )
-    Ok(())
+    .map_err(issue => NativeClientSourceWorkIssue::Preparation(issue))
+    .bind(value => {
+      work
+      .retain_source_publication_invocation(sources, value.0, value.1)
+      .map(_ => ())
+    })
   } catch {
     NativeScheduledContentSourceStop(issue) => Err(issue)
     _ => Err(ModelContent(TerminalContentOriginal))

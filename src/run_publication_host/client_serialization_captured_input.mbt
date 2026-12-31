@@ -649,7 +649,7 @@ fn admit_effect_content_sources(
 /// Bind scheduled Content to the receipts already delivered to its original
 /// admitted Pure graph. Both the ordinary Run observation and the Content
 /// proof retain that one vetted acquisition inventory.
-pub fn issue_client_compiled_serialization_source_originals(
+pub fn prepare_client_compiled_serialization_source_originals(
   run : ClientCompiledRun,
   definition : @publication.PublicationContract,
   occurrences : ClientDirectAcquisitionOccurrences,
@@ -668,23 +668,43 @@ pub fn issue_client_compiled_serialization_source_originals(
   retained_source_metadata~ : Int64,
   keyed~ : ClientKeyedLookupObservation?,
 ) -> Result[
-  (ClientSerializationCapturedInput, @publication.RunEvidenceValue, @publication.PublicationContract),
+  ClientSerializationCapturedInput,
   @publication.RunEvidenceValueIssue,
 ] {
   guard client_compiled_run_serialization(run) is Some(component) &&
     client_serialization_plan_matches_program(component, run.owner) &&
     client_direct_acquisition_occurrences_match_program(occurrences, run.owner) else {
-    return Err(@publication.RunEvidenceReferenceMismatch("content_source_owner"))
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("content_source_owner"),
+    )
   }
-  let original = prepare_client_compiled_direct_source_observation(
-    run, definition, occurrences, captures, identities, originals, sources, inputs,
-    authority, policy, started, completed, max_bytes, max_nodes, max_depth,
-    retained_source_metadata~, keyed~,
-  )
-  original.bind(value => {
+  prepare_client_compiled_direct_source_originals(
+    run,
+    definition,
+    occurrences,
+    captures,
+    identities,
+    originals,
+    sources,
+    inputs,
+    authority,
+    policy,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata~,
+    keyed~,
+  ).bind(value => {
     admit_serialization_source_originals(
-      run.owner, component, value.original, occurrences, authority, started, completed, keyed,
-    ).map(captured => (captured, value.observation, value.invocation))
+      run.owner,
+      component,
+      value.0,
+      occurrences,
+      authority,
+      started,
+      completed,
+      keyed,
+    )
   })
 }
 

@@ -193,6 +193,46 @@ fn NativeClientRelationFileWork::publication_invocation_original(
   if @host.client_compiled_run_has_infers(self.compiled) {
     return Err(FileWorkSourceBinding)
   }
+  self
+  .capture_source_publication_originals(max_wire_bytes, max_nodes)
+  .bind(pair => {
+    let (owner, sources) = pair
+    @local.issue_program_captured_publication_invocation(
+      owner,
+      self.prepared,
+      self.compiled,
+      self.definition,
+      sources.captures,
+      sources.identities,
+      sources.requirements,
+      sources.evidences,
+      sources.logicals,
+      sources.keyed,
+      sources.scope,
+      sources.policy,
+      sources.started,
+      sources.completed,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      retained_source_metadata=sources.retained_source_metadata,
+    )
+    .map_err(issue => NativeClientSourceWorkIssue::Preparation(issue))
+    .bind(value => {
+      self.retain_source_publication_invocation(sources, value.0, value.1)
+    })
+  })
+}
+
+///|
+fn NativeClientRelationFileWork::capture_source_publication_originals(
+  self : Self,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+) -> Result[
+  (@local.ClientInstalledManagedRun, NativeFilePublicationSources),
+  NativeClientSourceWorkIssue,
+] {
   let count = @strategy.graph_result_count(
     @strategy.captured_dag_graph(self.run.unwrap()),
   )
@@ -209,9 +249,11 @@ fn NativeClientRelationFileWork::publication_invocation_original(
     captured_count() == count else {
     return Err(Configuration)
   }
-  self.managed_source_publication_invocation(
-    owner, count, capture_at, max_wire_bytes, max_nodes, max_depth, result_controls,
+  self
+  .capture_managed_publication_sources(
+    owner, count, capture_at, max_wire_bytes, max_nodes, result_controls,
   )
+  .map(sources => (owner, sources))
 }
 
 ///|
