@@ -383,7 +383,7 @@ test "original response lookup retains Unknown without another invocation budget
 }
 
 ///|
-test "original proof growth fits the Plan quote and rejects either execution ceiling one byte short" {
+test "original proof growth fits the Plan quote at every count and rejects either byte axis one byte short" {
   let rows = prepared_capacity_test_rows()
   let task = @infer.model_task(@relation.prepared_infer_rows_owner(rows))
   let (base_proof, base_workspace) = model_attempt_proof_construction(
@@ -395,31 +395,40 @@ test "original proof growth fits the Plan quote and rejects either execution cei
     WithProviderReport,
   ).unwrap()
   let attempt_execution = physical_preflight_metadata_bytes
-  for count in [1, 128, 129, 1000] {
+  for count in [0, 1, 128, 129, 1000] {
     let (proof_retained, proof_execution) = durable_model_attempt_proof_bounds(
       task, count,
     ).unwrap()
     assert_eq(proof_retained, reported_proof * count.to_int64())
-    if count <= 128 {
+    if count == 0 {
       assert_eq(proof_execution, 0L)
-    } else {
-      assert_eq(proof_execution, proof_retained + reported_workspace)
+      continue
     }
+    assert_eq(proof_execution, proof_retained + reported_workspace)
     let exact_execution = 5L + attempt_execution + proof_execution
     let base = prepared_capacity_test_limits(100L + proof_retained)
-    for (component_shortage, parent_shortage) in [(0L, 0L), (1L, 0L), (0L, 1L)] {
+    for
+      (component_r, component_e, parent_r, parent_e) in [
+        (0L, 0L, 0L, 0L),
+        (1L, 0L, 0L, 0L),
+        (0L, 1L, 0L, 0L),
+        (0L, 0L, 1L, 0L),
+        (0L, 0L, 0L, 1L),
+      ] {
       let component = {
         ..base,
         ledger: {
           ..base.ledger,
-          execution_bytes: exact_execution - component_shortage,
+          retained_bytes: 100L + proof_retained - component_r,
+          execution_bytes: exact_execution - component_e,
         },
       }
       let parent = {
         ..base,
         ledger: {
           ..base.ledger,
-          execution_bytes: exact_execution - parent_shortage,
+          retained_bytes: 100L + proof_retained - parent_r,
+          execution_bytes: exact_execution - parent_e,
         },
       }
       let original = original_startup_test_grant(rows, parent, None)
@@ -448,48 +457,44 @@ test "original proof growth fits the Plan quote and rejects either execution cei
         original_startup=Some(startup),
       ).unwrap()
       let state = active.state
-      if count > 128 {
-        state.reservations[0] = @resources.reserve_attempt(
-          state.ledger,
-          0L,
-          0L,
-          attempt_execution,
-        ).unwrap()
-        for _ in 0..<count {
-          grow_original_model_attempt_proof(state, base_proof, base_workspace).unwrap()
-        }
-        for _ in 0..<(count - 1) {
-          grow_original_model_attempt_proof(
-            state,
-            reported_proof - base_proof,
-            reported_workspace,
-            preserve_workspace=true,
-          ).unwrap()
-        }
+      state.reservations[0] = @resources.reserve_attempt(
+        state.ledger,
+        0L,
+        0L,
+        attempt_execution,
+      ).unwrap()
+      for _ in 0..<count {
+        grow_original_model_attempt_proof(state, base_proof, base_workspace).unwrap()
       }
-      let before = @resources.ledger_usage(state.ledger)
-      let admitted = if count <= 128 {
-        check_original_mock_capacity(state, 0L, attempt_execution).bind(_ => {
-          @resources.reserve_attempt(state.ledger, 0L, 0L, attempt_execution)
-          .map(token => state.reservations[0] = token)
-          .map_err(issue => Ledger(issue))
-        })
-      } else {
+      for _ in 0..<(count - 1) {
         grow_original_model_attempt_proof(
           state,
           reported_proof - base_proof,
           reported_workspace,
-          preserve_workspace=true,
-        )
+        ).unwrap()
       }
-      if component_shortage == 0L && parent_shortage == 0L {
+      let before = @resources.ledger_usage(state.ledger)
+      let admitted = grow_original_model_attempt_proof(
+        state,
+        reported_proof - base_proof,
+        reported_workspace,
+      )
+      if component_r == 0L &&
+        component_e == 0L &&
+        parent_r == 0L &&
+        parent_e == 0L {
         admitted.unwrap()
         assert_eq(
           @resources.ledger_usage(state.ledger).reserved_execution_bytes,
           exact_execution,
         )
       } else {
-        assert_true(admitted is Err(Ledger(@resources.ExecutionLimit)))
+        let issue = if component_r > 0L || parent_r > 0L {
+          @resources.RetentionLimit
+        } else {
+          @resources.ExecutionLimit
+        }
+        assert_eq(admitted, Err(Ledger(issue)))
         assert_eq(@resources.ledger_usage(state.ledger), before)
       }
       assert_true(request_model_cancel(active))
@@ -499,6 +504,110 @@ test "original proof growth fits the Plan quote and rejects either execution cei
       assert_eq(
         @resources.ledger_usage(state.ledger).reserved_execution_bytes,
         0L,
+      )
+    }
+  }
+}
+
+///|
+test "sealed Model proofs fit the retained quote and preserve their wire on readback" {
+  let rows = prepared_capacity_test_rows()
+  let task = @infer.model_task(@relation.prepared_infer_rows_owner(rows))
+  let pin = restored_attachment_test_pin
+  let (authority, call, _, _) = restored_attachment_test_originals()
+  let attempt = seal_model_call_attempt(
+    @publication.run_evidence_value_identity(call),
+    pin("a"),
+    pin("b"),
+    pin("c"),
+    @publication.run_evidence_value_identity(authority),
+    @environment.model_task_connector(task),
+  ).unwrap()
+  let escaped = "\u0001".repeat(256)
+  let metadata : Map[String, Json] = Map([])
+  metadata["m".repeat(64)] = Json::string(escaped)
+  let report : @publication.ModelCaptureObservation = {
+    origin: @publication.Reported,
+    provider_model: Some(escaped),
+    provider_revision: None,
+    provider_request_id: Some(escaped),
+    gateway_request_id: None,
+    input_tokens: None,
+    output_tokens: None,
+    provider_finish_reason: Some(escaped),
+    historical_finish_reason: None,
+    response_profile_cid: Some(pin("d")),
+    response_complete: Some(false),
+    raw_response_artifact_cid: Some(pin("e")),
+    provider_metadata: Some(
+      @canonical.from_json(Json::object(metadata), 256, 8, 16384),
+    ),
+    observed_at: "2026-12-31T00:00:00.000Z",
+  }
+  for
+    (category, failure, observation) in [
+      ("ok", None, None),
+      ("provider_failure", Some("truncated"), Some(report)),
+      (
+        "provider_failure",
+        Some("refusal"),
+        Some({ ..report, raw_response_artifact_cid: Some(pin("f")), }),
+      ),
+      ("result_unknown", Some("result_unknown"), None),
+      ("cancelled", Some("cancelled"), None),
+    ] {
+    let trace : ModelAttemptTrace = {
+      attempt,
+      call,
+      authority,
+      reservation: Some({ tokens: 19000L, cost_units: 0L, duration_ms: 30000L, }),
+      input_tokens: if category == "ok" {
+        Some(150L)
+      } else {
+        None
+      },
+      output_tokens: if category == "ok" {
+        Some(25L)
+      } else {
+        None
+      },
+      category,
+      failure,
+      work: 17,
+      response_cid: None,
+      output_cid: None,
+      response_issuer: None,
+      evidence: None,
+    }
+    let proof = seal_model_attempt_proof(
+      trace,
+      prepared_capacity_test_limits(100L),
+      observation,
+    ).unwrap()
+    let (retained, _) = model_attempt_proof_construction(
+      task,
+      if observation is Some(_) {
+        WithProviderReport
+      } else {
+        BaseProof
+      },
+    ).unwrap()
+    assert_true(
+      settled_model_attempt_proof_retained_bytes(proof).unwrap() <= retained,
+    )
+    for leaf in [proof.attempt, proof.accounting, proof.outcome] {
+      let wire = @publication.run_evidence_value_json(leaf)
+      let restored = @publication.admit_run_evidence_value(
+        @publication.run_evidence_value_name(leaf),
+        wire,
+        model_attempt_proof_codec_bytes,
+        256,
+        8,
+      ).unwrap()
+      assert_eq(@publication.run_evidence_value_json(restored), wire)
+      assert_eq(
+        @publication.run_evidence_value_identity(restored),
+        @publication.run_evidence_value_identity(leaf),
       )
     }
   }

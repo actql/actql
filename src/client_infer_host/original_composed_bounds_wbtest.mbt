@@ -226,13 +226,7 @@ test "the checked Model Plan quotes the same number of retained proofs and one w
         component.execution_bytes + proof_execution,
       ),
     )
-    if items <= 128 {
-      assert_eq(bounds.model.ledger.execution_bytes, component.execution_bytes)
-    } else {
-      assert_true(proof_execution > proof_retained)
-      assert_true(
-        bounds.model.ledger.execution_bytes > component.execution_bytes,
-      )
-    }
+    assert_true(proof_execution > proof_retained)
+    assert_true(bounds.model.ledger.execution_bytes > component.execution_bytes)
   }
 }
