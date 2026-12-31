@@ -86,10 +86,10 @@ pub fn prepare_local_unit_result_export(
         plan.capacity_plan.exports.wire.max_columns,
         plan.capacity_plan.exports.wire.max_bytes,
       )
-      is Some((geometry, row)) else {
+      is Some((geometry, _)) else {
       return Err(Capacity)
     }
-    Some((producer, geometry, row))
+    Some((producer, geometry))
   } else {
     None
   }
@@ -113,14 +113,11 @@ pub fn prepare_local_unit_result_export(
     is Some(limits) else {
     return Err(Capacity)
   }
-  let row = managed
-    .map(value => value.2)
-    .unwrap_or(
-      Some(Int32::min(limits.max_batch_bytes, limits.payload_wire.max_bytes)),
+  guard completed_unit_result_view_capacity(
+      borrow,
+      rows,
+      managed.map(value => value.1),
     )
-  let geometry = managed.map(value => value.1)
-  guard local_whole_producer_export_codec(limits, geometry, row) is Some(codec) &&
-    completed_unit_result_export_capacity(borrow, rows, limits, codec, geometry)
     is Some(capacity) &&
     fund(capacity) else {
     return Err(Capacity)
@@ -136,16 +133,24 @@ pub fn prepare_local_unit_result_export(
   }
   let (backing, preparation) = match managed {
     None => {
-      let opened = match @strategy.start_captured_completed_unit_pinned_export(
-        results, index, view, limits.max_rows, limits.values, limits.payload_wire,
-        limits.logical_wire, limits.schema, limits.max_batch_bytes,
-      ) {
+      let opened = match
+        @strategy.start_captured_completed_unit_pinned_export(
+          results,
+          index,
+          view,
+          limits.max_rows,
+          limits.values,
+          limits.payload_wire,
+          limits.logical_wire,
+          limits.schema,
+          limits.max_batch_bytes,
+        ) {
         Ok(opened) => opened
         Err(issue) => return Err(Export(issue))
       }
       (@strategy.PinnedUnitResultExport(opened), Ok(opened.preparation))
     }
-    Some((producer, geometry, _)) => {
+    Some((producer, geometry)) => {
       let (bridge, output) = match
         prepare_publication_bridge_for_original(
           selected.available,
@@ -178,7 +183,7 @@ pub fn prepare_local_unit_result_export(
   let opened = match preparation {
     Ok(value) => {
       let opened = finish_local_whole_unit_result_export(
-        value, backing, results, index, rows, quantum, max_rounds, current,
+        value, backing, results, index, rows, quantum, max_rounds, current, fund,
       )
       if opened is Err(_) {
         @execution.cancel_completed_result_relation_export(value) |> ignore
@@ -196,8 +201,8 @@ pub fn prepare_local_unit_result_export(
 }
 
 ///|
-// This export drains a single row at a time. Quote the checked port's
-// measured producer bounds, without changing any of its codec limits.
+// The installed Effect export prepays its codec. The Whole producer pays for
+// measured stream metadata and just the current row instead.
 fn local_whole_producer_export_codec(
   limits : @publication_host.PublicationOutputExportLimits,
   geometry : @execution.ManagedPublicationBridgeLimits?,
@@ -319,21 +324,51 @@ fn finish_local_whole_unit_result_export(
   quantum : Int32,
   max_rounds : Int32,
   current : () -> Bool,
+  fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue] {
-  // Both export loops advance synchronously without lending the owner to a callback.
+  // Stream quotes are relative to the same view/import reservation. The
+  // callback adds retained deltas and keeps the peak of concurrent workspace.
+  let mut covered = 0L
+  let mut refused = false
+  let reserve = fn(retained, execution) {
+    if retained == 0L && execution <= covered {
+      return true
+    }
+    guard @execution.execution_capacity(retained, execution) is Some(quote) &&
+      fund(quote) else {
+      refused = true
+      return false
+    }
+    covered = Int64::max(covered, execution) - retained
+    true
+  }
+  let funded_issue = fn(issue) -> LocalWholeUnitResultExportIssue {
+    if refused {
+      Capacity
+    } else {
+      Export(issue)
+    }
+  }
+  let fund_metadata = capacity => {
+    reserve(0L, @execution.execution_capacity_execution_bytes(capacity))
+  }
   if !current() {
     return Err(ForeignOriginal)
   }
   let mut ready = false
   for _ in 0..<max_rounds {
     match
-      @execution.advance_completed_result_relation_export(preparation, quantum) {
+      @execution.advance_completed_result_relation_export(
+        preparation,
+        quantum,
+        before_metadata=Some(fund_metadata),
+      ) {
       Ok((true, _)) => {
         ready = true
         break
       }
       Ok((false, _)) => ()
-      Err(issue) => return Err(Export(issue))
+      Err(issue) => return Err(funded_issue(issue))
     }
   }
   if !ready {
@@ -347,24 +382,72 @@ fn finish_local_whole_unit_result_export(
     Ok(value) => value
     Err(issue) => return Err(Export(issue))
   }
+  let mut stream_finished = false
+  defer (if !stream_finished {
+    @execution.cancel_completed_output_export(stream)
+  })
+  guard @execution.completed_result_export_open_metadata_capacity(
+      preparation, stream,
+    )
+    is Some(metadata) else {
+    return Err(Capacity)
+  }
+  let metadata = @execution.execution_capacity_execution_bytes(metadata)
+  let mut writer = 0L
+  let fund_row = capacity => {
+    writer = @execution.execution_capacity_execution_bytes(capacity)
+    @execution.checked_preparation_add_product(metadata, writer, 1L)
+    .map(bytes => reserve(0L, bytes))
+    .unwrap_or(false)
+  }
+  let fund_references = (retained, scratch) => {
+    @execution.checked_preparation_add_product(metadata, writer, 1L)
+    .bind(bytes => {
+      @execution.checked_preparation_add_product(bytes, scratch, 1L)
+    })
+    .bind(bytes => {
+      @execution.checked_preparation_add_product(bytes, retained, 1L)
+    })
+    .map(bytes => reserve(retained, bytes))
+    .unwrap_or(false)
+  }
   if !current() {
     return Err(ForeignOriginal)
   }
   let mut count = 0
   while true {
-    match @execution.next_completed_output_export(stream, batch=false) {
+    match
+      @execution.next_completed_output_export(
+        stream,
+        before_emit=Some(fund_row),
+        before_measure=Some(fund_row),
+        fund_references=Some(fund_references),
+      ) {
       Ok(None) => break
       Ok(Some(_)) if count < rows => count += 1
       Ok(Some(_)) => return Err(Capacity)
-      Err(issue) => return Err(Export(issue))
+      Err(issue) => return Err(funded_issue(issue))
     }
   }
   if !current() {
     return Err(ForeignOriginal)
   }
-  let receipt = match @execution.finish_completed_relation_export(stream) {
+  let receipt = match
+    @execution.finish_completed_relation_export(
+      stream,
+      before_finish=Some(fund_row),
+    ) {
     Ok((value, _)) => value
-    Err(issue) => return Err(Export(issue))
+    Err(issue) => return Err(funded_issue(issue))
+  }
+  stream_finished = true
+  guard @execution.completed_result_export_retained_metadata_capacity(
+      preparation, receipt,
+    )
+    is Some(survivors) &&
+    fund(survivors) else {
+    @execution.cancel_completed_relation_export_receipt(receipt)
+    return Err(Capacity)
   }
   match
     @strategy.prepare_captured_completed_unit_result_handoff(

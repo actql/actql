@@ -1074,7 +1074,7 @@ fn whole_source_result_publication_fixture(
   }
   if producer_result {
     assert_eq(refused_bookings.val, 1)
-    assert_eq(successful_bookings.val, 1)
+    assert_true(successful_bookings.val > 1)
     let opened = producer_export.val.unwrap()
     assert_true(opened.handoff() is Some(_))
     opened.close()
@@ -1441,9 +1441,10 @@ fn book_whole_fixture_producer_capacity(
     @resources.prepared_run_native_capacity(admission, prepared, ledger)
     is Ok((r, e)) &&
     @execution.checked_preparation_add_product(r, quote_r, 1L) is Some(target_r) &&
-    @execution.checked_preparation_add_product(e, quote_e, 1L) is Some(target_e) else {
+    @execution.checked_preparation_add_product(r, quote_e, 1L) is Some(peak) else {
     return false
   }
+  let target_e = Int64::max(e, peak)
   let before = @resources.ledger_usage(ledger)
   if one_short {
     let available = @resources.ledger_limits(ledger).retained_bytes -
