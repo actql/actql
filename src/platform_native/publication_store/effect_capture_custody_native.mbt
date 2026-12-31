@@ -1278,7 +1278,7 @@ fn PrivateEffectEvidenceCustody::persist(
           return parts
             .insert_with_locator(
               store_write,
-              self.table,
+              (self.table, self.holding),
               self.holding,
               self.envelope,
             )

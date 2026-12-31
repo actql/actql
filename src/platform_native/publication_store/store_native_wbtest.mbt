@@ -2006,6 +2006,147 @@ fn native_completed_publication_fixture(
 }
 
 ///|
+test "native captured publication reserves split records at the exact Store limit" {
+  let (original, authority, library, root) = native_payload_fixture(
+    "captured-publication-parts", 65536L,
+  ).unwrap()
+  let fixture = native_commit_fixture(
+    original, authority, "captured-publication-parts",
+  )
+  let capture = fixture.captured_run
+  let identity = @publication.publication_contract_identity(capture)
+  let text = @publication.publication_contract_json(capture)
+  let wire = @utf8.encode(text)
+  let width = wire.length() - 1
+  let (bytes, objects) = private_evidence_parts_reservation(
+    wire.length(),
+    width,
+  )
+  let base = original.capacity_usage().unwrap()
+  let limit = base.reserved_bytes + bytes
+  let slots = base.reserved_objects + objects
+  let table = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  let holding = captured_publication_part_key(identity)
+  assert_true(original.close().unwrap())
+  let open = (byte_limit, object_limit, record_limit : Int64) => {
+    open_store(library, root, authority, byte_limit, object_limit, record_limit).unwrap()
+  }
+  for (byte_limit, object_limit) in [(limit - 1L, slots), (limit, slots - 1L)] {
+    let short = open(byte_limit, object_limit, width.to_int64())
+    short.database.begin_journal_write().unwrap()
+    assert_true(
+      short.with_write(write => {
+        short.retain_captured_publication(write, capture)
+      })
+      is Err(PublicationStorageCapacityRefused),
+    )
+    short.database.rollback_journal_write().unwrap()
+    assert_true(short.database.read(table, identity) is Err(@sqlite.NotFound))
+    assert_true(
+      short.database.read(effect_capture_parts_namespace, holding + ":0")
+      is Err(@sqlite.NotFound),
+    )
+    assert_true(
+      short.database.read_capacity("publication_payload", holding)
+      is Err(@sqlite.NotFound),
+    )
+    assert_true(short.close().unwrap())
+  }
+  let inline = open(limit, slots, wire.length().to_int64())
+  inline.database.begin_journal_write().unwrap()
+  assert_true(
+    inline
+    .with_write(write => inline.retain_captured_publication(write, capture))
+    .unwrap(),
+  )
+  assert_eq(inline.database.read(table, identity).unwrap().body, wire)
+  assert_true(
+    inline.database.read_capacity("publication_payload", holding)
+    is Err(@sqlite.NotFound),
+  )
+  inline.database.rollback_journal_write().unwrap()
+  assert_true(inline.close().unwrap())
+
+  let split = open(limit, slots, width.to_int64())
+  split.database.begin_journal_write().unwrap()
+  assert_true(
+    split
+    .with_write(write => split.retain_captured_publication(write, capture))
+    .unwrap(),
+  )
+  split.database.rollback_journal_write().unwrap()
+  assert_true(split.database.read(table, identity) is Err(@sqlite.NotFound))
+  assert_true(
+    split.database.read(effect_capture_parts_namespace, holding + ":0")
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    split.database.read_capacity("publication_payload", holding)
+    is Err(@sqlite.NotFound),
+  )
+  split.database.begin_journal_write().unwrap()
+  assert_true(
+    split
+    .with_write(write => split.retain_captured_publication(write, capture))
+    .unwrap(),
+  )
+  assert_true(
+    split
+    .with_write(write => split.retain_captured_publication(write, capture))
+    .unwrap(),
+  )
+  split.database.commit_journal_write().unwrap()
+  assert_eq(split.capacity_usage().unwrap().reserved_bytes, limit)
+  assert_eq(split.capacity_usage().unwrap().reserved_objects, slots)
+  assert_true(split.close().unwrap())
+
+  // A wider reader can fit the whole wire in one row. It still observes the
+  // original locator and must neither replace it nor reserve another body.
+  let cold = open(limit, slots, wire.length().to_int64())
+  cold.database.begin_journal_write().unwrap()
+  assert_true(
+    cold
+    .with_write(write => cold.retain_captured_publication(write, capture))
+    .unwrap(),
+  )
+  cold.database.commit_journal_write().unwrap()
+  assert_eq(
+    cold.database.read(table, identity).unwrap().body.length(),
+    effect_capture_parts_reference_bytes,
+  )
+  assert_eq(cold.capacity_usage().unwrap().reserved_bytes, limit)
+  assert_eq(cold.capacity_usage().unwrap().reserved_objects, slots)
+  let saved = cold.read_publication_contract("captured_run", identity).unwrap()
+  assert_eq(@publication.publication_contract_json(saved), text)
+  assert_eq(@publication.publication_contract_identity(saved), identity)
+  cold.database.fence_transactions()
+  cold
+  .observe_fenced_store_rows(PublicationRows, read => {
+    cold.match_retained_publication_contract(read, identity, wire)
+  })
+  .unwrap()
+  assert_true(cold.close().unwrap())
+
+  let cold = open(limit, slots, wire.length().to_int64())
+  cold.database
+  .compare_exchange(effect_capture_parts_namespace, holding + ":1", 0L, b"!")
+  .unwrap()
+  |> ignore
+  assert_true(
+    cold.read_publication_contract("captured_run", identity)
+    is Err(StateCollision | DigestMismatch),
+  )
+  cold.database.fence_transactions()
+  assert_true(
+    cold.observe_fenced_store_rows(PublicationRows, read => {
+      cold.match_retained_publication_contract(read, identity, wire)
+    })
+    is Err(StateCollision),
+  )
+  assert_true(cold.close().unwrap())
+}
+
+///|
 test "native combined publication reads the common head at its exact SQLite row" {
   guard native_payload_fixture("combined-head", 512L)
     is Some((store, authority, library, root)) else {

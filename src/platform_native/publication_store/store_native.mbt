@@ -3498,64 +3498,90 @@ fn put_publication_contract(
 }
 
 ///|
-fn retain_replayed_captured_run(
+fn Store::retain_captured_publication(
+  self : Store,
   write : @sqlite.NativeStoreWrite,
   contract : @publication.PublicationContract,
-  max_body_bytes~ : Int64? = None,
-  replay_store~ : Store? = None,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  guard @publication.publication_contract_name(contract) == "captured_run" &&
+  guard @publication.publication_contract_name(contract) == "captured_run" else {
+    return Ok(false)
+  }
+  guard self.capture_wire_rows is None &&
+    write.read_access().belongs_to(self.database) &&
     @publication.publication_contract_wire_usage(contract)
-    is Some((bytes, _, _)) else {
-    return Ok(false)
-  }
-  guard @publication.start_publication_contract_wire_replay(contract)
-    is Some(replay) else {
-    return Ok(false)
-  }
-  defer replay.cancel()
-  guard replay_store is Some(store) &&
-    store.capture_wire_rows is None &&
-    write.read_access().belongs_to(store.database) else {
+    is Some((bytes, _, _)) &&
+    bytes > 0 else {
     return Err(InvalidConfiguration)
   }
-  let maximum = max_body_bytes.unwrap_or(store.max_record_bytes.to_int64())
-  if bytes < 0 || bytes.to_int64() > maximum {
-    return Err(Database(@sqlite.BodyTooLarge))
+  let read = write.read_access()
+  let key = @publication.publication_contract_identity(contract)
+  let retained = match
+    self.read_publication_contract_body(read, "captured_run", key) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  store.capture_wire_rows = Some(write.read_access())
-  defer {
-    store.capture_wire_rows = None
-  }
-  // This wire contains the descriptors. The Result rows stay in the
-  // separately sealed files, and the existing indexed SQLite write is kept.
-  let body = StringBuilder()
-  let mut available = bytes
-  while true {
-    match replay.next() {
-      Ok(Some(part)) =>
-        match @scalar.admit_utf8_length(part, available) {
-          Ok(size) => {
-            available -= size
-            body.write_string(part)
-          }
-          Err(_) => return Err(StateCollision)
-        }
-      Ok(None) => break
-      Err(_) => return Err(StateCollision)
+  if retained is None && bytes > self.max_record_bytes {
+    if bytes > self.captured_publication_wire_limit() {
+      return Err(PublicationStorageCapacityRefused)
+    }
+    match self.database.transaction_state() {
+      Ok(@sqlite.ActiveSqliteTransaction) => ()
+      Ok(@sqlite.NoActiveSqliteTransaction) =>
+        return Err(PublicationStorageCapacityRefused)
+      Err(issue) => return Err(Database(issue))
     }
   }
-  if available != 0 {
+  self.capture_wire_rows = Some(read)
+  defer {
+    self.capture_wire_rows = None
+  }
+  let wire = match
+    @publication.start_publication_contract_wire_replay(contract) {
+    None => @utf8.encode(@publication.publication_contract_json(contract))
+    Some(replay) => {
+      defer replay.cancel()
+      let body = StringBuilder()
+      let mut available = bytes
+      while true {
+        match replay.next() {
+          Ok(Some(part)) =>
+            match @scalar.admit_utf8_length(part, available) {
+              Ok(size) => {
+                available -= size
+                body.write_string(part)
+              }
+              Err(_) => return Err(StateCollision)
+            }
+          Ok(None) => break
+          Err(_) => return Err(StateCollision)
+        }
+      }
+      @utf8.encode(body.to_string())
+    }
+  }
+  if wire.length() != bytes {
     return Err(StateCollision)
   }
+  if retained is Some(saved) {
+    return if saved == wire { Ok(true) } else { Err(StateCollision) }
+  }
   let namespace_name = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
-  let key = @publication.publication_contract_identity(contract)
-  let wire = @utf8.encode(body.to_string())
-  match store.insert_publication_body_extent(write, namespace_name, key, wire) {
+  if bytes > self.max_record_bytes {
+    return self
+      .retain_captured_publication_parts(write, key, wire)
+      .map(_ => true)
+  }
+  match self.insert_publication_body_extent(write, namespace_name, key, wire) {
     Ok(true) => Ok(true)
     Ok(false) =>
-      verify_publication_body_extent(write, namespace_name, key, wire).map(_ => {
-        true
+      self
+      .read_publication_contract_body(read, "captured_run", key)
+      .bind(saved => {
+        if saved == Some(wire) {
+          Ok(true)
+        } else {
+          Err(StateCollision)
+        }
       })
     Err(issue) => Err(issue)
   }
@@ -3694,12 +3720,7 @@ fn Store::apply_committed_publication_rows(
       },
       existing,
       retain_contract=contract => {
-        retain_replayed_captured_run(
-          write,
-          contract,
-          max_body_bytes=Some(self.max_record_bytes.to_int64()),
-          replay_store=Some(self),
-        )
+        self.retain_captured_publication(write, contract)
       },
     ) {
     Ok(_) => Ok(true)
@@ -3786,30 +3807,56 @@ fn load_publication_contract(
   name : String,
   identity : String,
 ) -> Result[@publication.PublicationContract, NativePublicationStoreIssue] {
-  let wire = match
-    store.read_publication_wire_point(
-      store_read,
-      @run_host.ReadPublicationContract(
-        identity,
-        store.max_record_bytes.to_int64(),
-        None,
-      ),
-    ) {
-    Ok(wire) => wire
+  let body = match
+    store.read_publication_contract_body(store_read, name, identity) {
+    Ok(Some(body)) => body
+    Ok(None) => return Err(Database(@sqlite.NotFound))
     Err(issue) => return Err(issue)
   }
+  let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
   match
     @publication.admit_stored_publication_contract(
       name,
       identity,
       wire,
-      store.max_record_bytes,
+      store.max_record_bytes.max(body.length()),
       store.max_record_bytes,
       64,
     ) {
     Ok(Some(value)) => Ok(value)
     _ => Err(StateCollision)
   }
+}
+
+///|
+fn Store::read_publication_contract_body(
+  self : Store,
+  store_read : @sqlite.NativeStoreRead,
+  name : String,
+  identity : String,
+) -> Result[Bytes?, NativePublicationStoreIssue] {
+  let revision = if name == "captured_run" { Some(0L) } else { None }
+  let retained = @run_host.read_client_publication_store_body(
+    target => self.read_publication_point(store_read, target),
+    @run_host.ReadPublicationContract(
+      identity,
+      self.max_record_bytes.to_int64(),
+      revision,
+    ),
+    StateCollision,
+  )
+  if name != "captured_run" {
+    return retained
+  }
+  retained.bind(body => {
+    match body {
+      None => Ok(None)
+      Some(body) =>
+        self
+        .read_captured_publication_body(store_read, identity, body)
+        .map(value => Some(value))
+    }
+  })
 }
 
 ///|
@@ -3882,7 +3929,13 @@ pub fn Store::read_publication_contract(
   identity : String,
 ) -> Result[@publication.PublicationContract, NativePublicationStoreIssue] {
   self.with_read(fn(store_read) {
-    self.read_publication_contract_in_scope(store_read, name, identity)
+    if name == "captured_run" {
+      self.with_canonical_publication_snapshot(() => {
+        self.read_publication_contract_in_scope(store_read, name, identity)
+      })
+    } else {
+      self.read_publication_contract_in_scope(store_read, name, identity)
+    }
   })
 }
 
@@ -4384,11 +4437,7 @@ pub fn NativePublicationWrite::commit_publication(
         )
       },
       retain_contract=contract => {
-        retain_replayed_captured_run(
-          store_write,
-          contract,
-          replay_store=Some(self),
-        )
+        self.retain_captured_publication(store_write, contract)
       },
     )
     is Err(issue) {

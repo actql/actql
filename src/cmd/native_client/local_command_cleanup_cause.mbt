@@ -583,6 +583,7 @@ fn command_preparation_cleanup_cause(
         EffectfulPublication(_) => "EffectfulPublication"
         PublicationCommitIssuance(_) => "PublicationCommitIssuance"
         PublicationCommitConflict => "PublicationCommitConflict"
+        PublicationStorageCapacityRefused => "PublicationStorageCapacityRefused"
         MalformedClock => "MalformedClock"
         ClockRegression => "ClockRegression"
         DeliveryLimit => "DeliveryLimit"

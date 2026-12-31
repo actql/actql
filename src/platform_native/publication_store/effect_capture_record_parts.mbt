@@ -6,8 +6,8 @@ let effect_capture_parts_reference_bytes : Int32 = @run_host.CLIENT_MODEL_EVIDEN
   4
 
 ///|
-/// Physical extent of the existing ciphertext. The root row keeps the same
-/// holding key, with the exact extent, digest and part width selected at save.
+/// Physical extent of a bounded evidence body, including the exact digest and
+/// part width selected at save.
 priv struct PrivateEvidenceRecordParts {
   reference : @run_host.ClientModelEvidenceFileReference
   part_bytes : Int32
@@ -136,10 +136,148 @@ fn Store::private_evidence_parts(
 }
 
 ///|
+fn captured_publication_part_key(identity : String) -> String {
+  "captured-publication:" + identity
+}
+
+///|
+fn Store::captured_publication_wire_limit(self : Store) -> Int32 {
+  self.capacity_bytes.min(2147483647L).to_int()
+}
+
+///|
+fn Store::retain_captured_publication_parts(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  identity : String,
+  wire : Bytes,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let table = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  guard self.max_record_bytes >= effect_capture_parts_reference_bytes else {
+    return Err(PublicationStorageCapacityRefused)
+  }
+  let parts = self.private_evidence_parts({
+    bytes: wire.length(),
+    digest: @sha.hex(wire),
+  })
+  let holding = captured_publication_part_key(identity)
+  let (bytes, objects) = parts.reservation()
+  match
+    write.reserve_capacity_in_transaction(
+      "publication_payload",
+      holding,
+      bytes,
+      objects,
+      self.capacity_bytes,
+      self.max_objects,
+    ) {
+    Ok(true) =>
+      parts
+      .insert_with_locator(write, (table, identity), holding, wire)
+      .map(_ => ())
+    Ok(false) => Err(StateCollision)
+    Err(@sqlite.CapacityExceeded) => Err(PublicationStorageCapacityRefused)
+    Err(issue) => Err(Database(issue))
+  }
+}
+
+///|
+fn Store::read_captured_publication_body(
+  self : Store,
+  read : @sqlite.NativeStoreRead,
+  identity : String,
+  body : Bytes,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  match
+    self.decode_private_evidence_parts_bounded(
+      body,
+      self.captured_publication_wire_limit(),
+    ) {
+    Ok(None) => Ok(body)
+    Err(issue) => Err(issue)
+    Ok(Some(parts)) => {
+      let holding = captured_publication_part_key(identity)
+      parts
+      .check_reservation(read.read_capacity("publication_payload", holding))
+      .bind(_ => parts.read(read, holding))
+    }
+  }
+}
+
+///|
+fn Store::match_retained_publication_contract(
+  self : Store,
+  read : @sqlite.NativeLookupRead,
+  identity : String,
+  body : Bytes,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let table = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  match match_fenced_store_row(read, table, identity, 0L, body) {
+    Ok(true) => return Ok(())
+    Ok(false) if body.length() > effect_capture_parts_reference_bytes => ()
+    Ok(false) => return Err(StateCollision)
+    Err(issue) => return Err(issue)
+  }
+  let locator = match
+    read.read_with_body_limit(
+      table,
+      identity,
+      effect_capture_parts_reference_bytes.to_int64(),
+    ) {
+    Ok(row) if row.revision == 0L => row.body
+    Ok(_) | Err(@sqlite.NotFound | @sqlite.BodyTooLarge) =>
+      return Err(StateCollision)
+    Err(issue) => return Err(Database(issue))
+  }
+  guard self.decode_private_evidence_parts_bounded(locator, body.length())
+    is Ok(Some(parts)) &&
+    parts.reference.bytes == body.length() &&
+    parts.reference.digest == @sha.hex(body) else {
+    return Err(StateCollision)
+  }
+  let holding = captured_publication_part_key(identity)
+  if parts.check_reservation(read.read_capacity("publication_payload", holding))
+    is Err(issue) {
+    return Err(issue)
+  }
+  parts
+  .visit(holding, (key, start, end) => {
+    match
+      read.matches_exact_record(
+        effect_capture_parts_namespace,
+        key,
+        0L,
+        body[start:end].to_owned(),
+      ) {
+      Ok(true) => Ok(())
+      Ok(false) => Err(StateCollision)
+      Err(issue) => Err(Database(issue))
+    }
+  })
+  .bind(_ => {
+    parts.check_end(holding, (scope, key) => read.read_header(scope, key))
+  })
+}
+
+///|
+fn PrivateEvidenceRecordParts::check_reservation(
+  self : Self,
+  reservation : Result[@sqlite.NativeCapacityUsage, @sqlite.NativeSqliteIssue],
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let (bytes, objects) = self.reservation()
+  match reservation {
+    Ok(value) if value.reserved_bytes == bytes &&
+      value.reserved_objects == objects => Ok(())
+    Ok(_) | Err(@sqlite.NotFound) => Err(StateCollision)
+    Err(issue) => Err(Database(issue))
+  }
+}
+
+///|
 fn PrivateEvidenceRecordParts::insert_with_locator(
   self : Self,
   write : @sqlite.NativeStoreWrite,
-  namespace_name : String,
+  locator_key : (String, String),
   holding : String,
   envelope : Bytes,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
@@ -149,8 +287,8 @@ fn PrivateEvidenceRecordParts::insert_with_locator(
     let locator = self.encode()
     match
       write.insert_with_body_extent(
-        namespace_name,
-        holding,
+        locator_key.0,
+        locator_key.1,
         locator,
         locator.length().to_int64(),
       ) {
@@ -168,14 +306,7 @@ fn PrivateEvidenceRecordParts::insert(
   holding : String,
   envelope : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  for
-    index in 0..<effect_capture_part_count(
-      self.reference.bytes,
-      self.part_bytes,
-    ) {
-    let start = index * self.part_bytes
-    let finish = start + self.part_bytes.min(self.reference.bytes - start)
-    let key = holding + ":" + index.to_string()
+  self.visit(holding, (key, start, finish) => {
     match
       write.insert_with_body_extent(
         effect_capture_parts_namespace,
@@ -183,12 +314,47 @@ fn PrivateEvidenceRecordParts::insert(
         envelope[start:finish].to_owned(),
         (finish - start).to_int64(),
       ) {
-      Ok(0L) => ()
-      Ok(_) => return Err(StateCollision)
-      Err(issue) => return Err(Database(issue))
+      Ok(0L) => Ok(())
+      Ok(_) => Err(StateCollision)
+      Err(issue) => Err(Database(issue))
+    }
+  })
+}
+
+///|
+fn PrivateEvidenceRecordParts::visit(
+  self : Self,
+  holding : String,
+  visit : (String, Int32, Int32) -> Result[Unit, NativePublicationStoreIssue],
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let count = effect_capture_part_count(self.reference.bytes, self.part_bytes)
+  for index in 0..<count {
+    let key = holding + ":" + index.to_string()
+    let start = index * self.part_bytes
+    let end = start + self.part_bytes.min(self.reference.bytes - start)
+    if visit(key, start, end) is Err(issue) {
+      return Err(issue)
     }
   }
   Ok(())
+}
+
+///|
+fn PrivateEvidenceRecordParts::check_end(
+  self : Self,
+  holding : String,
+  header : (String, String) -> Result[
+    @sqlite.NativeJournalHeader,
+    @sqlite.NativeSqliteIssue,
+  ],
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let count = effect_capture_part_count(self.reference.bytes, self.part_bytes)
+  match
+    header(effect_capture_parts_namespace, holding + ":" + count.to_string()) {
+    Err(@sqlite.NotFound) => Ok(())
+    Ok(_) => return Err(StateCollision)
+    Err(issue) => return Err(Database(issue))
+  }
 }
 
 ///|
@@ -198,32 +364,32 @@ fn PrivateEvidenceRecordParts::read(
   holding : String,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   let buffer = Buffer(capacity=self.reference.bytes)
-  let count = effect_capture_part_count(self.reference.bytes, self.part_bytes)
-  for index in 0..<count {
-    let length = self.part_bytes.min(self.reference.bytes - buffer.length())
-    let key = holding + ":" + index.to_string()
-    // The Store's part width may exceed the Journal's default body bound.
-    match
-      read_publication_bounded_row(
-        read,
-        effect_capture_parts_namespace,
-        key,
-        length.to_int64(),
-      ) {
-      Ok(row) if row.revision == 0L && row.body.length() == length =>
-        buffer.write_bytesview(row.body[:])
-      Ok(_) | Err(@sqlite.NotFound) => return Err(StateCollision)
-      Err(issue) => return Err(Database(issue))
-    }
+  if self.visit(holding, (key, start, end) => {
+      let length = end - start
+      // The Store's part width may exceed the Journal's default body bound.
+      match
+        read_publication_bounded_row(
+          read,
+          effect_capture_parts_namespace,
+          key,
+          length.to_int64(),
+        ) {
+        Ok(row) if row.revision == 0L && row.body.length() == length => {
+          buffer.write_bytesview(row.body[:])
+          Ok(())
+        }
+        Ok(_) | Err(@sqlite.NotFound) => Err(StateCollision)
+        Err(issue) => Err(Database(issue))
+      }
+    })
+    is Err(issue) {
+    return Err(issue)
   }
-  match
-    read.observe_body_extent(
-      effect_capture_parts_namespace,
-      holding + ":" + count.to_string(),
-    ) {
-    Err(@sqlite.NotFound) => ()
-    Ok(_) => return Err(StateCollision)
-    Err(issue) => return Err(Database(issue))
+  if self.check_end(holding, (scope, key) => {
+      read.observe_body_extent(scope, key)
+    })
+    is Err(issue) {
+    return Err(issue)
   }
   let envelope = buffer.to_bytes()
   if @sha.hex(envelope) != self.reference.digest {
@@ -239,14 +405,7 @@ fn PrivateEvidenceRecordParts::remove(
   holding : String,
   envelope : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  for
-    index in 0..<effect_capture_part_count(
-      self.reference.bytes,
-      self.part_bytes,
-    ) {
-    let start = index * self.part_bytes
-    let finish = start + self.part_bytes.min(self.reference.bytes - start)
-    let key = holding + ":" + index.to_string()
+  self.visit(holding, (key, start, finish) => {
     match
       write.remove_exact_with_body_extent(
         effect_capture_parts_namespace,
@@ -255,11 +414,10 @@ fn PrivateEvidenceRecordParts::remove(
         envelope[start:finish].to_owned(),
         (finish - start).to_int64(),
       ) {
-      Ok(_) => ()
-      Err(issue) => return Err(Database(issue))
+      Ok(_) => Ok(())
+      Err(issue) => Err(Database(issue))
     }
-  }
-  Ok(())
+  })
 }
 
 ///|

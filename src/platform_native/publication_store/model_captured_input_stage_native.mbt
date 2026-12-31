@@ -156,7 +156,12 @@ fn Store::stage_model_evidence_parts(
           digest: @sha.hex(envelope),
         })
         parts
-        .insert_with_locator(write, MODEL_EVIDENCE_CUSTODY, address, envelope)
+        .insert_with_locator(
+          write,
+          (MODEL_EVIDENCE_CUSTODY, address),
+          address,
+          envelope,
+        )
         .map(body => {
           target: { namespace_name: MODEL_EVIDENCE_CUSTODY, key: address, },
           expected_revision: None,

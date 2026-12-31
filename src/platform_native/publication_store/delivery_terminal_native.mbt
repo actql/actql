@@ -147,7 +147,11 @@ pub fn Store::confirm_journal_publication(
       }
       expected
       .compare(_ => StateCollision, (namespace_name, key, body) => {
-        exact(namespace_name, key, 0L, body)
+        if namespace_name == @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE {
+          self.match_retained_publication_contract(lookup, key, body)
+        } else {
+          exact(namespace_name, key, 0L, body)
+        }
       })
       .bind(_ => {
         match terminal_row {
