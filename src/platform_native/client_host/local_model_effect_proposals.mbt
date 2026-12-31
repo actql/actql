@@ -4,10 +4,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
-  producer : NativeClientMockModelWork,
-  acquisition_root : NativeClientMockModelWork,
   models : Array[NativeClientMockModelWork],
-  unit_observation : @infer.LocalModelUnitObservation,
+  model_unit : Array[@infer.LocalModelObservation],
   retention : @publication.PublicationContract,
   max_capture_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -20,13 +18,46 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     raise NativeLocalEffectProposalStop::Unavailable
   }
   let report = ports.report_proposal
-  let selected = self.model_lookup(acquisition_root.graph)
-  let own_lookup = selected.bind(item => item.holding.val)
-  let has_result_imports = @host.client_infer_occurrence_result_import_count(
-      acquisition_root.graph.occurrence,
-    ) >
-    0
   ports.with_request(journal, () => {
+    guard work.local_observation is Some(selected) else {
+      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
+    // Check the Unit and borrow its imports within the same original Request.
+    let unit_observation = @infer.prepare_original_local_model_unit_observation(
+        selected,
+        model_unit,
+        work._retained_limits.identity.wire.max_nodes,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
+      .require_native_local_effect_proposal(report)
+    let root = @infer.original_local_model_unit_acquisition_root(
+      unit_observation,
+    )
+    guard root.held.owner.call_scope is Some(root_scope) &&
+      models
+      .iter()
+      .find_first(model => {
+        model.local_observation is Some(value) && physical_equal(value, root)
+      })
+      is Some(acquisition_root) else {
+      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
+    let producer = match self.store_content {
+      Some(content) => {
+        guard content.model_producer(models) is Some(original) else {
+          raise NativeLocalFileEffectModelIssue::WorkUnavailable
+        }
+        original
+      }
+      None => work
+    }
+    let own_lookup = self
+      .model_lookup(acquisition_root.graph)
+      .bind(item => item.holding.val)
+    let has_lookup_imports = @host.client_infer_occurrence_result_import_count(
+        acquisition_root.graph.occurrence,
+      ) >
+      0
     // Keep the original control inventory while the registered target read
     // borrows its own workspace. The proposal and Preview constructors fund
     // their scratch at their respective entry points.
@@ -236,7 +267,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         held.materials = Some(self.first.materials)
         // The completed native Lookup owns its typed request evidence. Keep
         // that original only for the consumer whose graph opened the lookup.
-        if has_result_imports &&
+        if has_lookup_imports &&
           own_lookup is Some(lookup) &&
           @host.client_infer_plan_native_keyed_read_profile(
             acquisition_root.graph,
@@ -278,10 +309,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           }
           original
         } else {
-          let imports : @infer.ModelResultImports = if has_result_imports &&
-            held.imports is None &&
-            acquisition_root.local_observation is Some(original) &&
-            original.held.owner.saved_call_scope is Some(saved) {
+          let imports : @infer.ModelResultImports = if held.imports is None &&
+            !root_scope.result_inputs.is_empty() &&
+            root.held.owner.saved_call_scope is Some(saved) {
             self.prepare_restored_model_effect_source_imports(
               held,
               @host.client_infer_plan_graph_coordinates(acquisition_root.graph).1,
@@ -291,6 +321,12 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             guard held.imports is Some(bound) else {
               raise NativeLocalEffectProposalStop::ImportsUnavailable
             }
+            // The synchronous import writers have returned. Keep their issued
+            // evidence on the same loan, and reuse its workspace for the Unit.
+            construction
+            .yield_returned_workspace()
+            .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+            .require_native_local_effect_proposal(report)
             RestoredImports(saved, bound)
           } else {
             LiveImports(held.imports)
@@ -338,11 +374,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         }
         // Retain the Model Invocation on its original Unit. A downstream
         // Effect must obtain its own Invocation through the checked imports.
-        let original = @infer.original_local_model_unit_acquisition_root(
-          unit_observation,
-        )
-        guard original.held.owner.call_scope is Some(scope) &&
-          acquired.for_scope(scope) is Some(root_evidence) else {
+        guard root.held.owner.call_scope is Some(current_scope) &&
+          physical_equal(root_scope, current_scope) &&
+          acquired.for_scope(root_scope) is Some(root_evidence) else {
           refuse_model_effect_input("LocalOriginalEffectInvocationUnavailable")
         }
         held.origin = Some(

@@ -1524,42 +1524,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   let model_unit = self.collect_local_effect_model_unit_observations(
     journal, observation_owner, models, ports,
   )
-  guard observation_owner.local_observation is Some(selected) else {
-    raise NativeLocalFileEffectModelIssue::WorkUnavailable
-  }
-  let unit_observation = @infer.prepare_original_local_model_unit_observation(
-      selected,
-      model_unit,
-      observation_owner._retained_limits.identity.wire.max_nodes,
-    )
-    .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
-    .require_native_local_effect_proposal(ports.report_proposal)
-  let root = @infer.original_local_model_unit_acquisition_root(unit_observation)
-  guard models
-    .iter()
-    .find_first(model => {
-      model.local_observation is Some(value) && physical_equal(value, root)
-    })
-    is Some(acquisition_root) else {
-    raise NativeLocalFileEffectModelIssue::WorkUnavailable
-  }
-  let result_producer = match self.store_content {
-    Some(content) => {
-      guard content.model_producer(models) is Some(original) else {
-        raise NativeLocalFileEffectModelIssue::WorkUnavailable
-      }
-      original
-    }
-    None => observation_owner
-  }
   self.prepare_model_effect_proposals(
     journal,
     run,
     observation_owner,
-    result_producer,
-    acquisition_root,
     models,
-    unit_observation,
+    model_unit,
     installation.retention,
     record_bytes,
     ports,
