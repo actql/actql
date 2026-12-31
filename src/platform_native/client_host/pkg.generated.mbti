@@ -5813,7 +5813,7 @@ pub(all) enum NativeTerminalContentIssue {
   TerminalContentPlan(@client_local_host.ClientInstalledManagedRunIssue)
   TerminalContentCompute(@connector_sdk.FixedComputeIssue)
   TerminalContentWorkspaceRefusal(@driver.LocalDispatchIssue)
-  TerminalContentInput(@run_publication_host.ClientSerializationInputIssue)
+  TerminalContentInput(@execution_relation.ClientSerializationInputIssue)
   TerminalContentEncoding(@actql/actql/run_publication.ContentSerializationIssue)
   TerminalContentIdentity(@execution_relation.CompletedExportIssue)
   TerminalContentEvidence(@actql/actql/run_publication.RunEvidenceValueIssue)
