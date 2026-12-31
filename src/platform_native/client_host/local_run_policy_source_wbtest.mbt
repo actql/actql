@@ -165,6 +165,7 @@ test "Model Source selection borrows the same classified Site View" {
         declaration,
         provider: None,
         installation: None,
+        http_reader: None,
         file_geometry: None,
         listing_report: None,
         input_limits: @local.installed_row_input_policy(1, 1000, 100, 8, 1),

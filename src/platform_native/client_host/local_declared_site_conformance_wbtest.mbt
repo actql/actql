@@ -285,6 +285,7 @@ async test "declared File checks cancellation and authority before the next chun
           {
             ..profile,
             installation: None,
+            http_reader: None,
             file_geometry: Some({
               ..file,
               read: async fn(input) noraise {

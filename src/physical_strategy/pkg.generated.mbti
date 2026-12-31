@@ -2,6 +2,7 @@
 package "actql/actql/physical_strategy"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/effect_program_binding",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
@@ -212,6 +213,7 @@ pub fn CheckedDAG::control_iter(Self) -> Iter[ControlEdge]
 pub fn CheckedDAG::data_at(Self, Int32) -> DataEdge?
 pub fn CheckedDAG::data_count(Self) -> Int32
 pub fn CheckedDAG::data_iter(Self) -> Iter[DataEdge]
+pub fn CheckedDAG::direct_source_decision(Self, Int32) -> Result[SourceDecision, SourceDecisionIssue]
 pub fn CheckedDAG::input_counts_at(Self, Int32) -> Int32?
 pub fn CheckedDAG::input_counts_count(Self) -> Int32
 pub fn CheckedDAG::input_counts_iter(Self) -> Iter[Int32]
@@ -424,6 +426,7 @@ pub fn SourceDecision::direct_read_index(Self) -> Int32?
 pub fn SourceDecision::matches_query_read(Self, @sourceview_resolution.QueryAcquisition) -> Bool
 pub fn SourceDecision::matches_whole_read(Self, @sourceview_resolution.SourceAcquisition) -> Bool
 pub fn SourceDecision::prefilter_steps(Self) -> Iter[Int32]
+pub fn SourceDecision::pushdown_steps(Self) -> ArrayView[@check_environment.SourcePushdownStepDecision]
 pub fn SourceDecision::reader(Self) -> @sourceview_resolution.ResolvedInput
 pub fn SourceDecision::residual_unary_steps(Self) -> ArrayView[Int32]
 

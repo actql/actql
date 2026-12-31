@@ -7,6 +7,7 @@ import {
   "actql/actql/program_check" @checked,
   "actql/actql/sourceview_resolution" @acquisition,
   "actql/actql/query_planning" @planning,
+  "actql/actql/check_environment" @environment,
   "actql/actql/decode_shape" @shape,
   "actql/actql/pipeline_check_context" @context,
   "actql/actql/pipeline_typing" @pipeline,

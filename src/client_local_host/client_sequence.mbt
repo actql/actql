@@ -736,29 +736,10 @@ fn prepare_client_local_sequences_owned(
         )
     }
     guard task_limits is Some(task_limits) else { return Err(Unsupported) }
-    let acquisition = match (selected_acquisition, prepared) {
-      (Some((receiver, query)), _) if receiver == task => Some(query)
-      (_, Pure(value)) =>
-        (match query_time {
-          Some((original, request)) =>
-            @publication_host.prepare_client_query_acquisition_at_query_time(
-              value, task, 0, original, request,
-            )
-          None =>
-            @publication_host.prepare_client_query_acquisition(value, task, 0)
-        }).to_option()
-      (_, Effect(value)) =>
-        (match query_time {
-          Some((original, request)) =>
-            @publication_host.prepare_client_effect_query_acquisition_at_query_time(
-              value, task, 0, original, request,
-            )
-          None =>
-            @publication_host.prepare_client_effect_query_acquisition(
-              value, task, 0,
-            )
-        }).to_option()
-    }
+    let acquisition = selected_acquisition.bind(pair => {
+      let (receiver, query) = pair
+      if receiver == task { Some(query) } else { None }
+    })
     // A complete Source lends its input domain before filtering. Query and
     // retained-task ceilings remain independent, even when they are lower.
     let complete_rows = complete_input_rows.bind(bound => bound(task))

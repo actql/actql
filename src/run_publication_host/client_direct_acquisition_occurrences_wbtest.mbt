@@ -519,6 +519,10 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
   assert_eq(primary.direct_read_index(), Some(0))
   assert_eq(decisions.at(lookup).unwrap().direct_read_index(), None)
   assert_eq(late.direct_read_index(), Some(1))
+  assert_true(physical_equal(bound.direct_source_decision(0).unwrap(), primary))
+  assert_true(physical_equal(bound.direct_source_decision(1).unwrap(), late))
+  assert_true(bound.direct_source_decision(2) is Err(ForeignDirectSourceReads))
+  assert_true(bound.direct_source_decision(-1) is Err(ForeignDirectSourceReads))
   let subject = @checked.source_execution_subject(primary.original)
   let requests = @context.program_identity_stage_requests(
     subject.owner,

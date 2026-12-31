@@ -29,56 +29,6 @@ struct ClientInstalledManagedCapturePlan {
 }
 
 ///|
-/// The complete Source list and the packed Query list belong to the same
-/// checked Program. Only a Query discharges a task. Whole inputs keep their
-/// receiving ports even when an independent Query follows them.
-fn installed_source_inputs_graph(
-  graph : @strategy.CheckedDAG,
-  direct : @publication_host.ClientDirectAcquisitionOccurrences?,
-  captures : Array[ClientInstalledCaptureCapacity],
-  whole : Array[@sourceviews.SourceAcquisition],
-) -> Result[@strategy.CheckedDAG, ClientInstalledManagedRunIssue] {
-  if whole.is_empty() {
-    return Ok(graph)
-  }
-  guard direct is Some(original) &&
-    @publication_host.client_direct_acquisition_occurrence_count(original) ==
-    whole.length() + captures.length() else {
-    return Err(ForeignOriginal)
-  }
-  let queries = []
-  if !captures.is_empty() {
-    for occurrence in 0..<(whole.length() + captures.length()) {
-      if @publication_host.client_direct_acquisition_binding_at(
-          original, occurrence,
-        )
-        is Some(@publication_host.CaptureTask(task)) {
-        guard captures.get(queries.length()) is Some(capacity) &&
-          @publication_host.client_direct_acquisition_occurrence_at(
-            original, occurrence,
-          )
-          is Some((stage, _, selected)) &&
-          selected == task else {
-          return Err(ForeignOriginal)
-        }
-        let query = @query.query_sequence_requirement(
-          @planning.query_material_owner(
-            @planning.query_requirement_material(capacity.requirement),
-          ),
-        )
-        queries.push((query, stage))
-      }
-    }
-    if queries.length() != captures.length() {
-      return Err(ForeignOriginal)
-    }
-  }
-  @strategy.prepare_source_inputs_dag(graph, whole, captures=queries).map_err(_ => {
-    Unsupported
-  })
-}
-
-///|
 /// The material differs by how it was admitted, but its Source owner, route
 /// assessment and delivery are all checked once against the same graph.
 priv enum InstalledSourceReadMaterial {
@@ -273,6 +223,8 @@ fn prepare_installed_managed_capture_plan_owned(
   // Check the issuing requests before the physical DAG folds invalid
   // incoming edges into Unsupported. An all-Whole plan can supply even
   // a task that originally offered a Query capture.
+  let materials : Array[InstalledSourceReadMaterial] = []
+  let can_order = installed_ordered_source_shape(prepared)
   let mut query_index = 0
   for index in 0..<count {
     guard @publication_host.client_direct_acquisition_occurrence_at(
@@ -300,6 +252,22 @@ fn prepare_installed_managed_capture_plan_owned(
         ) else {
         return Err(ForeignOriginal)
       }
+      let limits = @row_source_host.row_input_acquisition_limits(
+        source.acquisition,
+      )
+      let capability = if can_order && source.reader is ValidatedSlice {
+        Some(
+          installed_validated_source_pushdown(
+            source.original,
+            source.acquisition,
+          ),
+        )
+      } else {
+        None
+      }
+      materials.push(
+        InstalledWholeMaterial(stage, source.original, limits, capability),
+      )
       continue
     }
     guard captures.get(query_index) is Some(original) &&
@@ -318,6 +286,7 @@ fn prepare_installed_managed_capture_plan_owned(
       ) {
       return Err(ForeignOriginal)
     }
+    materials.push(InstalledQueryMaterial(original.requirement))
     if original.original_input {
       guard original.acquisition is Some(acquisition) &&
         physical_equal(
@@ -337,13 +306,8 @@ fn prepare_installed_managed_capture_plan_owned(
   if query_index != captures.length() {
     return Err(ForeignOriginal)
   }
-  let physical_graph = match
-    installed_source_inputs_graph(
-      graph,
-      Some(direct),
-      captures,
-      whole_sources.map(source => source.original),
-    ) {
+  let (physical_graph, (source_retained, source_execution)) = match
+    installed_capture_source_decisions(Pure(prepared), direct, materials.iter()) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
@@ -400,6 +364,16 @@ fn prepare_installed_managed_capture_plan_owned(
       compute.limits.execution_bytes,
       selector_retained,
       1L,
+    )
+    is Some(execution_bytes) else {
+    return Err(InsufficientCapacity)
+  }
+  guard @execution.checked_preparation_add_product(
+      retained_bytes, source_retained, 1L,
+    )
+    is Some(retained_bytes) &&
+    @execution.checked_preparation_add_product(
+      execution_bytes, source_execution, 1L,
     )
     is Some(execution_bytes) else {
     return Err(InsufficientCapacity)

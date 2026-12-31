@@ -4750,6 +4750,7 @@ pub(all) struct NativeLocalSiteProfile {
   provider : @execution_relation.ExecutionCapacity?
   listing_report : @execution_relation.ExecutionCapacity?
   installation : NativeLocalSourceInstallation?
+  http_reader : @client_local_host.InstalledHttpSourceReaderFactory?
   file_geometry : NativeLocalSiteFileGeometry?
   input_limits : @client_row_source_host.RowInputLimits
   transfer_bytes : Int64

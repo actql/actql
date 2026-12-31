@@ -15,6 +15,12 @@ pub fn installed_ordered_source_shape(
 }
 
 ///|
+priv enum InstalledWholeReader {
+  WholeRows
+  ValidatedSlice
+}
+
+///|
 /// A typed alternative in the existing Source/Compute Plan. It retains one
 /// complete original input and its selected provider recipe, never a Query
 /// requirement, a second Run or caller-supplied capacity scalars.
@@ -24,6 +30,7 @@ struct ClientInstalledWholeSourceCapacity {
   provider : @execution.ExecutionCapacity?
   listing_report : Bool
   complete : @execution.ExecutionCapacity
+  reader : InstalledWholeReader
   serialization : @publication_host.ClientSerializationPlanGraph?
 }
 
@@ -564,8 +571,27 @@ fn prepare_installed_whole_source_capacity_original(
       provider,
       listing_report~,
     ) {
-    Some(value) => Ok({ ..value, serialization, })
+    Some(value) => {
+      let reader = match declaration {
+        Catalog(_) => ValidatedSlice
+        Row(_) => WholeRows
+      }
+      Ok({ ..value, reader, serialization, })
+    }
     None => Err(Unsupported)
+  }
+}
+
+///|
+/// A validated slice needs an admitted reader that can return the original
+/// request and validation receipt. Paged HTTP uses its original Whole input.
+pub fn ClientInstalledWholeSourceCapacity::with_adopted_http_reader(
+  self : Self,
+  reader : InstalledHttpSourceReaderFactory,
+) -> Self {
+  match reader {
+    AsyncQuery(_) => { ..self, reader: ValidatedSlice, }
+    Pages(_) => self
   }
 }
 
@@ -813,6 +839,7 @@ pub fn installed_whole_source_capture_capacity(
     provider,
     listing_report,
     complete,
+    reader: WholeRows,
     serialization: None,
   })
 }

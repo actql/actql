@@ -1516,14 +1516,18 @@ pub fn prepared_installed_effect_managed_source(
     plan.captures.get(capture_index) is Some(capacity) else {
     return Err(Unsupported)
   }
-  Ok(
-    (
-      declaration,
-      @row_source_host.row_acquisition_requirement(acquisition),
-      acquisition,
-      capacity,
+  let requirement = @row_source_host.row_acquisition_requirement(acquisition)
+  let query = @query.query_sequence_requirement(
+    @planning.query_material_owner(
+      @planning.query_requirement_material(requirement),
     ),
   )
+  guard physical_equal(capacity.requirement, requirement) &&
+    plan.graph.direct_source_decision(occurrence) is Ok(decision) &&
+    decision.matches_query_read(query) else {
+    return Err(ForeignOriginal)
+  }
+  Ok((declaration, requirement, acquisition, capacity))
 }
 
 ///|

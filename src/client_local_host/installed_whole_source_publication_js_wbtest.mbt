@@ -425,6 +425,13 @@ async fn check_whole_source_publication_fixture(
     },
     Some(provider),
   ).unwrap()
+  let source = if ordered {
+    // Test transport is supplied below. The admitted AsyncQuery reader is
+    // the same physical kind as the warehouse's validation/slice reader.
+    source.with_adopted_http_reader(AsyncQuery(_ => Err(InvalidResponse)))
+  } else {
+    source
+  }
   let plan = prepare_installed_managed_whole_source_plan(
     prepared,
     request,
@@ -571,15 +578,8 @@ async fn check_whole_source_publication_fixture(
           "expected only the optional companion reservation to refuse",
         )
       }
-      let steps = @planning.checked_source_pushdown_steps(
-        prepared_order.assessment,
-      )
-      retain_installed_source_order_companion_refusal(
-        read,
-        run,
-        steps[:],
-        issue,
-      ).unwrap()
+      let steps = prepared_order.decision.pushdown_steps()
+      retain_installed_source_order_companion_refusal(read, run, steps, issue).unwrap()
       assert_true(
         read.order_residual
         is Some(
@@ -625,16 +625,16 @@ async fn check_whole_source_publication_fixture(
       "sha256:" + "6".repeat(64),
     )
     let prepared_order = selected.prepare_ordered_query().unwrap().unwrap()
-    let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
-    let (bound, _) = @publication_host.bind_client_source_decisions(
-      direct,
-      [OriginalRead(original, prepared_order.assessment)],
-      10000,
-    ).unwrap()
-    guard bound.bound_source_decisions().unwrap().at(0).unwrap().delivery
+    guard plan.graph.direct_source_decision(0).unwrap().delivery
       is OrderedCandidate(candidate) else {
-      fail("the same checked assessment must bind both outcomes")
+      fail("the installed plan must bind the original ordered candidate")
     }
+    assert_true(
+      physical_equal(
+        prepared_order.decision,
+        plan.graph.direct_source_decision(0).unwrap(),
+      ),
+    )
     let dialect : @environment.OrderedSqlDialect = {
       identifier: name => "\"" + name + "\"",
       field_projection: (name, _) => Ok((None, name)),
@@ -651,10 +651,12 @@ async fn check_whole_source_publication_fixture(
       is Ok(None),
     )
     assert_true(
-      assess_installed_http_source_order(original, acquisition, {
-        ..prepared_order.limits,
-        work: 0,
-      })
+      @planning.assess_checked_source_pushdown(
+        WholeInputRoute(original),
+        @row_source_host.row_input_bound_owner(acquisition),
+        Some(installed_validated_source_pushdown(original, acquisition)),
+        { ..prepared_order.limits, work: 0, },
+      )
       is Err(PlanningLimit),
     )
     let insufficient = {

@@ -2417,6 +2417,7 @@ pub(all) enum ClientInstalledSourceReadIssue {
 }
 
 type ClientInstalledWholeSourceCapacity
+pub fn ClientInstalledWholeSourceCapacity::with_adopted_http_reader(Self, InstalledHttpSourceReaderFactory) -> Self
 
 pub(all) struct ClientLocalContentPhysicalPort {
   cancel : () -> Bool
@@ -3972,7 +3973,6 @@ pub(all) enum ModelSourceRequirement {
 }
 
 pub struct PreparedInstalledHttpOrder {
-  assessment : @query_planning.CheckedSourcePushdown
   // private fields
 }
 pub fn PreparedInstalledHttpOrder::render(Self, String, @check_environment.OrderedSqlDialect, Int32) -> Result[InstalledHttpOrderedQuery?, InstalledHttpSourceCodecIssue]

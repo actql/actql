@@ -651,6 +651,7 @@ fn native_project_listing_sources(
           provider: None,
           standard_account,
           installation: None,
+          http_reader: None,
           file_geometry: None,
           listing_report: if content {
             None

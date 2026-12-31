@@ -56,6 +56,7 @@ pub(all) struct NativeLocalSiteProfile {
   provider : @execution.ExecutionCapacity?
   listing_report : @execution.ExecutionCapacity?
   installation : NativeLocalSourceInstallation?
+  http_reader : @local.InstalledHttpSourceReaderFactory?
   file_geometry : NativeLocalSiteFileGeometry?
   input_limits : @rows.RowInputLimits
   transfer_bytes : Int64
@@ -662,6 +663,10 @@ fn installed_row_reader(
         ) {
         Ok(value) => value
         Err(issue) => raise FilePreparationStop(WholeCapacity(issue))
+      }
+      let capacity = match profile.http_reader {
+        Some(original) => capacity.with_adopted_http_reader(original)
+        None => capacity
       }
       let input : NativeRelationFileWholeSource = {
         source_ref,

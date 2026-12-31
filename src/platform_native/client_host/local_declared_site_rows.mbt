@@ -115,6 +115,7 @@ fn declared_file_site_profile(
     provider: Some(provider.capacity()),
     listing_report: None,
     installation: original.installation,
+    http_reader: None,
     file_geometry: Some({
       locator: (row._retained_selection.directory, row._retained_selection.name),
       projected_document: true,
@@ -241,6 +242,7 @@ fn declared_site_listing_profile(
     provider: Some(provider.capacity()),
     listing_report: None,
     installation: original.installation,
+    http_reader: None,
     file_geometry: Some({
       locator: (
         binding._retained_selection.directory,

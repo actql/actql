@@ -866,6 +866,7 @@ fn finish_native_local_http_source_preparation(
     provider: Some(provider),
     listing_report: admitted.listing.map(listing => listing.1),
     installation: input.installation,
+    http_reader: Some(definition.reader),
     file_geometry: None,
     input_limits: budget.input,
     transfer_bytes: budget.bounds.transfer_bytes,

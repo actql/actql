@@ -47,7 +47,7 @@ priv enum BoundSourceRead {
     Int32,
     @acquisition.SourceAcquisitionRoute,
     ArrayView[Int32],
-    ArrayView[@planning.SourcePushdownAssessment],
+    ArrayView[@environment.SourcePushdownStepDecision],
   )
   BoundLookup
 }
@@ -100,6 +100,7 @@ priv enum SourceDecisionState {
 /// receiving Tasks. The index stores ordinal references, never a second read.
 struct BoundSourceDecisions {
   entries : Array[SourceDecision]
+  by_direct : FixedArray[Int32]
   by_task : Map[Int32, Array[Int32]]
   lookup_left : Map[Int32, Array[Int32]]
 }
@@ -129,6 +130,25 @@ pub fn BoundSourceDecisions::receiving(
   original_task : Int32,
 ) -> ArrayView[Int32]? {
   self.by_task.get(original_task).map(entries => entries[:])
+}
+
+///|
+/// Open the binding of an existing Direct read slot in its admitted inventory
+/// order. The slot identifies the same entry used by the receiving Tasks.
+pub fn CheckedDAG::direct_source_decision(
+  self : Self,
+  occurrence : Int32,
+) -> Result[SourceDecision, SourceDecisionIssue] {
+  self
+  .bound_source_decisions()
+  .bind(decisions => {
+    guard occurrence >= 0 &&
+      occurrence < decisions.by_direct.length() &&
+      decisions.entries.get(decisions.by_direct[occurrence]) is Some(original) else {
+      return Err(ForeignDirectSourceReads)
+    }
+    Ok(original)
+  })
 }
 
 ///|
@@ -289,9 +309,27 @@ pub fn source_decision_binding_extent(
   // ordered recipe, output and planned prefix.
   // Each Direct also holds a read record and a route wrapper borrowing
   // the supplied acquisition. The declaration and its owners aren't copied.
-  let headers = 3L + 9L * entries + 2L * chains + 3L * ports + 3L * ordered
-  let references = 18L + 14L * entries + 3L * chains + 4L * ports + 7L * ordered
-  let words = 3L + 9L * entries + 3L * chains + 6L * ports + 4L * ordered
+  // The fixed Direct index holds only ordinals into the same decision array.
+  // The bound observations retain the step, operation and outcome, not
+  // the expression and request construction scratch from assessment.
+  let headers = 4L +
+    9L * entries +
+    2L * chains +
+    3L * ports +
+    3L * ordered +
+    assessed_steps
+  let references = 19L +
+    14L * entries +
+    3L * chains +
+    4L * ports +
+    7L * ordered +
+    2L * assessed_steps
+  let words = 4L +
+    9L * entries +
+    4L * chains +
+    6L * ports +
+    4L * ordered +
+    3L * assessed_steps
   guard @execution.preparation_representation_cost({
       record_headers: retained.record_headers + headers,
       reference_slots: retained.reference_slots + references,
@@ -320,15 +358,24 @@ pub fn SourceDecision::reader(self : Self) -> @acquisition.ResolvedInput {
 }
 
 ///|
+/// Observation reads the evaluated operations of this same planned receipt.
+pub fn SourceDecision::pushdown_steps(
+  self : Self,
+) -> ArrayView[@environment.SourcePushdownStepDecision] {
+  match self.read {
+    BoundDirect(_, _, _, steps) => steps
+    BoundLookup => []
+  }
+}
+
+///|
 /// Borrow all candidate reductions from the original assessment. An exact
 /// Filter still counts as a prefilter for Query receipt computation because
 /// that receiver checks the original Filter again. The attempt proves which
 /// requests were actually sent.
 pub fn SourceDecision::prefilter_steps(self : Self) -> Iter[Int32] {
-  guard self.read is BoundDirect(_, _, _, assessment) else {
-    return Iter::empty()
-  }
-  assessment
+  self
+  .pushdown_steps()
   .iter()
   .filter_map(step => {
     match (step.operation, step.decision, self.delivery) {
@@ -373,6 +420,7 @@ pub fn bind_source_decisions(
   let by_occurrence : Map[Int32, SourceDecisionInput] = Map([])
   let by_read : Map[(Int32, Int32), Int32] = Map([])
   let entries : Array[SourceDecision] = []
+  let by_direct = FixedArray::make(direct_reads.length(), -1)
   let by_task : Map[Int32, Array[Int32]] = Map([])
   let supplied : Map[(Int32, Int32), Unit] = Map([])
   let mut direct_count = 0
@@ -431,12 +479,13 @@ pub fn bind_source_decisions(
             physical_equal(direct_reads[index], original) else {
             return Err(ForeignDirectSourceReads)
           }
+          by_direct[index] = entry
           direct_count += 1
           BoundDirect(
             index,
             route,
             assessment.original_unary_steps(),
-            assessment.operations,
+            @planning.checked_source_pushdown_steps(assessment)[:],
           )
         }
       }
@@ -471,7 +520,12 @@ pub fn bind_source_decisions(
     }
     Ok({
       ..graph,
-      source_decisions: SourceDecisionsReady({ entries, by_task, lookup_left, }),
+      source_decisions: SourceDecisionsReady({
+        entries,
+        by_direct,
+        by_task,
+        lookup_left,
+      }),
     })
   } catch {
     CarrierWorkStop => Err(SourceDecisionWorkLimit)

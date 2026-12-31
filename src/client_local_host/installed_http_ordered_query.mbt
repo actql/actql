@@ -6,7 +6,7 @@ pub struct InstalledHttpOrderedQuery {
   priv original : @sourceviews.SourceAcquisition
   priv request : @publication_host.ClientRequestIdentity
   priv completion : @execution.CompletionPreparation
-  priv decisions : Array[@environment.SourcePushdownStepDecision]
+  priv decisions : ArrayView[@environment.SourcePushdownStepDecision]
   priv output_columns : Array[Int32]
   priv take : @planning.CheckedOrderedSourceTake
   sql : @planning.OrderedSourceSql
@@ -16,7 +16,8 @@ pub struct InstalledHttpOrderedQuery {
 /// An assessment of the same checked Source input before a warehouse request
 /// is constructed. It carries neither a submitted request nor a receipt.
 pub struct PreparedInstalledHttpOrder {
-  assessment : @planning.CheckedSourcePushdown
+  priv decision : @graph.SourceDecision
+  priv take : @planning.CheckedOrderedSourceTake
   priv read : ClientInstalledSourceRead
   priv original : @sourceviews.SourceAcquisition
   priv acquisition : @row_source_host.RowInputAcquisition
@@ -36,29 +37,45 @@ pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(
     Err(issue) => return Err(OrderReadRefused(issue))
     Ok(_) => ()
   }
-  guard read.managed_run is Some((run, _)) else {
+  guard read.managed_run is Some((run, slot)) else {
     return Err(OrderReadRefused(Retired))
   }
-  guard run.preparation is Some(PureManaged(_, prepared)) &&
-    installed_ordered_source_shape(prepared) &&
-    self.columns() is Some(columns) &&
-    !columns.is_empty() else {
+  let graph = match run.preparation {
+    Some(PlannedEffectManaged(_, plan)) => Some(plan.graph)
+    _ => run.captured_preparation.map(plan => plan.graph)
+  }
+  guard graph is Some(graph) &&
+    graph.direct_source_decision(slot) is Ok(decision) &&
+    decision.matches_whole_read(original) else {
+    return Err(OrderReadRefused(ForeignOriginal))
+  }
+  guard decision.delivery is @graph.OrderedCandidate(candidate) else {
+    let reason = match decision.stopped_by {
+      Residual(reason) => reason
+      _ => ImplementationUnavailable
+    }
+    retain_installed_source_order_residual(
+      read,
+      decision.pushdown_steps(),
+      ResidualReason(reason),
+    )
     return Ok(None)
   }
-  let limits = @row_source_host.row_input_pushdown_limits(acquisition)
-  assess_installed_http_source_order(original, acquisition, limits)
-  .map(assessment => {
+  guard self.columns() is Some(columns) && !columns.is_empty() else {
+    return Ok(None)
+  }
+  Ok(
     Some({
-      assessment,
+      decision,
+      take: candidate.take,
       read,
       original,
       acquisition,
       request: run.request,
-      limits,
+      limits: @row_source_host.row_input_pushdown_limits(acquisition),
       columns,
-    })
-  })
-  .map_err(issue => OrderPlanningRefused(issue))
+    }),
+  )
 }
 
 ///|
@@ -68,7 +85,7 @@ pub fn PreparedInstalledHttpOrder::render(
   dialect : @environment.OrderedSqlDialect,
   max_request_bytes : Int32,
 ) -> Result[InstalledHttpOrderedQuery?, InstalledHttpSourceCodecIssue] {
-  let { assessment, read, original, acquisition, request, limits, columns, } = self
+  let { decision, take, read, original, acquisition, request, limits, columns, } = self
   let owner = @row_source_host.row_input_bound_owner(acquisition)
   let acquire_limits = @row_source_host.row_input_acquisition_limits(
     acquisition,
@@ -80,25 +97,29 @@ pub fn PreparedInstalledHttpOrder::render(
       acquire_limits.retention.max_work / columns.length(),
     ),
   )
-  let decisions = @planning.checked_source_pushdown_steps(assessment)
-  guard @planning.checked_ordered_source_take(assessment) is Some(take) else {
-    retain_installed_source_order_residual(read, decisions[:], ResidualReason(SemanticMismatch))
-    return Ok(None)
-  }
+  let decisions = decision.pushdown_steps()
   let sql = match
     @planning.render_checked_ordered_source_sql(
       take, owner, projection, columns, dialect, limits, max_output_rows, max_request_bytes,
     ) {
     Ok(sql) => sql
     Err(Ineligible(reason)) => {
-      retain_installed_source_order_residual(read, decisions[:], ResidualReason(reason))
+      retain_installed_source_order_residual(
+        read,
+        decisions,
+        ResidualReason(reason),
+      )
       return Ok(None)
     }
     Err(OrderPlanning(issue)) => return Err(OrderPlanningRefused(issue))
   }
   // The binding may still be unable to build the query request. This reason
   // is consumed only when the original reader supplies a whole capture.
-  retain_installed_source_order_residual(read, decisions[:], ResidualReason(ImplementationUnavailable))
+  retain_installed_source_order_residual(
+    read,
+    decisions,
+    ResidualReason(ImplementationUnavailable),
+  )
   guard @row_source_host.row_input_ordered_output_context(
       acquisition,
       take.output_step,
@@ -124,34 +145,27 @@ pub fn PreparedInstalledHttpOrder::render(
 }
 
 ///|
-/// Assess only the checked original. SQL text, dialect and reply codec are
-/// matched later to this same assessment, before the request is submitted.
-fn assess_installed_http_source_order(
-  original : @sourceviews.SourceAcquisition,
+/// The installed reader can provide validation and a bounded slice. The
+/// attempt still checks actual comparability, rows, allowance and SQL.
+fn installed_validated_source_pushdown(
+  source : @sourceviews.SourceAcquisition,
   acquisition : @row_source_host.RowInputAcquisition,
-  limits : @planning.SourcePushdownLimits,
-) -> Result[@planning.CheckedSourcePushdown, @planning.QueryPlanningIssue] {
+) -> @planning.SourcePushdownCapability {
   let input = @sourceviews.mode_input(
-    @sourceviews.source_acquisition_mode(original),
+    @sourceviews.source_acquisition_mode(source),
   )
-  let declaration = @context.program_identity_source_pushdown(
-    @row_source_host.row_input_program(acquisition),
-    @sourceviews.selected_contract(input),
-  )
-  @planning.assess_checked_source_pushdown(
-    WholeInputRoute(original),
-    @row_source_host.row_input_bound_owner(acquisition),
-    Some({
-      declaration,
-      assess: requirement => {
-        match requirement {
-          OrderKeys(_) | LimitRows(..) => Exact
-          _ => Residual(SemanticMismatch)
-        }
-      },
-    }),
-    limits,
-  )
+  {
+    declaration: @context.program_identity_source_pushdown(
+      @row_source_host.row_input_program(acquisition),
+      @sourceviews.selected_contract(input),
+    ),
+    assess: requirement => {
+      match requirement {
+        OrderKeys(_) | LimitRows(..) => Exact
+        _ => Residual(SemanticMismatch)
+      }
+    },
+  }
 }
 
 ///|
@@ -181,11 +195,16 @@ pub fn retain_installed_source_order_companion_refusal(
     guard read.run is Some(original) &&
       physical_equal(original, run) &&
       read.whole_input is Some(input) &&
-      @row_source_host.check_native_row_input_original(run, input.acquisition) is Ok(_) &&
+      @row_source_host.check_native_row_input_original(run, input.acquisition)
+      is Ok(_) &&
       read.order_residual is None else {
       return Err(ForeignOriginal)
     }
-    retain_installed_source_order_residual(read, decisions, OrderedCompanionCapacity(issue))
+    retain_installed_source_order_residual(
+      read,
+      decisions,
+      OrderedCompanionCapacity(issue),
+    )
     Ok(())
   })
 }
@@ -486,7 +505,7 @@ fn[CodecIssue, ExchangeIssue] InstalledHttpOrderedRows::finish(
           registration: @row_source_host.row_input_acquisition_registration(
             plan.acquisition,
           ),
-          steps: plan.decisions[:],
+          steps: plan.decisions,
         },
         live,
       )

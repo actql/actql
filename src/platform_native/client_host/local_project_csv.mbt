@@ -51,6 +51,7 @@ fn native_project_csv_sources(
           declaration,
           provider: @execution.execution_capacity(0L, 0L),
           installation: None,
+          http_reader: None,
           file_geometry: None,
           listing_report: None,
           input_limits: {

@@ -54,6 +54,7 @@ async test "registered Effect Source grants apply to the exact resource of one a
     provider: None,
     standard_account: None,
     installation: None,
+    http_reader: None,
     file_geometry: None,
     listing_report: None,
     input_limits,

@@ -555,6 +555,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
         provider: None,
         listing_report: None,
         installation: Some(installed.originals[1]),
+        http_reader: None,
         file_geometry: None,
         input_limits: @local.installed_row_input_policy(1, 1000, 100, 8, 1),
         transfer_bytes: 1000L,
