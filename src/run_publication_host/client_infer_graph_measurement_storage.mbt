@@ -13,7 +13,6 @@ pub fn prepared_client_infer_graph_measurement_storage(
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
     client_infer_occurrence_output_step(occurrence) is Some(terminal) &&
     terminal >= occurrence.step &&
-    occurrence.step > 0 &&
     @lower.node_at(
       @lower.bound_preparation(occurrence.preparation),
       occurrence.step,
@@ -22,22 +21,26 @@ pub fn prepared_client_infer_graph_measurement_storage(
     @lower.payload(node) is @lower.Infer(infer) else {
     return None
   }
-  let (count, original_ports, content_parts) = match serialization {
+  let (count, original_ports, content_parts, keyed_metadata) = match serialization {
     None if native_keyed => {
-      guard checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
-        is Ok(Some((stage, _, join))) &&
-        stage == occurrence.stage &&
-        join < occurrence.step &&
-        @lower.node_at(@lower.bound_preparation(occurrence.preparation), join)
-        is Some(join_node) else {
+      let graph = occurrence.owner.graph
+      guard checked_keyed_source_original(occurrence.owner, Some(occurrence), 1000000)
+        is Ok(Some((check, _))) &&
+        @strategy_view.graph_checked_source_lookup_port(graph, check) is Some(slot) &&
+        @strategy.graph_task_input_count(graph, slot.consumer) is Some(lookup_ports) &&
+        @strategy.graph_task_input_count(graph, occurrence.task) is Some(model_ports) &&
+        client_keyed_plan_metadata_storage_original(
+          occurrence.owner, check, physical_profile=true,
+        )
+        is Some(metadata) else {
         return None
       }
       (
-        2L + (terminal - occurrence.step).to_int64(),
-        client_task_fragment_input_count(occurrence.preparation, None).to_int64() +
-        @lower.node_input_count(join_node).to_int64(),
+        3L + (terminal - occurrence.step).to_int64(),
+        lookup_ports.to_int64() + model_ports.to_int64() + 1L,
         // One lookup node, three edges, body/node geometry and their pair.
         7L,
+        Some(metadata),
       )
     }
     None =>
@@ -45,6 +48,7 @@ pub fn prepared_client_infer_graph_measurement_storage(
         1L + (terminal - occurrence.step).to_int64(),
         client_task_fragment_input_count(occurrence.preparation, None).to_int64(),
         0L,
+        None,
       )
     Some(component) => {
       guard physical_equal(component.owner, occurrence.owner) &&
@@ -68,6 +72,7 @@ pub fn prepared_client_infer_graph_measurement_storage(
         (terminal - component.step - 1).to_int64(),
         inputs,
         (component.graph_nodes.length() + component.graph_edges.length()).to_int64(),
+        None,
       )
     }
   }
@@ -131,8 +136,7 @@ pub fn prepared_client_infer_graph_measurement_storage(
   if !native_keyed {
     return Some(base)
   }
-  guard serialization is None &&
-    client_keyed_plan_metadata_storage(occurrence) is Some(keyed) else {
+  guard keyed_metadata is Some(keyed) else {
     return None
   }
   @execution.compose_preparation_representation([base, keyed])

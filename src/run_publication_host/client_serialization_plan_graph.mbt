@@ -1058,32 +1058,42 @@ fn client_serialization_direct_source_imports(
 
 ///|
 /// A complete keyed selection is additional Source inventory, not permission
-/// to discharge that Source with the Direct prefix's observation. Execution
-/// must supply the original sealed lookup alongside the live Direct capture.
+/// to discharge that Source with the Direct prefix's observation.
+fn select_client_serialization_keyed_source(
+  owner : PreparedClientProgram,
+  task : Int32,
+  step : Int32,
+  max_work : Int32,
+) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
+  guard @strategy.graph_task_owner(owner.graph, task) is Some(preparation) &&
+    @lower.node_at(@lower.bound_preparation(preparation), step) is Some(node) &&
+    @lower.payload(node) is @lower.Serialize(_) else {
+    return Err(ForeignPipeline)
+  }
+  checked_keyed_source_at_operation(owner, Some((task, step)), max_work).bind(
+    original => {
+      guard original is Some((check, binding)) else { return Ok(None) }
+      bind_client_keyed_acquisition_original(
+        KeyedPure(owner), owner, check, binding,
+      ).map(value => Some(value))
+    },
+  )
+}
+
+///|
 fn client_serialization_keyed_source_reaches(
   owner : PreparedClientProgram,
   task : Int32,
   step : Int32,
   max_work : Int32,
 ) -> Bool {
-  guard select_client_single_keyed_acquisition(owner) is Ok(Some(keyed)) else {
-    return false
-  }
-  client_keyed_acquisition_reaches_serialization(
-    owner,
-    keyed,
-    task,
-    step,
-    max_work~,
-  )
+  select_client_serialization_keyed_source(owner, task, step, max_work)
+  is Ok(Some(_))
 }
 
 ///|
-/// Read correspondence in the original checked graph. A split JOIN and its
-/// downstream Serialize need not share a physical task ordinal. Follow their
-/// actual single-input producer edges under the same nominal lowered owner;
-/// equal coordinates, contracts or source bytes do not supply this relation.
-/// This query issues no Source observation, permission, capacity or completion.
+/// Compare the same Lookup original with the checked serialization operand
+/// lineage. Equal coordinates, contract or Source bytes grant no custody.
 pub fn client_keyed_acquisition_reaches_serialization(
   prepared : PreparedClientProgram,
   keyed : ClientKeyedAcquisition,
@@ -1091,16 +1101,12 @@ pub fn client_keyed_acquisition_reaches_serialization(
   step : Int32,
   max_work~ : Int32 = 1000000,
 ) -> Bool {
-  guard @strategy.graph_task_owner(prepared.graph, task) is Some(owner) &&
-    physical_equal(owner, keyed.owner) &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
-    @lower.payload(node) is @lower.Serialize(_) &&
-    client_keyed_direct_acquisition_coordinates(keyed) is Some(_) else {
+  guard client_keyed_plan_program_matches(keyed, prepared) &&
+    select_client_serialization_keyed_source(prepared, task, step, max_work)
+    is Ok(Some(original)) else {
     return false
   }
-  client_keyed_acquisition_feeds_operation(
-    prepared, keyed, task, step, max_work,
-  )
+  physical_equal(keyed.check, original.check)
 }
 
 ///|
@@ -1124,6 +1130,7 @@ pub fn client_keyed_serialization_row_bounds(
       max_work~,
     ) &&
     @lower.serialization_step(selected.barrier) == selected.step &&
+    physical_equal(@lower.serialization_owner(selected.barrier), keyed.owner) &&
     client_keyed_direct_acquisition_coordinates(keyed) is Some((_, direct, _)) &&
     client_keyed_acquisition_coordinates(keyed) is Some((_, _, joined)) else {
     return None
@@ -1261,15 +1268,9 @@ fn client_serialization_single_capture_shape(
       @strategy.graph_task_input_count(graph, task) == Some(1) else {
       return false
     }
-    return match select_client_single_keyed_acquisition(owner) {
-      Ok(Some(keyed)) =>
-        client_keyed_acquisition_reaches_serialization(
-          owner,
-          keyed,
-          task,
-          step,
-          max_work~,
-        )
+    return match
+      select_client_serialization_keyed_source(owner, task, step, max_work) {
+      Ok(Some(_)) => true
       Ok(None) =>
         client_serialization_original_task_path(graph, 0, task, max_work)
       Err(_) => false

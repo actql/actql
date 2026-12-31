@@ -820,13 +820,10 @@ fn infer_scope_expected_sources(
     if client_single_direct_observation_covers_sources(owner) {
       return Ok(expected)
     }
-    guard select_client_single_keyed_acquisition(owner) is Ok(Some(keyed)) &&
-      client_keyed_acquisition_reaches_serialization(
-        owner,
-        keyed,
-        component.task,
-        component.step,
-      ) &&
+    guard select_client_serialization_keyed_source(
+        owner, component.task, component.step, 1000000,
+      )
+      is Ok(Some(keyed)) &&
       @planning.keyed_source_evidence_facts(keyed.facts) is Some(right) &&
       keyed.composed_model_input_slot() is Some(right_input) &&
       @pipeline.input_at(

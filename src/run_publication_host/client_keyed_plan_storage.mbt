@@ -2,59 +2,30 @@
 // Actual immutable checked counts, before the acquisition/sequence/role/field
 // holders are built. The same collection owner includes old/new Array/Map
 // backing. Policy walks and writers are separately funded before their entry.
-fn client_keyed_plan_metadata_storage(
-  occurrence : ClientInferOccurrence,
-) -> @execution.PreparationRepresentationUnits? {
-  guard checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
-    is Ok(Some((stage, input, join))) &&
-    stage == occurrence.stage &&
-    join < occurrence.step &&
-    @lower.node_at(@lower.bound_preparation(occurrence.preparation), join)
-    is Some(_) else {
-    return None
-  }
-  client_keyed_plan_metadata_storage_original(
-    occurrence.owner,
-    occurrence.preparation,
-    occurrence.task,
-    stage,
-    input,
-    join,
-    physical_profile=true,
-  )
-}
-
-///|
 fn client_keyed_plan_metadata_storage_original(
   owner : PreparedClientProgram,
-  preparation : @lower.BoundPrepared,
-  task : Int32,
-  stage : Int32,
-  input : Int32,
-  join : Int32,
+  check : @checked.SourceExecution,
   physical_profile~ : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
-  let program = @strategy.graph_program(owner.graph)
-  let mut selected = None
-  for index in 0..<@checked.source_execution_count(program) {
-    let original = @checked.source_execution_at(program, index).unwrap()
-    let subject = @checked.source_execution_subject(original)
-    if subject.stage == stage &&
-      subject.input == input &&
-      @checked.source_execution_kind(original) is @checked.KeyedRequest(binding) {
-      selected = Some((binding, subject.source))
-    }
-  }
-  let pipeline = @lower.pipeline(@lower.bound_preparation(preparation))
-  guard selected is Some((binding, source)) &&
-    @pipeline.lookup(pipeline, @acquisition.declaration(source).input_name)
-    is Some(@pipeline.Input(right_input)) &&
-    @lower.preparation_carrier_at(
-      @lower.bound_preparation(preparation),
+  let graph = owner.graph
+  guard @checked.source_execution_kind(check) is @checked.KeyedRequest(binding) &&
+    @strategy_view.graph_checked_source_lookup_port(graph, check) is Some(slot) &&
+    @strategy.graph_task_owner(graph, slot.consumer) is Some(preparation) &&
+    @strategy.graph_task_input_origins(graph, slot.consumer) is Some(ports) &&
+    client_keyed_plan_left_input(
+      ports,
+      @acquisition.keyed_join_step(binding.join),
       @acquisition.keyed_join_left(binding.join),
     )
-    is Some(left) &&
-    @pipeline.input_at(pipeline, right_input) is Some((_, right)) &&
+    is Some(left_slot) else {
+    return None
+  }
+  let prepared = @lower.bound_preparation(preparation)
+  guard left_slot != slot.input &&
+    client_task_fragment_input(prepared, left_slot, ports[left_slot])
+    is Some((left_port, left)) &&
+    client_task_fragment_input(prepared, slot.input, ports[slot.input])
+    is Some((right_port, right)) &&
     @carrier.relation_rows(left) is Some(left_rows) &&
     @carrier.complete_schema(left_rows) is Some(left_schema) &&
     @carrier.relation_rows(right) is Some(right_rows) &&
@@ -66,19 +37,16 @@ fn client_keyed_plan_metadata_storage_original(
   let correlation = @acquisition.keyed_request_correlation(request)
   let roles = @environment.source_correlation_pair_count(correlation).to_int64() +
     @acquisition.parameterized_keyed_request_field_count(template).to_int64()
-  let ports = @pipeline.input_count(
-    @lower.pipeline(@lower.bound_preparation(preparation)),
-  ).to_int64()
   let fields = @schema.field_count(left_schema).to_int64() +
     @schema.field_count(right_schema).to_int64()
   guard @shape.collection_construction_extent({
-      // Fragment inputs (8 references/4 words), common barrier (13 references),
+      // Fragment inputs (10 references/5 words), common barrier (13 references),
       // optional physical wrapper (2 references), component (6 references
       // including the original barrier document and profile slot), lookup Fragment
       // (6 refs), acquisition/Effect view,
       // the selected pair/Option and each role tuple/two possible Options.
       records: 10L + 3L * roles + (if physical_profile { 1L } else { 0L }),
-      record_references: 8L +
+      record_references: 10L +
       13L +
       (if physical_profile { 2L } else { 0L }) +
       6L +
@@ -86,11 +54,11 @@ fn client_keyed_plan_metadata_storage_original(
       16L +
       4L +
       5L * roles,
-      record_words: 4L + 4L,
+      record_words: 5L + 4L,
       reference_arrays: 4L,
       reference_items: roles + fields,
       scalar_arrays: 2L,
-      scalar_items: 2L * ports,
+      scalar_items: 2L * ports.length().to_int64(),
       maps: 0L,
       map_entries: 0L,
     })
@@ -99,13 +67,26 @@ fn client_keyed_plan_metadata_storage_original(
   }
   // The exact same task/join labels are emitted by both constructors. Decimal
   // labels are measured from these actual Ints, not a user row/byte ceiling.
-  let prefix = "task_" + task.to_string() + "_lookup_" + join.to_string()
+  let task_label = client_compilation_task_node_id(slot.consumer)
+  let prefix = task_label + "_lookup_" +
+    @acquisition.keyed_join_step(binding.join).to_string()
   Some({
     record_headers: collections.record_headers,
     reference_slots: collections.reference_slots,
     scalar_words: collections.scalar_words,
-    owned_utf16_units: 3L * prefix.length().to_int64() +
-    "_left_joined".length().to_int64(),
+    owned_utf16_units: 2L * prefix.length().to_int64() +
+    "_left".length().to_int64() +
+    task_label.length().to_int64() +
+    (if ports[left_slot] is @execution.OperationOperand(_, _) {
+      left_port.length().to_int64()
+    } else {
+      0L
+    }) +
+    (if ports[slot.input] is @execution.OperationOperand(_, _) {
+      right_port.length().to_int64()
+    } else {
+      0L
+    }),
     owned_wire_bytes: 0L,
   })
 }
@@ -119,17 +100,12 @@ pub fn prepared_client_effect_keyed_plan_measurement_storage(
   keyed : ClientKeyedAcquisition,
 ) -> @execution.PreparationRepresentationUnits? {
   guard client_keyed_acquisition_matches_effect_program(keyed, effect) &&
-    client_keyed_acquisition_coordinates(keyed) is Some((stage, task, join)) &&
     prepared_client_effect_infer_occurrences(effect) is Some([]) else {
     return None
   }
   guard client_keyed_plan_metadata_storage_original(
       client_effect_program_view(effect),
-      keyed.owner,
-      task,
-      stage,
-      @acquisition.keyed_join_input(keyed.binding.join),
-      join,
+      keyed.check,
       physical_profile=false,
     )
     is Some(metadata) &&
