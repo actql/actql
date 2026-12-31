@@ -220,20 +220,16 @@ fn open_resident_retained_compute_owned(
     generated.length() == @strategy.graph_task_count(graph) else {
     return reject(UnsupportedGraph, () => true)
   }
-  // Use the original physical producer's selected operation or fused prefix,
-  // exactly as the existing Local driver does before deriving completion.
-  let producer_sequence = match
-    @strategy.graph_task_selected_step(graph, producer) {
-    Some(step) =>
-      @execution.select_generated_sequence_step(generated[producer], step)
-    None =>
-      match @strategy.graph_task_prefix_end(graph, producer) {
-        Some(last) =>
-          @execution.select_generated_sequence_prefix(generated[producer], last)
-        None => Some(generated[producer])
-      }
-  }
-  guard producer_sequence is Some(producer_sequence) else {
+  // Borrow the same original producer interval as Local dispatch.
+  guard @strategy.graph_task_owner(graph, producer) is Some(owner) &&
+    @strategy.graph_task_interval(graph, producer) is Some(interval) &&
+    @execution.borrow_generated_task_interval(
+      generated[producer],
+      owner,
+      interval.first,
+      interval.end,
+    )
+    is Some(producer_sequence) else {
     return reject(UnsupportedGraph, () => true)
   }
   let ledger = match @resources.create_ledger(source.ledger) {

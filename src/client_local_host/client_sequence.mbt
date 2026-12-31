@@ -1087,14 +1087,16 @@ fn prepare_client_local_sequences_owned(
       Ok(value) => value
       Err(_) => return Err(Unsupported)
     }
-    // A segmented task retains only its checked operation. Component views
-    // later borrow this task's own lowering and fragment contexts.
+    // The installed Compute path lends the exact planned interval to
+    // admission and dispatch. Private capture/material preparation above
+    // still returns its own checked artifact for that operation.
     let sequence = if infer_prefix is None &&
       acquisition is None &&
       serialization_input is None &&
-      serialization_restore is None &&
-      @strategy.graph_task_selected_step(graph, task) is Some(step) {
-      guard @execution.select_generated_sequence_step(sequence, step)
+      serialization_restore is None {
+      guard @execution.borrow_generated_task_interval(
+          sequence, owner, interval.first, interval.end,
+        )
         is Some(selected) else {
         return Err(Unsupported)
       }
