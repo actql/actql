@@ -1,4 +1,147 @@
 ///|
+/// A sourced Content input requires the original generation closure, not just
+/// its completed row. Retain it with this same input/Model owner until cleanup.
+fn start_generated(
+  prepared : @publication_host.PreparedClientProgram,
+  compiled : @publication_host.ClientCompiledRun,
+  generation : @publication_host.ClientSerializationGeneration,
+  plan : @publication_host.ClientInferPlanGraph,
+  provider : @model.ModelProvider,
+  limits : Limits,
+) -> Result[Execution, Issue] {
+  guard generated_serialization_input(prepared, compiled, generation, plan)
+    is Some((occurrence, output)) else {
+    return Err(CallScope(ForeignInput))
+  }
+  start_serialized_occurrence(
+    prepared, occurrence, plan, output, provider, limits,
+  ).map(active => {
+    active.serialized_generation = Some(generation)
+    active
+  })
+}
+
+///|
+/// Start only the Model boundary after the Local chain has completed the
+/// original post-generation prefix. Retain its authentic generation closure
+/// for call-scope evidence; do not execute that prefix a second time.
+fn start_generated_inputs(
+  compiled : @publication_host.ClientCompiledRun,
+  generation : @publication_host.ClientSerializationGeneration,
+  plan : @publication_host.ClientInferPlanGraph,
+  inputs : Array[@local.ManagedProviderInput],
+  provider : @model.ModelProvider,
+  limits : Limits,
+) -> Result[Execution, Issue] {
+  guard @publication_host.client_serialization_generation_infer_occurrence(
+      generation, compiled, plan,
+    )
+    is Some(occurrence) &&
+    @publication_host.client_serialization_generation_output_for(
+      generation, compiled,
+    )
+    is Some(_) &&
+    inputs.length() == 1 &&
+    inputs[0] is @local.RelationInput(read) else {
+    return Err(CallScope(ForeignInput))
+  }
+  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
+  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  guard @relation.infer_completed_producer_input(owner, step, read)
+    is Some(output) else {
+    return Err(CallScope(ForeignInput))
+  }
+  start_occurrence(
+    occurrence,
+    None,
+    Physical(provider),
+    @publication_host.client_infer_plan_graph_request_cid(plan),
+    limits,
+    Some(plan),
+    limits => {
+      @input.start_client_completed_infer_input(
+        occurrence,
+        output,
+        limits.mapping,
+      )
+    },
+  ).map(active => {
+    active.serialized_generation = Some(generation)
+    active
+  })
+}
+
+///|
+// Enter the original one-shot consumer before the existing generated input
+// constructor. No fallible post-start bind or independent root reserve exists.
+fn start_original_generated(
+  prepared : @publication_host.PreparedClientProgram,
+  compiled : @publication_host.ClientCompiledRun,
+  generation : @publication_host.ClientSerializationGeneration,
+  plan : @publication_host.ClientInferPlanGraph,
+  provider : @model.ModelProvider,
+  limits : Limits,
+  definition : @publication.PublicationContract,
+  consumer : @publication_host.ClientModelReadConsumer,
+  read_retained_bytes : Int64,
+  read_execution_bytes : Int64,
+  model_retained_bytes : Int64,
+  model_execution_bytes : Int64,
+) -> Result[Execution, Issue] {
+  guard generated_serialization_input(prepared, compiled, generation, plan)
+    is Some((occurrence, _)) else {
+    return Err(CallScope(ForeignInput))
+  }
+  match
+    enter_original_model_preparation(
+      occurrence, compiled, definition, plan, consumer, read_retained_bytes, read_execution_bytes,
+      model_retained_bytes, model_execution_bytes,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  // The checked original producer/port and bounded serialization segment
+  // still belong to start_generated; do not duplicate their input execution.
+  start_generated(prepared, compiled, generation, plan, provider, limits).map(active => {
+    retain_original_model_preparation(
+      active,
+      compiled,
+      definition,
+      consumer,
+      model_retained_bytes,
+      model_execution_bytes,
+      shared_mock=true,
+    )
+    active
+  })
+}
+
+///|
+// Borrow both coordinates and output from the same live generation before
+// either entry can start a Model input or claim an original consumer.
+fn generated_serialization_input(
+  prepared : @publication_host.PreparedClientProgram,
+  compiled : @publication_host.ClientCompiledRun,
+  generation : @publication_host.ClientSerializationGeneration,
+  plan : @publication_host.ClientInferPlanGraph,
+) -> (@publication_host.ClientInferOccurrence, @relation.CompletedOutput)? {
+  guard @publication_host.client_serialization_generation_infer_occurrence(
+      generation, compiled, plan,
+    )
+    is Some(occurrence) &&
+    @publication_host.client_infer_occurrence_matches(occurrence, prepared) &&
+    @publication_host.client_serialization_generation_output_for(
+      generation, compiled,
+    )
+    is Some(output) else {
+    return None
+  }
+  Some((occurrence, output))
+}
+
+///|
 fn serialized_infer_fixture_program(
   trailing_projection~ : Bool = false,
 ) -> @publication_host.PreparedClientProgram {

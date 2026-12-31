@@ -217,25 +217,13 @@ pub fn begin_installed_effect_original_source_read(
   if expected != coordinates {
     return Ok(SourceOccurrenceMismatch)
   }
-  guard owner.preparation is Some(PlannedEffectManaged(_, plan)) &&
-    plan.whole_sources.get(occurrence) is Some(selected) else {
-    return Err(ForeignOriginal)
-  }
-  match selected {
-    Some(_) =>
-      begin_installed_effect_managed_whole_source_read(
-        owner, prepared, request, declaration, occurrence,
-      ).map(data => {
-        let (read, original, acquisition, capacity) = data
-        OriginalWholeRead(read, original, acquisition, capacity)
-      })
-    None =>
-      begin_installed_effect_managed_source_read(owner, declaration, occurrence).map(data => {
-          let (read, requirement, acquisition, capacity) = data
-          OriginalQueryRead(read, requirement, acquisition, capacity)
-        },
-      )
-  }
+  begin_installed_selected_original_source_read(
+    owner,
+    Effect(prepared),
+    request,
+    declaration,
+    occurrence,
+  )
 }
 
 ///|
@@ -257,17 +245,12 @@ pub fn installed_effect_managed_source_input_kind(
   ClientInstalledEffectSourceInputKind,
   ClientInstalledManagedRunIssue,
 ] {
-  guard owner.original is Some(original) &&
-    physical_equal(original, owner) &&
-    owner.ledger is Some(_) &&
-    physical_equal(owner.request, request) &&
-    owner.preparation is Some(PlannedEffectManaged(_, plan)) &&
-    physical_equal(plan.prepared, prepared) &&
-    physical_equal(plan.request, request) &&
-    plan.whole_sources.get(occurrence) is Some(selected) else {
-    return Err(ForeignOriginal)
-  }
-  Ok(if selected is Some(_) { WholeSourceInput } else { QuerySourceInput })
+  installed_original_source_input_kind(
+    owner,
+    Effect(prepared),
+    request,
+    occurrence,
+  )
 }
 
 ///|
