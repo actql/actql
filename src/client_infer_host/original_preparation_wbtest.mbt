@@ -4,7 +4,7 @@
 fn original_preparation_test_read(
   active : Execution,
   ledger_limits~ : @resources.LedgerLimits = active.limits.model.ledger,
-  reservation_slots~ : Int32 = 4,
+  reservation_slots~ : Int32 = 5,
   spent_planning~ : Bool = false,
   quantities~ : @resources.QuantityAmounts? = None,
   holding_slots~ : Int32 = 2,
@@ -84,8 +84,18 @@ test "original preparation actual Identity keeps same Ledger and Model owns used
   )
   let output_use = acquire_output(active).unwrap()
   assert_false(cleanup(active).unwrap())
-  // Original 3+7+100 plus two independent 1000+65536 attempt envelopes.
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 133182L)
+  // The original read and attempts keep their previous exact charge. The
+  // same census now also holds one proof reservation through the output use.
+  let retained = @resources.ledger_usage(ledger)
+  let task = @environment.model_execution_task(
+    @publication_host.client_infer_plan_graph_execution_contract(
+      active.plan.unwrap(),
+    ),
+  )
+  let (proof_upper, _) = @model.durable_model_attempt_proof_bounds(task, 2).unwrap()
+  assert_true(retained.reserved_retention_bytes > 133182L)
+  assert_true(retained.reserved_retention_bytes <= 133182L + proof_upper)
+  assert_eq(retained.live_reservations, 6)
   assert_true(release_output(output_use))
   assert_true(cleanup(active).unwrap())
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 10L)
@@ -219,6 +229,55 @@ test "original preparation exhausted token inventory refuses before send and ret
   assert_true(@model.cleanup_original_model_startup(seal).unwrap())
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 10L)
   original_preparation_test_release(ledger, read)
+}
+
+///|
+test "original proof retention one byte short refuses before any Entry or send" {
+  let base = standard_limits()
+  let calls = Ref(0)
+  let prepare = retained => {
+    let limits = {
+      ..base,
+      model: {
+        ..base.model,
+        ledger: { ..base.model.ledger, retained_bytes: retained, },
+      },
+    }
+    let active = contract_capacity_start(calls, 2, 133072L, limits~)
+    let (ledger, read) = original_preparation_test_read(active)
+    require_model_call_entry(active).unwrap()
+    bind_original_model_preparation(active, read, 100L, 5L).unwrap()
+    (active, ledger, read)
+  }
+  let (original, ledger, read) = prepare(base.model.ledger.retained_bytes)
+  assert_true(fixture_finish(original) is Waiting(..))
+  let usage = @resources.ledger_usage(ledger)
+  let needed = usage.held_bytes + usage.reserved_retention_bytes
+  assert_true(cancel(original))
+  assert_true(fixture_finish(original) is Stopped(..))
+  assert_true(cleanup(original).unwrap())
+  original_preparation_test_release(ledger, read)
+  for missing in [0L, 1L] {
+    let (active, ledger, read) = prepare(needed - missing)
+    let outcome = fixture_finish(active)
+    if missing == 0L {
+      assert_true(outcome is Waiting(..))
+      assert_true(cancel(active))
+      assert_true(fixture_finish(active) is Stopped(..))
+    } else {
+      assert_true(
+        outcome is Failed(Model(@model.Ledger(@resources.RetentionLimit)), ..),
+      )
+    }
+    assert_eq(
+      @model.stopped_model_attempt_count(active.model.unwrap()),
+      Some(0),
+    )
+    assert_eq(calls.val, 0)
+    assert_eq(@resources.ledger_usage(ledger).attempts, 0)
+    assert_true(cleanup(active).unwrap())
+    original_preparation_test_release(ledger, read)
+  }
 }
 
 ///|
