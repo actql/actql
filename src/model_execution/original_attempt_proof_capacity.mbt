@@ -45,14 +45,14 @@ pub fn durable_model_attempt_proof_bounds(
   task : @environment.ModelTaskContract,
   items : Int32,
 ) -> (Int64, Int64)? {
+  if items == 0 {
+    return Some((0L, 0L))
+  }
   guard model_attempt_proof_construction(task, WithProviderReport)
     is Some((per_item, workspace)) &&
     @relation.checked_preparation_add_product(0L, per_item, items.to_int64())
     is Some(retained) else {
     return None
-  }
-  if items == 0 {
-    return Some((0L, 0L))
   }
   @relation.checked_preparation_add_product(retained, workspace, 1L).map(execution => {
     (retained, execution)

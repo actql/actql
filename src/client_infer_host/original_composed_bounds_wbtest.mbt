@@ -31,7 +31,7 @@ test "prepared composed bounds precede Run construction with the same Host and P
     @publication_host.client_infer_plan_graph_execution_contract(graph),
   )
   let per_item = @model.durable_model_attempt_retained_bytes(task, 66536L).unwrap()
-  let (proof_retained, _) = @model.durable_model_attempt_proof_bounds(
+  let (proof_retained, proof_execution) = @model.durable_model_attempt_proof_bounds(
     task, model_items,
   ).unwrap()
   assert_eq(
@@ -39,7 +39,7 @@ test "prepared composed bounds precede Run construction with the same Host and P
     6553600L + per_item * model_items.to_int64() + proof_retained,
   )
   assert_eq(bounds.model.max_work, bounds.input.max_work)
-  assert_eq(bounds.model.ledger.execution_bytes, 6553600L)
+  assert_eq(bounds.model.ledger.execution_bytes, 6553600L + proof_execution)
   assert_eq(bounds.input.max_frames, 100)
   let (compiled, definition) = original_input_capacity_run(prepared, graph)
   check_original_composed_preparation(compiled, definition, occurrence, graph).unwrap()
