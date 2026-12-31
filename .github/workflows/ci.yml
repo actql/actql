@@ -1237,7 +1237,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","source-runs","connectors","acceptance","acceptance-model-imports"]') }}
+        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","source-runs","connectors","acceptance","acceptance-model-imports","acceptance-engine-results"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1787,6 +1787,45 @@ jobs:
         with:
           name: phase2-installed-run-shapes${{ matrix.scope == 'acceptance-model-imports' && '-model-imports' || '' }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/installed-run-shapes/actql-installed-run-shapes-*/report.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Exercise retained internal Results from the installed CLI and SDK
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance-engine-results' }}
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          platform="$consumer/node_modules/@actql/cli-linux-x64-gnu"
+          duckdb="$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so"
+          scratch="$RUNNER_TEMP/installed-engine-results"
+          mkdir -p "$scratch"
+          node "$consumer/node_modules/actql/bin/actql.mjs" init --template deal-review-mock "$scratch/default-project"
+          export ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS="$scratch/store-defaults.json"
+          jq -e '.native.run | {result_payload_bytes, store_capacity_bytes, store_objects, store_record_bytes}
+            | select(all(.[]; type == "number" and . > 0 and . == floor))' \
+            "$scratch/default-project/.actql/source/run.json" > "$ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS"
+          status=0
+          for transport in cli local; do
+            for rows in 100 1000; do
+              case_root="$scratch/$transport-$rows"
+              mkdir -p "$case_root"
+              if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \
+                "$consumer" "$platform" "$(git rev-parse HEAD)" "$duckdb" \
+                --engine-internal-result "$transport" "$rows" same-unit; then
+                status=1
+              fi
+            done
+          done
+          exit "$status"
+      - name: Retain installed internal Result receipts
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance-engine-results' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase2-installed-engine-results-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/installed-engine-results/store-defaults.json
+            ${{ runner.temp }}/installed-engine-results/*/actql-installed-source-interop-*/report.json
           if-no-files-found: error
           retention-days: 7
 
