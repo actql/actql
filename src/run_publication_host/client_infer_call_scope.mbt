@@ -868,6 +868,9 @@ fn infer_scope_expected_direct_sources(
   ClientInferCallScopeIssue,
 ] {
   let owner = occurrence.owner
+  guard client_direct_acquisition_occurrences_match_program(direct, owner) else {
+    return Err(ForeignInput)
+  }
   let original = client_infer_composed_source_origin(occurrence)
   if original is Some(first) &&
     client_infer_occurrence_coordinates(first) !=
@@ -883,34 +886,13 @@ fn infer_scope_expected_direct_sources(
   )
   let expected : Array[(String, @planning.QuerySourceEvidenceFacts)] = []
   let expected_checks : Array[(String, @checked.SourceExecution)] = []
-  for slot in 0..<client_direct_acquisition_occurrence_count(direct) {
-    guard client_direct_acquisition_occurrence_at(direct, slot)
-      is Some((stage, input, _)) &&
-      @context.program_identity_stage_requests(
-        @checked.source_identity(program),
-        stage,
-      )
-      is Some(requests) else {
-      return Err(ForeignInput)
-    }
-    let facts = match
-      @strategy.select_checked_source_acquisition_route(
-        owner.graph,
-        stage,
-        requests,
-        input,
-        1000000,
-      ).0 {
-      Ok(@acquisition.QueryRoute(acquisition)) =>
-        @planning.query_acquisition_source_evidence_facts(acquisition)
-      Ok(@acquisition.WholeInputRoute(acquisition)) =>
-        @planning.source_acquisition_evidence_facts(acquisition)
-      Err(_) => return Err(ForeignInput)
-    }
+  for check in direct.checks {
+    let source = @checked.source_execution_subject(check).source
+    let facts = @planning.selected_source_evidence_facts(source)
     let name = model_effect_checked_source_port_name(
       program,
       occurrence.stage,
-      direct.checks[slot],
+      check,
     )
     if name is Some(name) &&
       @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_)) &&
@@ -922,11 +904,11 @@ fn infer_scope_expected_direct_sources(
           occurrence.stage,
           name,
           entry.1,
-          direct.checks[slot],
+          check,
         )
       }) {
       expected.push((name, facts))
-      expected_checks.push((name, direct.checks[slot]))
+      expected_checks.push((name, check))
     } else {
       return Err(ForeignInput)
     }

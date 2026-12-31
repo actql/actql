@@ -522,6 +522,13 @@ test "historical INFER source scope follows the original checked Result through 
       client_standard_program_preparation_limits(),
     ).unwrap()
     let other = prepared_client_composed_infer_occurrence(foreign).unwrap()
+    let foreign_sources = select_client_direct_acquisition_occurrences(
+      foreign, 1000000,
+    ).unwrap()
+    assert_true(
+      infer_scope_expected_direct_sources(occurrence, foreign_sources)
+      is Err(ForeignInput),
+    )
     assert_true(admit(other) is Err(ForeignInput))
   }
 }
