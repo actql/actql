@@ -10,49 +10,7 @@ pub fn[I] borrow_request_model_plan_input(
   @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
   ClientRequestPreparationIssue,
 ] {
-  if owner.phase == ContentPlanReserved ||
-    owner.program_source_free is Some(_) ||
-    owner.program_captured is Some(_) ||
-    owner.program_artifact_inputs is Some(_) ||
-    owner.program_domain_compilation_inputs is Some(_) ||
-    owner.program_body_attempted {
-    return Err(WrongPhase)
-  }
-  let reserved = owner.phase == ModelPlanReserved
-  let (r, e) = match request_program_plan_quote(owner, input) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  let previous_phase = owner.phase
-  let capacity = owner.program_capacity.unwrap()
-  let prepared = owner.compiled_program.unwrap()
-  let (r, e) = if reserved || previous_phase == ProgramPlanReserved {
-    match @resources.preparation_capacity_working_extents(capacity, input) {
-      Err(issue) => return Err(Capacity(issue))
-      Ok(value) => value
-    }
-  } else {
-    (r, e)
-  }
-  let (r, e) = if reserved {
-    (r, e)
-  } else {
-    guard @execution.preparation_representation_cost(
-        installed_model_plan_record,
-      )
-      is Some(bytes) &&
-      @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
-      @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-      return Err(Policy)
-    }
-    (r, e)
-  }
-  owner.phase = Selecting
-  let result = @resources.reserve_preparation_construction_input(
-    capacity, input, prepared, r, e,
-  )
-  owner.phase = if result is Ok(_) { ModelPlanReserved } else { previous_phase }
-  result.map_err(issue => Capacity(issue))
+  borrow_request_selected_plan_input(owner, input, ModelPlanInput)
 }
 
 ///|

@@ -12,7 +12,46 @@ pub fn[I] borrow_request_content_plan_input(
   @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
   ClientRequestPreparationIssue,
 ] {
-  if owner.phase == ModelPlanReserved ||
+  borrow_request_selected_plan_input(owner, input, ContentPlanInput)
+}
+
+///|
+priv enum RequestPlanInput {
+  ContentPlanInput
+  ModelPlanInput
+}
+
+///|
+// The Content Plan, Request and optional compiler links already own these
+// three headers, four references and three scalar words.
+let content_plan_input_record : @execution.PreparationRepresentationUnits = {
+  record_headers: 3L,
+  reference_slots: 4L,
+  scalar_words: 3L,
+  owned_utf16_units: 0L,
+  owned_wire_bytes: 0L,
+}
+
+///|
+// Borrow the same prepared Program on the same reservation. The first
+// selection adds only the selected record; later borrows retain the actual
+// working extents, including growth from earlier domain work.
+fn[I] borrow_request_selected_plan_input(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  selected : RequestPlanInput,
+) -> Result[
+  @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
+  ClientRequestPreparationIssue,
+] {
+  let (selected_phase, record) = match selected {
+    ContentPlanInput => (ContentPlanReserved, content_plan_input_record)
+    ModelPlanInput => (ModelPlanReserved, installed_model_plan_record)
+  }
+  if (
+      owner.phase is (ModelPlanReserved | ContentPlanReserved) &&
+      owner.phase != selected_phase
+    ) ||
     owner.program_source_free is Some(_) ||
     owner.program_captured is Some(_) ||
     owner.program_artifact_inputs is Some(_) ||
@@ -20,17 +59,17 @@ pub fn[I] borrow_request_content_plan_input(
     owner.program_body_attempted {
     return Err(WrongPhase)
   }
-  let reserved = owner.phase == ContentPlanReserved
   let (r, e) = match request_program_plan_quote(owner, input) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
+  // Initial quotation may advance ProgramCompiled to ProgramPlanQuoted.
+  // Restore that exact phase if the subsequent borrow fails.
   let previous_phase = owner.phase
   let capacity = owner.program_capacity.unwrap()
   let prepared = owner.compiled_program.unwrap()
-  // A Program inventory borrower may already retain domain growth. Selecting
-  // Content changes neither that original borrower nor its occupied backing.
-  let (r, e) = if reserved || previous_phase == ProgramPlanReserved {
+  let (r, e) = if previous_phase == selected_phase ||
+    previous_phase == ProgramPlanReserved {
     match @resources.preparation_capacity_working_extents(capacity, input) {
       Err(issue) => return Err(Capacity(issue))
       Ok(value) => value
@@ -38,18 +77,10 @@ pub fn[I] borrow_request_content_plan_input(
   } else {
     (r, e)
   }
-  let (r, e) = if reserved {
+  let (r, e) = if previous_phase == selected_phase {
     (r, e)
   } else {
-    // Plan, Request and optional compiler links:3H4R3W. Fields are prepaid at entry.
-    guard @execution.preparation_representation_cost({
-        record_headers: 3L,
-        reference_slots: 4L,
-        scalar_words: 3L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      })
-      is Some(bytes) &&
+    guard @execution.preparation_representation_cost(record) is Some(bytes) &&
       @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
       return Err(Policy)
@@ -60,11 +91,7 @@ pub fn[I] borrow_request_content_plan_input(
   let result = @resources.reserve_preparation_construction_input(
     capacity, input, prepared, r, e,
   )
-  owner.phase = if result is Ok(_) {
-    ContentPlanReserved
-  } else {
-    previous_phase
-  }
+  owner.phase = if result is Ok(_) { selected_phase } else { previous_phase }
   result.map_err(issue => Capacity(issue))
 }
 

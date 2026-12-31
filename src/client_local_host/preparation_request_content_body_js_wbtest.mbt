@@ -241,6 +241,10 @@ test "Program inventory borrow can select Content without replacing its grown ex
   assert_true(
     borrow_request_program_plan_input(parent, input) is Err(WrongPhase),
   )
+  let observed = calls.val
+  assert_true(borrow_request_model_plan_input(parent, input) is Err(WrongPhase))
+  assert_eq(calls.val, observed)
+  assert_eq(request_preparation_accounting(parent), charged)
   assert_true(
     abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
   )
