@@ -84,7 +84,7 @@ fn select_client_direct_acquisition_occurrences_owned(
   let graph = prepared.graph
   let checked = @strategy.graph_program(graph)
   let count = @checked.source_execution_count(checked)
-  let captures = @strategy.graph_captured_prefix(graph)
+  let captures = graph.captured_prefix_value()
   if count > remaining.val {
     return Err(WorkLimit)
   }
@@ -166,7 +166,7 @@ fn client_direct_acquisition_occurrence_coordinate(
 ] {
   let graph = prepared.graph
   let identity = @checked.source_identity(@strategy.graph_program(graph))
-  let captures = @strategy.graph_captured_prefix(graph)
+  let captures = graph.captured_prefix_value()
   let tasks = @strategy.graph_task_count(graph)
   guard @checked.source_execution_kind(check) is @checked.CarrierResponse else {
     return Err(UnsupportedShape)

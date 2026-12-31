@@ -11,8 +11,10 @@ pub fn CheckedDAG::source_free_root_value(self : CheckedDAG) -> Bool {
 }
 
 ///|
+/// Original capture positions assigned by the checked splitter. Execution
+/// uses the completion positions of the bound Source deliveries.
 pub fn CheckedDAG::captured_prefix_value(self : CheckedDAG) -> Int32 {
-  graph_captured_prefix(self)
+  self.captured_prefix
 }
 
 ///|
@@ -75,16 +77,17 @@ pub fn CheckedDAG::targets_count(self : CheckedDAG) -> Int32 {
 }
 
 ///|
+/// The original output target before a Source delivery selects its port.
 pub fn CheckedDAG::targets_at(
   self : CheckedDAG,
   index : Int32,
 ) -> @pipeline.Target?? {
-  self.targets.get(index).map(_ => graph_task_target(self, index))
+  self.targets.get(index)
 }
 
 ///|
 pub fn CheckedDAG::targets_iter(self : CheckedDAG) -> Iter[@pipeline.Target?] {
-  self.targets.iter().mapi((index, _) => graph_task_target(self, index))
+  self.targets.iter()
 }
 
 ///|

@@ -189,7 +189,7 @@ pub fn open_captured_dag(
   supplied~ : Array[@execution.CapturedRows] = [],
   supplied_reads~ : Array[(Int32, Int32, @execution.SuppliedRelationRead)] = [],
 ) -> Result[CapturedDAG, RunIssue] {
-  if graph.captured_prefix_value() != 1 || graph_program_has_effects(graph) {
+  if graph_captured_prefix(graph) != 1 || graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
   }
   open_checked_dag(graph, [(0, source)], ledger, supplied, supplied_reads~)
@@ -206,7 +206,7 @@ pub fn open_multi_captured_dag(
   pending_acquisitions~ : Bool = false,
   pending_source_inputs~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
-  if graph.captured_prefix_value() < 1 || graph_program_has_effects(graph) {
+  if graph_captured_prefix(graph) < 1 || graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
   }
   open_checked_dag(
@@ -616,7 +616,7 @@ pub fn open_captured_effect_run_dag(
   ledger : @resources.Ledger,
   supplied~ : Array[@execution.CapturedRows] = [],
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
-  if checked.computation.graph_value().captured_prefix_value() != 1 {
+  if graph_captured_prefix(checked.computation.graph_value()) != 1 {
     return Err(UnsupportedGraph)
   }
   open_effect_run_captures(checked, [(0, source)], ledger, supplied)
@@ -633,7 +633,7 @@ pub fn open_multi_captured_effect_run_dag(
   supplied~ : Array[@execution.CapturedRows] = [],
   pending_acquisitions~ : Bool = false,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
-  let first = checked.computation.graph_value().captured_prefix_value()
+  let first = graph_captured_prefix(checked.computation.graph_value())
   if first < 1 ||
     (!pending_acquisitions && (first < 2 || sources.length() != first)) {
     return Err(UnsupportedGraph)
@@ -808,7 +808,7 @@ pub fn captured_effect_keyed_supplied_input_matches(
 ) -> Bool {
   guard !run.stopped &&
     run.failure is None &&
-    task >= run.graph.captured_prefix_value() &&
+    task >= graph_captured_prefix(run.graph) &&
     task < run.supplied_reads.length() &&
     task < run.lifetimes.length() &&
     run.lifetimes[task].live &&
@@ -846,7 +846,7 @@ pub fn captured_effect_completed_input_matches(
   let graph = run.graph
   guard !run.stopped &&
     run.failure is None &&
-    task >= graph.captured_prefix_value() &&
+    task >= graph_captured_prefix(graph) &&
     task < run.done.length() &&
     task < run.supplied_reads.length() &&
     task < run.lifetimes.length() &&
@@ -970,7 +970,7 @@ fn open_checked_dag(
   if count == 0 {
     return Err(UnsupportedGraph)
   }
-  let first_task = graph.captured_prefix_value()
+  let first_task = graph_captured_prefix(graph)
   let initial_sources = captures.length() + completed.length()
   let required = graph.capture_count()
   if initial_sources > required ||
@@ -993,13 +993,13 @@ fn open_checked_dag(
   }
   for (task, output, measured_bytes) in completed {
     if task < 0 ||
-      task >= graph.captured_prefix_value() ||
+      task >= graph_captured_prefix(graph) ||
       sources[task] is Some(_) ||
       outputs[task] is Some(_) ||
       !@execution.completed_output_available(output) {
       return Err(ForeignCapture)
     }
-    guard graph.targets_at(task).unwrap() is Some(target) &&
+    guard graph_task_target(graph, task) is Some(target) &&
       @execution.completed_output_matches_port(
         output,
         graph.owners_at(task).unwrap(),
@@ -1043,7 +1043,7 @@ fn open_checked_dag(
       task < count &&
       !graph.is_capture_task(task) &&
       outputs[task] is None &&
-      graph.targets_at(task).unwrap() is Some(target) &&
+      graph_task_target(graph, task) is Some(target) &&
       @execution.completed_output_matches_port(
         output,
         graph.owners_at(task).unwrap(),
@@ -1124,7 +1124,7 @@ fn open_checked_dag(
       // admitted by this execution profile.
       let target = @pipeline.Input(0)
       guard @pipeline.input_count(pipeline) == 1 &&
-        graph.targets_at(index).unwrap() == Some(target) &&
+        graph_task_target(graph, index) == Some(target) &&
         @lower.preparation_output_target(prepared) == Some(target) &&
         @lower.preparation_schema_at(prepared, target) is Some(_) else {
         return Err(UnsupportedGraph)
@@ -1316,7 +1316,7 @@ fn open_checked_dag(
   // original intermediate coordinate instead of relabeling it as final.
   for edge in graph.data_iter() {
     if !graph.is_capture_task(edge.producer) &&
-      graph.targets_at(edge.producer).bind(value => value) != Some(edge.target) {
+      graph_task_target(graph, edge.producer) != Some(edge.target) {
       return Err(UnsupportedGraph)
     }
   }
@@ -1817,7 +1817,7 @@ pub fn captured_task_target(
   if task < 0 || task >= run.graph.owners_count() {
     return None
   }
-  run.graph.targets_at(task).unwrap()
+  graph_task_target(run.graph, task)
 }
 
 ///|
@@ -1834,7 +1834,7 @@ fn task_done(run : CapturedDAG, index : Int32) -> Bool {
 /// Index of the first task requiring Compute. Acquisition slots are selected
 /// from the same DAG but never submitted to the Compute implementation.
 pub fn captured_compute_first_task(run : CapturedDAG) -> Int32 {
-  run.graph.captured_prefix_value()
+  graph_captured_prefix(run.graph)
 }
 
 ///|

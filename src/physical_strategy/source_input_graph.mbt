@@ -155,7 +155,13 @@ pub fn prepare_source_inputs_dag(
   if seen.any(value => !value) {
     return Err(UnsupportedIncoming(0))
   }
-  Ok({ ..original, captured_prefix: capture_end, targets, supplied_slots, })
+  Ok({
+    ..original,
+    captured_prefix: capture_end,
+    targets,
+    supplied_slots,
+    source_decisions: SourceDecisionsUnboundProjection,
+  })
 }
 
 ///|

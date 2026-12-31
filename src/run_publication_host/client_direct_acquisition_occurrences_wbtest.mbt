@@ -662,16 +662,27 @@ test "Direct input routes keep each receiving port distinct from query completio
       }
     }
     assert_eq(selections.length(), 2)
+    assert_true(
+      @strategy_view.bind_source_decisions(
+        graph,
+        selections[:],
+        direct.checks[:],
+        1000000,
+      )
+      is Err(@strategy_view.SourceProjectionCannotBind),
+    )
     for input_order in [selections, [selections[1], selections[0]]] {
       let bound = @strategy_view.bind_source_decisions(
-        graph,
+        prepared.graph,
         input_order[:],
         direct.checks[:],
         1000000,
       ).unwrap()
-      assert_true(@strategy_view.graph_has_original_task_bindings(bound, graph))
       assert_true(
-        graph.bound_source_decisions()
+        @strategy_view.graph_has_original_task_bindings(bound, prepared.graph),
+      )
+      assert_true(
+        prepared.graph.bound_source_decisions()
         is Err(@strategy_view.SourceDecisionsNotBound),
       )
       assert_true(
@@ -713,7 +724,7 @@ test "Direct input routes keep each receiving port distinct from query completio
     }
     assert_true(
       @strategy_view.bind_source_decisions(
-        graph,
+        prepared.graph,
         selections[:1],
         direct.checks[:1],
         1000000,
@@ -723,7 +734,7 @@ test "Direct input routes keep each receiving port distinct from query completio
     let duplicates = [selections[0], selections[0]]
     assert_true(
       @strategy_view.bind_source_decisions(
-        graph,
+        prepared.graph,
         duplicates[:],
         direct.checks[:],
         1000000,
@@ -752,8 +763,18 @@ test "Direct input routes keep each receiving port distinct from query completio
     )
     assert_eq(
       raw_bound.targets_iter().to_array(),
-      graph.targets_iter().to_array(),
+      prepared.graph.targets_iter().to_array(),
     )
+    assert_eq(
+      raw_bound.captured_prefix_value(),
+      prepared.graph.captured_prefix_value(),
+    )
+    for task in 0..<@strategy.graph_task_count(raw_bound) {
+      assert_eq(
+        @strategy.graph_task_target(raw_bound, task),
+        @strategy.graph_task_target(graph, task),
+      )
+    }
     assert_true(
       @strategy_view.prepare_source_acquisition_task_projection(
         raw_bound, whole,
