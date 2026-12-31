@@ -201,6 +201,45 @@ pub fn NativeClientValuesWork::install_publication_service(
 }
 
 ///|
+fn NativeClientMockModelWork::matches_publication_original(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  physical_equal(self.request, request) &&
+  physical_equal(self.compiled, compiled) &&
+  physical_equal(self.definition, definition)
+}
+
+///|
+fn NativeClientMockModelWork::unbound_publication_issuer(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> @infer.ObservationIssuance? {
+  guard self.publication_inputs is None &&
+    self.original_model_store() is Some(_) &&
+    self.matches_publication_original(request, compiled, definition) else {
+    return None
+  }
+  self.observation
+}
+
+///|
+fn NativeClientMockModelWork::bindable_publication_inputs(
+  self : Self,
+  issued : @infer.ObservationIssuance,
+) -> (Array[String], Array[@publication.RunEvidenceValue])? {
+  @infer.original_model_publication_inputs(
+    issued,
+    self.compiled,
+    self.definition,
+  )
+}
+
+///|
 /// Adopt only the actual capture issuer for this Native Values Work. The
 /// first Model remains responsible for the paired evidence and its funding.
 pub fn NativeClientValuesWork::bind_model_publication(
@@ -209,12 +248,12 @@ pub fn NativeClientValuesWork::bind_model_publication(
 ) -> Result[Array[String], NativeClientValuesPublicationIssue] {
   guard self.managed is Some(owner) &&
     self.publication_invocation is None &&
-    leader.publication_inputs is None &&
-    leader.original_model_store() is Some(_) &&
-    physical_equal(leader.request, self.start.request()) &&
-    physical_equal(leader.compiled, self.compiled) &&
-    physical_equal(leader.definition, self.definition) &&
-    leader.observation is Some(issued) else {
+    leader.unbound_publication_issuer(
+      self.start.request(),
+      self.compiled,
+      self.definition,
+    )
+    is Some(issued) else {
     return Err(BindingMismatch)
   }
   let policy = match local_values_publication_policy(self) {
@@ -222,12 +261,7 @@ pub fn NativeClientValuesWork::bind_model_publication(
     Err(issue) => return Err(issue)
   }
   guard leader.observation_original() is Some((observation, invocation) as pair) &&
-    @infer.original_model_publication_inputs(
-      issued,
-      self.compiled,
-      self.definition,
-    )
-    is Some((inputs, _) as material) else {
+    leader.bindable_publication_inputs(issued) is Some((inputs, _) as material) else {
     return Err(BindingMismatch)
   }
   match
@@ -508,9 +542,11 @@ pub fn NativeClientValuesWork::prepare_local_publication(
     }
     Some(leader) => {
       guard self.publication_invocation is Some((observation, invocation)) &&
-        physical_equal(leader.request, self.start.request()) &&
-        physical_equal(leader.compiled, self.compiled) &&
-        physical_equal(leader.definition, self.definition) &&
+        leader.matches_publication_original(
+          self.start.request(),
+          self.compiled,
+          self.definition,
+        ) &&
         leader
         .retained_observation_issuer()
         .bind(@infer.observation_issuance_value_with_content)
@@ -610,20 +646,16 @@ pub fn NativeClientValuesWork::prepare_local_publication(
   let prepared = @native_publication.prepare_exported_effect_free_run_publication_native(
     service,
     self.run,
-    {
-      admission: @host.client_compiled_run_admission(self.compiled),
-      run_definition: self.definition,
+    native_local_captured_publication_context(
+      self.compiled,
+      self.definition,
       invocation,
       observation,
       normalization_journal,
-      binding_names: [],
-      binding_digests: [],
-      source_evidence: [],
+      [],
       model_evidence,
-      barrier_attempt_receipt_cids: [],
-      source_advances: [],
       authoring,
-    },
+    ),
     bridges.map(bridge => bridge.output_export()),
     results,
     intent,
@@ -644,4 +676,31 @@ pub fn NativeClientValuesWork::prepare_local_publication(
     bridge.close()
   }
   prepared
+}
+
+///|
+fn native_local_captured_publication_context(
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  observation : @publication.RunEvidenceValue,
+  normalization_journal : @publication.RunEvidenceValue,
+  source_evidence : Array[@publication.RunEvidenceValue],
+  model_evidence : Array[@publication.RunEvidenceValue],
+  authoring : @publication.RunEvidenceValue,
+) -> @native_publication.NativeEffectFreeRunContext {
+  {
+    admission: @host.client_compiled_run_admission(compiled),
+    run_definition: definition,
+    invocation,
+    observation,
+    normalization_journal,
+    binding_names: [],
+    binding_digests: [],
+    source_evidence,
+    model_evidence,
+    barrier_attempt_receipt_cids: [],
+    source_advances: [],
+    authoring,
+  }
 }
