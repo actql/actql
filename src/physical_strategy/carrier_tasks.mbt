@@ -1151,10 +1151,9 @@ fn carrier_segment_prefix_end(
 }
 
 ///|
-/// A Direct scan/filter/select capture is not completion of a later keyed
-/// JOIN or selected Relation operation in the same authored Stage. Derive that boundary
-/// from the original requests, then use the existing selected-task and
-/// exact-port expansion. The source capture never impersonates a later Result.
+/// An exclusive Source/Filter/Select prefix has its own logical output before
+/// a later keyed Join or Relation operation. Read admissibility is decided
+/// after the split, so this prefix can also run as ordinary Compute.
 fn captured_segment_prefix_end(
   graph : CheckedDAG,
   stage : Int32,
@@ -1191,7 +1190,15 @@ fn captured_segment_prefix_end(
   }
   let direct_relation_suffix = keyed is None
   guard @lower.node_at(prepared, 0) is Some(first) &&
-    @lower.node_input_target(first, 0) is Some(@pipeline.Input(source)) else {
+    @lower.node_input_target(first, 0) is Some(@pipeline.Input(input)) &&
+    @checked.unit_input_completeness(graph.program, stage, input)
+    is Some({ binding: @checked.Source(original), .. }) else {
+    return None
+  }
+  let source = @checked.source_execution_subject(original)
+  guard source.stage == stage &&
+    physical_equal(source.owner, identity) &&
+    source.request is @acquisition.Direct(_, _) else {
     return None
   }
   // Reserve the derivation's complete edge/Result scan before calling it.
@@ -1224,16 +1231,12 @@ fn captured_segment_prefix_end(
     carrier_work(work, amount=bindings)
     derivation_work += bindings
   }
-  guard @acquisition.derive_query_acquisition_shape(
-      requests, source, derivation_work,
+  guard @acquisition.checked_filter_select(
+      @acquisition.pipeline_requests_uses(requests),
+      source.input,
+      derivation_work,
     )
-    is Ok(acquisition) &&
-    physical_equal(
-      @acquisition.query_acquisition_pipeline(acquisition),
-      pipeline,
-    ) &&
-    @acquisition.query_acquisition_filter_index(acquisition) == 0 &&
-    @acquisition.query_acquisition_capture(acquisition) == @pipeline.Step(1) else {
+    is Ok(Some({ filter_index: 0, select_index: 1, })) else {
     return None
   }
   // Every later task must have an existing selected managed realization.

@@ -76,6 +76,14 @@ fn check_query_acquisition_fixture(
       parameters,
       request_caps(),
     ).unwrap()
+    let logical = @sourceview_resolution.checked_filter_select(uses, 0, 1000000)
+    if variant == 0 || variant == 4 {
+      // The logical edge is the same even when a checkpoint rules out
+      // this physical Query profile.
+      assert_true(logical is Ok(Some({ filter_index: 0, select_index: 1, })))
+    } else {
+      assert_true(logical is Ok(None))
+    }
     let result = @sourceview_resolution.derive_query_acquisition(
       requests, 0, 1000000,
     )

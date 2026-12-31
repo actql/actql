@@ -69,6 +69,8 @@ pub fn check_pipeline_requests(PipelineUses, RequestParameters, RequestLimits) -
 
 pub fn check_request_form(RequestContext, ResolvedInput, Int32) -> Result[RequestFormCheck, RequestFormIssue]
 
+pub fn checked_filter_select(PipelineUses, Int32, Int32) -> Result[CheckedFilterSelect?, QueryAcquisitionIssue]
+
 pub fn checkpoint_reference(ModeCheckpoint) -> @check_environment.CatalogReference
 
 pub fn checkpoint_value_contract(ModeCheckpoint) -> @check_environment.ProtocolValueContract
@@ -468,6 +470,11 @@ pub enum AcquisitionRequest {
 pub enum BindingRequest {
   DirectBindingRequest(ParameterizedRequest)
   KeyedBindingRequest(ParameterizedKeyedRequest)
+}
+
+pub struct CheckedFilterSelect {
+  filter_index : Int32
+  select_index : Int32
 }
 
 type CheckedKeyedFacts

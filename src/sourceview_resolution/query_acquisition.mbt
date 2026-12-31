@@ -100,11 +100,10 @@ fn inspect_query_acquisition_context(
   if max_work < 0 {
     return Err(InvalidLimits)
   }
-  let mut remaining = max_work
-  if remaining == 0 {
+  if max_work == 0 {
     return Err(WorkLimit)
   }
-  remaining -= 1
+  let remaining = max_work - 1
   guard pipeline_request_at(requests, source_index)
     is Some(Direct(mode, request)) else {
     if remaining_out is Some(output) {
@@ -126,74 +125,23 @@ fn inspect_query_acquisition_context(
     return Err(UnboundRequest)
   }
   let uses = requests.uses
-  guard pipeline_use_count(uses, source_index) == Some(1) &&
-    pipeline_use_at(uses, source_index, 0) is Some(StepInput(filter_index, _)) else {
-    if remaining_out is Some(output) {
-      output.val = remaining
-    }
-    return Ok(None)
+  let pipeline = @collection.pipeline(@stages.collection(uses.attachment.stage))
+  let available = match remaining_out {
+    Some(output) => output
+    None => Ref(0)
   }
-  let stage = uses.attachment.stage
-  let pipeline = @collection.pipeline(@stages.collection(stage))
-  guard @pipeline.step_at(pipeline, filter_index) is Some(filter_step) &&
-    filter_step.input is Some(input) &&
-    input is @pipeline.Input(_) &&
-    filter_step.operation is @pipeline.Unary(filter) &&
-    @relation.operation(filter) == @relation.Filter else {
-    if remaining_out is Some(output) {
-      output.val = remaining
-    }
-    return Ok(None)
+  available.val = remaining
+  let shape = match inspect_filter_select(uses, source_index, available) {
+    Ok(Some(shape)) => shape
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
   }
-  let mut selection : (Int32, @relation.CheckedOperation)? = None
-  // Inspect every edge, including off-chain consumers, before allocating a unit.
-  for i in 0..<@pipeline.step_count(pipeline) {
-    if remaining == 0 {
-      return Err(WorkLimit)
-    }
-    remaining -= 1
-    let step = @pipeline.step_at(pipeline, i).unwrap()
-    for j in 0..<@pipeline.input_occurrence_count(step) {
-      if remaining == 0 {
-        return Err(WorkLimit)
-      }
-      remaining -= 1
-      let edge = @pipeline.input_occurrence_at(step, j).unwrap()
-      if edge.target == @pipeline.Step(filter_index) {
-        guard selection is None &&
-          step.operation is @pipeline.Unary(select) &&
-          @relation.operation(select) == @relation.Select else {
-          if remaining_out is Some(output) {
-            output.val = remaining
-          }
-          return Ok(None)
-        }
-        selection = Some((i, select))
-      }
-    }
-  }
-  let results = @stage_results.stage_at(
-    uses.results,
-    @stages.stage_index(stage),
-  ).unwrap()
-  for i in 0..<@results.count(results) {
-    if remaining == 0 {
-      return Err(WorkLimit)
-    }
-    remaining -= 1
-    if @results.target(@results.result_at(results, i).unwrap()) ==
-      @pipeline.Step(filter_index) {
-      if remaining_out is Some(output) {
-        output.val = remaining
-      }
-      return Ok(None)
-    }
-  }
-  guard selection is Some((select_index, select)) else {
-    if remaining_out is Some(output) {
-      output.val = remaining
-    }
-    return Ok(None)
+  let mut remaining = available.val
+  guard @pipeline.step_at(pipeline, shape.filter_index)
+    is Some({ input: Some(input), operation: @pipeline.Unary(filter), .. }) &&
+    @pipeline.step_at(pipeline, shape.select_index)
+    is Some({ operation: @pipeline.Unary(select), .. }) else {
+    return Err(UnsupportedShape)
   }
   let mut query_time_required = false
   for operation in [filter, select] {
@@ -219,8 +167,8 @@ fn inspect_query_acquisition_context(
       pipeline,
       source_index,
       input,
-      filter_index,
-      select_index,
+      filter_index: shape.filter_index,
+      select_index: shape.select_index,
       filter,
       select,
       query_time_required,
@@ -228,6 +176,85 @@ fn inspect_query_acquisition_context(
       work: max_work - remaining,
     }),
   )
+}
+
+///|
+/// The coordinates of two original logical operations. Request mode, binding,
+/// clock, provider support and physical completion are outside this proof.
+pub struct CheckedFilterSelect {
+  filter_index : Int32
+  select_index : Int32
+}
+
+///|
+pub fn checked_filter_select(
+  uses : PipelineUses,
+  source_index : Int32,
+  max_work : Int32,
+) -> Result[CheckedFilterSelect?, QueryAcquisitionIssue] {
+  if max_work < 0 {
+    return Err(InvalidLimits)
+  }
+  inspect_filter_select(uses, source_index, Ref(max_work))
+}
+
+///|
+fn inspect_filter_select(
+  uses : PipelineUses,
+  source_index : Int32,
+  remaining : Ref[Int32],
+) -> Result[CheckedFilterSelect?, QueryAcquisitionIssue] {
+  guard pipeline_use_count(uses, source_index) == Some(1) &&
+    pipeline_use_at(uses, source_index, 0) is Some(StepInput(filter_index, _)) else {
+    return Ok(None)
+  }
+  let stage = uses.attachment.stage
+  let pipeline = @collection.pipeline(@stages.collection(stage))
+  guard @pipeline.step_at(pipeline, filter_index) is Some(filter_step) &&
+    filter_step.input is Some(@pipeline.Input(_)) &&
+    filter_step.operation is @pipeline.Unary(filter) &&
+    @relation.operation(filter) == @relation.Filter else {
+    return Ok(None)
+  }
+  let mut selection : CheckedFilterSelect? = None
+  // Inspect every edge, including off-chain consumers, before allocating a unit.
+  for i in 0..<@pipeline.step_count(pipeline) {
+    if remaining.val == 0 {
+      return Err(WorkLimit)
+    }
+    remaining.val -= 1
+    let step = @pipeline.step_at(pipeline, i).unwrap()
+    for j in 0..<@pipeline.input_occurrence_count(step) {
+      if remaining.val == 0 {
+        return Err(WorkLimit)
+      }
+      remaining.val -= 1
+      let edge = @pipeline.input_occurrence_at(step, j).unwrap()
+      if edge.target == @pipeline.Step(filter_index) {
+        guard selection is None &&
+          step.operation is @pipeline.Unary(select) &&
+          @relation.operation(select) == @relation.Select else {
+          return Ok(None)
+        }
+        selection = Some({ filter_index, select_index: i, })
+      }
+    }
+  }
+  let results = @stage_results.stage_at(
+    uses.results,
+    @stages.stage_index(stage),
+  ).unwrap()
+  for i in 0..<@results.count(results) {
+    if remaining.val == 0 {
+      return Err(WorkLimit)
+    }
+    remaining.val -= 1
+    if @results.target(@results.result_at(results, i).unwrap()) ==
+      @pipeline.Step(filter_index) {
+      return Ok(None)
+    }
+  }
+  Ok(selection)
 }
 
 ///|
