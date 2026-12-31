@@ -1,8 +1,13 @@
 ///|
+// The original Model retains one proof reservation across all eligible calls
+// and through physical cleanup. Count it separately from publication and IO.
+let original_model_test_proof_reservations : Int32 = 1
+
+///|
 // This uses the original checked fixture and synthetic byte allowances. It
 // executes real Core callers, not installed physical funding or Store/CAS.
 fn model_resource_park_test_start(
-  max_reservations~ : Int32 = 4,
+  non_proof_reservations~ : Int32 = 4,
 ) -> (
   Execution,
   @publication_host.ClientModelReadScope,
@@ -22,8 +27,10 @@ fn model_resource_park_test_start(
     transfer_bytes: Int64::min(limits.model.ledger.transfer_bytes, 133072L),
   }).unwrap()
   let bootstrap = @resources.reserve_capacity(ledger, 3L, 2L).unwrap()
+  let reservation_slots = non_proof_reservations +
+    original_model_test_proof_reservations
   let scope = @publication_host.begin_client_model_read_scope(
-    compiled, definition, plan, ledger, bootstrap, max_reservations, 2, 0,
+    compiled, definition, plan, ledger, bootstrap, reservation_slots, 2, 0,
   ).unwrap()
   let read = @publication_host.prepare_client_model_read(scope, 7L, 5L).unwrap()
   let consumer = @publication_host.claim_client_model_read_preparation(

@@ -30,6 +30,18 @@ test "original publication capacity uses same Ledger and pins cleanup until rele
   assert_eq(funded.reserved_transfer_bytes, before.reserved_transfer_bytes)
   assert_eq(funded.uncertain_transfer_bytes, before.uncertain_transfer_bytes)
   assert_eq(@resources.quantity_usage(ledger), quantities)
+  assert_eq(funded.live_reservations, before.live_reservations + 1)
+  let limits = @resources.ledger_limits(ledger)
+  assert_true(
+    limits.retained_bytes - funded.held_bytes - funded.reserved_retention_bytes >
+    1L,
+  )
+  assert_true(limits.execution_bytes - funded.reserved_execution_bytes > 1L)
+  assert_true(
+    @resources.reserve_capacity(ledger, 1L, 1L)
+    is Err(@resources.RetentionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), funded)
   assert_false(cleanup(active).unwrap())
   assert_false(active.reclaimed)
   assert_true(
@@ -39,6 +51,7 @@ test "original publication capacity uses same Ledger and pins cleanup until rele
     @model.original_model_publication_capacity_current(capacity, model, scope),
   )
   let released = @resources.ledger_usage(ledger)
+  assert_eq(released.live_reservations, before.live_reservations)
   assert_eq(released.reserved_retention_bytes, before.reserved_retention_bytes)
   assert_eq(released.reserved_execution_bytes, before.reserved_execution_bytes)
   assert_true(
@@ -58,7 +71,7 @@ test "original publication capacity exact fit and one short preserve original us
     // Include the test filler and publication token in the synthetic census.
     // This changes no installed Run limits or normal production profile.
     let (active, _, _, _, _, _, ledger) = model_resource_park_test_start(
-      max_reservations=5,
+      non_proof_reservations=5,
     )
     assert_true(fixture_finish(active) is Complete(_, ..))
     let limits = @resources.ledger_limits(ledger)

@@ -184,7 +184,7 @@ test "usage None carrier reserves its structural reference before construction e
   for
     (remaining_retained, remaining_execution) in [(9L, 9L), (8L, 9L), (9L, 8L)] {
     let (active, _, _, _, _, _, ledger) = model_resource_park_test_start(
-      max_reservations=5,
+      non_proof_reservations=5,
     )
     assert_true(fixture_finish(active) is Complete(_, ..))
     let limits = @resources.ledger_limits(ledger)

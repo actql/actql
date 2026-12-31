@@ -240,7 +240,8 @@ fn original_observation_test_attempt(
     transfer_bytes: Int64::min(limits.model.ledger.transfer_bytes, 133072L),
   }).unwrap()
   let reservation_slots = (if producer is Some(_) { 5 } else { 4 }) +
-    (if spare_publication_slot { 1 } else { 0 })
+    (if spare_publication_slot { 1 } else { 0 }) +
+    original_model_test_proof_reservations
   let holding_slots = if producer is Some(_) { 3 } else { 2 }
   let original_scope = if preparation_original is Some(original) {
     let preparation : @resources.PreparationCapacity[
