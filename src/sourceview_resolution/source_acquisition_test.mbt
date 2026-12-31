@@ -143,7 +143,7 @@ test "checked Source pushdown follows the authored prefix and keeps unsupported 
     }
     let mut calls = 0
     let plan = @planning.assess_checked_source_pushdown(
-      source,
+      WholeInputRoute(source),
       owner,
       Some({
         declaration: None,
@@ -168,10 +168,12 @@ test "checked Source pushdown follows the authored prefix and keeps unsupported 
     assert_eq(plan.required_columns, [@row.Unqualified("id")])
     assert_eq(calls, 0)
     assert_true(
-      @planning.assess_checked_source_pushdown(source, owner, None, {
-        ..limits,
-        work: -1,
-      })
+      @planning.assess_checked_source_pushdown(
+        WholeInputRoute(source),
+        owner,
+        None,
+        { ..limits, work: -1, },
+      )
       is Err(InvalidLimits),
     )
   }
@@ -201,18 +203,23 @@ test "a whole-read Filter is not counted as Source pushdown" {
     max_parameters=10,
     max_name_bytes=1000,
   ).unwrap()
-  let plan = @planning.assess_checked_source_pushdown(source, owner, None, {
-    work: 1000,
-    bindings: 100,
-    name_bytes: 1000,
-    expression: {
-      max_nodes: 100,
-      max_work: 1000,
-      max_depth: 10,
-      max_literal_nodes: 100,
-      max_literal_text_bytes: 1000,
+  let plan = @planning.assess_checked_source_pushdown(
+    WholeInputRoute(source),
+    owner,
+    None,
+    {
+      work: 1000,
+      bindings: 100,
+      name_bytes: 1000,
+      expression: {
+        max_nodes: 100,
+        max_work: 1000,
+        max_depth: 10,
+        max_literal_nodes: 100,
+        max_literal_text_bytes: 1000,
+      },
     },
-  }).unwrap()
+  ).unwrap()
   assert_true(
     plan.operations.map(operation => operation.operation) is [Projection],
   )
@@ -479,4 +486,60 @@ test "Source publication Request preimage uses canonical fields without changing
       @sourceview_resolution.parameterized_request_field_at(request, 1).unwrap(),
     ),
   )
+}
+
+///|
+test "source pushdown ties the assessment to its exact original Query" {
+  let steps =
+    #|[{"filter":{"gt":[{"field":"id"},{"literal":0}]},"as":"filtered"},{"select":["id"],"as":"selected"}]
+  let requests = source_acquisition_fixture(steps, "selected", "{\"p\":7}")
+  let query = @sourceview_resolution.derive_query_acquisition(
+    requests, 0, 10000,
+  ).unwrap()
+  let same_request = @sourceview_resolution.derive_query_acquisition(
+    requests, 0, 10000,
+  ).unwrap()
+  let source = @sourceview_resolution.derive_source_acquisition(
+    requests, 0, 10000,
+  ).unwrap()
+  let prepared = @lower.prepare(
+    @sourceview_resolution.query_acquisition_pipeline(query),
+    {
+      max_nodes: 100,
+      max_references: 100,
+      max_work: 10000,
+      max_identifier_bytes: 1000,
+    },
+  ).unwrap()
+  let bindings = @sourceview_resolution.request_parameter_values(
+    @sourceview_resolution.pipeline_requests_parameters(requests),
+  )
+  let owner = @lower.bind_parameters(
+    prepared,
+    Some(bindings),
+    max_parameters=10,
+    max_name_bytes=1000,
+  ).unwrap()
+  let limits : @planning.SourcePushdownLimits = {
+    work: 10000,
+    bindings: 100,
+    name_bytes: 1000,
+    expression: {
+      max_nodes: 100,
+      max_work: 1000,
+      max_depth: 10,
+      max_literal_nodes: 100,
+      max_literal_text_bytes: 1000,
+    },
+  }
+  let assessed = @planning.assess_checked_source_pushdown(
+    QueryRoute(query),
+    owner,
+    None,
+    limits,
+  ).unwrap()
+  assert_eq(assessed.original_unary_steps().to_owned(), [0, 1])
+  assert_true(assessed.matches_query(query))
+  assert_false(assessed.matches_query(same_request))
+  assert_false(assessed.matches_source(source))
 }

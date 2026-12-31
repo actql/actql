@@ -150,24 +150,40 @@ pub fn source_acquisition_unary_chain(
   value : SourceAcquisition,
   max_work : Int32,
 ) -> Result[SourceUnaryChain, SourceAcquisitionIssue] {
+  source_unary_chain(
+    value.owner,
+    value.source_index,
+    value.pipeline,
+    value.input,
+    max_work,
+  )
+}
+
+///|
+fn source_unary_chain(
+  requests : PipelineRequests,
+  source_index : Int32,
+  pipeline : @pipeline.CheckedPipeline,
+  input : @pipeline.Target,
+  max_work : Int32,
+) -> Result[SourceUnaryChain, SourceAcquisitionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }
-  let uses = value.owner.uses
-  let count = pipeline_use_count(uses, value.source_index).unwrap_or(0)
+  let uses = requests.uses
+  let count = pipeline_use_count(uses, source_index).unwrap_or(0)
   if count > 1 {
     return Ok({ steps: [], boundary: SharedSourceTarget, })
   }
   guard count == 1 &&
-    pipeline_use_at(uses, value.source_index, 0)
-    is Some(StepInput(first, Primary)) else {
-    let boundary = match pipeline_use_at(uses, value.source_index, 0) {
+    pipeline_use_at(uses, source_index, 0) is Some(StepInput(first, Primary)) else {
+    let boundary = match pipeline_use_at(uses, source_index, 0) {
       Some(ResultInput(_)) | None => EndOfSourceChain
       _ => SourceHostOperation
     }
     return Ok({ steps: [], boundary, })
   }
-  let count = @pipeline.step_count(value.pipeline)
+  let count = @pipeline.step_count(pipeline)
   if count > max_work {
     return Err(WorkLimit)
   }
@@ -175,7 +191,7 @@ pub fn source_acquisition_unary_chain(
   let next = Array::make(count, -1)
   let mut remaining = max_work - count
   for i in 0..<count {
-    let step = @pipeline.step_at(value.pipeline, i).unwrap()
+    let step = @pipeline.step_at(pipeline, i).unwrap()
     let inputs = @pipeline.input_occurrence_count(step)
     if inputs > remaining {
       return Err(WorkLimit)
@@ -205,10 +221,10 @@ pub fn source_acquisition_unary_chain(
     }
   }
   let prefix = []
-  let mut target = value.input
+  let mut target = input
   let mut index = first
   while index >= 0 {
-    let step = @pipeline.step_at(value.pipeline, index).unwrap()
+    let step = @pipeline.step_at(pipeline, index).unwrap()
     guard step.input == Some(target) &&
       @pipeline.input_occurrence_count(step) == 1 &&
       step.operation is @pipeline.Unary(operation) &&

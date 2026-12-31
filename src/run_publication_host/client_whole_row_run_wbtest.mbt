@@ -322,7 +322,7 @@ test "whole Source evidence and Compute root keep original input distinct from t
   }
   let limits = @row_host.row_input_pushdown_limits(selected)
   let assessment = @planning.assess_checked_source_pushdown(
-    original,
+    WholeInputRoute(original),
     @row_host.row_input_bound_owner(selected),
     None,
     limits,

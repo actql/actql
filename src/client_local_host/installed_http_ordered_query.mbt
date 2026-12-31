@@ -139,7 +139,7 @@ fn assess_installed_http_source_order(
     @sourceviews.selected_contract(input),
   )
   @planning.assess_checked_source_pushdown(
-    original,
+    WholeInputRoute(original),
     @row_source_host.row_input_bound_owner(acquisition),
     Some({
       declaration,

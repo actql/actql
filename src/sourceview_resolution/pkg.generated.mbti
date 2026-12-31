@@ -429,6 +429,8 @@ pub fn source_acquisition_request(SourceAcquisition) -> ParameterizedRequest
 
 pub fn source_acquisition_route(SourceAcquisition, Int32) -> Result[SourceAcquisitionRoute, QueryAcquisitionIssue]
 
+pub fn source_acquisition_route_unary_chain(SourceAcquisitionRoute, Int32) -> Result[SourceUnaryChain, SourceAcquisitionIssue]
+
 pub fn source_acquisition_source_index(SourceAcquisition) -> Int32
 
 pub fn source_acquisition_unary_chain(SourceAcquisition, Int32) -> Result[SourceUnaryChain, SourceAcquisitionIssue]

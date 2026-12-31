@@ -46,6 +46,26 @@ pub fn select_source_acquisition_route(
 }
 
 ///|
+/// Visit the original unary chain of either already selected read. A Query
+/// does not construct or revalidate a separate Whole acquisition.
+pub fn source_acquisition_route_unary_chain(
+  route : SourceAcquisitionRoute,
+  max_work : Int32,
+) -> Result[SourceUnaryChain, SourceAcquisitionIssue] {
+  match route {
+    QueryRoute(query) =>
+      source_unary_chain(
+        query.owner,
+        query.source_index,
+        query.pipeline,
+        query.input,
+        max_work,
+      )
+    WholeInputRoute(source) => source_acquisition_unary_chain(source, max_work)
+  }
+}
+
+///|
 /// Use the same exclusive Query shape inspection as Query derivation itself.
 /// A structural non-selection can choose whole-input acquisition. All work,
 /// binding and malformed-original errors remain errors, never fallback.

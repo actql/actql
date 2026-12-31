@@ -74,7 +74,7 @@ pub fn prepare_native_source_order(
   }
   let assessment = match
     @planning.assess_checked_source_pushdown(
-      source,
+      WholeInputRoute(source),
       owner,
       Some({ declaration, assess, }),
       pushdown_limits,

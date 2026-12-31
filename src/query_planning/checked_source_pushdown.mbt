@@ -16,7 +16,7 @@ pub struct SourcePushdownAssessment {
 
 ///|
 pub struct CheckedSourcePushdown {
-  priv source : @acquisition.SourceAcquisition
+  priv route : @acquisition.SourceAcquisitionRoute
   priv owner : @lower.BoundPrepared
   priv unary_chain : @acquisition.SourceUnaryChain
   operations : ArrayView[SourcePushdownAssessment]
@@ -56,7 +56,8 @@ pub fn CheckedSourcePushdown::matches_source(
   self : Self,
   source : @acquisition.SourceAcquisition,
 ) -> Bool {
-  physical_equal(self.source, source)
+  self.route is @acquisition.WholeInputRoute(original) &&
+  physical_equal(original, source)
 }
 
 ///|
@@ -64,12 +65,8 @@ pub fn CheckedSourcePushdown::matches_query(
   self : Self,
   query : @acquisition.QueryAcquisition,
 ) -> Bool {
-  physical_equal(
-    @acquisition.source_acquisition_owner(self.source),
-    @acquisition.query_acquisition_owner(query),
-  ) &&
-  @acquisition.source_acquisition_source_index(self.source) ==
-  @acquisition.query_acquisition_source_index(query)
+  self.route is @acquisition.QueryRoute(original) &&
+  physical_equal(original, query)
 }
 
 ///|
@@ -259,7 +256,7 @@ pub fn checked_source_pushdown_steps(
 /// Required columns keep the boundary output and the Host's remaining inputs.
 /// Whole-scan admission still validates the original Source separately.
 pub fn assess_checked_source_pushdown(
-  source : @acquisition.SourceAcquisition,
+  route : @acquisition.SourceAcquisitionRoute,
   owner : @lower.BoundPrepared,
   capability : SourcePushdownCapability?,
   limits : SourcePushdownLimits,
@@ -267,15 +264,32 @@ pub fn assess_checked_source_pushdown(
   if limits.work < 0 || limits.bindings < 0 || limits.name_bytes < 0 {
     return Err(InvalidLimits)
   }
-  let pipeline = @acquisition.source_acquisition_pipeline(source)
+  let (requests, source_index, pipeline, input) = match route {
+    @acquisition.QueryRoute(query) =>
+      (
+        @acquisition.query_acquisition_owner(query),
+        @acquisition.query_acquisition_source_index(query),
+        @acquisition.query_acquisition_pipeline(query),
+        @acquisition.query_acquisition_input(query),
+      )
+    @acquisition.WholeInputRoute(source) =>
+      (
+        @acquisition.source_acquisition_owner(source),
+        @acquisition.source_acquisition_source_index(source),
+        @acquisition.source_acquisition_pipeline(source),
+        @acquisition.source_acquisition_input(source),
+      )
+  }
   if !physical_equal(pipeline, @lower.pipeline(@lower.bound_preparation(owner))) {
     return Err(ForeignQuery(0))
   }
   if capability is Some({ declaration: Some(declaration), .. }) {
+    guard @acquisition.pipeline_request_at(requests, source_index)
+      is Some(@acquisition.Direct(mode, _)) else {
+      return Err(ForeignQuery(0))
+    }
     let source_member = @environment.source_request_member(
-      @acquisition.selected_contract(
-        @acquisition.mode_input(@acquisition.source_acquisition_mode(source)),
-      ),
+      @acquisition.selected_contract(@acquisition.mode_input(mode)),
     )
     let declared_member = @environment.reference_member(declaration.reference)
     if @environment.member_index(source_member) !=
@@ -288,7 +302,7 @@ pub fn assess_checked_source_pushdown(
     }
   }
   let unary_chain = match
-    @acquisition.source_acquisition_unary_chain(source, limits.work) {
+    @acquisition.source_acquisition_route_unary_chain(route, limits.work) {
     Ok(chain) => chain
     Err(InvalidLimits) => return Err(InvalidLimits)
     Err(_) => return Err(PlanningLimit)
@@ -297,10 +311,14 @@ pub fn assess_checked_source_pushdown(
   // validation. Its two requirements still need exact capability answers
   // before the assessment supplies an ordered request candidate.
   let steps = unary_chain.steps
-  let ordered = @query.ordered_source_steps(source, steps)
+  let ordered = match route {
+    @acquisition.WholeInputRoute(source) =>
+      @query.ordered_source_steps(source, steps)
+    @acquisition.QueryRoute(_) => None
+  }
   let operations = []
   let mut earlier_residual = false
-  let mut output = @acquisition.source_acquisition_input(source)
+  let mut output = input
   for index in steps {
     let step = @pipeline.step_at(pipeline, index).unwrap()
     guard step.operation is @pipeline.Unary(checked) else { break }
@@ -329,11 +347,7 @@ pub fn assess_checked_source_pushdown(
     if requirement is Some(FilterExpression(expression)) &&
       @lower.expression_body(expression)
       is Literal({ value: @admitted.Boolean(true), .. }) &&
-      source_request_declares_query_receipt(
-        @acquisition.source_acquisition_owner(source),
-        @acquisition.source_acquisition_source_index(source),
-      )
-      is Ok(false) {
+      source_request_declares_query_receipt(requests, source_index) is Ok(false) {
       // A Query receipt can require a Filter for a whole read. Keep its
       // checked evaluation on the Host without reporting a row reduction.
       earlier_residual = true
@@ -346,7 +360,7 @@ pub fn assess_checked_source_pushdown(
     operations.push({ step: index, operation, requirement, decision, })
   }
   Ok({
-    source,
+    route,
     owner,
     unary_chain,
     operations: operations[:],
@@ -354,7 +368,7 @@ pub fn assess_checked_source_pushdown(
     required_columns: source_pushdown_required_columns(
       pipeline,
       if ordered is Some(_) {
-        @acquisition.source_acquisition_input(source)
+        input
       } else {
         output
       },

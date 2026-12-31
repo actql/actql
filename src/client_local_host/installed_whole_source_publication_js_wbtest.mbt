@@ -212,7 +212,7 @@ test "published SQL and Pipe share the checked Source ordered slice" {
     let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
     for installed in [None, Some(capability)] {
       let assessment = @planning.assess_checked_source_pushdown(
-        original,
+        WholeInputRoute(original),
         @strategy.graph_task_owner(graph, 0).unwrap(),
         installed,
         limits,

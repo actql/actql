@@ -169,7 +169,7 @@ test "Effect Direct input after Values supplies its original receiving port" {
   assert_false(supplied.is_capture_task(1))
   let program = @strategy.graph_program(graph)
   let assessed = @planning.assess_checked_source_pushdown(
-    source,
+    WholeInputRoute(source),
     @strategy.graph_task_owner(graph, 1).unwrap(),
     None,
     {
@@ -437,11 +437,6 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
     let subject = @checked.source_execution_subject(original)
     match @checked.source_execution_kind(original) {
       @checked.CarrierResponse if subject.request is @acquisition.Direct(_, _) => {
-        let source = prepare_client_source_acquisition(
-          first.owner,
-          subject.stage,
-          subject.input,
-        ).unwrap()
         let query = prepare_client_query_acquisition(
           first.owner,
           subject.stage,
@@ -453,7 +448,7 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
           @acquisition.query_acquisition_capture(query),
         ).unwrap()
         let assessment = @planning.assess_checked_source_pushdown(
-          source,
+          QueryRoute(query),
           @strategy.graph_task_owner(graph, task).unwrap(),
           None,
           pushdown,
@@ -636,15 +631,14 @@ test "Direct input routes keep each receiving port distinct from query completio
         max_literal_text_bytes: 1000,
       },
     }
-    let query_input = prepare_client_source_acquisition(prepared, query, 0).unwrap()
     let query_assessment = @planning.assess_checked_source_pushdown(
-      query_input,
+      QueryRoute(capture),
       @strategy.graph_task_owner(graph, query).unwrap(),
       None,
       pushdown,
     ).unwrap()
     let whole_assessment = @planning.assess_checked_source_pushdown(
-      port,
+      WholeInputRoute(port),
       @strategy.graph_task_owner(graph, whole).unwrap(),
       None,
       pushdown,
@@ -943,10 +937,9 @@ test "the source plan refuses a Lookup that needs an earlier Lookup output" {
   let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
   let graph = prepared.graph
   let program = @strategy.graph_program(graph)
-  let source = prepare_client_source_acquisition(prepared, 0, 0).unwrap()
   let query = prepare_client_query_acquisition(prepared, 0, 0).unwrap()
   let assessment = @planning.assess_checked_source_pushdown(
-    source,
+    QueryRoute(query),
     @strategy.graph_task_owner(graph, 0).unwrap(),
     None,
     {

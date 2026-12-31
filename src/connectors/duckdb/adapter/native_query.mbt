@@ -214,7 +214,7 @@ fn compile_native_filter_select_base(
       declaration, input_schema, expression,
     )
     guard @planning.assess_checked_source_pushdown(
-        source,
+        WholeInputRoute(source),
         owner,
         Some(capability),
         {
