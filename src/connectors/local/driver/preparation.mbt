@@ -103,7 +103,7 @@ pub fn local_dispatch_preparation_input_scan_work(
 }
 
 ///|
-/// Select the actual installed physical steps/prefixes before opening a Run.
+/// Use the checked Task's original interval before opening a Run.
 /// The caller retains its existing preparation funding and admission duties.
 /// Capacity accessors quote the same module later used by the bound driver.
 pub fn prepare_local_dispatch_plan(
@@ -146,21 +146,12 @@ pub fn prepare_local_dispatch_plan(
   }
   let physical_sequences = []
   for index, sequence in sequences {
-    if !(@strategy.graph_task_owner(graph, index + first) is Some(owner) &&
-      physical_equal(owner, @execution.generated_sequence_owner(sequence))) {
-      return Err(Configuration(ForeignPreparation))
-    }
-    let physical = match
-      @strategy.graph_task_selected_step(graph, index + first) {
-      Some(step) => @execution.select_generated_sequence_step(sequence, step)
-      None =>
-        match @strategy.graph_task_prefix_end(graph, index + first) {
-          Some(last) =>
-            @execution.select_generated_sequence_prefix(sequence, last)
-          None => Some(sequence)
-        }
-    }
-    guard physical is Some(physical) else {
+    let task = index + first
+    guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+      @strategy.graph_task_interval(graph, task) is Some(interval) &&
+      @execution.borrow_generated_task_interval(
+        sequence, owner, interval.first, interval.end,
+      ) is Some(physical) else {
       return Err(Configuration(ForeignPreparation))
     }
     physical_sequences.push(physical)

@@ -425,6 +425,20 @@ fn client_local_sequence_capacity_original(
   let mut input_import_bytes = 0L
   let mut output_export_bytes = 0L
   for index, sequence in sequences {
+    let sequence = if simultaneous_graph is Some(graph) {
+      let task = index + plan.graph_offset
+      guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+        @strategy.graph_task_interval(graph, task) is Some(interval) &&
+        @execution.borrow_generated_task_interval(
+          sequence, owner, interval.first, interval.end,
+        )
+        is Some(original) else {
+        return None
+      }
+      original
+    } else {
+      sequence
+    }
     guard @execution.generated_sequence_capacity(
         sequence, execution, measurement,
       )
@@ -434,26 +448,11 @@ fn client_local_sequence_capacity_original(
     let retained = @execution.execution_capacity_retained_bytes(required)
     let executing = @execution.execution_capacity_execution_bytes(required)
     if individual is Some(values) {
-      guard simultaneous_graph is Some(graph) else { return None }
-      // The installed dispatch selects an exact task step or prefix before
-      // selecting its bounded provider. Quote that same provider's complete
-      // child/scratch envelope, not only the generated outer sequence.
-      // A captured Source prefix is absent from this Compute inventory.
-      // Its original owner keeps its separate acquisition/provider footprint.
-      let task = index + plan.graph_offset
-      let selected = match @strategy.graph_task_selected_step(graph, task) {
-        Some(step) => @execution.select_generated_sequence_step(sequence, step)
-        None =>
-          match @strategy.graph_task_prefix_end(graph, task) {
-            Some(last) =>
-              @execution.select_generated_sequence_prefix(sequence, last)
-            None => Some(sequence)
-          }
-      }
-      guard selected is Some(selected) &&
-        @local.local_bounded_relation_provider(execution, measurement, selected)
+      // Quote the complete provider's child/scratch envelope on the same
+      // checked interval as the sequence. Source acquisition owns its quote.
+      guard @local.local_bounded_relation_provider(execution, measurement, sequence)
         is Some(provider) &&
-        @local.managed_provider_capacity(provider, selected) is Some(actual) else {
+        @local.managed_provider_capacity(provider, sequence) is Some(actual) else {
         return None
       }
       values.push(
