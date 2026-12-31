@@ -1015,6 +1015,7 @@ pub(all) struct RowInputLimits {
   retention : @execution_relation.ValueLimits
   wire : @execution_relation.RowWireLimits
 }
+pub fn RowInputLimits::pushdown_limits(Self) -> @query_planning.SourcePushdownLimits
 
 type RowKeyedAcquisition
 

@@ -309,17 +309,6 @@ test "whole Source evidence and Compute root keep original input distinct from t
   let capture = @row_host.capture_row_run(run).unwrap()
   let source = @row_host.row_capture_source(capture).unwrap()
   let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
-  let program = @strategy.graph_program(prepared.graph)
-  let sources = []
-  for occurrence in 0..<@checked.source_execution_count(program) {
-    let source = @checked.source_execution_at(program, occurrence).unwrap()
-    if physical_equal(source, direct.checks[0]) {
-      sources.push((occurrence, source))
-    }
-  }
-  guard sources is [(occurrence, checked)] else {
-    fail("one original Whole Source")
-  }
   let limits = @row_host.row_input_pushdown_limits(selected)
   let assessment = @planning.assess_checked_source_pushdown(
     WholeInputRoute(original),
@@ -327,15 +316,9 @@ test "whole Source evidence and Compute root keep original input distinct from t
     None,
     limits,
   ).unwrap()
-  let graph = bind_client_source_decisions(
+  let (graph, _) = bind_client_source_decisions(
     direct,
-    [
-      {
-        occurrence,
-        original: checked,
-        read_plan: OriginalRead(original, assessment),
-      },
-    ],
+    [OriginalRead(original, assessment)],
     limits.work,
   ).unwrap()
   assert_true(

@@ -167,7 +167,6 @@ test "Effect Direct input after Values supplies its original receiving port" {
   assert_true(@strategy.source_inputs_dag_matches_original(supplied, graph))
   assert_true(@strategy.graph_ordered_inputs_complete(supplied))
   assert_false(supplied.is_capture_task(1))
-  let program = @strategy.graph_program(graph)
   let assessed = @planning.assess_checked_source_pushdown(
     WholeInputRoute(source),
     @strategy.graph_task_owner(graph, 1).unwrap(),
@@ -185,18 +184,11 @@ test "Effect Direct input after Values supplies its original receiving port" {
       },
     },
   ).unwrap()
-  let inputs : Array[@strategy_view.SourceDecisionInput] = []
-  for occurrence in 0..<@checked.source_execution_count(program) {
-    let original = @checked.source_execution_at(program, occurrence).unwrap()
-    if physical_equal(original, direct.checks[0]) {
-      inputs.push({
-        occurrence,
-        original,
-        read_plan: OriginalRead(source, assessed),
-      })
-    }
-  }
-  let bound = bind_client_source_decisions(direct, inputs[:], 1000).unwrap()
+  let (bound, _) = bind_client_source_decisions(
+    direct,
+    [OriginalRead(source, assessed)],
+    1000,
+  ).unwrap()
   assert_true(@strategy.source_inputs_dag_matches_original(bound, graph))
   assert_true(@strategy.graph_ordered_inputs_complete(bound))
   assert_eq(bound.supplied_slots_count(), 1)
@@ -505,7 +497,13 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
     )
     is Err(SourceProjectionCannotBind),
   )
-  let bound = bind_client_source_decisions(direct, inputs[:], 1000000).unwrap()
+  let reads = direct.checks.map(original => {
+    inputs
+    .iter()
+    .find_first(input => physical_equal(input.original, original))
+    .unwrap().read_plan
+  })
+  let (bound, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
   let decisions = bound.bound_source_decisions().unwrap()
   assert_eq(bound.task_source_decisions(acquisition_task).unwrap().to_owned(), [
     acquisition,
@@ -760,7 +758,13 @@ test "Direct input routes keep each receiving port distinct from query completio
       )
       is Err(@strategy_view.DuplicateSourceDecision(_)),
     )
-    let raw_bound = bind_client_source_decisions(direct, selections[:], 1000000).unwrap()
+    let reads = direct.checks.map(original => {
+      selections
+      .iter()
+      .find_first(input => physical_equal(input.original, original))
+      .unwrap().read_plan
+    })
+    let (raw_bound, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
     assert_true(
       @strategy_view.graph_has_original_task_bindings(raw_bound, prepared.graph),
     )
@@ -976,7 +980,6 @@ test "the source plan refuses a Lookup that needs an earlier Lookup output" {
   ).unwrap()
   let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
   let graph = prepared.graph
-  let program = @strategy.graph_program(graph)
   let query = prepare_client_query_acquisition(prepared, 0, 0).unwrap()
   let assessment = @planning.assess_checked_source_pushdown(
     QueryRoute(query),
@@ -995,24 +998,12 @@ test "the source plan refuses a Lookup that needs an earlier Lookup output" {
       },
     },
   ).unwrap()
-  let inputs : Array[@strategy_view.SourceDecisionInput] = []
-  for occurrence in 0..<@checked.source_execution_count(program) {
-    let original = @checked.source_execution_at(program, occurrence).unwrap()
-    match @checked.source_execution_kind(original) {
-      @checked.CarrierResponse if physical_equal(original, direct.checks[0]) =>
-        inputs.push({
-          occurrence,
-          original,
-          read_plan: QueryRead(query, assessment),
-        })
-      @checked.KeyedRequest(_) =>
-        inputs.push({ occurrence, original, read_plan: KeyedRead, })
-      _ => ()
-    }
-  }
-  assert_eq(inputs.length(), 3)
   assert_true(
-    bind_client_source_decisions(direct, inputs[:], 1000000)
+    bind_client_source_decisions(
+      direct,
+      [QueryRead(query, assessment)],
+      1000000,
+    )
     is Err(UnsupportedLookupDependency(2)),
   )
 }

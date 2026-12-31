@@ -249,23 +249,68 @@ pub fn client_direct_acquisition_occurrence_count(
 }
 
 ///|
-/// Bind delivery and the original Direct read order to the same checked
-/// Program. The occurrence inventory does not choose a delivery here.
+/// Bind the admitted Direct reads in their existing inventory order. The
+/// checked Program supplies the original occurrence and all Lookup requests.
 pub fn bind_client_source_decisions(
   direct : ClientDirectAcquisitionOccurrences,
-  inputs : ArrayView[@strategy_view.SourceDecisionInput],
+  reads : ArrayView[@strategy_view.PlannedSourceRead],
   max_work : Int32,
-) -> Result[@strategy_view.CheckedDAG, @strategy_view.SourceDecisionIssue] {
+) -> Result[
+  (@strategy_view.CheckedDAG, (Int64, Int64)),
+  @strategy_view.SourceDecisionIssue,
+] {
   let graph = match direct.program {
     DirectPure(prepared) => prepared.graph
-    DirectEffect(prepared) => client_effect_program_view(prepared).graph
+    DirectEffect(prepared) =>
+      @strategy.checked_effect_computation_graph(prepared.graph)
+  }
+  let program = @strategy.graph_program(graph)
+  let count = @checked.source_execution_count(program)
+  if max_work < 0 {
+    return Err(SourceDecisionInvalidLimits)
+  }
+  if reads.length() != direct.checks.length() {
+    return Err(ForeignDirectSourceReads)
+  }
+  if count > max_work || reads.length() > max_work - count {
+    return Err(SourceDecisionWorkLimit)
+  }
+  let slots : Map[(Int32, Int32), Int32] = Map([])
+  for index, original in direct.checks {
+    let subject = @checked.source_execution_subject(original)
+    let site = (subject.stage, subject.input)
+    if slots.contains(site) {
+      return Err(ForeignDirectSourceReads)
+    }
+    slots[site] = index
+  }
+  let inputs : Array[@strategy_view.SourceDecisionInput] = []
+  for occurrence in 0..<count {
+    let original = @checked.source_execution_at(program, occurrence).unwrap()
+    let subject = @checked.source_execution_subject(original)
+    let read_plan = match @checked.source_execution_kind(original) {
+      @checked.CarrierResponse if subject.request is @acquisition.Direct(_, _) => {
+        guard slots.get((subject.stage, subject.input)) is Some(index) &&
+          physical_equal(direct.checks[index], original) else {
+          return Err(MissingSourceDecision(occurrence))
+        }
+        reads[index]
+      }
+      @checked.KeyedRequest(_) => @strategy_view.KeyedRead
+      _ => continue
+    }
+    inputs.push({ occurrence, original, read_plan, })
+  }
+  guard @strategy_view.source_decision_binding_extent(graph, inputs[:])
+    is Some(extent) else {
+    return Err(SourceDecisionInvalidLimits)
   }
   @strategy_view.bind_source_decisions(
     graph,
-    inputs,
+    inputs[:],
     direct.checks[:],
-    max_work,
-  )
+    max_work - count - reads.length(),
+  ).map(bound => (bound, extent))
 }
 
 ///|

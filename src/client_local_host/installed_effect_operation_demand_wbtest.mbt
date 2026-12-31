@@ -1009,6 +1009,23 @@ test "Source Effect plan retains original declaration requirement acquisition ca
       installed_managed_owner_graph(Effect(plan.prepared)),
     ),
   )
+  let decisions = plan.graph.bound_source_decisions().unwrap()
+  let capture_task = plan.graph.task_source_decisions(0).unwrap()
+  guard capture_task.to_owned() is [index] &&
+    decisions.at(index) is Some(original) &&
+    original.delivery is @graph.Completed(port, _) else {
+    fail("the admitted Effect Query must bind its original capture task")
+  }
+  assert_eq(port.task, 0)
+  assert_true(
+    original.matches_query_read(
+      @query.query_sequence_requirement(
+        @planning.query_material_owner(
+          @planning.query_requirement_material(requirement),
+        ),
+      ),
+    ),
+  )
   assert_true(plan.limits.attempts > plan._observed_compute_limits.attempts)
 }
 

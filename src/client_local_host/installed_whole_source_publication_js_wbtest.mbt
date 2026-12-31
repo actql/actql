@@ -185,15 +185,6 @@ test "published SQL and Pipe share the checked Source ordered slice" {
       None => assert_false(delegates)
     }
     let program = @strategy.graph_program(graph)
-    let mut checked_response = None
-    for index in 0..<@checked.source_execution_count(program) {
-      let check = @checked.source_execution_at(program, index).unwrap()
-      if @checked.source_execution_kind(check) is @checked.CarrierResponse {
-        checked_response = Some((index, check))
-        break
-      }
-    }
-    let (occurrence, response) = checked_response.unwrap()
     let mode = @sourceviews.source_acquisition_mode(original)
     let declaration = @context.program_identity_source_pushdown(
       @checked.source_identity(program),
@@ -228,16 +219,9 @@ test "published SQL and Pipe share the checked Source ordered slice" {
         installed,
         limits,
       ).unwrap()
-      let inputs : Array[@graph.SourceDecisionInput] = [
-        {
-          occurrence,
-          original: response,
-          read_plan: OriginalRead(original, assessment),
-        },
-      ]
-      let bound = @publication_host.bind_client_source_decisions(
+      let (bound, _) = @publication_host.bind_client_source_decisions(
         direct,
-        inputs[:],
+        [OriginalRead(original, assessment)],
         10000,
       ).unwrap()
       let entry = bound.bound_source_decisions().unwrap().at(0).unwrap()
@@ -642,26 +626,9 @@ async fn check_whole_source_publication_fixture(
     )
     let prepared_order = selected.prepare_ordered_query().unwrap().unwrap()
     let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
-    let program = @strategy.graph_program(
-      @publication_host.prepared_client_graph(prepared),
-    )
-    let occurrences = []
-    for index in 0..<@checked.source_execution_count(program) {
-      let source = @checked.source_execution_at(program, index).unwrap()
-      if @checked.source_execution_kind(source) is @checked.CarrierResponse {
-        occurrences.push(index)
-      }
-    }
-    guard occurrences is [occurrence] else { fail("one original Source") }
-    let bound = @publication_host.bind_client_source_decisions(
+    let (bound, _) = @publication_host.bind_client_source_decisions(
       direct,
-      [
-        {
-          occurrence,
-          original: @checked.source_execution_at(program, occurrence).unwrap(),
-          read_plan: OriginalRead(original, prepared_order.assessment),
-        },
-      ],
+      [OriginalRead(original, prepared_order.assessment)],
       10000,
     ).unwrap()
     guard bound.bound_source_decisions().unwrap().at(0).unwrap().delivery

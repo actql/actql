@@ -749,23 +749,46 @@ pub fn prepare_installed_effect_managed_source_plan(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let graph = match
-    installed_source_inputs_graph(
-      graph,
-      direct_occurrences,
-      captures,
-      bindings.filter_map(slot => slot.map(binding => binding.original)),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let (graph, (source_retained, source_execution)) = match direct_occurrences {
+    None => (graph, (0L, 0L))
+    Some(direct) =>
+      match
+        installed_capture_source_decisions(
+          Effect(prepared),
+          direct,
+          bindings
+          .iter()
+          .map(input => {
+            match input {
+              EffectQueryInput(requirement) =>
+                InstalledQueryMaterial(requirement)
+              EffectWholeInput(input) =>
+                InstalledWholeMaterial(
+                  input.stage,
+                  input.original,
+                  input.input_limits,
+                  None,
+                )
+            }
+          }),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
+  let whole_inputs = bindings
+    .iter()
+    .filter_map(input => {
+      match input {
+        EffectWholeInput(input) => Some(input)
+        EffectQueryInput(_) => None
+      }
+    })
   let rows = installed_compute_row_limits(
     Effect(prepared),
     graph,
     captures,
-    bindings
-    .iter()
-    .filter_map(value => value.map(binding => binding.input_limits)),
+    whole_inputs.map(input => input.input_limits),
   )
   let sequences = match source_free {
     Some(value) => value.sequences
@@ -785,9 +808,11 @@ pub fn prepare_installed_effect_managed_source_plan(
               bindings
               .iter()
               .filter_map(value => {
-                value.map(binding => {
-                  (binding.original, binding.input_limits.max_rows)
-                })
+                match value {
+                  EffectWholeInput(binding) =>
+                    Some((binding.original, binding.input_limits.max_rows))
+                  EffectQueryInput(_) => None
+                }
               }),
             )
           }),
@@ -799,7 +824,7 @@ pub fn prepare_installed_effect_managed_source_plan(
   }
   let whole_sources = []
   for index, selected in bindings {
-    guard selected is Some(binding) else {
+    guard selected is EffectWholeInput(binding) else {
       whole_sources.push(None)
       continue
     }
@@ -911,14 +936,15 @@ pub fn prepare_installed_effect_managed_source_plan(
     // Compute Plan while producing one row for the original STORE consumer.
     // The same existing traversal retains unknown/foreign refusal and records
     // its actual scratch alongside the already retained Compute inventory.
+    let computation = @publication_host.prepared_client_effect_computation_graph(
+      prepared,
+    )
     client_local_schema_proof_inventory(
       sequences,
-      graph=Some(graph),
+      graph=Some(@strategy.checked_effect_computation_graph(computation)),
       scalar_only=false,
       workspace=Some(workspace),
-      effect_sources=Some(
-        @publication_host.prepared_client_effect_computation_graph(prepared),
-      ),
+      effect_sources=Some(computation),
     )
   }
   let rows = proof.bind(value => value.closed_rows)
@@ -1287,6 +1313,8 @@ pub fn prepare_installed_effect_managed_source_plan(
     is Some((selector_retained, _)) &&
     installed_effect_member_selection_layout(selected_operations.length())
     is Some((member_retained, member_execution)) &&
+    @execution.checked_preparation_add_product(controls, source_retained, 1L)
+    is Some(controls) &&
     @execution.checked_preparation_add_product(controls, selector_retained, 1L)
     is Some(controls) &&
     @execution.checked_preparation_add_product(controls, member_retained, 1L)
@@ -1298,6 +1326,14 @@ pub fn prepare_installed_effect_managed_source_plan(
   guard @execution.checked_preparation_add_product(
       temporary + phase_workspace,
       member_execution - member_retained,
+      1L,
+    )
+    is Some(temporary) else {
+    return Err(InsufficientCapacity)
+  }
+  guard @execution.checked_preparation_add_product(
+      temporary,
+      source_execution - source_retained,
       1L,
     )
     is Some(temporary) else {

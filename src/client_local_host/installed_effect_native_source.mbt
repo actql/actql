@@ -72,6 +72,12 @@ priv struct InstalledWholeBinding {
 }
 
 ///|
+priv enum InstalledEffectSourceBinding {
+  EffectQueryInput(@planning.QueryRequirement)
+  EffectWholeInput(InstalledWholeBinding)
+}
+
+///|
 // Prepare each checked Query once. Row arrays remain compact and preserve
 // their old order; captures retain the complete checked occurrence order.
 fn prepare_installed_effect_source_inputs(
@@ -94,7 +100,7 @@ fn prepare_installed_effect_source_inputs(
     Array[@row_source_host.RowDeclaration],
     Array[@row_source_host.RowAcquisition],
     Array[ClientInstalledCaptureCapacity],
-    Array[InstalledWholeBinding?],
+    Array[InstalledEffectSourceBinding],
   ),
   ClientInstalledManagedRunIssue,
 ] {
@@ -118,7 +124,7 @@ fn prepare_installed_effect_source_inputs(
   let declarations = []
   let acquisitions = []
   let captures = []
-  let whole_sources = []
+  let source_materials = []
   for index, input in inputs {
     guard @publication_host.client_direct_acquisition_occurrence_at(
         selected, index,
@@ -126,16 +132,17 @@ fn prepare_installed_effect_source_inputs(
       is Some((stage, ordinal, _)) else {
       return Err(ForeignOriginal)
     }
-    let route = match
-      select_installed_source_input_graph(
-        installed_managed_owner_graph(Effect(prepared)),
-        stage,
-        ordinal,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if route is @sourceviews.WholeInputRoute(original) {
+    let selected_input = @publication_host.client_direct_acquisition_binding_at(
+      selected, index,
+    )
+    if selected_input is Some(@publication_host.SupplyPort(_, _)) {
+      let original = match
+        @publication_host.prepare_client_effect_source_acquisition(
+          prepared, stage, ordinal,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(SourceAcquisition(issue))
+      }
       guard input
         is InstalledEffectRowSource(
           declaration,
@@ -145,8 +152,8 @@ fn prepare_installed_effect_source_inputs(
         ) else {
         return Err(Unsupported)
       }
-      whole_sources.push(
-        Some({
+      source_materials.push(
+        EffectWholeInput({
           stage,
           ordinal,
           original,
@@ -158,23 +165,23 @@ fn prepare_installed_effect_source_inputs(
       )
       continue
     }
-    whole_sources.push(None)
+    guard selected_input is Some(@publication_host.CaptureTask(_)) &&
+      @publication_host.client_direct_acquisition_occurrence_subject(
+        selected, index,
+      )
+      is Some(subject) else {
+      return Err(ForeignOriginal)
+    }
+    let facts = @planning.selected_source_evidence_facts(subject.source)
     let registered_rows = match input {
       InstalledEffectRegisteredQuerySource(source) => {
-        guard route is @sourceviews.QueryRoute(query) &&
-          @planning.query_acquisition_source_evidence_facts(query)
-          is Some(facts) &&
-          facts.source_ref == source.rows.source_ref else {
+        guard facts is Some(facts) && facts.source_ref == source.rows.source_ref else {
           return Err(ForeignOriginal)
         }
         Some(source.rows)
       }
       InstalledEffectRowSource(_, _, Some(limits), file_page) => {
-        guard route is @sourceviews.QueryRoute(query) &&
-          @planning.query_acquisition_source_evidence_facts(query)
-          is Some(facts) else {
-          return Err(ForeignOriginal)
-        }
+        guard facts is Some(facts) else { return Err(ForeignOriginal) }
         Some({
           source_ref: facts.source_ref,
           max_rows: installed_query_max_rows(limits, file_page),
@@ -225,6 +232,7 @@ fn prepare_installed_effect_source_inputs(
         declarations.push(declaration)
         acquisitions.push(acquisition)
         captures.push(capacity)
+        source_materials.push(EffectQueryInput(requirement))
       }
       InstalledEffectRegisteredQuerySource(source) => {
         guard @planning.query_requirement_source(requirement).0 ==
@@ -236,10 +244,11 @@ fn prepare_installed_effect_source_inputs(
           return Err(Unsupported)
         }
         captures.push(capacity)
+        source_materials.push(EffectQueryInput(requirement))
       }
     }
   }
-  Ok((declarations, acquisitions, captures, whole_sources))
+  Ok((declarations, acquisitions, captures, source_materials))
 }
 
 ///|

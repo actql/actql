@@ -8,10 +8,10 @@ pub fn row_input_acquisition_limits(
 
 ///|
 /// The same RowInput allowance funds assessment before a physical request.
-pub fn row_input_pushdown_limits(
-  acquisition : RowInputAcquisition,
+pub fn RowInputLimits::pushdown_limits(
+  self : Self,
 ) -> @planning.SourcePushdownLimits {
-  let limits = acquisition.preparation.limits
+  let limits = self
   {
     work: limits.retention.max_work,
     bindings: limits.wire.max_columns,
@@ -24,6 +24,14 @@ pub fn row_input_pushdown_limits(
       max_literal_text_bytes: limits.retention.max_text_bytes,
     },
   }
+}
+
+///|
+/// Borrow the installed acquisition's unchanged pushdown allowance.
+pub fn row_input_pushdown_limits(
+  acquisition : RowInputAcquisition,
+) -> @planning.SourcePushdownLimits {
+  acquisition.preparation.limits.pushdown_limits()
 }
 
 ///|

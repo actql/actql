@@ -79,6 +79,97 @@ fn installed_source_inputs_graph(
 }
 
 ///|
+/// The material differs by how it was admitted, but its Source owner, route
+/// assessment and delivery are all checked once against the same graph.
+priv enum InstalledSourceReadMaterial {
+  InstalledQueryMaterial(@planning.QueryRequirement)
+  InstalledWholeMaterial(
+    Int32,
+    @sourceviews.SourceAcquisition,
+    @row_source_host.RowInputLimits,
+    @planning.SourcePushdownCapability?,
+  )
+}
+
+///|
+fn installed_capture_source_decisions(
+  owner : ClientLocalSequenceOwner,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  materials : Iter[InstalledSourceReadMaterial],
+) -> Result[
+  (@strategy.CheckedDAG, (Int64, Int64)),
+  ClientInstalledManagedRunIssue,
+] {
+  guard installed_direct_occurrences_match_owner(direct, owner) else {
+    return Err(ForeignOriginal)
+  }
+  let graph = installed_managed_owner_graph(owner)
+  let reads : Array[@graph.PlannedSourceRead] = []
+  for material in materials {
+    let (route, task_owner, limits, capability) = match material {
+      InstalledQueryMaterial(requirement) => {
+        let sequence = @planning.query_material_owner(
+          @planning.query_requirement_material(requirement),
+        )
+        let query = @query.query_sequence_requirement(sequence)
+        let original = client_local_owner_sequence_limits(owner)
+        (
+          @sourceviews.QueryRoute(query),
+          @query.query_sequence_owner(sequence),
+          @planning.SourcePushdownLimits::{
+            work: installed_local_query_material_limits().max_work,
+            bindings: original.max_bindings,
+            name_bytes: original.max_name_bytes,
+            expression: original.expressions,
+          },
+          None,
+        )
+      }
+      InstalledWholeMaterial(stage, source, limits, capability) => {
+        guard @strategy.graph_stage_operation_task(graph, stage, 0)
+          is Some(task) &&
+          @strategy.graph_task_owner(graph, task) is Some(owner) else {
+          return Err(ForeignOriginal)
+        }
+        (
+          @sourceviews.WholeInputRoute(source),
+          owner,
+          limits.pushdown_limits(),
+          capability,
+        )
+      }
+    }
+    let assessment = match
+      @planning.assess_checked_source_pushdown(
+        route, task_owner, capability, limits,
+      ) {
+      Ok(value) => value
+      Err(PlanningLimit | InvalidLimits) => return Err(InsufficientCapacity)
+      Err(_) => return Err(ForeignOriginal)
+    }
+    reads.push(
+      match route {
+        @sourceviews.QueryRoute(query) => @graph.QueryRead(query, assessment)
+        @sourceviews.WholeInputRoute(source) =>
+          @graph.OriginalRead(source, assessment)
+      },
+    )
+  }
+  @publication_host.bind_client_source_decisions(
+    direct,
+    reads[:],
+    installed_local_query_material_limits().max_work,
+  ).map_err(issue => {
+    match issue {
+      SourceDecisionWorkLimit | SourceDecisionInvalidLimits =>
+        InsufficientCapacity
+      ForeignDirectSourceReads | MissingSourceDecision(_) => ForeignOriginal
+      _ => Unsupported
+    }
+  })
+}
+
+///|
 /// Consume the caller's already prepared original capture inventory; never
 /// reconstruct its queries/acquisitions merely to quote the same Source again.
 /// Provider/reader/physical and this constructor overlap must already be backed
