@@ -775,19 +775,33 @@ priv struct NativeModelContentOrigin {
 }
 
 ///|
+fn NativeModelContentOrigin::listing_view(
+  self : Self,
+  reference : String,
+  cid : String,
+) -> @rows.RowDeclaredView? {
+  guard @rows.row_declaration_view(self.declaration, reference) is Some(view) &&
+    view.view_cid == cid else {
+    return None
+  }
+  let matches = match self.declared {
+    None => view.resource == "files"
+    Some((_, binding)) => physical_equal(binding.listing, view)
+  }
+  if matches {
+    Some(view)
+  } else {
+    None
+  }
+}
+
+///|
 fn NativeModelContentOrigin::matches_listing(
   self : Self,
   reference : String,
   cid : String,
 ) -> Bool {
-  guard @rows.row_declaration_view(self.declaration, reference) is Some(view) &&
-    view.view_cid == cid else {
-    return false
-  }
-  match self.declared {
-    None => view.resource == "files"
-    Some((_, binding)) => physical_equal(binding.listing, view)
-  }
+  self.listing_view(reference, cid) is Some(_)
 }
 
 ///|

@@ -628,29 +628,20 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
     physical_equal(origin.declaration, plan.declaration) else {
     return Err(FileWorkSourceBinding)
   }
-  let mut resource = None
-  for rank, _ in captures {
-    guard @host.client_keyed_native_source_index(lookup, rank) is Some(index) &&
-      recovery.snapshots.get(index) is Some(saved) &&
-      saved.source_view() is Some((source, declaration) as view) else {
-      return Err(FileWorkSourceBinding)
-    }
-    if origin.matches_listing(source.source_ref, source.source_contract_cid) {
-      guard resource is None &&
-        declaration is Some(selected) &&
-        physical_equal(selected, origin.declaration) &&
-        recovery.listings.reference_issuer_for_snapshot(
-          view,
-          work.request,
-          current,
-        )
-        is Some(issuer) else {
-        return Err(FileWorkSourceBinding)
-      }
-      resource = Some(issuer)
-    }
+  guard recovery.listings.select_lookup_listing(
+      origin,
+      captures.length(),
+      rank => {
+        @host.client_keyed_native_source_index(lookup, rank)
+        .bind(index => recovery.snapshots.get(index))
+        .bind(saved => saved.source_view())
+      },
+      work.request,
+      current,
+    )
+    is Some((_, _, resource)) else {
+    return Err(FileWorkSourceBinding)
   }
-  guard resource is Some(resource) else { return Err(FileWorkSourceBinding) }
   guard self.access.source.managed_file_owner() is Some(managed) &&
     @local.installed_managed_preparation_admission_original(
       managed,

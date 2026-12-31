@@ -390,63 +390,50 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       original.physical_source() is Some(physical) else {
       refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
     }
-    let declaration = original.declaration
     let current = () => {
       self.read_lifetime.is_live() && (ports.execution_current)()
     }
-    let mut issuer = None
-    for index, (source, _) in inputs.ordered {
-      let (bound, account) = match source {
-        DeclaredFile(file) =>
-          (
-            file._retained_profile.declaration,
-            file._retained_source._retained_connection,
-          )
-        SiteRows(site) => (site.profile.declaration, site.profile.connection)
-        ResidentQuery(_) => continue
-      }
-      if !physical_equal(bound, declaration) {
-        continue
-      }
-      guard @local.prepared_installed_effect_managed_whole_source(
-          self._retained_plan,
-          index,
-        )
-        is Ok((_, _, capacity)) else {
-        continue
-      }
-      let acquisition = @local.installed_whole_source_acquisition(capacity)
-      if !@rows.row_input_acquisition_is_listing(acquisition) {
-        continue
-      }
-      let facts = @rows.row_input_acquisition_facts(acquisition)
-      guard @rows.row_declaration_view(declaration, facts.source_ref)
-        is Some(listing) &&
-        original.matches_listing(facts.source_ref, facts.source_contract_cid) &&
-        origins.reference_issuer(declaration, capacity, first.request, current)
-        is Some(resource) else {
-        refuse_model_effect_content("LocalOriginalContentResourceUnavailable")
-      }
-      let check = fn() raise Error {
-        for view in [listing, content] {
-          if work.require_source_in_original_read(
-              connection,
-              account,
-              view.resource,
-            )
-            is Err(issue) {
-            raise NativeLocalFileEffectContentIssue::Model(
-              "LocalSourceAuthorizationUnavailable", issue,
-            )
+    guard origins.select_lookup_listing(
+        original,
+        inputs.ordered.length(),
+        index => {
+          guard inputs.ordered.get(index) is Some((source, _)) &&
+            restored.get(index) is Some(saved) else {
+            return None
           }
-        }
-      }
-      check()
-      issuer = Some((resource, check))
-    }
-    guard issuer is Some((resource, check)) else {
+          native_recovered_source_view(
+            saved.original,
+            source.source_read_declaration(),
+          )
+        },
+        first.request,
+        current,
+      )
+      is Some((index, listing, resource)) &&
+      inputs.ordered.get(index) is Some((source, _)) else {
       refuse_model_effect_content("LocalOriginalContentResourceUnavailable")
     }
+    let account = match source {
+      DeclaredFile(file) => file._retained_source._retained_connection
+      SiteRows(site) => site.profile.connection
+      ResidentQuery(_) =>
+        refuse_model_effect_content("LocalOriginalContentResourceUnavailable")
+    }
+    let check = fn() raise Error {
+      for view in [listing, content] {
+        if work.require_source_in_original_read(
+            connection,
+            account,
+            view.resource,
+          )
+          is Err(issue) {
+          raise NativeLocalFileEffectContentIssue::Model(
+            "LocalSourceAuthorizationUnavailable", issue,
+          )
+        }
+      }
+    }
+    check()
     item.physical = Some(physical)
     self.restore_model_content(
       journal, run, work, claim, connection, offset, lookup, store, installation,
