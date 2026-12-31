@@ -1,17 +1,9 @@
 ///|
-priv struct BroadPhysical {
-  ledger : @resources.Ledger
-  reservation : @resources.Reservation
-  capacity : @acquisition_host.NativeCapacity
-  release_confirmed : () -> Bool
-  mut settled : Bool
-  mut closed : Bool
-  mut holding : @resources.Holding?
-  mut capture : @acquisition_host.BroadHostSourceCapture?
-  mut source : @query.CapturedInputSource?
-  mut observation : @duckdb_query.DuckDBBroadObservation?
-  mut dag : (@strategy.CapturedDAG, Int32)?
-}
+type BroadPhysical = DuckDBAcquisitionPhysical[
+  @acquisition_host.BroadHostSourceCapture,
+  @duckdb_query.DuckDBBroadObservation,
+  Unit,
+]
 
 ///|
 /// Borrow the SAME selected Broad receiver's window before physical allocation.
@@ -80,8 +72,10 @@ pub fn broad_strategy_host_open(
         physical: Some({
           ledger,
           reservation,
-          capacity,
+          retained_bytes: capacity.retained_bytes,
+          cleanup_execution_bytes: capacity.execution_bytes,
           release_confirmed,
+          detail: (),
           settled: false,
           closed: false,
           holding: None,
@@ -130,26 +124,7 @@ pub fn broad_host_physical_settle(
   confirmed : Bool,
 ) -> Unit raise NodeHostFailure {
   guard run.physical is Some(p) else { raise Physical(InvalidCharge) }
-  if p.settled {
-    return
-  }
-  let result = if confirmed {
-    @resources.settle_execution_reservation(
-      p.ledger,
-      p.reservation,
-      remaining_execution=if p.closed { 0L } else { p.capacity.execution_bytes },
-    )
-  } else {
-    @resources.mark_cleanup_pending(p.ledger, p.reservation)
-  }
-  match result {
-    Ok(_) =>
-      if confirmed {
-        p.settled = true
-        refresh_broad_physical(run)
-      }
-    Err(issue) => raise Physical(issue)
-  }
+  p.settle(confirmed)
 }
 
 ///|
@@ -167,11 +142,7 @@ pub fn broad_host_physical_complete(
   let capture = broad_host_source_capture(run, observation)
   let source = broad_host_source_capture_source(capture)
   let holding = match
-    @resources.retain_allocation(
-      p.ledger,
-      p.reservation,
-      p.capacity.retained_bytes,
-    ) {
+    @resources.retain_allocation(p.ledger, p.reservation, p.retained_bytes) {
     Ok(value) => value
     Err(issue) => raise Physical(issue)
   }
@@ -193,67 +164,21 @@ pub fn broad_host_retain_captured_task(
   task : Int32,
   observation : @duckdb_query.DuckDBBroadObservation,
 ) -> Unit raise NodeHostFailure {
-  guard run.physical is Some(p) &&
-    !p.closed &&
-    p.dag is None &&
-    p.holding is Some(holding) &&
-    p.source is Some(source) &&
-    p.observation is Some(expected) &&
-    physical_equal(expected, observation) &&
-    physical_equal(p.ledger, @strategy.captured_dag_ledger(dag)) &&
-    @strategy.captured_task_source_matches(dag, task, source) else {
-    raise Physical(InvalidCharge)
-  }
-  match
-    @strategy.retain_captured_task_allocation(dag, task, holding, release_confirmed=fn() {
-      p.closed && (p.release_confirmed)()
-    }) {
-    Ok(_) => {
-      p.dag = Some((dag, task))
-      p.holding = None
-    }
-    Err(issue) => raise Physical(issue)
-  }
+  guard run.physical is Some(p) else { raise Physical(InvalidCharge) }
+  p.retain_captured_task(dag, task, observation)
 }
 
 ///|
 fn close_broad_physical(run : BroadNodeRun) -> Unit {
   guard run.physical is Some(p) else { return }
-  if !p.closed {
-    p.closed = true
-    p.capture = None
-    p.source = None
-    p.observation = None
-    if p.dag is Some((dag, task)) {
-      @strategy.close_captured_task_output(dag, task)
-    }
-  }
-  refresh_broad_physical(run)
-}
-
-///|
-fn refresh_broad_physical(run : BroadNodeRun) -> Unit {
-  guard run.physical is Some(p) && p.closed else { return }
-  if p.dag is Some((dag, _)) {
-    @strategy.refresh_captured_retention(dag)
-  }
-  if !p.settled || !(p.release_confirmed)() {
-    if @resources.reservation_open(p.reservation) {
-      @resources.mark_cleanup_pending(p.ledger, p.reservation) |> ignore
-    }
-    return
-  }
-  if p.holding is Some(holding) {
-    @resources.release_allocation(p.ledger, holding) |> ignore
-    p.holding = None
-  }
-  if @resources.reservation_open(p.reservation) {
-    @resources.settle_reservation(p.ledger, p.reservation) |> ignore
-  }
+  p.close()
+  p.refresh()
 }
 
 ///|
 #export_name("broadHostPhysicalRefresh")
 pub fn broad_host_physical_refresh(run : BroadNodeRun) -> Unit {
-  refresh_broad_physical(run)
+  if run.physical is Some(p) {
+    p.refresh()
+  }
 }

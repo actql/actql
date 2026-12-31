@@ -19,6 +19,41 @@ pub(all) enum NativeResidentEffectTargetIssue {
 }
 
 ///|
+/// Resolve the original member and validate the installed Mapping before
+/// either operation borrows a proposal row from the completed Result.
+fn bind_native_resident_target_member(
+  materials : @host.ClientEffectRunMaterials,
+  inputs : @strategy.CapturedEffectInputs,
+  stage : Int32,
+  effect_id : String,
+  mapping : @catalog.ExecutionMapping,
+  projection : @catalog.WriteProjection,
+  max_work : Int32,
+) -> Result[Int32, NativeResidentEffectTargetIssue] {
+  guard @host.client_effect_member_descriptor(
+      materials.prepared,
+      stage,
+      effect_id,
+      max_work,
+    )
+    is Ok(descriptor) &&
+    descriptor.4 == mapping.mapping_ref &&
+    descriptor.5 == mapping.mapping_cid &&
+    @strategy.captured_effect_inputs_run_definition_cid(inputs) ==
+    Some(@publication.publication_contract_identity(materials.run_definition)) else {
+    return Err(ForeignMapping)
+  }
+  match (descriptor.2, mapping.operation) {
+    ("create", @catalog.WriteCreate) | ("update", @catalog.WriteUpdateById) =>
+      ()
+    _ => return Err(ForeignMapping)
+  }
+  @catalog.check_execution_write(mapping, projection)
+  .map(_ => descriptor.0)
+  .map_err(issue => Mapping(issue))
+}
+
+///|
 /// Project the actual retained consumer Result through its checked mapping,
 /// prepare exact Provider requests and pass them to a bounded receiver. This
 /// reads retained data only and provides no grant or Provider entry permission.
@@ -59,24 +94,15 @@ pub fn visit_native_effect_target_requests(
   if !current() {
     return Err(Proposal(@resident.Unavailable))
   }
-  guard @host.client_effect_member_descriptor(
-      materials.prepared,
-      stage,
-      effect_id,
-      max_work,
-    )
-    is Ok(descriptor) &&
-    descriptor.2 == "update" &&
-    descriptor.4 == mapping.mapping_ref &&
-    descriptor.5 == mapping.mapping_cid &&
-    mapping.operation is @catalog.WriteUpdateById &&
-    @strategy.captured_effect_inputs_run_definition_cid(inputs) ==
-    Some(@publication.publication_contract_identity(materials.run_definition)) else {
+  guard mapping.operation is @catalog.WriteUpdateById else {
     return Err(ForeignMapping)
   }
-  match @catalog.check_execution_write(mapping, projection) {
-    Ok(_) => ()
-    Err(issue) => return Err(Mapping(issue))
+  let member_index = match
+    bind_native_resident_target_member(
+      materials, inputs, stage, effect_id, mapping, projection, max_work,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let mut count = 0
   let mut failure : NativeResidentEffectTargetIssue? = None
@@ -90,7 +116,13 @@ pub fn visit_native_effect_target_requests(
       }
       let request = match
         native_effect_target_request_from_proposal(
-          mapping, projection, selector, changes, api_version, body_limits, request_limits,
+          mapping,
+          projection,
+          selector,
+          @utf8.encode(changes),
+          api_version,
+          body_limits,
+          request_limits,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -118,7 +150,7 @@ pub fn visit_native_effect_target_requests(
   }
   let result = consumer.read_effect_proposals(
     inputs,
-    descriptor.0,
+    member_index,
     local_result,
     export_limits,
     max_fields,
@@ -152,14 +184,14 @@ fn native_effect_target_request_from_proposal(
   mapping : @catalog.ExecutionMapping,
   projection : @catalog.WriteProjection,
   selector : String,
-  changes : String,
+  changes : Bytes,
   api_version : String,
   body_limits : @catalog.WriteBodyLimits,
   request_limits : @catalog.WriteRequestLimits,
 ) -> Result[@catalog.SingleWriteRequest, NativeResidentEffectTargetIssue] {
   let body = try {
     let source = match
-      @source.parse_json_bytes_preserving(@utf8.encode(changes), {
+      @source.parse_json_bytes_preserving(changes, {
         max_input_bytes: body_limits.max_bytes,
         max_nodes: body_limits.max_nodes,
         max_depth: body_limits.max_depth,

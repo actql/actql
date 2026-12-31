@@ -14,7 +14,10 @@ pub fn project_record_update_effect_outcome(
   limits : RecordMutationLimits,
 ) -> Result[RecordUpdateEffectOutcome, RecordMutationIssue] {
   project_record_update_effect_outcome_for_operation(
-    request, response, limits, false,
+    request,
+    response,
+    limits,
+    UpdatedRecord,
   )
 }
 
@@ -25,7 +28,7 @@ fn project_record_update_effect_outcome_for_operation(
   request : RecordUpdateRequest,
   response : RecordUpdateAcknowledgement,
   limits : RecordMutationLimits,
-  upsert : Bool,
+  operation : RecordEffectOutcomeOperation,
 ) -> Result[RecordUpdateEffectOutcome, RecordMutationIssue] {
   if !mutation_limits_valid(limits) {
     return Err(InvalidLimits)
@@ -38,41 +41,11 @@ fn project_record_update_effect_outcome_for_operation(
     return Err(UncorrelatedResult)
   }
   let (id, revision) = response.records[0]
-  if id.length() > limits.max_identity_bytes ||
-    revision.length() > limits.max_identity_bytes - id.length() {
-    return Err(BudgetExceeded)
-  }
-  let writer = @encode.writer(
-    limits.max_output_bytes,
-    limits.max_output_nodes,
-    limits.max_output_depth,
-  ) catch {
-    _ => return Err(BudgetExceeded)
-  }
-  let document = try {
-    @encode.begin_ordered_object(writer)
-    if upsert {
-      @encode.ordered_key(writer, "action")
-      @encode.string_value(writer, "updated")
-    }
-    @encode.ordered_key(writer, "result")
-    @encode.begin_ordered_object(writer)
-    @encode.ordered_key(writer, "record_id")
-    @encode.string_value(writer, id)
-    @encode.ordered_key(writer, "revision")
-    @encode.string_value(writer, revision)
-    @encode.end_object(writer)
-    @encode.ordered_key(writer, "state")
-    @encode.string_value(writer, "applied")
-    @encode.end_object(writer)
-    @encode.finish_document(writer)
-  } catch {
-    _ => {
-      @encode.cancel_writer(writer)
-      return Err(BudgetExceeded)
-    }
-  }
-  Ok({ request, response, document, })
+  encode_record_effect_outcome(id, revision, operation, limits).map(document => {
+    request,
+    response,
+    document,
+  })
 }
 
 ///|

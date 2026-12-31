@@ -200,12 +200,12 @@ pub fn native_host_complete(
       raise Physical(InvalidCharge)
     }
     let retention = if run.streaming_output {
-      guard p.sealed_file_bytes is Some(bytes) else {
+      guard p.detail.sealed_file_bytes is Some(bytes) else {
         raise Physical(InvalidCharge)
       }
-      p.retention - p.file_capacity + bytes
+      p.retained_bytes - p.detail.file_capacity + bytes
     } else {
-      p.retention
+      p.retained_bytes
     }
     p.holding = Some(
       match @resources.retain_allocation(p.ledger, p.reservation, retention) {
@@ -225,7 +225,7 @@ pub fn native_host_complete(
         p.source = Some(native_host_source_capture_source(capture))
         p.observation = Some(value)
         match @resources.settle_reservation(p.ledger, p.reservation) {
-          Ok(_) => p.completed = true
+          Ok(_) => p.detail.completed = true
           Err(issue) => raise Physical(issue)
         }
       }
@@ -325,7 +325,7 @@ pub fn native_host_captured_source(
     if p.closed {
       raise Physical(InvalidCharge)
     }
-    if p.completed {
+    if p.detail.completed {
       guard p.source is Some(source) &&
         p.observation is Some(expected) &&
         physical_equal(expected, observation) else {
@@ -384,7 +384,7 @@ pub fn native_host_source_capture(
     if p.closed {
       raise Physical(InvalidCharge)
     }
-    if p.completed {
+    if p.detail.completed {
       guard p.capture is Some(capture) &&
         p.observation is Some(expected) &&
         physical_equal(expected, observation) else {

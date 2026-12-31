@@ -238,6 +238,36 @@ pub fn prepare_row_acquisition(
 }
 
 ///|
+pub(all) enum ObservedRowAcquisitionIssue {
+  ForeignObservedView
+  Acquisition(RowHostIssue)
+}
+
+///|
+/// Verify the regenerated provider view in the original declaration's
+/// carrier identity domain, then admit the unchanged checked acquisition.
+pub fn prepare_observed_row_acquisition(
+  declaration : RowDeclaration,
+  observed : RowDeclaration,
+  original : RowDeclaredView,
+  requirement : @planning.QueryRequirement,
+  query_contract : String,
+  evidence_contract : String,
+) -> Result[RowAcquisition, ObservedRowAcquisitionIssue] {
+  guard row_declaration_view(observed, original.source_ref) is Some(view) &&
+    view.carrier_schema_cid == original.carrier_schema_cid else {
+    return Err(ForeignObservedView)
+  }
+  prepare_row_acquisition(
+    declaration,
+    requirement,
+    query_contract,
+    evidence_contract,
+    read_limits=None,
+  ).map_err(issue => Acquisition(issue))
+}
+
+///|
 /// The common selection/custody owner for either a generated neutral view or
 /// an existing provider declaration already bound to the checked requirement.
 pub fn prepare_declared_row_acquisition(

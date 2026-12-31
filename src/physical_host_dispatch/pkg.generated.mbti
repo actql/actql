@@ -65,6 +65,8 @@ pub fn dispatch_driver_pending(DispatchDriver) -> Bool
 
 pub fn dispatch_driver_run(DispatchDriver) -> @physical_strategy_host.CapturedDAG
 
+pub fn[T, E] dispatch_estimate_installation_current(T, T, E?, @physical_strategy_host.CapturedDAG) -> Bool
+
 pub fn dispatch_ticket_revision(DispatchTicket) -> @physical_strategy_host.StrategyRevision
 
 pub fn dispatch_ticket_task(DispatchTicket) -> Int32

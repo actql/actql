@@ -1,21 +1,16 @@
 ///|
-priv struct NativePhysical {
-  ledger : @resources.Ledger
-  reservation : @resources.Reservation
-  retention : Int64
+priv struct NativePhysicalOutput {
   file_capacity : Int64
   mut sealed_file_bytes : Int64?
-  scratch : Int64
-  release_confirmed : () -> Bool
-  mut settled : Bool
-  mut closed : Bool
   mut completed : Bool
-  mut holding : @resources.Holding?
-  mut dag : (@strategy.CapturedDAG, Int32)?
-  mut capture : @acquisition_host.NativeHostSourceCapture?
-  mut source : @query.CapturedInputSource?
-  mut observation : @duckdb_query.DuckDBNativeObservation?
 }
+
+///|
+type NativePhysical = DuckDBAcquisitionPhysical[
+  @acquisition_host.NativeHostSourceCapture,
+  @duckdb_query.DuckDBNativeObservation,
+  NativePhysicalOutput,
+]
 
 ///|
 /// The selected receiver's batch window is DATA, not cumulative read capacity.
@@ -180,14 +175,16 @@ fn open_native_physical(
         physical: Some({
           ledger,
           reservation,
-          retention: capacity.retained_bytes + file_bytes,
-          file_capacity: file_bytes,
-          sealed_file_bytes: None,
-          scratch: capacity.execution_bytes,
+          retained_bytes: capacity.retained_bytes + file_bytes,
+          cleanup_execution_bytes: capacity.execution_bytes,
           release_confirmed,
+          detail: {
+            file_capacity: file_bytes,
+            sealed_file_bytes: None,
+            completed: false,
+          },
           settled: false,
           closed: false,
-          completed: false,
           holding: None,
           dag: None,
           capture: None,
@@ -237,26 +234,7 @@ pub fn native_host_physical_settle(
   confirmed : Bool,
 ) -> Unit raise NodeHostFailure {
   guard run.physical is Some(p) else { raise Physical(InvalidCharge) }
-  if p.settled {
-    return
-  }
-  let result = if !confirmed {
-    @resources.mark_cleanup_pending(p.ledger, p.reservation)
-  } else {
-    @resources.settle_execution_reservation(
-      p.ledger,
-      p.reservation,
-      remaining_execution=if p.closed { 0L } else { p.scratch },
-    )
-  }
-  match result {
-    Ok(_) =>
-      if confirmed {
-        p.settled = true
-        refresh_native_physical(run)
-      }
-    Err(issue) => raise Physical(issue)
-  }
+  p.settle(confirmed)
 }
 
 ///|
@@ -268,7 +246,7 @@ pub fn native_host_open_dag(
 ) -> @strategy.CapturedDAG raise NodeHostFailure {
   guard run.physical is Some(p) &&
     !p.closed &&
-    p.completed &&
+    p.detail.completed &&
     p.dag is None &&
     p.holding is Some(_) else {
     raise Physical(InvalidCharge)
@@ -296,71 +274,23 @@ pub fn native_host_retain_captured_task(
   task : Int32,
   observation : @duckdb_query.DuckDBNativeObservation,
 ) -> Unit raise NodeHostFailure {
-  guard run.physical is Some(p) &&
-    !p.closed &&
-    p.completed &&
-    p.dag is None &&
-    p.holding is Some(holding) &&
-    p.source is Some(source) &&
-    p.observation is Some(expected) &&
-    physical_equal(expected, observation) &&
-    physical_equal(p.ledger, @strategy.captured_dag_ledger(dag)) &&
-    @strategy.captured_task_source_matches(dag, task, source) else {
+  guard run.physical is Some(p) && p.detail.completed else {
     raise Physical(InvalidCharge)
   }
-  match
-    @strategy.retain_captured_task_allocation(
-      dag,
-      task,
-      holding,
-      // Closing a DAG cannot release storage still exposed by the issuer's
-      // source/evidence handle. Native close and external cleanup are separate.
-      release_confirmed=fn() { p.closed && (p.release_confirmed)() },
-    ) {
-    Ok(_) => {
-      p.dag = Some((dag, task))
-      p.holding = None
-    }
-    Err(issue) => raise Physical(issue)
-  }
+  p.retain_captured_task(dag, task, observation)
 }
 
 ///|
 fn close_native_physical(run : NativeNodeRun) -> Unit {
   guard run.physical is Some(p) && !p.closed else { return }
-  p.closed = true
-  p.source = None
-  p.capture = None
-  p.observation = None
-  if p.dag is Some((dag, task)) {
-    @strategy.close_captured_task_output(dag, task)
-  }
-  refresh_native_physical(run)
-}
-
-///|
-fn refresh_native_physical(run : NativeNodeRun) -> Unit {
-  guard run.physical is Some(p) && p.closed else { return }
-  if p.dag is Some((dag, _)) {
-    @strategy.refresh_captured_retention(dag)
-  }
-  if !p.settled || !(p.release_confirmed)() {
-    if @resources.reservation_open(p.reservation) {
-      @resources.mark_cleanup_pending(p.ledger, p.reservation) |> ignore
-    }
-    return
-  }
-  if p.holding is Some(holding) {
-    @resources.release_allocation(p.ledger, holding) |> ignore
-    p.holding = None
-  }
-  if @resources.reservation_open(p.reservation) {
-    @resources.settle_reservation(p.ledger, p.reservation) |> ignore
-  }
+  p.close()
+  p.refresh()
 }
 
 ///|
 #export_name("nativeHostPhysicalRefresh")
 pub fn native_host_physical_refresh(run : NativeNodeRun) -> Unit {
-  refresh_native_physical(run)
+  if run.physical is Some(p) {
+    p.refresh()
+  }
 }

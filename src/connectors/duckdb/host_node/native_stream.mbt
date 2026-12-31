@@ -73,10 +73,10 @@ pub fn native_host_stream_retain(
   let (_, bytes, _, _) = @execution.output_stream_identity(token.receipt)
   if run.physical is Some(p) {
     if p.closed ||
-      p.completed ||
-      p.sealed_file_bytes is Some(_) ||
+      p.detail.completed ||
+      p.detail.sealed_file_bytes is Some(_) ||
       bytes < 0 ||
-      bytes.to_int64() > p.file_capacity {
+      bytes.to_int64() > p.detail.file_capacity {
       raise Physical(InvalidCharge)
     }
   }
@@ -95,7 +95,7 @@ pub fn native_host_stream_retain(
       // body before attaching its live binding. Do not reduce the reservation
       // yet: failed completion still owns the complete cleanup responsibility.
       if run.physical is Some(p) {
-        p.sealed_file_bytes = Some(bytes.to_int64())
+        p.detail.sealed_file_bytes = Some(bytes.to_int64())
       }
       handle
     }

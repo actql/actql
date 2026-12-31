@@ -42,6 +42,61 @@ pub fn recover_catalog_observation(
 }
 
 ///|
+fn check_catalog_describe_inventory(
+  count : Int32,
+  describe_bytes : Array[Bytes?],
+  outcomes : Array[Int32],
+  describe_use_cids : Array[String?],
+  describe_response_sha256 : Array[String?],
+) -> Result[Unit, CatalogObservationRecoveryIssue] {
+  if describe_bytes.length() != count ||
+    outcomes.length() != count ||
+    describe_use_cids.length() != count ||
+    describe_response_sha256.length() != count {
+    Err(InvalidInventory)
+  } else {
+    Ok(())
+  }
+}
+
+///|
+fn recover_catalog_describes(
+  sync : CatalogSync,
+  describe_bytes : Array[Bytes?],
+  outcomes : Array[Int32],
+  describe_response_sha256 : Array[String?],
+  describe_limits : DescribeLimits,
+) -> Result[Unit, CatalogObservationRecoveryIssue] {
+  let count = sync.listing.selected.length()
+  for index in 0..<count {
+    let bytes = describe_bytes[index]
+    match (bytes, describe_response_sha256[index]) {
+      (Some(body), Some(digest)) if @sha.hex(body) == digest => ()
+      (None, None) => ()
+      _ => return Err(ResponseMismatch)
+    }
+    let name = sync.listing.selected[index].name
+    let outcome = match (outcomes[index], bytes) {
+      (1, Some(body)) =>
+        catalog_sync_describe(sync, name, body, describe_limits)
+      (2, _) => catalog_sync_unavailable(sync, name, PermissionDenied)
+      (3, _) => catalog_sync_unavailable(sync, name, RateLimited)
+      (4, _) => catalog_sync_unavailable(sync, name, ProviderUnavailable)
+      (5, _) => catalog_sync_unavailable(sync, name, TransportInterrupted)
+      (6, _) => catalog_sync_unavailable(sync, name, InvalidMetadata)
+      (7, _) => catalog_sync_unavailable(sync, name, Cancelled)
+      (8, _) => catalog_sync_unavailable(sync, name, NotFound)
+      _ => return Err(InvalidInventory)
+    }
+    match outcome {
+      Ok(_) => ()
+      Err(issue) => return Err(Sync(issue))
+    }
+  }
+  finish_catalog_sync(sync).map_err(issue => Sync(issue))
+}
+
+///|
 fn recover_owned_catalog_observation(
   expected_body : String,
   listing_bytes : Bytes,
@@ -59,41 +114,24 @@ fn recover_owned_catalog_observation(
     Ok(value) => value
     Err(issue) => return Err(Listing(issue))
   }
-  let count = listing.selected.length()
-  if describe_bytes.length() != count ||
-    outcomes.length() != count ||
-    describe_use_cids.length() != count ||
-    describe_response_sha256.length() != count {
-    return Err(InvalidInventory)
+  match
+    check_catalog_describe_inventory(
+      listing.selected.length(),
+      describe_bytes,
+      outcomes,
+      describe_use_cids,
+      describe_response_sha256,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let sync = begin_catalog_sync(listing)
-  for index in 0..<count {
-    let name = listing.selected[index].name
-    match (describe_bytes[index], describe_response_sha256[index]) {
-      (Some(bytes), Some(digest)) if @sha.hex(bytes) == digest => ()
-      (None, None) => ()
-      _ => return Err(ResponseMismatch)
-    }
-    let outcome = match (outcomes[index], describe_bytes[index]) {
-      (1, Some(bytes)) =>
-        catalog_sync_describe(sync, name, bytes, describe_limits)
-      (2, _) => catalog_sync_unavailable(sync, name, PermissionDenied)
-      (3, _) => catalog_sync_unavailable(sync, name, RateLimited)
-      (4, _) => catalog_sync_unavailable(sync, name, ProviderUnavailable)
-      (5, _) => catalog_sync_unavailable(sync, name, TransportInterrupted)
-      (6, _) => catalog_sync_unavailable(sync, name, InvalidMetadata)
-      (7, _) => catalog_sync_unavailable(sync, name, Cancelled)
-      (8, _) => catalog_sync_unavailable(sync, name, NotFound)
-      _ => return Err(InvalidInventory)
-    }
-    match outcome {
-      Ok(_) => ()
-      Err(issue) => return Err(Sync(issue))
-    }
-  }
-  match finish_catalog_sync(sync) {
+  match
+    recover_catalog_describes(
+      sync, describe_bytes, outcomes, describe_response_sha256, describe_limits,
+    ) {
     Ok(_) => ()
-    Err(issue) => return Err(Sync(issue))
+    Err(issue) => return Err(issue)
   }
   let observation = match
     prepare_owned_catalog_observation(
@@ -151,40 +189,23 @@ fn recover_owned_named_catalog_observation(
     Ok(value) => value
     Err(issue) => return Err(Listing(issue))
   }
-  let count = names.length()
-  if describe_bytes.length() != count ||
-    outcomes.length() != count ||
-    describe_use_cids.length() != count ||
-    describe_response_sha256.length() != count {
-    return Err(InvalidInventory)
-  }
-  for index in 0..<count {
-    let name = names[index]
-    match (describe_bytes[index], describe_response_sha256[index]) {
-      (Some(bytes), Some(digest)) if @sha.hex(bytes) == digest => ()
-      (None, None) => ()
-      _ => return Err(ResponseMismatch)
-    }
-    let outcome = match (outcomes[index], describe_bytes[index]) {
-      (1, Some(bytes)) =>
-        catalog_sync_describe(sync, name, bytes, describe_limits)
-      (2, _) => catalog_sync_unavailable(sync, name, PermissionDenied)
-      (3, _) => catalog_sync_unavailable(sync, name, RateLimited)
-      (4, _) => catalog_sync_unavailable(sync, name, ProviderUnavailable)
-      (5, _) => catalog_sync_unavailable(sync, name, TransportInterrupted)
-      (6, _) => catalog_sync_unavailable(sync, name, InvalidMetadata)
-      (7, _) => catalog_sync_unavailable(sync, name, Cancelled)
-      (8, _) => catalog_sync_unavailable(sync, name, NotFound)
-      _ => return Err(InvalidInventory)
-    }
-    match outcome {
-      Ok(_) => ()
-      Err(issue) => return Err(Sync(issue))
-    }
-  }
-  match finish_catalog_sync(sync) {
+  match
+    check_catalog_describe_inventory(
+      names.length(),
+      describe_bytes,
+      outcomes,
+      describe_use_cids,
+      describe_response_sha256,
+    ) {
     Ok(_) => ()
-    Err(issue) => return Err(Sync(issue))
+    Err(issue) => return Err(issue)
+  }
+  match
+    recover_catalog_describes(
+      sync, describe_bytes, outcomes, describe_response_sha256, describe_limits,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let observation = match
     prepare_owned_catalog_observation(

@@ -92,36 +92,12 @@ pub fn salesforce_effect_capture_construction_profile(
   api_units : Int32,
   resource_units : Int32,
 ) -> Array[@execution.ExecutionCapacity]? {
-  @salesforce_host.effect_capture_construction_profile(
-    original,
-    {
-      max_input_bytes: preview_bytes,
-      max_nodes: preview_nodes,
-      max_depth: preview_depth,
-    },
-    {
-      max_bytes: list_bytes,
-      max_nodes: list_nodes,
-      max_depth: list_depth,
-      max_resources: list_resources,
-      max_selected: list_selected,
-      max_name_units: list_names,
-    },
-    {
-      max_bytes: describe_bytes,
-      max_nodes: describe_nodes,
-      max_depth: describe_depth,
-      max_fields: describe_fields,
-      max_name_units: describe_names,
-    },
-    observation_bytes,
-    raw_bytes,
-    recovery_bytes,
-    binding_units,
-    fields,
-    field_name_units,
-    api_units,
-    resource_units,
+  salesforce_effect_input_capture_construction_profile(
+    original, preview_bytes, preview_nodes, preview_depth, list_bytes, list_nodes,
+    list_depth, list_resources, list_selected, list_names, describe_bytes, describe_nodes,
+    describe_depth, describe_fields, describe_names, observation_bytes, raw_bytes,
+    recovery_bytes, binding_units, fields, field_name_units, api_units, resource_units,
+    -1,
   )
 }
 

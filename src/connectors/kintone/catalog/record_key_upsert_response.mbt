@@ -137,7 +137,10 @@ pub fn project_record_key_upsert_effect_outcome(
       }
       match
         project_record_create_effect_outcome_for_operation(
-          native, ack, limits, true,
+          native,
+          ack,
+          limits,
+          UpsertCreatedRecord,
         ) {
         Ok(value) => (Some(value), None)
         Err(issue) => return Err(issue)
@@ -149,7 +152,10 @@ pub fn project_record_key_upsert_effect_outcome(
       }
       match
         project_record_update_effect_outcome_for_operation(
-          native, ack, limits, true,
+          native,
+          ack,
+          limits,
+          UpsertUpdatedRecord,
         ) {
         Ok(value) => (None, Some(value))
         Err(issue) => return Err(issue)

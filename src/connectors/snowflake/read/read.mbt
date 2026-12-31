@@ -58,20 +58,13 @@ pub fn prepare_declared_read(
     Ok(value) => value
     Err(issue) => return Err(Host(issue))
   }
-  guard @rows.row_declaration_view(observed, source_ref) is Some(observed_view) &&
-    observed_view.carrier_schema_cid == view.carrier_schema_cid else {
-    return Err(ForeignDeclaration)
-  }
   let acquisition = match
-    @rows.prepare_row_acquisition(
-      declaration,
-      requirement,
-      query_contract,
-      evidence_contract,
-      read_limits=None,
+    @rows.prepare_observed_row_acquisition(
+      declaration, observed, view, requirement, query_contract, evidence_contract,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Host(issue))
+    Err(ForeignObservedView) => return Err(ForeignDeclaration)
+    Err(Acquisition(issue)) => return Err(Host(issue))
   }
   let projection = match
     @description.prepare_read_projection(

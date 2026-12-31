@@ -269,9 +269,12 @@ pub fn install_duckdb_dispatch_estimates(
   installed : DuckDBDispatchModule,
   policy : DuckDBEstimateModule,
 ) -> Result[Unit, DuckDBEstimateIssue] {
-  if installed.estimate_configuration is Some(_) ||
-    !physical_equal(installed, policy.installed) ||
-    @strategy.strategy_history_count(installed.run) != 0 {
+  if !@host.dispatch_estimate_installation_current(
+      installed,
+      policy.installed,
+      installed.estimate_configuration,
+      installed.run,
+    ) {
     return Err(InvalidConfiguration)
   }
   installed.estimate_configuration = Some(policy.configuration)
