@@ -39,12 +39,14 @@ export const effectInventoryPrograms = [
   'missing-mapping-refusal', 'foreign-mapping-refusal', 'mixed-multistage-approved', 'waiting-cancellation',
   'lost-reply', 'singular-control', 'reviewer-metadata',
 ] as const;
-export type PackedEffectInventoryProgram = typeof effectInventoryPrograms[number] | 'forward-alpha' | 'lost-reply-with-applied-peer';
+export type PackedEffectInventoryProgram = typeof effectInventoryPrograms[number] | 'forward-alpha' |
+  'lost-reply-with-applied-peer' | 'immediate-lost-reply-with-applied-peer';
 export const effectObservationPrograms = [
   'forward-alpha', 'waiting-cancellation', 'lost-reply',
 ] as const satisfies readonly PackedEffectInventoryProgram[];
 export function isEffectInventoryProgram(name: string): name is PackedEffectInventoryProgram {
-  return name === 'forward-alpha' || name === 'lost-reply-with-applied-peer' || effectInventoryPrograms.some(program => program === name);
+  return name === 'forward-alpha' || name === 'lost-reply-with-applied-peer' ||
+    name === 'immediate-lost-reply-with-applied-peer' || effectInventoryPrograms.some(program => program === name);
 }
 type CapturedRow = Readonly<{node_id: string; comment: string}>;
 type Mapping = Readonly<{target: unknown; mappingRef: string}>;
@@ -340,7 +342,8 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
     const metadataReadPrincipals = metadataMode ? [metadataReader, outsider] : undefined;
     async function install(directory: string, ordered: typeof installed) {
       const input: EffectInventoryAdoption = {directory, sites: ordered.map(site => site.originals),
-        artifactDirectory, reviewer: reviewerOriginal, reviewReaders, metadataReadPrincipals};
+        artifactDirectory, reviewer: reviewerOriginal, reviewReaders, metadataReadPrincipals,
+        ...(program === 'immediate-lost-reply-with-applied-peer' && {effectPermission: 'allow'})};
       const selected = await nativeAdoption(setup, input);
       async function reopenOriginal() {
         if (!plural) return;
@@ -709,6 +712,32 @@ async function approved(site: Site, body: string, lost: boolean,
     ...(cold && {cold, occurrenceMarkers: markers}), ...cliReceipt};
 }
 
+async function immediateLostReply(site: Site, members: readonly Site[]): ReturnType<typeof approved> {
+  const body = 'beta lost reply';
+  const rows = [{node_id: site.provider.subjectId, comment: body}];
+  const observations = () => members.map(member => member.observation());
+  const before = observations();
+  const saved = await site.withClient(async client => {
+    const submissionRef = client.newSubmission({nonce: 'immediate-lost-reply-with-applied-peer'});
+    const run = await client.run(program(members.map(member => member.mapping), rows, true),
+      {format: 'json', submissionRef});
+    const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
+    assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
+    assert.equal(state.result_available, false);
+    assert.deepEqual(state.next_action, {effects: ['comment'], kind: 'reconcile'});
+    assert.equal((await client.checkpoints()).items.length, 0);
+    return {submissionRef, runRef: run.ref, runId: state.run_id};
+  });
+  const markers = members.map((member, index) => member.assertSend(before[index].sends, body));
+  assert.deepEqual(members.map(member => member.unconsumedFaults()), [0, 0]);
+  const completed = observations();
+  await site.reopenOriginal();
+  const cold = await site.verifyCold(saved, {status: 'needs_reconciliation'}, markers);
+  assert.deepEqual(observations(), completed, 'Cold attach preserves both original dispatches without borrowing credentials');
+  const sends = completed.reduce((total, value, index) => total + value.sends - before[index].sends, 0);
+  return {...saved, rows, occurrenceMarker: markers[0], occurrenceMarkers: markers, sends, coldProviderRequests: 0, cold};
+}
+
 export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePorts) {
   const {program: name} = ports;
   const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-adopted-effect-inventory-'));
@@ -721,7 +750,8 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
     setDefaultCACertificates([...originalCAs, tls.ca.toString('utf8')]);
     const cli = name === 'reviewer-handoff' ? ports.cliHandoff : undefined;
     const metadata = name === 'reviewer-metadata';
-    const mixedLost = name === 'lost-reply-with-applied-peer';
+    const immediate = name === 'immediate-lost-reply-with-applied-peer';
+    const mixedLost = name === 'lost-reply-with-applied-peer' || immediate;
     const mixed = name === 'mixed-multistage-approved' || mixedLost;
     const plural = name !== 'singular-control' && name !== 'reviewer-handoff' && !metadata && name !== 'foreign-mapping-refusal';
     // The authored row names one node. Each independent HTTPS origin owns
@@ -739,6 +769,7 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
         let metadataEvidence;
         if (metadata) metadataEvidence = await reviewerMetadata(site, ports.connect);
         else if (name.endsWith('-refusal')) await refuse(sites, name === 'foreign-mapping-refusal');
+        else if (immediate) runs.push(await immediateLostReply(site, sites));
         else if (mixed) {
           const body = mixedLost ? 'beta lost reply' : 'must never be sent';
           runs.push(await approved(site, body, mixedLost, undefined, undefined, sites));

@@ -11,12 +11,13 @@ export type EffectInventoryReviewer = Readonly<{principal: string; keyId: string
   publicKey: string; mayResolve: boolean}>;
 export type EffectInventoryAdoption = Readonly<{directory: string; artifactDirectory: string;
   sites: readonly EffectInventoryOriginal[]; reviewer?: EffectInventoryReviewer;
-  reviewReaders?: readonly string[]; metadataReadPrincipals?: readonly string[]; reopen?: true}>;
+  reviewReaders?: readonly string[]; metadataReadPrincipals?: readonly string[];
+  effectPermission?: 'allow'; reopen?: true}>;
 export type EffectInventoryAdopted = Readonly<{operatorHome: string; directory: string; principal: string;
   connection: string; accountPath: string; selectedFiles: readonly string[]}>;
 
 async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactDirectory, reviewer, reviewReaders,
-  metadataReadPrincipals, reopen}: EffectInventoryAdoption): Promise<EffectInventoryAdopted> {
+  metadataReadPrincipals, effectPermission, reopen}: EffectInventoryAdoption): Promise<EffectInventoryAdopted> {
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli, 'Supply the Native adopter from the selected Local runtime');
@@ -56,7 +57,7 @@ async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactD
   const providerAccess = originals.flatMap(({input, site}) => {
     const providerConnection = `github:${new URL(site.apiOrigin).host}/${site.owner}/${site.repo}`;
     const providerConnectionScope = {any_of: [providerConnection]};
-    return [{...permission(`effect-write-${input.name}`, 'issue_comments', 'effect'), outcome: 'delegate', connection: providerConnectionScope},
+    return [{...permission(`effect-write-${input.name}`, 'issue_comments', 'effect'), outcome: effectPermission ?? 'delegate', connection: providerConnectionScope},
       {...permission(`target-read-${input.name}`, 'issues', 'read'), connection: providerConnectionScope, resource: {any_of: ['issue_comments', 'issues']}}];
   });
   const reviewerAccess = reviewer === undefined ? [] : [{
