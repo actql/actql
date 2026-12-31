@@ -562,13 +562,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   }
   guard bodies.length() == count else { return Err(RecoveredFileSelection) }
   let routes = @local.request_model_recovery_source_routes(
-    parent,
-    input,
-    request,
-    definition,
-    program,
-    occurrences,
-    (subject, facts) => source.0.requirement_for(subject, facts),
+    parent, input, request, definition, program, occurrences, bodies,
   )
   guard routes is Some((occurrences, originals, has_query)) else {
     return Err(RecoveredFileSelection)

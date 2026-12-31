@@ -1123,7 +1123,8 @@ pub fn[I] request_model_recovery_direct_occurrences(
 }
 
 ///|
-/// Reopen the retained input originals without replacing checked coordinates.
+/// Reconstruct only the Source original named by each authenticated capture.
+/// The current Catalog supplies the receiving capability after this choice.
 pub fn[I] request_model_recovery_source_routes(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -1131,29 +1132,55 @@ pub fn[I] request_model_recovery_source_routes(
   definition : @publication.PublicationContract,
   prepared : @publication_host.PreparedClientProgram,
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
-  requirement_for : (
-    @checked.SourceExecutionSubject,
-    @planning.QuerySourceEvidenceFacts,
-  ) -> ModelSourceRequirement?,
+  bodies : ArrayView[Bytes],
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
   Array[@sourceviews.SourceAcquisitionRoute],
   Bool,
 )? {
-  // The saved capture read may have called the Host since occurrence selection.
   guard request_model_recovery_ledger(owner, input, request, definition)
-    is Ok(_) else {
+    is Ok(_) &&
+    @publication_host.client_direct_acquisition_occurrences_match_program(
+      occurrences, prepared,
+    ) &&
+    bodies.length() ==
+    @publication_host.client_direct_acquisition_occurrence_count(occurrences) else {
     return None
   }
-  let routes = collect_request_source_routes(
-    prepared,
-    request,
-    occurrences,
-    Some(requirement_for),
-    _ => (),
-    route => Some(route),
-  ) catch {
-    _ => return None
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let routes = []
+  for slot, body in bodies {
+    guard @publication_host.client_direct_acquisition_occurrence_at(
+        occurrences, slot,
+      )
+      is Some((stage, input, _)) &&
+      stored_model_source_kind(body) is Some(kind) else {
+      return None
+    }
+    match kind {
+      StoredWhole => {
+        guard installed_complete_source_input(
+            graph,
+            stage,
+            input,
+            1000000,
+            ForeignOriginal,
+          )
+          is Ok(@sourceviews.WholeInputRoute(original)) else {
+          return None
+        }
+        routes.push(@sourceviews.WholeInputRoute(original))
+      }
+      StoredQuery => {
+        guard @publication_host.prepare_client_query_acquisition(
+            prepared, stage, input,
+          )
+          is Ok(original) else {
+          return None
+        }
+        routes.push(@sourceviews.QueryRoute(original))
+      }
+    }
   }
   Some((occurrences, routes, model_source_query_count(routes) > 0))
 }

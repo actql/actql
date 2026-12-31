@@ -248,7 +248,7 @@ fn prepare_query_model_waiting_source_capture(
       (key, value) in [
         ("source_evidence", @publication.run_evidence_value_json(evidence)),
         ("started_at", started),
-        ("version", MODEL_QUERY_CAPTURE_VERSION),
+        ("version", @local.MODEL_QUERY_SOURCE_STORAGE_VERSION),
       ] {
       @encode.key(writer, key)
       @encode.string_value(writer, value)
@@ -274,9 +274,6 @@ fn prepare_query_model_waiting_source_capture(
     _ => Err(Start(FileWorkControlQuote))
   }
 }
-
-///|
-const MODEL_QUERY_CAPTURE_VERSION = "actql-model-query-source-capture/0.1"
 
 ///|
 /// The authenticated holding from the waiting Model. Its row receiver and
@@ -325,7 +322,8 @@ fn read_waiting_model_query_source(
       "rows", "source_evidence", "started_at", "version",
     ])
     is Ok(fields) &&
-    epoch_text(fields, "version") == Some(MODEL_QUERY_CAPTURE_VERSION) &&
+    epoch_text(fields, "version") ==
+    Some(@local.MODEL_QUERY_SOURCE_STORAGE_VERSION) &&
     epoch_text(fields, "binding") == Some(binding) &&
     epoch_text(fields, "requirement_cid") is Some(requirement_cid) &&
     epoch_text(fields, "descriptor") is Some(descriptor) &&

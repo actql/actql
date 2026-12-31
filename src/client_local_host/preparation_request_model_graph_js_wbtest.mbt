@@ -3152,7 +3152,7 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
         f.definition,
         materials.prepared,
         occurrences,
-        (_, _) => Some(CompleteInput),
+        [snapshot_wire][:],
       )
       is Some(
         (occurrences, [@sourceviews.WholeInputRoute(restored_original)], false),
@@ -4822,8 +4822,17 @@ fn request_captured_models_original_case(
     let original = request_model_recovery_direct_occurrences(
       saved, saved_input, request, definition, prepared,
     ).unwrap()
-    selected_positions.val = 0
-    let select = requirement_for
+    let saved_bodies = sources.map(route => {
+      @utf8.encode(
+        "{\"binding\":\"original\"" +
+        @utf8.decode_lossy(
+          match route {
+            @sourceviews.WholeInputRoute(_) => stored_whole_source_suffix
+            @sourceviews.QueryRoute(_) => stored_query_source_suffix
+          },
+        ),
+      )
+    })
     assert_true(
       request_model_recovery_source_routes(
         saved,
@@ -4832,12 +4841,13 @@ fn request_captured_models_original_case(
         definition,
         prepared,
         original,
-        select,
+        saved_bodies[:],
       )
       is None,
     )
-    assert_eq(selected_positions.val, 0)
     let before = @resources.ledger_usage(saved.ledger)
+    let corrupt = saved_bodies.copy()
+    corrupt[position] = @utf8.encode("{}")
     assert_true(
       request_model_recovery_source_routes(
         saved,
@@ -4846,18 +4856,23 @@ fn request_captured_models_original_case(
         definition,
         prepared,
         original,
-        (_, _) => None,
+        corrupt[:],
       )
       is None,
     )
     assert_eq(@resources.ledger_usage(saved.ledger), before)
     guard request_model_recovery_source_routes(
-        saved, saved_input, request, definition, prepared, original, select,
+        saved,
+        saved_input,
+        request,
+        definition,
+        prepared,
+        original,
+        saved_bodies[:],
       )
       is Some((restored, restored_routes, true)) else {
-      fail("expected the same mixed bindings on recovery")
+      fail("expected the original saved kinds in both receiving positions")
     }
-    assert_eq(selected_positions.val, 2)
     assert_eq(restored_routes.length(), sources.length())
     for index, route in restored_routes {
       assert_eq(route is @sourceviews.WholeInputRoute(_), index == position)

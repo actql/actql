@@ -58,6 +58,8 @@ import {
 // Values
 pub const INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS : Int32 = 30000
 
+pub const MODEL_QUERY_SOURCE_STORAGE_VERSION : String = "actql-model-query-source-capture/0.1"
+
 pub fn[I] abort_request_preparation_after_cleanup(ClientRequestPreparation[I]) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn accounted_client_source_capture_cleanup_pending(ClientAccountedSourceCapture) -> Bool
@@ -1676,7 +1678,7 @@ pub fn request_model_recovery_material_capacity(String, @decode_core.SubtreeCons
 
 pub fn request_model_recovery_program_capacity(@stage_syntax.ProgramConstructorInventory, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn[I] request_model_recovery_source_routes(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, (@program_check.SourceExecutionSubject, @query_planning.QuerySourceEvidenceFacts) -> ModelSourceRequirement?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool)?
+pub fn[I] request_model_recovery_source_routes(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ArrayView[Bytes]) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool)?
 
 pub fn[I] request_original_static_plan_wire(ClientRequestOriginalExplanation[I], inspect_installed? : Bool) -> Result[String, ClientOriginalExplanationCaptureIssue]
 

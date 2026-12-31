@@ -18,6 +18,43 @@ pub struct ClientWholeSourceSnapshot {
 const MODEL_WHOLE_SOURCE_STORAGE_VERSION = "actql-installed-model-whole-source-storage/0.1"
 
 ///|
+pub const MODEL_QUERY_SOURCE_STORAGE_VERSION = "actql-model-query-source-capture/0.1"
+
+///|
+priv enum StoredModelSourceKind {
+  StoredWhole
+  StoredQuery
+}
+
+///|
+let stored_whole_source_suffix : Bytes = @utf8.encode(
+  ",\"version\":\"" + MODEL_WHOLE_SOURCE_STORAGE_VERSION + "\"}",
+)
+
+///|
+let stored_query_source_suffix : Bytes = @utf8.encode(
+  ",\"version\":\"" + MODEL_QUERY_SOURCE_STORAGE_VERSION + "\"}",
+)
+
+///|
+// This is the final member in both canonical SourceCapture writers. The
+// caller already holds the authenticated original Store body. The chosen
+// decoder still checks the complete document, binding and original receipt.
+fn stored_model_source_kind(body : Bytes) -> StoredModelSourceKind? {
+  let whole_start = body.length() - stored_whole_source_suffix.length()
+  if whole_start >= 0 && body[whole_start:] == stored_whole_source_suffix[:] {
+    Some(StoredWhole)
+  } else {
+    let query_start = body.length() - stored_query_source_suffix.length()
+    if query_start >= 0 && body[query_start:] == stored_query_source_suffix[:] {
+      Some(StoredQuery)
+    } else {
+      None
+    }
+  }
+}
+
+///|
 /// Copy only the rows of this original checked Whole capture. Quote the
 /// row copy and the exact escaped representation before constructing them.
 pub fn capture_client_whole_source_snapshot(
