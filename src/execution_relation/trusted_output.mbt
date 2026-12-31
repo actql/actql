@@ -197,7 +197,6 @@ fn start_trusted_output_preparation(
     return Err(InvalidLimits)
   }
   let owner = completion_preparation_owner(generated)
-  let prepared = @lower.bound_preparation(owner)
   let input_bindings = []
   if target is Input(_) && inputs is None && !verified_managed_inputs {
     // An input-only completion must retain the exact receiving authority;
@@ -208,54 +207,43 @@ fn start_trusted_output_preparation(
     if inputs.length() > max_entries {
       return Err(Limit)
     }
-    let expected_input_count = match generated.selected_step {
-      Some(step) =>
-        @lower.node_at(prepared, step)
-        .map(node => @lower.node_input_count(node))
-        .unwrap_or(-1)
-      None => @lower.preparation_input_count(prepared)
-    }
-    if inputs.length() != expected_input_count {
+    if inputs.length() != generated.input_origins.length() {
       return Err(ForeignInputs)
     }
     for index, input in inputs {
+      let origin = generated.input_origins[index]
       match input.value {
         RelationInput(input) => {
-          let exact = match generated.selected_step {
-            Some(step) =>
-              producer_read_matches_operation_input(input, owner, step, index)
-            None =>
-              physical_equal(input.bound.receiver, owner) &&
-              input.bound.input_index == index &&
-              producer_read_available(input)
-          }
-          if !exact {
+          if !fixed_relation_read_has_task_input(
+              CompletedRelation(input),
+              owner,
+              origin,
+            ) ||
+            !producer_read_available(input) {
             return Err(ForeignInputs)
           }
           input_bindings.push(input.bound.identity)
         }
         SuppliedRelationInput(input) => {
-          let exact = match generated.selected_step {
-            Some(step) =>
-              supplied_relation_read_matches_operation_input(
-                input, owner, step, index,
-              )
-            None => supplied_relation_read_matches_input(input, owner, index)
-          }
-          if !exact {
+          if !fixed_relation_read_has_task_input(
+              SuppliedRelation(input),
+              owner,
+              origin,
+            ) ||
+            !supplied_relation_read_available(input) {
             return Err(ForeignInputs)
           }
           input_bindings.push(supplied_relation_read_identity(input))
         }
         CarrierInput(input) => {
-          let exact = match generated.selected_step {
-            Some(step) =>
+          let exact = match origin {
+            OperationOperand(step, port) =>
               @managed_carrier.producer_read_reference_matches_operation_input(
-                input, owner, step, index,
+                input, owner, step, port,
               )
-            None =>
+            DeclaredInput(port) =>
               @managed_carrier.producer_read_reference_matches_input(
-                input, owner, index,
+                input, owner, port,
               )
           }
           if !exact {
@@ -326,14 +314,7 @@ pub fn trusted_output_metadata_demand(
     completion_preparation_schema(preparation, target) is Some(schema) else {
     return None
   }
-  let prepared = @lower.bound_preparation(
-    completion_preparation_owner(preparation),
-  )
-  let inputs = match preparation.selected_step {
-    Some(step) =>
-      @lower.node_at(prepared, step).map(@lower.node_input_count).unwrap_or(0)
-    None => @lower.preparation_input_count(prepared)
-  }
+  let inputs = preparation.input_origins.length()
   let mut bytes = @schema.field_reference_name_bytes(schema).to_int64()
   let mut offset = 0
   while offset < id.length() {

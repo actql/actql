@@ -73,14 +73,7 @@ fn validate_carrier_completion_target(
       Err(_) => return Err(Limit)
     }
   }
-  let input_count = match preparation.selected_step {
-    Some(step) =>
-      @lower.node_at(prepared, step)
-      .map(node => @lower.node_input_count(node))
-      .unwrap_or(max_entries + 1)
-    None => @lower.preparation_input_count(prepared)
-  }
-  if input_count > max_entries {
+  if preparation.input_origins.length() > max_entries {
     return Err(Limit)
   }
   let kind = @carrier.kind(carrier)
@@ -148,30 +141,9 @@ pub fn[P] prepare_carrier_managed_completion_port_with_inputs(
   // a partial prefix must never become successful provenance.
   let selected_inputs = inputs.unwrap_or([])
   if inputs is Some(_) {
-    let expected_input_count = match preparation.selected_step {
-      Some(step) =>
-        @lower.node_at(@lower.bound_preparation(owner), step)
-        .map(node => @lower.node_input_count(node))
-        .unwrap_or(-1)
-      None => @lower.preparation_input_count(@lower.bound_preparation(owner))
-    }
     if selected_inputs.length() > max_entries ||
-      selected_inputs.length() != expected_input_count {
+      !managed_completion_inputs_match(preparation, profile, selected_inputs) {
       return Err(ForeignInputs)
-    }
-    for index, input in selected_inputs {
-      let exact = match preparation.selected_step {
-        Some(step) =>
-          managed_input_binding_matches_operation_input(
-            input, owner, step, index,
-          )
-        None => managed_input_binding_matches_input(input, owner, index)
-      }
-      if !exact ||
-        managed_input_binding_profile_cid(input) !=
-        managed_execution_profile_cid(profile) {
-        return Err(ForeignInputs)
-      }
     }
   } else {
     let prepared = @lower.bound_preparation(owner)

@@ -6,6 +6,7 @@ struct CompletionPreparation {
   contracts : RegisteredRelationContracts
   sequence : @lower.PreparedSequence
   retained_ids : Array[String]
+  input_origins : ArrayView[TaskInputOrigin]
   selected_step : Int32?
   selected_terminal_step : Int32?
   // The checked byte-generation verifier, not the internal sort, completes
@@ -44,6 +45,7 @@ pub fn prepare_completion(
     contracts,
     sequence,
     retained_ids: retained_ids.copy(),
+    input_origins: declared_completion_input_origins(@lower.sequence_owner(sequence)),
     selected_step: None,
     selected_terminal_step: None,
     serialization_output: None,
@@ -56,10 +58,24 @@ pub fn prepare_completion(
 pub fn generated_completion_preparation(
   generated : GeneratedSequence,
 ) -> CompletionPreparation {
+  let owner = generated_sequence_owner(generated)
+  let origins = match generated.selected_steps {
+    Some([step]) => operation_completion_input_origins(owner, step)
+    _ => declared_completion_input_origins(owner)
+  }
+  completion_preparation_with_origins(generated, origins)
+}
+
+///|
+fn completion_preparation_with_origins(
+  generated : GeneratedSequence,
+  origins : ArrayView[TaskInputOrigin],
+) -> CompletionPreparation {
   {
     contracts: generated.contracts,
     sequence: generated.sequence,
     retained_ids: generated.retained_ids,
+    input_origins: origins,
     selected_step: match generated.selected_steps {
       Some([step]) => Some(step)
       _ => None
@@ -70,6 +86,39 @@ pub fn generated_completion_preparation(
     },
     serialization_output: None,
   }
+}
+
+///|
+fn declared_completion_input_origins(
+  owner : @lower.BoundPrepared,
+) -> ArrayView[TaskInputOrigin] {
+  let count = @lower.preparation_input_count(@lower.bound_preparation(owner))
+  Array::makei(count, index => DeclaredInput(index))[:]
+}
+
+///|
+fn operation_completion_input_origins(
+  owner : @lower.BoundPrepared,
+  step : Int32,
+) -> ArrayView[TaskInputOrigin] {
+  let count = @lower.node_at(@lower.bound_preparation(owner), step)
+    .map(@lower.node_input_count)
+    .unwrap_or(0)
+  Array::makei(count, index => OperationOperand(step, index))[:]
+}
+
+///|
+/// Retain the checked Task's exact authored inputs in receiving slot order. The
+/// checked owner must be the same owner whose output contract is sealed.
+pub fn generated_task_completion_preparation(
+  generated : GeneratedSequence,
+  owner : @lower.BoundPrepared,
+  origins : ArrayView[TaskInputOrigin],
+) -> CompletionPreparation? {
+  guard physical_equal(generated_sequence_owner(generated), owner) else {
+    return None
+  }
+  Some(completion_preparation_with_origins(generated, origins))
 }
 
 ///|

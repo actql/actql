@@ -70,6 +70,7 @@ struct LocalManagedDispatchConfiguration[T] {
   relation_inputs : Array[LocalManagedRelationInput[T]]
   provider_inputs : Array[LocalManagedPreparedInput]
   completion_inputs : Array[@execution.ManagedInputBinding]
+  completion : @execution.CompletionPreparation
   execution : @execution.SequenceExecutionLimits
   measurement : @execution.FixedInputGuardMeasureLimits
   imports : @local.LocalImportLimits
@@ -922,6 +923,10 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     is Some(sequence) else {
     return Err(Configuration(InvalidLimits))
   }
+  guard @execution.generated_task_completion_preparation(sequence, owner, origins)
+    is Some(completion) else {
+    return Err(Execution(ForeignCandidate))
+  }
   let provider = @local.local_module_managed_provider(
     installed.implementation,
     local_task_slot(installed, task),
@@ -1173,6 +1178,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
       relation_inputs,
       provider_inputs,
       completion_inputs,
+      completion,
       execution,
       measurement,
       imports,
@@ -1397,9 +1403,7 @@ pub fn[T] start_local_managed_dispatch(
   let finalization_completed : Ref[@execution.ManagedCompletedOutput[T]?] = Ref(
     None,
   )
-  let finalization_completion_preparation = @execution.generated_completion_preparation(
-    setup.sequence,
-  )
+  let finalization_completion_preparation = setup.completion
   let finalization_progress = fn() -> Int64 {
     (finalization_row.val +
     (if finalization_material.val is Some(_) { 1 } else { 0 }) +
@@ -3513,7 +3517,7 @@ pub fn[T] start_local_managed_dispatch(
       let completion = match
         @execution.prepare_carrier_managed_completion_port_with_inputs(
           @execution.selected_managed_execution_profile(),
-          @execution.generated_completion_preparation(setup.sequence),
+          setup.completion,
           target,
           setup.metadata.completion_entries,
           setup.metadata.name_bytes,
