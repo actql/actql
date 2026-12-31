@@ -63,7 +63,7 @@ fn LocalValuesTaskExecution::result_read(self : Self) -> ValuesResultRead? {
 ///|
 /// An observation of the original Local task table before the selected
 /// receiver is registered. The table remains owned by its original execution.
-struct LocalWholeTaskPreparation {
+struct LocalTaskPreparation {
   run : @strategy.CapturedDAG
   task : Int32
   tasks : Array[LocalValuesTaskExecution?]
@@ -72,8 +72,8 @@ struct LocalWholeTaskPreparation {
 
 ///|
 /// Check the original receiver and lifetime without choosing another task.
-pub fn local_whole_task_preparation_matches(
-  value : LocalWholeTaskPreparation,
+pub fn local_task_preparation_matches(
+  value : LocalTaskPreparation,
   run : @strategy.CapturedDAG,
   task : Int32,
 ) -> Bool {

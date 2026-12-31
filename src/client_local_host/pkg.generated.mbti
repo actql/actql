@@ -1106,13 +1106,13 @@ pub fn[I] issue_request_whole_file_run_materials(ClientRequestPreparation[I], I,
 
 pub fn local_compute_rates(Int64, Int32, Int32, per_row_ms? : Int64, per_wire_byte_ms? : Int64, per_pair_ms? : Int64) -> LocalComputeRates
 
+pub fn local_task_preparation_matches(LocalTaskPreparation, @physical_strategy_host.CapturedDAG, Int32) -> Bool
+
 pub fn local_values_execution_failure_cleanup_pending(LocalValuesExecutionFailure) -> Bool
 
 pub fn local_values_execution_failure_issue(LocalValuesExecutionFailure) -> LocalValuesExecutionIssue
 
 pub fn local_values_execution_failure_task(LocalValuesExecutionFailure) -> Int32?
-
-pub fn local_whole_task_preparation_matches(LocalWholeTaskPreparation, @physical_strategy_host.CapturedDAG, Int32) -> Bool
 
 pub fn logical_observation_record_key(ClientLogicalObservationRecord) -> Result[String, ClientLogicalObservationIssue]
 
@@ -1308,7 +1308,7 @@ pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun,
 
 pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead?, @run_publication_host.ClientKeyedRequestIssue]
 
-pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (ClientInstalledPendingSourceSlot, ClientInstalledManagedRun, @physical_resources.Ledger) -> Result[ClientInstalledPendingCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, keyed~ : ClientInstalledPendingKeyedInput?, scheduled_model~ : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, prepare_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, select_placed? : ((Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?, observe_placed? : (async (Int32) -> Unit noraise)?, compute? : LocalCapturedCompute?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (ClientInstalledPendingSourceSlot, ClientInstalledManagedRun, @physical_resources.Ledger) -> Result[ClientInstalledPendingCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, keyed~ : ClientInstalledPendingKeyedInput?, scheduled_model~ : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, prepare_task~ : ((Int32, LocalTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, select_placed? : ((Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?, observe_placed? : (async (Int32) -> Unit noraise)?, compute? : LocalCapturedCompute?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn prepare_installed_row_create_mapping(@client_row_source_host.RowDeclaration, String, String, Array[@client_row_source_host.RowMappingSource], (Int64, Int64) -> Bool) -> Result[@client_row_source_host.RowMapping, InstalledHttpSourceInstallationIssue]
 
@@ -1320,7 +1320,7 @@ pub fn prepare_installed_site_compute_request(@physical_strategy_host.CapturedDA
 
 pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, serialization? : @run_publication_host.ClientSerializationPlanGraph?, input_only? : Bool, listing_report? : @execution_relation.ExecutionCapacity?, projected_document? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_whole_source_values_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, prepare_task? : ((Int32, LocalWholeTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, select_placed? : ((Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?, observe_placed? : (async (Int32) -> Unit noraise)?, compute? : LocalCapturedCompute?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn prepare_installed_whole_source_values_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, prepare_task? : ((Int32, LocalTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, select_placed? : ((Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?, observe_placed? : (async (Int32) -> Unit noraise)?, compute? : LocalCapturedCompute?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn prepare_local_compute_dispatch(@physical_strategy.CheckedDAG, Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @connector_sdk.FixedComputeCapacity, Int32, managed_providers? : Array[@local.ManagedProvider], inputs? : (@local.LocalImportLimits, Int64?)?, metadata? : @driver.LocalManagedMetadataLimits?, output? : (@local.LocalExportLimits, Int64?)?, work_policy? : @driver.LocalWorkPolicy, compute_capabilities? : Array[@connector_sdk.CapabilityDescription], meter_input_transfers? : Bool) -> Result[(@connector_sdk.CapabilityRegistry, @driver.LocalDispatchPreparation), LocalComputePreparationIssue]
 
@@ -1330,7 +1330,7 @@ pub fn prepare_local_query_requirement(@run_publication_host.PreparedClientProgr
 
 pub fn prepare_local_query_requirement_at_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, registered_rows? : ClientQueryRowBound?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
-pub fn prepare_local_whole_unit_result_export(LocalWholeTaskPreparation, ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32, @physical_strategy_host.CapturedCompletedUnitResults, Int32, Int32, Int32, (@execution_relation.ExecutionCapacity) -> Bool) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue]
+pub fn prepare_local_unit_result_export(LocalTaskPreparation, ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32, @physical_strategy_host.CapturedCompletedUnitResults, Int32, Int32, Int32, (@execution_relation.ExecutionCapacity) -> Bool) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue]
 
 pub fn prepare_multi_captured_effect_installed_ledger(@run_publication_host.PreparedClientEffectComputation, Array[ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
@@ -3866,6 +3866,9 @@ pub(all) enum LocalScheduledModelStep {
   ModelAwaitIo(async () -> Result[Unit, LocalValuesExecutionIssue] noraise)
 }
 
+type LocalTaskPreparation
+pub fn LocalTaskPreparation::borrow_predecessors(Self, @physical_strategy_host.CapturedDAG, Int32) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
+
 pub(all) enum LocalValuesComputeTurn {
   ComputeFinished
   ComputeNextTurn
@@ -3952,9 +3955,6 @@ pub fn LocalWholeNamedResultPreparation::advance(Self, Int32) -> Result[(Bool, I
 pub fn LocalWholeNamedResultPreparation::close(Self) -> Unit
 pub fn LocalWholeNamedResultPreparation::finish(Self) -> Result[@run_publication_host.PublicationOutputExport, LocalValuesResultExportIssue]
 pub fn LocalWholeNamedResultPreparation::inputs_ready(Self) -> Bool
-
-type LocalWholeTaskPreparation
-pub fn LocalWholeTaskPreparation::borrow_predecessors(Self, @physical_strategy_host.CapturedDAG, Int32) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
 
 type LocalWholeUnitResultExport
 pub fn LocalWholeUnitResultExport::close(Self) -> Unit

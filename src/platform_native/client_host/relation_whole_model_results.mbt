@@ -497,7 +497,7 @@ fn NativeClientRelationFileWork::materialize_whole_model_invocation(
 fn NativeClientRelationFileWork::issue_whole_model_producer(
   self : Self,
   managed : @local.ClientInstalledManagedRun,
-  selected : @local.LocalWholeTaskPreparation,
+  selected : @local.LocalTaskPreparation,
   configuration : NativeWholeModelResults,
   plans : Array[@host.ClientInferPlanGraph],
   sources : @host.ClientInferComposedSources,
@@ -554,7 +554,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
   // Record the root before any publication or conversion callback can fail.
   cached[unit] = Some(producer)
   let prepare_export = index => {
-    @local.prepare_local_whole_unit_result_export(
+    @local.prepare_local_unit_result_export(
       selected,
       managed,
       self.prepared,
@@ -725,11 +725,11 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
 }
 
 ///|
-fn NativeClientRelationFileWork::stage_whole_model_results(
+fn NativeClientRelationFileWork::stage_model_result_dependencies(
   self : Self,
   managed : @local.ClientInstalledManagedRun,
   task : Int32,
-  selected : @local.LocalWholeTaskPreparation,
+  selected : @local.LocalTaskPreparation,
   plans : Array[@host.ClientInferPlanGraph],
   sources : Array[@host.ClientInferComposedSources],
   configuration : NativeWholeModelResults,
@@ -742,7 +742,7 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
   funding : NativeWholeModelProducerFunding,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   let run = self.run.unwrap()
-  guard @local.local_whole_task_preparation_matches(selected, run, task) &&
+  guard @local.local_task_preparation_matches(selected, run, task) &&
     self.require_current() is Ok(_) else {
     return Err(OriginalRunNotCurrent)
   }

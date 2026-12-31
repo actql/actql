@@ -1426,6 +1426,38 @@ test "installed plural Query continuation joins SAME original captures exactly o
 }
 
 ///|
+test "saved Query receipts prepare the original Compute receiver" {
+  let value = installed_query_tasks_fixture()
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let prepared_tasks = []
+  let scope = prepare_installed_whole_source_values_scope(
+    value.owner,
+    value.plan.prepared,
+    value.plan.request,
+    value.setup,
+    1,
+    10000,
+    () => true,
+    prepare_task=Some((task, selection) => {
+      guard local_task_preparation_matches(selection, run, task) &&
+        @strategy.captured_task_completed(run, 0) &&
+        @strategy.captured_task_completed(run, 1) else {
+        return Err(MissingOutput)
+      }
+      prepared_tasks.push(task)
+      Ok(())
+    }),
+  ).unwrap()
+  let execution = drive_local_task_execution_scope(scope).unwrap()
+  assert_eq(prepared_tasks, [2])
+  assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
+  assert_true(execution.close())
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
 test "installed Query driver refusal retains original Source and task cleanup" {
   let value = installed_query_tasks_fixture()
   let run = @host_driver.dispatch_driver_run(
@@ -2553,6 +2585,7 @@ async fn check_pending_query_source_cancellation(
   )
   let current = Ref(true)
   let after_source_attempts = Ref(0)
+  let receipts = Ref(0)
   let physical : Array[Int32] = []
   let selected : Array[Int32] = []
   let cleanups : Array[@resources.LedgerUsage] = []
@@ -2618,6 +2651,10 @@ async fn check_pending_query_source_cancellation(
       Ok(OriginalRows(capture))
     },
     _ => MissingOutput,
+    capture_received=Some(() => {
+      receipts.val += 1
+      Ok(())
+    }),
     cleanup_ready=Some(() => {
       for original in value.owner.reads {
         if original is Some(read) &&
@@ -2678,6 +2715,7 @@ async fn check_pending_query_source_cancellation(
   )
   assert_eq(committed, if after_occurrence == 0 { [] } else { [0] })
   assert_eq(notified, committed)
+  assert_eq(receipts.val, committed.length())
   guard result is Err((failure, None)) else {
     fail("the stopped scope cannot return a Compute Result")
   }

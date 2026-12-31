@@ -1,5 +1,5 @@
 ///|
-/// Own the one bridge and finished export borrowed by a Whole Unit's
+/// Own the one bridge and finished export borrowed by an original Unit's
 /// Artifact and every receiver of that Result. The caller owns the Unit pins.
 struct LocalWholeUnitResultExport {
   bridge : @execution.ManagedPublicationBridge[Int32]
@@ -22,8 +22,8 @@ pub(all) enum LocalWholeUnitResultExportIssue {
 /// Prepare the unconsumed receiver's exact producer view. Back the live
 /// bridge, checked projection and export with the original Run's allowance
 /// before copying rows or advancing the Result view.
-pub fn prepare_local_whole_unit_result_export(
-  selected : LocalWholeTaskPreparation,
+pub fn prepare_local_unit_result_export(
+  selected : LocalTaskPreparation,
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -35,7 +35,7 @@ pub fn prepare_local_whole_unit_result_export(
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue] {
   let current = () => {
-    local_whole_task_preparation_matches(selected, selected.run, selected.task) &&
+    local_task_preparation_matches(selected, selected.run, selected.task) &&
     owner.source_free_captured is Some(original) &&
     physical_equal(original, selected.run) &&
     installed_managed_preparation_admission_original(owner, prepared, request)
@@ -46,7 +46,6 @@ pub fn prepare_local_whole_unit_result_export(
     max_rounds > 0 &&
     current() &&
     owner.captured_preparation is Some(plan) &&
-    !plan.whole_sources.is_empty() &&
     @strategy.captured_completed_unit_result_at(results, index) is Some(borrow) else {
     return Err(ForeignOriginal)
   }

@@ -198,6 +198,7 @@ pub fn visit_graph_task_units(CheckedDAG, (Int32, Int32) -> Unit) -> Unit
 // Types and methods
 type BoundSourceDecisions
 pub fn BoundSourceDecisions::at(Self, Int32) -> SourceDecision?
+pub fn BoundSourceDecisions::direct_acquisitions(Self) -> Iter[Int32]
 pub fn BoundSourceDecisions::lookup_left_acquisitions(Self, Int32) -> ArrayView[Int32]?
 pub fn BoundSourceDecisions::receiving(Self, Int32) -> ArrayView[Int32]?
 

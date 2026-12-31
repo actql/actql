@@ -527,7 +527,7 @@ pub fn open_prepared_captured_client_run(
     Ok(value) => value
     Err(issue) => return Err(Ledger(issue))
   }
-  @strategy.open_captured_dag(value.graph, source, ledger).map_err(issue => {
+  @strategy.open_source_inputs_dag(value.graph, [source], ledger).map_err(issue => {
     Run(issue)
   })
 }

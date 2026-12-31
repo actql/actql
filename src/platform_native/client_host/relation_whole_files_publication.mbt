@@ -504,9 +504,26 @@ fn NativeClientRelationFileWork::admit_managed_whole_model_sources(
       self.prepared,
       self.start.request(),
     )
-    is Ok(plan) &&
-    @local.installed_source_captures_match_model_run(plan, run, captures) else {
+    is Ok(plan) else {
     return Err(FileWorkSourceBinding)
+  }
+  match self.source {
+    Managed(_, capture_at, _) => {
+      // A later Task can still owe its input port. The Model uses the
+      // original retained receipt only as Source evidence, not as a port.
+      let ledger = @strategy.captured_dag_ledger(run)
+      for index, source in captures {
+        guard capture_at(index).bind(value => value.original_input(ledger))
+          is Ok(original) &&
+          physical_equal(original, source) else {
+          return Err(FileWorkSourceBinding)
+        }
+      }
+    }
+    RestoredWhole(_) =>
+      if !@local.installed_source_captures_match_model_run(plan, run, captures) {
+        return Err(FileWorkSourceBinding)
+      }
   }
   let bindings : Array[@host.ClientInferComposedSources] = Array(
     capacity=graphs.length(),

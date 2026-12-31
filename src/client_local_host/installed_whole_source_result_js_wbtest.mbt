@@ -878,8 +878,8 @@ fn whole_source_result_publication_fixture(
         10000,
         () => true,
         prepare_task=Some((index, original) => {
-          guard local_whole_task_preparation_matches(original, dag, index) &&
-            !local_whole_task_preparation_matches(original, dag, index + 1) &&
+          guard local_task_preparation_matches(original, dag, index) &&
+            !local_task_preparation_matches(original, dag, index + 1) &&
             !driven.contains(index) else {
             return Err(Fenced)
           }
@@ -892,7 +892,7 @@ fn whole_source_result_publication_fixture(
             }
             unit_results.val = Some(results)
             producer_cut.val = "refused-booking"
-            guard prepare_local_whole_unit_result_export(
+            guard prepare_local_unit_result_export(
                 original,
                 owner,
                 prepared,
@@ -919,7 +919,7 @@ fn whole_source_result_publication_fixture(
               return Err(MissingOutput)
             }
             producer_cut.val = "booked-export"
-            let outcome = prepare_local_whole_unit_result_export(
+            let outcome = prepare_local_unit_result_export(
               original,
               owner,
               prepared,

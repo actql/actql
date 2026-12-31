@@ -265,12 +265,12 @@ fn borrow_local_model_predecessors(
 }
 
 ///|
-pub fn LocalWholeTaskPreparation::borrow_predecessors(
+pub fn LocalTaskPreparation::borrow_predecessors(
   self : Self,
   run : @strategy.CapturedDAG,
   task : Int32,
 ) -> @strategy.CapturedManagedRelationRead? {
-  guard local_whole_task_preparation_matches(self, run, task) else {
+  guard local_task_preparation_matches(self, run, task) else {
     return None
   }
   Some(

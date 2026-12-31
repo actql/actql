@@ -133,6 +133,12 @@ pub fn BoundSourceDecisions::receiving(
 }
 
 ///|
+/// Enumerate the admitted Direct receipts in their original inventory order.
+pub fn BoundSourceDecisions::direct_acquisitions(self : Self) -> Iter[Int32] {
+  self.by_direct.iter()
+}
+
+///|
 /// Open the binding of an existing Direct read slot in its admitted inventory
 /// order. The slot identifies the same entry used by the receiving Tasks.
 pub fn CheckedDAG::direct_source_decision(

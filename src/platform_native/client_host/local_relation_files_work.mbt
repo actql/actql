@@ -783,7 +783,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         let staged_imports = FixedArray::make(units, None)
         prepare_task = Some((task, selection) => {
           match
-            owner.stage_whole_model_results(
+            owner.stage_model_result_dependencies(
               managed, task, selection, graphs, sources, configuration, cached, dependencies,
               staged_imports, quantum, max_rounds, entries, funding,
             ) {
@@ -859,7 +859,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     })
     .map_err(issue => {
       acquisition_failure = Some((issue, None))
-      @local.Fenced
+      match issue {
+        OriginalOperation(_) => @local.Fenced
+        _ => @local.MissingOutput
+      }
     })
   }
   let on_first_compute_yield = if access.source
@@ -955,18 +958,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   }
   let selected_compute = owner.compute.map(compute => {
     compute.tasks(() => current(true) is Ok(_))
-  })
-  let scheduled_model = scheduled_model.map(start => {
-    (task, operations) => {
-      start(task, operations).map(advance => {
-        quantum => {
-          guard owner.whole_evidence is Some(_) else {
-            return Err(@local.Fenced)
-          }
-          advance(quantum)
-        }
-      })
-    }
   })
   let tasks = if pre_captured is Some(_) {
     @local.prepare_installed_whole_source_values_scope(

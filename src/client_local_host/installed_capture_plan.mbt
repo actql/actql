@@ -823,7 +823,7 @@ pub fn open_installed_managed_capture_host(
   }
   guard value.captured_preparation is Some(plan) &&
     plan.configuration is Some(_) &&
-    sources.length() == plan.whole_sources.length() + plan.captures.length() else {
+    sources.length() == installed_plan_source_count(plan) else {
     raise Managed(ForeignOriginal)
   }
   // Bound the snapshot by the retained original occurrence inventory before
@@ -840,39 +840,27 @@ pub fn open_installed_managed_capture_host(
     captured_count=Some(captured.length()),
     bind_compute~,
     (plan, ledger) => {
-      let graph = plan.graph
-      if !plan.whole_sources.is_empty() {
-        for index, input in captured {
-          if prepared_installed_managed_whole_source_capacity(plan, index)
-            is Some(source) {
-            if !@query.captured_source_matches_selected_acquisition(
-                input,
-                source.original,
-              ) {
-              raise Managed(ForeignOriginal)
-            }
-          } else {
-            guard installed_plan_query_capacity(plan, index) is Some(capacity) &&
-              @query.captured_source_matches_query(
-                input,
-                @planning.query_material_owner(
-                  @planning.query_requirement_material(capacity.requirement),
-                ),
-              ) else {
-              raise Managed(ForeignOriginal)
-            }
+      for index, input in captured {
+        if prepared_installed_managed_whole_source_capacity(plan, index)
+          is Some(source) {
+          guard @query.captured_source_matches_selected_acquisition(
+            input, source.original,
+          ) else {
+            raise Managed(ForeignOriginal)
+          }
+        } else {
+          guard installed_plan_query_capacity(plan, index) is Some(capacity) &&
+            @query.captured_source_matches_query(
+              input,
+              @planning.query_material_owner(
+                @planning.query_requirement_material(capacity.requirement),
+              ),
+            ) else {
+            raise Managed(ForeignOriginal)
           }
         }
-        @strategy.open_source_inputs_dag(graph, captured, ledger)
-      } else if captured is [capture] {
-        @strategy.open_captured_dag(graph, capture, ledger)
-      } else {
-        @strategy.open_multi_captured_dag(
-          graph,
-          captured.mapi((index, source) => (index, source)),
-          ledger,
-        )
       }
+      @strategy.open_source_inputs_dag(plan.graph, captured, ledger)
     },
   )
 }
@@ -938,14 +926,9 @@ fn open_installed_managed_capture_host_owned(
     physical_equal(plan.request, request) else {
     raise Managed(ForeignOriginal)
   }
-  let graph = plan.graph
-  let first = if !plan.whole_sources.is_empty() {
-    plan.whole_sources.length() + plan.captures.length()
-  } else {
-    @strategy.graph_captured_prefix(graph)
-  }
-  if first < 1 ||
-    (captured_count is Some(count) && count != first) ||
+  let source_count = installed_plan_source_count(plan)
+  if source_count < 1 ||
+    (captured_count is Some(count) && count != source_count) ||
     !client_local_capacity_plan_matches(
       plan.capacity_plan,
       plan.compute_sequences,
@@ -1009,13 +992,24 @@ fn installed_pending_query_original(
 }
 
 ///|
-fn complete_installed_pending_source_capture(
+priv enum InstalledCheckedSourceReceipt {
+  CheckedQueryRows(Int32, ClientInstalledSourceRead, @row_source_host.RowSourceCapture)
+  CheckedBorrowedQuery(Int32, @query.CapturedInputSource)
+  CheckedWholeRows(
+    ClientInstalledSourceRead,
+    @row_source_host.RowSourceCapture,
+    @query.CapturedInputSource,
+    ArrayView[@environment.SourcePushdownStepDecision]?,
+  )
+}
+
+///|
+fn check_installed_pending_source_receipt(
   owner : ClientInstalledManagedRun,
   run : @strategy.CapturedDAG,
-  task : Int32,
   acquisition : Int32,
   receipt : ClientInstalledPendingCapture,
-) -> Result[Unit, ClientInstalledPendingCaptureIssue] {
+) -> Result[InstalledCheckedSourceReceipt, ClientInstalledPendingCaptureIssue] {
   guard owner.captured_preparation is Some(plan) &&
     owner.source_free_captured is Some(original) &&
     physical_equal(original, run) &&
@@ -1028,33 +1022,30 @@ fn complete_installed_pending_source_capture(
   let capture = match receipt {
     BorrowedInput(requirement, input, holding) => {
       guard decision.delivery is @graph.Completed(port, _) &&
-        port.task == task &&
         prepared_installed_catalog_query_capacity(plan, occurrence)
         is Some(capacity) &&
         physical_equal(capacity.requirement, requirement) &&
         installed_pending_query_original(decision, requirement) is Some(query) &&
         @query.captured_source_matches_query(input, query) &&
-        @resources.holding_available(
-          @strategy.captured_dag_ledger(run),
-          holding,
-        ) else {
+        @resources.holding_available(@strategy.captured_dag_ledger(run), holding) else {
         return Err(PendingCaptureRead)
       }
-      return @strategy.complete_borrowed_captured_acquisition(run, task, input).map_err(issue => {
-          PendingWholeInput(Run(issue))
-        },
-      )
+      return Ok(CheckedBorrowedQuery(port.task, input))
     }
     OriginalRows(capture) => capture
   }
   // Equal data on the same Ledger can come from a different RowRun. Only
   // the Read retained for this occurrence owns the capture being returned.
   guard owner.reads.get(occurrence) is Some(Some(read)) &&
+    require_installed_source_read_current(read) is Ok(_) &&
     read.run is Some(original) else {
     return Err(PendingCaptureRead)
   }
-  let received = match decision.delivery {
-    @graph.Completed(port, _) if port.task == task => {
+  if read.capture is Some(retained) && !physical_equal(retained, capture) {
+    return Err(PendingCaptureRead)
+  }
+  match decision.delivery {
+    @graph.Completed(port, _) => {
       guard installed_plan_query_capacity(plan, occurrence) is Some(capacity) &&
         read.requirement is Some(requirement) &&
         physical_equal(capacity.requirement, requirement) &&
@@ -1062,9 +1053,7 @@ fn complete_installed_pending_source_capture(
         @row_source_host.check_row_query_capture_run(capture, original) else {
         return Err(PendingCaptureRead)
       }
-      @row_source_host.complete_row_capture_task(capture, run, task).map_err(issue => {
-        PendingQueryReceipt(issue)
-      })
+      Ok(CheckedQueryRows(port.task, read, capture))
     }
     @graph.Supply(_) | @graph.OrderedCandidate(_) => {
       guard @row_source_host.check_row_input_capture_run(capture, original)
@@ -1082,12 +1071,10 @@ fn complete_installed_pending_source_capture(
         ) else {
           return Err(PendingCaptureRead)
         }
-        let ordered = @query.captured_ordered_query_input(source)
-        if ordered is Some(_) {
+        if @query.captured_ordered_query_input(source) is Some(_) {
           guard decision.delivery is @graph.OrderedCandidate(candidate) &&
             @row_source_host.row_ordered_capture_matches_take(
-              capture,
-              candidate.take,
+              capture, candidate.take,
             ) else {
             return Err(PendingCaptureRead)
           }
@@ -1101,23 +1088,57 @@ fn complete_installed_pending_source_capture(
             Some(steps)
           }
         }
+        Ok(CheckedWholeRows(read, capture, source, order_residual))
+      })
+    }
+    _ => Err(PendingCapturePlan)
+  }
+}
+
+///|
+fn InstalledCheckedSourceReceipt::retain_original(self : Self) -> Unit {
+  match self {
+    CheckedQueryRows(_, read, capture) | CheckedWholeRows(read, capture, _, _) =>
+      read.capture = Some(capture)
+    CheckedBorrowedQuery(_) => ()
+  }
+}
+
+///|
+fn complete_installed_pending_source_capture(
+  owner : ClientInstalledManagedRun,
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  acquisition : Int32,
+  receipt : ClientInstalledPendingCapture,
+) -> Result[Unit, ClientInstalledPendingCaptureIssue] {
+  check_installed_pending_source_receipt(owner, run, acquisition, receipt).bind(checked => {
+    let supplied = match checked {
+      CheckedQueryRows(receiver, _, capture) if receiver == task =>
+        @row_source_host.complete_row_capture_task(capture, run, task).map_err(issue => {
+          PendingQueryReceipt(issue)
+        })
+      CheckedBorrowedQuery(receiver, input) if receiver == task =>
+        @strategy.complete_borrowed_captured_acquisition(run, task, input).map_err(issue => {
+          PendingWholeInput(Run(issue))
+        })
+      CheckedWholeRows(_, capture, source, order_residual) =>
         @strategy.complete_planned_captured_source(
           run, task, acquisition, source, order_residual~,
         )
         .map_err(issue => PendingWholeInput(Run(issue)))
         .bind(_ => {
-          if ordered is Some(_) {
+          if @query.captured_ordered_query_input(source) is Some(_) {
             @row_source_host.check_row_input_compute_binding(capture, run, task)
             .map_err(issue => PendingQueryReceipt(issue))
           } else {
             Ok(())
           }
         })
-      })
+      _ => Err(PendingCapturePlan)
     }
-    _ => Err(PendingCapturePlan)
-  }
-  received.map(_ => read.capture = Some(capture))
+    supplied.map(_ => checked.retain_original())
+  })
 }
 
 ///|
