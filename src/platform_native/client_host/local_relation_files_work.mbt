@@ -277,7 +277,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             (
               project_file_site is Some(original) &&
               original.candidates.any(candidate => {
-                candidate.1 is Some(port) && physical_equal(site, port)
+                site is Some(reader) &&
+                candidate.1 is Some(port) &&
+                physical_equal(reader, port)
               })
             )
           )
@@ -408,7 +410,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let observed = match access.source {
       ManagedRelationFiles(_, inputs, _) =>
         match inputs[index].input {
-          ReadRows(row) => (row.site.read)(requested(row.source_ref, current))
+          ReadRows(row) => {
+            guard row.site is Some(site) else { return Err(@local.Fenced) }
+            (site.read)(requested(row.source_ref, current))
+          }
           SupplyRows(input) => {
             guard input.read is Some(read) else { return Err(@local.Fenced) }
             read(requested(input.source_ref, current))

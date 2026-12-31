@@ -572,15 +572,16 @@ fn installed_row_reader(
     scratch_bytes: profile.execution_bytes,
     effect: None,
     query: (_, _, _, requirement, protocols, _, _) => {
-      guard site is Some(site) else { raise FilePreparationStop(Selection) }
       let declaration = profile.declaration
       let provider_capacity = native_local_file_preparation_result(
         profile.query_capacity().map_err(issue => Authority(issue)),
       )
-      let reader = match profile.file_geometry {
-        Some(file) => { ..site, read: file.read, }
-        None => site
-      }
+      let reader = site.map(original => {
+        match profile.file_geometry {
+          Some(file) => { ..original, read: file.read, }
+          None => original
+        }
+      })
       let selected = native_local_file_preparation_result(
         @rows.prepare_row_source(requirement, declaration).map_err(issue => {
           SelectionRow(@rows.Source(issue))
@@ -694,10 +695,7 @@ fn NativeLocalRequestSourceReaders::select(
       guard original.input(subject, source_ref, contract_cid) is Some(bound) else {
         raise FilePreparationStop(Selection)
       }
-      (
-        bound.selected,
-        access is RestoreInputs && bound.requirement is @local.CompleteInput,
-      )
+      (bound.selected, access is RestoreInputs)
     }
     None => {
       guard self.catalog.resolve(source_ref, contract_cid) is Some(selected) else {
@@ -1371,7 +1369,16 @@ fn NativeLocalModelSource::requirement_for(
 ) -> @local.ModelSourceRequirement? {
   self
   .input(subject, facts.source_ref, facts.source_contract_cid)
-  .map(original => original.requirement)
+  .map(original => {
+    // Row profiles can build their original Query receiver from the retained
+    // declaration and limits alone. The registered engine still requires a
+    // live provider to construct Query evidence, so it supplies raw input.
+    if original.selected.view is Some(_) {
+      @local.CheckedRoute
+    } else {
+      @local.CompleteInput
+    }
+  })
 }
 
 ///|

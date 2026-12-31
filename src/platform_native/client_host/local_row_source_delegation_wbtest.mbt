@@ -78,7 +78,7 @@ fn row_source_policy_inputs(
         input: ReadRows({
           source_ref: reference,
           authority,
-          site: sources,
+          site: Some(sources),
           declaration,
           acquisition,
         }),

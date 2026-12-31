@@ -16,7 +16,7 @@ priv enum NativeQueryInput {
 priv struct NativePreparedRow {
   source_ref : String
   authority : NativeLocalSiteSourceAuthority
-  site : NativeLocalSiteSources
+  site : NativeLocalSiteSources?
   declaration : @rows.RowDeclaration
   acquisition : @rows.RowAcquisition
 }

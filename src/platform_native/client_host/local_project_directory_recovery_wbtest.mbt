@@ -127,7 +127,7 @@ async test "Project Model start and recovery keep File and HTTP originals beside
       (selection.selection_cid, scope, normal_check, mixed_check, static_check)
     })
     .unwrap()
-  let http_query = "SELECT id FROM dock.records"
+  let http_query = "SELECT id FROM dock.records WHERE id > 0"
   let directory_query = "SELECT id FROM local.records"
   fn prepare(
     check : (
@@ -218,7 +218,7 @@ async test "Project Model start and recovery keep File and HTTP originals beside
   let subject = source_policy_subject(http_owner)
   let facts = @planning.selected_source_evidence_facts(subject.source).unwrap()
   assert_true(
-    binding.requirement_for(subject, facts) is Some(@local.CompleteInput),
+    binding.requirement_for(subject, facts) is Some(@local.CheckedRoute),
   )
   let source = @host.prepare_client_source_acquisition(http_owner, 0, 0).unwrap()
   let reader = readers.select(
@@ -229,6 +229,44 @@ async test "Project Model start and recovery keep File and HTTP originals beside
     _ => fail("the bound snapshot must retain its original description")
   }
   let contracts = native_values_work_test_installed_contracts()
+  guard @local.select_checked_installed_source_input(
+      http_owner,
+      subject.stage,
+      subject.input,
+      1000000,
+    )
+    is Ok(@sourceviews.QueryRoute(query)) else {
+    fail("the original HTTP filter must use the checked Query route")
+  }
+  let direct = @host.select_client_direct_acquisition_occurrences(
+    http_owner, 1000000,
+  ).unwrap()
+  let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
+  let requirement = @local.prepare_selected_local_query_occurrence_requirement(
+    http_owner,
+    direct,
+    0,
+    query,
+    contracts,
+    values,
+    fragment,
+    ordered,
+    Some({ source_ref: facts.source_ref, max_rows: reader.max_rows, }),
+  ).unwrap()
+  let bodies = (
+    relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
+  )
+  let protocols = @rows.admit_row_acquisition_contracts(bodies.0, bodies.1).unwrap()
+  let (row, _, _, _, _) = (reader.query)(
+    http_owner, 1, 0, requirement, protocols, bodies, fragment,
+  )
+  guard row.input is ReadRows({ site: None, acquisition, source_ref, .. }) else {
+    fail("the saved Query receiver must keep no physical Site")
+  }
+  assert_eq(source_ref, facts.source_ref)
+  assert_true(
+    physical_equal(@rows.row_acquisition_requirement(acquisition), requirement),
+  )
   let (snapshot, _, _, _) = (reader.whole)(
     http_owner,
     source,

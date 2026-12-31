@@ -255,8 +255,7 @@ test "Model Source selection borrows the same classified Site View" {
   for ports in [live, restored, recovered_project] {
     let (selected, _) = ports.selected.unwrap()
     assert_true(
-      selected.requirement_for(subject, same_facts)
-      is Some(@local.CompleteInput),
+      selected.requirement_for(subject, same_facts) is Some(@local.CheckedRoute),
     )
     assert_true(selected.requirement_for(foreign, same_facts) is None)
     let refused = try {

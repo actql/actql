@@ -799,14 +799,25 @@ async fn check_project_csv_acquisition(
         )
         is Ok(_),
       )
-      let positions = []
+      let selected_whole = []
       assert_true(
         checked_direct_inputs_match(owner, (subject, facts) => {
           guard binding.requirement_for(subject, facts) is Some(route) &&
             live.requirement_for(subject, facts) == Some(route) else {
             return false
           }
-          positions.push(route is @local.CompleteInput)
+          if !(route is @local.CheckedRoute) {
+            return false
+          }
+          selected_whole.push(
+            @local.select_checked_installed_source_input(
+              owner,
+              subject.stage,
+              subject.input,
+              1000000,
+            )
+            is Ok(@sourceviews.WholeInputRoute(_)),
+          )
           try {
             let current = initial.select(
               subject,
@@ -828,7 +839,7 @@ async fn check_project_csv_acquisition(
           }
         }),
       )
-      assert_eq(positions, [!reverse, reverse])
+      assert_eq(selected_whole, [true, true])
       // Bind the same two checked positions against the registered engine
       // and the Site reader. No database, HTTP or File may open at Check.
       for

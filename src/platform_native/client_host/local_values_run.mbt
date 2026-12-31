@@ -1050,7 +1050,6 @@ priv struct NativeModelInputOriginal {
   reference : String
   contract_cid : String
   selected : NativeLocalInputSelection
-  requirement : @local.ModelSourceRequirement
 }
 
 ///|
@@ -1119,28 +1118,16 @@ fn NativeLocalInputCatalog::model_inputs(
       return false
     }
     let position = input.position
-    // Keep the original capture requirement with its reader. Recovery may
-    // use a saved complete input but cannot reopen its physical provider.
-    let requirement = match input.view {
-      Some({ owner: Declaration, .. }) => {
-        declarations = catalog.files
-        @local.CheckedRoute
-      }
-      Some({ owner: Project, .. }) as selected => {
-        selected_project = selected
-        @local.CompleteInput
-      }
-      Some({ owner: Registered, .. }) => {
-        selected_site = catalog.site
-        @local.CompleteInput
-      }
+    match input.view {
+      Some({ owner: Declaration, .. }) => declarations = catalog.files
+      Some({ owner: Project, .. }) as selected => selected_project = selected
+      Some({ owner: Registered, .. }) => selected_site = catalog.site
       None => {
         guard position is Selected(_, source) &&
           source.profile is EngineProfile(engine) else {
           return false
         }
         selected_engine = Some(engine)
-        @local.CompleteInput
       }
     }
     inputs.push(NativeModelInputOriginal::{
@@ -1148,7 +1135,6 @@ fn NativeLocalInputCatalog::model_inputs(
       reference: facts.source_ref,
       contract_cid: facts.source_contract_cid,
       selected: input,
-      requirement,
     })
     approval = approval.participating(position)
     true
