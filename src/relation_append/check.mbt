@@ -13,26 +13,12 @@ fn preflight(
     charge(b, s, @schema.reference_name(f.name))
     work.push((f.contract, 1))
   }
-  while work.pop() is Some((c, depth)) {
-    spend(b, s)
-    if depth > b.limits.max_depth {
-      fail(s, BudgetExceeded)
-    }
-    match c.shape {
-      @contract.Array(item, ..) => work.push((item, depth + 1))
-      @contract.Object(fields) => {
-        let count = @contract.field_count(fields)
-        spend(b, s, n=count)
-        for i in 0..<count {
-          let f = @contract.field_at(fields, i).unwrap()
-          charge(b, s, f.name)
-          work.push((f.contract, depth + 1))
-        }
-      }
-      @contract.ResourceRef(resource_kind~) => charge(b, s, resource_kind)
-      @contract.ContentRef(media_type=Some(media)) => charge(b, s, media)
-      _ => ()
-    }
+  let remaining : @contract.PreflightBudget = { work: b.work, text: b.text, }
+  let ready = remaining.charge_contracts(work, b.limits.max_depth)
+  b.work = remaining.work
+  b.text = remaining.text
+  if !ready {
+    fail(s, BudgetExceeded)
   }
 }
 

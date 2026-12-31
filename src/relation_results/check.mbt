@@ -42,27 +42,12 @@ fn contract_preflight(
   root : @contract.Contract,
   depth~ : Int32 = 0,
 ) -> Unit raise Stop {
-  let work = [(root, depth)]
-  while work.pop() is Some((c, depth)) {
-    spend(b, source, 1)
-    if depth > b.limits.max_depth {
-      fail(source, BudgetExceeded)
-    }
-    match c.shape {
-      @contract.Array(item, ..) => work.push((item, depth + 1))
-      @contract.Object(fields) => {
-        let count = @contract.field_count(fields)
-        spend(b, source, count)
-        for i in 0..<count {
-          let f = @contract.field_at(fields, i).unwrap()
-          charge(b, source, f.name)
-          work.push((f.contract, depth + 1))
-        }
-      }
-      @contract.ResourceRef(resource_kind~) => charge(b, source, resource_kind)
-      @contract.ContentRef(media_type=Some(media)) => charge(b, source, media)
-      _ => ()
-    }
+  let remaining : @contract.PreflightBudget = { work: b.work, text: b.text, }
+  let ready = remaining.charge_contracts([(root, depth)], b.limits.max_depth)
+  b.work = remaining.work
+  b.text = remaining.text
+  if !ready {
+    fail(source, BudgetExceeded)
   }
 }
 
