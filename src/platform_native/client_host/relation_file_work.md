@@ -2,8 +2,8 @@
 
 The relation-file backend has a narrow `NativeClientRelationFileWork` projection.
 It uses the existing first-start, Journal, Account, StoreOperation and Source
-owners; it does not create another Run, lifecycle or Ledger. The
-existing Resident `NativeClientSourceWork` representation is unchanged. The original Host
+owners; it does not create another Run, lifecycle or Ledger. Resident execution
+also retains its own `ResidentSourceCompute` owner. The original Host
 coordinator must retain its adopted configuration and exact checked declaration,
 requirement, acquisition, file selection and Common requirements. The prepared
 entry retains bounded selection DATA and immutable limits; Work opening takes

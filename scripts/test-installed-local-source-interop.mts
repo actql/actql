@@ -603,6 +603,28 @@ function inspectSourceReceipt(journal: string) {
   } finally { database.close(); }
 }
 
+function assertRepeatedSourceDerivation(journal: string, originalReceipt: Buffer) {
+  const receipt: {artifact_derivation_evidence_cids: string[]} = JSON.parse(originalReceipt.toString('utf8'));
+  assert(receipt.artifact_derivation_evidence_cids.length > 0, 'The committed receipt names its result derivations');
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const readDerivation = database.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'publication_contract' AND record_key = ?`);
+    const relationCids = new Set<string>();
+    for (const cid of receipt.artifact_derivation_evidence_cids) {
+      const stored = readDerivation.get(cid);
+      assert(stored, 'The receipt references a retained derivation');
+      const derivation = JSON.parse(Buffer.from(stored.body as Uint8Array).toString('utf8'));
+      assert.equal(derivation.version, 'actql-acquisition-derivation-evidence/0.1');
+      assert.equal(derivation.self_cid, cid);
+      assert.equal(derivation.input_relation_cids.length, 1, 'Equal captures yield one derivation input');
+      assert.match(derivation.input_relation_cids[0], /^sha256:[0-9a-f]{64}$/u);
+      relationCids.add(derivation.input_relation_cids[0]);
+    }
+    assert.equal(relationCids.size, 1, 'Every Named Result binds the same captured relation');
+  } finally { database.close(); }
+}
+
 function assertColdSourceRun(original: string, observed: string, names: readonly string[], verifyAvailability: boolean) {
   const {state: originalState, ...originalPublication} = JSON.parse(original) as {state: string};
   const {state: observedState, ...observedPublication} = JSON.parse(observed) as {state: string};
@@ -824,7 +846,7 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
   }
   if (allowed) {
     inspectCommittedSourceRun(journal);
-    inspectSourceReceipt(journal);
+    assertRepeatedSourceDerivation(journal, inspectSourceReceipt(journal));
     return;
   }
   const database = new DatabaseSync(journal, {readOnly: true});

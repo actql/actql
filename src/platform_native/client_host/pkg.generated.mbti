@@ -531,11 +531,7 @@ pub fn open_native_client_effect_source_work(NativeClientRunJournal, @run_public
 
 pub fn open_native_client_epoch_authority(@sqlite.Database, @signature.Library, Double) -> Result[NativeClientEpochAuthority, NativeClientEpochIssue]
 
-pub fn open_native_client_local_source_work(NativeClientRunJournal, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @remote_resident_host.ResidentSourceComputeConfiguration, String, () -> String, () -> Bool, observe? : (@remote_resident_host.ResidentSourceComputeEvent) -> Bool, inputs? : @remote_resident_host.ResidentPreparedSourceInputs, authorize_source? : (String) -> Bool) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue]
-
 pub fn open_native_client_run_journal(@sqlite.Database, Int32, max_retained_intent_bytes? : Int64) -> Result[NativeClientRunJournal, NativeClientRunJournalIssue]
-
-pub fn open_native_client_source_work(NativeClientRunJournal, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @remote_resident_host.ResidentSourceComputeConfiguration, String, () -> String, () -> Bool, observe? : (@remote_resident_host.ResidentSourceComputeEvent) -> Bool, inputs? : @remote_resident_host.ResidentPreparedSourceInputs, authorize_source? : (String) -> Bool) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue]
 
 pub fn open_native_local_packaged_read_with_pinned_journal(String, String, @installed_arena_control.InstalledArenaPinnedLocalReadProfile, grow_in_process_read? : Bool) -> Result[@installed_arena_control.InstalledArenaPinnedLocalRead, @installed_arena_control.InstalledArenaPinnedLocalReadFailure]
 
@@ -1026,12 +1022,6 @@ pub(all) struct NativeClientDeliveryAttemptSelection {
   attempt_id : String
 }
 
-pub(all) enum NativeClientEffectCaptureIssue {
-  Original(NativeClientSourceWorkIssue)
-  Normalization(@run_publication_host.ClientEffectNormalizationIssue)
-  Capture(@remote_resident_host.ResidentLocalEffectCaptureIssue)
-}
-
 type NativeClientEffectDispatchClaim
 
 pub(all) enum NativeClientEffectHttpObservation[Cause] {
@@ -1077,8 +1067,6 @@ type NativeClientEffectSourceWork
 pub fn NativeClientEffectSourceWork::close(Self) -> Bool
 pub fn NativeClientEffectSourceWork::execute_task(Self, Int32) -> Result[Unit, NativeClientSourceWorkIssue]
 pub fn NativeClientEffectSourceWork::owner_for_capture(Self) -> Result[@remote_resident_host.ResidentSourceCompute, NativeClientSourceWorkIssue]
-pub fn NativeClientEffectSourceWork::prepare_capture_context(Self, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.RunEvidenceValue, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, max_pins? : Int32, max_work? : Int32) -> Result[@remote_resident_host.ResidentLocalEffectCaptureContext, NativeClientEffectCaptureIssue]
-pub fn NativeClientEffectSourceWork::prepare_original_capture_context(Self, @actql/actql/run_publication.PublicationContract, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, max_pins? : Int32, max_work? : Int32) -> Result[@remote_resident_host.ResidentLocalEffectCaptureContext, NativeClientEffectCaptureIssue]
 pub fn NativeClientEffectSourceWork::prepare_result_export(Self, @run_publication_host.PublicationOutputExportLimits) -> Result[@run_publication_host.PublicationOutputExport, NativeClientSourceWorkIssue]
 pub fn NativeClientEffectSourceWork::review_checkpoint(Self, @remote_resident_host.ResidentEffectReviewRetention, () -> Bool, Int32) -> Result[(@checkpoint_runtime.SealedCheckpoint, String), NativeClientEffectReviewProjectionIssue]
 pub fn NativeClientEffectSourceWork::usage(Self) -> @physical_resources.LedgerUsage
@@ -1441,26 +1429,6 @@ pub(all) enum NativeClientSourcePublicationIssue {
   CapturedPublication(@actql/actql/platform_native/run_publication.NativeCapturedRunPublicationPreparationIssue)
   Policy(NativeClientRunJournalIssue)
 }
-
-pub struct NativeClientSourcePublicationOriginal {
-  source_evidence : Array[@actql/actql/run_publication.RunEvidenceValue]
-  input_relation_cids : Array[String]
-  data_policy_cid : String
-  observation : @actql/actql/run_publication.RunEvidenceValue
-  invocation : @actql/actql/run_publication.PublicationContract
-}
-
-type NativeClientSourceWork
-pub fn NativeClientSourceWork::close(Self) -> Bool
-pub async fn NativeClientSourceWork::execute_compute_cooperative(Self, (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise)?, async () -> Bool noraise) -> Result[Unit, NativeLocalSourceTaskFailure] noraise
-pub fn NativeClientSourceWork::install_publication_service(Self, @publication_store.Store, String, (@actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool, Int32, Int32, Int32, request_authorize? : ((@actql/actql/run_publication.PublicationRequestContext, @actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool)?) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationService, NativeClientSourcePublicationIssue]
-pub fn NativeClientSourceWork::prepare_local_result_contexts(Self, @actql/actql/run_publication.PublicationContract, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, ArrayView[String], Int64, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32) -> Result[Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], NativeClientSourcePublicationIssue]
-pub fn NativeClientSourceWork::prepare_original_local_publication(Self, @actql/actql/platform_native/run_publication.NativeRunPublicationService, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], @actql/actql/run_publication.RunEvidenceValue, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32) -> Result[@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeClientSourcePublicationIssue]
-pub fn NativeClientSourceWork::prepare_publication(Self, @actql/actql/platform_native/run_publication.NativeRunPublicationService, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], @actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32) -> Result[@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeClientSourcePublicationIssue]
-pub fn NativeClientSourceWork::prepare_result_export(Self, @run_publication_host.PublicationOutputExportLimits, result? : Int32) -> Result[@run_publication_host.PublicationOutputExport, NativeClientSourceWorkIssue]
-pub fn NativeClientSourceWork::publication_invocation(Self, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32) -> Result[(@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract), NativeClientSourceWorkIssue]
-pub fn NativeClientSourceWork::publication_original(Self, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32) -> Result[NativeClientSourcePublicationOriginal, NativeClientSourceWorkIssue]
-pub fn NativeClientSourceWork::usage(Self) -> @physical_resources.LedgerUsage
 
 pub(all) enum NativeClientSourceWorkIssue {
   Configuration
@@ -4872,11 +4840,6 @@ pub(all) enum NativeLocalSourceSavePreparationIssue {
   Prepare(NativeClientSourcePublicationIssue)
 }
 
-pub enum NativeLocalSourceTaskFailure {
-  Acquisition(NativeClientSourceWorkIssue)
-  Progress(NativeClientSourceWorkIssue)
-}
-
 pub(all) struct NativeLocalSpecialRun[Output, Failure] {
   source_free_result_policy : (String, String)?
   compile : (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.ClientRunCompilation, Failure]
@@ -5309,11 +5272,6 @@ pub(all) struct NativeOriginalModelFileResumeWork {
   reads : NativeLocalModelReadOwnership
   retention : @actql/actql/run_publication.PublicationContract
 }
-  ResumeRecoveredFileSelection
-  ResumeRecoveredFilePreparation(NativeLocalFilePreparationIssue)
-  ResumeRecoveredFileCapture(NativeClientSourceWorkIssue)
-  ResumeRecoveredFileCaptureCapacity(NativeClientSourceWorkIssue)
-  ResumeRecoveredFileQuantities
 
 pub(all) enum NativeOriginalModelHttpExecutionIssue {
   ModelHttpOccurrence
@@ -5351,6 +5309,11 @@ pub(all) enum NativeOriginalModelResumeIssue {
   ResumeWork(NativeClientMockModelIssue)
   ResumeStoreRecordLimit
   ResumeFileUnavailable
+  ResumeRecoveredFileSelection
+  ResumeRecoveredFilePreparation(NativeLocalFilePreparationIssue)
+  ResumeRecoveredFileCapture(NativeClientSourceWorkIssue)
+  ResumeRecoveredFileCaptureCapacity(NativeClientSourceWorkIssue)
+  ResumeRecoveredFileQuantities
 }
 
 pub(all) struct NativeOriginalModelResumeRequest[Input] {

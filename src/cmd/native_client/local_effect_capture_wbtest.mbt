@@ -1,29 +1,4 @@
 ///|
-test "Native Work capture exposes the original owner method without a supplied journal" {
-  // This compiles the real Host method, not an uninstalled CLI adapter. It opens no Source, Store or Provider and
-  // is not evidence that the Native physical component fixture executed.
-  let caller = fn(
-    work : @local_host.NativeClientEffectSourceWork,
-    retention : @publication.PublicationContract,
-    limits : @run_host.PublicationOutputExportLimits,
-    max_bytes : Int32,
-    max_nodes : Int32,
-    max_depth : Int32,
-  ) {
-    work.prepare_original_capture_context(
-      retention, limits, max_bytes, max_nodes, max_depth,
-    )
-  }
-  caller |> ignore
-  assert_true(
-    @local_host.NativeClientEffectCaptureIssue::Normalization(
-      @run_host.MissingOriginalJournal,
-    )
-    is Normalization(@run_host.MissingOriginalJournal),
-  )
-}
-
-///|
 // Real Native Request/Plan/operation owners. No Source, Provider, Account,
 // Journal or mutation is executed by this constructor-lifetime control.
 fn with_native_mock_capture_construction(

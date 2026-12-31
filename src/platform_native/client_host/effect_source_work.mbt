@@ -11,8 +11,6 @@ struct NativeClientEffectSourceWork {
   definition : @publication.PublicationContract
   current_time : () -> String
   current_authorization : () -> Bool
-  capture_started_at : String
-  capture_completed_at : String
 }
 
 ///|
@@ -218,8 +216,6 @@ fn open_native_client_effect_source_work_in_original(
         definition,
         current_time,
         current_authorization,
-        capture_started_at,
-        capture_completed_at: current_time(),
       })
     Err((issue, cleanup)) => Err(Open(issue, cleanup))
   }

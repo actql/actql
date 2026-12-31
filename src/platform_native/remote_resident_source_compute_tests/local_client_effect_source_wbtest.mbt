@@ -295,17 +295,14 @@ test "Native original accepted Effect Run acquires once computes its Result and 
   assert_eq(acquisitions, 1)
   assert_eq(consumers, 0)
   let before_original_capture = work.usage()
-  // This accepted legacy fixture deliberately has no original normalization
-  // custody. Even actual acquisition cannot substitute an empty journal.
+  // The live Source owner supplies the guard before the shared material
+  // decoder. Its exact accepted fixture has no normalization journal.
+  work.owner_for_capture().unwrap() |> ignore
   assert_true(
-    work.prepare_original_capture_context(
-      retained_compute_effect_retention(),
-      resident_compute_limits(),
-      65536,
-      4096,
-      64,
+    @host.restore_client_effect_run_normalization(
+      local_client_effect_source_materials(allowed, definition, request),
     )
-    is Err(@client.Normalization(@host.MissingOriginalJournal)),
+    is Err(@host.MissingOriginalJournal),
   )
   assert_eq(work.usage(), before_original_capture)
   assert_eq(acquisitions, 1)
@@ -313,17 +310,7 @@ test "Native original accepted Effect Run acquires once computes its Result and 
   // Reclaiming the original file proves the consumer uses retained input.
   resident_compute_reclaim(root, name)
   authorized = false
-  // Current authorization is checked before exposing missing original custody.
-  assert_true(
-    work.prepare_original_capture_context(
-      retained_compute_effect_retention(),
-      resident_compute_limits(),
-      65536,
-      4096,
-      64,
-    )
-    is Err(@client.Original(@client.AuthorizationDenied)),
-  )
+  assert_true(work.owner_for_capture() is Err(@client.AuthorizationDenied))
   assert_true(
     work.execute_task(1)
     is Err(@client.NativeClientSourceWorkIssue::AuthorizationDenied),
@@ -510,6 +497,16 @@ fn native_local_effect_capture_acceptance(
   }
   assert_eq(acquisitions, 0)
   assert_eq(computations, 0)
+  let now = () => {
+    if initial_reviewer is Some(fixture) && fixture.attest_host {
+      @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()).unwrap_or(
+        "",
+      )
+    } else {
+      "2026-10-10T00:00:01.000Z"
+    }
+  }
+  let started_at = now()
   let work = @client.open_native_client_effect_source_work(
     journal,
     request,
@@ -518,15 +515,7 @@ fn native_local_effect_capture_acceptance(
     local_client_effect_source_materials(allowed, definition, request),
     configuration,
     name,
-    () => {
-      if initial_reviewer is Some(fixture) && fixture.attest_host {
-        @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()).unwrap_or(
-          "",
-        )
-      } else {
-        "2026-10-10T00:00:01.000Z"
-      }
-    },
+    now,
     () => authorized,
     observe=event => {
       match event {
@@ -537,6 +526,7 @@ fn native_local_effect_capture_acceptance(
       true
     },
   ).unwrap()
+  let completed_at = now()
   work.execute_task(1).unwrap()
   resident_compute_reclaim(root, name)
   let normalization = @publication.seal_run_evidence_value(
@@ -549,68 +539,31 @@ fn native_local_effect_capture_acceptance(
     64,
   ).unwrap()
   let before = work.usage()
-  // Budget-exhaustion counterexamples have their own original Run. They
-  // must not consume the review acceptance Run's finite attempt allowance.
-  if !review {
-    assert_true(
-      work.prepare_capture_context(
-        retained_compute_effect_retention(),
-        normalization,
-        resident_compute_limits(),
-        65536,
-        4096,
-        64,
-        max_work=0,
-      )
-      is Err(@client.Capture(@resident.InvalidLimits)),
-    )
-    assert_eq(work.usage(), before)
-    let limited = work.prepare_capture_context(
+  let owner = work.owner_for_capture().unwrap()
+  let prepare_capture = (max_work : Int32) => {
+    owner.prepare_local_effect_capture_context(
+      original_materials,
+      request,
+      started_at,
+      completed_at,
       retained_compute_effect_retention(),
       normalization,
       resident_compute_limits(),
+      4,
+      max_work,
       65536,
       4096,
       64,
-      max_work=1,
+      () => work.owner_for_capture() is Ok(_),
     )
-    assert_true(
-      limited
-      is Err(@client.Capture(@resident.Pins(@strategy.PreviewWorkLimit))),
-      msg=match limited {
-        Err(@client.Capture(@resident.Invocation(@resident.Invocation(issue)))) =>
-          @debug.to_string(issue)
-        Err(@client.Capture(@resident.Invocation(@resident.ForeignRun))) =>
-          "Foreign original Run"
-        Err(@client.Capture(@resident.Invocation(@resident.Unavailable))) =>
-          "Original Source unavailable"
-        Err(
-          @client.Capture(
-            @resident.Invocation(@resident.Observation(@resident.Unavailable)),
-          ),
-        ) => "Source observation unavailable"
-        Err(
-          @client.Capture(
-            @resident.Invocation(@resident.Observation(@resident.Identity(_))),
-          ),
-        ) => "Source identity unavailable"
-        Err(
-          @client.Capture(
-            @resident.Invocation(@resident.Observation(@resident.Logical(_))),
-          ),
-        ) => "Source logical input refused"
-        Err(
-          @client.Capture(
-            @resident.Invocation(
-              @resident.Observation(@resident.Evidence(issue)),
-            ),
-          ),
-        ) => @debug.to_string(issue)
-        Err(@client.Original(_)) => "Original journal or authorization refused"
-        Err(@client.Capture(@resident.Source(_))) => "Source evidence refused"
-        _ => "Unexpected capture budget result"
-      },
-    )
+  }
+  // Budget-exhaustion counterexamples have their own original Run. They
+  // must not consume the review acceptance Run's finite attempt allowance.
+  if !review {
+    assert_true(prepare_capture(0) is Err(@resident.InvalidLimits))
+    assert_eq(work.usage(), before)
+    let limited = prepare_capture(1)
+    assert_true(limited is Err(@resident.Pins(@strategy.PreviewWorkLimit)))
     assert_eq(work.usage().held_bytes, before.held_bytes)
     assert_eq(
       work.usage().reserved_retention_bytes,
@@ -625,7 +578,6 @@ fn native_local_effect_capture_acceptance(
     allowed, "native-client-effect-fixture", "foreign-local-effect-capture-run",
     "2026-10-10T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let owner = work.owner_for_capture().unwrap()
   assert_true(
     owner.prepare_local_effect_capture_context(
       {
@@ -655,16 +607,7 @@ fn native_local_effect_capture_acceptance(
   assert_eq(work.usage().held_bytes, before.held_bytes)
   assert_eq(acquisitions, 1)
   assert_eq(computations, 1)
-  let capture = work
-    .prepare_capture_context(
-      retained_compute_effect_retention(),
-      normalization,
-      resident_compute_limits(),
-      65536,
-      4096,
-      64,
-    )
-    .unwrap()
+  let capture = prepare_capture(10000).unwrap()
   let facts = capture.facts().unwrap()
   // Check the live capture and the same occurrence issuer used by Preview.
   let retained_revision = match journal.lookup(request, true) {
