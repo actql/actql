@@ -161,13 +161,7 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
   } else {
     return Err(Assembly("missing_generic_source_original"))
   }
-  let facts = match original {
-    Query(requirement) =>
-      @planning.query_requirement_source_evidence_facts(requirement)
-    Whole(acquisition) =>
-      @planning.source_acquisition_evidence_facts(acquisition)
-  }
-  guard facts is Some(facts) else {
+  guard keyed_captured_source_evidence_facts(original) is Some(facts) else {
     return Err(Assembly("generic_source_facts"))
   }
   let document = match original {
@@ -297,30 +291,20 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
         Ok(value) => value
         Err(issue) => return Err(Identity(@publication.Contract(issue)))
       }
-      let source_retention = match
-        @publication.issue_result_retention_for_data_policy(
-          retention,
-          facts.source_data_policy_cid,
-          bytes,
-          max_nodes,
-          max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Identity(@publication.Contract(issue)))
-      }
-      let (relation, ordering, scope) = match
-        @publication.issue_captured_source_input_relation(
+      let (relation, ordering, scope, source_retention) = match
+        issue_keyed_captured_source_contracts(
+          identity,
           logical,
           source_evidence,
           request_cid,
-          @query.captured_source_relation_row_count(identity),
-          source_retention,
+          facts.source_data_policy_cid,
+          retention,
           bytes,
           max_nodes,
           max_depth,
         ) {
         Ok(value) => value
-        Err(issue) => return Err(Identity(issue))
+        Err(issue) => return Err(issue)
       }
       let source = {
         identity,

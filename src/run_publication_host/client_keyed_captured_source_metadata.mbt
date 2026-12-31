@@ -91,13 +91,7 @@ fn bind_client_keyed_captured_source_metadata(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let facts = match original {
-    Query(requirement) =>
-      @planning.query_requirement_source_evidence_facts(requirement)
-    Whole(acquisition) =>
-      @planning.source_acquisition_evidence_facts(acquisition)
-  }
-  guard facts is Some(facts) else {
+  guard keyed_captured_source_evidence_facts(original) is Some(facts) else {
     return Err(Assembly("missing_captured_source_facts"))
   }
   let request_bound = match original {
@@ -249,30 +243,20 @@ fn bind_client_keyed_captured_source_metadata(
             Err(_) => return Err(Assembly("captured_source_request_encoding"))
           }
       }
-      let source_retention = match
-        @publication.issue_result_retention_for_data_policy(
-          retention,
-          facts.source_data_policy_cid,
-          bytes,
-          max_nodes,
-          max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Identity(@publication.Contract(issue)))
-      }
-      let (relation, ordering, scope) = match
-        @publication.issue_captured_source_input_relation(
+      let (relation, ordering, scope, source_retention) = match
+        issue_keyed_captured_source_contracts(
+          identity,
           logical,
           observation,
           request_cid,
-          @query.captured_source_relation_row_count(identity),
-          source_retention,
+          facts.source_data_policy_cid,
+          retention,
           bytes,
           max_nodes,
           max_depth,
         ) {
         Ok(value) => value
-        Err(issue) => return Err(Identity(issue))
+        Err(issue) => return Err(issue)
       }
       let result = {
         identity,
@@ -319,4 +303,62 @@ fn bind_client_keyed_captured_source_metadata(
     return Err(Assembly("retired_captured_source_metadata"))
   }
   Ok(result)
+}
+
+///|
+fn keyed_captured_source_evidence_facts(
+  original : ClientInferSourceOriginal,
+) -> @planning.QuerySourceEvidenceFacts? {
+  match original {
+    Query(requirement) =>
+      @planning.query_requirement_source_evidence_facts(requirement)
+    Whole(acquisition) =>
+      @planning.source_acquisition_evidence_facts(acquisition)
+  }
+}
+
+///|
+// The caller has checked its own capture and funded its existing construction.
+// Issue the same retention and three contracts from the original Source facts.
+fn issue_keyed_captured_source_contracts(
+  identity : @query.CapturedSourceRelationIdentity,
+  logical : @publication.RunEvidenceValue,
+  observation : @publication.RunEvidenceValue,
+  request_cid : String,
+  source_policy_cid : String,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+  ),
+  ClientKeyedRequestIssue,
+] {
+  let source_retention = match
+    @publication.issue_result_retention_for_data_policy(
+      retention, source_policy_cid, max_bytes, max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Identity(@publication.Contract(issue)))
+  }
+  match
+    @publication.issue_captured_source_input_relation(
+      logical,
+      observation,
+      request_cid,
+      @query.captured_source_relation_row_count(identity),
+      source_retention,
+      max_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Ok((relation, ordering, scope)) =>
+      Ok((relation, ordering, scope, source_retention))
+    Err(issue) => Err(Identity(issue))
+  }
 }
