@@ -976,6 +976,9 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
       bounds.max_evidence_depth,
     ).unwrap()
   })
+  // The whole composed Plan includes every split prefix and Model Task.
+  // Its fixture writer has a separate bound from the saved inventory codec.
+  let fixture_plan_wire_bytes = 2000000
   let compilation = issue_prepared_client_multi_infer_compilation(
     prepared,
     graphs,
@@ -983,7 +986,7 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     bounds.sequence,
     4096,
     8192,
-    bounds.max_evidence_bytes,
+    fixture_plan_wire_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
     source_free_policy=None,

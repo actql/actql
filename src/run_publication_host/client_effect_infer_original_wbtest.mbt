@@ -41,7 +41,8 @@ fn selected_infer_original_fixture() -> (
     environment,
     None,
     [],
-    limits,
+    // Checked tasks own the input prefix, INFER, and the result suffix.
+    { ..limits, program: { ..limits.program, max_tasks: 3, }, },
     update_targets=Some(publication),
   ).unwrap()
   let occurrence = prepared_client_effect_infer_occurrence(prepared).unwrap()

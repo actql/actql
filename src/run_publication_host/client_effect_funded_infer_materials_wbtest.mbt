@@ -129,7 +129,8 @@ test "funded source-free policy admission keeps the same complete policy and ref
     environment,
     None,
     [],
-    limits,
+    // Values, SERIALIZE, and its following computation are three Tasks.
+    { ..limits, program: { ..limits.program, max_tasks: 3, }, },
   ).unwrap()
   let bounds = run_materials_limits()
   let policy = serialization_plan_test_policy()
