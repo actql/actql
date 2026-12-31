@@ -689,18 +689,14 @@ pub fn issue_content_run_invocation(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationContract, RunEvidenceValueIssue] {
-  // Model observations still require their own complete capture proof. The
-  // joint capture issuer must be connected before a mixed component can pass.
-  if model_template_requires_slots(template) ||
-    @json.object_field(observation.value, "model_slot_capture_cids") is Some(_) {
-    return Err(RunEvidenceReferenceMismatch("model_slot_capture_cids"))
-  }
-  match verify_content_invocation_observation(template, observation, expected) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  issue_run_invocation_owned(
-    template, observation, max_wire_bytes, max_nodes, max_depth,
+  issue_run_invocation_from_originals(
+    template,
+    observation,
+    NoModelSlots,
+    OriginalContentGenerations(expected),
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 
@@ -762,16 +758,13 @@ pub fn issue_content_model_run_invocation(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationContract, RunEvidenceValueIssue] {
-  match
-    verify_content_invocation_observation(template, observation, generations) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  match verify_model_invocation_observation(template, observation, models) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  issue_run_invocation_owned(
-    template, observation, max_wire_bytes, max_nodes, max_depth,
+  issue_run_invocation_from_originals(
+    template,
+    observation,
+    OriginalModelSlots(models),
+    OriginalContentGenerations(generations),
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
   )
 }

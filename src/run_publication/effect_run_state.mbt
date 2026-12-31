@@ -159,12 +159,7 @@ fn reconciliation_run_state_from_set(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let names = declared_results.copy()
-  names.sort_by(@canonical.compare_utf16)
-  let observations : Array[ResultAvailability] = []
-  for name in names {
-    observations.push({ name, state: Unavailable, reason: NotPublished, })
-  }
+  let (names, observations) = unpublished_run_results(declared_results)
   match
     validate_run_state(
       NeedsReconciliation,
@@ -193,22 +188,7 @@ fn reconciliation_run_state_from_set(
     @encode.key(writer, "kind")
     @encode.string_value(writer, "reconcile")
     @encode.end_object(writer)
-    @encode.key(writer, "result_availability")
-    @encode.begin_object(writer)
-    for name in names {
-      @encode.key(writer, name)
-      @encode.begin_object(writer)
-      @encode.key(writer, "observed_at")
-      @encode.string_value(writer, updated_at)
-      @encode.key(writer, "reason")
-      @encode.string_value(writer, "not_published")
-      @encode.key(writer, "state")
-      @encode.string_value(writer, "unavailable")
-      @encode.end_object(writer)
-    }
-    @encode.end_object(writer)
-    @encode.key(writer, "result_available")
-    @encode.bool_value(writer, false)
+    write_unpublished_run_result_availability(writer, names, updated_at)
     @encode.key(writer, "run_id")
     @encode.string_value(writer, run_id)
     @encode.key(writer, "status")

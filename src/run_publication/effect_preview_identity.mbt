@@ -1161,54 +1161,9 @@ pub fn derive_effect_preview_identities(
     Ok(value) => value
     Err(issue) => return Err(PreviewShape(issue))
   }
-  let members = match @json.object_field(preview, "effects") {
-    Some(@json.Array(items)) => @json.array_values(items)
-    _ => return Err(InvalidMember)
-  }
-  let cids = []
-  let seen_effect_ids : Map[String, Bool] = Map([])
-  let seen_effect_identities : Map[String, Bool] = Map([])
-  for index in 0..<members.length() {
-    let effect = members[index]
-    let effect_id = match @json.object_field(effect, "effect_id") {
-      Some(@json.String(value)) => value
-      _ => return Err(InvalidMember)
-    }
-    if seen_effect_ids.contains(effect_id) {
-      return Err(InvalidMember)
-    }
-    seen_effect_ids[effect_id] = true
-    let effect_identity = match
-      @json.object_field(effect, "effect_identity_cid") {
-      Some(@json.String(value)) => value
-      _ => return Err(InvalidMember)
-    }
-    if seen_effect_identities.contains(effect_identity) {
-      return Err(InvalidMember)
-    }
-    seen_effect_identities[effect_identity] = true
-    match
-      effect_member_row_inventory(
-        preview, effect, index, max_wire_bytes, max_nodes, max_depth,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    let cid = match
-      effect_member_semantic_cid(effect, max_wire_bytes, max_nodes, max_depth) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    cids.push(cid)
-  }
-  let cid = match
-    effect_preview_semantic_cid(
-      preview, cids, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  Ok((cid, cids))
+  derive_effect_preview_canonical_identities(
+    preview, max_wire_bytes, max_nodes, max_depth,
+  )
 }
 
 ///|

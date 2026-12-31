@@ -559,50 +559,34 @@ fn native_local_values_effect_result_evidence(
 }
 
 ///|
-// Retain the checked Model computation's typed inputs and private plan on
-// its original capture operation. No installed direct-Source publication
-// binding or second dependency owner is needed for this path.
-fn native_local_measured_effect_capture(
+fn native_local_effect_capture_fixed_slots(
+  held : NativeLocalEffectComputation,
+  preview : NativeLocalEffectPreview,
+  content_generations : Array[@publication.BoundContentGeneration],
+  members : Int32,
+) -> Int64 {
+  held.definitions.length().to_int64() +
+  held.artifacts.length().to_int64() +
+  held.snapshots.length().to_int64() +
+  preview._retained_captured_sources.length().to_int64() +
+  preview._retained_local_sources.length().to_int64() +
+  content_generations.length().to_int64() +
+  2L * members.to_int64()
+}
+
+///|
+fn collect_native_local_effect_capture_plan_wires(
   construction : NativeLocalEffectCaptureConstruction,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
   preview : NativeLocalEffectPreview,
-  held : NativeLocalEffectComputation,
-  inventory : @publication.CapturedEffectDependencyInventory,
-  geometry : @encode.EncodingConstructionGeometry,
-  content_generations : Array[@publication.BoundContentGeneration],
   max_fields : Int32,
   max_work : Int32,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  max_workspace : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> @publication.CapturedRunIssuancePreparation raise NativeLocalEffectComputationIssue {
-  let identity = @strategy.captured_effect_preview_ledger_identity(
-    preview.inputs,
-  )
-  let members = @publication.effect_preview_member_count(identity)
-  let slots = held.definitions.length().to_int64() +
-    held.artifacts.length().to_int64() +
-    held.snapshots.length().to_int64() +
-    preview._retained_captured_sources.length().to_int64() +
-    preview._retained_local_sources.length().to_int64() +
-    preview._retained_models.length().to_int64() +
-    content_generations.length().to_int64() +
-    2L * members.to_int64()
-  let fixed = if slots <= 2147483647L {
-    @local.installed_effect_dependency_fixed_capacity(
-      slots.to_int(),
-      0,
-      max_depth,
-    )
-  } else {
-    None
-  }
-  construction
-  .prepare_body_result(fixed)
-  .require_native_local_effect_computation(report)
+) -> (Array[String], Array[String]) raise NativeLocalEffectComputationIssue {
   let names : Array[String] = []
   let wires : Array[String] = []
   @host.visit_client_effect_captured_plan_wires(
@@ -629,6 +613,54 @@ fn native_local_measured_effect_capture(
   )
   .map_err(issue => NativeLocalEffectProposalIssue::PublicCapture(issue))
   .require_native_local_effect_computation(report)
+  (names, wires)
+}
+
+///|
+// Retain the checked Model computation's typed inputs and private plan on
+// its original capture operation. No installed direct-Source publication
+// binding or second dependency owner is needed for this path.
+fn native_local_measured_effect_capture(
+  construction : NativeLocalEffectCaptureConstruction,
+  materials : @host.ClientEffectRunMaterials,
+  inputs : @strategy.CapturedEffectInputs,
+  preview : NativeLocalEffectPreview,
+  held : NativeLocalEffectComputation,
+  inventory : @publication.CapturedEffectDependencyInventory,
+  geometry : @encode.EncodingConstructionGeometry,
+  content_generations : Array[@publication.BoundContentGeneration],
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> @publication.CapturedRunIssuancePreparation raise NativeLocalEffectComputationIssue {
+  let identity = @strategy.captured_effect_preview_ledger_identity(
+    preview.inputs,
+  )
+  let members = @publication.effect_preview_member_count(identity)
+  let slots = native_local_effect_capture_fixed_slots(
+      held, preview, content_generations, members,
+    ) +
+    preview._retained_models.length().to_int64()
+  let fixed = if slots <= 2147483647L {
+    @local.installed_effect_dependency_fixed_capacity(
+      slots.to_int(),
+      0,
+      max_depth,
+    )
+  } else {
+    None
+  }
+  construction
+  .prepare_body_result(fixed)
+  .require_native_local_effect_computation(report)
+  let (names, wires) = collect_native_local_effect_capture_plan_wires(
+    construction, materials, inputs, preview, max_fields, max_work, max_bytes, max_nodes,
+    max_depth, report,
+  )
   let plan = @publication.prepare_original_effectful_capture_plan(
     materials.run_definition,
     preview._retained_invocation,
@@ -778,13 +810,12 @@ fn issue_native_local_direct_effect_capture(
   let identity = @strategy.captured_effect_preview_ledger_identity(
     preview.inputs,
   )
-  let slots = held.definitions.length().to_int64() +
-    held.artifacts.length().to_int64() +
-    held.snapshots.length().to_int64() +
-    preview._retained_captured_sources.length().to_int64() +
-    preview._retained_local_sources.length().to_int64() +
-    content_generations.length().to_int64() +
-    2L * @publication.effect_preview_member_count(identity).to_int64()
+  let slots = native_local_effect_capture_fixed_slots(
+    held,
+    preview,
+    content_generations,
+    @publication.effect_preview_member_count(identity),
+  )
   if slots > 2147483647L {
     report(Managed(InsufficientCapacity))
     raise NativeLocalEffectComputationIssue::Unavailable
@@ -811,32 +842,18 @@ fn issue_native_local_direct_effect_capture(
     construction.workspace,
   )
   .require_native_local_effect_computation(report)
-  let names : Array[String] = []
-  let wires : Array[String] = []
-  @host.visit_client_effect_captured_plan_wires(
+  let (names, wires) = collect_native_local_effect_capture_plan_wires(
+    construction,
     materials,
     proposals.inputs,
-    preview.inputs,
-    preview.proofs,
-    preview._retained_invocation,
+    preview,
     max_fields,
     max_work,
     max_bytes,
     max_nodes,
     max_depth,
-    (name, wire) => {
-      names.push(name)
-      wires.push(wire)
-    },
-    before_wire=Some((bytes, nodes, depth) => {
-      construction.prepare_body(
-        report,
-        native_local_effect_plan_wire_capacity(bytes, nodes, depth),
-      )
-    }),
+    report,
   )
-  .map_err(issue => NativeLocalEffectProposalIssue::PublicCapture(issue))
-  .require_native_local_effect_computation(report)
   construction
   .yield_operation_workspace()
   .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))

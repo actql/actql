@@ -87,21 +87,17 @@ pub fn[T, E] with_program_commit_validation_view_in_read(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let mut done = false
-  for _ in 0..<max_rounds {
-    match advance_program_validation_funded(value, quantum, Some(fund_read)) {
-      Err(issue) => return Err(issue)
-      Ok((ready, _)) =>
-        if ready {
-          done = true
-          break
-        }
-    }
-  }
-  // Preserve the observer's existing bounded-progress refusal independently
-  // of semantic/owner errors. No unfinished checker reaches the visitor.
-  if !done {
-    return Ok(None)
+  // No unfinished checker reaches the visitor.
+  match
+    complete_program_commit_validation_steps(
+      value,
+      quantum,
+      max_rounds,
+      Some(fund_read),
+    ) {
+    Ok(true) => ()
+    Ok(false) => return Ok(None)
+    Err(issue) => return Err(issue)
   }
   guard borrow_program_commit_validation(value) is Some(checker) else {
     return Err(Owner(ForeignOriginal))
