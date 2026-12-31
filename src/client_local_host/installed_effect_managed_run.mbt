@@ -42,11 +42,7 @@ pub fn installed_effect_mock_model_run_requirements(
   fragment_body : String?,
   ordered_body : String?,
 ) -> Result[Array[Int64], ClientInstalledManagedRunIssue] {
-  guard installed_owner_model_occurrences(Effect(prepared)) is Some(occurrences) &&
-    !occurrences.is_empty() else {
-    return Err(Unsupported)
-  }
-  installed_managed_run_requirements_owned(
+  installed_mock_model_run_requirements_owned(
     Effect(prepared),
     declarations,
     query_contract_body,
@@ -57,7 +53,6 @@ pub fn installed_effect_mock_model_run_requirements(
     values_body,
     fragment_body,
     ordered_body,
-    CheckedModels(occurrences),
   )
 }
 
@@ -92,7 +87,10 @@ fn check_installed_effect_managed_run_binding(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
-  guard value.preparation is Some(preparation) else { return Err(Retired) }
+  let preparation = match original_installed_run_preparation(value, request) {
+    Ok(original) => original
+    Err(issue) => return Err(issue)
+  }
   let original = match preparation {
     PlannedEffectManaged(_, plan) => {
       if !physical_equal(plan.request, request) {
@@ -102,9 +100,7 @@ fn check_installed_effect_managed_run_binding(
     }
     _ => return Err(ForeignOriginal)
   }
-  guard physical_equal(original, prepared) && value.request == request else {
-    return Err(ForeignOriginal)
-  }
+  guard physical_equal(original, prepared) else { return Err(ForeignOriginal) }
   Ok(())
 }
 
@@ -321,7 +317,7 @@ pub fn prepare_installed_effect_managed_run_ledger(
   fragment_body : String?,
   ordered_body : String?,
 ) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
-  match check_installed_effect_managed_run(value, prepared, request) {
+  match check_installed_effect_managed_run_binding(value, prepared, request) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }

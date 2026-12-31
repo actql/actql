@@ -426,7 +426,7 @@ fn[I, T] prepare_request_effect_model_scopes_owned(
   if !installed_effect_model_demand_complete(selected) {
     return Err(ForeignOriginal)
   }
-  match check_preparation_owned_effect_limits(owner.initial, input, capacity) {
+  match check_preparation_owned_body_limits(owner.initial, input, capacity) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }

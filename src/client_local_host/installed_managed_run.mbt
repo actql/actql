@@ -583,12 +583,39 @@ pub fn installed_mock_model_run_requirements(
   fragment_body : String?,
   ordered_body : String?,
 ) -> Result[Array[Int64], ClientInstalledManagedRunIssue] {
-  guard installed_owner_model_occurrences(Pure(prepared)) is Some(occurrences) &&
+  installed_mock_model_run_requirements_owned(
+    Pure(prepared),
+    declarations,
+    query_contract_body,
+    evidence_contract_body,
+    transport_bytes,
+    transport_execution_bytes,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+  )
+}
+
+///|
+fn installed_mock_model_run_requirements_owned(
+  owner : ClientLocalSequenceOwner,
+  declarations : Array[@row_source_host.RowDeclaration],
+  query_contract_body : String,
+  evidence_contract_body : String,
+  transport_bytes : Array[Int64],
+  transport_execution_bytes : Array[Int64],
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+) -> Result[Array[Int64], ClientInstalledManagedRunIssue] {
+  guard installed_owner_model_occurrences(owner) is Some(occurrences) &&
     !occurrences.is_empty() else {
     return Err(Unsupported)
   }
   installed_managed_run_requirements_owned(
-    Pure(prepared),
+    owner,
     declarations,
     query_contract_body,
     evidence_contract_body,
@@ -999,15 +1026,16 @@ fn check_installed_managed_run_binding(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
-  guard value.preparation is Some(preparation) else { return Err(Retired) }
+  let preparation = match original_installed_run_preparation(value, request) {
+    Ok(original) => original
+    Err(issue) => return Err(issue)
+  }
   let selected = match preparation {
     PureManaged(_, prepared) => Some(prepared)
     PreparationContentManaged(_, prepared) => Some(prepared)
     PlannedEffectManaged(_, _) => None
   }
-  guard selected is Some(original) &&
-    physical_equal(original, prepared) &&
-    value.request == request else {
+  guard selected is Some(original) && physical_equal(original, prepared) else {
     return Err(ForeignOriginal)
   }
   if value.captured_preparation is Some(plan) &&
@@ -1015,6 +1043,16 @@ fn check_installed_managed_run_binding(
     return Err(ForeignOriginal)
   }
   Ok(())
+}
+
+///|
+fn original_installed_run_preparation(
+  value : ClientInstalledManagedRun,
+  request : @publication_host.ClientRequestIdentity,
+) -> Result[ClientInstalledManagedRunOriginal, ClientInstalledManagedRunIssue] {
+  guard value.preparation is Some(preparation) else { return Err(Retired) }
+  guard value.request == request else { return Err(ForeignOriginal) }
+  Ok(preparation)
 }
 
 ///|
