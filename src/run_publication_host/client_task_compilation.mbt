@@ -8,7 +8,6 @@ pub struct ClientTaskCompilation {
   infer : ClientInferPlanGraph?
   infers : Array[ClientInferPlanGraph]
   serialization : ClientSerializationPlanGraph?
-  priv lookup_bound_infers : Array[ClientInferPlanGraph]?
   priv standard_progress_keys : Array[String]?
 }
 
@@ -307,16 +306,11 @@ fn finish_client_task_compilation(
     Some(component) => [component]
     None => infers.copy()
   }
-  let lookup_bound_infers = if retained.any(graph => graph.keyed is Some(_)) {
-    for graph in retained {
-      if graph.keyed is Some(component) &&
-        !client_compiled_lookup_original_matches(value, graph_value, component) {
-        return Err(ForeignInferOwner)
-      }
+  for graph in retained {
+    if graph.keyed is Some(component) &&
+      !client_compiled_lookup_original_matches(value, graph_value, component) {
+      return Err(ForeignInferOwner)
     }
-    Some(retained.copy())
-  } else {
-    None
   }
   Ok({
     owner: value,
@@ -326,7 +320,6 @@ fn finish_client_task_compilation(
     result_names,
     infer,
     infers: retained,
-    lookup_bound_infers,
     serialization,
     standard_progress_keys: graph.standard_progress_keys,
   })

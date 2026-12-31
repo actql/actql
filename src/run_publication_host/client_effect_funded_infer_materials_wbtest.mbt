@@ -264,18 +264,21 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
       keyed_native_read=Some((acquisition, profile)),
     ).unwrap()
   })
-  let compilation = issue_prepared_client_effect_compilation(
-    prepared,
-    run_materials_manifests(),
-    limits.sequence,
-    limits.max_sequence_steps,
-    limits.max_sequence_work,
-    limits.max_evidence_bytes,
-    limits.max_evidence_nodes,
-    limits.max_evidence_depth,
-    infers=graphs,
-    source_free_policy=None,
-  ).unwrap()
+  let compile = infers => {
+    issue_prepared_client_effect_compilation(
+      prepared,
+      run_materials_manifests(),
+      limits.sequence,
+      limits.max_sequence_steps,
+      limits.max_sequence_work,
+      limits.max_evidence_bytes,
+      limits.max_evidence_nodes,
+      limits.max_evidence_depth,
+      infers~,
+      source_free_policy=None,
+    )
+  }
+  let compilation = compile(graphs).unwrap()
   let compiled = compilation.compiled
   let first = graphs[0].keyed.unwrap()
   let second = graphs[1].keyed.unwrap()
@@ -306,17 +309,22 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
       first.barrier.logical_cid,
     )
   }
-  for changed in [{ ..graphs[0], }, { ..graphs[0], keyed: None, }] {
-    let replaced = {
-      ..compilation,
-      compiled: { ..compiled, infers: [changed, graphs[1]], },
-    }
-    assert_true(
-      client_effect_original_infer_inputs(
-        replaced,
-        before_body=Some((_, _, _, _) => true),
-      )
-      is Err(Compilation(ForeignInferOwner)),
-    )
+  let original = first.original
+  let foreign_cid = graphs[0].barrier_cid
+  for changed in [
+    { ..first, barrier: { ..first.barrier, logical_cid: foreign_cid, }, },
+    {
+      ..first,
+      original: {
+        ..original,
+        fragments: { ..original.fragments, program: pure, },
+      },
+    },
+    { ..first, original: { ..original, lookup_execution_cid: foreign_cid, }, },
+  ] {
+    // Both Models refer to the same Lookup, so the Plan still has one node.
+    // The compiler must compare that node's issued body with the original.
+    let substituted = graphs.map(graph => { ..graph, keyed: Some(changed), })
+    assert_true(compile(substituted) is Err(Compilation(ForeignInferOwner)))
   }
 }
