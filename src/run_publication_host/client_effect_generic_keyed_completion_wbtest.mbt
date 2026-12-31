@@ -530,6 +530,10 @@ fn run_original_source_completion(
     assert_false(kind == "acquisition_attempt_receipt")
   }
   stop_client_keyed_lookup_input(lookup)
+  let before_cleanup = @resources.ledger_usage(ledger)
+  assert_false(cleanup_client_keyed_lookup_input(lookup, 0).unwrap())
+  assert_eq(@resources.ledger_usage(ledger), before_cleanup)
+  assert_true(@row_host.row_capture_source(capture) is Ok(_))
   assert_true(client_keyed_preview_provenance(lookup, retention) is None)
   assert_true(
     client_effect_keyed_cached_dependency_bodies(parent, lookup, retention)
@@ -545,8 +549,14 @@ fn run_original_source_completion(
   assert_true(cleaned)
   assert_true(parent.generic is None)
   assert_false(@execution.supplied_relation_read_available(read))
+  let returned = @resources.ledger_usage(ledger)
+  assert_eq(returned.attempts, before_cleanup.attempts)
+  assert_true(returned.holdings > 0)
+  assert_true(@row_host.row_capture_source(capture) is Ok(_))
   stopped.val = true
   @row_host.close_accounted_row_run(run).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).holdings, 0)
+  assert_true(@row_host.row_capture_source(capture) is Err(_))
   assert_false(client_keyed_left_source_matches(lookup.left, source))
   assert_true(
     @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
