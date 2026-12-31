@@ -344,8 +344,13 @@ fn client_keyed_plan_test_inputs(
 }
 
 ///|
-test "independent Model tasks share the same checked Lookup occurrence" {
-  let (environment, profile) = client_keyed_plan_test_environment(plural=true)
+fn shared_lookup_model_program(
+  declared~ : Bool = false,
+) -> (PreparedClientProgram, @publication.PublicationContract) raise {
+  let (environment, profile) = client_keyed_plan_test_environment(
+    plural=true,
+    declared~,
+  )
   let document =
     #|{"version":"actql/0.1","id":"shared-lookup-models","stages":[{"id":"listing","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},{"id":"main","inputs":{"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}},"listed":{"result":{"stage":"listing","result":"rows"}}},"steps":[{"from":"listed","filter":"id <> ''","as":"left"},{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"},{"from":"joined","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"first"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"second"}],"results":{"first":{"from":"first","fields":["id","outcome"]},"second":{"from":"second","fields":["id","outcome"]}}}],"results":{"first":{"from":{"stage":"main","result":"first"}},"second":{"from":{"stage":"main","result":"second"}}}}
   let prepared = prepare_effect_free_client_program(
@@ -355,6 +360,12 @@ test "independent Model tasks share the same checked Lookup occurrence" {
     None,
     client_standard_program_preparation_limits(),
   ).unwrap()
+  (prepared, profile)
+}
+
+///|
+test "independent Model tasks share the same checked Lookup occurrence" {
+  let (prepared, profile) = shared_lookup_model_program()
   guard prepared_client_composed_infer_occurrences(prepared)
     is Some([first, second]) else {
     fail("both independent Model tasks must belong to the checked Program")
@@ -431,6 +442,37 @@ test "independent Model tasks share the same checked Lookup occurrence" {
     fail("same-Unit original Lookup consumers must have one compiled Plan")
   }
   let lookup = graphs[0].keyed.unwrap()
+  assert_true(
+    client_compiled_lookup_original_matches(prepared, combined, lookup),
+  )
+  assert_false(
+    client_compiled_lookup_original_matches(prepared, combined, {
+      ..lookup,
+      barrier: { ..lookup.barrier, logical_cid: graphs[0].barrier_cid, },
+    }),
+  )
+  assert_false(
+    client_compiled_lookup_original_matches(elsewhere.owner, combined, lookup),
+  )
+  let original = lookup.original
+  for
+    changed in [
+      { ..original, request_schema_cid: original.output_contract_cid, },
+      { ..original, output_contract_cid: original.request_schema_cid, },
+      {
+        ..original,
+        lookup_execution_cid: @environment.model_execution_cid(
+          graphs[0].execution,
+        ),
+      },
+    ] {
+    assert_false(
+      client_compiled_lookup_original_matches(prepared, combined, {
+        ..lookup,
+        original: changed,
+      }),
+    )
+  }
   assert_eq(
     @canonical.array_values(nodes)
     .filter(node => {
