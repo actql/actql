@@ -40,16 +40,12 @@ pub fn measure_client_effect_generic_keyed_plan_construction(
   max_depth : Int32,
 ) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue] {
   guard client_keyed_acquisition_matches_effect_program(acquisition, effect) &&
-    prepared_client_effect_infer_occurrences(effect) is Some([]) &&
-    client_keyed_acquisition_coordinates(acquisition) is Some((_, task, join)) else {
+    prepared_client_effect_infer_occurrences(effect) is Some([]) else {
     return Err(UnsupportedProgram)
   }
   let fragments = match
     prepare_client_keyed_plan_fragment_inputs_original(
       client_effect_program_view(effect),
-      acquisition.owner,
-      task,
-      join,
       acquisition,
       sequence_limits,
       max_nodes,

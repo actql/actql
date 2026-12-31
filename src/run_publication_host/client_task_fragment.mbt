@@ -823,9 +823,7 @@ fn[P, C] emit_client_task_fragment_body(
     guard client_fragment_input_origin(ports, index) is Some(origin) else {
       return Err(UnsupportedCarrier)
     }
-    if origin is DeclaredInput(_) &&
-      source_selection is Some(indices) &&
-      !indices.contains(index) {
+    if source_selection is Some(indices) && !indices.contains(index) {
       continue
     }
     guard client_task_fragment_input(prepared, index, origin)

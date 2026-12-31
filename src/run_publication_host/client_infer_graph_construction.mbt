@@ -116,28 +116,25 @@ pub fn measure_installed_client_composed_infer_graph_construction(
         },
       )
   }
-  // Preserve the ordinary constructor's original prefix-before-mapping order.
-  let ordinary_prefix = if keyed is Some(_) {
-    None
-  } else {
-    match serialization {
-      None =>
-        Some(
-          match
-            measure_client_infer_fragment_construction(
-              occurrence,
-              step - 1,
-              sequence_limits,
-              max_wire_bytes,
-              max_nodes,
-              max_depth,
-            ) {
-            Err(issue) => return Err(Input(issue))
-            Ok(value) => value
-          },
-        )
-      Some(_) => None
-    }
+  // The Model's original incoming fragment is independent of the retained
+  // Lookup component, which the enclosing graph places at its own Task.
+  let ordinary_prefix = match serialization {
+    None =>
+      Some(
+        match
+          measure_client_infer_fragment_construction(
+            occurrence,
+            step - 1,
+            sequence_limits,
+            max_wire_bytes,
+            max_nodes,
+            max_depth,
+          ) {
+          Err(issue) => return Err(Input(issue))
+          Ok(value) => value
+        },
+      )
+    Some(_) => None
   }
   let mappings = match
     @lower.prepare_infer_inputs(
@@ -213,44 +210,14 @@ pub fn measure_installed_client_composed_infer_graph_construction(
     let projections : Array[ClientResultGraphConstruction] = []
     let results : Array[(Int32, Int32, Int32)] = []
     let producers : Array[(Int32, String, String)] = []
+    if keyed_fragments is Some((left, joined)) {
+      // These originals coexist with the Model component. Their fragment and
+      // lookup accounting remains in this preparation; the enclosing graph
+      // emits the Lookup Task's nodes and edges once.
+      fragments.push(left)
+      fragments.push(joined)
+    }
     match serialization {
-      None if keyed is Some(original) => {
-        let (left, joined) = keyed_fragments.unwrap()
-        fragments.push(left)
-        fragments.push(joined)
-        pipeline_inputs.push(original.data.fragments.left)
-        pipeline_inputs.push(original.data.fragments.joined)
-        nodes.push(left.fragment)
-        nodes.push(lookup.unwrap().1)
-        nodes.push(joined.fragment)
-        for
-          (from_node, from_port, to_node, to_port) in [
-            (
-              left.node_id,
-              left.output_port,
-              original.data.barrier_id,
-              "input_0",
-            ),
-            (left.node_id, left.output_port, joined.node_id, "input_0"),
-            (original.data.barrier_id, "rows", joined.node_id, "input_1"),
-          ] {
-          let writer = @encode.measuring_writer(
-            max_wire_bytes, max_nodes, max_depth,
-          )
-          emit_client_compilation_data_edge(
-            writer,
-            "relation",
-            (),
-            from_node,
-            from_port,
-            to_node,
-            to_port,
-            measure_client_fragment_cid,
-          )
-          edges.push(@encode.finish_measurement_usage(writer))
-        }
-        producers.push((step - 1, joined.node_id, joined.output_port))
-      }
       None => {
         let (prefix, input) = ordinary_prefix.unwrap()
         fragments.push(prefix)

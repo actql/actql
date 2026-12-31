@@ -136,7 +136,7 @@ fn graph_keyed_source_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
       continue
     }
     guard deferred is None &&
-      keyed_plan_source_receiving_port(graph, check, binding) is Some(slot) else {
+      graph_checked_source_lookup_port(graph, check) is Some(slot) else {
       return None
     }
     deferred = Some((slot, @acquisition.keyed_join_step(binding.join)))
@@ -155,11 +155,14 @@ fn graph_keyed_source_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
 }
 
 ///|
-fn keyed_plan_source_receiving_port(
+/// Borrow this checked Lookup's right port before Source read selection.
+pub fn graph_checked_source_lookup_port(
   graph : CheckedDAG,
   check : @checked.SourceExecution,
-  binding : @checked.KeyedExecution,
 ) -> LocalInputSlot? {
+  guard @checked.source_execution_kind(check) is @checked.KeyedRequest(binding) else {
+    return None
+  }
   let subject = @checked.source_execution_subject(check)
   guard checked_lookup_receiving_coordinate(graph, subject, binding)
     is Some((task, step, input)) else {
@@ -290,7 +293,7 @@ pub fn graph_keyed_model_plan_inputs_complete(
     }
     let stage = @checked.source_execution_subject(check).stage
     let join = @acquisition.keyed_join_step(binding.join)
-    guard keyed_plan_source_receiving_port(graph, check, binding) is Some(slot) &&
+    guard graph_checked_source_lookup_port(graph, check) is Some(slot) &&
       admit_planned_source_slot(planned_sources, slot) else {
       return false
     }

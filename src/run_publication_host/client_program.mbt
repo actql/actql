@@ -1370,9 +1370,7 @@ fn[T] emit_client_task_pipeline_body(
     guard client_fragment_input_origin(ports, slot) is Some(origin) else {
       return Err(UnsupportedCarrier)
     }
-    if origin is DeclaredInput(_) &&
-      source_selection is Some(indices) &&
-      !indices.contains(slot) {
+    if source_selection is Some(indices) && !indices.contains(slot) {
       continue
     }
     guard client_task_fragment_input(prepared, slot, origin)

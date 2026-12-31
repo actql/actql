@@ -614,8 +614,12 @@ fn client_keyed_plan_edges(
   for
     (source, destination, port) in [
       (component.left, component.barrier, "input_0"),
-      (component.left, component.joined, "input_0"),
-      (component.barrier, component.joined, "input_1"),
+      (component.left, component.joined, component.original.fragments.left_port),
+      (
+        component.barrier,
+        component.joined,
+        component.original.fragments.right_port,
+      ),
     ] {
     let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
       _ => return None

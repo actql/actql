@@ -345,7 +345,7 @@ fn client_keyed_plan_test_inputs(
 
 ///|
 test "independent Model tasks share the same checked Lookup occurrence" {
-  let (environment, _) = client_keyed_plan_test_environment(plural=true)
+  let (environment, profile) = client_keyed_plan_test_environment(plural=true)
   let document =
     #|{"version":"actql/0.1","id":"shared-lookup-models","stages":[{"id":"listing","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},{"id":"main","inputs":{"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}},"listed":{"result":{"stage":"listing","result":"rows"}}},"steps":[{"from":"listed","filter":"id <> ''","as":"left"},{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"},{"from":"joined","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"first"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"second"}],"results":{"first":{"from":"first","fields":["id","outcome"]},"second":{"from":"second","fields":["id","outcome"]}}}],"results":{"first":{"from":{"stage":"main","result":"first"}},"second":{"from":{"stage":"main","result":"second"}}}}
   let prepared = prepare_effect_free_client_program(
@@ -381,6 +381,79 @@ test "independent Model tasks share the same checked Lookup occurrence" {
   assert_false(
     client_infer_occurrence_matches_keyed_source(second, first_lookup),
   )
+  let graphs = [first, second].map(occurrence => {
+    let execution = client_infer_graph_test_execution(
+      prepared,
+      occurrence=Some(occurrence),
+    )
+    let construction = measure_installed_client_composed_infer_graph_construction(
+      occurrence,
+      execution,
+      client_standard_values_sequence_limits(),
+      1000000,
+      100000,
+      100,
+      keyed_native_read=Some((shared, profile)),
+    ).unwrap()
+    issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      execution,
+      client_standard_values_sequence_limits(),
+      1000000,
+      100000,
+      100,
+      construction=Some(construction),
+      keyed_native_read=Some((shared, profile)),
+    ).unwrap()
+  })
+  let complete = issue_prepared_client_multi_infer_task_plan_graph(
+    prepared,
+    graphs,
+    client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+    source_free_policy=None,
+  ).unwrap()
+  let combined = parse_plan_identity_value(
+    client_task_plan_graph_wire(complete),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  guard @canonical.object_field(combined, "nodes")
+    is Some(@canonical.Array(nodes)) &&
+    @canonical.object_field(combined, "data_edges")
+    is Some(@canonical.Array(edges)) else {
+    fail("same-Unit original Lookup consumers must have one compiled Plan")
+  }
+  let lookup = graphs[0].keyed.unwrap()
+  assert_eq(
+    @canonical.array_values(nodes)
+    .filter(node => {
+      client_keyed_plan_test_text(node, "profile_id") ==
+      Some("actql-lookup/0.1")
+    })
+    .length(),
+    1,
+  )
+  for graph in graphs {
+    assert_eq(
+      @canonical.array_values(edges)
+      .filter(edge => {
+        @canonical.object_field(edge, "from").bind(port => {
+          client_keyed_plan_test_text(port, "node_id")
+        }) ==
+        Some(lookup.joined.node_id) &&
+        @canonical.object_field(edge, "to").bind(port => {
+          client_keyed_plan_test_text(port, "node_id")
+        }) ==
+        Some(graph.input.node_id)
+      })
+      .length(),
+      1,
+    )
+  }
 }
 
 ///|
@@ -503,15 +576,60 @@ test "actual checked left lookup and joined Fragments retain genuine ports and r
     construction=Some(construction),
     keyed_native_read=Some((keyed, profile)),
   ).unwrap()
-  assert_eq(graph.graph_nodes.length(), 4)
-  assert_eq(graph.graph_edges.length(), 4)
+  assert_eq(graph.graph_nodes.length(), 2)
+  assert_eq(graph.graph_edges.length(), 1)
+  let complete = issue_prepared_client_multi_infer_task_plan_graph(
+    occurrence.owner,
+    [graph],
+    client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+    source_free_policy=None,
+  ).unwrap()
+  let combined = parse_plan_identity_value(
+    client_task_plan_graph_wire(complete),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  guard @canonical.object_field(combined, "nodes")
+    is Some(@canonical.Array(nodes)) &&
+    @canonical.object_field(combined, "data_edges")
+    is Some(@canonical.Array(edges)) else {
+    fail("the composed Plan must use the original nodes and edges")
+  }
+  for original in [left, barrier, joined, graph.input] {
+    assert_eq(
+      @canonical.array_values(nodes)
+      .filter(node => {
+        client_keyed_plan_test_text(node, "node_id") == Some(original.node_id)
+      })
+      .length(),
+      1,
+    )
+  }
+  let model_edges = @canonical.array_values(edges).filter(edge => {
+    @canonical.object_field(edge, "to").bind(port => {
+      client_keyed_plan_test_text(port, "node_id")
+    }) ==
+    Some(graph.input.node_id)
+  })
+  assert_eq(model_edges.length(), 1)
+  assert_eq(
+    @canonical.object_field(model_edges[0], "from").bind(port => {
+      client_keyed_plan_test_text(port, "node_id")
+    }),
+    Some(joined.node_id),
+  )
   assert_true(
     client_infer_required_profiles(graph).contains(
       ("actql-lookup/0.1", @environment.compiler_lookup_barrier_contract_cid()),
     ),
   )
-  assert_eq(graph.input.logical_cid, joined.logical_cid)
-  assert_eq(graph.input_fragment_cid, joined.logical_cid)
+  assert_true(graph.input.logical_cid != joined.logical_cid)
+  assert_eq(graph.input_fragment_cid, graph.input.logical_cid)
+  assert_eq(graph.input.output_contract_cid, joined.output_contract_cid)
   assert_true(
     physical_equal(
       client_infer_plan_native_keyed_read_profile(graph).unwrap(),
@@ -606,12 +724,18 @@ test "keyed Model construction retains original imported Result as its direct le
       100000,
     ) {
     Ok(input) => {
-      assert_eq(@lower.sequence_count(input.left.sequence), 0)
+      assert_true(client_task_pipeline_forwards_input(input.left))
       let (left, joined) = issue_client_keyed_plan_fragments(
         input, 1000000, 100000, 100,
       ).unwrap()
       assert_eq(left.output_port, input.left.output)
-      assert_eq(input.left_sources.length(), 1)
+      assert_true(input.left_input != input.right_input)
+      guard parse_plan_identity_value(left.wire, 1000000, 100000, 100)
+        is Some(left_node) &&
+        @canonical.object_field(left_node, "input_contracts") is Some(contracts) else {
+        fail("the left fragment must forward the single original input")
+      }
+      assert_eq(@canonical.object_field_count(contracts), Some(1))
       let barrier = prepare_client_keyed_plan_barrier_input(
         input, profile, 1000000, 1000000, 100000, 100,
       ).unwrap()
@@ -796,8 +920,17 @@ test "a later INFER importing the result borrows no second lookup" {
   let occurrences = prepared_client_composed_infer_occurrences(consumer.owner).unwrap()
   let (stage, task, step) = client_keyed_acquisition_coordinates(lookup).unwrap()
   assert_eq(consumer.stage, stage)
-  assert_eq(consumer.task, task)
+  assert_true(task < consumer.task)
   assert_true(step < consumer.step)
+  assert_true(
+    consumer.owner.graph
+    .data_iter()
+    .any(edge => {
+      edge.producer == task &&
+      edge.consumer == consumer.task &&
+      edge.operation_input == Some((consumer.step, 0))
+    }),
+  )
   assert_true(
     client_infer_occurrence_keyed_source_identity(occurrences[0]) is Some(_),
   )

@@ -821,13 +821,17 @@ fn infer_scope_expected_sources(
       return Ok(expected)
     }
     guard select_client_single_keyed_acquisition(owner) is Ok(Some(keyed)) &&
-      client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
-      task == component.task &&
-      join < component.step &&
+      client_keyed_acquisition_reaches_serialization(
+        owner,
+        keyed,
+        component.task,
+        component.step,
+      ) &&
       @planning.keyed_source_evidence_facts(keyed.facts) is Some(right) &&
+      keyed.composed_model_input_slot() is Some(right_input) &&
       @pipeline.input_at(
         @lower.pipeline(@lower.bound_preparation(keyed.owner)),
-        @checked.source_execution_subject(keyed.check).input,
+        right_input,
       )
       is Some((right_name, _)) &&
       right_name != name else {

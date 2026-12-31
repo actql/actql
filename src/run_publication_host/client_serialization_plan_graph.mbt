@@ -1091,25 +1091,15 @@ pub fn client_keyed_acquisition_reaches_serialization(
   step : Int32,
   max_work~ : Int32 = 1000000,
 ) -> Bool {
-  let graph = prepared.graph
-  guard max_work > 0 &&
-    keyed.program is KeyedPure(original) &&
-    physical_equal(original, prepared) &&
-    client_keyed_acquisition_coordinates(keyed)
-    is Some((stage, keyed_task, join)) &&
-    join < step &&
-    @strategy.graph_stage_operation_task(graph, stage, step) == Some(task) &&
-    @strategy.graph_task_owner(graph, task) is Some(owner) &&
+  guard @strategy.graph_task_owner(prepared.graph, task) is Some(owner) &&
     physical_equal(owner, keyed.owner) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
+    @lower.payload(node) is @lower.Serialize(_) &&
     client_keyed_direct_acquisition_coordinates(keyed) is Some(_) else {
     return false
   }
-  client_serialization_original_task_path(
-    graph,
-    keyed_task,
-    task,
-    max_work,
-    Some(keyed.owner),
+  client_keyed_acquisition_feeds_operation(
+    prepared, keyed, task, step, max_work,
   )
 }
 
@@ -1200,15 +1190,13 @@ pub fn client_keyed_serialization_row_bounds(
 
 ///|
 /// The checked edge ports prove ancestry, including across a real Stage input.
-/// A keyed suffix additionally retains one exact nominal lowered owner. The
-/// decreasing task order and shared work cursor bound the scan without a new
+/// The decreasing task order and shared work cursor bound the scan without a new
 /// worklist, copied graph or caller-supplied ancestry assertion.
 fn client_serialization_original_task_path(
   graph : @strategy.CheckedDAG,
   producer : Int32,
   consumer : Int32,
   max_work : Int32,
-  original_owner : @lower.BoundPrepared?,
 ) -> Bool {
   if producer < 0 ||
     consumer < producer ||
@@ -1241,14 +1229,6 @@ fn client_serialization_original_task_path(
           parent < current &&
           client_task_edge_input(graph, edge) is Some(_) else {
           return false
-        }
-        if original_owner is Some(original) {
-          guard @strategy.graph_task_owner(graph, current) is Some(child) &&
-            physical_equal(child, original) &&
-            @strategy.graph_task_owner(graph, parent) is Some(owner) &&
-            physical_equal(owner, original) else {
-            return false
-          }
         }
         predecessor = Some(parent)
       }
@@ -1291,7 +1271,7 @@ fn client_serialization_single_capture_shape(
           max_work~,
         )
       Ok(None) =>
-        client_serialization_original_task_path(graph, 0, task, max_work, None)
+        client_serialization_original_task_path(graph, 0, task, max_work)
       Err(_) => false
     }
   }

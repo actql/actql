@@ -8,7 +8,10 @@ priv struct ClientKeyedPlanFragmentInputs {
   acquisition : ClientKeyedAcquisition
   left : ClientTaskPipelineInput
   joined : ClientTaskPipelineInput
-  left_sources : Array[Int32]
+  left_input : Int32
+  right_input : Int32
+  left_port : String
+  right_port : String
   left_target : @pipeline.Target
   join_step : Int32
   final_step : Int32
@@ -49,160 +52,128 @@ fn client_keyed_plan_program_matches(
 }
 
 ///|
-// Project the exact original source ports referenced by the already selected
-// prefix sequence. Do not infer them from aliases, a second Program parse or
-// the current provider. This also prevents a future right input from becoming
-// an unused input of its own left producer (and therefore a cyclic Plan edge).
-fn client_keyed_prefix_sources(
-  input : ClientTaskPipelineInput,
-  max_nodes : Int32,
-) -> Result[Array[Int32], ClientTaskFragmentIssue] {
-  let prepared = @lower.bound_preparation(input.owner)
-  let pipeline = @lower.pipeline(prepared)
-  let count = @pipeline.input_count(pipeline)
-  if count < 0 || count > max_nodes || input.end_step < 0 {
-    return Err(InvalidLimits)
-  }
-  let selected = Array::make(count, false)
-  for step in 0..<(input.end_step + 1) {
-    guard @lower.sequence_canonical_node_count(input.sequence, step)
-      is Some(nodes) else {
-      continue
-    }
-    if nodes == 0 {
-      continue
-    }
-    guard @lower.node_at(prepared, step) is Some(node) else {
-      return Err(MissingTask)
-    }
-    for port in 0..<@lower.node_input_count(node) {
-      guard @lower.node_input_target(node, port) is Some(target) else {
-        return Err(MissingTask)
-      }
-      if target is @pipeline.Input(index) {
-        if index < 0 || index >= count {
-          return Err(MissingTask)
-        }
-        selected[index] = true
-      }
-    }
-  }
-  let sources = []
-  for index in 0..<count {
-    if selected[index] {
-      sources.push(index)
-    }
-  }
-  Ok(sources)
-}
-
-///|
-// The same prefix and selected-range lowering as the actual Model compiler.
-// No completion boundary is synthesized: the checked keyed join consumes the
-// real left and right ports, and the following pure steps keep their order.
+/// The Model receives an existing graph edge, which must carry the original
+/// Lookup in its checked left lineage. A completion-only dependency cannot
+/// supply Model rows.
 fn prepare_client_keyed_plan_fragment_inputs(
   occurrence : ClientInferOccurrence,
   acquisition : ClientKeyedAcquisition,
   sequence_limits : @lower.SequenceLimits,
   max_nodes : Int32,
 ) -> Result[ClientKeyedPlanFragmentInputs, ClientInferPlanGraphIssue] {
-  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-    client_keyed_plan_acquisition_matches(acquisition, occurrence) &&
-    physical_equal(acquisition.owner, occurrence.preparation) &&
-    acquisition.binding.stage == occurrence.stage else {
+  let owner = occurrence.owner
+  guard client_keyed_plan_acquisition_matches(acquisition, occurrence) &&
+    client_keyed_acquisition_feeds_operation(
+      owner,
+      acquisition,
+      occurrence.task,
+      occurrence.step,
+      client_standard_program_preparation_limits().max_graph_work,
+    ) else {
     return Err(UnsupportedProgram)
   }
   prepare_client_keyed_plan_fragment_inputs_original(
-    occurrence.owner,
-    occurrence.preparation,
-    occurrence.task,
-    occurrence.step - 1,
-    acquisition,
-    sequence_limits,
-    max_nodes,
+    owner, acquisition, sequence_limits, max_nodes,
+  )
+}
+
+///|
+/// Verify the exact checked DataEdge at the Model or serialization operand.
+/// Control predecessors and equal schemas alone do not identify this input.
+fn client_keyed_acquisition_feeds_operation(
+  prepared : PreparedClientProgram,
+  keyed : ClientKeyedAcquisition,
+  task : Int32,
+  step : Int32,
+  max_work : Int32,
+) -> Bool {
+  let graph = prepared.graph
+  guard client_keyed_plan_program_matches(keyed, prepared) &&
+    @strategy_view.graph_checked_source_lookup_port(graph, keyed.check)
+    is Some(_) &&
+    @strategy.graph_task_unit_index(graph, task) is Some(stage) &&
+    @strategy.graph_stage_operation_task(graph, stage, step) == Some(task) &&
+    @strategy.graph_task_owner(graph, task) is Some(owner) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(operation) &&
+    @lower.payload(operation) is (@lower.Infer(_) | @lower.Serialize(_)) &&
+    @lower.node_input_target(operation, 0) is Some(target) &&
+    graph
+    .data_iter()
+    .find_first(edge => {
+      edge.consumer == task &&
+      @strategy.data_edge_input_origin(edge) ==
+      @execution.OperationOperand(step, 0) &&
+      (match target {
+        @pipeline.Step(_) => edge.source_input is None && edge.target == target
+        @pipeline.Input(input) => edge.source_input == Some(input)
+      })
+    })
+    is Some(edge) &&
+    @strategy.graph_task_unit_index(graph, edge.producer) is Some(producer) &&
+    graph.checked_source_lineage(producer, edge.target, max_work) is Ok(lineage) else {
+    return false
+  }
+  lineage.reaches_step(
+    keyed.binding.stage,
+    @acquisition.keyed_join_step(keyed.binding.join),
   )
 }
 
 ///|
 fn prepare_client_keyed_plan_fragment_inputs_original(
   program : PreparedClientProgram,
-  preparation : @lower.BoundPrepared,
-  task : Int32,
-  final_step : Int32,
   acquisition : ClientKeyedAcquisition,
   sequence_limits : @lower.SequenceLimits,
   max_nodes : Int32,
 ) -> Result[ClientKeyedPlanFragmentInputs, ClientInferPlanGraphIssue] {
-  guard client_keyed_plan_program_matches(acquisition, program) &&
-    physical_equal(acquisition.owner, preparation) &&
-    client_keyed_acquisition_coordinates(acquisition)
-    is Some((_, original_task, _)) &&
-    original_task == task else {
-    return Err(UnsupportedProgram)
-  }
-  let left_target = @acquisition.keyed_join_left(acquisition.binding.join)
+  let graph = program.graph
+  let preparation = acquisition.owner
   let join_step = @acquisition.keyed_join_step(acquisition.binding.join)
-  let prepared = @lower.bound_preparation(preparation)
-  guard join_step <= final_step &&
-    @lower.node_at(prepared, final_step) is Some(final_node) else {
+  let left_target = @acquisition.keyed_join_left(acquisition.binding.join)
+  guard client_keyed_plan_program_matches(acquisition, program) &&
+    @strategy_view.graph_checked_source_lookup_port(graph, acquisition.check)
+    is Some(right) &&
+    @strategy.graph_task_owner(graph, right.consumer) is Some(owner) &&
+    physical_equal(owner, preparation) &&
+    @strategy.graph_task_input_origins(graph, right.consumer) is Some(origins) &&
+    origins.length() <= max_nodes else {
     return Err(UnsupportedProgram)
   }
-  let (left_step, left_output) = match left_target {
-    @pipeline.Step(step) => {
-      guard step >= 0 &&
-        step < join_step &&
-        @lower.node_at(prepared, step) is Some(node) else {
-        return Err(UnsupportedProgram)
-      }
-      (step, @lower.node_id(node))
+  let task = right.consumer
+  let mut left_slot = None
+  for index, origin in origins {
+    let matches = match origin {
+      @execution.OperationOperand(step, operand) =>
+        step == join_step && operand == 0
+      @execution.DeclaredInput(input) => left_target == @pipeline.Input(input)
     }
-    @pipeline.Input(index) => {
-      guard @pipeline.input_at(@lower.pipeline(prepared), index)
-        is Some((name, _)) else {
-        return Err(UnsupportedProgram)
-      }
-      // An already checked input needs no preceding operation. Its empty
-      // prefix retains the same bound owner and original input port.
-      (-1, name)
+    if matches {
+      guard left_slot is None else { return Err(UnsupportedProgram) }
+      left_slot = Some(index)
     }
   }
-  let left = match
-    prepare_client_task_pipeline_input(
-      preparation,
-      left_step,
-      left_output,
-      None,
-      Some(left_step),
-      true,
-      sequence_limits,
-      original_input=match left_target {
-        @pipeline.Input(index) => Some(index)
-        @pipeline.Step(_) => None
-      },
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Input(Pipeline(issue)))
+  let prepared = @lower.bound_preparation(preparation)
+  guard left_slot is Some(left_slot) &&
+    left_slot != right.input &&
+    client_task_fragment_input(prepared, left_slot, origins[left_slot])
+    is Some((left_port, _)) &&
+    client_task_fragment_input(prepared, right.input, origins[right.input])
+    is Some((right_port, _)) else {
+    return Err(UnsupportedProgram)
   }
   let joined = match
-    prepare_client_task_pipeline_input(
-      preparation,
-      final_step,
-      @lower.node_id(final_node),
-      Some(join_step),
-      Some(final_step),
-      true,
-      sequence_limits,
-    ) {
+    prepare_prepared_client_task_pipeline_input(program, task, sequence_limits) {
     Ok(value) => value
     Err(issue) => return Err(Input(Pipeline(issue)))
   }
-  let left_sources = match left_target {
-    @pipeline.Input(index) => [index]
-    @pipeline.Step(_) =>
-      match client_keyed_prefix_sources(left, max_nodes) {
-        Ok(value) => value
-        Err(issue) => return Err(Input(issue))
-      }
+  let left : ClientTaskPipelineInput = {
+    ..joined,
+    end_step: join_step,
+    output: left_port,
+    selected: Some(join_step),
+    first_sequence_step: join_step,
+    sequence_end: join_step,
+    emission: None,
   }
   let prefix = "task_" + task.to_string() + "_lookup_" + join_step.to_string()
   Ok({
@@ -212,12 +183,15 @@ fn prepare_client_keyed_plan_fragment_inputs_original(
     acquisition,
     left,
     joined,
-    left_sources,
+    left_input: left_slot,
+    right_input: right.input,
+    left_port,
+    right_port,
     left_target,
     join_step,
-    final_step,
+    final_step: joined.end_step,
     left_node_id: prefix + "_left",
-    joined_node_id: prefix + "_joined",
+    joined_node_id: client_compilation_task_node_id(task),
   })
 }
 
@@ -243,7 +217,7 @@ fn measure_client_keyed_plan_fragments(
       max_wire_bytes,
       max_nodes,
       max_depth,
-      source_selection=Some(original.left_sources),
+      source_selection=Some([original.left_input]),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
@@ -280,7 +254,7 @@ fn issue_client_keyed_plan_fragments(
       max_wire_bytes,
       max_nodes,
       max_depth,
-      source_selection=Some(original.left_sources),
+      source_selection=Some([original.left_input]),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Input(Pipeline(issue)))
@@ -304,7 +278,7 @@ fn issue_client_keyed_plan_fragments(
       max_wire_bytes,
       max_nodes,
       max_depth,
-      source_selection=Some(original.left_sources),
+      source_selection=Some([original.left_input]),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))

@@ -337,6 +337,7 @@ fn issue_client_task_plan_graph(
     }
   }
   let by_task : Map[Int32, ClientInferPlanGraph] = Map([])
+  let lookup_tasks : Map[Int32, Array[ClientKeyedPlanComponent]] = Map([])
   for component in components {
     if !physical_equal(value, component.owner) ||
       component.task < 0 ||
@@ -345,6 +346,40 @@ fn issue_client_task_plan_graph(
       return Err(UnsupportedGraph)
     }
     by_task[component.task] = component
+    if component.keyed is Some(lookup) {
+      let original = lookup.original.fragments
+      let task = original.task
+      guard task >= 0 && task < count else { return Err(UnsupportedGraph) }
+      match lookup_tasks.get(task) {
+        None => lookup_tasks[task] = [lookup]
+        Some(previous) => {
+          guard previous.all(item => {
+            item.joined.logical_cid == lookup.joined.logical_cid
+          }) else {
+            return Err(UnsupportedGraph)
+          }
+          match
+            previous
+            .iter()
+            .find_first(item => {
+              item.original.fragments.right_input == original.right_input
+            }) {
+            None => previous.push(lookup)
+            Some(item) => {
+              guard physical_equal(
+                  item.original.fragments.acquisition.check,
+                  original.acquisition.check,
+                ) &&
+                item.barrier.logical_cid == lookup.barrier.logical_cid &&
+                @publication.publication_contract_identity(item.profile) ==
+                @publication.publication_contract_identity(lookup.profile) else {
+                return Err(UnsupportedGraph)
+              }
+            }
+          }
+        }
+      }
+    }
   }
   for task in 0..<count {
     let selected = by_task.get(task)
@@ -352,9 +387,19 @@ fn issue_client_task_plan_graph(
       Some(component) if component.serialization.task == task => Some(component)
       _ => None
     }
+    let lookups = lookup_tasks.get(task)
+    // Every Lookup component for this Task was checked to share its one
+    // joined fragment; their left ports, right ports and barriers differ.
+    let lookup_output = lookups
+      .bind(items => items.get(0))
+      .map(value => value.joined)
+    guard lookup_output is None || (selected is None && content is None) else {
+      return Err(UnsupportedGraph)
+    }
     let fragment = match selected {
       Some(infer) if task == infer.task => infer.output
       _ if content is Some(component) => component.output
+      _ if lookup_output is Some(joined) => joined
       _ =>
         match
           issue_prepared_client_task_fragment(
@@ -368,11 +413,7 @@ fn issue_client_task_plan_graph(
       Some(infer) if task == infer.task =>
         match infer.serialization {
           Some(component) => component.input
-          None =>
-            match infer.keyed {
-              Some(component) => component.left
-              None => infer.input
-            }
+          None => infer.input
         }
       _ if content is Some(component) => component.input
       _ => fragment
@@ -440,7 +481,32 @@ fn issue_client_task_plan_graph(
           model_edges.push(edge)
         }
       }
-      _ => nodes.push(node)
+      _ => {
+        nodes.push(node)
+        if lookups is Some(components) {
+          for component in components {
+            for fragment in [component.left, component.barrier] {
+              guard parse_plan_identity_value(
+                  fragment.wire,
+                  max_wire_bytes,
+                  max_nodes,
+                  max_depth,
+                )
+                is Some(original) else {
+                return Err(Encoding)
+              }
+              nodes.push(original)
+            }
+            guard client_keyed_plan_edges(
+                component, max_wire_bytes, max_nodes, max_depth,
+              )
+              is Some(edges) else {
+              return Err(Encoding)
+            }
+            model_edges.append(edges)
+          }
+        }
+      }
     }
   }
   let roots : Array[@canonical.CanonicalValue] = []
@@ -571,16 +637,36 @@ fn issue_client_task_plan_graph(
           if input_contract_cid != source_contract {
             return Err(ContractMismatch)
           }
-          emit_client_compilation_data_edge(
-            writer,
-            source.output_carrier,
-            source_contract,
-            source_node,
-            source_port,
-            destination.node_id,
-            input_name,
-            (value, writer) => @encode.string_value(writer, value),
-          )
+          let mut redirected = false
+          if lookup_tasks.get(consumer) is Some(lookups) {
+            for item in lookups {
+              if item.original.fragments.left_input == edge.input {
+                emit_client_compilation_data_edge(
+                  writer,
+                  source.output_carrier,
+                  source_contract,
+                  source_node,
+                  source_port,
+                  item.left.node_id,
+                  input_name,
+                  (value, writer) => @encode.string_value(writer, value),
+                )
+                redirected = true
+              }
+            }
+          }
+          if !redirected {
+            emit_client_compilation_data_edge(
+              writer,
+              source.output_carrier,
+              source_contract,
+              source_node,
+              source_port,
+              destination.node_id,
+              input_name,
+              (value, writer) => @encode.string_value(writer, value),
+            )
+          }
           if serialization is Some(component) &&
             component.serialization.task == consumer {
             for (name, node_id, port, cid) in component.external_ports {

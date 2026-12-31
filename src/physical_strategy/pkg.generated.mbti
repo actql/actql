@@ -83,6 +83,8 @@ pub fn graph_bound_source_lookup_ports(CheckedDAG, Int32) -> Iter[(Int32, LocalI
 
 pub fn graph_captured_prefix(CheckedDAG) -> Int32
 
+pub fn graph_checked_source_lookup_port(CheckedDAG, @program_check.SourceExecution) -> LocalInputSlot?
+
 pub fn graph_control_at(CheckedDAG, Int32) -> ControlEdge?
 
 pub fn graph_control_count(CheckedDAG) -> Int32
