@@ -39,19 +39,7 @@ fn serialization_graph_construction_extents(
     for contract in prefix.input_contracts {
       active_values.push(contract)
     }
-    guard program_artifact_parse_layout(prefix.initial_pipeline)
-      is Some(initial) &&
-      program_artifact_parse_layout(prefix.pipeline) is Some(projected) &&
-      program_artifact_parse_layout(prefix.fragment) is Some(fragment) &&
-      @execution.compose_preparation_representation([
-        initial.value,
-        projected.value,
-        compilation_scratch_max(
-          initial.temporary,
-          compilation_scratch_max(projected.temporary, fragment.temporary),
-        ),
-      ])
-      is Some(active) else {
+    guard compilation_fragment_parse_peak(prefix) is Some(active) else {
       return None
     }
     scratch = compilation_scratch_max(scratch, active)
@@ -70,13 +58,7 @@ fn serialization_graph_construction_extents(
     active_values.push(projection.edge)
     wires.push(projection.node)
     wires.push(projection.edge)
-    guard program_artifact_parse_layout(projection.pipeline) is Some(pipeline) &&
-      program_artifact_parse_layout(projection.parts) is Some(parts) &&
-      @execution.compose_preparation_representation([
-        pipeline.value,
-        compilation_scratch_max(pipeline.temporary, parts.temporary),
-      ])
-      is Some(active) else {
+    guard compilation_result_projection_parse_peak(projection) is Some(active) else {
       return None
     }
     scratch = compilation_scratch_max(scratch, active)
@@ -107,11 +89,7 @@ fn serialization_graph_construction_extents(
   }
   for body in active_values {
     guard program_artifact_parse_layout(body) is Some(parse) &&
-      compilation_writer_ancestry_layout(body.1, body.2, body.1, 1, 1, body.0)
-      is Some(writer) &&
-      compilation_canonical_emitter_layout(body.2) is Some(emitter) &&
-      @execution.compose_preparation_representation([writer, emitter])
-      is Some(active) else {
+      compilation_graph_document_writer_layout(body) is Some(active) else {
       return None
     }
     scratch = compilation_scratch_max(
@@ -119,20 +97,8 @@ fn serialization_graph_construction_extents(
       compilation_scratch_max(parse.temporary, active),
     )
   }
-  // Graph construction emits this final wire but never parses it. Preserve
-  // only its real writer/emitter workspace here, not a fictitious Graph tree.
-  guard compilation_writer_ancestry_layout(
-      value.graph.1,
-      value.graph.2,
-      value.graph.1,
-      1,
-      1,
-      value.graph.0,
-    )
-    is Some(writer) &&
-    compilation_canonical_emitter_layout(value.graph.2) is Some(emitter) &&
-    @execution.compose_preparation_representation([writer, emitter])
-    is Some(active) else {
+  // The constructor emits the final Graph wire without parsing it.
+  guard compilation_graph_document_writer_layout(value.graph) is Some(active) else {
     return None
   }
   scratch = compilation_scratch_max(scratch, active)

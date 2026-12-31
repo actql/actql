@@ -33,19 +33,7 @@ fn model_graph_construction_cost(
     for contract in fragment.input_contracts {
       active.push(contract)
     }
-    guard program_artifact_parse_layout(fragment.initial_pipeline)
-      is Some(initial) &&
-      program_artifact_parse_layout(fragment.pipeline) is Some(projected) &&
-      program_artifact_parse_layout(fragment.fragment) is Some(body) &&
-      @execution.compose_preparation_representation([
-        initial.value,
-        projected.value,
-        compilation_scratch_max(
-          initial.temporary,
-          compilation_scratch_max(projected.temporary, body.temporary),
-        ),
-      ])
-      is Some(peak) else {
+    guard compilation_fragment_parse_peak(fragment) is Some(peak) else {
       return None
     }
     scratch = compilation_scratch_max(scratch, peak)
@@ -66,13 +54,7 @@ fn model_graph_construction_cost(
     wires.push(projection.node)
     active.push(projection.pipeline)
     active.push(projection.parts)
-    guard program_artifact_parse_layout(projection.pipeline) is Some(pipeline) &&
-      program_artifact_parse_layout(projection.parts) is Some(parts) &&
-      @execution.compose_preparation_representation([
-        pipeline.value,
-        compilation_scratch_max(pipeline.temporary, parts.temporary),
-      ])
-      is Some(peak) else {
+    guard compilation_result_projection_parse_peak(projection) is Some(peak) else {
       return None
     }
     scratch = compilation_scratch_max(scratch, peak)
@@ -112,11 +94,7 @@ fn model_graph_construction_cost(
   }
   for body in active {
     guard program_artifact_parse_layout(body) is Some(parse) &&
-      compilation_writer_ancestry_layout(body.1, body.2, body.1, 1, 1, body.0)
-      is Some(writer) &&
-      compilation_canonical_emitter_layout(body.2) is Some(emitter) &&
-      @execution.compose_preparation_representation([writer, emitter])
-      is Some(peak) else {
+      compilation_graph_document_writer_layout(body) is Some(peak) else {
       return None
     }
     scratch = compilation_scratch_max(
@@ -124,18 +102,8 @@ fn model_graph_construction_cost(
       compilation_scratch_max(parse.temporary, peak),
     )
   }
-  guard compilation_writer_ancestry_layout(
-      value.graph.1,
-      value.graph.2,
-      value.graph.1,
-      1,
-      1,
-      value.graph.0,
-    )
-    is Some(writer) &&
-    compilation_canonical_emitter_layout(value.graph.2) is Some(emitter) &&
-    @execution.compose_preparation_representation([writer, emitter])
-    is Some(peak) else {
+  // The constructor emits the final Graph wire without parsing it.
+  guard compilation_graph_document_writer_layout(value.graph) is Some(peak) else {
     return None
   }
   scratch = compilation_scratch_max(scratch, peak)

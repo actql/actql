@@ -106,6 +106,56 @@ fn program_artifact_parse_layout(
 }
 
 ///|
+// Both pipeline trees live while the Fragment is parsed. Each parser's
+// temporary storage is sequential, including the Fragment body parser.
+fn compilation_fragment_parse_peak(
+  fragment : @publication_host.ClientTaskFragmentConstruction,
+) -> @execution.PreparationRepresentationUnits? {
+  guard program_artifact_parse_layout(fragment.initial_pipeline)
+    is Some(initial) &&
+    program_artifact_parse_layout(fragment.pipeline) is Some(projected) &&
+    program_artifact_parse_layout(fragment.fragment) is Some(body) else {
+    return None
+  }
+  @execution.compose_preparation_representation([
+    initial.value,
+    projected.value,
+    compilation_scratch_max(
+      initial.temporary,
+      compilation_scratch_max(projected.temporary, body.temporary),
+    ),
+  ])
+}
+
+///|
+// The parsed pipeline stays live while constructing the Result projection.
+fn compilation_result_projection_parse_peak(
+  projection : @publication_host.ClientResultGraphConstruction,
+) -> @execution.PreparationRepresentationUnits? {
+  guard program_artifact_parse_layout(projection.pipeline) is Some(pipeline) &&
+    program_artifact_parse_layout(projection.parts) is Some(parts) else {
+    return None
+  }
+  @execution.compose_preparation_representation([
+    pipeline.value,
+    compilation_scratch_max(pipeline.temporary, parts.temporary),
+  ])
+}
+
+///|
+fn compilation_graph_document_writer_layout(
+  geometry : (Int32, Int32, Int32),
+) -> @execution.PreparationRepresentationUnits? {
+  let (bytes, nodes, depth) = geometry
+  guard compilation_writer_ancestry_layout(nodes, depth, nodes, 1, 1, bytes)
+    is Some(writer) &&
+    compilation_canonical_emitter_layout(depth) is Some(emitter) else {
+    return None
+  }
+  @execution.compose_preparation_representation([writer, emitter])
+}
+
+///|
 // Only when this SAME output is already covered by an explicit live pipeline
 // slot (or the later nonoverlapping direct Values graph slot). Keep all Source,
 // String, parser, sort, map and ancestry scratch. This retires no Resource work
