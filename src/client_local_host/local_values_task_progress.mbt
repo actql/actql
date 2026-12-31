@@ -7,6 +7,13 @@ priv enum LocalValuesTaskContinuation {
   StartTask(LocalComputeTaskPlan)
   StartAfterInputs(LocalComputeTaskPlan)
   ComputeTask(Int32, LocalValuesPreparedTask)
+  ConfirmTaskCommit(Int32, () -> Result[Unit, LocalValuesExecutionFailure])
+}
+
+///|
+priv enum LocalValuesInputReceipt {
+  InputsSupplied
+  ReceivedTask(() -> Result[Unit, LocalValuesExecutionFailure])
 }
 
 ///|
@@ -64,7 +71,7 @@ priv enum LocalValuesTaskTurn[Output] {
   AwaitSchedule(Int32, LocalValuesPreparedTask)
   AwaitSourceInputs(
     LocalComputeTaskPlan,
-    async () -> Result[Unit, LocalValuesExecutionIssue] noraise,
+    async () -> Result[LocalValuesInputReceipt, LocalValuesExecutionIssue] noraise,
   )
   AwaitIo(
     Int32,
@@ -123,23 +130,9 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
       }
       StartTask(plan) =>
         match plan.await_inputs {
-          Some(wait) => {
-            if @strategy.captured_dag_graph(self.run).is_capture_task(
-                plan.index,
-              ) {
-              started(plan.index)
-            }
-            return Ok(AwaitSourceInputs(plan, wait))
-          }
+          Some(wait) => return Ok(AwaitSourceInputs(plan, wait))
           None => continue StartAfterInputs(plan)
         }
-      StartAfterInputs(plan) if @strategy.captured_task_completed_by_ordered_source(
-          self.run,
-          plan.index,
-        ) =>
-        // The installed Source may have completed this exact task while
-        // supplying the input. Its output already belongs to the DAG.
-        continue NextTask
       StartAfterInputs(plan) => {
         guard with_local_values_task_boundary(
             with_task_boundary_turn,
@@ -154,16 +147,6 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
             started(plan.index)
             continue ComputeTask(plan.index, task)
           }
-          Ok(None) if @strategy.captured_dag_graph(self.run).is_capture_task(
-              plan.index,
-            ) => {
-            // The checked Query receipt owns completion of this task.
-            completed(plan.index)
-            if yield_committed {
-              return Ok(AfterTaskCommit(plan.index))
-            }
-            continue NextTask
-          }
           Ok(None) => break
           Err(issue) => return Err(issue)
         }
@@ -176,29 +159,28 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
             }
             continue ComputeTask(index, task)
           }
-          Ok(ComputeFinished) => {
-            // A scheduled Model may return its Request between physical
-            // settlement and managed completion. Borrow it at this boundary.
-            match
-              with_local_values_task_boundary(with_task_boundary_turn, index, () => {
-                task.finish_compute()
-              }) {
-              Some(Ok(_)) => ()
-              Some(Err(issue)) => return Err(issue)
-              None => return Err((task.refuse)(Fenced))
-            }
-            completed(index)
-            // A debug owner must inspect the committed boundary before the
-            // next call to next_captured_task consumes another task slot.
-            if yield_committed {
-              return Ok(AfterTaskCommit(index))
-            }
-            continue NextTask
-          }
+          Ok(ComputeFinished) =>
+            continue ConfirmTaskCommit(index, () => task.finish_compute())
           Ok(ComputeNextTurn) => return Ok(AwaitSchedule(index, task))
           Ok(ComputeWaitIo(wait)) => return Ok(AwaitIo(index, task, wait))
           Err(issue) => return Err(issue)
         }
+      ConfirmTaskCommit(index, confirm) => {
+        // A completed receipt and a managed calculation cross the same
+        // original Task boundary before another admission is possible.
+        match with_local_values_task_boundary(
+          with_task_boundary_turn, index, confirm,
+        ) {
+          Some(Ok(_)) => ()
+          Some(Err(issue)) => return Err(issue)
+          None => return Err((self.refuse_original)(Fenced))
+        }
+        completed(index)
+        if yield_committed {
+          return Ok(AfterTaskCommit(index))
+        }
+        continue NextTask
+      }
     }
   }
   if !(self.completion_confirmed)() {
@@ -400,24 +382,26 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   let entered = Ref(0.0)
   let completed : Array[(Int32, Double)] = []
   let observed_start : Ref[Double?] = Ref(None)
-  let started = index => {
+  let start_observation = (index, time) => {
     if observe_task is Some(observe) {
-      observed_start.val = Some(now())
+      observed_start.val = Some(time)
       observe(index, None)
     }
   }
+  let started = index => start_observation(index, now())
   let record = index => {
     let finished = now()
     completed.push((index, finished - entered.val))
     if observe_task is Some(observe) && observed_start.val is Some(started) {
       observe(index, Some(finished - started))
+      observed_start.val = None
     }
   }
   for step = NextTask {
     let task = match step {
       NextTask => None
       StartTask(plan) | StartAfterInputs(plan) => Some(plan.index)
-      ComputeTask(index, _) => Some(index)
+      ComputeTask(index, _) | ConfirmTaskCommit(index, _) => Some(index)
     }
     let advance = () => {
       scope.drive_until_wait(
@@ -461,10 +445,15 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
         continue ComputeTask(index, task)
       }
       Ok(AwaitSourceInputs(plan, wait)) => {
-        if wait() is Err(issue) {
-          return Err(((scope.refuse_original)(issue), None))
+        let receiving_at = now()
+        match wait() {
+          Ok(InputsSupplied) => continue StartAfterInputs(plan)
+          Ok(ReceivedTask(confirm)) =>
+            continue ConfirmTaskCommit(plan.index, () => {
+              confirm().map(_ => start_observation(plan.index, receiving_at))
+            })
+          Err(issue) => return Err(((scope.refuse_original)(issue), None))
         }
-        continue StartAfterInputs(plan)
       }
       Ok(AwaitIo(index, task, wait)) => {
         if wait() is Err(issue) {

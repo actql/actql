@@ -3653,6 +3653,22 @@ pub fn captured_next_task_has_prepared_input(
 }
 
 ///|
+/// Presence of the checked supplied input. This does not borrow the Read;
+/// the selected driver still verifies its original binding and currentness.
+pub fn captured_task_has_prepared_supplied_input(
+  run : CapturedDAG,
+  task : Int32,
+  input : Int32,
+) -> Bool {
+  !run.stopped &&
+  (
+    run.supplied_reads.get(task).bind(ports => ports.get(input))
+    is Some(Some(_)) ||
+    run.supplied.get(task).bind(ports => ports.get(input)) is Some(Some(_))
+  )
+}
+
+///|
 /// Exact whole-input occurrence already supplied to this DAG. A finished task
 /// can attest the original binding while its external Source is still held.
 /// This does not make its expired receiving read usable again.

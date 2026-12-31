@@ -893,7 +893,10 @@ struct LocalValuesTaskExecutionScope[Output] {
 ///|
 priv struct LocalComputeTaskPlan {
   index : Int32
-  await_inputs : (async () -> Result[Unit, LocalValuesExecutionIssue] noraise)?
+  await_inputs : (async () -> Result[
+    LocalValuesInputReceipt,
+    LocalValuesExecutionIssue,
+  ] noraise)?
   start_original : () -> Result[
     LocalValuesPreparedTask?,
     LocalValuesExecutionFailure,
@@ -1052,8 +1055,7 @@ fn[Output] prepare_local_tasks_guarded(
   let count = @strategy.graph_task_count(graph)
   // Do not size the retained task table from an unsupported graph. Stopping
   // this original run is still its caller-owned cleanup, not another attempt.
-  let first_pending = if wait_supplied_inputs is Some(_) &&
-    graph.is_capture_task(0) {
+  let first_pending = if first > 0 && !@strategy.captured_task_completed(run, 0) {
     0
   } else {
     first
@@ -1110,8 +1112,6 @@ fn[Output] prepare_local_tasks_guarded(
   // Only the original Whole Plan entrance above supplies this private binding.
   // The public Source-free entry still has no such input or purpose switch.
   let supplied_whole = whole_source is Some(_)
-  let prepares_whole_inputs = prepare_whole_task is Some(_) ||
-    wait_supplied_inputs is Some(_)
   if @strategy.graph_captured_prefix(graph) != first ||
     (
       !continuation &&
@@ -1203,17 +1203,15 @@ fn[Output] prepare_local_tasks_guarded(
     let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = []
     let mut first_carrier_advance = false
     for input_index, producer in producers {
-      if (
-          (supplied_whole && prepares_whole_inputs) ||
-          (continuation && scheduled_model is Some(_))
-        ) &&
-        producer >= 0 &&
+      if producer >= 0 &&
         @strategy.captured_next_task_has_prepared_input(run, input_index) {
         inputs.push(@local_driver.local_managed_captured_relation_input())
         continue
       }
       if producer == -1 &&
-        (continuation || supplied_whole || wait_supplied_inputs is Some(_)) {
+        @strategy.captured_task_has_prepared_supplied_input(
+          run, index, input_index,
+        ) {
         inputs.push(@local_driver.local_managed_supplied_relation_input())
         continue
       }
@@ -1682,8 +1680,7 @@ fn[Output] prepare_local_tasks_guarded(
                     return Err(Fenced)
                   }
                   if wait_supplied_inputs is Some(wait) {
-                    if !graph.is_capture_task(index) &&
-                      carrier_storage is None &&
+                    if carrier_storage is None &&
                       @local_driver.local_dispatch_next_carrier_path(installed) {
                       return Err(UnsupportedGraph)
                     }
@@ -1699,9 +1696,18 @@ fn[Output] prepare_local_tasks_guarded(
                     if wait(index, borrow) is Err(issue) {
                       return Err(issue)
                     }
-                    // A Query receipt completes its own task and does not place Compute.
-                    if graph.is_capture_task(index) {
-                      return Ok(())
+                    if @strategy.captured_task_completed(run, index) {
+                      let attempt = @strategy.captured_dag_generation(run)
+                      return Ok(
+                        ReceivedTask(() => {
+                          if !current() ||
+                            @strategy.captured_dag_generation(run) != attempt ||
+                            !@strategy.captured_task_completed(run, index) {
+                            return Err(reject(Fenced))
+                          }
+                          Ok(())
+                        }),
+                      )
                     }
                     // A supplied input may have suspended across cancellation.
                     if observe_placed is Some(_) && !current() {
@@ -1711,21 +1717,10 @@ fn[Output] prepare_local_tasks_guarded(
                   if observe_placed is Some(observe) {
                     observe(index)
                   }
-                  Ok(())
+                  Ok(InputsSupplied)
                 })
               },
-              start_original: () => {
-                if graph.is_capture_task(index) {
-                  if !current() {
-                    return Err(reject(Fenced))
-                  }
-                  if !@strategy.captured_task_completed(run, index) {
-                    return Err(reject(UnsupportedGraph))
-                  }
-                  return Ok(None)
-                }
-                start_original(expected)
-              },
+              start_original: () => start_original(expected),
             }),
           )
         None if continuation => Ok(None)

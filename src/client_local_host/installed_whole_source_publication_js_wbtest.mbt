@@ -35,7 +35,16 @@ async test "a refused ordered attempt cannot publish or reacquire its original T
   check_whole_source_publication_fixture(
     pending=true,
     ordered=true,
-    refuse_ordered_attempt=true,
+    ordered_attempt=RefuseOrderedAttempt,
+  )
+}
+
+///|
+async test "an ordered receipt stops at its single commit notification" {
+  check_whole_source_publication_fixture(
+    pending=true,
+    ordered=true,
+    ordered_attempt=StopAfterOrderedAttempt,
   )
 }
 
@@ -198,6 +207,13 @@ fn ordered_source_test_declaration() -> @row_source_host.RowDeclaration {
 }
 
 ///|
+priv enum OrderedAttemptFixture {
+  AllowOrderedAttempt
+  RefuseOrderedAttempt
+  StopAfterOrderedAttempt
+}
+
+///|
 async fn check_whole_source_publication_fixture(
   pending~ : Bool,
   ordered~ : Bool = false,
@@ -207,7 +223,7 @@ async fn check_whole_source_publication_fixture(
   take_count~ : Int32 = 1,
   host_only~ : Bool = false,
   earlier_filter~ : Bool = false,
-  refuse_ordered_attempt~ : Bool = false,
+  ordered_attempt~ : OrderedAttemptFixture = AllowOrderedAttempt,
 ) -> Unit {
   let declaration = if ordered {
     ordered_source_test_declaration()
@@ -922,7 +938,7 @@ async fn check_whole_source_publication_fixture(
             return Err(ForeignCapture)
           }
           observed.push("ordered")
-          if refuse_ordered_attempt {
+          if ordered_attempt is RefuseOrderedAttempt {
             return Err(ForeignCapture)
           }
         }
@@ -978,15 +994,28 @@ async fn check_whole_source_publication_fixture(
       keyed=None,
     ).unwrap()
     let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+    let committed : Array[Int32] = []
+    let notifications : Array[Int32] = []
+    let after_commit : async (Int32) -> Bool noraise = task => {
+      guard @strategy.captured_task_completed(dag, task) else { return false }
+      committed.push(task)
+      !(ordered_attempt is StopAfterOrderedAttempt)
+    }
     let outcome = drive_scheduled_local_task_execution(
       tasks,
       1,
       authorize,
       () => 0.0,
       () => true,
+      observe_task=Some((task, elapsed) => {
+        if elapsed is Some(_) {
+          notifications.push(task)
+        }
+      }),
+      after_commit=Some(after_commit),
     )
     assert_eq(acquired, [(0, 0, 0, 0)])
-    if refuse_ordered_attempt {
+    if ordered_attempt is RefuseOrderedAttempt {
       guard outcome is Err((failure, None)) else {
         return fail("a refused ordered attempt must not finish the task")
       }
@@ -994,6 +1023,8 @@ async fn check_whole_source_publication_fixture(
         local_values_execution_failure_issue(failure) is MissingOutput,
       )
       assert_eq(observed, ["ordered"])
+      assert_eq(committed, [])
+      assert_eq(notifications, [])
       assert_true(refused is [PendingWholeInput(Run(ForeignCapture))])
       assert_false(@strategy.captured_task_completed(dag, 0))
       assert_true(
@@ -1001,6 +1032,17 @@ async fn check_whole_source_publication_fixture(
       )
       assert_false(@strategy.ordered_query_dag_matches(dag, 0, captured))
       assert_true(@row_source_host.row_capture_source(capture) is Ok(_))
+      return None
+    }
+    assert_eq(committed, [0])
+    assert_eq(notifications, [0])
+    if ordered_attempt is StopAfterOrderedAttempt {
+      guard outcome is Err((failure, None)) else {
+        return fail("the stopped scope must not publish a Result")
+      }
+      assert_true(local_values_execution_failure_issue(failure) is Fenced)
+      assert_eq(observed, ["ordered"])
+      assert_true(@strategy.captured_managed_task_strategy(dag, 0) is None)
       return None
     }
     let executed = outcome.unwrap().0
