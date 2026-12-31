@@ -301,6 +301,18 @@ test "managed keyed Host retains the original configuration and rejects a foreig
     decisions.at(left_index) is Some({ delivery: Completed(port, _), .. }) else {
     fail("expected the bound Direct input of the original Lookup")
   }
+  let pending = () => {
+    @publication_host.client_pending_bound_lookup_ports(dag, slot.consumer)
+  }
+  assert_true(
+    pending().collect() is [(original, receiving)] &&
+    original == lookup_index &&
+    physical_equal(receiving, slot),
+  )
+  assert_true(
+    @publication_host.client_pending_bound_lookup_ports(dag, port.task).next()
+    is None,
+  )
   assert_true(
     @strategy.borrow_bound_keyed_left_input(
       dag,
@@ -394,6 +406,11 @@ test "managed keyed Host retains the original configuration and rejects a foreig
     is Err(ForeignLeft),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
+  assert_true(
+    pending().collect() is [(original, receiving)] &&
+    original == lookup_index &&
+    physical_equal(receiving, slot),
+  )
   assert_false(
     @strategy.captured_task_has_prepared_supplied_input(
       dag,
@@ -415,6 +432,7 @@ test "managed keyed Host retains the original configuration and rejects a foreig
   @publication_host.complete_client_keyed_lookup_dag_input(
     lookup, dag, lookup_index,
   ).unwrap()
+  assert_true(pending().next() is None)
   assert_true(
     @strategy.captured_task_has_prepared_supplied_input(
       dag,
