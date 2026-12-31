@@ -287,8 +287,6 @@ pub fn client_values_host_issue_allowed_task_run(@run_publication_host.PreparedC
 
 pub fn client_values_host_issue_effect_run_definition(@run_publication_host.ClientEffectAllowedRun, String, String, String, String) -> Result[@actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectCompiledRunIssue]
 
-pub fn client_values_host_issue_effect_run_materials(@run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @program_check.CheckEnvironment, String, String, String?, @run_publication_host.ClientRequestIdentity?) -> Result[String, @run_publication_host.ClientEffectRunMaterialsIssue]
-
 pub fn client_values_host_issue_task_invocation(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientTaskCompilation, @actql/actql/run_publication.RunPublicationAdmission, @actql/actql/run_publication.PublicationContract, String, String, String, String, String, String, String, String, Int32, Int32, Int32) -> Result[Array[String], @actql/actql/run_publication.RunEvidenceValueIssue]
 
 pub fn client_values_host_issue_task_invocation__js(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientTaskCompilation, @actql/actql/run_publication.RunPublicationAdmission, @actql/actql/run_publication.PublicationContract, String, String, String, String, String, String, String, String, Int32, Int32, Int32) -> Result[FixedArray[String], @actql/actql/run_publication.RunEvidenceValueIssue]

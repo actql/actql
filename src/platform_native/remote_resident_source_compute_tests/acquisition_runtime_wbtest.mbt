@@ -199,12 +199,11 @@ fn acquisition_runtime_case(
       is Err(@resident.ForeignInput),
     )
   }
-  let (effect_environment, effect_environment_cid, effect_document) = if provider {
-    resident_provider_environment()
+  let (effect_environment, effect_environment_cid) = if provider {
+    let (wire, cid, _) = resident_provider_environment()
+    (wire, cid)
   } else {
-    (
-      resident_effect_source_environment, resident_effect_source_bundle_cid, resident_native_effect_document,
-    )
+    (resident_effect_source_environment, resident_effect_source_bundle_cid)
   }
   let environment = @host.admit_client_check_environment(
     effect_environment,
@@ -215,15 +214,11 @@ fn acquisition_runtime_case(
   let wire = match effect_pair {
     Some(_) if finite is Some(value) => value.2
     Some(pair) =>
-      @host.issue_client_effect_run_materials(
+      @host.issue_prepared_client_effect_run_materials(
         pair.0.allowed,
         pair.0.run_definition,
-        environment,
-        effect_environment,
-        effect_document,
-        None,
-        retained_compute_effect_limits(),
         request=pair.0.request,
+        before_body=(_, _, _, _) => true,
       ).unwrap()
     None =>
       @host.issue_client_task_run_materials(

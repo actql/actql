@@ -162,29 +162,6 @@ pub fn client_values_host_issue_effect_run_definition(
 }
 
 ///|
-#export_name("clientValuesHostIssueEffectRunMaterials")
-pub fn client_values_host_issue_effect_run_materials(
-  allowed : @host.ClientEffectAllowedRun,
-  definition : @publication.PublicationContract,
-  environment : @checked.CheckEnvironment,
-  environment_wire : String,
-  document : String,
-  parameters : String?,
-  request : @host.ClientRequestIdentity?,
-) -> Result[String, @host.ClientEffectRunMaterialsIssue] {
-  @host.issue_client_effect_run_materials(
-    allowed,
-    definition,
-    environment,
-    environment_wire,
-    document,
-    parameters,
-    client_values_host_effect_limits(),
-    request~,
-  )
-}
-
-///|
 pub(all) enum ClientValuesHostEffectRestorationIssue {
   Manifests(@host.ClientCompilationManifestIssue)
   Materials(@host.ClientEffectRunMaterialsIssue)

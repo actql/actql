@@ -31,12 +31,6 @@ fn effect_source_dispatch_fixture() -> EffectSourceDispatchFixture {
       max_admission_text_bytes: 1000,
     },
   }
-  let environment = @host.admit_client_check_environment(
-    resident_effect_source_environment,
-    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
-    admission.expressions,
-    admission.operations,
-  ).unwrap()
   let compilation = @host.issue_prepared_client_effect_compilation(
     prepared,
     admission.manifests,
@@ -83,14 +77,10 @@ fn effect_source_dispatch_fixture() -> EffectSourceDispatchFixture {
       grant_cid: "sha256:" + "5".repeat(64),
     },
   ).unwrap()
-  let wire = @host.issue_client_effect_run_materials(
+  let wire = @host.issue_prepared_client_effect_run_materials(
     allowed,
     definition,
-    environment,
-    resident_effect_source_environment,
-    resident_effect_source_document,
-    None,
-    limits,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   {
     admission,

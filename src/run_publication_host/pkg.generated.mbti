@@ -2848,8 +2848,6 @@ pub fn issue_client_effect_result_schema(ClientEffectCompilation, Int32, @execut
 
 pub fn issue_client_effect_run_definition(ClientEffectAllowedRun, String, String, String, String) -> Result[@run_publication.PublicationContract, ClientEffectCompiledRunIssue]
 
-pub fn issue_client_effect_run_materials(ClientEffectAllowedRun, @run_publication.PublicationContract, @program_check.CheckEnvironment, String, String, String?, ClientEffectComputationLimits, request? : ClientRequestIdentity?) -> Result[String, ClientEffectRunMaterialsIssue]
-
 pub fn issue_client_effect_run_policy_originals(PreparedClientEffectComputation) -> Result[String, ClientRunPolicyOriginalsIssue]
 
 pub fn issue_client_effect_source_free_invocation(ClientEffectCompilation, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]

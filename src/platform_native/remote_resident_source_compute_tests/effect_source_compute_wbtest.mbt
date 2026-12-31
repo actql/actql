@@ -75,12 +75,6 @@ fn resident_native_effect_bound_run() -> @host.PreparedClientEffectRun {
   ).unwrap()
   // The Native execution input now comes from the received original Effect
   // materials and dispatch admission, rather than the sender's local handle.
-  let environment = @host.admit_client_check_environment(
-    resident_effect_source_environment,
-    resident_effect_source_bundle_cid,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-  ).unwrap()
   let effect_limits : @host.ClientEffectComputationLimits = {
     program: @host.client_standard_program_preparation_limits(),
     max_members: 1,
@@ -121,14 +115,10 @@ fn resident_native_effect_bound_run() -> @host.PreparedClientEffectRun {
   let request = @host.prepare_client_effect_source_dispatch(
     allowed, definition, caller, 1, "original-effect-producer", selection,
   ).unwrap()
-  let wire = @host.issue_client_effect_run_materials(
+  let wire = @host.issue_prepared_client_effect_run_materials(
     allowed,
     definition,
-    environment,
-    resident_effect_source_environment,
-    resident_native_effect_document,
-    None,
-    effect_limits,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   @resident.admit_resident_effect_source_dispatch(
     {

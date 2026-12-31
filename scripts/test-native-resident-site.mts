@@ -238,7 +238,7 @@ try {
   const bundleLibraries = timedResidentPreparation('bundle-components', () => prepareNativeRuntimeBundleLibraries(repository,
     join(root, 'runtime-bundle-components')));
   const moonModule = await import(pathToFileURL(portableCorePath).href);
-  const {residentHost: coordinator} = await import('./fixtures/resident-host.mjs');
+  const {residentHost: coordinator, receiver: residentFixtureBindings} = await import('./fixtures/resident-host.mjs');
   const packedComponent = process.env.ACTQL_TEST_RESIDENT_PACKED_HOST_COMPONENT;
   const issuer = packedComponent === undefined
     ? moonModule as ResidentRetainedBindings
@@ -249,7 +249,10 @@ try {
       assert.match(componentCid ?? '', /^sha256:[0-9a-f]{64}$/u, 'issuer loaded from the packed Host component');
       return host;
     })();
-  const runHost: RunHost = {...residentProgramIssuer(issuer), ...residentRetainedIssuer(issuer)};
+  const runHost: RunHost = {
+    ...residentProgramIssuer(issuer, residentFixtureBindings.residentFixtureIssuePreparedEffectRunMaterials),
+    ...residentRetainedIssuer(issuer),
+  };
   const siteControl = await bindRemoteSiteFixture(moonModule);
 
   // The Gateway authenticates the control peer separately from Direct Transfer.

@@ -70,15 +70,11 @@ fn retained_compute_through_runtime(
     ).unwrap()
     let wire = match effect_materials {
       Some(effect) =>
-        @host.issue_client_effect_run_materials(
+        @host.issue_prepared_client_effect_run_materials(
           effect.allowed,
           effect.run_definition,
-          environment,
-          resident_effect_source_environment,
-          resident_native_effect_document,
-          None,
-          retained_compute_effect_limits(),
           request=effect.request,
+          before_body=(_, _, _, _) => true,
         ).unwrap()
       None =>
         @host.issue_client_task_run_materials(

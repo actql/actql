@@ -92,8 +92,6 @@ export interface ResidentProgramBindings extends FixtureTaskIssuer {
   clientValuesHostAllowedEffectPreparedWire(allowed: EffectAdmission): string;
   clientValuesHostAllowedEffectAuthorizationWire(allowed: EffectAdmission): string;
   clientValuesHostIssueEffectRunDefinition(allowed: EffectAdmission, ...facts: DefinitionArguments): Result<Definition>;
-  clientValuesHostIssueEffectRunMaterials(allowed: EffectAdmission, definition: Definition,
-    environment: Environment, wire: string, document: string, parameters: string | undefined, request: undefined): Result<string>;
   clientValuesHostAdmitEffectRunMaterials(wire: string, definitionCid: string, textTime: boolean, veca: boolean,
     rela: boolean, sga: boolean, tea: boolean, calendar: boolean, textRank: boolean, issued: undefined,
     expectedRequest: undefined, source: undefined, numericProfileCid: undefined): Result<EffectMaterials>;
@@ -107,7 +105,6 @@ export interface ResidentProgramBindings extends FixtureTaskIssuer {
 type AdmissionFacts = {executionContextCid: string; hostPolicyCid: string; expiresAt: string};
 type Materials = {environment: Environment; environmentWire: string; document: string;
   format: 'json'; parametersWire?: string};
-
 export function value<T>(result: Result<T>): T {
   return checked(result) as T;
 }
@@ -136,7 +133,8 @@ export function dispatchFacts(host: ResidentProgramBindings, dispatch: Result<Di
   return {cid: host.clientValuesHostDispatchCid(request), wire: value(host.clientValuesHostDispatchWire(request))};
 }
 
-export function residentProgramIssuer(host: ResidentProgramBindings) {
+export function residentProgramIssuer(host: ResidentProgramBindings,
+  issuePreparedEffectRunMaterials: (allowed: EffectAdmission, definition: Definition) => Result<string>) {
   const allowedFacts = (issued: Allowed) => ({
     admission: host.clientValuesHostAllowedRunAdmission(issued),
     preparedInvocationWire: host.clientValuesHostAllowedRunPreparedWire(issued),
@@ -258,10 +256,8 @@ export function residentProgramIssuer(host: ResidentProgramBindings) {
     }),
     issueEffectRunDefinition: (allowed: EffectAdmission, ...facts: DefinitionArguments) =>
       value(host.clientValuesHostIssueEffectRunDefinition(allowed, ...facts)),
-    issueEffectRunMaterials(allowed: EffectAdmission, definition: Definition, materials: Materials) {
-      return value(host.clientValuesHostIssueEffectRunMaterials(allowed, definition,
-        materials.environment, materials.environmentWire, materials.document, materials.parametersWire, undefined));
-    },
+    issueEffectRunMaterials: (allowed: EffectAdmission, definition: Definition) =>
+      value(issuePreparedEffectRunMaterials(allowed, definition)),
     admitEffectRunMaterials(wire: string, definitionCid: string) {
       const restored = value(host.clientValuesHostAdmitEffectRunMaterials(wire, definitionCid,
         false, false, true, false, false, false, false, undefined, undefined, undefined, undefined));

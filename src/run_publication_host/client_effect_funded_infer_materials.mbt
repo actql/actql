@@ -16,21 +16,6 @@ fn client_effect_funded_execution_wire(
 }
 
 ///|
-// This already-issued Effect compiler owns the complete Model inventory. Fund
-// its two metadata projection arrays and final writer BEFORE enumeration; no
-// graph compiler is rerun to compare the bytes of an immutable original.
-fn client_effect_funded_infer_inventory(
-  compilation : ClientEffectCompilation,
-  fund : (String, Int32, Int32, Int32) -> Bool,
-) -> Result[String, ClientEffectRunMaterialsIssue] {
-  client_funded_infer_inventory(
-    compilation.compiled,
-    () => client_effect_compilation_infer_originals(compilation),
-    fund,
-  )
-}
-
-///|
 // Shared metadata-only projection of an already-issued original inventory.
 // Its family retains the nominal occurrence check; no compiler is rerun.
 fn client_funded_infer_inventory(
