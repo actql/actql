@@ -246,11 +246,11 @@ test "keyed Content constructs one Query and retains its actual prefix on the sa
     (Ok(request_keyed_constructor(fixture)) catch { issue => Err(issue) })
     is Err(Preparation(ForeignOriginal)),
   )
-  let compilation = prepare_request_keyed_serialization_compilation(
+  let compilation = prepare_request_serialization_compilation(
     parent,
     fixture.input,
-    selected,
     fixture.graph,
+    selected.installed_contracts,
     manifests=fixture.manifests,
     compilation_limits=fixture.compilation_limits,
   )

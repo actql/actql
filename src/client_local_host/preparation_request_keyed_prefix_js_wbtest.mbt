@@ -24,11 +24,11 @@ fn request_keyed_prefix_fixture(
 ) -> RequestKeyedPrefixFixture raise {
   let original = request_keyed_constructor_fixture(current~)
   let selected = request_keyed_constructor(original)
-  prepare_request_keyed_serialization_compilation(
+  prepare_request_serialization_compilation(
     original.parent,
     original.input,
-    selected,
     original.graph,
+    selected.installed_contracts,
     manifests=original.manifests,
     compilation_limits=original.compilation_limits,
   )

@@ -38,11 +38,11 @@ test "same Request acquired Graph reserves its provenance and keeps original com
   assert_true(physical_equal(graph.owner, prepared))
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
-  let compiled = prepare_request_keyed_serialization_compilation(
+  let compiled = prepare_request_serialization_compilation(
     parent,
     input,
-    selected,
     graph,
+    selected.installed_contracts,
     manifests~,
     compilation_limits=limits,
   )

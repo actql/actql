@@ -693,29 +693,11 @@ test "same Request keyed Serialization retains its one original compiler through
   let manifests = request_program_module_manifests()
   let limits = @publication_host.client_standard_pure_compilation_limits()
   let before = @resources.ledger_usage(parent.ledger)
-  // The source-free constructor remains confined to its original purpose.
-  assert_true(
-    (Ok(
-      prepare_request_serialization_compilation(
-        parent,
-        input,
-        component,
-        selected.installed_contracts,
-        manifests~,
-        compilation_limits=limits,
-      ),
-    ) catch {
-      issue => Err(issue)
-    })
-    is Err(Installed(Unsupported)),
-  )
-  assert_eq(@resources.ledger_usage(parent.ledger), before)
-  assert_true(parent.program_compilation is None)
-  let compilation = prepare_request_keyed_serialization_compilation(
+  let compilation = prepare_request_serialization_compilation(
     parent,
     input,
-    selected,
     component,
+    selected.installed_contracts,
     manifests~,
     compilation_limits=limits,
   )
@@ -744,11 +726,11 @@ test "same Request keyed Serialization retains its one original compiler through
   let compiled_usage = @resources.ledger_usage(parent.ledger)
   assert_true(
     (Ok(
-      prepare_request_keyed_serialization_compilation(
+      prepare_request_serialization_compilation(
         parent,
         input,
-        selected,
         component,
+        selected.installed_contracts,
         manifests~,
         compilation_limits=limits,
       ),
@@ -832,23 +814,14 @@ test "keyed Request compiler refuses foreign input Plan coordinates and completi
   let manifests = request_program_module_manifests()
   let limits = @publication_host.client_standard_pure_compilation_limits()
   let before = request_preparation_accounting(parent)
-  for
-    (candidate_input, candidate, graph) in [
-      ([77], selected, component),
-      (input, other, other_component),
-      (
-        input,
-        { ..selected, serialization_step: selected.serialization_step + 1, },
-        component,
-      ),
-    ] {
+  for (candidate_input, graph) in [([77], component), (input, other_component)] {
     assert_true(
       (Ok(
-        prepare_request_keyed_serialization_compilation(
+        prepare_request_serialization_compilation(
           parent,
           candidate_input,
-          candidate,
           graph,
+          selected.installed_contracts,
           manifests~,
           compilation_limits=limits,
         ),
@@ -859,18 +832,23 @@ test "keyed Request compiler refuses foreign input Plan coordinates and completi
     )
     assert_eq(request_preparation_accounting(parent), before)
   }
-  let compilation = prepare_request_keyed_serialization_compilation(
+  let compilation = prepare_request_serialization_compilation(
     parent,
     input,
-    selected,
     component,
+    selected.installed_contracts,
     manifests~,
     compilation_limits=limits,
   )
-  let copied = { ..selected, }
   let after = request_preparation_accounting(parent)
+  let wrong_occurrence = {
+    ..selected,
+    serialization_step: selected.serialization_step + 1,
+  }
   assert_true(
-    complete_request_content_preparation(parent, input, request, copied)
+    complete_request_content_preparation(
+      parent, input, request, wrong_occurrence,
+    )
     is Err(ForeignOriginal),
   )
   assert_eq(request_preparation_accounting(parent), after)
@@ -1229,6 +1207,14 @@ async test "the original mixed VALUES and File Result retains both original inpu
     definition,
     whole_plan=Some(whole_plan),
   ).unwrap()
+  let copied = { ..selected, }
+  assert_false(physical_equal(copied, selected))
+  let before_adoption = request_preparation_accounting(parent)
+  assert_true(
+    complete_request_serialization_preparation(parent, input, copied)
+    is Err(ForeignOriginal),
+  )
+  assert_eq(request_preparation_accounting(parent), before_adoption)
   complete_request_serialization_preparation(parent, input, selected).unwrap()
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
   let run = begin_request_content_managed_run(parent, request).unwrap()
