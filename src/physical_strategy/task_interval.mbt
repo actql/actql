@@ -24,17 +24,17 @@ pub(all) enum TaskOutputPort {
 
 ///|
 pub fn graph_task_interval(graph : CheckedDAG, task : Int32) -> TaskInterval? {
-  guard graph_task_unit_index(graph, task) is Some(unit) &&
-    graph.task_extents.get(task) is Some(extent) else {
-    return None
+  graph.task_intervals.get(task)
+}
+
+///|
+fn task_interval_is_full_unit(graph : CheckedDAG, task : Int32) -> Bool {
+  guard graph_task_interval(graph, task) is Some(interval) &&
+    graph.owners.get(task) is Some(owner) else {
+    return false
   }
-  let (first, end) = match extent {
-    Stage =>
-      (0, @lower.node_count(@lower.bound_preparation(graph.owners[task])))
-    Prefix(last) => (0, last + 1)
-    Step(step) => (step, step + 1)
-  }
-  Some({ unit, first, end, })
+  interval.first == 0 &&
+  interval.end == @lower.node_count(@lower.bound_preparation(owner))
 }
 
 ///|

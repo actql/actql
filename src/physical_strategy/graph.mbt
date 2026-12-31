@@ -27,12 +27,17 @@ pub struct LocalInputSlot {
 }
 
 ///|
-/// The checked operations owned by a Task. A selected step never also owns a
-/// fused prefix. The Stage and operation coordinates are unchanged by reads.
+/// Diagnostic projection for callers migrating to the checked interval.
 pub enum TaskExtent {
   Stage
   Prefix(Int32)
   Step(Int32)
+}
+
+///|
+priv enum TaskInputLayout {
+  DeclaredPorts
+  OperandPorts
 }
 
 ///|
@@ -49,7 +54,8 @@ struct CheckedDAG {
   serialization_models : Map[(Int32, Int32), Array[(Int32, Int32)]]
   targets : Array[@pipeline.Target?]
   input_counts : Array[Int32]
-  task_extents : Array[TaskExtent]
+  task_intervals : Array[TaskInterval]
+  input_layouts : Array[TaskInputLayout]
   task_outputs : Array[Array[TaskOutputPort]]
   data : Array[DataEdge]
   supplied_slots : Array[LocalInputSlot]
@@ -923,7 +929,10 @@ fn prepare_checked_logical_dag_owned(
         @lower.pipeline(@lower.bound_preparation(owners[task])),
       )
     }),
-    task_extents: Array::make(count, Stage),
+    task_intervals: Array::makei(count, unit => {
+      { unit, first: 0, end: @lower.node_count(@lower.bound_preparation(owners[unit])), }
+    }),
+    input_layouts: Array::make(count, DeclaredPorts),
     task_outputs: [],
     data,
     supplied_slots,
@@ -1109,7 +1118,8 @@ pub fn prepare_source_acquisition_task_projection(
     }),
     targets: [graph.targets[task]],
     input_counts: [graph.input_counts[task]],
-    task_extents: [graph.task_extents[task]],
+    task_intervals: [graph.task_intervals[task]],
+    input_layouts: [graph.input_layouts[task]],
     task_outputs: [
       graph.task_outputs[task].filter(port => port is TaskNamedOutput(_)),
     ],
@@ -1133,15 +1143,7 @@ pub fn prepare_source_acquisition_task_projection(
 /// Checked Unit indices follow authored Stages; physical tasks may split a
 /// Unit into several bounded operations and therefore have different indices.
 pub fn graph_task_unit_index(graph : CheckedDAG, task : Int32) -> Int32? {
-  if task < 0 || task >= graph.owners.length() {
-    return None
-  }
-  for stage, tasks in graph.stage_tasks {
-    if tasks.contains(task) {
-      return Some(stage)
-    }
-  }
-  None
+  graph_task_interval(graph, task).map(interval => interval.unit)
 }
 
 ///|
@@ -1150,10 +1152,8 @@ pub fn visit_graph_task_units(
   graph : CheckedDAG,
   visit : (Int32, Int32) -> Unit,
 ) -> Unit {
-  for unit, tasks in graph.stage_tasks {
-    for task in tasks {
-      visit(unit, task)
-    }
+  for task, interval in graph.task_intervals {
+    visit(interval.unit, task)
   }
 }
 
@@ -1186,23 +1186,25 @@ pub fn graph_task_input_count(graph : CheckedDAG, index : Int32) -> Int32? {
 
 ///|
 pub fn graph_task_selected_step(graph : CheckedDAG, index : Int32) -> Int32? {
-  guard index >= 0 &&
-    index < graph.task_extents.length() &&
-    graph.task_extents[index] is Step(step) else {
+  guard graph.input_layouts.get(index) is Some(OperandPorts) &&
+    graph_task_interval(graph, index) is Some(interval) &&
+    interval.end == interval.first + 1 else {
     return None
   }
-  Some(step)
+  Some(interval.first)
 }
 
 ///|
 /// Terminal checked step of a fused prefix retained as one physical task.
 pub fn graph_task_prefix_end(graph : CheckedDAG, index : Int32) -> Int32? {
-  guard index >= 0 &&
-    index < graph.task_extents.length() &&
-    graph.task_extents[index] is Prefix(last) else {
+  guard graph.input_layouts.get(index) is Some(DeclaredPorts) &&
+    graph_task_interval(graph, index) is Some(interval) &&
+    interval.first == 0 &&
+    interval.end > 0 &&
+    !task_interval_is_full_unit(graph, index) else {
     return None
   }
-  Some(last)
+  Some(interval.end - 1)
 }
 
 ///|
@@ -1289,7 +1291,7 @@ pub fn graph_stage_target_task(
     None if target is @pipeline.Step(_) &&
       graph.is_capture_task(task) &&
       graph.stage_tasks[stage] == [task] &&
-      graph.task_extents[task] is Stage =>
+      task_interval_is_full_unit(graph, task) =>
       @lower.preparation_output_target(
         @lower.bound_preparation(graph.owners[task]),
       )
@@ -1320,12 +1322,12 @@ pub fn graph_stage_operation_task(
     physical_equal(@lower.pipeline(@lower.bound_preparation(owner)), pipeline) else {
     return None
   }
-  match graph.task_extents[task] {
-    Step(selected) if selected != step => return None
-    Prefix(last) if step > last => return None
-    _ => ()
+  let interval = graph.task_intervals[task]
+  if interval.unit == stage && step >= interval.first && step < interval.end {
+    Some(task)
+  } else {
+    None
   }
-  Some(task)
 }
 
 ///|
