@@ -274,7 +274,7 @@ fn audit_local_common_normalization_inventory(
                       entries,
                       {
                         original: Relation(entry),
-                      rule: local_sort_entry_rule(entry).unwrap(),
+                        rule: local_sort_entry_rule(entry).unwrap(),
                         path: entry.path,
                         authored: entry.authored,
                         canonical: entry.canonical,
@@ -437,9 +437,9 @@ pub fn local_common_normalization_entry_at(
   inventory : LocalCommonNormalizationInventory,
   index : Int32,
 ) -> (String, String, String, String)? {
-  inventory.entries.get(index).map(entry => {
-    (entry.path, entry.rule, entry.authored, entry.canonical)
-  })
+  inventory.entries
+  .get(index)
+  .map(entry => (entry.path, entry.rule, entry.authored, entry.canonical))
 }
 
 ///|

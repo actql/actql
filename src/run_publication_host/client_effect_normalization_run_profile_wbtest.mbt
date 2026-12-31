@@ -13,7 +13,8 @@ test "original normalization profile is bound through Template and original Run"
   let run = @publication.publication_contract_identity(definition)
   let restored = normalization_materials_admit(wire, run)
   assert_true(
-    restored.compilation.normalization_profile is Some({ kind: MappedCreate(_), .. }),
+    restored.compilation.normalization_profile
+    is Some({ kind: MappedCreate(_), .. }),
   )
   assert_true(restored.prepared.normalization is None)
   assert_true(restored.normalization.unwrap().issued is None)

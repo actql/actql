@@ -80,7 +80,8 @@ test "update material restore retains the original Run request and exact journal
   let restored = normalization_materials_admit(wire, run, original=Some(issued))
   assert_true(restored.prepared.normalization is None)
   assert_true(
-    restored.compilation.normalization_profile is Some({ kind: LocalUpdate(_), .. }),
+    restored.compilation.normalization_profile
+    is Some({ kind: LocalUpdate(_), .. }),
   )
   for _ in 0..<2 {
     assert_eq(
@@ -377,7 +378,8 @@ test "common update material restore retains its original first compilation prof
     )
     assert_true(restored.prepared.normalization is None)
     assert_true(
-      restored.compilation.normalization_profile is Some({ kind: CommonUpdate(_), .. }),
+      restored.compilation.normalization_profile
+      is Some({ kind: CommonUpdate(_), .. }),
     )
     assert_eq(restored.request, Some(request))
     let proof = restore_client_effect_run_normalization(restored).unwrap()

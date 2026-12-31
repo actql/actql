@@ -308,9 +308,7 @@ pub fn admit_client_effect_run_materials(
       }
       let journal = match
         admit_effect_normalization_material_journal(
-          wire,
-          inventory,
-          before_body,
+          wire, inventory, before_body,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)

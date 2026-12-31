@@ -169,10 +169,12 @@ fn audited_client_effect_normalization(
   }
   let computation = client_effect_normalization_computation(kind)
   let catalog = match computation {
-    Some(original) if @checked.local_common_normalization_uses_case_completion(original) =>
-      local_case_else_normalization_catalog_cid()
-    Some(original) if @checked.local_common_normalization_uses_relation_completion(original) =>
-      common_normalization_catalog_cid(original)
+    Some(original) if @checked.local_common_normalization_uses_case_completion(
+        original,
+      ) => local_case_else_normalization_catalog_cid()
+    Some(original) if @checked.local_common_normalization_uses_relation_completion(
+        original,
+      ) => common_normalization_catalog_cid(original)
     _ => base_catalog
   }
   let journal = { computation, catalog, }
@@ -220,7 +222,9 @@ fn checked_client_effect_normalization_inventory(
     published_store=prepared_client_effect_published_store_selected(owner),
     allow_file_mutation~,
     allow_registered_command~,
-  ).bind(kind => audited_client_effect_normalization(kind, owner.compiler.artifacts))
+  ).bind(kind => {
+    audited_client_effect_normalization(kind, owner.compiler.artifacts)
+  })
 }
 
 ///|
@@ -410,8 +414,10 @@ pub fn issue_prepared_client_effect_normalization(
   @checked.effect_program_completion_free_inventory(owner.candidate)
   .map_err(issue => ClientEffectNormalizationIssue::Inventory(issue))
   .bind(value => {
-    audited_client_effect_normalization(MappedCreate(value), owner.compiler.artifacts)
-    .bind(selected => issue_effect_common_normalization(owner, selected))
+    audited_client_effect_normalization(
+      MappedCreate(value),
+      owner.compiler.artifacts,
+    ).bind(selected => issue_effect_common_normalization(owner, selected))
   })
 }
 
@@ -429,11 +435,15 @@ pub fn issue_prepared_client_effect_local_update_normalization(
       Err(Inventory(ProfileNotInstalled))
     }
   }
-  @checked.effect_program_local_update_completion_free_inventory(owner.candidate)
+  @checked.effect_program_local_update_completion_free_inventory(
+    owner.candidate,
+  )
   .map_err(issue => ClientEffectNormalizationIssue::Inventory(issue))
   .bind(value => {
-    audited_client_effect_normalization(LocalUpdate(value), owner.compiler.artifacts)
-    .bind(selected => issue_effect_common_normalization(owner, selected))
+    audited_client_effect_normalization(
+      LocalUpdate(value),
+      owner.compiler.artifacts,
+    ).bind(selected => issue_effect_common_normalization(owner, selected))
   })
 }
 
@@ -448,8 +458,11 @@ pub fn issue_prepared_client_effect_selected_normalization(
   allow_registered_command~ : Bool = false,
 ) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
   issue_prepared_client_effect_normalization_in_material_frame(
-    owner, (_, _, _, _) => true, allow_source_completion~,
-    allow_file_mutation~, allow_registered_command~,
+    owner,
+    (_, _, _, _) => true,
+    allow_source_completion~,
+    allow_file_mutation~,
+    allow_registered_command~,
   )
 }
 
@@ -547,9 +560,13 @@ fn client_effect_normalization_computation(
     CommonUpdate(inventory) | ScalarUpsert(inventory) =>
       Some(@checked.local_common_update_normalization_computation(inventory))
     SourceCompletedUpdate(inventory) =>
-      Some(@checked.local_common_update_source_normalization_computation(inventory))
+      Some(
+        @checked.local_common_update_source_normalization_computation(inventory),
+      )
     FileMutation(inventory) =>
-      Some(@checked.local_common_file_mutation_normalization_computation(inventory))
+      Some(
+        @checked.local_common_file_mutation_normalization_computation(inventory),
+      )
     MappedCreate(_) | LocalUpdate(_) => None
   }
 }
@@ -571,9 +588,11 @@ fn issue_effect_common_normalization(
   guard client_effect_normalization_inventory_matches(selected, owner) else {
     return Err(ForeignPreparation)
   }
-  let journal = match seal_measured_common_normalization_journal(
-    selected.journal, selected.construction,
-  ) {
+  let journal = match
+    seal_measured_common_normalization_journal(
+      selected.journal,
+      selected.construction,
+    ) {
     Err(issue) => return Err(effect_common_normalization_issue(issue))
     Ok(value) => value
   }

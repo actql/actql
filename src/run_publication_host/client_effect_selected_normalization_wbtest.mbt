@@ -175,7 +175,10 @@ test "common update normalization retains actual zero-completion closure and dis
   assert_eq(@publication.run_evidence_value_json(proof.journal), wire)
   let cold = common_update_normalization_fixture()
   let cold_inventory = checked_client_effect_normalization_inventory(cold).unwrap()
-  assert_true(admit_effect_normalization_material_journal(wire, cold_inventory, None) is Ok(_))
+  assert_true(
+    admit_effect_normalization_material_journal(wire, cold_inventory, None)
+    is Ok(_),
+  )
   assert_true(
     physical_equal(
       proof,
@@ -213,7 +216,9 @@ test "common update normalization retains actual zero-completion closure and dis
     normalization=Some(proof),
     source_free_policy=None,
   ).unwrap()
-  assert_true(compilation.normalization_profile is Some({ kind: CommonUpdate(_), .. }))
+  assert_true(
+    compilation.normalization_profile is Some({ kind: CommonUpdate(_), .. }),
+  )
 }
 
 ///|

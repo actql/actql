@@ -77,5 +77,11 @@ fn local_case_else_normalization_entry(
     raise LocalCommonAuditFailure(BudgetExceeded)
   }
   budget.remaining = left
-  { original: CaseElse(expression, node), rule: "expression.case_implicit_else", path, authored, canonical, }
+  {
+    original: CaseElse(expression, node),
+    rule: "expression.case_implicit_else",
+    path,
+    authored,
+    canonical,
+  }
 }

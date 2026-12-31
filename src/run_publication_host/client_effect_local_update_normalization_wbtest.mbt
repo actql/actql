@@ -360,7 +360,9 @@ test "the Common ordered UPDATE profile binds one original compilation" {
     source_free_policy=None,
   ).unwrap()
   assert_true(physical_equal(compiled.owner, owner))
-  assert_true(compiled.normalization_profile is Some({ kind: CommonUpdate(_), .. }))
+  assert_true(
+    compiled.normalization_profile is Some({ kind: CommonUpdate(_), .. }),
+  )
 }
 
 ///|
@@ -483,7 +485,9 @@ test "update journal selects its own typed compiler profile instead of mapped-cr
     source_free_policy=None,
   )
   let compiled = compiled.unwrap()
-  assert_true(compiled.normalization_profile is Some({ kind: LocalUpdate(_), .. }))
+  assert_true(
+    compiled.normalization_profile is Some({ kind: LocalUpdate(_), .. }),
+  )
   let template = @publication.run_evidence_value_json(
     client_effect_compilation_template(compiled),
   )

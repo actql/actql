@@ -254,11 +254,10 @@ pub fn restore_client_effect_run_normalization(
   // success, supplies the applicability proof. Missing/unsupported proof
   // remains a refusal even if the supplied journal has the fixed empty CID.
   match materials.compilation.normalization_profile {
-    Some(inventory) => {
+    Some(inventory) =>
       if !client_effect_normalization_inventory_matches(inventory, prepared) {
         return Err(ForeignPreparation)
       }
-    }
     None => {
       guard custody.issued is Some(issued) &&
         issued.normalization_profile is None &&
@@ -314,11 +313,10 @@ fn admit_effect_normalization_material_journal(
     !fund("normalization_read", shape.bytes, shape.nodes, shape.depth) {
     return Err(Input(MaterialsConstructionRefused("normalization_read")))
   }
-  admit_measured_common_normalization_journal(
-    original, wire, measured,
-  ).map_err(issue => {
-    ClientEffectRunMaterialsIssue::Normalization(
-      effect_common_normalization_issue(issue),
-    )
-  })
+  admit_measured_common_normalization_journal(original, wire, measured).map_err(issue => {
+      ClientEffectRunMaterialsIssue::Normalization(
+        effect_common_normalization_issue(issue),
+      )
+    },
+  )
 }

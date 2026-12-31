@@ -136,7 +136,12 @@ pub fn observe_prepare_client_local_normalization(
     result
     .map(inventory => {
       let catalog = common_normalization_catalog_cid(inventory)
-      { owner, inventory, journal: { computation: Some(inventory), catalog, }, limits, }
+      {
+        owner,
+        inventory,
+        journal: { computation: Some(inventory), catalog, },
+        limits,
+      }
     })
     .map_err(issue => CommonInventory(issue)),
     work,
@@ -164,14 +169,11 @@ pub fn measure_client_local_normalization_construction(
     return Err(ForeignPreparation)
   }
   let limits = original.limits
-  measure_common_normalization_construction(
-    original.journal,
-    {
-      bytes: limits.max_wire_bytes,
-      nodes: limits.max_nodes,
-      depth: limits.max_depth,
-    },
-  )
+  measure_common_normalization_construction(original.journal, {
+    bytes: limits.max_wire_bytes,
+    nodes: limits.max_nodes,
+    depth: limits.max_depth,
+  })
 }
 
 ///|
@@ -210,7 +212,9 @@ fn measure_common_normalization_construction(
       limits.depth,
     )
     emit_local_common_normalization_journal(
-      original, complete, identity=Some("sha256:" + "a".repeat(64)),
+      original,
+      complete,
+      identity=Some("sha256:" + "a".repeat(64)),
     )
     let complete = @encode.finish_construction_measurement(complete)
     Ok({ body, complete, })
@@ -273,7 +277,8 @@ fn admit_measured_common_normalization_journal(
       shape.depth,
     )
     emit_local_common_normalization_journal(
-      original, writer,
+      original,
+      writer,
       identity=Some(@publication.run_evidence_value_identity(evidence)),
     )
     let (matches, _, _, _) = @encode.finish_comparison_usage(writer)
@@ -332,10 +337,7 @@ pub fn finish_measured_prepared_client_local_normalization(
     return Err(Evidence(@publication.RunEvidenceInvalidLimits))
   }
   let evidence = match
-    seal_measured_common_normalization_journal(
-      original.journal,
-      construction,
-    ) {
+    seal_measured_common_normalization_journal(original.journal, construction) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }

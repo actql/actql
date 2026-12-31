@@ -37,7 +37,13 @@ fn local_source_normalization_entry(
   guard local_sort_text_work(path, left) is Some(left) else { return None }
   Some(
     (
-      { original: Source(source), rule: "actql.source.sole-view-completion", path, authored: "null", canonical: selected, },
+      {
+        original: Source(source),
+        rule: "actql.source.sole-view-completion",
+        path,
+        authored: "null",
+        canonical: selected,
+      },
       left,
     ),
   )

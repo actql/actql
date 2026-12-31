@@ -12,7 +12,8 @@ pub fn effect_program_registered_command_normalization_inventory(
   }
   // A published STORE carries the completed relation into its existing
   // checked Content input. Other Command profiles retain their catalogue.
-  if !published_store && local_common_normalization_uses_relation_completion(computation) {
+  if !published_store &&
+    local_common_normalization_uses_relation_completion(computation) {
     return Err(CompletionObserved)
   }
   let effects = candidate.effects

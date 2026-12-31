@@ -309,8 +309,9 @@ fn emit_local_common_normalization_journal(
   @encode.begin_array(writer)
   if original.computation is Some(inventory) {
     for index in 0..<@checked.local_common_normalization_entry_count(inventory) {
-      let (path, rule, authored, canonical) =
-        @checked.local_common_normalization_entry_at(inventory, index).unwrap()
+      let (path, rule, authored, canonical) = @checked.local_common_normalization_entry_at(
+        inventory, index,
+      ).unwrap()
       @encode.begin_object(writer)
       @encode.key(writer, "authored")
       @encode.string_value(writer, authored)
