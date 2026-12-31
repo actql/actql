@@ -3,7 +3,7 @@
 /// No raw output getter: all handoff retains the exact observation's liveness.
 struct CapturedInputSource {
   program : @context.ProgramSourceIdentity
-  owner : CapturedSourceOwner
+  mut owner : CapturedSourceOwner
   output : @execution.CompletedOutput
   live : () -> Bool
   wire_bytes : Int32
@@ -11,7 +11,7 @@ struct CapturedInputSource {
 
 ///|
 priv enum CapturedSourceOwner {
-  QueryCapture(QuerySequence)
+  QueryCapture(QuerySequence, String?)
   InputCapture(SourceInputCapture)
   OrderedSourceCapture(
     @lower.BoundPrepared,
@@ -25,7 +25,7 @@ fn captured_source_bound_owner(
   source : CapturedInputSource,
 ) -> @lower.BoundPrepared {
   match source.owner {
-    QueryCapture(query) => query_sequence_owner(query)
+    QueryCapture(query, _) => query_sequence_owner(query)
     InputCapture(input) => @lower.sequence_owner(input.context.sequence)
     OrderedSourceCapture(owner, _, _) => owner
   }
@@ -142,7 +142,7 @@ pub fn prepare_captured_source_relation_export(
   }
   let output = @execution.restrict_completed_output(source.output, source.live)
   let exported = match source.owner {
-    QueryCapture(_) | OrderedSourceCapture(_, _, _) =>
+    QueryCapture(_, _) | OrderedSourceCapture(_, _, _) =>
       @execution.prepare_completed_relation_export(
         output, max_rows, values, payload_wire, logical_wire, schema_limits, max_batch_bytes,
       )
@@ -434,13 +434,50 @@ pub fn captured_query_source_step(
   owner : @lower.BoundPrepared,
 ) -> Int32? {
   guard physical_equal(source.program, program) &&
-    source.owner is QueryCapture(query) &&
+    source.owner is QueryCapture(query, _) &&
     physical_equal(query_sequence_owner(query), owner) &&
     @acquisition.query_acquisition_capture(query_sequence_requirement(query))
     is @pipeline.Step(step) else {
     return None
   }
   Some(step)
+}
+
+///|
+/// Preserve the actual issuer's registration on its verified Query receipt.
+pub fn bind_captured_query_registration(
+  source : CapturedInputSource,
+  registration : String,
+) -> Result[CapturedInputSource, CapturedSourceIssue] {
+  guard source.owner is QueryCapture(sequence, None) &&
+    !registration.is_empty() &&
+    (source.live)() else {
+    return Err(Unavailable)
+  }
+  source.owner = QueryCapture(sequence, Some(registration))
+  Ok(source)
+}
+
+///|
+/// Match the same nominal Query and borrow its receiver-completed operations.
+/// A recovered capture has the same operations and no live registration.
+pub fn captured_query_receipt_operations(
+  source : CapturedInputSource,
+  original : @acquisition.QueryAcquisition,
+) -> (Int32, Int32, String?)? {
+  guard source.owner is QueryCapture(sequence, registration) &&
+    physical_equal(query_sequence_requirement(sequence), original) &&
+    @acquisition.query_acquisition_capture(original) is @pipeline.Step(select) &&
+    (source.live)() else {
+    return None
+  }
+  Some(
+    (
+      @acquisition.query_acquisition_filter_index(original),
+      select,
+      registration,
+    ),
+  )
 }
 
 ///|
@@ -454,7 +491,7 @@ pub fn captured_source_matches_query(
   query : QuerySequence,
 ) -> Bool {
   (source.live)() &&
-  source.owner is QueryCapture(original) &&
+  source.owner is QueryCapture(original, _) &&
   physical_equal(original, query)
 }
 
@@ -608,7 +645,7 @@ pub fn[P] capture_verified_source(
     }
   }
   Ok({
-    owner: QueryCapture(port.owner),
+    owner: QueryCapture(port.owner, None),
     program: port.program,
     output,
     live,

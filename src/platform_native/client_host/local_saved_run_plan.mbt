@@ -203,6 +203,7 @@ fn native_saved_run_execution_attempts(
       definition,
       reads,
       (capacity, capacity, capacity),
+      range=RunDecisions,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -230,6 +231,7 @@ fn native_read_saved_run_execution_attempts(
   definition : @publication.PublicationContract,
   reads : NativeClientJournalReadAccess,
   limits : (Int32, Int32, Int32),
+  range~ : @host.ClientRunExecutionDecisionRange,
 ) -> Result[
   Array[@host.ClientRunExecutionDecision],
   NativeClientRunJournalIssue,
@@ -244,6 +246,7 @@ fn native_read_saved_run_execution_attempts(
       limits.0,
       limits.1,
       limits.2,
+      range~,
       (table, after) => {
         match (reads.observe_scan_body_extent)(table, after) {
           Ok((key, header)) =>
