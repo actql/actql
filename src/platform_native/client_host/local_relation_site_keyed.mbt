@@ -364,21 +364,11 @@ fn NativeLocalModelLookupOriginal::prepare(
       return Err(KeyedSource(issue))
     _ => return Err(FileWorkSourceBinding)
   }
-  let protection = if left_rows == 0 || self.receipt is SavedLookupReceipt(_, _) {
-    None
-  } else {
-    guard work.lookup_raw_key_in_original_read(publisher.store) is Ok(key) &&
-      publisher.store.prepare_lookup_raw_protection(work.capture.crypto, key)
-      is Ok(original) else {
-      return Err(FileWorkSourceBinding)
-    }
-    Some(original)
-  }
   Ok({
     work,
     retention: response_retention,
     binding,
-    protection,
+    protection: None,
     record_bytes,
     issuer: self.issuer,
   })
@@ -389,7 +379,7 @@ priv struct NativeLocalModelLookupJournal {
   work : NativeClientMockModelWork
   retention : @publication.PublicationContract
   binding : String
-  protection : @publication_store.NativeLookupRawProtection?
+  mut protection : @publication_store.NativeLookupRawProtection?
   record_bytes : Int32
   issuer : String
 }
@@ -438,6 +428,24 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
         Ok(value) => Some(value)
         Err(issue) => return Err(issue)
       }
+  }
+  if journal is Some(original) && left_rows > 0 {
+    let mut protection = None
+    guard with_response_read(() => {
+        let work = original.work
+        if work.lookup_raw_key_in_original_read(publisher.store) is Ok(key) &&
+          publisher.store.prepare_lookup_raw_protection(
+            work.capture.crypto,
+            key,
+          )
+          is Ok(value) {
+          protection = Some(value)
+        }
+      }) &&
+      protection is Some(value) else {
+      return Err(FileWorkSourceBinding)
+    }
+    original.protection = Some(value)
   }
   match
     drive_site_keyed_input(
