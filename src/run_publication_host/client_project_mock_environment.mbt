@@ -4,25 +4,14 @@
 pub fn client_project_mock_wire(
   value : Json,
 ) -> Result[String, @row_host.RowHostIssue] {
-  try {
-    let canonical = @canonical.from_json(
-      value,
-      400000,
-      64,
-      4000000,
-      data_keys=true,
-    )
-    Ok(@canonical.stringify_value(canonical, 4000000, 400000, 64))
-  } catch {
-    _ => Err(@row_host.RowHostIssue::InvalidSpecification)
-  }
+  @row_host.project_mock_relation_wire(value)
 }
 
 ///|
 // Canonical DATA assembly only. Every entry is still admitted by the same
 // ordinary Environment/Catalog owner; exact duplicate bodies coalesce, while
 // conflicting selectors remain present for its original typed refusal.
-fn client_project_mock_members(
+pub fn client_project_mock_members(
   values : Array[Json],
 ) -> Result[Json, @row_host.RowHostIssue] {
   let members : Array[(String, String, Json)] = []

@@ -508,7 +508,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
     scope : String,
     store_binding : String,
   ) => {
-    @publication_host.read_client_waiting_model_checkpoint_locator(
+    @publication_host.read_client_checkpoint_review_original(
       @publication.run_definition_namespace(run.definition).unwrap(),
       scope,
       store_binding,
@@ -518,18 +518,19 @@ test "Model waiting requires the exact original Run and commits the scoped index
         @publication_host.decode_client_run_journal_row_with_observation_originals(
           row.body,
         )
-        .map(value => value.0)
+        .map(value => (value.0, value.1, value.2, false))
         .map_err(_ => 8)
       },
-      () => entitled.val,
       9,
       (_, _, _) => Ok(()),
+      _ => Ok(()),
     )
   }
   let store_binding = "retained-publisher-binding"
-  let observed = lookup(locator, field_cid, store_binding)
-  assert_eq(observed.map(_ => ()), Ok(()))
-  let original = observed.unwrap()
+  guard lookup(locator, field_cid, store_binding)
+    is Ok(Some(@publication_host.ModelReview(original))) else {
+    abort("Expected the original waiting Model Review")
+  }
   let (submission, retained) = @publication_host.client_model_waiting_originals(
     original,
   )
@@ -889,7 +890,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
     lookup({ ..locator, revision: 1L, }, field_cid, store_binding) is Err(9),
   )
   assert_true(
-    lookup(locator, "sha256:" + "b".repeat(64), store_binding) is Err(9),
+    lookup(locator, "sha256:" + "b".repeat(64), store_binding) is Ok(None),
   )
   assert_eq(physical_points.length(), 0)
   assert_true(lookup(locator, field_cid, "different-store") is Err(9))
@@ -898,10 +899,25 @@ test "Model waiting requires the exact original Run and commits the scoped index
   assert_true(lookup(locator, field_cid, store_binding) is Err(9))
   selected_index_revision.val = 0L
   refuse_submit.val = true
-  assert_true(lookup(locator, field_cid, store_binding) is Err(9))
-  physical_points.clear()
-  assert_true(lookup(locator, field_cid, store_binding) is Err(9))
-  assert_eq(physical_points.length(), 0)
+  guard lookup(locator, field_cid, store_binding)
+    is Ok(Some(@publication_host.ModelReview(revoked))) else {
+    abort("Expected the original Model Review before publication")
+  }
+  // The Journal snapshot is DATA. The public projection still checks the
+  // current authority after its original Submission has been read.
+  assert_false(entitled.val)
+  assert_true(
+    revoked.review_opening(field_cid, store_binding, written_at, () => {
+      entitled.val
+    })
+    is Err(_),
+  )
+  let revoked_output = @encode.writer(8192, 50, 4)
+  assert_false(
+    revoked.write_summary(scope, review, at, () => entitled.val, revoked_output),
+  )
+  @encode.string_value(revoked_output, "untouched")
+  assert_eq(@encode.finish(revoked_output), "\"untouched\"")
   cancel(active) |> ignore
   assert_true(fixture_finish(active, initial_work=prefix_work) is Stopped(_))
   assert_true(cleanup(active).unwrap())

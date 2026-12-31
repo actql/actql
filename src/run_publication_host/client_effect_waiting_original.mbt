@@ -242,62 +242,6 @@ fn[E] fund_client_run_nested_originals(
 }
 
 ///|
-/// Join the selected Checkpoint locator to the original accepted Run and
-/// waiting record in the same physical snapshot. The locator alone is only
-/// DATA. Cursor advancement, current RunRead and Read return are Host duties.
-pub fn[E] read_client_waiting_effect_checkpoint_locator(
-  namespace_id : String,
-  authority_scope_cid : String,
-  store_binding : String,
-  locator : ClientJournalPhysicalRow,
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
-  custody_lost : E,
-  fund : (Int32, Int32, Int32) -> Result[Unit, E],
-  resume_binding~ : @checkpoint.ResumeBinding? = None,
-) -> Result[ClientEffectWaitingOriginal, E] {
-  guard !locator.body.is_empty() &&
-    locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
-    return Err(custody_lost)
-  }
-  match fund(locator.body.length(), 4096, 64) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  guard decode_client_checkpoint_locator(locator)
-    is Ok({ request, waiting_revision, state: ActiveCheckpointLocator, .. }) &&
-    client_request_authority_scope_cid(request) == authority_scope_cid else {
-    return Err(custody_lost)
-  }
-  let scope = client_request_scope_cid(request)
-  let row = match read("client_runs", scope) {
-    Ok(Some(row)) if row.key == scope && row.revision == waiting_revision => row
-    Ok(_) => return Err(custody_lost)
-    Err(issue) => return Err(issue)
-  }
-  let run = match decode_run(row) {
-    Ok(run) if client_request_identity_relation(request, run.request) ==
-      SameRequest => run
-    Ok(_) => return Err(custody_lost)
-    Err(issue) => return Err(issue)
-  }
-  read_active_effect_waiting(
-    namespace_id,
-    authority_scope_cid,
-    store_binding,
-    locator,
-    row,
-    run,
-    read,
-    custody_lost,
-    fund,
-    resume_binding
-    .map(binding => ExactResumeBinding(binding))
-    .unwrap_or(NativeWaitingScope),
-  )
-}
-
-///|
 fn[E] read_active_effect_waiting(
   namespace_id : String,
   authority_scope_cid : String,

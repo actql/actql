@@ -1984,6 +1984,8 @@ pub fn client_project_local_file_store_access(String, String) -> @execution_auth
 
 pub fn client_project_local_files_issue_code(ClientProjectLocalFilesIssue) -> String
 
+pub fn client_project_mock_members(Array[@json.Json]) -> Result[@json.Json, @client_row_source_host.RowHostIssue]
+
 pub fn client_project_mock_wire(@json.Json) -> Result[String, @client_row_source_host.RowHostIssue]
 
 pub fn client_project_model_environment_projection_inventory(@check_environment.WireEnvironment, Array[@check_environment.NormalizedPublicModelTask]) -> (@check_environment.ModelTaskLimits, @execution_relation.PreparationRepresentationUnits)?
@@ -3122,8 +3124,6 @@ pub fn observe_client_authoring_collection_geometry(PreparedClientProgram, Int64
 
 pub fn[E] observe_client_combined_publication_commit(String, String, String, @run_publication.CommittedPublicationLimits, Int32, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
 
-pub fn[E] observe_client_decided_effect_checkpoint(String, String, String, ClientJournalPhysicalRow, ClientRunJournalEncoding, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, E], completed? : Bool) -> Result[(ClientRunJournalInspection, String), E]
-
 pub fn observe_client_infer_dispatch_time(ClientInferDispatchAdmission) -> Result[String, ClientInferDispatchIssue]
 
 pub fn observe_client_keyed_request_attempt(ClientKeyedRequest, Int64, Int64) -> Result[Unit, ClientKeyedRequestIssue]
@@ -3830,11 +3830,7 @@ pub fn[E] read_client_task_material_original(String, String, (String, String) ->
 
 pub fn[Plan, E] read_client_task_material_with_original(String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, ClientTaskMaterialsOriginal[Plan]?) -> Result[String, E]
 
-pub fn[E] read_client_waiting_effect_checkpoint_locator(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], E, (Int32, Int32, Int32) -> Result[Unit, E], resume_binding? : @checkpoint_runtime.ResumeBinding?) -> Result[ClientEffectWaitingOriginal, E]
-
 pub fn[E] read_client_waiting_effect_original(String, String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], E, (Int32, Int32, Int32) -> Result[Unit, E], resume_binding? : @checkpoint_runtime.ResumeBinding?) -> Result[ClientEffectWaitingOriginal, E]
-
-pub fn[E] read_client_waiting_model_checkpoint_locator(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], () -> Bool, E, (Int32, Int32, Int32) -> Result[Unit, E]) -> Result[ClientModelWaitingOriginal, E]
 
 pub fn read_client_worker_resource_original(Bytes) -> Result[@physical_resources.UnresolvedBackedExecutionOriginal, ClientLocalOriginalCodecIssue]
 

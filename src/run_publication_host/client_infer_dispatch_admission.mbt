@@ -343,8 +343,23 @@ pub fn client_infer_dispatch_matches_run(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
 ) -> Bool {
-  physical_equal(value.compiled, compiled) &&
-  @publication.publication_contract_identity(value.definition) ==
+  same_infer_run_original(
+    value.compiled,
+    value.definition,
+    compiled,
+    definition,
+  )
+}
+
+///|
+fn same_infer_run_original(
+  original_compiled : ClientCompiledRun,
+  original_definition : @publication.PublicationContract,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  physical_equal(original_compiled, compiled) &&
+  @publication.publication_contract_identity(original_definition) ==
   @publication.publication_contract_identity(definition)
 }
 

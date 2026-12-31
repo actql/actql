@@ -132,8 +132,8 @@ pub fn[E] read_client_pending_run_checkpoint(
   let (run, _, observation, _) = decoded
   // An Effect Run can first wait on Model input. The Model ID selects the
   // reader, which still authenticates the exact stored checkpoint and kind.
-  if run.effect_material_originals is Some(_) &&
-    !location.checkpoint_id.has_prefix("model-") {
+  let kind = original_run_checkpoint_kind(run, location)
+  if kind != @checkpoint.ModelInvocation {
     return read_selected_effect_checkpoint(
       namespace_id,
       authority_scope_cid,
@@ -148,7 +148,7 @@ pub fn[E] read_client_pending_run_checkpoint(
       ConfiguredMetadata,
       fund_material_read=Some(fund_task_read),
       before_submission~,
-      kind=effect_run_checkpoint_kind(run, location),
+      kind~,
     ).bind(original => {
       match original {
         Some(PendingEffect(waiting)) =>
@@ -168,11 +168,9 @@ pub fn[E] read_client_pending_run_checkpoint(
     })
   }
   let cancelled = run.cancellation_requested()
-  let revision = location.waiting_revision + (if cancelled { 1L } else { 0L })
   // A cancelled Model's ordered row remains owned by the waiting-exit Write
   // until physical stop. Authenticate it for pagination without listing it.
-  if location.is_archived() ||
-    row.revision != revision ||
+  if !original_model_waiting_revision_matches(run, location, row.revision) ||
     (cancelled && observed_at is Some(_)) {
     return Ok(None)
   }
@@ -185,7 +183,6 @@ pub fn[E] read_client_pending_run_checkpoint(
     row,
     run,
     read,
-    () => true,
     custody_lost,
     fund,
     fund_task_read=Some(fund_task_read),
@@ -241,9 +238,8 @@ pub fn[E] read_client_checkpoint_review_original(
       None => return Ok(None)
     }
     let (run, _, _, _) = decoded
-    if run.effect_material_originals is Some(_) &&
-      !location.checkpoint_id.has_prefix("model-") {
-      let kind = effect_run_checkpoint_kind(run, location)
+    let kind = original_run_checkpoint_kind(run, location)
+    if kind != @checkpoint.ModelInvocation {
       return read_selected_effect_checkpoint(
         namespace_id,
         authority_scope_cid,
@@ -278,9 +274,8 @@ pub fn[E] read_client_checkpoint_review_original(
         Ok(Some(SourceReadReview(value)))
       })
     }
-    if location.state is ActiveCheckpointLocator &&
-      run.cancellation_requested() &&
-      row.revision == location.waiting_revision + 1L {
+    if run.cancellation_requested() &&
+      original_model_waiting_revision_matches(run, location, row.revision) {
       match
         read_active_model_waiting(
           namespace_id,
@@ -291,7 +286,6 @@ pub fn[E] read_client_checkpoint_review_original(
           row,
           run,
           read,
-          () => true,
           custody_lost,
           fund,
           fund_task_read=Some(fund_task_read),
@@ -350,7 +344,6 @@ pub fn[E] read_client_checkpoint_review_original(
       row,
       run,
       read,
-      () => true,
       custody_lost,
       fund,
       fund_task_read=Some(fund_task_read),
@@ -359,12 +352,28 @@ pub fn[E] read_client_checkpoint_review_original(
 }
 
 ///|
-fn effect_run_checkpoint_kind(
+fn original_model_waiting_revision_matches(
+  run : ClientRunJournalEncoding,
+  location : ClientCheckpointLocator,
+  revision : Int64,
+) -> Bool {
+  location.state is ActiveCheckpointLocator &&
+  revision ==
+  location.waiting_revision +
+  (if run.cancellation_requested() { 1L } else { 0L })
+}
+
+///|
+fn original_run_checkpoint_kind(
   run : ClientRunJournalEncoding,
   locator : ClientCheckpointLocator,
 ) -> @checkpoint.CheckpointKind {
   // The ID only selects a decoder. A Source review must also re-derive the
   // ID from the checkpoint's admitted Run and required artifact.
+  if run.effect_material_originals is None ||
+    locator.checkpoint_id.has_prefix("model-") {
+    return @checkpoint.ModelInvocation
+  }
   if is_source_read_checkpoint_id(locator.checkpoint_id) ||
     (
       @publication.run_definition_run_id(run.definition) is Ok(run_id) &&

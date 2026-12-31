@@ -1208,9 +1208,12 @@ fn infer_saved_call_scope_run_originals(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
 ) -> Bool {
-  physical_equal(value.compiled, compiled) &&
-  @publication.publication_contract_identity(value.definition) ==
-  @publication.publication_contract_identity(definition)
+  same_infer_run_original(
+    value.compiled,
+    value.definition,
+    compiled,
+    definition,
+  )
 }
 
 ///|
