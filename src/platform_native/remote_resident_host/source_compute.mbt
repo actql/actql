@@ -495,10 +495,13 @@ fn open_resident_source_compute_owned(
     Ok(owner) => owner
     Err(failure) => return Err(failure)
   }
-  for index in 0..<pending.inputs.length() {
+  for input in pending.inputs {
+    let task = input.original.task
     let step = owner
-      .prepare_acquisition(index)
-      .bind(task => owner.complete_acquisition(index, task.acquire()))
+      .prepare_acquisition(task)
+      .bind(acquisition => {
+        owner.complete_acquisition(task, acquisition.acquire())
+      })
     if step is Err(issue) {
       return reject_resident_source_compute(issue, () => {
         match issue {

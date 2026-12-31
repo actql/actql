@@ -267,6 +267,9 @@ async fn check_resident_distinct_sources(
     tasks.push(completed.task)
   }
   if pending {
+    let (later, _, _) = selected[1]
+    let wrong = owner.prepare_acquisition(later)
+    assert_true(wrong is Err(Unavailable))
     assert_eq(authorization_checks, [])
     assert_eq(owner.usage().attempts, 0)
   } else {

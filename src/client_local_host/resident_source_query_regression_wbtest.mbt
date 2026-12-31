@@ -117,6 +117,24 @@ test "Source Query requirements follow the admitted capture occurrences" {
   }
   let first = requirement_at(prepared, 0).unwrap()
   let second = requirement_at(prepared, 1).unwrap()
+  let graph = @publication_host.prepared_client_graph(prepared)
+  for index, requirement in [first, second] {
+    guard @publication_host.client_direct_acquisition_binding_at(
+        occurrences, index,
+      )
+      is Some(@publication_host.CaptureTask(task)) else {
+      fail("original checked Source acquisition task")
+    }
+    let sequence = @planning.query_material_owner(
+      @planning.query_requirement_material(requirement),
+    )
+    assert_true(
+      physical_equal(
+        @query.query_sequence_owner(sequence),
+        @strategy.graph_task_owner(graph, task).unwrap(),
+      ),
+    )
+  }
   assert_eq(
     @planning.query_requirement_source(first),
     @planning.query_requirement_source(second),

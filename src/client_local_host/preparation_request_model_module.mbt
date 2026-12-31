@@ -835,8 +835,11 @@ pub fn[I] prepare_request_model_capture_module(
           guard @publication_host.client_direct_acquisition_occurrence_at(
               direct, index,
             )
-            is Some((stage, source_input, task)) &&
-            task == index &&
+            is Some((stage, source_input, _)) &&
+            @publication_host.client_direct_acquisition_binding_at(
+              direct, index,
+            )
+            is Some(@publication_host.CaptureTask(_)) &&
             request_local_original_query_construction_bytes(
               prepared, stage, source_input,
             )
@@ -955,9 +958,7 @@ pub fn[I] prepare_request_model_capture_module(
           }
           continue
         }
-        if task != index {
-          return Err(Installed(ForeignOriginal))
-        }
+        // The quote already verified this occurrence's checked capture.
         let requirement = match
           (match query_time {
             Some(original) =>

@@ -58,8 +58,8 @@ pub fn ResidentSourceCompute::source_publication_observation(
   ResidentSourcePublicationObservationIssue,
 ] {
   let selected = match task {
-    Some(index) =>
-      self.acquired_sources.get(index).filter(source => source.task == index)
+    Some(task) =>
+      self.acquired_sources.iter().find_first(source => source.task == task)
     None =>
       match self.acquired_sources {
         [source] => Some(source)

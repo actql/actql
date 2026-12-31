@@ -714,7 +714,6 @@ fn prepare_installed_managed_acquisitions_owned(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -737,13 +736,9 @@ fn prepare_installed_managed_acquisitions_owned(
     }
     return Ok([])
   }
-  let selected = match direct_occurrences {
-    Some(value) => value
-    None =>
-      match installed_direct_occurrences_owned(owner) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
+  let selected = match installed_direct_occurrences_owned(owner) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if !installed_direct_occurrences_match_owner(selected, owner) ||
     @publication_host.client_direct_acquisition_occurrence_count(selected) !=
@@ -755,8 +750,9 @@ fn prepare_installed_managed_acquisitions_owned(
     guard @publication_host.client_direct_acquisition_occurrence_at(
         selected, index,
       )
-      is Some((stage, input, task)) &&
-      task == index else {
+      is Some((stage, input, _)) &&
+      @publication_host.client_direct_acquisition_binding_at(selected, index)
+      is Some(@publication_host.CaptureTask(_)) else {
       return Err(ForeignOriginal)
     }
     guard prepare_local_query_requirement_owned(
