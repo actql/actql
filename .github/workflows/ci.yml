@@ -1749,15 +1749,6 @@ jobs:
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --pure-lookup-model-resume
-      - name: Exercise shared Lookup across two Model approvals through the installed CLI and SDK
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: |
-          consumer="$RUNNER_TEMP/phase2-source-consumer"
-          node scripts/test-installed-local-source-interop.mjs "$consumer" \
-            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
-            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-shared-lookup-model-approval
       - name: Exercise wide Result capacity and cold reads through the installed CLI and SDK
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance' }}
         run: |
@@ -1790,7 +1781,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Exercise retained Results and CSV operators from the installed CLI and SDK
+      - name: Exercise retained Results, shared Lookup and CSV operators from the installed CLI and SDK
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance-engine-results' }}
         env:
           ACTQL_TEST_PRESERVE_SCRATCH: '1'
@@ -1827,6 +1818,14 @@ jobs:
             "$consumer" "$platform" "$revision" "$duckdb" --project-csv-sets; then
             status=1
           fi
+          for shape in approval imports; do
+            case_root="$scratch/shared-lookup-$shape"
+            mkdir -p "$case_root"
+            if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \
+              "$consumer" "$platform" "$revision" "$duckdb" "--project-shared-lookup-model-$shape"; then
+              status=1
+            fi
+          done
           exit "$status"
       - name: Retain installed Results and CSV operator receipts
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance-engine-results' }}
