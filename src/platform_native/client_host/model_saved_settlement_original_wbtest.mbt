@@ -451,16 +451,22 @@ test "dependent Model success Journal points select the exact originating slot a
     original_reads.val += 1
     Ok(original_settings[:])
   }
+  let no_successor : Unit? = None
   let settings = prior
-    .select_completion_http_settings(1, 1, [][:], false, recorded)
+    .select_completion_http_settings(no_successor, [][:], false, recorded)
     .unwrap()
   assert_eq(settings[0].files.setting, original_settings[0].files.setting)
   assert_true(
-    unknown.select_completion_http_settings(1, 1, [][:], false, recorded)
+    unknown.select_completion_http_settings(
+      no_successor,
+      [][:],
+      false,
+      recorded,
+    )
     is Err(ForeignOriginal),
   )
   assert_true(
-    prior.select_completion_http_settings(1, 2, [][:], false, recorded)
+    prior.select_completion_http_settings(Some(()), [][:], false, recorded)
     is Err(ForeignOriginal),
   )
   assert_eq(original_reads.val, 1)

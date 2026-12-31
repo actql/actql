@@ -64,19 +64,13 @@ fn NativeModelRecoveryInventory::can_check_observed_recovery_anchor(
 }
 
 ///|
-// A File continuation may reconstruct a completed prefix, never fill a hole
-// in it. The saved Read already checked each settlement against its ordinal.
-fn NativeModelRecoveryInventory::can_replay_file_predecessor(
+// Opening a new File successor requires an entered and fully settled
+// predecessor. An empty completion can still be read during replay.
+fn NativeModelRecoveryInventory::can_enter_file_successor(
   self : Self,
   settled_only~ : Bool,
-  captured~ : Int32,
-  tasks~ : Int32,
 ) -> Bool {
-  !settled_only &&
-  captured > 0 &&
-  captured < tasks &&
-  self.inventory.slots > 0 &&
-  self.is_complete()
+  !settled_only && self.inventory.slots > 0 && self.is_complete()
 }
 
 ///|
@@ -1127,30 +1121,17 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     .bind(outline => {
       let graphs = outline.graphs
       let captured = settled.preceding.length() + 1
-      if graphs.length() > 1 &&
-        @host.prepared_client_has_checked_sources(outline.compiled.owner) {
-        guard file_admission is Some(_) &&
-          cancellation is None &&
-          settled.overrun is None &&
-          settled.saved.provider_failure is None &&
-          settled.saved.inventory.can_replay_file_predecessor(
-            settled_only~,
-            captured~,
-            tasks=graphs.length(),
-          ) else {
-          return Ok(ModelUnchanged)
-        }
-      }
       guard captured <= graphs.length() else {
         return Err(issue(ResumeJournal(CustodyLost)))
       }
+      let successor = graphs.get(captured)
       if settled.preflight_input is Some(input) {
         let boundary = @publication.model_invocation_scope_boundary(input.scope)
-        guard graphs.get(captured) is Some(successor) &&
+        guard successor is Some(next) &&
           boundary.task_index ==
-          @host.client_infer_occurrence_coordinates(successor.occurrence).0.to_int64() &&
+          @host.client_infer_occurrence_coordinates(next.occurrence).0.to_int64() &&
           boundary.inference_barrier_cid ==
-          @host.client_infer_plan_graph_barrier_cid(successor) &&
+          @host.client_infer_plan_graph_barrier_cid(next) &&
           boundary.principal == request.subjects.0 else {
           return Err(issue(ResumeJournal(CustodyLost)))
         }
@@ -1183,14 +1164,29 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
           }
         }
       }
-      if settled_only && captured != graphs.length() {
+      let file = @host.prepared_client_has_checked_sources(
+        outline.compiled.owner,
+      )
+      if file && file_admission is None {
         return Ok(ModelUnchanged)
+      }
+      if successor is Some(_) {
+        if file {
+          guard cancellation is None &&
+            settled.overrun is None &&
+            settled.saved.provider_failure is None &&
+            settled.saved.inventory.can_enter_file_successor(settled_only~) else {
+            return Ok(ModelUnchanged)
+          }
+        } else if settled_only {
+          return Ok(ModelUnchanged)
+        }
       }
       if cancellation is Some(_) {
         guard settled_only &&
           graphs.length() == 1 &&
           settled.overrun is Some(_) &&
-          !@host.prepared_client_has_checked_sources(outline.compiled.owner) else {
+          !file else {
           return Ok(ModelUnchanged)
         }
       }
@@ -1199,7 +1195,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       // before allowing the next Entry, outside the snapshot transaction.
       if cancellation is Some(_) ||
         settled.saved.inventory.has_replayable_prefix() ||
-        captured < graphs.length() {
+        successor is Some(_) {
         let recovered = self.with_original_model_settlement_journal((
           host,
           operations,
@@ -1305,15 +1301,9 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
           settled.revision,
         )
       }
-      // The exclusive snapshot authenticated the original call census.
-      if @host.prepared_client_has_checked_sources(outline.compiled.owner) &&
-        file_admission is None {
-        return Ok(ModelUnchanged)
-      }
       let configured = match
         settled.saved.inventory.select_completion_http_settings(
-          captured,
-          graphs.length(),
+          successor,
           request.registrations.http,
           registered is Some(_),
           () => {
@@ -1362,10 +1352,9 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
 }
 
 ///|
-fn NativeModelRecoveryInventory::select_completion_http_settings(
+fn[Next] NativeModelRecoveryInventory::select_completion_http_settings(
   self : Self,
-  captured : Int32,
-  tasks : Int32,
+  successor : Next?,
   sending : ArrayView[LocalModelHttpInstallationSettings],
   registered : Bool,
   recorded : () -> Result[
@@ -1376,7 +1365,7 @@ fn NativeModelRecoveryInventory::select_completion_http_settings(
   ArrayView[LocalModelHttpInstallationSettings],
   NativeClientModelHttpIssue,
 ] {
-  if captured == tasks && self.is_complete() {
+  if successor is None && self.is_complete() {
     return recorded()
   }
   guard !sending.is_empty() || registered else { return Err(ForeignOriginal) }

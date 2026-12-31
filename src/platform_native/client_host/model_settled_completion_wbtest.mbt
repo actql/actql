@@ -131,16 +131,12 @@ test "initial Model continuation needs the captured first response and an untouc
 }
 
 ///|
-test "only explicit File replay can advance from fully settled inputs to a later task" {
+test "only explicit File replay enters a successor after its predecessor is settled" {
   let attempt : NativeRecoveredModelAttempt = {
     cid: "sha256:" + "a".repeat(64),
     has_ordinal: true,
   }
-  let replay = (
-    last : NativeRecoveredModelSlot,
-    observe : Bool,
-    captured : Int32,
-  ) => {
+  let replay = (last : NativeRecoveredModelSlot, observe : Bool) => {
     let slots : FixedArray[NativeRecoveredModelSlot] = [Settled(attempt), last]
     let reservation = match last {
       Settled(_) => (24L, 4L)
@@ -148,17 +144,15 @@ test "only explicit File replay can advance from fully settled inputs to a later
       Untouched => (12L, 2L)
     }
     let original = model_replay_test_inventory(slots, Some(reservation)).unwrap()
-    original.can_replay_file_predecessor(
-      settled_only=observe,
-      captured~,
-      tasks=2,
-    )
+    original.can_enter_file_successor(settled_only=observe)
   }
-  assert_true(replay(Settled(attempt), false, 1))
-  assert_false(replay(Settled(attempt), true, 1))
-  assert_false(replay(Settled(attempt), false, 2))
-  assert_false(replay(Untouched, false, 1))
-  assert_false(replay(Pending(attempt), false, 1))
+  assert_true(replay(Settled(attempt), false))
+  assert_false(replay(Settled(attempt), true))
+  assert_false(replay(Untouched, false))
+  assert_false(replay(Pending(attempt), false))
+  let empty = model_replay_test_inventory([], None).unwrap()
+  assert_true(empty.is_complete())
+  assert_false(empty.can_enter_file_successor(settled_only=false))
 }
 
 ///|
