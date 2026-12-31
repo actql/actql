@@ -72,10 +72,23 @@ fn ordered_data_inputs_complete(
 
 ///|
 pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
+  let supplied = graph.supplied_slots_iter()
+  let supplied = match graph.source_decisions {
+    SourceDecisionsReady(decisions) => supplied.concat(
+      decisions.entries.iter().filter_map(entry => {
+        guard entry.delivery is Lookup(slot, _, _) &&
+          !graph.supplied_slots.any(original => physical_equal(original, slot)) else {
+          return None
+        }
+        Some(slot)
+      }),
+    )
+    _ => supplied
+  }
   ordered_data_inputs_complete(
     graph.input_counts,
     graph.data,
-    supplied_slots=graph.supplied_slots_iter(),
+    supplied_slots=supplied,
     captured_prefix=graph_captured_prefix(graph),
     captures=Some(graph),
   )
@@ -100,28 +113,6 @@ pub fn graph_bound_source_lookup_slot(
     }
   }
   lookup
-}
-
-///|
-/// A bound Lookup is an input obligation until the original read is delivered.
-/// Check every other input against the same graph, including existing slots.
-pub fn graph_bound_source_lookup_inputs_complete(
-  graph : CheckedDAG,
-  task : Int32,
-) -> Bool {
-  guard graph_bound_source_lookup_slot(graph, task) is Some(deferred) else {
-    return false
-  }
-  ordered_data_inputs_complete(
-    graph.input_counts,
-    graph.data,
-    supplied_slots=graph.supplied_slots_iter().filter(slot => {
-      slot.consumer != task || slot.input != deferred.input
-    }),
-    deferred_slot=Some(deferred),
-    captured_prefix=graph_captured_prefix(graph),
-    captures=Some(graph),
-  )
 }
 
 ///|
@@ -488,36 +479,4 @@ pub fn graph_keyed_model_plan_inputs_complete(
   model_step : Int32,
 ) -> Bool {
   graph_keyed_model_plan_input(graph, consumer, model_step) is Some(_)
-}
-
-///|
-// Runtime binding only: an actual currently readable checked keyed input is
-// required. The original graph and its plan-only supplied inventory stay
-// unchanged; this private physical view borrows the same original Owners.
-pub fn graph_with_completed_keyed_model_input(
-  graph : CheckedDAG,
-  consumer : Int32,
-  model_step : Int32,
-  read : @execution.SuppliedRelationRead,
-) -> CheckedDAG? {
-  guard graph_keyed_model_plan_input(graph, consumer, model_step) is Some(slot) &&
-    @execution.supplied_relation_read_matches_input(
-      read,
-      graph.owners[consumer],
-      slot.source_input,
-    ) &&
-    @execution.supplied_relation_read_available(read) else {
-    return None
-  }
-  if graph.supplied_slots.any(actual => {
-      actual.consumer == slot.consumer &&
-      actual.input == slot.input &&
-      actual.source_input == slot.source_input &&
-      actual.operation_input == slot.operation_input
-    }) {
-    return Some(graph)
-  }
-  let supplied_slots = graph.supplied_slots.copy()
-  supplied_slots.push(slot)
-  Some({ ..graph, supplied_slots, })
 }

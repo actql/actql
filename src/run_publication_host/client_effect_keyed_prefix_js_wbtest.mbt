@@ -200,7 +200,6 @@ fn check_split_keyed_effect(
   let parent = bind_client_effect_keyed_original(
     prepared, compilation, compiled, definition, request, plan, keyed, ledger, inventory,
   ).unwrap()
-  let (_, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
   let resource = keyed_work_resource()
   let first = split_keyed_query_listing(
     prepared,
@@ -250,7 +249,6 @@ fn check_split_keyed_effect(
     graph,
     [first.2, second.2],
     ledger,
-    deferred_source_keyed=Some(task),
   ).unwrap()
   guard @acquisition.keyed_join_left(keyed.binding.join)
     is @pipeline.Step(left_step) else {
@@ -1215,11 +1213,7 @@ async fn check_split_whole_keyed_predecessors(
   let (_, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
   assert_true(
     @strategy.open_source_inputs_effect_run_dag(
-      checked,
-      physical,
-      captures,
-      ledger,
-      deferred_source_keyed=Some(0),
+      checked, graph, captures, ledger,
     )
     is Err(ForeignCapture),
   )
@@ -1229,16 +1223,11 @@ async fn check_split_whole_keyed_predecessors(
       physical,
       [captures[0], captures[0]],
       ledger,
-      deferred_source_keyed=Some(task),
     )
     is Err(ForeignCapture),
   )
   let host = @strategy.open_source_inputs_effect_run_dag(
-    checked,
-    physical,
-    captures,
-    ledger,
-    deferred_source_keyed=Some(task),
+    checked, physical, captures, ledger,
   ).unwrap()
   let dag = @strategy.captured_effect_run_dag(host)
   let (lookup, _, decisions) = bound_client_keyed_source_port(

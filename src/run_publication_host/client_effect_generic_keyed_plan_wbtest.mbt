@@ -480,7 +480,7 @@ test "read-only listing UNION with a content key retains the original deferred c
     retained_bytes: 536870912L,
     execution_bytes: 536870912L,
   }).unwrap()
-  let pending = @strategy.open_pending_source_inputs_dag(physical, ledger, keyed_task=Some(consumer)).unwrap()
+  let pending = @strategy.open_pending_source_inputs_dag(physical, ledger).unwrap()
   assert_eq(@strategy.next_captured_task(pending), Some(0))
   assert_false(@strategy.captured_task_completed(pending, consumer))
   @strategy.stop_captured_dag(pending)

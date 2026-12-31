@@ -75,8 +75,6 @@ pub fn data_edge_target(DataEdge) -> @pipeline_typing.Target
 
 pub fn expand_internal_carrier_tasks(CheckedDAG, Int32, Int32) -> Result[CheckedDAG, GraphIssue]
 
-pub fn graph_bound_source_lookup_inputs_complete(CheckedDAG, Int32) -> Bool
-
 pub fn graph_bound_source_lookup_slot(CheckedDAG, Int32) -> LocalInputSlot?
 
 pub fn graph_captured_prefix(CheckedDAG) -> Int32
@@ -144,8 +142,6 @@ pub fn graph_task_selected_step(CheckedDAG, Int32) -> Int32?
 pub fn graph_task_target(CheckedDAG, Int32) -> @pipeline_typing.Target?
 
 pub fn graph_task_unit_index(CheckedDAG, Int32) -> Int32?
-
-pub fn graph_with_completed_keyed_model_input(CheckedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> CheckedDAG?
 
 pub fn prepare_checked_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32) -> Result[CheckedDAG, GraphIssue]
 

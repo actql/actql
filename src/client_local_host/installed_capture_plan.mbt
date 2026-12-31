@@ -879,19 +879,15 @@ pub fn open_installed_managed_pending_capture_host(
     request,
     bind_compute~,
     (plan, ledger) => {
-      let keyed_task = match keyed {
-        None => None
-        Some(acquisition) => {
-          guard @publication_host.client_keyed_acquisition_matches_program(
+      if keyed is Some(acquisition) {
+        guard @publication_host.client_keyed_acquisition_matches_program(
             acquisition, prepared,
           ) && @publication_host.bound_client_keyed_source_port(acquisition, plan.graph)
-            is Some((_, slot, _)) else {
+            is Some(_) else {
             raise Managed(ForeignOriginal)
           }
-          Some(slot.consumer)
-        }
       }
-      @strategy.open_pending_source_inputs_dag(plan.graph, ledger, keyed_task~)
+      @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
     },
   )
 }

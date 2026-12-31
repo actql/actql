@@ -103,11 +103,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       first._retained_limits,
       ports.report_proposal,
     )
-    self.open_effect_model_source_unit_host(
-      run,
-      ports.report_proposal,
-      deferred_keyed=capture_keyed is Some(_),
-    )
+    self.open_effect_model_source_unit_host(run, ports.report_proposal)
   })
   let captured_graph = @strategy.captured_dag_graph(
     @strategy.captured_effect_run_dag(captured),

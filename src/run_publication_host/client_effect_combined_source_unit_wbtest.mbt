@@ -1013,25 +1013,54 @@ fn combined_source_unit_completed_fixture(
     retained_bytes: 10000000L,
     execution_bytes: 10000000L,
   }).unwrap()
-  let run = if direct_source {
-    @strategy.open_captured_effect_run_dag(
-      prepared_client_effect_run_graph(bound),
-      captures[0],
-      ledger,
+  let reads = originals.mapi((index, original) => {
+    let (route, owner) = match original {
+      QuerySourceOriginal(requirement) => {
+        let query = @planning.query_material_owner(
+          @planning.query_requirement_material(requirement),
+        )
+        (
+          @acquisition.QueryRoute(@query.query_sequence_requirement(query)),
+          @query.query_sequence_owner(query),
+        )
+      }
+      WholeSourceOriginal(original) => {
+        let (_, _, task) = client_direct_acquisition_occurrence_at(
+          direct, index,
+        ).unwrap()
+        (
+          @acquisition.WholeInputRoute(original),
+          @strategy.graph_task_owner(graph, task).unwrap(),
+        )
+      }
+    }
+    let limits = client_standard_values_sequence_limits()
+    let assessment = @planning.assess_checked_source_pushdown(
+      route,
+      owner,
+      None,
+      {
+        work: 1000000,
+        bindings: limits.max_bindings,
+        name_bytes: limits.max_name_bytes,
+        expression: limits.expressions,
+      },
     ).unwrap()
-  } else {
-    let selected = @strategy.prepare_source_inputs_dag(
-      graph,
-      selected.map(value => value.2),
-    ).unwrap()
-    @strategy.open_source_inputs_effect_run_dag(
-      prepared_client_effect_run_graph(bound),
-      selected,
-      captures,
-      ledger,
-      source_results~,
-    ).unwrap()
-  }
+    match route {
+      @acquisition.QueryRoute(query) =>
+        @strategy_view.QueryRead(query, assessment)
+      @acquisition.WholeInputRoute(whole) =>
+        @strategy_view.OriginalRead(whole, assessment)
+    }
+  })
+  let (selected, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let run = @strategy.open_source_inputs_effect_run_dag(
+    prepared_client_effect_run_graph(bound),
+    selected,
+    captures,
+    ledger,
+    source_results~,
+  ).unwrap()
   assert_true(
     @strategy.captured_task_completed(@strategy.captured_effect_run_dag(run), 0),
   )

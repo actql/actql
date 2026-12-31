@@ -249,7 +249,6 @@ fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  deferred_keyed~ : Bool = false,
 ) -> @strategy.CapturedEffectRunDAG raise Error {
   let sources = self.first
     .borrow_file_effect_captured_inputs(
@@ -259,16 +258,9 @@ fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
-  let opened = if deferred_keyed {
-    @local.open_installed_effect_managed_deferred_keyed_host(
-      run,
-      self.first.bound,
-      sources,
-    )
-  } else {
-    @local.open_installed_effect_managed_host(run, self.first.bound, sources)
-  }
-  let (host, captured, _) = opened
+  let (host, captured, _) = @local.open_installed_effect_managed_host(
+    run, self.first.bound, sources,
+  )
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
     .require_original_effect_model_source_input()

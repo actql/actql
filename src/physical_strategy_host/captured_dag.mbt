@@ -2,7 +2,7 @@
 /// Host-private serial execution state. Task success is not Program publication.
 /// A captured acquisition is borrowed; a source-free root is an ordinary task.
 struct CapturedDAG {
-  mut graph : CheckedDAG
+  graph : CheckedDAG
   offer_owner : StrategyOfferOwner
   original_sources : Array[@query.CapturedInputSource?]
   sources : Array[@query.CapturedInputSource?]
@@ -262,7 +262,6 @@ pub fn open_source_inputs_dag(
 pub fn open_pending_source_inputs_dag(
   graph : CheckedDAG,
   ledger : @resources.Ledger,
-  keyed_task~ : Int32?,
 ) -> Result[CapturedDAG, RunIssue] {
   if graph.bound_source_decisions() is Err(_) ||
     !graph_has_checked_sources(graph) ||
@@ -276,7 +275,6 @@ pub fn open_pending_source_inputs_dag(
     [],
     pending_source_inputs=true,
     pending_acquisitions=graph.capture_count() > 0,
-    deferred_source_keyed=keyed_task,
   )
 }
 
@@ -441,13 +439,27 @@ pub fn complete_captured_supplied_input(
   read : @execution.SuppliedRelationRead,
 ) -> Result[Unit, RunIssue] {
   guard run.graph.bound_source_decisions() is Ok(decisions) &&
-    decisions.at(acquisition) is Some(decision) &&
-    decision.delivery is @graph.Lookup(slot, _, _) &&
-    supplied_read_matches_checked_slot(run.graph, slot, read) &&
+    supplied_lookup_slot(run.graph, decisions, acquisition, read) is Some(slot) &&
     !captured_task_activation_pending(run) else {
     return Err(ForeignCapture)
   }
   attach_pending_captured_input(run, slot, read)
+}
+
+///|
+fn supplied_lookup_slot(
+  graph : CheckedDAG,
+  decisions : @graph.BoundSourceDecisions,
+  acquisition : Int32,
+  read : @execution.SuppliedRelationRead,
+) -> LocalInputSlot? {
+  guard decisions.at(acquisition)
+    is Some({ delivery: @graph.Lookup(slot, _, _), .. }) &&
+    supplied_read_matches_checked_slot(graph, slot, read) &&
+    @execution.supplied_relation_read_available(read) else {
+    return None
+  }
+  Some(slot)
 }
 
 ///|
@@ -587,34 +599,7 @@ pub fn open_source_free_effect_run_dag(
   if !valid_source_free_root(graph) || !graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
   }
-  let dependencies = match
-    effect_dependency_ports(checked.computation, 4096, 65536, 64) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let captured = match open_checked_dag(graph, [], ledger, []) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  for dependency in dependencies {
-    captured.effect_dependency_outputs[dependency.task] = true
-  }
-  Ok({ checked, captured, })
-}
-
-///|
-/// Open physical compute only from the bound Effect Run graph. The returned
-/// owner keeps the static closure and admitted Run beside the captured DAG.
-pub fn open_captured_effect_run_dag(
-  checked : CheckedEffectRunDAG,
-  source : @query.CapturedInputSource,
-  ledger : @resources.Ledger,
-  supplied~ : Array[@execution.CapturedRows] = [],
-) -> Result[CapturedEffectRunDAG, RunIssue] {
-  if graph_captured_prefix(checked.computation.graph_value()) != 1 {
-    return Err(UnsupportedGraph)
-  }
-  open_effect_run_captures(checked, [(0, source)], ledger, supplied)
+  open_source_inputs_effect_run_dag(checked, graph, [], ledger)
 }
 
 ///|
@@ -666,94 +651,6 @@ fn open_effect_run_captures(
       supplied,
       pending_acquisitions~,
     ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  for dependency in dependencies {
-    captured.effect_dependency_outputs[dependency.task] = true
-  }
-  Ok({ checked, captured, })
-}
-
-///|
-// The selected caller supplies an actual completed keyed read. The checked
-// Source port and original live input, never planned metadata, discharge the
-// one deferred slot. No original graph or Source holding is mutated.
-pub fn open_multi_captured_effect_run_keyed_dag(
-  checked : CheckedEffectRunDAG,
-  sources : Array[(Int32, @query.CapturedInputSource)],
-  ledger : @resources.Ledger,
-  task : Int32,
-  model_step : Int32,
-  read : @execution.SuppliedRelationRead,
-) -> Result[CapturedEffectRunDAG, RunIssue] {
-  let original = checked.computation.graph_value()
-  guard @graph.graph_with_completed_keyed_model_input(
-      original, task, model_step, read,
-    )
-    is Some(graph) else {
-    return Err(ForeignCapture)
-  }
-  open_original_effect_keyed_read(checked, graph, sources, ledger, task, read)
-}
-
-///|
-/// Bind a completed Source read into its already-declared checked input slot.
-/// Unlike a deferred Model input, this original graph needs no added slot or
-/// graph rewrite. The same DAG opener checks all other ordered inputs and
-/// owns execution; this entry creates no Source observation or permission.
-pub fn open_captured_effect_keyed_source_run_dag(
-  checked : CheckedEffectRunDAG,
-  sources : Array[(Int32, @query.CapturedInputSource)],
-  ledger : @resources.Ledger,
-  task : Int32,
-  read : @execution.SuppliedRelationRead,
-) -> Result[CapturedEffectRunDAG, RunIssue] {
-  open_original_effect_keyed_read(
-    checked,
-    checked.computation.graph_value(),
-    sources,
-    ledger,
-    task,
-    read,
-  )
-}
-
-///|
-// Both callers supply an actual live original read. Only the Model caller may
-// add its checked deferred slot; Source-only consumes the declared graph.
-fn open_original_effect_keyed_read(
-  checked : CheckedEffectRunDAG,
-  graph : CheckedDAG,
-  sources : Array[(Int32, @query.CapturedInputSource)],
-  ledger : @resources.Ledger,
-  task : Int32,
-  read : @execution.SuppliedRelationRead,
-) -> Result[CapturedEffectRunDAG, RunIssue] {
-  let mut slot = None
-  for value in graph.supplied_slots_iter() {
-    if value.consumer == task &&
-      @execution.supplied_relation_read_matches_input(
-        read,
-        graph.owners_at(task).unwrap(),
-        value.source_input,
-      ) {
-      if slot is Some(_) {
-        return Err(ForeignCapture)
-      }
-      slot = Some(value.input)
-    }
-  }
-  guard slot is Some(input) else { return Err(ForeignCapture) }
-  let dependencies = match
-    effect_dependency_ports(checked.computation, 4096, 65536, 64) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let captured = match
-    open_checked_dag(graph, sources, ledger, [], supplied_reads=[
-      (task, input, read),
-    ]) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -927,8 +824,6 @@ fn open_checked_dag(
   completed~ : Array[(Int32, @execution.CompletedOutput, Int32?)] = [],
   supplied_reads~ : Array[(Int32, Int32, @execution.SuppliedRelationRead)] = [],
   retained_source_tasks~ : Array[(Int32, @execution.CompletedOutput)] = [],
-  deferred_keyed~ : (Int32, Int32)? = None,
-  deferred_source_keyed~ : Int32? = None,
   pending_acquisitions~ : Bool = false,
   pending_source_inputs~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
@@ -1021,16 +916,7 @@ fn open_checked_dag(
     outputs[task] = Some(Materialized(output))
     retained_tasks.push(task)
   }
-  let inputs_complete = match deferred_source_keyed {
-    Some(task) => @graph.graph_bound_source_lookup_inputs_complete(graph, task)
-    None => graph_ordered_inputs_complete(graph)
-  }
-  if !inputs_complete &&
-    !deferred_keyed
-    .map(original => {
-      graph_keyed_model_plan_inputs_complete(graph, original.0, original.1)
-    })
-    .unwrap_or(false) {
+  if !graph_ordered_inputs_complete(graph) {
     return Err(UnsupportedGraph)
   }
   if !pending_source_inputs &&
@@ -3289,9 +3175,7 @@ pub fn open_source_inputs_effect_run_dag(
   graph : CheckedDAG,
   sources : Array[@query.CapturedInputSource],
   ledger : @resources.Ledger,
-  keyed~ : (Int32, Int32, @execution.SuppliedRelationRead)? = None,
-  deferred_keyed~ : (Int32, Int32)? = None,
-  deferred_source_keyed~ : Int32? = None,
+  keyed~ : (Int32, @execution.SuppliedRelationRead)? = None,
   source_results~ : Array[
     (
       Int32,
@@ -3301,53 +3185,32 @@ pub fn open_source_inputs_effect_run_dag(
     ),
   ] = [],
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
-  guard @graph.source_inputs_dag_matches_original(
-    graph,
-    checked.computation.graph_value(),
-  ) else {
+  let original = checked.computation.graph_value()
+  guard (physical_equal(graph, original) && !graph_has_checked_sources(graph)) ||
+    @graph.source_inputs_dag_matches_original(graph, original) else {
     return Err(ForeignCapture)
   }
-  if deferred_source_keyed is Some(task) {
-    guard deferred_keyed is None &&
-      keyed is None &&
-      source_results.is_empty() &&
-      @graph.graph_bound_source_lookup_slot(graph, task) is Some(_) else {
-      return Err(ForeignCapture)
-    }
-  }
-  let (reads, seen, captures) = match
+  let (reads, _, captures) = match
     source_inputs_original_reads(graph, sources) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let graph = match keyed {
-    None => graph
-    Some((task, step, read)) => {
-      guard @graph.graph_with_completed_keyed_model_input(
-          graph, task, step, read,
-        )
-        is Some(selected) else {
-        return Err(ForeignCapture)
-      }
-      let mut input = None
-      for slot in selected.supplied_slots_iter() {
-        if !seen.contains((slot.consumer, slot.input)) &&
-          slot.consumer == task &&
-          @execution.supplied_relation_read_matches_input(
-            read,
-            selected.owners_at(task).unwrap(),
-            slot.source_input,
-          ) {
-          input = Some(slot.input)
-        }
-      }
-      guard input is Some(input) else { return Err(ForeignCapture) }
-      reads.push((task, input, read))
-      selected
-    }
-  }
-  if reads.length() != graph.supplied_slots_count() {
+  let original_ports = graph
+    .supplied_slots_iter()
+    .filter(slot => {
+      !(@graph.graph_bound_source_lookup_slot(graph, slot.consumer)
+      is Some(lookup) &&
+      lookup.input == slot.input)
+    })
+  if reads.length() != original_ports.count() {
     return Err(ForeignCapture)
+  }
+  if keyed is Some((acquisition, read)) {
+    guard graph.bound_source_decisions() is Ok(decisions) &&
+      supplied_lookup_slot(graph, decisions, acquisition, read) is Some(slot) else {
+      return Err(ForeignCapture)
+    }
+    reads.push((slot.consumer, slot.input, read))
   }
   let completed_sources : Array[(Int32, @execution.CompletedOutput)] = []
   for (task, sequence, inputs, proof) in source_results {
@@ -3386,8 +3249,7 @@ pub fn open_source_inputs_effect_run_dag(
       [],
       supplied_reads=reads,
       retained_source_tasks=completed_sources,
-      deferred_keyed~,
-      deferred_source_keyed~,
+      pending_source_inputs=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -3396,60 +3258,6 @@ pub fn open_source_inputs_effect_run_dag(
     captured.effect_dependency_outputs[dependency.task] = true
   }
   Ok({ checked, captured, })
-}
-
-///|
-/// Attach only the completed original keyed input while its same consumer has
-/// not been selected or started. Earlier committed task outputs remain intact.
-pub fn bind_captured_effect_completed_keyed_input(
-  value : CapturedEffectRunDAG,
-  task : Int32,
-  step : Int32,
-  read : @execution.SuppliedRelationRead,
-) -> Result[Unit, RunIssue] {
-  let run = value.captured
-  guard next_captured_task(run) == Some(task) &&
-    run.managed_selections[task] is None &&
-    !captured_task_activation_pending(run) &&
-    graph_with_completed_keyed_model_input(run.graph, task, step, read)
-    is Some(graph) else {
-    return Err(NotReady)
-  }
-  bind_captured_keyed_input(run, graph, task, read)
-}
-
-///|
-fn bind_captured_keyed_input(
-  run : CapturedDAG,
-  graph : CheckedDAG,
-  task : Int32,
-  read : @execution.SuppliedRelationRead,
-) -> Result[Unit, RunIssue] {
-  let slots = graph
-    .supplied_slots_iter()
-    .filter(slot => {
-      slot.consumer == task &&
-      @execution.supplied_relation_read_matches_input(
-        read,
-        graph.owners_at(task).unwrap(),
-        slot.source_input,
-      )
-    })
-    .collect()
-  guard slots.length() == 1 else { return Err(ForeignCapture) }
-  let slot = slots[0]
-  guard next_captured_task(run) == Some(task) &&
-    run.supplied_reads[task][slot.input] is None &&
-    run.managed_selections[task] is None &&
-    !captured_task_activation_pending(run) &&
-    supplied_read_matches_checked_slot(graph, slot, read) &&
-    @execution.supplied_relation_read_available(read) else {
-    return Err(ForeignCapture)
-  }
-  run.graph = graph
-  retain_captured_original_supplied_read(run, task, slot.input, read)
-  run.generation += 1
-  Ok(())
 }
 
 ///|

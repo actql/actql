@@ -243,7 +243,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
   let unavailable = NativeLocalFileEffectAcquisitionIssue::InputUnavailable
   let (host, captured) = ports.with_request(journal, () => {
     let (host, captured, _) = match
-      @local.open_installed_effect_managed_deferred_keyed_host(
+      @local.open_installed_effect_managed_host(
         run,
         self.first.bound,
         sources,

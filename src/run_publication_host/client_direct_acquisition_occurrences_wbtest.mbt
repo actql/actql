@@ -898,11 +898,7 @@ test "Direct input routes keep each receiving port distinct from query completio
       retained_bytes: 1000000L,
       execution_bytes: 1000000L,
     }).unwrap()
-    let pending = @strategy.open_pending_source_inputs_dag(
-      raw_bound,
-      ledger,
-      keyed_task=None,
-    ).unwrap()
+    let pending = @strategy.open_pending_source_inputs_dag(raw_bound, ledger).unwrap()
     assert_eq(@strategy.next_captured_task(pending), Some(0))
     assert_false(@strategy.captured_task_completed(pending, query))
     assert_false(@strategy.captured_task_completed(pending, whole))

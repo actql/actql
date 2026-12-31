@@ -766,7 +766,9 @@ fn original_composed_keyed_consumer(
         source_query_original_values,
         Some(source_query_original_fragment),
         None,
-      ).unwrap()[@publication_host.client_infer_occurrence_coordinates(model._occurrence).0],
+      ).unwrap()[@publication_host.client_infer_occurrence_coordinates(
+        model._occurrence,
+      ).0],
       model._occurrence,
     ).unwrap().0
   }
@@ -1182,13 +1184,7 @@ fn original_composed_keyed_consumer(
       allowed,
       model.definition,
     ).unwrap()
-    let graph = @strategy.checked_effect_computation_graph(
-      @publication_host.prepared_client_effect_computation_graph(prepared),
-    )
-    let selected = @strategy.prepare_source_inputs_dag(
-      graph,
-      whole_capacities.map(value => value.original),
-    ).unwrap()
+    let selected = original_plan.graph
     let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
       model._occurrence,
     )
@@ -1198,7 +1194,6 @@ fn original_composed_keyed_consumer(
       sources,
       ledger,
       source_results=[(0, source_sequence, bindings, proof)],
-      deferred_keyed=Some((task, step)),
     ).unwrap()
     let captured_run = @strategy.captured_effect_run_dag(host)
     assert_false(
@@ -1472,9 +1467,13 @@ fn original_composed_keyed_consumer(
       .length(),
       2,
     )
-    @strategy.bind_captured_effect_completed_keyed_input(
-      host, task, step, right,
+    let (acquisition, _, _) = @publication_host.bound_client_keyed_source_port(
+      keyed, selected,
     ).unwrap()
+    @strategy.complete_captured_supplied_input(captured_run, acquisition, right).unwrap()
+    assert_true(
+      physical_equal(@strategy.captured_dag_graph(captured_run), selected),
+    )
     assert_eq(@strategy.captured_next_managed_producers(captured_run), [0, -1])
     let supplied = @strategy.captured_supplied_task_input(
       captured_run,
@@ -2030,15 +2029,7 @@ fn original_composed_keyed_consumer(
       allowed,
       model.definition,
     ).unwrap()
-    let graph = @strategy.prepare_source_inputs_dag(
-      @strategy.checked_effect_computation_graph(
-        @publication_host.prepared_client_effect_computation_graph(prepared),
-      ),
-      whole_capacities.map(value => value.original),
-    ).unwrap()
-    let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
-      model._occurrence,
-    )
+    let graph = prepared_plan.graph
     let open_host = () => {
       @strategy.open_source_inputs_effect_run_dag(
         @publication_host.prepared_client_effect_run_graph(bound),
@@ -2046,7 +2037,6 @@ fn original_composed_keyed_consumer(
         sources,
         ledger,
         source_results~,
-        deferred_keyed=Some((task, step)),
       ).unwrap()
     }
     let host = open_host()
@@ -3729,10 +3719,28 @@ fn original_composed_keyed_consumer(
     let original_graph = @strategy.checked_effect_computation_graph(
       @publication_host.prepared_client_effect_computation_graph(prepared),
     )
-    let supplied = @strategy.prepare_source_inputs_dag(
-      original_graph,
-      whole_capacities.map(capacity => capacity.original),
-    ).unwrap()
+    let supplied = match shared_plan {
+      Some(plan) => plan.graph
+      None => {
+        let direct = installed_direct_occurrences_owned(Effect(prepared)).unwrap()
+        let reads = whole_capacities.mapi((index, capacity) => {
+          let (stage, _, _) = @publication_host.client_direct_acquisition_occurrence_at(
+            direct, index,
+          ).unwrap()
+          InstalledWholeMaterial(
+            stage,
+            capacity.original,
+            @row_source_host.row_input_acquisition_limits(capacity.acquisition),
+            capacity.reader,
+          )
+        })
+        installed_capture_source_decisions(
+          Effect(prepared),
+          direct,
+          reads.iter(),
+        ).unwrap().0
+      }
+    }
     let allowed = @publication_host.issue_client_effect_allowed_run(
       model._compilation,
       "sha256:" + "a".repeat(64),
@@ -3747,42 +3755,23 @@ fn original_composed_keyed_consumer(
     let checked = @publication_host.prepared_client_effect_run_graph(bound)
     assert_true(
       @strategy.open_source_inputs_effect_run_dag(
-        checked, supplied, sources, ledger,
+        checked, original_graph, sources, ledger,
       )
       is Err(_),
     )
-    let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
       model._occurrence,
     )
-    let complete = @strategy.graph_with_completed_keyed_model_input(
-      supplied, task, step, right,
+    let (acquisition, slot, _) = @publication_host.bound_client_keyed_source_port(
+      keyed, supplied,
     ).unwrap()
-    assert_eq(complete.supplied_slots_count(), 3)
-    assert_true(
-      @strategy.open_source_inputs_effect_run_dag(
-        checked, complete, sources, ledger,
-      )
-      is Err(_),
-    )
-    assert_true(
-      physical_equal(
-        @strategy.graph_with_completed_keyed_model_input(
-          complete, task, step, right,
-        ).unwrap(),
-        complete,
-      ),
-    )
+    assert_eq(slot.consumer, task)
     let captured = @strategy.open_source_inputs_effect_run_dag(
       checked,
-      if actual_task_inputs {
-        supplied
-      } else {
-        complete
-      },
+      supplied,
       sources,
       ledger,
-      keyed=if actual_task_inputs { None } else { Some((task, step, right)) },
-      deferred_keyed=if actual_task_inputs { Some((task, step)) } else { None },
+      keyed=if actual_task_inputs { None } else { Some((acquisition, right)) },
       source_results=if shared_source_producers {
         @publication_host.client_composed_keyed_lookup_source_results(
           lookup,
@@ -3801,9 +3790,15 @@ fn original_composed_keyed_consumer(
       // Read the actual ports after the deferred lookup attaches its receipt.
       // A vector rebuilt from the fixture captures skips this handoff.
       assert_eq(@strategy.next_captured_task(dag), Some(task))
-      @strategy.bind_captured_effect_completed_keyed_input(
-        captured, task, step, right,
-      ).unwrap()
+      assert_false(
+        @strategy.captured_task_has_prepared_supplied_input(
+          dag,
+          task,
+          slot.input,
+        ),
+      )
+      @strategy.complete_captured_supplied_input(dag, acquisition, right).unwrap()
+      assert_true(physical_equal(@strategy.captured_dag_graph(dag), supplied))
       assert_original_composed_keyed_task_inputs(
         dag,
         model._occurrence,
@@ -4706,24 +4701,22 @@ fn original_composed_keyed_consumer(
     guard owner.preparation is Some(PlannedEffectManaged(_, installed)) else {
       fail("the same adopted Effect Plan remains retained")
     }
-    let (model_task, _, model_step) = @publication_host.client_infer_occurrence_coordinates(
-      model._occurrence,
-    )
-    // This component has a deliberately fail-closed future Model provider.
-    // Bind the actual completed keyed view to its real selected Local module;
-    // it neither claims a physical Model result nor selects an empty offer.
-    let captured = @strategy.open_multi_captured_effect_run_keyed_dag(
+    let original_graph = installed.configuration.graph
+    let (acquisition, _, _) = @publication_host.bound_client_keyed_source_port(
+      keyed,
+      installed.graph,
+    ).unwrap()
+    // Supply the actual completed read to the same installed graph.
+    let captured = @strategy.open_source_inputs_effect_run_dag(
       @publication_host.prepared_client_effect_run_graph(bound),
-      Array::makei(sources.length(), index => (index, sources[index])),
+      installed.graph,
+      sources,
       ledger,
-      model_task,
-      model_step,
-      right,
+      keyed=Some((acquisition, right)),
     ).unwrap()
     let dag = @strategy.captured_effect_run_dag(captured)
-    let original_graph = installed.configuration.graph
-    assert_false(
-      physical_equal(@strategy.captured_dag_graph(dag), original_graph),
+    assert_true(
+      physical_equal(@strategy.captured_dag_graph(dag), installed.graph),
     )
     assert_true(
       @strategy.captured_effect_run_matches_preparation(
@@ -4732,15 +4725,6 @@ fn original_composed_keyed_consumer(
     )
     let driver = @host_driver.open_dispatch_driver(dag)
     assert_true(physical_equal(@host_driver.dispatch_driver_run(driver), dag))
-    // The legacy entry still rejects the distinct runtime view. Only the
-    // actual checked Effect owner supplies the exact preparation association.
-    assert_true(
-      @local_driver.bind_local_dispatch_plan(
-        driver,
-        installed.configuration.dispatch,
-      )
-      is Err(_),
-    )
     let configured_local = @local_driver.bind_local_effect_dispatch_plan(
       driver,
       installed.configuration.dispatch,

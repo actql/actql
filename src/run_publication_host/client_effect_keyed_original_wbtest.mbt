@@ -370,14 +370,48 @@ test "Source-only keyed DAG retains the actual supplied binding and refuses fore
   ).unwrap()
   let lookup = start_client_keyed_lookup_input(left, ledger, 10000, 10000).unwrap()
   let (_, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
-  let host = @strategy.open_captured_effect_keyed_source_run_dag(
+  let direct = select_client_effect_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  let query = @query.query_sequence_requirement(sequence)
+  let assessment = @planning.assess_checked_source_pushdown(
+    QueryRoute(query),
+    @query.query_sequence_owner(sequence),
+    None,
+    {
+      work: 1000000,
+      bindings: 100,
+      name_bytes: 20000,
+      expression: limits.sequence.expressions,
+    },
+  ).unwrap()
+  let (graph, _) = bind_client_source_decisions(
+    direct,
+    [@strategy_view.QueryRead(query, assessment)][:],
+    1000000,
+  ).unwrap()
+  let (acquisition, _, _) = bound_client_keyed_source_port(keyed, graph).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  assert_true(
+    @strategy.open_source_inputs_effect_run_dag(
+      prepared_client_effect_run_graph(bound),
+      graph,
+      [capture],
+      ledger,
+      keyed=Some((-1, read)),
+    )
+    is Err(ForeignCapture),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before)
+  let host = @strategy.open_source_inputs_effect_run_dag(
     prepared_client_effect_run_graph(bound),
-    [(0, capture)],
+    graph,
+    [capture],
     ledger,
-    task,
-    read,
+    keyed=Some((acquisition, read)),
   ).unwrap()
   let run = @strategy.captured_effect_run_dag(host)
+  assert_true(physical_equal(@strategy.captured_dag_graph(run), graph))
   assert_true(
     @strategy.captured_effect_keyed_supplied_input_matches(run, task, 1, read),
   )
