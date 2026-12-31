@@ -102,30 +102,46 @@ moonSource += `  let observation = ${seal('observation_set', {...base, model_slo
   `  assert_true(@run_publication.verify_model_observation_slots(${seal('observation_set', base)}, []) is Err(_))\n` +
   `  assert_true(@run_publication.verify_model_observation_slots(${seal('observation_set', {...base, model_slot_capture_cids: []})}, []) is Ok(_))\n` +
   `  let template = ${seal('bound_invocation_template', modelTemplate('1'))}\n` +
-  `  assert_true(@run_publication.issue_run_invocation(template, observation, 16384, 1024, 20) is Err(_))\n` +
+  `  assert_true(@run_publication.issue_run_invocation_from_originals(\n` +
+  `    template, observation, @run_publication.NoModelSlots,\n` +
+  `    @run_publication.NoContentGenerations, 16384, 1024, 20) is Err(_))\n` +
   `  let wire = ${JSON.stringify(canonicalText({...base, model_slot_capture_cids: expected}))}\n` +
   `    .replace(old=${JSON.stringify(pin('1'))}, new=@run_publication.run_evidence_value_identity(template))\n` +
   `  let matched = @run_publication.seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()\n` +
-  `  assert_true(@run_publication.issue_model_run_invocation(template, matched, [a, b], 16384, 1024, 20) is Ok(_))\n` +
-  `  assert_true(@run_publication.issue_model_run_invocation(template, matched, [b, a], 16384, 1024, 20) is Err(_))\n` +
-  `  assert_true(@run_publication.issue_model_run_invocation(template, matched, [a], 16384, 1024, 20) is Err(_))\n` +
+  `  assert_true(@run_publication.issue_run_invocation_from_originals(\n` +
+  `    template, matched, @run_publication.OriginalModelSlots([a, b]),\n` +
+  `    @run_publication.NoContentGenerations, 16384, 1024, 20) is Ok(_))\n` +
+  `  assert_true(@run_publication.issue_run_invocation_from_originals(\n` +
+  `    template, matched, @run_publication.OriginalModelSlots([b, a]),\n` +
+  `    @run_publication.NoContentGenerations, 16384, 1024, 20) is Err(_))\n` +
+  `  assert_true(@run_publication.issue_run_invocation_from_originals(\n` +
+  `    template, matched, @run_publication.OriginalModelSlots([a]),\n` +
+  `    @run_publication.NoContentGenerations, 16384, 1024, 20) is Err(_))\n` +
   `  let foreign = ${seal('bound_invocation_template', modelTemplate('0'))}\n` +
-  `  assert_true(@run_publication.issue_model_run_invocation(foreign, matched, [a, b], 16384, 1024, 20) is\n` +
+  `  assert_true(@run_publication.issue_run_invocation_from_originals(\n` +
+  `    foreign, matched, @run_publication.OriginalModelSlots([a, b]),\n` +
+  `    @run_publication.NoContentGenerations, 16384, 1024, 20) is\n` +
   `    Err(RunEvidenceReferenceMismatch("observation.invocation_template_cid")))\n` +
   `  let wire = wire.replace(old=@run_publication.run_evidence_value_identity(template),\n` +
   `    new=@run_publication.run_evidence_value_identity(foreign))\n` +
   `  let other_program = @run_publication.seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()\n` +
-  `  assert_true(@run_publication.issue_model_run_invocation(foreign, other_program, [a, b], 16384, 1024, 20) is\n` +
+  `  assert_true(@run_publication.issue_run_invocation_from_originals(\n` +
+  `    foreign, other_program, @run_publication.OriginalModelSlots([a, b]),\n` +
+  `    @run_publication.NoContentGenerations, 16384, 1024, 20) is\n` +
   `    Err(RunEvidenceReferenceMismatch("model_slot_capture.program_definition_cid")))\n` +
   `  let wire = ${JSON.stringify(canonicalText({...base, model_slot_capture_cids: []}))}\n` +
   `    .replace(old=${JSON.stringify(pin('1'))}, new=@run_publication.run_evidence_value_identity(template))\n` +
   `  let zero = @run_publication.seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()\n` +
-  `  assert_true(@run_publication.issue_model_run_invocation(template, zero, [], 16384, 1024, 20) is Ok(_))\n` +
-  `  assert_true(@run_publication.issue_run_invocation(template, evidence_test_observation(template),\n` +
-  `    16384, 1024, 20) is Err(RunEvidenceReferenceMismatch("model_slot_capture_cids")))\n` +
+  `  assert_true(@run_publication.issue_run_invocation_from_originals(\n` +
+  `    template, zero, @run_publication.OriginalModelSlots([]),\n` +
+  `    @run_publication.NoContentGenerations, 16384, 1024, 20) is Ok(_))\n` +
+  `  assert_true(@run_publication.issue_run_invocation_from_originals(\n` +
+  `    template, evidence_test_observation(template), @run_publication.NoModelSlots,\n` +
+  `    @run_publication.NoContentGenerations, 16384, 1024, 20) is Err(RunEvidenceReferenceMismatch("model_slot_capture_cids")))\n` +
   `  let source_only = evidence_test_template(${JSON.stringify(pin('1'))})\n` +
-  `  assert_true(@run_publication.issue_model_run_invocation(source_only, evidence_test_observation(source_only),\n` +
-  `    [], 16384, 1024, 20) is Err(RunEvidenceReferenceMismatch("model_slot_capture_cids")))\n` +
+  `  assert_true(@run_publication.issue_run_invocation_from_originals(\n` +
+  `    source_only, evidence_test_observation(source_only), @run_publication.OriginalModelSlots([]),\n` +
+  `    @run_publication.NoContentGenerations, 16384, 1024, 20) is Err(RunEvidenceReferenceMismatch("model_slot_capture_cids")))\n` +
   `}\n`;
 const malformed = [
   ...['slot_cid', 'model_task_cid', 'fixed_request_cid', 'input_artifact_cid',

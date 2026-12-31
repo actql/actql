@@ -148,11 +148,11 @@ test "joint Content Model invocation requires both exact ordered inventories" {
   let (template, observation, generation, models) = content_model_test_inventory(
     live,
   )
-  let invocation = @run_publication.issue_content_model_run_invocation(
+  let invocation = @run_publication.issue_run_invocation_from_originals(
     template,
     observation,
-    models,
-    [generation],
+    @run_publication.OriginalModelSlots(models),
+    @run_publication.OriginalContentGenerations([generation]),
     65536,
     4096,
     32,
@@ -174,11 +174,11 @@ test "joint Content Model invocation requires both exact ordered inventories" {
   )
   for slots in [[], [models[0]], [models[1], models[0]], [models[0], models[0]]] {
     assert_true(
-      @run_publication.issue_content_model_run_invocation(
+      @run_publication.issue_run_invocation_from_originals(
         template,
         observation,
-        slots,
-        [generation],
+        @run_publication.OriginalModelSlots(slots),
+        @run_publication.OriginalContentGenerations([generation]),
         65536,
         4096,
         32,
@@ -198,8 +198,14 @@ test "joint Content Model invocation requires both exact ordered inventories" {
       ),
     )
     assert_true(
-      @run_publication.issue_content_model_run_invocation(
-        template, observation, models, generations, 65536, 4096, 32,
+      @run_publication.issue_run_invocation_from_originals(
+        template,
+        observation,
+        @run_publication.OriginalModelSlots(models),
+        @run_publication.OriginalContentGenerations(generations),
+        65536,
+        4096,
+        32,
       )
       is Err(_),
     )
@@ -207,16 +213,11 @@ test "joint Content Model invocation requires both exact ordered inventories" {
   // Neither dedicated path, nor the generic issuer, may ignore the other
   // component just because all supplied evidence was individually admitted.
   assert_true(
-    @run_publication.issue_model_run_invocation(
-      template, observation, models, 65536, 4096, 32,
-    )
-    is Err(_),
-  )
-  assert_true(
-    @run_publication.issue_content_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       template,
       observation,
-      [generation],
+      @run_publication.OriginalModelSlots(models),
+      @run_publication.NoContentGenerations,
       65536,
       4096,
       32,
@@ -224,18 +225,36 @@ test "joint Content Model invocation requires both exact ordered inventories" {
     is Err(_),
   )
   assert_true(
-    @run_publication.issue_run_invocation(
-      template, observation, 65536, 4096, 32,
+    @run_publication.issue_run_invocation_from_originals(
+      template,
+      observation,
+      @run_publication.NoModelSlots,
+      @run_publication.OriginalContentGenerations([generation]),
+      65536,
+      4096,
+      32,
+    )
+    is Err(_),
+  )
+  assert_true(
+    @run_publication.issue_run_invocation_from_originals(
+      template,
+      observation,
+      @run_publication.NoModelSlots,
+      @run_publication.NoContentGenerations,
+      65536,
+      4096,
+      32,
     )
     is Err(_),
   )
   live.val = false
   assert_true(
-    @run_publication.issue_content_model_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       template,
       observation,
-      models,
-      [generation],
+      @run_publication.OriginalModelSlots(models),
+      @run_publication.OriginalContentGenerations([generation]),
       65536,
       4096,
       32,
@@ -274,11 +293,11 @@ test "joint Content Model invocation refuses substituted availability" {
       "observation_set", changed, 65536, 4096, 32,
     ).unwrap()
     assert_true(
-      @run_publication.issue_content_model_run_invocation(
+      @run_publication.issue_run_invocation_from_originals(
         template,
         substituted,
-        models,
-        [generation],
+        @run_publication.OriginalModelSlots(models),
+        @run_publication.OriginalContentGenerations([generation]),
         65536,
         4096,
         32,
@@ -307,11 +326,11 @@ test "joint Content Model preserves intermediate policy independently of final M
     4096,
     32,
   ).unwrap()
-  let _ = @run_publication.issue_content_model_run_invocation(
+  let _ = @run_publication.issue_run_invocation_from_originals(
     template,
     model_observation,
-    models,
-    [generation],
+    @run_publication.OriginalModelSlots(models),
+    @run_publication.OriginalContentGenerations([generation]),
     65536,
     4096,
     32,

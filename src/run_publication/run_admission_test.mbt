@@ -195,8 +195,14 @@ test "local Result evidence refs come from one admitted Run" {
     ).unwrap()
   }
   let observation = observe(admission_test_cid("d"))
-  let invocation = @run_publication.issue_run_invocation(
-    template, observation, 16384, 128, 8,
+  let invocation = @run_publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @run_publication.NoModelSlots,
+    @run_publication.NoContentGenerations,
+    16384,
+    128,
+    8,
   ).unwrap()
   let retention = (policy : String) => {
     @run_publication.seal_publication_contract(

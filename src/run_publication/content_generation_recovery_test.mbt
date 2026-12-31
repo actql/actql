@@ -145,10 +145,11 @@ test "saved Content generation needs original identity and current issued refere
     @run_publication.run_evidence_value_json(input),
   )
   assert_true(
-    @run_publication.issue_content_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       template,
       chain.observation,
-      [restored],
+      @run_publication.NoModelSlots,
+      @run_publication.OriginalContentGenerations([restored]),
       65536,
       4096,
       32,

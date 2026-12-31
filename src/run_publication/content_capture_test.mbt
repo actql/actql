@@ -229,10 +229,11 @@ fn content_capture_test_chain(
     4096,
     32,
   ).unwrap()
-  let invocation = @run_publication.issue_content_run_invocation(
+  let invocation = @run_publication.issue_run_invocation_from_originals(
     template,
     observation,
-    [generation],
+    @run_publication.NoModelSlots,
+    @run_publication.OriginalContentGenerations([generation]),
     65536,
     4096,
     32,
@@ -415,10 +416,11 @@ test "terminal Content observation cannot substitute its own policy" {
     32,
   ).unwrap()
   assert_true(
-    @run_publication.issue_content_run_invocation(
+    @run_publication.issue_run_invocation_from_originals(
       content_capture_test_template(),
       observation,
-      [generation],
+      @run_publication.NoModelSlots,
+      @run_publication.OriginalContentGenerations([generation]),
       65536,
       4096,
       32,

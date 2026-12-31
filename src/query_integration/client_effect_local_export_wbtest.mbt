@@ -499,8 +499,14 @@ test "shared local Artifact issuer rejects foreign Result export ownership" {
     policy +
     "\"}",
   )
-  let run_invocation = @publication.issue_run_invocation(
-    template, observation, 65536, 4096, 32,
+  let run_invocation = @publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @publication.NoModelSlots,
+    @publication.NoContentGenerations,
+    65536,
+    4096,
+    32,
   ).unwrap()
   let retention = native_publication_contract(
     "result_retention_policy",

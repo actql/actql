@@ -321,8 +321,14 @@ fn native_publication_run_context(
     native_publication_cid(token + "-observation-policy") +
     "\"}",
   )
-  let invocation = @publication.issue_run_invocation(
-    template, observation, 65536, 4096, 32,
+  let invocation = @publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @publication.NoModelSlots,
+    @publication.NoContentGenerations,
+    65536,
+    4096,
+    32,
   ).unwrap()
   let normalization_journal = native_publication_evidence(
     "normalization_journal",

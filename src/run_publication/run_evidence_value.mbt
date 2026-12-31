@@ -388,40 +388,21 @@ pub fn run_evidence_value_document(
 }
 
 ///|
-/// Establish the Run-bound Invocation only after the exact ObservationSet has
-/// been captured and admitted against its Bound Invocation Template.
-pub fn issue_run_invocation(
-  template : RunEvidenceValue,
-  observation : RunEvidenceValue,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[PublicationContract, RunEvidenceValueIssue] {
-  issue_run_invocation_from_originals(
-    template,
-    observation,
-    NoModelSlots,
-    NoContentGenerations,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
-priv enum InvocationModelOriginals {
+pub(all) enum InvocationModelOriginals {
   NoModelSlots
   OriginalModelSlots(Array[BoundModelSlotCapture])
 }
 
 ///|
-priv enum InvocationContentOriginals {
+pub(all) enum InvocationContentOriginals {
   NoContentGenerations
   OriginalContentGenerations(Array[BoundContentGeneration])
 }
 
 ///|
-fn issue_run_invocation_from_originals(
+/// Establish the Run-bound Invocation after the original ObservationSet
+/// and its ordered evidence inventories match the Bound Invocation Template.
+pub fn issue_run_invocation_from_originals(
   template : RunEvidenceValue,
   observation : RunEvidenceValue,
   models : InvocationModelOriginals,

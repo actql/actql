@@ -660,8 +660,14 @@ pub fn strategy_issue_run_invocation(
   max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
-    @publication.issue_run_invocation(
-      template, observation, max_wire_bytes, max_nodes, max_depth,
+    @publication.issue_run_invocation_from_originals(
+      template,
+      observation,
+      @publication.NoModelSlots,
+      @publication.NoContentGenerations,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise InvalidCommand

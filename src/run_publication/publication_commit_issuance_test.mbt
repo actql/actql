@@ -286,9 +286,11 @@ test "publication preflight fixes the complete immutable inventory" {
     1024,
     12,
   ).unwrap()
-  let invocation = @run_publication.issue_run_invocation(
+  let invocation = @run_publication.issue_run_invocation_from_originals(
     template,
     receipt_test_observation(template),
+    @run_publication.NoModelSlots,
+    @run_publication.NoContentGenerations,
     65536,
     1024,
     12,

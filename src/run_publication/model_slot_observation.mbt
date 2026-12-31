@@ -286,30 +286,6 @@ pub fn verify_model_observation_slots(
 }
 
 ///|
-/// A model-containing Invocation is issued only after the installing capture
-/// owner has verified every expected record and its custody. Equal identities
-/// alone are insufficient: the dedicated field must match the entire ordered
-/// call list, including an explicit empty array for zero keys.
-pub fn issue_model_run_invocation(
-  template : RunEvidenceValue,
-  observation : RunEvidenceValue,
-  expected : Array[BoundModelSlotCapture],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[PublicationContract, RunEvidenceValueIssue] {
-  issue_run_invocation_from_originals(
-    template,
-    observation,
-    OriginalModelSlots(expected),
-    NoContentGenerations,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 fn verify_model_invocation_observation(
   template : RunEvidenceValue,
   observation : RunEvidenceValue,

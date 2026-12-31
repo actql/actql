@@ -147,8 +147,14 @@ fn store_result_commit_fixture(
     store_result_payload_cid(token + "-observation-policy") +
     "\"}",
   )
-  let invocation = @publication.issue_run_invocation(
-    template, observation, 65536, 4096, 32,
+  let invocation = @publication.issue_run_invocation_from_originals(
+    template,
+    observation,
+    @publication.NoModelSlots,
+    @publication.NoContentGenerations,
+    65536,
+    4096,
+    32,
   ).unwrap()
   let definition = @publication.result_definition_contract(
     @publication.prepare_result_definition(program_cid, "answer").unwrap(),

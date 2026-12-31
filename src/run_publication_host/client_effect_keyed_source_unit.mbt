@@ -243,9 +243,11 @@ pub fn issue_client_effect_keyed_captured_invocation(
     Ok(value) => value
   }
   let invocation = match
-    @publication.issue_run_invocation(
+    @publication.issue_run_invocation_from_originals(
       client_effect_compilation_template(parent.compilation),
       observation,
+      @publication.NoModelSlots,
+      @publication.NoContentGenerations,
       max_bytes,
       max_nodes,
       max_depth,
