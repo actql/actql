@@ -251,6 +251,7 @@ pub(all) struct TypingCursorBudget[Limits] {
 }
 pub fn[Limits] TypingCursorBudget::charge_text(Self[Limits], String) -> Bool
 pub fn[Limits] TypingCursorBudget::scan(Self[Limits], Cursor, Int32) -> Result[Unit, TypingCursorBudgetIssue]
+pub fn[Limits] TypingCursorBudget::scan_charging_edges(Self[Limits], Cursor, Int32) -> Result[Unit, TypingCursorBudgetIssue]
 pub fn[Limits] TypingCursorBudget::spend_work(Self[Limits], Int32) -> Bool
 
 pub(all) enum TypingCursorBudgetIssue {

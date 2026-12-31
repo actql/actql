@@ -85,6 +85,33 @@ test "typing cursor budget preserves the first axis refusal and its original pat
     assert_eq(cursor_path(cursor), path)
     assert_eq(cursor_span(cursor), span)
   }
+  let edges : TypingCursorBudget[Unit] = {
+    limits: (),
+    work: 7,
+    nodes: 4,
+    text: 6,
+  }
+  assert_true(edges.scan_charging_edges(source, 2) is Ok(_))
+  assert_eq((edges.work, edges.nodes, edges.text), (0, 0, 0))
+  for
+    (work, text, path) in [
+      (3, 6, [@source.Key("é")]),
+      (6, 6, [@source.Key("é"), @source.Index(0)]),
+      (7, 5, [@source.Key("é"), @source.Index(0)]),
+    ] {
+    let budget : TypingCursorBudget[Unit] = {
+      limits: (),
+      work,
+      nodes: 4,
+      text,
+    }
+    guard budget.scan_charging_edges(source, 2)
+      is Err(TypingCursorBudgetExceeded(cursor)) else {
+      fail("expected the first node and edge budget refusal")
+    }
+    assert_eq(cursor_path(cursor), path)
+    assert_eq(cursor_span(cursor), span)
+  }
 }
 
 ///|

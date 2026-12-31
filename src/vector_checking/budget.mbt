@@ -51,34 +51,19 @@ pub fn charge(b : Budget, c : @decode.Cursor, text : String) -> Unit raise Stop 
 
 ///|
 pub fn scan(b : Budget, source : @decode.Cursor) -> Unit raise Stop {
-  let stack = [(source, 0)]
-  while stack.pop() is Some((c, depth)) {
-    if b.nodes == 0 {
-      fail(c, BudgetExceeded)
-    }
-    b.nodes -= 1
-    spend(b, c, 1)
-    match @decode.view(c) {
-      TextValue(text) => charge(b, c, text)
-      ArrayValue(xs) => {
-        if depth >= b.limits.max_depth || xs.length() > b.nodes {
-          fail(c, BudgetExceeded)
-        }
-        for x in xs.rev_iter() {
-          stack.push((x, depth + 1))
-        }
-      }
-      ObjectValue(obj) => {
-        let keys = decoded(@decode.object_field_names(c))
-        if depth >= b.limits.max_depth || keys.length() > b.nodes {
-          fail(c, BudgetExceeded)
-        }
-        for key in keys.rev_iter() {
-          charge(b, c, key)
-          stack.push((@decode.lookup(obj, key).unwrap(), depth + 1))
-        }
-      }
-      _ => ()
-    }
+  let budget : @decode.TypingCursorBudget[Limits] = {
+    limits: b.limits,
+    work: b.work,
+    nodes: b.nodes,
+    text: b.text,
+  }
+  let checked = budget.scan(source, b.limits.max_depth)
+  b.work = budget.work
+  b.nodes = budget.nodes
+  b.text = budget.text
+  match checked {
+    Ok(_) => ()
+    Err(TypingCursorBudgetExceeded(cursor)) => fail(cursor, BudgetExceeded)
+    Err(TypingCursorDecodeIssue(issue)) => decoded(Err(issue))
   }
 }

@@ -217,40 +217,27 @@ fn charge(b : Budget, s : @decode.Cursor, text : String) -> Unit raise Stop {
 ///|
 // Charges an iterative source walk and returns its measured traversal envelope.
 fn scan(b : Budget, source : @decode.Cursor) -> Usage raise Stop {
-  let (work, nodes, text) = (b.work, b.nodes, b.text)
-  let stack = [(source, 0)]
-  while stack.pop() is Some((s, depth)) {
-    spend(b, s, 1)
-    if b.nodes == 0 {
-      fail(s, BudgetExceeded)
-    }
-    b.nodes -= 1
-    match @decode.view(s) {
-      TextValue(t) => charge(b, s, t)
-      ArrayValue(items) => {
-        if depth >= b.limits.max_depth {
-          fail(s, BudgetExceeded)
-        }
-        spend(b, s, items.length())
-        for item in items {
-          stack.push((item, depth + 1))
-        }
-      }
-      ObjectValue(obj) => {
-        if depth >= b.limits.max_depth {
-          fail(s, BudgetExceeded)
-        }
-        let names = @decode.object_field_names(s).unwrap()
-        spend(b, s, names.length())
-        for name in names {
-          charge(b, s, name)
-          stack.push((@decode.lookup(obj, name).unwrap(), depth + 1))
-        }
-      }
-      _ => ()
-    }
+  let before = (b.work, b.nodes, b.text)
+  let budget : @decode.TypingCursorBudget[Limits] = {
+    limits: b.limits,
+    work: b.work,
+    nodes: b.nodes,
+    text: b.text,
   }
-  { work: work - b.work, nodes: nodes - b.nodes, text_bytes: text - b.text, }
+  let checked = budget.scan_charging_edges(source, b.limits.max_depth)
+  b.work = budget.work
+  b.nodes = budget.nodes
+  b.text = budget.text
+  match checked {
+    Ok(_) =>
+      {
+        work: before.0 - b.work,
+        nodes: before.1 - b.nodes,
+        text_bytes: before.2 - b.text,
+      }
+    Err(TypingCursorBudgetExceeded(cursor)) => fail(cursor, BudgetExceeded)
+    Err(TypingCursorDecodeIssue(_)) => fail(source, InvalidBody)
+  }
 }
 
 ///|

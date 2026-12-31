@@ -88,37 +88,20 @@ fn dataflow_name(source : @decode.Cursor) -> String raise Stop {
 
 ///|
 fn source_preflight(b : Budget, root : @decode.Cursor) -> Unit raise Stop {
-  let work = [(root, 0)]
-  while work.pop() is Some((source, depth)) {
-    spend(b, source)
-    if b.nodes == 0 {
-      fail(source, BudgetExceeded)
-    }
-    b.nodes -= 1
-    match @decode.view(source) {
-      TextValue(v) => charge(b, source, v)
-      ArrayValue(items) => {
-        if depth >= b.limits.max_depth {
-          fail(source, BudgetExceeded)
-        }
-        spend(b, source, n=items.length())
-        for item in items {
-          work.push((item, depth + 1))
-        }
-      }
-      ObjectValue(obj) => {
-        if depth >= b.limits.max_depth {
-          fail(source, BudgetExceeded)
-        }
-        let names = @decode.object_field_names(source).unwrap()
-        spend(b, source, n=names.length())
-        for name in names {
-          charge(b, source, name)
-          work.push((@decode.lookup(obj, name).unwrap(), depth + 1))
-        }
-      }
-      _ => ()
-    }
+  let budget : @decode.TypingCursorBudget[Limits] = {
+    limits: b.limits,
+    work: b.work,
+    nodes: b.nodes,
+    text: b.text,
+  }
+  let checked = budget.scan_charging_edges(root, b.limits.max_depth)
+  b.work = budget.work
+  b.nodes = budget.nodes
+  b.text = budget.text
+  match checked {
+    Ok(_) => ()
+    Err(TypingCursorBudgetExceeded(cursor)) => fail(cursor, BudgetExceeded)
+    Err(TypingCursorDecodeIssue(_)) => fail(root, InvalidBody)
   }
 }
 
