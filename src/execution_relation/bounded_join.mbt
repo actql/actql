@@ -969,18 +969,12 @@ pub fn bounded_join_cleanup_pending(value : BoundedJoinExecution) -> Bool {
 /// Count only removed private references while the original stopped JOIN
 /// still owns an unpublished buffer with finite cleanup ready to continue.
 pub fn bounded_join_cleanup_continuation(value : BoundedJoinExecution) -> Int64 {
-  if !@bounded.session_stopped(value.session) ||
-    value.accepted.val ||
-    !@bounded.cleanup_pending(value.session) {
-    return -1L
-  }
-  guard value.state.output is Some(output) &&
-    !output.buffer.open &&
-    output.buffer.reclaiming &&
-    !output.buffer.reading else {
-    return -1L
-  }
-  value.state.reclamation_steps
+  admitted_output_cleanup_continuation(
+    value.session,
+    value.accepted,
+    value.state.output,
+    value.state.reclamation_steps,
+  )
 }
 
 ///|

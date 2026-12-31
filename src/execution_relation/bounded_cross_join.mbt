@@ -663,18 +663,12 @@ pub fn bounded_cross_join_cleanup_pending(
 pub fn bounded_cross_join_cleanup_continuation(
   value : BoundedCrossJoinExecution,
 ) -> Int64 {
-  if !@bounded.session_stopped(value.session) ||
-    value.accepted.val ||
-    !@bounded.cleanup_pending(value.session) {
-    return -1L
-  }
-  guard value.state.output is Some(output) &&
-    !output.buffer.open &&
-    output.buffer.reclaiming &&
-    !output.buffer.reading else {
-    return -1L
-  }
-  value.state.reclamation_steps
+  admitted_output_cleanup_continuation(
+    value.session,
+    value.accepted,
+    value.state.output,
+    value.state.reclamation_steps,
+  )
 }
 
 ///|

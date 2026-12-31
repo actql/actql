@@ -75,6 +75,7 @@ test "typing cursor budget preserves the first axis refusal and its original pat
       (3, 4, 6, 2, [@source.Key("é"), @source.Index(1)]),
       (4, 3, 6, 2, [@source.Key("é")]),
       (4, 4, 5, 2, [@source.Key("é"), @source.Index(1)]),
+      (7, 4, 2, 2, [@source.Key("é"), @source.Index(0)]),
       (4, 4, 6, 1, [@source.Key("é")]),
       (4, 4, 1, 2, []),
     ] {
@@ -98,6 +99,7 @@ test "typing cursor budget preserves the first axis refusal and its original pat
       (3, 6, [@source.Key("é")]),
       (6, 6, [@source.Key("é"), @source.Index(0)]),
       (7, 5, [@source.Key("é"), @source.Index(0)]),
+      (7, 2, [@source.Key("é"), @source.Index(1)]),
     ] {
     let budget : TypingCursorBudget[Unit] = {
       limits: (),

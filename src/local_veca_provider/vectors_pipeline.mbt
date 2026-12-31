@@ -1,4 +1,7 @@
 ///|
+using @local {type ManagedProviderPoll}
+
+///|
 priv enum Phase {
   StartBindingRows
   BindingRows
@@ -65,7 +68,6 @@ priv struct Execution {
   mut nearest : @veca.NearestExecution?
   mut ranking : @veca.RankingExecution?
   progress : @bounded.StageProgress
-  mut terminal : Bool
   mut reclaimed : Bool
 }
 
@@ -113,7 +115,6 @@ fn accepts_nearest_pipeline(
 fn fail_execution(
   value : Execution,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
-  value.terminal = true
   value.phase = Terminal
   Ok(@local.managed_provider_failed(issue(), 0L, 0L))
 }
@@ -281,40 +282,6 @@ fn nearest_input(
 }
 
 ///|
-fn continue_poll(
-  value : Execution,
-  progress : Int64,
-  work : Int64,
-) -> @local.ManagedProviderPoll? {
-  guard value.progress.update(progress, work)
-    is Some((progress_delta, work_delta)) else {
-    return None
-  }
-  Some(@local.managed_provider_continue(progress_delta, work_delta))
-}
-
-///|
-fn terminal_poll(
-  value : Execution,
-  progress : Int64,
-  work : Int64,
-  terminal : @bounded.TerminalProgress[@connector.FixedComputeIssue],
-) -> @local.ManagedProviderPoll? {
-  guard value.progress.difference(progress, work)
-    is Some((progress_delta, work_delta)) else {
-    return None
-  }
-  value.terminal = true
-  value.phase = Terminal
-  match terminal {
-    ProgressStopped =>
-      Some(@local.managed_provider_stopped_poll(progress_delta, work_delta))
-    ProgressFailed(issue) =>
-      Some(@local.managed_provider_failed(issue, progress_delta, work_delta))
-  }
-}
-
-///|
 fn discard(value : @records.Completed?) -> Bool {
   match value {
     Some(output) => @records.discard_completed(output)
@@ -339,7 +306,7 @@ fn advance_execution(
   value : Execution,
   quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
-  if quantum <= 0 || value.terminal {
+  if quantum <= 0 || value.phase is Terminal {
     return Err(@connector.InvalidLimits)
   }
   while true {
@@ -375,7 +342,12 @@ fn advance_execution(
         match @execution.advance_bounded_binding_rows(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@execution.BoundedBindingRowsContinue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -385,7 +357,6 @@ fn advance_execution(
               is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
-            value.terminal = true
             value.phase = Terminal
             return Ok(
               @local.managed_provider_complete(
@@ -394,17 +365,29 @@ fn advance_execution(
             )
           }
           Ok(@execution.BoundedBindingRowsFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@execution.BoundedBindingRowsStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -454,7 +437,12 @@ fn advance_execution(
         match @bridge.advance_rows_to_vectors(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@bridge.Continue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -471,7 +459,6 @@ fn advance_execution(
               guard @records.take_completed_material(output) is Ok(material) else {
                 return fail_execution(value)
               }
-              value.terminal = true
               value.phase = Terminal
               return Ok(
                 @local.managed_provider_carrier_complete(
@@ -479,7 +466,12 @@ fn advance_execution(
                 ),
               )
             }
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               @records.discard_completed(output) |> ignore
               return fail_execution(value)
             }
@@ -494,17 +486,29 @@ fn advance_execution(
             }
           }
           Ok(@bridge.Failed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -710,7 +714,12 @@ fn advance_execution(
         }
         match kind {
           0 => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -728,7 +737,6 @@ fn advance_execution(
               guard @records.take_completed_material(completed) is Ok(material) else {
                 return fail_execution(value)
               }
-              value.terminal = true
               value.phase = Terminal
               return Ok(
                 @local.managed_provider_carrier_complete(
@@ -736,7 +744,12 @@ fn advance_execution(
                 ),
               )
             }
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               @records.discard_completed(completed) |> ignore
               return fail_execution(value)
             }
@@ -747,17 +760,29 @@ fn advance_execution(
             }
           }
           2 => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           3 => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           _ => return fail_execution(value)
@@ -857,7 +882,12 @@ fn advance_execution(
         match @bridge.advance_vectors_to_rows(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@bridge.Continue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -869,7 +899,6 @@ fn advance_execution(
             }
             discard(value.transformed) |> ignore
             value.transformed = None
-            value.terminal = true
             value.phase = Terminal
             return Ok(
               @local.managed_provider_complete(
@@ -878,17 +907,29 @@ fn advance_execution(
             )
           }
           Ok(@bridge.Failed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -932,13 +973,23 @@ fn advance_execution(
         match @bridge.advance_rows_to_vectors(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@bridge.Continue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
           }
           Ok(@bridge.Complete(output, progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             value.nearest_bridge_output = Some(output)
@@ -948,17 +999,29 @@ fn advance_execution(
             }
           }
           Ok(@bridge.Failed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -1114,7 +1177,12 @@ fn advance_execution(
         match @veca.advance_nearest(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@veca.NearestContinue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1124,7 +1192,6 @@ fn advance_execution(
               is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
-            value.terminal = true
             value.phase = Terminal
             return Ok(
               @local.managed_provider_complete(
@@ -1133,17 +1200,29 @@ fn advance_execution(
             )
           }
           Ok(@veca.NearestFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@veca.NearestStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -1185,7 +1264,12 @@ fn advance_execution(
         match @veca.advance_ranking(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@veca.RankingContinue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1195,7 +1279,6 @@ fn advance_execution(
               is Some((progress_delta, work_delta)) else {
               return fail_execution(value)
             }
-            value.terminal = true
             value.phase = Terminal
             return Ok(
               @local.managed_provider_complete(
@@ -1204,17 +1287,29 @@ fn advance_execution(
             )
           }
           Ok(@veca.RankingFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@veca.RankingStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -1229,7 +1324,7 @@ fn advance_execution(
 fn cleanup_execution(
   value : Execution,
 ) -> Result[Bool, @connector.FixedComputeIssue] {
-  if !value.terminal {
+  if !(value.phase is Terminal) {
     return Ok(false)
   }
   if value.reclaimed {
@@ -1516,14 +1611,13 @@ pub fn provider(
         nearest: None,
         ranking: None,
         progress: @bounded.stage_progress(),
-        terminal: false,
         reclaimed: false,
       }
       Ok(
         @local.managed_provider_execution(
           quantum => advance_execution(state, quantum),
           fn() { @bounded.request_cancel(state.control) },
-          fn() { state.terminal },
+          fn() { state.phase is Terminal },
           fn() { cleanup_execution(state) },
         ),
       )

@@ -318,7 +318,7 @@ fn session_load_step(state : SessionState) -> Result[Unit, SessionIssue] {
           return Ok(())
         }
         state.sort_identity = true
-        state.sort.width = 1
+        state.sort.run.reset_width()
         state.phase = Sorting
         return Ok(())
       }
@@ -422,9 +422,15 @@ fn session_merge_step(state : SessionState) -> Result[Unit, SessionIssue] {
         state.term += 1
       }
       if comparison != 0 {
-        state.sort.select(if comparison < 0 { MergeLeft } else { MergeRight })
+        state.sort.select(
+          if comparison < 0 {
+            @bounded.MergeLeft
+          } else {
+            @bounded.MergeRight
+          },
+        )
       } else if state.sort_identity || state.term >= state.terms {
-        state.sort.select(MergeLeft)
+        state.sort.select(@bounded.MergeLeft)
       }
     }
   }
@@ -456,7 +462,7 @@ fn session_sort_step(state : SessionState) -> Result[Unit, SessionIssue] {
     }
     ResetOrder => {
       if state.identity_scan >= state.records {
-        state.sort.width = 1
+        state.sort.run.reset_width()
         state.sort.phase = BeginPass
         state.phase = Sorting
       } else {

@@ -2,11 +2,7 @@
 priv enum GraphBoundsPhase {
   InitializeNodes
   ScanEdges
-  PrepareSort
-  PrepareMerge
-  Merge
-  CompareMerge
-  CopyPass
+  SortNodes
   SelectRow
   ReadField
   CommitRow
@@ -32,20 +28,11 @@ priv struct GraphBoundsState {
   mut phase : GraphBoundsPhase
   mut source_index : Int32
   mut degrees : Array[Int64]
-  mut selected : Array[Int32]
-  mut scratch : Array[Int32?]
-  mut width : Int32
-  mut run_start : Int32
-  mut middle : Int32
-  mut run_end : Int32
-  mut left_index : Int32
-  mut right_index : Int32
-  mut merge_index : Int32
+  sort : GraphNodeMerge
   mut key_comparison : @value.BoundedKeyComparison?
   mut key_name_position : Int32
   mut key_name_done : Bool
   mut key_component : Int32
-  mut copy_index : Int32
   mut candidate : Int32
   mut kind : String
   mut actual : Int64
@@ -136,19 +123,6 @@ fn graph_bounds_workspace(nodes : Int32, width : Int32) -> Int32? {
     return None
   }
   Some(total)
-}
-
-///|
-fn capped_graph_bounds_run_end(
-  start : Int32,
-  width : Int32,
-  count : Int32,
-) -> Int32 {
-  if start > count - Int32::min(width, count) {
-    count
-  } else {
-    Int32::min(start + width, count)
-  }
 }
 
 ///|
@@ -243,56 +217,6 @@ fn reset_graph_bounds_comparison(state : GraphBoundsState) -> Unit {
 }
 
 ///|
-fn prepare_graph_bounds_merge(state : GraphBoundsState) -> Unit {
-  state.middle = capped_graph_bounds_run_end(
-    state.run_start,
-    state.width,
-    state.selected.length(),
-  )
-  state.run_end = capped_graph_bounds_run_end(
-    state.middle,
-    state.width,
-    state.selected.length(),
-  )
-  state.left_index = state.run_start
-  state.right_index = state.middle
-  state.merge_index = state.run_start
-  state.phase = Merge
-}
-
-///|
-fn emit_graph_bounds_merge(state : GraphBoundsState, take_left : Bool) -> Unit {
-  let selected = if take_left {
-    let value = state.selected[state.left_index]
-    state.left_index += 1
-    value
-  } else {
-    let value = state.selected[state.right_index]
-    state.right_index += 1
-    value
-  }
-  state.scratch[state.merge_index] = Some(selected)
-  state.merge_index += 1
-  if state.merge_index >= state.run_end {
-    state.run_start = state.run_end
-    state.phase = PrepareMerge
-  } else {
-    state.phase = Merge
-  }
-}
-
-///|
-fn merge_graph_bounds(state : GraphBoundsState) -> Unit {
-  if state.left_index >= state.middle {
-    emit_graph_bounds_merge(state, false)
-  } else if state.right_index >= state.run_end {
-    emit_graph_bounds_merge(state, true)
-  } else {
-    state.phase = CompareMerge
-  }
-}
-
-///|
 fn checked_graph_bounds_value(
   state : GraphBoundsState,
   field : @schema.Field,
@@ -339,7 +263,7 @@ fn select_graph_bounds_row(state : GraphBoundsState) -> Bool {
   let candidate = state.candidate
   state.candidate += 1
   if state.operation != @lower.BoundsDiagnostic {
-    let node = state.selected[candidate]
+    let node = state.sort.selected[candidate]
     state.actual = state.degrees[node]
     state.node = Some(node)
     return true
@@ -362,7 +286,7 @@ fn select_graph_bounds_row(state : GraphBoundsState) -> Bool {
       return true
     }
   } else if state.degree_limit is Some(maximum) {
-    let node = state.selected[candidate - 2]
+    let node = state.sort.selected[candidate - 2]
     let actual = state.degrees[node]
     if actual > maximum {
       state.kind = "degree"
@@ -378,9 +302,9 @@ fn select_graph_bounds_row(state : GraphBoundsState) -> Bool {
 ///|
 fn graph_bounds_candidate_count(state : GraphBoundsState) -> Int32 {
   if state.operation == @lower.BoundsDiagnostic {
-    state.selected.length() + 2
+    state.sort.selected.length() + 2
   } else {
-    state.selected.length()
+    state.sort.selected.length()
   }
 }
 
@@ -417,8 +341,7 @@ fn graph_bounds_step(
             return @bounded.Failed(GraphBoundsWorkLimit, progress, used)
           }
           state.degrees.push(0L)
-          state.selected.push(state.source_index)
-          state.scratch.push(None)
+          state.sort.push(state.source_index)
           state.source_index += 1
           used += 1
         } else {
@@ -452,67 +375,31 @@ fn graph_bounds_step(
           state.source_index += 1
           used += 1
         } else {
-          state.width = 1
-          state.phase = PrepareSort
+          state.phase = SortNodes
         }
-      PrepareSort =>
-        if state.width >= state.selected.length() {
-          state.candidate = 0
-          state.phase = SelectRow
-        } else {
-          state.run_start = 0
-          state.phase = PrepareMerge
-        }
-      PrepareMerge =>
-        if state.run_start >= state.selected.length() {
-          state.copy_index = 0
-          state.phase = CopyPass
-        } else {
-          prepare_graph_bounds_merge(state)
-        }
-      Merge => {
-        if !charge_graph_bounds_work(state) {
-          return @bounded.Failed(GraphBoundsWorkLimit, progress, used)
-        }
-        merge_graph_bounds(state)
-        used += 1
-      }
-      CompareMerge => {
-        if !charge_graph_bounds_work(state) {
-          return @bounded.Failed(GraphBoundsWorkLimit, progress, used)
-        }
-        used += 1
-        match
-          compare_bound_nodes_step(
-            state,
-            state.selected[state.left_index],
-            state.selected[state.right_index],
-          ) {
-          Ok(Some(comparison)) =>
-            emit_graph_bounds_merge(state, comparison <= 0)
-          Ok(None) => ()
-          Err(issue) => return @bounded.Failed(issue, progress, used)
-        }
-      }
-      CopyPass =>
-        if state.copy_index < state.selected.length() {
-          if !charge_graph_bounds_work(state) {
+      SortNodes =>
+        match state.sort.advance(state.output) {
+          MergeAdvanced => ()
+          MergeCharged => used += 1
+          MergeCompare(left, right) => {
+            if !charge_graph_bounds_work(state) {
+              return @bounded.Failed(GraphBoundsWorkLimit, progress, used)
+            }
+            used += 1
+            match compare_bound_nodes_step(state, left, right) {
+              Ok(Some(order)) => state.sort.accept_comparison(order)
+              Ok(None) => ()
+              Err(issue) => return @bounded.Failed(issue, progress, used)
+            }
+          }
+          MergeFinished => {
+            state.candidate = 0
+            state.phase = SelectRow
+          }
+          MergeWorkLimit =>
             return @bounded.Failed(GraphBoundsWorkLimit, progress, used)
-          }
-          guard state.scratch[state.copy_index] is Some(node) else {
+          MergeMissingNode =>
             return @bounded.Failed(InvalidGraphBoundsKernel, progress, used)
-          }
-          state.selected[state.copy_index] = node
-          state.scratch[state.copy_index] = None
-          state.copy_index += 1
-          used += 1
-        } else {
-          state.width = if state.width > state.selected.length() / 2 {
-            state.selected.length()
-          } else {
-            state.width * 2
-          }
-          state.phase = PrepareSort
         }
       SelectRow =>
         if state.candidate >= graph_bounds_candidate_count(state) {
@@ -599,8 +486,8 @@ fn cleanup_graph_bounds_state(state : GraphBoundsState) -> Bool {
     state.live.val = false
   }
   state.degrees = []
-  state.selected = []
-  state.scratch = []
+  state.sort.selected = []
+  state.sort.scratch = []
   state.key_comparison = None
   state.key_name_position = 0
   state.key_name_done = false
@@ -896,20 +783,11 @@ fn start_graph_diagnostic(
     phase: InitializeNodes,
     source_index: 0,
     degrees: [],
-    selected: [],
-    scratch: [],
-    width: 1,
-    run_start: 0,
-    middle: 0,
-    run_end: 0,
-    left_index: 0,
-    right_index: 0,
-    merge_index: 0,
+    sort: graph_node_merge(),
     key_comparison: None,
     key_name_position: 0,
     key_name_done: false,
     key_component: 0,
-    copy_index: 0,
     candidate: 0,
     kind: "",
     actual: 0L,

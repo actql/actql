@@ -2,6 +2,7 @@
 package "actql/actql/connectors/local"
 
 import {
+  "actql/actql/bounded_execution",
   "actql/actql/connector_sdk",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
@@ -372,11 +373,18 @@ pub enum ManagedProviderPoll {
   Failed(@connector_sdk.FixedComputeIssue, progress~ : Int64, work~ : Int64)
   Stopped(progress~ : Int64, work~ : Int64)
 }
+pub fn ManagedProviderPoll::continue_stage(@bounded_execution.StageProgress, Int64, Int64) -> Self?
+pub fn ManagedProviderPoll::terminate_stage(@bounded_execution.StageProgress, Int64, Int64, ManagedStageTermination) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ManagedProviderWorkIssue {
   InvalidReport
   CounterOverflow
+}
+
+pub(all) enum ManagedStageTermination {
+  ProgressStopped
+  ProgressFailed(@connector_sdk.FixedComputeIssue)
 }
 
 pub(all) enum QueryResidualPreparationIssue {

@@ -41,9 +41,3 @@ pub fn StageProgress::update(
   }
   delta
 }
-
-///|
-pub(all) enum TerminalProgress[E] {
-  ProgressStopped
-  ProgressFailed(E)
-}

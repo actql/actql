@@ -307,3 +307,24 @@ pub fn append_admitted_output_presence(
 pub fn admitted_output_usage(output : AdmittedOutputRows) -> ValueUsage {
   output.usage
 }
+
+///|
+fn[S, T, E] admitted_output_cleanup_continuation(
+  session : @bounded.Session[S, T, E],
+  accepted : Ref[Bool],
+  output : AdmittedOutput?,
+  reclamation_steps : Int64,
+) -> Int64 {
+  if !@bounded.session_stopped(session) ||
+    accepted.val ||
+    !@bounded.cleanup_pending(session) {
+    return -1L
+  }
+  guard output is Some(output) &&
+    !output.buffer.open &&
+    output.buffer.reclaiming &&
+    !output.buffer.reading else {
+    return -1L
+  }
+  reclamation_steps
+}

@@ -556,3 +556,46 @@ test "provider scratch cleanup preserves the transferred snapshot generation" {
   assert_false(@carrier_runtime.material_available(restored))
   assert_true(@carrier_runtime.producer_view_node_count(read) is None)
 }
+
+///|
+test "managed stage polls keep delivered counters atomic through failure and stop" {
+  let stage = @bounded.stage_progress()
+  let continued = @local_connector.ManagedProviderPoll::continue_stage(
+    stage, 4L, 7L,
+  )
+  assert_true(
+    continued is Some(@local_connector.Continue(progress=4L, work=7L)),
+  )
+  assert_true(
+    @local_connector.ManagedProviderPoll::continue_stage(stage, 6L, 5L) is None,
+  )
+  assert_true(
+    @local_connector.ManagedProviderPoll::terminate_stage(
+      stage,
+      3L,
+      9L,
+      @local_connector.ProgressStopped,
+    )
+    is None,
+  )
+  assert_true(
+    @local_connector.ManagedProviderPoll::terminate_stage(
+      stage,
+      6L,
+      10L,
+      @local_connector.ProgressFailed(@connector.InvalidLimits),
+    )
+    is Some(
+      @local_connector.Failed(@connector.InvalidLimits, progress=2L, work=3L),
+    ),
+  )
+  assert_true(
+    @local_connector.ManagedProviderPoll::terminate_stage(
+      stage,
+      6L,
+      10L,
+      @local_connector.ProgressStopped,
+    )
+    is Some(@local_connector.Stopped(progress=2L, work=3L)),
+  )
+}

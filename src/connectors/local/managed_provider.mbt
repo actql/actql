@@ -199,6 +199,45 @@ pub fn managed_provider_stopped_poll(
 }
 
 ///|
+pub(all) enum ManagedStageTermination {
+  ProgressStopped
+  ProgressFailed(@connector.FixedComputeIssue)
+}
+
+///|
+/// Publish both deltas only after validating the stage counters.
+pub fn ManagedProviderPoll::continue_stage(
+  stage : @bounded.StageProgress,
+  progress : Int64,
+  work : Int64,
+) -> ManagedProviderPoll? {
+  guard stage.update(progress, work) is Some((progress, work)) else {
+    return None
+  }
+  Some(Continue(progress~, work~))
+}
+
+///|
+/// A terminal observation computes the final delta without advancing the
+/// delivered counters. The execution owner commits its own terminal phase.
+pub fn ManagedProviderPoll::terminate_stage(
+  stage : @bounded.StageProgress,
+  progress : Int64,
+  work : Int64,
+  termination : ManagedStageTermination,
+) -> ManagedProviderPoll? {
+  guard stage.difference(progress, work) is Some((progress, work)) else {
+    return None
+  }
+  Some(
+    match termination {
+      ProgressStopped => Stopped(progress~, work~)
+      ProgressFailed(issue) => Failed(issue, progress~, work~)
+    },
+  )
+}
+
+///|
 /// Bind a trusted family package to the common Local managed driver. The
 /// callbacks receive only checked sequence and exact producer handles.
 pub fn managed_provider(

@@ -14,11 +14,7 @@ priv enum ComponentsPhase {
   WalkComponent
   FindMinimum
   CompareMinimum
-  PrepareSort
-  PrepareMerge
-  Merge
-  CompareMerge
-  CopyPass
+  SortNodes
   SelectRow
   ReadField
   RecheckField
@@ -58,16 +54,7 @@ priv struct ComponentsState {
   finish_order : Array[Int32]
   stack_nodes : Array[Int32]
   stack_positions : Array[Int32]
-  selected : Array[Int32]
-  scratch : Array[Int32?]
-  mut width : Int32
-  mut run_start : Int32
-  mut middle : Int32
-  mut run_end : Int32
-  mut left_index : Int32
-  mut right_index : Int32
-  mut merge_index : Int32
-  mut copy_index : Int32
+  sort : GraphNodeMerge
   mut candidate : Int32
   mut column : Int32
   mut values : Array[@value.CheckedValue]
@@ -159,19 +146,6 @@ fn components_workspace(
     return None
   }
   Some(total)
-}
-
-///|
-fn capped_components_run_end(
-  start : Int32,
-  width : Int32,
-  count : Int32,
-) -> Int32 {
-  if start > count - Int32::min(width, count) {
-    count
-  } else {
-    Int32::min(start + width, count)
-  }
 }
 
 ///|
@@ -294,56 +268,6 @@ fn compare_component_nodes_step(
 }
 
 ///|
-fn prepare_components_merge(state : ComponentsState) -> Unit {
-  state.middle = capped_components_run_end(
-    state.run_start,
-    state.width,
-    state.selected.length(),
-  )
-  state.run_end = capped_components_run_end(
-    state.middle,
-    state.width,
-    state.selected.length(),
-  )
-  state.left_index = state.run_start
-  state.right_index = state.middle
-  state.merge_index = state.run_start
-  state.phase = Merge
-}
-
-///|
-fn emit_components_merge(state : ComponentsState, take_left : Bool) -> Unit {
-  let selected = if take_left {
-    let value = state.selected[state.left_index]
-    state.left_index += 1
-    value
-  } else {
-    let value = state.selected[state.right_index]
-    state.right_index += 1
-    value
-  }
-  state.scratch[state.merge_index] = Some(selected)
-  state.merge_index += 1
-  if state.merge_index >= state.run_end {
-    state.run_start = state.run_end
-    state.phase = PrepareMerge
-  } else {
-    state.phase = Merge
-  }
-}
-
-///|
-fn merge_components(state : ComponentsState) -> Unit {
-  if state.left_index >= state.middle {
-    emit_components_merge(state, false)
-  } else if state.right_index >= state.run_end {
-    emit_components_merge(state, true)
-  } else {
-    state.phase = CompareMerge
-  }
-}
-
-///|
 fn push_component_node(
   state : ComponentsState,
   node : Int32,
@@ -444,8 +368,7 @@ fn components_step(
           state.component.push(-1)
           state.component_size.push(0)
           state.component_min.push(-1)
-          state.selected.push(state.index)
-          state.scratch.push(None)
+          state.sort.push(state.index)
           state.index += 1
           used += 1
         } else {
@@ -679,8 +602,7 @@ fn components_step(
       }
       FindMinimum =>
         if state.index >= state.node_count {
-          state.width = 1
-          state.phase = PrepareSort
+          state.phase = SortNodes
         } else {
           let component = state.component[state.index]
           guard component >= 0 && component < state.component_min.length() else {
@@ -716,66 +638,32 @@ fn components_step(
           }
         }
       }
-      PrepareSort =>
-        if state.width >= state.selected.length() {
-          state.candidate = 0
-          state.phase = SelectRow
-        } else {
-          state.run_start = 0
-          state.phase = PrepareMerge
-        }
-      PrepareMerge =>
-        if state.run_start >= state.selected.length() {
-          state.copy_index = 0
-          state.phase = CopyPass
-        } else {
-          prepare_components_merge(state)
-        }
-      Merge => {
-        if !charge_components_work(state) {
-          return @bounded.Failed(ComponentsWorkLimit, progress, used)
-        }
-        merge_components(state)
-        used += 1
-      }
-      CompareMerge => {
-        if !charge_components_work(state) {
-          return @bounded.Failed(ComponentsWorkLimit, progress, used)
-        }
-        used += 1
-        match
-          compare_component_nodes_step(
-            state,
-            state.selected[state.left_index],
-            state.selected[state.right_index],
-          ) {
-          Ok(Some(comparison)) => emit_components_merge(state, comparison <= 0)
-          Ok(None) => ()
-          Err(issue) => return @bounded.Failed(issue, progress, used)
-        }
-      }
-      CopyPass =>
-        if state.copy_index < state.selected.length() {
-          if !charge_components_work(state) {
+      SortNodes =>
+        match state.sort.advance(state.output) {
+          MergeAdvanced => ()
+          MergeCharged => used += 1
+          MergeCompare(left, right) => {
+            if !charge_components_work(state) {
+              return @bounded.Failed(ComponentsWorkLimit, progress, used)
+            }
+            used += 1
+            match compare_component_nodes_step(state, left, right) {
+              Ok(Some(order)) => state.sort.accept_comparison(order)
+              Ok(None) => ()
+              Err(issue) => return @bounded.Failed(issue, progress, used)
+            }
+          }
+          MergeFinished => {
+            state.candidate = 0
+            state.phase = SelectRow
+          }
+          MergeWorkLimit =>
             return @bounded.Failed(ComponentsWorkLimit, progress, used)
-          }
-          guard state.scratch[state.copy_index] is Some(node) else {
+          MergeMissingNode =>
             return @bounded.Failed(InvalidComponentsKernel, progress, used)
-          }
-          state.selected[state.copy_index] = node
-          state.scratch[state.copy_index] = None
-          state.copy_index += 1
-          used += 1
-        } else {
-          state.width = if state.width > state.selected.length() / 2 {
-            state.selected.length()
-          } else {
-            state.width * 2
-          }
-          state.phase = PrepareSort
         }
       SelectRow =>
-        if state.candidate >= state.selected.length() {
+        if state.candidate >= state.sort.selected.length() {
           state.phase = Finish
         } else {
           state.column = 0
@@ -788,7 +676,7 @@ fn components_step(
             return @bounded.Failed(ComponentsWorkLimit, progress, used)
           }
           used += 1
-          let node = state.selected[state.candidate]
+          let node = state.sort.selected[state.candidate]
           guard @schema.field_at(state.schema, state.column) is Some(field) &&
             state.component.get(node) is Some(component) &&
             state.component_min.get(component) is Some(minimum) &&
@@ -920,8 +808,8 @@ fn cleanup_components_state(state : ComponentsState) -> Bool {
   state.finish_order.clear()
   state.stack_nodes.clear()
   state.stack_positions.clear()
-  state.selected.clear()
-  state.scratch.clear()
+  state.sort.selected.clear()
+  state.sort.scratch.clear()
   state.values = []
   if state.value_recheck is Some(cursor) {
     @value.cancel_recheck_runtime_value(cursor)
@@ -1021,16 +909,7 @@ fn start_components_source(
     finish_order: [],
     stack_nodes: [],
     stack_positions: [],
-    selected: [],
-    scratch: [],
-    width: 1,
-    run_start: 0,
-    middle: 0,
-    run_end: 0,
-    left_index: 0,
-    right_index: 0,
-    merge_index: 0,
-    copy_index: 0,
+    sort: graph_node_merge(),
     candidate: 0,
     column: 0,
     values: [],

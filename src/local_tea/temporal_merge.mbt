@@ -3,7 +3,7 @@ priv enum TemporalMergePhase {
   BeginPass
   BeginRun
   Choose
-  Compare
+  Compare(Int32, Int32)
   Write
 }
 
@@ -16,23 +16,11 @@ priv enum TemporalMergeStep {
 }
 
 ///|
-priv enum TemporalMergeSide {
-  MergeLeft
-  MergeRight
-}
-
-///|
 priv struct TemporalMerge {
   mut source_order : Array[Int32]
   mut target_order : Array[Int32]
-  mut width : Int32
-  mut run_start : Int32
-  mut middle : Int32
-  mut run_end : Int32
-  mut left : Int32
-  mut right : Int32
-  mut write : Int32
-  mut side : TemporalMergeSide
+  run : @bounded.MergeRun
+  mut side : @bounded.MergeSide
   mut phase : TemporalMergePhase
 }
 
@@ -41,20 +29,14 @@ fn temporal_merge() -> TemporalMerge {
   {
     source_order: [],
     target_order: [],
-    width: 1,
-    run_start: 0,
-    middle: 0,
-    run_end: 0,
-    left: 0,
-    right: 0,
-    write: 0,
-    side: MergeLeft,
+    run: @bounded.merge_run(),
+    side: @bounded.MergeLeft,
     phase: BeginPass,
   }
 }
 
 ///|
-fn TemporalMerge::select(self : Self, side : TemporalMergeSide) -> Unit {
+fn TemporalMerge::select(self : Self, side : @bounded.MergeSide) -> Unit {
   self.side = side
   self.phase = Write
 }
@@ -65,64 +47,36 @@ fn TemporalMerge::select(self : Self, side : TemporalMergeSide) -> Unit {
 fn TemporalMerge::advance(self : Self, records : Int32) -> TemporalMergeStep {
   match self.phase {
     BeginPass => {
-      if records < 2 || self.width >= records {
-        return MergeFinished
-      }
-      self.run_start = 0
+      guard self.run.start_pass(records) else { return MergeFinished }
       self.phase = BeginRun
     }
     BeginRun =>
-      if self.run_start >= records {
+      if self.run.begin(records) {
+        self.phase = Choose
+      } else {
         let prior = self.source_order
         self.source_order = self.target_order
         self.target_order = prior
-        self.width = if self.width > records / 2 {
-          records
-        } else {
-          self.width * 2
-        }
+        self.run.finish_pass(records)
         self.phase = BeginPass
-      } else {
-        self.middle = self.run_start +
-          Int32::min(self.width, records - self.run_start)
-        self.run_end = self.middle +
-          Int32::min(self.width, records - self.middle)
-        self.left = self.run_start
-        self.right = self.middle
-        self.write = self.run_start
-        self.phase = Choose
       }
     Choose =>
-      if self.write >= self.run_end {
-        self.run_start = self.run_end
+      if self.run.finish_run() {
         self.phase = BeginRun
-      } else if self.left >= self.middle {
-        self.select(MergeRight)
-      } else if self.right >= self.run_end {
-        self.select(MergeLeft)
       } else {
-        self.phase = Compare
-        return MergeComparisonStarted
+        match self.run.choice() {
+          @bounded.DrainSide(side) => self.select(side)
+          @bounded.CompareHeads(left, right) => {
+            self.phase = Compare(left, right)
+            return MergeComparisonStarted
+          }
+        }
       }
-    Compare =>
-      return MergeCompare(
-        self.source_order[self.left],
-        self.source_order[self.right],
-      )
+    Compare(left, right) =>
+      return MergeCompare(self.source_order[left], self.source_order[right])
     Write => {
-      self.target_order[self.write] = match self.side {
-        MergeLeft => {
-          let selected = self.source_order[self.left]
-          self.left += 1
-          selected
-        }
-        MergeRight => {
-          let selected = self.source_order[self.right]
-          self.right += 1
-          selected
-        }
-      }
-      self.write += 1
+      let (source, destination) = self.run.take(self.side)
+      self.target_order[destination] = self.source_order[source]
       self.phase = Choose
     }
   }

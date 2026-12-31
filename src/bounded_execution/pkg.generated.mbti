@@ -21,6 +21,8 @@ pub fn control() -> Control
 
 pub fn current_work_interval() -> Int32
 
+pub fn merge_run() -> MergeRun
+
 pub fn request_cancel(Control) -> Bool
 
 pub fn request_deadline(Control) -> Bool
@@ -56,6 +58,25 @@ pub(all) enum KernelStep[T, E] {
   Stopped(StopReason, Int32, Int32)
 }
 
+pub(all) enum MergeChoice {
+  DrainSide(MergeSide)
+  CompareHeads(Int32, Int32)
+}
+
+type MergeRun
+pub fn MergeRun::begin(Self, Int32) -> Bool
+pub fn MergeRun::choice(Self) -> MergeChoice
+pub fn MergeRun::finish_pass(Self, Int32) -> Unit
+pub fn MergeRun::finish_run(Self) -> Bool
+pub fn MergeRun::reset_width(Self) -> Unit
+pub fn MergeRun::start_pass(Self, Int32) -> Bool
+pub fn MergeRun::take(Self, MergeSide) -> (Int32, Int32)
+
+pub(all) enum MergeSide {
+  MergeLeft
+  MergeRight
+}
+
 pub enum Observation[T, E] {
   ContinueWith(Token, progress~ : Int64, work~ : Int64)
   Completed(T, progress~ : Int64, work~ : Int64)
@@ -76,11 +97,6 @@ pub fn StageProgress::update(Self, Int64, Int64) -> (Int64, Int64)?
 pub(all) enum StopReason {
   Cancelled
   Deadline
-}
-
-pub(all) enum TerminalProgress[E] {
-  ProgressStopped
-  ProgressFailed(E)
 }
 
 type Token

@@ -1,4 +1,7 @@
 ///|
+using @local {type ManagedProviderPoll}
+
+///|
 priv enum Phase {
   StartConstruction
   Construction
@@ -65,7 +68,6 @@ priv struct Execution {
   mut delta_apply : @sga.DeltaApplyExecution?
   mut relation : RelationExecution?
   progress : @bounded.StageProgress
-  mut terminal : Bool
   mut reclaimed : Bool
 }
 
@@ -317,7 +319,6 @@ fn fail_execution(
   value : Execution,
   cause~ : @connector.FixedComputeIssue = issue(),
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
-  value.terminal = true
   value.phase = Terminal
   Ok(@local.managed_provider_failed(cause, 0L, 0L))
 }
@@ -595,40 +596,6 @@ fn input_at(
 }
 
 ///|
-fn continue_poll(
-  value : Execution,
-  progress : Int64,
-  work : Int64,
-) -> @local.ManagedProviderPoll? {
-  guard value.progress.update(progress, work)
-    is Some((progress_delta, work_delta)) else {
-    return None
-  }
-  Some(@local.managed_provider_continue(progress_delta, work_delta))
-}
-
-///|
-fn terminal_poll(
-  value : Execution,
-  progress : Int64,
-  work : Int64,
-  terminal : @bounded.TerminalProgress[@connector.FixedComputeIssue],
-) -> @local.ManagedProviderPoll? {
-  guard value.progress.difference(progress, work)
-    is Some((progress_delta, work_delta)) else {
-    return None
-  }
-  value.terminal = true
-  value.phase = Terminal
-  match terminal {
-    ProgressStopped =>
-      Some(@local.managed_provider_stopped_poll(progress_delta, work_delta))
-    ProgressFailed(issue) =>
-      Some(@local.managed_provider_failed(issue, progress_delta, work_delta))
-  }
-}
-
-///|
 fn discard(value : @graph.Completed?) -> Bool {
   match value {
     Some(output) => @graph.discard_completed(output)
@@ -676,7 +643,6 @@ fn complete_graph_poll(
   }
   discard(value.graph) |> ignore
   value.graph = None
-  value.terminal = true
   value.phase = Terminal
   Ok(
     @local.managed_provider_carrier_complete(
@@ -690,7 +656,7 @@ fn advance_execution(
   value : Execution,
   quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
-  if quantum <= 0 || value.terminal {
+  if quantum <= 0 || value.phase is Terminal {
     return Err(@connector.InvalidLimits)
   }
   while true {
@@ -718,7 +684,12 @@ fn advance_execution(
         match @sga.advance_union(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@sga.UnionContinue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -733,17 +704,29 @@ fn advance_execution(
             )
           Ok(@sga.UnionFailed(cause, progress~, work~)) => {
             let failure = union_failure(cause)
-            guard terminal_poll(value, progress, work, ProgressFailed(failure))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(failure),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@sga.UnionStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -776,7 +759,12 @@ fn advance_execution(
         match @sga.advance_mean(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@sga.MeanContinue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -790,17 +778,29 @@ fn advance_execution(
               work,
             )
           Ok(@sga.MeanFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@sga.MeanStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -834,7 +834,12 @@ fn advance_execution(
         match @sga.advance_normalize(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@sga.NormalizeContinue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -848,17 +853,29 @@ fn advance_execution(
               work,
             )
           Ok(@sga.NormalizeFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@sga.NormalizeStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -870,7 +887,12 @@ fn advance_execution(
         match @sga.advance_delta_apply(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@sga.DeltaApplyContinue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -885,17 +907,29 @@ fn advance_execution(
             )
           Ok(@sga.DeltaApplyFailed(cause, progress~, work~)) => {
             let failure = delta_apply_failure(cause)
-            guard terminal_poll(value, progress, work, ProgressFailed(failure))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(failure),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@sga.DeltaApplyStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -947,7 +981,12 @@ fn advance_execution(
         match @bridge.advance_rows_to_graph(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@bridge.Continue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -988,7 +1027,6 @@ fn advance_execution(
                   return fail_execution(value)
                 }
               }
-              value.terminal = true
               value.phase = Terminal
               return Ok(
                 @local.managed_provider_carrier_complete(
@@ -996,7 +1034,12 @@ fn advance_execution(
                 ),
               )
             }
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             value.graph = Some(output)
@@ -1021,17 +1064,29 @@ fn advance_execution(
                 @connector.GraphDuplicateEdgeKey
               _ => issue()
             }
-            guard terminal_poll(value, progress, work, ProgressFailed(failure))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(failure),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@bridge.Stopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -1103,7 +1158,12 @@ fn advance_execution(
         match @sga.advance_subgraph(active, quantum) {
           Err(_) => return fail_execution(value)
           Ok(@sga.SubgraphContinue(progress~, work~)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1122,17 +1182,29 @@ fn advance_execution(
                 @connector.GraphSubgraphSelectionRejected
               _ => issue()
             }
-            guard terminal_poll(value, progress, work, ProgressFailed(failure))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(failure),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(@sga.SubgraphStopped(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -1660,7 +1732,12 @@ fn advance_execution(
         match poll {
           Err(_) => return fail_execution(value)
           Ok(RelationContinue(progress, work)) => {
-            guard continue_poll(value, progress, work) is Some(poll) else {
+            guard ManagedProviderPoll::continue_stage(
+                value.progress,
+                progress,
+                work,
+              )
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -1672,7 +1749,6 @@ fn advance_execution(
             }
             discard(value.graph) |> ignore
             value.graph = None
-            value.terminal = true
             value.phase = Terminal
             return Ok(
               @local.managed_provider_complete(
@@ -1681,17 +1757,29 @@ fn advance_execution(
             )
           }
           Ok(RelationFailed(progress, work)) => {
-            guard terminal_poll(value, progress, work, ProgressFailed(issue()))
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressFailed(issue()),
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
           Ok(RelationStopped(progress, work)) => {
-            guard terminal_poll(value, progress, work, ProgressStopped)
+            guard ManagedProviderPoll::terminate_stage(
+                value.progress,
+                progress,
+                work,
+                @local.ProgressStopped,
+              )
               is Some(poll) else {
               return fail_execution(value)
             }
+            value.phase = Terminal
             return Ok(poll)
           }
         }
@@ -1706,7 +1794,7 @@ fn advance_execution(
 fn cleanup_execution(
   value : Execution,
 ) -> Result[Bool, @connector.FixedComputeIssue] {
-  if !value.terminal {
+  if !(value.phase is Terminal) {
     return Ok(false)
   }
   if value.reclaimed {
@@ -2275,7 +2363,6 @@ pub fn provider(
         delta_apply: None,
         relation: None,
         progress: @bounded.stage_progress(),
-        terminal: false,
         reclaimed: false,
       }
       if direct_delta {
@@ -2335,7 +2422,7 @@ pub fn provider(
         @local.managed_provider_execution(
           quantum => advance_execution(state, quantum),
           fn() { @bounded.request_cancel(state.control) },
-          fn() { state.terminal },
+          fn() { state.phase is Terminal },
           fn() { cleanup_execution(state) },
         ),
       )

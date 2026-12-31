@@ -282,7 +282,7 @@ fn dedupe_load_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
   match state.phase {
     LoadBegin => {
       if state.record >= state.records {
-        state.sort.width = 1
+        state.sort.run.reset_width()
         state.phase = Sorting
         return Ok(())
       }
@@ -364,9 +364,15 @@ fn dedupe_merge_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
       }
       state.term += 1
       if comparison != 0 {
-        state.sort.select(if comparison < 0 { MergeLeft } else { MergeRight })
+        state.sort.select(
+          if comparison < 0 {
+            @bounded.MergeLeft
+          } else {
+            @bounded.MergeRight
+          },
+        )
       } else if state.term >= state.terms {
-        state.sort.select(MergeLeft)
+        state.sort.select(@bounded.MergeLeft)
       }
     }
   }

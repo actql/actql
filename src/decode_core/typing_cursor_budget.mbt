@@ -36,85 +36,33 @@ pub fn[Limits] TypingCursorBudget::charge_text(
 }
 
 ///|
-priv enum TypingCursorWork {
-  NodeWork
-  NodeAndEdgeWork
-}
-
-///|
-fn[Limits] TypingCursorBudget::charge_node(
+fn[Limits] TypingCursorBudget::push_scanned_field(
   self : Self[Limits],
-  work : TypingCursorWork,
-) -> Bool {
-  if work is NodeAndEdgeWork && !self.spend_work(1) {
-    return false
-  }
-  if self.nodes == 0 {
-    return false
-  }
-  self.nodes -= 1
-  work is NodeAndEdgeWork || self.spend_work(1)
-}
-
-///|
-fn[Limits] TypingCursorBudget::admit_children(
-  self : Self[Limits],
+  stack : Array[(Cursor, Int32)],
+  object : ObjectView,
+  key : String,
   depth : Int32,
-  max_depth : Int32,
-  count : Int32,
-  work : TypingCursorWork,
 ) -> Bool {
-  depth < max_depth &&
-  (match work {
-    NodeWork => count <= self.nodes
-    NodeAndEdgeWork => self.spend_work(count)
-  })
+  guard self.charge_text(key) else { return false }
+  stack.push((lookup(object, key).unwrap(), depth))
+  true
 }
 
 ///|
-fn typing_cursor_push_index(
-  work : TypingCursorWork,
-  count : Int32,
-  index : Int32,
-) -> Int32 {
-  match work {
-    NodeWork => count - index - 1
-    NodeAndEdgeWork => index
-  }
-}
-
-///|
-/// Scan the original Cursor with a per-node budget and visit the values in
-/// source order.
+/// Scan the original Cursor with the typing checkers' shared budget. Object
+/// keys are charged at the object before values are visited in source order.
 pub fn[Limits] TypingCursorBudget::scan(
   self : Self[Limits],
   source : Cursor,
   max_depth : Int32,
 ) -> Result[Unit, TypingCursorBudgetIssue] {
-  self.scan_work(source, max_depth, NodeWork)
-}
-
-///|
-/// Charge both node visits and child edges for a relation preflight. Children
-/// are pushed in source order, preserving the original failure order.
-pub fn[Limits] TypingCursorBudget::scan_charging_edges(
-  self : Self[Limits],
-  source : Cursor,
-  max_depth : Int32,
-) -> Result[Unit, TypingCursorBudgetIssue] {
-  self.scan_work(source, max_depth, NodeAndEdgeWork)
-}
-
-///|
-fn[Limits] TypingCursorBudget::scan_work(
-  self : Self[Limits],
-  source : Cursor,
-  max_depth : Int32,
-  work : TypingCursorWork,
-) -> Result[Unit, TypingCursorBudgetIssue] {
   let stack = [(source, 0)]
   while stack.pop() is Some((cursor, depth)) {
-    if !self.charge_node(work) {
+    guard self.nodes != 0 else {
+      return Err(TypingCursorBudgetExceeded(cursor))
+    }
+    self.nodes -= 1
+    guard self.spend_work(1) else {
       return Err(TypingCursorBudgetExceeded(cursor))
     }
     match view(cursor) {
@@ -123,13 +71,11 @@ fn[Limits] TypingCursorBudget::scan_work(
           return Err(TypingCursorBudgetExceeded(cursor))
         }
       ArrayValue(items) => {
-        let count = items.length()
-        if !self.admit_children(depth, max_depth, count, work) {
+        guard depth < max_depth && items.length() <= self.nodes else {
           return Err(TypingCursorBudgetExceeded(cursor))
         }
-        for index in 0..<count {
-          let child = items[typing_cursor_push_index(work, count, index)]
-          stack.push((child, depth + 1))
+        for item in items.rev_iter() {
+          stack.push((item, depth + 1))
         }
       }
       ObjectValue(object) => {
@@ -137,16 +83,63 @@ fn[Limits] TypingCursorBudget::scan_work(
           Ok(keys) => keys
           Err(issue) => return Err(TypingCursorDecodeIssue(issue))
         }
-        let count = keys.length()
-        if !self.admit_children(depth, max_depth, count, work) {
+        guard depth < max_depth && keys.length() <= self.nodes else {
           return Err(TypingCursorBudgetExceeded(cursor))
         }
-        for index in 0..<count {
-          let key = keys[typing_cursor_push_index(work, count, index)]
-          if !self.charge_text(key) {
+        for key in keys.rev_iter() {
+          guard self.push_scanned_field(stack, object, key, depth + 1) else {
             return Err(TypingCursorBudgetExceeded(cursor))
           }
-          stack.push((lookup(object, key).unwrap(), depth + 1))
+        }
+      }
+      _ => ()
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Relation preflight charges work for each child edge at its parent. The
+/// children enter the stack in source order and are visited in reverse.
+pub fn[Limits] TypingCursorBudget::scan_charging_edges(
+  self : Self[Limits],
+  source : Cursor,
+  max_depth : Int32,
+) -> Result[Unit, TypingCursorBudgetIssue] {
+  let stack = [(source, 0)]
+  while stack.pop() is Some((cursor, depth)) {
+    guard self.spend_work(1) && self.nodes != 0 else {
+      return Err(TypingCursorBudgetExceeded(cursor))
+    }
+    self.nodes -= 1
+    match view(cursor) {
+      TextValue(text) =>
+        if !self.charge_text(text) {
+          return Err(TypingCursorBudgetExceeded(cursor))
+        }
+      ArrayValue(items) => {
+        guard depth < max_depth && self.spend_work(items.length()) else {
+          return Err(TypingCursorBudgetExceeded(cursor))
+        }
+        for item in items {
+          stack.push((item, depth + 1))
+        }
+      }
+      ObjectValue(object) => {
+        guard depth < max_depth else {
+          return Err(TypingCursorBudgetExceeded(cursor))
+        }
+        let keys = match object_field_names(cursor) {
+          Ok(keys) => keys
+          Err(issue) => return Err(TypingCursorDecodeIssue(issue))
+        }
+        guard self.spend_work(keys.length()) else {
+          return Err(TypingCursorBudgetExceeded(cursor))
+        }
+        for key in keys {
+          guard self.push_scanned_field(stack, object, key, depth + 1) else {
+            return Err(TypingCursorBudgetExceeded(cursor))
+          }
         }
       }
       _ => ()
