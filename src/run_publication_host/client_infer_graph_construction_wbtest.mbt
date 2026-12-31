@@ -685,6 +685,7 @@ test "serialized Model construction retains the original Content producer and it
   let (prepared, occurrence, execution, component) = client_request_serialized_infer_construction_fixture()
   let limits = client_standard_values_sequence_limits()
   let checked = prepared_client_graph(prepared)
+  assert_true(client_infer_occurrence_terminal(occurrence))
   let original = @strategy_view.graph_model_content_input(
     checked,
     occurrence.task,
@@ -767,10 +768,8 @@ test "serialized Model construction retains the original Content producer and it
   for
     (wire, upper) in [
       (graph.request_wire, construction.request),
-      (
-        graph.output.wire,
-        construction.fragments[construction.fragments.length() - 1].fragment,
-      ),
+      (graph.input.wire, construction.fragments[0].fragment),
+      (graph.output.wire, construction.node),
       (graph.graph.wire, construction.graph),
     ] {
     let actual = content_construction_geometry(wire)
