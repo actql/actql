@@ -1,6 +1,11 @@
 ///|
-priv enum NativeLookupPreparationIssue {
+priv enum NativeLookupEvidenceIssue {
+  SourceBinding(String)
   SourceProof(String, @host.ClientKeyedRequestIssue)
+}
+
+///|
+priv suberror NativeLookupPlanRefusal {
   RequestPlan(String, @host.ClientKeyedRequestIssue)
 }
 
@@ -23,18 +28,15 @@ priv struct NativeLookupPreparation {
 
 ///|
 /// The exact Direct Source and its live or saved receipt come from the caller's
-/// bound receiver. This prepares one Lookup, without entering a physical Read.
-fn NativeLookupPreparation::prepare(
+/// bound receiver. The caller already holds the original evidence Read.
+fn NativeLookupPreparation::prepare_evidence(
   self : Self,
-  profile : @publication.PublicationContract,
-  schedule : NativeLookupSchedule,
   source_count : Int32,
   source : (Int32) -> Result[
     (@host.ClientInferSourceOriginal, @host.ClientLookupSourceOrigin),
-    NativeLookupPreparationIssue,
+    NativeLookupEvidenceIssue,
   ],
-  rows : Int32,
-) -> Result[Unit, NativeLookupPreparationIssue] {
+) -> Result[Unit, NativeLookupEvidenceIssue] {
   let {
     lookup,
     request,
@@ -98,33 +100,59 @@ fn NativeLookupPreparation::prepare(
     is Err(issue) {
     return Err(SourceProof("LocalOriginalLookupLeftArtifactUnavailable", issue))
   }
-  let native_start = match schedule {
-    ObserveLookup(clock) => Some((clock(), native_file_monotonic_now(), issuer))
-    ReconstructLookup => None
-  }
-  if @host.start_client_keyed_lookup_request_plan(
-      lookup,
-      native_read_profile=Some(profile),
-      native_start~,
-    )
-    is Err(issue) {
-    return Err(RequestPlan("LocalOriginalModelKeyedPlanUnavailable", issue))
-  }
-  for row in 0..<rows {
-    if retain_native_model_lookup_request(lookup, row) is Err(issue) {
-      return Err(
-        RequestPlan("LocalOriginalModelKeyedRequestUnavailable", issue),
+  Ok(())
+}
+
+///|
+/// Enter and return the original execution loan at the plan start, each row,
+/// and finalization. A refusal to enter or return stops before the next phase.
+fn NativeLookupPreparation::prepare_requests(
+  self : Self,
+  profile : @publication.PublicationContract,
+  schedule : NativeLookupSchedule,
+  rows : Int32,
+  in_execution : (() -> Unit raise Error) -> Unit raise Error,
+) -> Unit raise Error {
+  let { lookup, issuer, .. } = self
+  in_execution(() => {
+    let native_start = match schedule {
+      ObserveLookup(clock) =>
+        Some((clock(), native_file_monotonic_now(), issuer))
+      ReconstructLookup => None
+    }
+    if @host.start_client_keyed_lookup_request_plan(
+        lookup,
+        native_read_profile=Some(profile),
+        native_start~,
+      )
+      is Err(issue) {
+      raise NativeLookupPlanRefusal::RequestPlan(
+        "LocalOriginalModelKeyedPlanUnavailable", issue,
       )
     }
+  })
+  for row in 0..<rows {
+    in_execution(() => {
+      if retain_native_model_lookup_request(lookup, row) is Err(issue) {
+        raise NativeLookupPlanRefusal::RequestPlan(
+          "LocalOriginalModelKeyedRequestUnavailable", issue,
+        )
+      }
+    })
   }
-  if @host.finish_client_keyed_lookup_request_plan(lookup, 16384, 1024, 20)
-    is Err(issue) {
-    return Err(RequestPlan("LocalOriginalModelKeyedPlanUnavailable", issue))
-  }
-  @host.prepare_client_keyed_native_batch_plan(lookup, 16384, 1024, 20)
-  .map(_ => ())
-  .map_err(issue => {
-    RequestPlan("LocalOriginalModelKeyedBatchPlanUnavailable", issue)
+  in_execution(() => {
+    if @host.finish_client_keyed_lookup_request_plan(lookup, 16384, 1024, 20)
+      is Err(issue) {
+      raise NativeLookupPlanRefusal::RequestPlan(
+        "LocalOriginalModelKeyedPlanUnavailable", issue,
+      )
+    }
+    if @host.prepare_client_keyed_native_batch_plan(lookup, 16384, 1024, 20)
+      is Err(issue) {
+      raise NativeLookupPlanRefusal::RequestPlan(
+        "LocalOriginalModelKeyedBatchPlanUnavailable", issue,
+      )
+    }
   })
 }
 
@@ -139,6 +167,7 @@ priv struct NativeSavedLookupReceipt {
   binding : String
   body : Bytes
   direct_completed : String
+  clock : () -> String
 }
 
 ///|
@@ -178,6 +207,7 @@ fn NativeSavedLookupReceipt::restore(
     binding,
     body,
     direct_completed,
+    clock,
   } = self
   let limit = @publication.SourceCapture.limit()
   let limits : @execution.RetainedRowDecodeLimits = {
@@ -207,7 +237,7 @@ fn NativeSavedLookupReceipt::restore(
         wire,
         work.request,
         direct_completed,
-        (work.current_time)(),
+        clock(),
         limits,
         current,
         fund,

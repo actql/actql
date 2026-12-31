@@ -302,76 +302,67 @@ fn NativeLocalModelLookupOriginal::prepare(
     LiveLookupReceipt => ObserveLookup(work.current_time)
     SavedLookupReceipt(_) => ReconstructLookup
   }
-  let result = preparation.prepare(
-    profile,
-    schedule,
-    captures.length(),
-    rank => {
-      guard captures.get(rank) is Some(row) &&
-        @host.client_keyed_native_source_index(lookup, rank) is Some(index) else {
-        return Err(
-          SourceProof("LocalOriginalSourceCaptureUnavailable", ForeignLeft),
-        )
-      }
-      let (original, capture) = match self.receipt {
-        LiveLookupReceipt => {
-          guard @rows.row_captured_input_live_capture(row) is Some(actual) else {
-            return Err(
-              SourceProof("LocalOriginalSourceCaptureUnavailable", ForeignLeft),
-            )
-          }
-          if @local.prepared_installed_managed_whole_source_capacity(
+  let binding_refusal : NativeLookupEvidenceIssue = SourceBinding(
+    "LocalOriginalSourceCaptureUnavailable",
+  )
+  let result = preparation.prepare_evidence(captures.length(), rank => {
+    guard captures.get(rank) is Some(row) &&
+      @host.client_keyed_native_source_index(lookup, rank) is Some(index) else {
+      return Err(binding_refusal)
+    }
+    let (original, capture) = match self.receipt {
+      LiveLookupReceipt => {
+        guard @rows.row_captured_input_live_capture(row) is Some(actual) else {
+          return Err(binding_refusal)
+        }
+        if @local.prepared_installed_managed_whole_source_capacity(
+            self.plan,
+            index,
+          )
+          is Some(whole) {
+          (
+            @host.Whole(@local.installed_whole_source_original(whole)),
+            @host.LiveWhole(
+              actual,
+              @local.installed_whole_source_acquisition(whole),
+            ),
+          )
+        } else {
+          guard @local.prepared_installed_managed_capture_acquisition(
               self.plan,
               index,
             )
-            is Some(whole) {
-            (
-              @host.Whole(@local.installed_whole_source_original(whole)),
-              @host.LiveWhole(
-                actual,
-                @local.installed_whole_source_acquisition(whole),
-              ),
-            )
-          } else {
-            guard @local.prepared_installed_managed_capture_acquisition(
-                self.plan,
-                index,
-              )
-              is Some(query) else {
-              return Err(
-                SourceProof(
-                  "LocalOriginalSourceCaptureUnavailable",
-                  ForeignLeft,
-                ),
-              )
-            }
-            (
-              @host.Query(@rows.row_acquisition_requirement(query)),
-              @host.LiveQuery(actual, query),
-            )
+            is Some(query) else {
+            return Err(binding_refusal)
           }
-        }
-        SavedLookupReceipt(recovery) => {
-          guard recovery.snapshots.get(index) is Some(saved) else {
-            return Err(
-              SourceProof("LocalOriginalSourceCaptureUnavailable", ForeignLeft),
-            )
-          }
-          let (evidence, logical, started, completed) = saved.wires()
-          guard completed == self.direct_completed else {
-            return Err(
-              SourceProof("LocalOriginalSourceCaptureUnavailable", ForeignLeft),
-            )
-          }
-          (saved.original(), @host.SavedInput(row, started, logical, evidence))
+          (
+            @host.Query(@rows.row_acquisition_requirement(query)),
+            @host.LiveQuery(actual, query),
+          )
         }
       }
-      Ok((original, capture))
-    },
-    left_rows,
-  )
-  if result is Err(SourceProof(_, issue) | RequestPlan(_, issue)) {
-    return Err(KeyedSource(issue))
+      SavedLookupReceipt(recovery) => {
+        guard recovery.snapshots.get(index) is Some(saved) else {
+          return Err(binding_refusal)
+        }
+        let (evidence, logical, started, completed) = saved.wires()
+        guard completed == self.direct_completed else {
+          return Err(binding_refusal)
+        }
+        (saved.original(), @host.SavedInput(row, started, logical, evidence))
+      }
+    }
+    Ok((original, capture))
+  })
+  match result {
+    Err(SourceBinding(_)) => return Err(FileWorkSourceBinding)
+    Err(SourceProof(_, issue)) => return Err(KeyedSource(issue))
+    Ok(_) => ()
+  }
+  preparation.prepare_requests(profile, schedule, left_rows, step => step()) catch {
+    NativeLookupPlanRefusal::RequestPlan(_, issue) =>
+      return Err(KeyedSource(issue))
+    _ => return Err(FileWorkSourceBinding)
   }
   let protection = if left_rows == 0 || self.receipt is SavedLookupReceipt(_) {
     None
@@ -604,7 +595,10 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
       resource = Some(issuer)
     }
   }
-  guard resource is Some(resource) else { return Err(FileWorkSourceBinding) }
+  guard resource is Some(resource) &&
+    body.length() <= @publication.SourceCapture.limit() else {
+    return Err(FileWorkSourceBinding)
+  }
   guard self.access.source.managed_file_owner() is Some(managed) &&
     @local.installed_managed_preparation_admission_original(
       managed,
@@ -632,6 +626,7 @@ fn NativeClientRelationFileWork::receive_saved_keyed_input(
     recovery.snapshots.length().to_string(),
     body,
     direct_completed: model.direct_completed,
+    clock: work.current_time,
   }
   original.restore(
     receive => receive(),

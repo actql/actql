@@ -207,7 +207,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
         )
     }
   }
-  let (lookup, rows, binding_wire, response_bytes) = ports.with_request(
+  let (preparation, rows, binding_wire, response_bytes) = ports.with_request(
     journal,
     () => {
       let rows = @host.client_keyed_left_read_rows(left).unwrap_or_else(() => {
@@ -244,29 +244,17 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
         record_bytes,
         direct_completed: source_completed_at,
       }
-      let schedule = if restored.is_empty() {
-        ObserveLookup(ports.clock)
-      } else {
-        ReconstructLookup
-      }
-      let prepared = preparation.prepare(
-        profile,
-        schedule,
-        inputs.length(),
-        index => {
+      let prepared = preparation.prepare_evidence(inputs.length(), index => {
           guard inputs.get(index) is Some(input) else {
             return Err(
-              RequestPlan("LocalOriginalSourceCaptureUnavailable", ForeignLeft),
+              SourceBinding("LocalOriginalSourceCaptureUnavailable"),
             )
           }
           let (original, captured) = if restored.get(index) is Some(saved) {
             guard saved.matches_plan(self._retained_plan, index) &&
               saved.completed == source_completed_at else {
               return Err(
-                RequestPlan(
-                  "LocalOriginalLookupSourceEvidenceUnavailable",
-                  ForeignLeft,
-                ),
+                SourceBinding("LocalOriginalLookupSourceEvidenceUnavailable"),
               )
             }
             (
@@ -281,10 +269,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
           } else {
             guard self.acquisition.input_originals.get(index) is Some(original) else {
               return Err(
-                RequestPlan(
-                  "LocalOriginalSourceCaptureUnavailable",
-                  ForeignLeft,
-                ),
+                SourceBinding("LocalOriginalSourceCaptureUnavailable"),
               )
             }
             match original {
@@ -309,10 +294,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
                 guard @rows.row_captured_input_live_capture(input)
                   is Some(capture) else {
                   return Err(
-                    RequestPlan(
-                      "LocalOriginalSourceCaptureUnavailable",
-                      ForeignLeft,
-                    ),
+                    SourceBinding("LocalOriginalSourceCaptureUnavailable"),
                   )
                 }
                 (@host.Whole(source), @host.LiveWhole(capture, acquisition))
@@ -321,10 +303,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
                 guard @rows.row_captured_input_live_capture(input)
                   is Some(capture) else {
                   return Err(
-                    RequestPlan(
-                      "LocalOriginalSourceCaptureUnavailable",
-                      ForeignLeft,
-                    ),
+                    SourceBinding("LocalOriginalSourceCaptureUnavailable"),
                   )
                 }
                 (
@@ -335,9 +314,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
             }
           }
           Ok((original, captured))
-        },
-        rows,
-      )
+      })
       match prepared {
         Ok(_) => ()
         Err(SourceProof(code, issue)) =>
@@ -345,10 +322,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
             code,
             @row_file.Lookup(issue),
           )
-        Err(RequestPlan(code, _)) => refuse_model_effect_content(code)
+        Err(SourceBinding(code)) => refuse_model_effect_content(code)
       }
       (
-        lookup,
+        preparation,
         rows,
         native_lookup_content_binding(
           first.definition,
@@ -363,6 +340,21 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       )
     },
   )
+  let schedule = if restored.is_empty() {
+    ObserveLookup(ports.clock)
+  } else {
+    ReconstructLookup
+  }
+  preparation.prepare_requests(profile, schedule, rows, step => {
+    ports.with_request(journal, () => {
+      step() catch {
+        NativeLookupPlanRefusal::RequestPlan(code, _) =>
+          refuse_model_effect_content(code)
+        issue => raise issue
+      }
+    })
+  })
+  let lookup = preparation.lookup
   if !restored.is_empty() {
     guard work.claimed_model_resume() is Some(claim) &&
       self.acquisition.recovery is Some((origins, inputs)) &&
@@ -1006,6 +998,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
     binding: claim.selected.run_definition_cid() + "/" + index.to_string(),
     body,
     direct_completed: completed,
+    clock: ports.clock,
   }
   original.restore(
     receive => {
