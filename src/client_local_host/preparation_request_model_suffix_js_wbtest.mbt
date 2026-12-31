@@ -47,10 +47,43 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
   let (task, _, infer) = @publication_host.client_infer_occurrence_coordinates(
     f.occurrence,
   )
-  let working = @execution.bind_generated_workspace_growth(
-    plan.sequences[task], plan.capacity_plan.execution, 536870912L, _ => Ok(()),
+  let baseline = prepare_client_local_sequences_owned(
+      Pure(f.prepared),
+      f.contracts,
+      f.contracts.original.values_body,
+      f.contracts.original.fragment_body,
+      f.contracts.original.ordered_body,
+      selected_task=Some(task),
+      complete_input_rows=None,
+    ).unwrap()[0]
+  let (_, baseline_suffix) = select_installed_model_component(
+    baseline,
+    f.occurrence,
   ).unwrap()
-  assert_true(@execution.borrow_generated_component_workspace(working, prefix) is Some(_))
+  let baseline_layout = @execution.generated_sequence_requirements(
+    baseline_suffix.unwrap(),
+    100,
+  ).unwrap()
+  let baseline_filter = @lower.sequence_requirements_fragment_for_step(
+    baseline_layout,
+    infer + 1,
+  ).unwrap()
+  assert_eq(baseline_filter.logical.max_input_rows, 100L)
+  let ledger = f.parent.ledger
+  let before_workspace = @resources.ledger_usage(ledger)
+  let workspace_growth = Ref(0L)
+  let working = @execution.bind_generated_workspace_growth(
+    plan.sequences[task],
+    plan.capacity_plan.execution,
+    @resources.ledger_admission_limits(ledger).execution_bytes,
+    bytes => {
+      workspace_growth.val += bytes
+      Ok(())
+    },
+  ).unwrap()
+  assert_true(
+    @execution.borrow_generated_component_workspace(working, prefix) is Some(_),
+  )
   assert_true(
     @execution.borrow_generated_component_workspace(working, suffix.unwrap())
     is Some(_),
@@ -68,7 +101,14 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
     suffix_layout,
     infer + 1,
   ).unwrap()
-  assert_eq(Int64::min(outcome_filter.logical.max_input_rows, 101L), 101L)
+  assert_true(outcome_filter.logical.max_input_rows >= 101L)
+  assert_true(
+    outcome_filter.logical.max_input_rows >
+    baseline_filter.logical.max_input_rows,
+  )
+  assert_eq(plan.capacity_plan.publication.unwrap().rows, 101)
+  assert_eq(workspace_growth.val, 0L)
+  assert_eq(@resources.ledger_usage(ledger), before_workspace)
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   abort_request_preparation_after_cleanup(f.parent).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
