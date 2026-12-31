@@ -725,6 +725,7 @@ async test "approved Effect reuses its original HTTP observation across reopen w
     let response = response_test_value()
     let mut observation_writes = 0
     let mut provider_sends = 0
+    let mut retained_unknown = None
     let retain_observation = (write : NativeEffectHttpObservationWrite) => {
       observation_writes += 1
       if refuse_observation {
@@ -810,6 +811,7 @@ async test "approved Effect reuses its original HTTP observation across reopen w
         .unwrap()
       assert_true(unknown.state is @effect.Unknown)
       assert_eq(unknown.prior_entry_cid, Some(dispatch.dispatching.cid))
+      retained_unknown = Some(unknown.cid)
     } else if receives_response {
       guard first
         is Ok(@effect.Acquired((_, EffectHttpResponseSaved(dispatch)))) else {
@@ -873,7 +875,9 @@ async test "approved Effect reuses its original HTTP observation across reopen w
         checkpoint.effect_ledger,
         @effect.logical_item_locator_cid(locator),
       ).unwrap()
-      assert_eq(stored.cid, cid)
+      assert_true(stored.state is @effect.Unknown)
+      assert_eq(Some(stored.cid), retained_unknown)
+      assert_eq(stored.prior_entry_cid, Some(cid))
       assert_true(
         @effect.effect_row_recovery_action_for_entry(
           locator,
@@ -883,7 +887,7 @@ async test "approved Effect reuses its original HTTP observation across reopen w
           Some(stored),
           false,
         )
-        is @effect.ReconcilePossibleDispatch,
+        is @effect.ReconcileUnknown,
       )
     }
     let second = effect_row_test_claim(
@@ -912,6 +916,9 @@ async test "approved Effect reuses its original HTTP observation across reopen w
     assert_eq(provider_sends, if proven_unsent { 0 } else { 1 })
     assert_eq(retained.attempt_sequence, 1L)
     assert_eq(@effect.effect_ledger_entry_state_code(retained), expected_head)
+    if proven_unsent {
+      assert_eq(Some(retained.cid), retained_unknown)
+    }
     let original = cold
       .restore_effect_row_observation(request, locator, () => true)
       .unwrap()
