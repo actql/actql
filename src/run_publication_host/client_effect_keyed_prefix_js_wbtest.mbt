@@ -227,13 +227,20 @@ fn check_split_keyed_effect(
   let reads = Array::makei(client_direct_acquisition_occurrence_count(direct), index => {
     let (stage, _, _) = client_direct_acquisition_occurrence_at(direct, index).unwrap()
     let requirement = @row_host.row_acquisition_requirement(captures[stage].4)
-    let sequence = @planning.query_material_owner(@planning.query_requirement_material(requirement))
+    let sequence = @planning.query_material_owner(
+      @planning.query_requirement_material(requirement),
+    )
     let original = @query.query_sequence_requirement(sequence)
     let assessment = @planning.assess_checked_source_pushdown(
       QueryRoute(original),
       @query.query_sequence_owner(sequence),
       None,
-      { work: 1000000, bindings: 100, name_bytes: 20000, expression: limits.sequence.expressions, },
+      {
+        work: 1000000,
+        bindings: 100,
+        name_bytes: 20000,
+        expression: limits.sequence.expressions,
+      },
     ).unwrap()
     @strategy_view.QueryRead(original, assessment)
   })
@@ -1242,6 +1249,18 @@ async fn check_split_whole_keyed_predecessors(
     deferred_source_keyed=Some(task),
   ).unwrap()
   let dag = @strategy.captured_effect_run_dag(host)
+  let (lookup, _, decisions) = bound_client_keyed_source_port(
+    keyed,
+    @strategy.captured_dag_graph(dag),
+  ).unwrap()
+  let left = decisions.lookup_left_acquisitions(lookup).unwrap()
+  assert_eq(
+    left
+    .iter()
+    .map(index => decisions.at(index).unwrap().direct_read_index())
+    .collect(),
+    [Some(0), Some(1)],
+  )
   assert_eq(@strategy.next_captured_task(dag), Some(0))
   assert_true(!@strategy.captured_task_completed(dag, 0))
   assert_true(!@strategy.captured_task_completed(dag, 1))

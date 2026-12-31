@@ -18,6 +18,7 @@ priv enum SourceDecisionSite {
 fn bind_source_lookup_dependencies(
   graph : CheckedDAG,
   entries : Array[SourceDecision],
+  by_direct : FixedArray[Int32],
   work : Ref[Int32],
 ) -> Result[Map[Int32, Array[Int32]], SourceDecisionIssue] raise CarrierWorkStop {
   let result = Map([])
@@ -50,7 +51,18 @@ fn bind_source_lookup_dependencies(
       trace_source_lookup_left(
         graph, entries, indexed, result_inputs, initial, work,
       ) {
-      Ok(dependencies) => result[index] = dependencies
+      Ok(dependencies) => {
+        let ordered = Array(capacity=dependencies.length())
+        // Trace order is incidental. The retained left set uses the same
+        // Direct inventory order as the original captured input lists.
+        for direct in by_direct {
+          carrier_work(work)
+          if dependencies.contains(direct) {
+            ordered.push(direct)
+          }
+        }
+        result[index] = ordered
+      }
       Err(ForeignLookupLineage) => return Err(ForeignLookupLeft(index))
       Err(PrecedingLookup) => return Err(UnsupportedLookupDependency(index))
     }
@@ -150,10 +162,10 @@ fn trace_source_lookup_left(
   imports : Map[SourceDependencySite, SourceDependencySite],
   initial : SourceDependencySite,
   work : Ref[Int32],
-) -> Result[Array[Int32], SourceLookupTraceIssue] raise CarrierWorkStop {
+) -> Result[Map[Int32, Unit], SourceLookupTraceIssue] raise CarrierWorkStop {
   let pending = [initial]
   let seen : Map[SourceDependencySite, Unit] = Map([])
-  let dependencies : Array[Int32] = []
+  let dependencies : Map[Int32, Unit] = Map([])
   while pending.pop() is Some(site) {
     carrier_work(work)
     if seen.contains(site) {
@@ -175,7 +187,7 @@ fn trace_source_lookup_left(
               physical_equal(entries[entry].original, check) else {
               return Err(ForeignLookupLineage)
             }
-            dependencies.push(entry)
+            dependencies[entry] = ()
           }
           @checked.Imported(_, _) => {
             guard imports.get(site) is Some(producer) else {

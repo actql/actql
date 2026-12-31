@@ -301,8 +301,9 @@ pub fn source_decision_binding_extent(
       reference_items: items + edges + 1L,
       scalar_arrays: 1L,
       scalar_items: tasks,
-      maps: 8L,
+      maps: 8L + (if lookups == 0L { 0L } else { 1L }),
       map_entries: receivers +
+      (if lookups == 0L { 0L } else { chains }) +
       3L * entries +
       2L * lookups +
       sites +
@@ -523,7 +524,7 @@ pub fn bind_source_decisions(
     let lookup_left = if direct_count == entries.length() {
       Map([])
     } else {
-      match bind_source_lookup_dependencies(graph, entries, work) {
+      match bind_source_lookup_dependencies(graph, entries, by_direct, work) {
         Ok(dependencies) => dependencies
         Err(issue) => return Err(issue)
       }
@@ -728,21 +729,15 @@ fn bind_query_source_port(
   prefix : @planning.CompletedPrefix,
   work : Ref[Int32],
 ) -> CompletedSourcePort? raise CarrierWorkStop {
-  let step = prefix.at_receipt
-  let target = @pipeline.Step(step)
-  guard graph_stage_operation_task(graph, stage, step) is Some(task) &&
-    graph.is_capture_task(task) &&
-    assessment.matches_owner(graph.owners[task]) &&
-    (graph.targets[task] is None || graph_stage_target_task(graph, stage, target) == Some(task)) else {
+  guard checked_source_completion_port(graph, stage, assessment, prefix, work)
+    is Some(port) &&
+    (
+      graph_stage_target_task(graph, stage, port.target) == Some(port.task) ||
+      (graph.is_capture_task(port.task) && graph.targets[port.task] is None)
+    ) else {
     return None
   }
-  for chain_index, original in assessment.original_unary_steps() {
-    carrier_work(work)
-    if original == step {
-      return Some({ task, target, chain_index, })
-    }
-  }
-  None
+  Some(port)
 }
 
 ///|
@@ -760,37 +755,51 @@ fn bind_completed_source_port(
   prefix : @planning.CompletedPrefix,
   work : Ref[Int32],
 ) -> SourceCompletionBinding raise CarrierWorkStop {
+  guard checked_source_completion_port(graph, stage, assessment, prefix, work)
+    is Some(port) else {
+    return ForeignCompletion
+  }
+  let { task, target, .. } = port
+  if graph_stage_target_task(graph, stage, target) == Some(task) {
+    return CompletionPort(port)
+  }
+  // A verified operation can precede this Task's real output. No ordered
+  // receipt can complete the Task if it still owes those operations.
+  let terminal = match graph.targets[task] {
+    Some(_) as selected => selected
+    None =>
+      @lower.preparation_output_target(
+        @lower.bound_preparation(graph.owners[task]),
+      )
+  }
+  if terminal is Some(@pipeline.Step(last)) &&
+    last > prefix.at_receipt &&
+    graph_stage_target_task(graph, stage, @pipeline.Step(last)) == Some(task) {
+    return InteriorCompletion
+  }
+  ForeignCompletion
+}
+
+///|
+fn checked_source_completion_port(
+  graph : CheckedDAG,
+  stage : Int32,
+  assessment : @planning.CheckedSourcePushdown,
+  prefix : @planning.CompletedPrefix,
+  work : Ref[Int32],
+) -> CompletedSourcePort? raise CarrierWorkStop {
   let step = prefix.at_receipt
-  let target = @pipeline.Step(step)
   guard graph_stage_operation_task(graph, stage, step) is Some(task) &&
     assessment.matches_owner(graph.owners[task]) else {
-    return ForeignCompletion
+    return None
   }
   for chain_index, original in assessment.original_unary_steps() {
     carrier_work(work)
-    if original != step {
-      continue
+    if original == step {
+      return Some({ task, target: @pipeline.Step(step), chain_index, })
     }
-    if graph_stage_target_task(graph, stage, target) == Some(task) {
-      return CompletionPort({ task, target, chain_index, })
-    }
-    // A verified operation can precede this Task's real output. No ordered
-    // receipt can complete the Task if it still owes those operations.
-    let terminal = match graph.targets[task] {
-      Some(_) as selected => selected
-      None =>
-        @lower.preparation_output_target(
-          @lower.bound_preparation(graph.owners[task]),
-        )
-    }
-    if terminal is Some(@pipeline.Step(last)) &&
-      last > step &&
-      graph_stage_target_task(graph, stage, @pipeline.Step(last)) == Some(task) {
-      return InteriorCompletion
-    }
-    return ForeignCompletion
   }
-  ForeignCompletion
+  None
 }
 
 ///|
