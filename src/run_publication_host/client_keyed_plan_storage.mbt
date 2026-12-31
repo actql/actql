@@ -12,10 +12,9 @@ fn client_keyed_plan_metadata_storage_original(
     @strategy_view.graph_checked_source_lookup_port(graph, check) is Some(slot) &&
     @strategy.graph_task_owner(graph, slot.consumer) is Some(preparation) &&
     @strategy.graph_task_input_origins(graph, slot.consumer) is Some(ports) &&
-    client_keyed_plan_left_input(
-      ports,
-      @acquisition.keyed_join_step(binding.join),
-      @acquisition.keyed_join_left(binding.join),
+    @strategy_view.graph_task_operation_receiving_slot(
+      graph, slot.consumer, preparation,
+      @acquisition.keyed_join_step(binding.join), 0,
     )
     is Some(left_slot) else {
     return None

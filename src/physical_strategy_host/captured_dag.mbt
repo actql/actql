@@ -1788,7 +1788,8 @@ pub fn borrow_bound_keyed_left_input(
   }
   let task = right.consumer
   let join = @acquisition.keyed_join_step(binding.join)
-  guard captured_operation_receiving_slot(run.graph, task, join, 0)
+  guard run.graph.owners_at(task) is Some(owner) &&
+    @graph.graph_task_operation_receiving_slot(run.graph, task, owner, join, 0)
     is Some(left) &&
     left != right.input else {
     return Err(ForeignCapture)
@@ -3288,7 +3289,8 @@ pub fn captured_keyed_prefix_input_matches(
 ) -> Bool {
   guard !run.stopped &&
     run.graph.owners_at(task) is Some(owner) &&
-    captured_operation_receiving_slot(run.graph, task, step, port) is Some(slot) &&
+    @graph.graph_task_operation_receiving_slot(run.graph, task, owner, step, port)
+    is Some(slot) &&
     run.inputs.get(task).bind(ports => ports.get(slot)).bind(value => value)
     is Some(original) &&
     @execution.producer_read_same_binding(original, read) &&
@@ -3297,37 +3299,6 @@ pub fn captured_keyed_prefix_input_matches(
     return false
   }
   !run.stopped
-}
-
-///|
-fn captured_operation_receiving_slot(
-  graph : CheckedDAG,
-  task : Int32,
-  step : Int32,
-  operand : Int32,
-) -> Int32? {
-  guard @graph.graph_task_interval(graph, task) is Some(interval) &&
-    step >= interval.first &&
-    step < interval.end &&
-    graph.owners_at(task) is Some(owner) &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
-    @lower.node_input_target(node, operand) is Some(target) &&
-    @graph.graph_task_input_origins(graph, task) is Some(origins) else {
-    return None
-  }
-  let mut selected = None
-  for slot, origin in origins {
-    let matches = match origin {
-      OperationOperand(original_step, original_operand) =>
-        original_step == step && original_operand == operand
-      DeclaredInput(input) => target == @pipeline.Input(input)
-    }
-    if matches {
-      guard selected is None else { return None }
-      selected = Some(slot)
-    }
-  }
-  selected
 }
 
 ///|

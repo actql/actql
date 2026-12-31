@@ -919,10 +919,10 @@ test "Check and waiting Plan match listing and LOOKUP originals across result im
 }
 
 ///|
-test "an imported Lookup Result supplies the Model on its original checked edge" {
+test "an imported Lookup Result supplies a single INFER through its declared Task slot" {
   let (environment, profile) = client_keyed_plan_test_environment()
   let document =
-    #|{"version":"actql/0.1","id":"keyed-model-result","stages":[{"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},{"id":"joined","inputs":{"left":{"result":{"stage":"capture","result":"rows"}},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"matched"}],"results":{"rows":{"from":"matched","fields":["id","text"]}}},{"id":"main","inputs":{"received":{"result":{"stage":"joined","result":"rows"}}},"steps":[{"from":"received","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+    #|{"version":"actql/0.1","id":"keyed-model-result","stages":[{"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},{"id":"joined","inputs":{"left":{"result":{"stage":"capture","result":"rows"}},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"matched"},{"from":"matched","assert_rows":{"unique_by":["id"]},"as":"unique"}],"results":{"rows":{"from":"unique","fields":["id","text"]}}},{"id":"main","inputs":{"received":{"result":{"stage":"joined","result":"rows"}}},"steps":[{"from":"received","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let prepared = prepare_effect_free_client_program(
     document,
     Json,
@@ -941,14 +941,29 @@ test "an imported Lookup Result supplies the Model on its original checked edge"
     keyed,
   ).unwrap()
   assert_true(source_stage < occurrence.stage && source_task < occurrence.task)
-  assert_true(
-    prepared.graph.data_iter().any(edge => {
-      edge.producer == source_task &&
-      edge.target == @pipeline.Step(join_step) &&
-      @strategy.graph_task_unit_index(prepared.graph, edge.consumer) ==
-      Some(occurrence.stage)
-    }),
+  assert_eq(occurrence.step, 0)
+  let slot = @strategy_view.graph_task_operation_receiving_slot(
+    prepared.graph, occurrence.task, occurrence.preparation, 0, 0,
+  ).unwrap()
+  assert_eq(
+    @strategy.graph_task_input_origin_at(prepared.graph, occurrence.task, slot),
+    Some(@execution.DeclaredInput(0)),
   )
+  assert_true(
+    @strategy_view.graph_task_operation_receiving_slot(
+      prepared.graph, occurrence.task, keyed.owner, 0, 0,
+    )
+    is None,
+  )
+  let edges = prepared.graph.data_iter().filter(edge => {
+      edge.consumer == occurrence.task && edge.input == slot
+    }).to_array()
+  guard edges is [original] else { fail("one authored Result input") }
+  assert_eq(
+    @strategy.graph_task_unit_index(prepared.graph, original.producer),
+    Some(source_stage),
+  )
+  assert_eq(original.target, @pipeline.Step(join_step + 1))
   assert_true(client_infer_occurrence_matches_keyed_source(occurrence, keyed))
   let (_, foreign, _) = client_keyed_plan_test_inputs()
   assert_false(client_infer_occurrence_matches_keyed_source(occurrence, foreign))

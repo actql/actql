@@ -79,35 +79,34 @@ fn client_keyed_operation_lineage(
   step : Int32,
   max_work : Int32,
 ) -> Result[@strategy_view.CheckedSourceLineage?, @strategy.GraphIssue] {
-  guard @strategy.graph_task_unit_index(graph, task) is Some(stage) &&
-    @strategy.graph_stage_operation_task(graph, stage, step) == Some(task) &&
-    @strategy.graph_task_owner(graph, task) is Some(owner) &&
+  guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(operation) &&
     @lower.payload(operation) is (@lower.Infer(_) | @lower.Serialize(_)) &&
     @lower.node_input_target(operation, 0) is Some(target) else {
     return Err(@strategy_view.GraphIssue::ForeignPort(task, 0))
   }
-  let mut remaining = max_work
+  guard @strategy.graph_task_input_count(graph, task) is Some(count) else {
+    return Err(@strategy_view.GraphIssue::ForeignPort(task, 0))
+  }
+  if count > max_work {
+    return Err(@strategy_view.GraphIssue::WorkLimit)
+  }
+  guard @strategy_view.graph_task_operation_receiving_slot(graph, task, owner, step, 0)
+    is Some(slot) else {
+    return Ok(None)
+  }
+  let mut remaining = max_work - count
   for edge in graph.data_iter() {
     if remaining <= 0 {
       return Err(@strategy_view.GraphIssue::WorkLimit)
     }
     remaining -= 1
-    let origin = @strategy.data_edge_input_origin(edge)
-    let receives = match origin {
-      @execution.OperationOperand(operation, operand) =>
-        operation == step && operand == 0
-      @execution.DeclaredInput(input) => target == @pipeline.Input(input)
-    }
-    if edge.consumer != task || !receives {
+    if edge.consumer != task || edge.input != slot {
       continue
     }
     let same_target = match target {
       @pipeline.Step(_) => edge.source_input is None && edge.target == target
       @pipeline.Input(input) => edge.source_input == Some(input)
-    }
-    guard @strategy.graph_task_input_origin_at(graph, task, edge.input) == Some(origin) else {
-      return Err(@strategy_view.GraphIssue::ForeignPort(task, edge.input))
     }
     guard same_target &&
       @strategy.graph_task_unit_index(graph, edge.producer) is Some(producer) else {
@@ -142,7 +141,9 @@ fn prepare_client_keyed_plan_fragment_inputs_original(
   }
   let task = right.consumer
   let prepared = @lower.bound_preparation(preparation)
-  guard client_keyed_plan_left_input(origins, join_step, left_target)
+  guard @strategy_view.graph_task_operation_receiving_slot(
+      graph, task, preparation, join_step, 0,
+    )
     is Some(left_slot) &&
     left_slot != right.input &&
     client_task_fragment_input(prepared, left_slot, origins[left_slot])
@@ -183,27 +184,6 @@ fn prepare_client_keyed_plan_fragment_inputs_original(
     left_node_id: prefix + "_left",
     joined_node_id: client_compilation_task_node_id(task),
   })
-}
-
-///|
-fn client_keyed_plan_left_input(
-  origins : ArrayView[@execution.TaskInputOrigin],
-  join_step : Int32,
-  left_target : @pipeline.Target,
-) -> Int32? {
-  let mut found = None
-  for index, origin in origins {
-    let matches = match origin {
-      @execution.OperationOperand(step, operand) =>
-        step == join_step && operand == 0
-      @execution.DeclaredInput(input) => left_target == @pipeline.Input(input)
-    }
-    if matches {
-      guard found is None else { return None }
-      found = Some(index)
-    }
-  }
-  found
 }
 
 ///|
