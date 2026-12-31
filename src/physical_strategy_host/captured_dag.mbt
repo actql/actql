@@ -313,7 +313,9 @@ pub fn complete_planned_captured_source(
       slot.source_input == input &&
       @query.bind_captured_ordered_query_task(source, input) is Some(output) &&
       @execution.completed_output_matches_port(
-        output, owner, candidate.output.target,
+        output,
+        owner,
+        candidate.output.target,
       ) &&
       !captured_task_activation_pending(run) else {
       return Err(ForeignCapture)
@@ -369,9 +371,7 @@ fn publish_ordered_task(
   output : @execution.CompletedOutput,
 ) -> Result[Unit, RunIssue] {
   let task = slot.consumer
-  guard ordered_task_ready(run, slot) else {
-    return Err(ForeignCapture)
-  }
+  guard ordered_task_ready(run, slot) else { return Err(ForeignCapture) }
   if run.record_managed_strategy is Some(record) &&
     @query.captured_ordered_source_pushdown(result) is Some(decision) {
     match record(run, task, OrderedSource(decision)) {
@@ -770,7 +770,7 @@ pub fn captured_effect_run_dag(value : CapturedEffectRunDAG) -> CapturedDAG {
 
 ///|
 /// Exact retained keyed-input binding, including after its task completed.
-/// This observes no Source callback and grants no input read or execution.
+/// The original read keeps its currentness check and grants no new use.
 /// The caller separately binds this DAG's original checked graph and Ledger.
 pub fn captured_effect_keyed_supplied_input_matches(
   run : CapturedDAG,
@@ -778,9 +778,10 @@ pub fn captured_effect_keyed_supplied_input_matches(
   input : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Bool {
+  let graph = run.graph
   guard !run.stopped &&
     run.failure is None &&
-    task >= graph_captured_prefix(run.graph) &&
+    task >= graph_captured_prefix(graph) &&
     task < run.supplied_reads.length() &&
     task < run.lifetimes.length() &&
     run.lifetimes[task].live &&
@@ -788,19 +789,16 @@ pub fn captured_effect_keyed_supplied_input_matches(
     input < run.supplied_reads[task].length() &&
     run.supplied_reads[task][input] is Some(original) &&
     @execution.supplied_relation_read_same_binding(original, read) &&
-    run.graph.owners_at(task) is Some(owner) else {
+    checked_supplied_slot(graph, task, input) is Some(slot) &&
+    supplied_read_matches_checked_slot(graph, slot, read) else {
     return false
   }
-  for slot in run.graph.supplied_slots_iter() {
-    if slot.consumer == task && slot.input == input {
-      return @execution.supplied_relation_read_matches_input(
-        read,
-        owner,
-        slot.source_input,
-      )
-    }
-  }
-  false
+  !run.stopped &&
+  run.failure is None &&
+  physical_equal(run.graph, graph) &&
+  run.lifetimes[task].live &&
+  run.supplied_reads[task][input] is Some(current) &&
+  physical_equal(current, original)
 }
 
 ///|
@@ -827,7 +825,8 @@ pub fn captured_effect_completed_input_matches(
     input < run.supplied_reads[task].length() &&
     run.supplied_reads[task][input] is Some(original) &&
     @execution.supplied_relation_read_same_binding(original, read) &&
-    graph.owners_at(task) is Some(owner) else {
+    graph.owners_at(task) is Some(owner) &&
+    checked_supplied_slot(graph, task, input) is Some(slot) else {
     return false
   }
   let completion = run.lifetimes[task].completion
@@ -835,52 +834,47 @@ pub fn captured_effect_completed_input_matches(
   if completion is None && !(run.lifetimes[task].live && output is Some(_)) {
     return false
   }
-  for slot in graph.supplied_slots_iter() {
-    if slot.consumer == task && slot.input == input {
-      let output_available = match completion {
-        Some(_) => true
-        None =>
-          match output {
-            Some(Materialized(value)) =>
-              @execution.completed_output_available(value)
-            Some(Managed(value)) =>
-              @execution.managed_completed_reference_available(value)
-            Some(CarrierManaged(value)) =>
-              @execution.carrier_managed_completed_reference_available(value)
-            None => false
-          }
+  let output_available = match completion {
+    Some(_) => true
+    None =>
+      match output {
+        Some(Materialized(value)) =>
+          @execution.completed_output_available(value)
+        Some(Managed(value)) =>
+          @execution.managed_completed_reference_available(value)
+        Some(CarrierManaged(value)) =>
+          @execution.carrier_managed_completed_reference_available(value)
+        None => false
       }
-      if !output_available ||
-        run.stopped ||
-        run.failure is Some(_) ||
-        !physical_equal(@execution.supplied_relation_read_receiver(read), owner) ||
-        @execution.supplied_relation_read_input_index(read) != slot.source_input {
-        return false
-      }
-      // Both output availability and custody checks can stop this Run.
-      // Recheck the same committed record and binding after the callbacks.
-      return custody_current() &&
-        !run.stopped &&
-        run.failure is None &&
-        physical_equal(run.graph, graph) &&
-        run.done[task] &&
-        (match completion {
-          Some(expected) =>
-            run.lifetimes[task].completion is Some(same) &&
-            physical_equal(same, expected)
-          None =>
-            run.lifetimes[task].live &&
-            run.lifetimes[task].completion is None &&
-            (match (output, run.outputs[task]) {
-              (Some(expected), Some(same)) => physical_equal(same, expected)
-              _ => false
-            })
-        }) &&
-        run.supplied_reads[task][input] is Some(same) &&
-        physical_equal(same, original)
-    }
   }
-  false
+  if !output_available ||
+    run.stopped ||
+    run.failure is Some(_) ||
+    !physical_equal(@execution.supplied_relation_read_receiver(read), owner) ||
+    @execution.supplied_relation_read_input_index(read) != slot.source_input {
+    return false
+  }
+  // Both output availability and custody checks can stop this Run.
+  // Recheck the same committed record and binding after the callbacks.
+  custody_current() &&
+  !run.stopped &&
+  run.failure is None &&
+  physical_equal(run.graph, graph) &&
+  run.done[task] &&
+  (match completion {
+    Some(expected) =>
+      run.lifetimes[task].completion is Some(same) &&
+      physical_equal(same, expected)
+    None =>
+      run.lifetimes[task].live &&
+      run.lifetimes[task].completion is None &&
+      (match (output, run.outputs[task]) {
+        (Some(expected), Some(same)) => physical_equal(same, expected)
+        _ => false
+      })
+  }) &&
+  run.supplied_reads[task][input] is Some(same) &&
+  physical_equal(same, original)
 }
 
 ///|
@@ -3492,9 +3486,9 @@ fn checked_supplied_slot(
     slot.input == port {
     return Some(slot)
   }
-  graph.supplied_slots_iter().find_first(slot => {
-    slot.consumer == task && slot.input == port
-  })
+  graph
+  .supplied_slots_iter()
+  .find_first(slot => slot.consumer == task && slot.input == port)
 }
 
 ///|
