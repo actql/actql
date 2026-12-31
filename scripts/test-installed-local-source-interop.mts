@@ -32,7 +32,7 @@ import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
 import {countSourceCredentialJournalEntries} from './fixtures/local-file-credential-journal.fixture.mjs';
 import {committedEffectApprovalExit, observeEffectRetirement, readModelApprovalSourceReservations}
   from './fixtures/committed-effect-approval.fixture.mjs';
-import {readModelResponseCommits, readOriginalModelCalls, stopAfterObservedModelCommit}
+import {assertTwoKeySettlementLookup, readModelResponseCommits, readOriginalModelCalls, stopAfterObservedModelCommit}
   from './fixtures/committed-model-settlement.fixture.mjs';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest, expectedDirectModelResult}
   from './fixtures/direct-model-physical.fixture.mjs';
@@ -7006,8 +7006,12 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             const rows = db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
               WHERE namespace IN ('client_lookup_activation_originals','client_lookup_page_originals')
               ORDER BY namespace, record_key`).all();
-            assert.deepEqual(rows.map(row => row.namespace), ['client_lookup_activation_originals', 'client_lookup_page_originals']);
-            assert.equal(rows[0].record_key, rows[1].record_key);
+            if (settlementCut !== undefined) {
+              assertTwoKeySettlementLookup(rows);
+            } else {
+              assert.deepEqual(rows.map(row => row.namespace), ['client_lookup_activation_originals', 'client_lookup_page_originals']);
+              assert.equal(rows[0].record_key, rows[1].record_key);
+            }
             if (twoRowSource) {
               const activation = JSON.parse(Buffer.from(rows[0].body as Uint8Array).toString('utf8'));
               assert.equal(JSON.parse(activation.key_set).tuples.length, 1);

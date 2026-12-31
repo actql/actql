@@ -178,6 +178,51 @@ export async function stopAfterObservedModelCommit({executable, args, cwd, env, 
   return {pid: child.pid, observerPid: process.pid, committed};
 }
 
+// The two Lookup keys share one plan, with one original page for each batch.
+export function assertTwoKeySettlementLookup(rows: readonly Record<string, unknown>[]) {
+  const activationRows = rows.filter(row => row.namespace === 'client_lookup_activation_originals');
+  const pageRows = rows.filter(row => row.namespace === 'client_lookup_page_originals');
+  assert.deepEqual([rows.length, activationRows.length, pageRows.length], [4, 2, 2]);
+  const pages = new Map(pageRows.map(row => [row.record_key, row.body]));
+  const originals = activationRows.map(row => {
+    const pageBody = pages.get(row.record_key);
+    assert(row.body instanceof Uint8Array && pageBody instanceof Uint8Array);
+    return {rowKey: row.record_key, activation: JSON.parse(Buffer.from(row.body).toString('utf8')),
+      page: JSON.parse(Buffer.from(pageBody).toString('utf8'))};
+  }).sort((a, b) => a.activation.batch_index - b.activation.batch_index);
+  const first = originals[0].activation;
+  const plan = JSON.parse(first.batch_plan);
+  const keySet = JSON.parse(first.key_set);
+  assert.equal(keySet.tuples.length, 2);
+  assert.equal(new Set(keySet.tuples.map((tuple: unknown) => JSON.stringify(tuple))).size, 2);
+  assert.equal(plan.request_key_set_cid, keySet.self_cid);
+  assert.deepEqual(plan.batches, [{batch_index: 0, key_indices: [0]}, {batch_index: 1, key_indices: [1]}]);
+  const semanticRequests = new Set<string>();
+  for (const [index, {rowKey, activation, page}] of originals.entries()) {
+    const slot = JSON.parse(activation.call_slot);
+    const start = JSON.parse(activation.activation);
+    const event = JSON.parse(page.event);
+    assert.equal(activation.batch_plan, first.batch_plan);
+    assert.equal(activation.key_set, first.key_set);
+    assert.equal(activation.request_scope_cid, first.request_scope_cid);
+    assert.equal(activation.run_definition_cid, first.run_definition_cid);
+    assert.equal(page.request_scope_cid, activation.request_scope_cid);
+    assert.equal(page.run_definition_cid, activation.run_definition_cid);
+    assert.equal(rowKey, `${activation.run_definition_cid}:${slot.self_cid}`);
+    assert.deepEqual([activation.batch_count, activation.batch_index, slot.batch_index, slot.page_index],
+      [2, index, index, 0]);
+    assert.deepEqual([slot.batch_plan_cid, start.batch_plan_cid, event.batch_plan_cid],
+      [plan.self_cid, plan.self_cid, plan.self_cid]);
+    assert.deepEqual([start.barrier_cid, event.barrier_cid], [plan.barrier_cid, plan.barrier_cid]);
+    assert.deepEqual([start.call_slot_cid, event.call_slot_cid], [slot.self_cid, slot.self_cid]);
+    assert.deepEqual([start.network_attempt, start.previous_activation_cid, start.previous_attempt_event_cid,
+      event.network_attempt, event.previous_event_cid, event.outcome], [1, null, null, 1, null, 'captured']);
+    assert.match(slot.semantic_request_cid, /^sha256:[0-9a-f]{64}$/u);
+    semanticRequests.add(slot.semantic_request_cid);
+  }
+  assert.equal(semanticRequests.size, 2);
+}
+
 export function readOriginalModelCalls(path: string, runDefinitionCid: string, count: number,
   withoutCapturedInput = false) {
   const database = new DatabaseSync(path, {readOnly: true});
