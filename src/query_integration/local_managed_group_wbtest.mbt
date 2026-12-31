@@ -1058,7 +1058,7 @@ fn run_local_managed_group_case(
     }
     let (bridge, preparation, receipt) = convert()
     let handoff = @strategy.prepare_captured_completed_unit_result_handoff(
-      unit, 0, groups, bridge, preparation, receipt,
+      unit, 0, @strategy.ResidentUnitResultExport(groups, bridge), preparation, receipt,
     ).unwrap()
     let exported = @execution.completed_relation_export_original_source(receipt).unwrap()
     assert_true(
@@ -1162,12 +1162,12 @@ fn run_local_managed_group_case(
     )
     assert_true(
       @strategy.prepare_captured_completed_unit_result_handoff(
-        unit, 0, groups, foreign_bridge, preparation, receipt,
+        unit, 0, @strategy.ResidentUnitResultExport(groups, foreign_bridge), preparation, receipt,
       )
       is Err(ForeignCandidate),
     )
     let replacement = @strategy.prepare_captured_completed_unit_result_handoff(
-      unit, 0, groups, foreign_bridge, foreign_preparation, foreign_receipt,
+      unit, 0, @strategy.ResidentUnitResultExport(groups, foreign_bridge), foreign_preparation, foreign_receipt,
     ).unwrap()
     assert_false(
       @strategy.captured_completed_unit_result_input_matches(

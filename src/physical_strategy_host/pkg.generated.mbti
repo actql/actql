@@ -880,7 +880,7 @@ pub fn prepare_bounded_strategy_choices(CapturedDAG, Array[TaskOffer], @connecto
 
 pub fn[T] prepare_captured_cleanup(CapturedDAG, TaskExecution, (Array[ResidentTable]) -> Result[T, RunIssue]) -> Result[T, RunIssue]
 
-pub fn[T] prepare_captured_completed_unit_result_handoff(CapturedCompletedUnitResults, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedRelationExportReceipt) -> Result[CapturedCompletedUnitResultHandoff, RunIssue]
+pub fn[T] prepare_captured_completed_unit_result_handoff(CapturedCompletedUnitResults, Int32, CapturedCompletedUnitResultExportBacking[T], @execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedRelationExportReceipt) -> Result[CapturedCompletedUnitResultHandoff, RunIssue]
 
 pub fn prepare_captured_effect_pin_admission(CapturedEffectRunDAG) -> CapturedEffectPinAdmission
 
@@ -1148,6 +1148,8 @@ pub fn source_inputs_dag_matches_original(@physical_strategy.CheckedDAG, @physic
 
 pub fn start_captured_any_result_borrow_export(CapturedAnyResultBorrow, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, converted_output? : @execution_relation.CompletedOutput) -> Result[@execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedExportIssue]
 
+pub fn start_captured_completed_unit_pinned_export(CapturedCompletedUnitResults, Int32, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[CapturedCompletedUnitPinnedExport, @execution_relation.CompletedExportIssue]
+
 pub fn start_captured_coordinator_file_execution(CapturedDAG, Int32, @connector_sdk.ManagedFixedComputeRequest[Int32], String, @connector_sdk.ExecutionCapacity, () -> Bool, @connector_sdk.ExecutionLifecycleOperations[RunIssue], () -> Result[Int64, RunIssue]) -> Result[TaskExecution, RunIssue]
 
 pub fn start_captured_effect_command_key_validation(@bounded_execution.Control, CapturedEffectInputs, Int32, Int32, CapturedEffectLocalResultExport, Int32, Int32, Int32, Int32) -> Result[CapturedEffectCommandKeyValidation, CapturedEffectCommandKeyIssue]
@@ -1278,6 +1280,16 @@ pub fn[T] with_captured_task_continuation_relation(CapturedDAG, CapturedTaskCont
 type CapturedAnyResultBorrow
 
 type CapturedAnyResultOutputSet
+
+pub struct CapturedCompletedUnitPinnedExport {
+  preparation : @execution_relation.CompletedResultRelationExportPreparation
+  // private fields
+}
+
+pub(all) enum CapturedCompletedUnitResultExportBacking[T] {
+  PinnedUnitResultExport(CapturedCompletedUnitPinnedExport)
+  ResidentUnitResultExport(@execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T])
+}
 
 type CapturedCompletedUnitResultHandoff
 

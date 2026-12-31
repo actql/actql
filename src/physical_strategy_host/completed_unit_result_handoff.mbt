@@ -46,19 +46,54 @@ struct CapturedCompletedUnitResultHandoff {
 }
 
 ///|
-/// Bind the actual finished export to one canonical conversion of the original
-/// managed completion. The caller holds the Unit, bridge and receipt through
-/// every selected receiver. The returned value owns no new pins or export.
+/// A checked Result export tied to the exact Unit pin that opened it.
+pub struct CapturedCompletedUnitPinnedExport {
+  priv unit : CapturedCompletedUnitResults
+  priv index : Int32
+  preparation : @execution.CompletedResultRelationExportPreparation
+}
+
+///|
+pub fn start_captured_completed_unit_pinned_export(
+  unit : CapturedCompletedUnitResults,
+  index : Int32,
+  view : @execution.CompletedResultViewLimits,
+  max_rows : Int32,
+  values : @execution.ValueLimits,
+  payload_wire : @execution.RowWireLimits,
+  logical_wire : @execution.RowWireLimits,
+  schema : @execution.RelationSchemaIdentityLimits,
+  max_batch_bytes : Int32,
+) -> Result[CapturedCompletedUnitPinnedExport, @execution.CompletedExportIssue] {
+  guard captured_completed_unit_result_at(unit, index) is Some(borrow) else {
+    return Err(ForeignMaterial)
+  }
+  start_captured_any_result_borrow_export(
+    borrow, view, max_rows, values, payload_wire, logical_wire, schema, max_batch_bytes,
+  ).map(preparation => { unit, index, preparation, })
+}
+
+///|
+/// Physical backing of the exact export already opened on the Unit pin.
+pub(all) enum CapturedCompletedUnitResultExportBacking[T] {
+  PinnedUnitResultExport(CapturedCompletedUnitPinnedExport)
+  ResidentUnitResultExport(
+    @execution.ManagedCompletedOutput[T],
+    @execution.ManagedPublicationBridge[T],
+  )
+}
+
+///|
+/// Bind the exact checked export on the Unit pin to its receiving ports.
+/// Resident completions still need their original canonical bridge.
 pub fn[T] prepare_captured_completed_unit_result_handoff(
   unit : CapturedCompletedUnitResults,
   index : Int32,
-  output : @execution.ManagedCompletedOutput[T],
-  bridge : @execution.ManagedPublicationBridge[T],
+  backing : CapturedCompletedUnitResultExportBacking[T],
   preparation : @execution.CompletedResultRelationExportPreparation,
   receipt : @execution.CompletedRelationExportReceipt,
 ) -> Result[CapturedCompletedUnitResultHandoff, RunIssue] {
-  guard captured_completed_unit_result_at(unit, index) is Some(borrow) &&
-    captured_any_result_borrow_matches_managed(borrow, output) else {
+  guard captured_completed_unit_result_at(unit, index) is Some(borrow) else {
     return Err(ForeignCandidate)
   }
   let occurrence = captured_any_result_borrow_occurrence(borrow)
@@ -67,25 +102,43 @@ pub fn[T] prepare_captured_completed_unit_result_handoff(
       unit.run.graph,
       unit.unit,
       @ports.port_target(port),
-    )
-    is Some(producer) &&
-    @execution.managed_publication_bridge_matches_result_export(
-      bridge, output, preparation, occurrence,
-    ) &&
+    ) is Some(producer) &&
+    @execution.completed_relation_export_original_source(receipt) is Some(original) &&
     @execution.completed_result_export_preparation_matches_receipt(
-      preparation, receipt,
+      preparation, receipt, completed=original,
     ) &&
-    @execution.completed_relation_export_original_source(receipt)
-    is Some(original) &&
-    // The managed publication bridge already admitted the canonical rows.
-    // A consumer of this handoff must use that copy directly.
     @execution.completed_has_cell_access(original) else {
     return Err(ForeignCandidate)
+  }
+  let retained_backing = match backing {
+    PinnedUnitResultExport(pinned_export) => {
+      guard physical_equal(pinned_export.unit, unit) &&
+        pinned_export.index == index &&
+        physical_equal(pinned_export.preparation, preparation) &&
+        !captured_any_result_borrow_requires_managed_export(borrow) &&
+        captured_any_result_borrow_export_original_output(borrow, receipt) is Some(pinned) &&
+        @execution.completed_relation_export_has_output_identity(receipt, pinned) &&
+        @execution.completed_result_export_preparation_matches_owner(
+          preparation, occurrence, original,
+        ) else {
+        return Err(ForeignCandidate)
+      }
+      () => true
+    }
+    ResidentUnitResultExport(output, bridge) => {
+      guard captured_any_result_borrow_matches_managed(borrow, output) &&
+        @execution.managed_publication_bridge_matches_result_export(
+          bridge, output, preparation, occurrence,
+        ) else {
+        return Err(ForeignCandidate)
+      }
+      () => @execution.managed_publication_bridge_retained(bridge)
+    }
   }
   let retained = () => {
     captured_completed_unit_results_match(unit, unit.run, unit.unit) &&
     captured_any_result_borrow_retained(borrow) &&
-    @execution.managed_publication_bridge_retained(bridge) &&
+    retained_backing() &&
     @execution.completed_relation_export_has_output_identity(receipt, original)
   }
   guard retained() else { return Err(ForeignCandidate) }

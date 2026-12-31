@@ -1,8 +1,8 @@
 ///|
-/// Own the one bridge and finished export borrowed by an original Unit's
-/// Artifact and every receiver of that Result. The caller owns the Unit pins.
+/// Own the finished export borrowed by an original Unit's Artifact and its
+/// receivers. A resident export retains its bridge; the caller owns the pins.
 struct LocalWholeUnitResultExport {
-  bridge : @execution.ManagedPublicationBridge[Int32]
+  bridge : @execution.ManagedPublicationBridge[Int32]?
   export_preparation : @execution.CompletedResultRelationExportPreparation
   receipt : @execution.CompletedRelationExportReceipt
   handoff : @strategy.CapturedCompletedUnitResultHandoff
@@ -51,53 +51,76 @@ pub fn prepare_local_unit_result_export(
   }
   let occurrence = @strategy.captured_any_result_borrow_occurrence(borrow)
   let port = @execution.managed_result_occurrence_port(occurrence)
-  guard @strategy.graph_stage_target_task(
-      plan.graph,
-      unit,
-      @results.port_target(port),
-    )
-    is Some(producer) &&
-    selected.tasks.get(producer) is Some(Some(task)) &&
-    task.result_read() is Some(producer) &&
-    @strategy.captured_any_result_borrow_matches_managed(
-      borrow,
-      producer.completed,
-    ) &&
-    @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) &&
-    (producer.material)() is Some(material) else {
+  guard @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) else {
     return Err(ForeignOriginal)
   }
-  let completed = producer.completed
   guard client_node_publication_limits_original(
       plan.capacity_plan.exports.wire.max_bytes,
       plan.capacity_plan,
     )
-    is Some(limits) &&
-    @execution.managed_publication_bridge_result_geometry(
-      completed,
-      material,
-      occurrence,
-      plan.capacity_plan.exports.wire.max_columns,
-      plan.capacity_plan.exports.wire.max_bytes,
+    is Some(limits) else {
+    return Err(Capacity)
+  }
+  let managed = if @strategy.captured_any_result_borrow_requires_managed_export(
+      borrow,
+    ) {
+    guard @strategy.graph_stage_target_task(
+        plan.graph,
+        unit,
+        @results.port_target(port),
+      )
+      is Some(producer) &&
+      selected.tasks.get(producer) is Some(Some(task)) &&
+      task.result_read() is Some(producer) &&
+      @strategy.captured_any_result_borrow_matches_managed(
+        borrow,
+        producer.completed,
+      ) &&
+      (producer.material)() is Some(material) else {
+      return Err(ForeignOriginal)
+    }
+    guard @execution.managed_publication_bridge_result_geometry(
+        producer.completed,
+        material,
+        occurrence,
+        plan.capacity_plan.exports.wire.max_columns,
+        plan.capacity_plan.exports.wire.max_bytes,
+      )
+      is Some((geometry, row)) else {
+      return Err(Capacity)
+    }
+    Some((producer, geometry, row))
+  } else {
+    None
+  }
+  let input = @results.port_input(port)
+  guard @pipeline.schema_at(
+      @pipeline.producer_pipeline(input),
+      @pipeline.producer_target(input),
     )
-    is Some((geometry, result_row)) &&
-    local_whole_producer_result_limits(
+    is Some(source_schema) else {
+    return Err(ForeignOriginal)
+  }
+  guard local_whole_producer_result_limits(
       plan.capacity_plan,
       limits,
       port,
-      geometry.entries,
+      managed
+      .map(value => value.1.entries)
+      .unwrap_or(@schema.field_count(source_schema)),
       rows,
     )
-    is Some(limits) &&
-    local_whole_producer_export_codec(limits, Some(geometry), result_row)
-    is Some(codec) &&
-    completed_unit_result_export_capacity(
-      borrow,
-      rows,
-      limits,
-      codec,
-      Some(geometry),
+    is Some(limits) else {
+    return Err(Capacity)
+  }
+  let row = managed
+    .map(value => value.2)
+    .unwrap_or(
+      Some(Int32::min(limits.max_batch_bytes, limits.payload_wire.max_bytes)),
     )
+  let geometry = managed.map(value => value.1)
+  guard local_whole_producer_export_codec(limits, geometry, row) is Some(codec) &&
+    completed_unit_result_export_capacity(borrow, rows, limits, codec, geometry)
     is Some(capacity) &&
     fund(capacity) else {
     return Err(Capacity)
@@ -105,25 +128,69 @@ pub fn prepare_local_unit_result_export(
   if !current() {
     return Err(ForeignOriginal)
   }
-  let (bridge, output) = match
-    prepare_publication_bridge_for_original(
-      selected.available,
-      producer,
-      geometry.row,
-      geometry.entries,
-      geometry.name_bytes,
-      limits,
-    ) {
-    Ok(value) => value
-    Err(MissingOutput) => return Err(ForeignOriginal)
-    Err(Bridge(issue)) => return Err(Bridge(issue))
+  let view : @execution.CompletedResultViewLimits = {
+    max_fields: limits.max_result_fields,
+    max_mapping_work: limits.max_result_mapping_work,
+    max_order_work: limits.max_result_order_work,
+    max_workspace_entries: limits.max_result_workspace_entries,
   }
-  let opened = start_local_whole_unit_result_export(
-    bridge, output, completed, results, index, occurrence, limits, rows, quantum,
-    max_rounds, current,
-  )
+  let (backing, preparation) = match managed {
+    None => {
+      let opened = match @strategy.start_captured_completed_unit_pinned_export(
+        results, index, view, limits.max_rows, limits.values, limits.payload_wire,
+        limits.logical_wire, limits.schema, limits.max_batch_bytes,
+      ) {
+        Ok(opened) => opened
+        Err(issue) => return Err(Export(issue))
+      }
+      (@strategy.PinnedUnitResultExport(opened), Ok(opened.preparation))
+    }
+    Some((producer, geometry, _)) => {
+      let (bridge, output) = match
+        prepare_publication_bridge_for_original(
+          selected.available,
+          producer,
+          geometry.row,
+          geometry.entries,
+          geometry.name_bytes,
+          limits,
+        ) {
+        Ok(value) => value
+        Err(MissingOutput) => return Err(ForeignOriginal)
+        Err(Bridge(issue)) => return Err(Bridge(issue))
+      }
+      (
+        @strategy.ResidentUnitResultExport(producer.completed, bridge),
+        @execution.start_completed_result_relation_export(
+          output,
+          occurrence,
+          view,
+          limits.max_rows,
+          limits.values,
+          limits.payload_wire,
+          limits.logical_wire,
+          limits.schema,
+          limits.max_batch_bytes,
+        ),
+      )
+    }
+  }
+  let opened = match preparation {
+    Ok(value) => {
+      let opened = finish_local_whole_unit_result_export(
+        value, backing, results, index, rows, quantum, max_rounds, current,
+      )
+      if opened is Err(_) {
+        @execution.cancel_completed_result_relation_export(value) |> ignore
+      }
+      opened
+    }
+    Err(issue) => Err(Export(issue))
+  }
   if opened is Err(_) {
-    @execution.close_managed_publication_bridge(bridge)
+    if local_unit_result_backing_bridge(backing) is Some(bridge) {
+      @execution.close_managed_publication_bridge(bridge)
+    }
   }
   opened
 }
@@ -243,53 +310,9 @@ pub fn installed_effect_captured_result_limits(
 }
 
 ///|
-fn start_local_whole_unit_result_export(
-  bridge : @execution.ManagedPublicationBridge[Int32],
-  output : @execution.CompletedOutput,
-  completed : @execution.ManagedCompletedOutput[Int32],
-  results : @strategy.CapturedCompletedUnitResults,
-  index : Int32,
-  occurrence : @execution.ManagedResultOccurrence,
-  limits : @publication_host.PublicationOutputExportLimits,
-  rows : Int32,
-  quantum : Int32,
-  max_rounds : Int32,
-  current : () -> Bool,
-) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue] {
-  let preparation = match
-    @execution.start_completed_result_relation_export(
-      output,
-      occurrence,
-      {
-        max_fields: limits.max_result_fields,
-        max_mapping_work: limits.max_result_mapping_work,
-        max_order_work: limits.max_result_order_work,
-        max_workspace_entries: limits.max_result_workspace_entries,
-      },
-      limits.max_rows,
-      limits.values,
-      limits.payload_wire,
-      limits.logical_wire,
-      limits.schema,
-      limits.max_batch_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Export(issue))
-  }
-  let opened = finish_local_whole_unit_result_export(
-    preparation, bridge, completed, results, index, rows, quantum, max_rounds, current,
-  )
-  if opened is Err(_) {
-    @execution.cancel_completed_result_relation_export(preparation) |> ignore
-  }
-  opened
-}
-
-///|
 fn finish_local_whole_unit_result_export(
   preparation : @execution.CompletedResultRelationExportPreparation,
-  bridge : @execution.ManagedPublicationBridge[Int32],
-  completed : @execution.ManagedCompletedOutput[Int32],
+  backing : @strategy.CapturedCompletedUnitResultExportBacking[Int32],
   results : @strategy.CapturedCompletedUnitResults,
   index : Int32,
   rows : Int32,
@@ -345,11 +368,11 @@ fn finish_local_whole_unit_result_export(
   }
   match
     @strategy.prepare_captured_completed_unit_result_handoff(
-      results, index, completed, bridge, preparation, receipt,
+      results, index, backing, preparation, receipt,
     ) {
     Ok(handoff) if current() =>
       Ok({
-        bridge,
+        bridge: local_unit_result_backing_bridge(backing),
         export_preparation: preparation,
         receipt,
         handoff,
@@ -385,6 +408,18 @@ pub fn LocalWholeUnitResultExport::close(self : Self) -> Unit {
     @execution.cancel_completed_relation_export_receipt(self.receipt)
     @execution.cancel_completed_result_relation_export(self.export_preparation)
     |> ignore
-    @execution.close_managed_publication_bridge(self.bridge)
+    if self.bridge is Some(bridge) {
+      @execution.close_managed_publication_bridge(bridge)
+    }
+  }
+}
+
+///|
+fn local_unit_result_backing_bridge(
+  backing : @strategy.CapturedCompletedUnitResultExportBacking[Int32],
+) -> @execution.ManagedPublicationBridge[Int32]? {
+  match backing {
+    @strategy.ResidentUnitResultExport(_, bridge) => Some(bridge)
+    @strategy.PinnedUnitResultExport(_) => None
   }
 }

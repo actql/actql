@@ -86,9 +86,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   let fragment = Some(product_test_fragment_wire())
   let ordered = Some(compiler_registered_ordered_wire())
   assert_true(client_infer_composed_whole_sources_match_run(sources, run))
-  assert_false(
-    client_infer_composed_unit_sources_match_run(sources, run, 0),
-  )
+  assert_false(client_infer_composed_unit_sources_match_run(sources, run, 0))
   assert_false(
     client_infer_composed_whole_sources_match_run(
       sources,
@@ -198,9 +196,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     client_model_read_scope_live(scope, compiled, definition, plans[0]),
   )
   assert_false(client_infer_composed_whole_sources_match_run(sources, run))
-  assert_true(
-    client_infer_composed_unit_sources_match_run(sources, run, 0),
-  )
+  assert_true(client_infer_composed_unit_sources_match_run(sources, run, 0))
   assert_true(
     client_infer_composed_whole_sources_match_run(
       sources,
@@ -310,7 +306,11 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   let (receipt, tail) = @execution.finish_completed_relation_export(stream).unwrap()
   assert_eq(tail, "]")
   let handoff = @strategy.prepare_captured_completed_unit_result_handoff(
-    results, 0, completed, bridge, preparation, receipt,
+    results,
+    0,
+    @strategy.ResidentUnitResultExport(completed, bridge),
+    preparation,
+    receipt,
   ).unwrap()
   let unexpected_funding = Ref(0)
   assert_true(
