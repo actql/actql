@@ -2061,6 +2061,7 @@ async function checkProjectListingUnionContent(serialization = false) {
   const order = (left: {path: string}, right: {path: string}) => left.path.localeCompare(right.path);
   const serializedBody = files.map(({path}) => JSON.stringify({path}) + '\n').join('');
   const serialized = 'SELECT c.path AS path FROM LIST_FILES(local)' + keyedJoin + ' ' +
+    '|> ASSERT UNIQUE BY (path) ' +
     "|> SERIALIZE FORMAT JSONL ORDER BY path OPTIONS (name = 'lookup.jsonl', max_rows = 2, max_bytes = 512) " +
     '|> RESULT answer';
   type ProjectContentRow = {
