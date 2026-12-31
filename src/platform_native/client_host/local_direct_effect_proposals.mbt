@@ -364,6 +364,7 @@ fn[T] Result::require_native_local_effect_proposal(
   match self {
     Ok(value) => value
     Err(issue) => {
+      observe_native_effect_proposal_failure(issue)
       report(issue)
       raise NativeLocalEffectProposalStop::Unavailable
     }

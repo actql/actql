@@ -1360,11 +1360,13 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       })
     }
   }
+  let mut failure_stage = 15
   let published = try {
     self.run_managed_effect_models_in_original_read(
       journal, run, operation, store, policy, models, scope, started, completed,
       retention, record_bytes, await_io, ports, capture_keyed, waiting,
     )
+    failure_stage = 16
     self.complete_model_effect_after_managed_in_original_read(
       journal, run, policy, operation, store, installation, models, installations,
       record_bytes, ports, registered, reference,
@@ -1374,7 +1376,10 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       is Some(_) &&
       operation.receiver.run_stop_after_return is Some(_) =>
       return Some(ResumeWaiting(wire))
-    failure => return finish_failed(failure)
+    failure => {
+      observe_native_model_effect_resume_failure(failure_stage, failure)
+      return finish_failed(failure)
+    }
   }
   if published is Some(state) {
     return Some(ResumeState(state.wire()))

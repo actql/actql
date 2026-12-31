@@ -88,7 +88,7 @@ class NativeTimingProtocol(unittest.TestCase):
         self.assertEqual(result.stdout,'')
         rows=[]
         for line in result.stderr.splitlines():
-            prefix,body=line.split(' ',1);self.assertIn(prefix,('ACTQL_NATIVE_TIMINGS','ACTQL_NATIVE_PHASE','ACTQL_NATIVE_COUNTER','ACTQL_NATIVE_ACCEPTANCE_BEGIN','ACTQL_NATIVE_ACCEPTANCE_EVENT','ACTQL_NATIVE_ACCEPTANCE_END','ACTQL_NATIVE_FILE_CAPACITY','ACTQL_NATIVE_MODEL_ACCOUNTING','ACTQL_NATIVE_MODEL_RAW_RECEIPT'));rows.append((prefix,json.loads(body)))
+            prefix,body=line.split(' ',1);self.assertIn(prefix,('ACTQL_NATIVE_TIMINGS','ACTQL_NATIVE_PHASE','ACTQL_NATIVE_COUNTER','ACTQL_NATIVE_ACCEPTANCE_BEGIN','ACTQL_NATIVE_ACCEPTANCE_EVENT','ACTQL_NATIVE_ACCEPTANCE_END','ACTQL_NATIVE_FILE_CAPACITY','ACTQL_NATIVE_MODEL_ACCOUNTING','ACTQL_NATIVE_MODEL_RAW_RECEIPT','ACTQL_NATIVE_MODEL_DEPENDENCY_FAILURE'));rows.append((prefix,json.loads(body)))
         return (rows,result.stderr) if retain_raw else rows
     def test_file_capacity_first_original_refusal_is_opt_in_and_same_lexical_scope(self):
         for timing, acceptance in ((None,'1'),('1',None),('1','true'),('0','1')):
@@ -165,6 +165,18 @@ class NativeTimingProtocol(unittest.TestCase):
             self.assertEqual(tuple(sum(key == marker for key, _ in rows) for marker in markers), expected)
             begin, = [value for key, value in rows if key == 'ACTQL_NATIVE_ACCEPTANCE_BEGIN']
             self.assertIs(begin['complete'], False)
+
+    def test_model_effect_refusal_keeps_first_valid_closed_reason(self):
+        marker = 'ACTQL_NATIVE_MODEL_DEPENDENCY_FAILURE'
+        for timing, selection in ((None, 'model-confirmations'), ('1', None), ('1', '1')):
+            rows = self.run_protocol('model-effect-refusal-proposal', timing, selection)
+            self.assertFalse(any(key == marker for key, _ in rows))
+        for phase, stage, reason in (('task', 15, 13), ('handoff', 16, 22), ('proposal', 17, 8)):
+            with self.subTest(phase=phase):
+                rows = self.run_protocol('model-effect-refusal-' + phase, '1', 'model-confirmations')
+                timing, = [value for key, value in rows if key == 'ACTQL_NATIVE_TIMINGS']
+                self.assertEqual([value for key, value in rows if key == marker],
+                                 [{'pid': timing['pid'], 'stage': stage, 'reason': reason}])
 
     def test_acceptance_is_opt_in_bounded_metadata_with_owned_original_identity(self):
         for selection in (None,'0','true','01'):
