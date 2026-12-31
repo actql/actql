@@ -436,8 +436,8 @@ fn issue_bound_client_effect_compilation(
       client_effect_normalization_inventory_profile(inventory),
     )
   }
-  let (roots, plan_cids) = match
-    client_effect_compilation_original_roots(owner, max_nodes, terminal => {
+  let plan_cids = match
+    client_effect_compilation_terminals(owner, max_nodes, terminal => {
       let cid = @stage_results.effect_plan_pipeline_cid(
         terminal, max_wire_bytes, max_nodes, max_depth,
       ) catch {
@@ -455,8 +455,6 @@ fn issue_bound_client_effect_compilation(
       max_wire_bytes,
       max_nodes,
       max_depth,
-      true,
-      roots,
       selection.models(),
       bindings,
       serialization,
@@ -1040,30 +1038,25 @@ fn client_effect_compilation_original_view(
 }
 
 ///|
-fn[T] client_effect_compilation_original_roots(
+fn[T] client_effect_compilation_terminals(
   owner : PreparedClientEffectComputation,
   max_nodes : Int32,
   project : (@stage_results.EffectPlanTerminal) -> Result[
     T,
     ClientEffectCompilationIssue,
   ],
-) -> Result[
-  (Array[(String, Int32)], Array[(String, T)]),
-  ClientEffectCompilationIssue,
-] {
+) -> Result[Array[(String, T)], ClientEffectCompilationIssue] {
   let graph = @strategy.checked_effect_computation_graph(owner.graph)
   let units = @checked.unit_count(@strategy.graph_program(graph))
-  let headers = @checked.effect_program_static_headers(owner.candidate)
-  let count = @syntax.effect_header_count(headers)
-  let roots : Array[(String, Int32)] = []
   let terminals : Array[(String, T)] = []
   let names : Array[String] = []
   let rules = @stage_results.effect_static_candidate_mapping_rules(
     @checked.effect_program_static_effects(owner.candidate),
   )
-  for index in 0..<count {
-    guard @syntax.effect_header_at(headers, index) is Some(header) &&
-      @syntax.effect_header_stage(header) == units - 1 else {
+  for index, effect in graph.effect_members() {
+    let header = effect.header
+    guard @syntax.effect_header_stage(header) == units - 1 &&
+      effect.producer_task() is Some(_) else {
       return Err(UnsupportedProgram)
     }
     let name = @syntax.effect_header_id(header)
@@ -1071,40 +1064,6 @@ fn[T] client_effect_compilation_original_roots(
       return Err(UnsupportedProgram)
     }
     names.push(name)
-    let mut source_task = -1
-    // CheckedEffectComputationDAG stores one slot per member, including
-    // absent ports. Keep the member and final-stage checks on that slot.
-    if @strategy.checked_effect_source_at(owner.graph, index) is Some(source) {
-      guard @strategy.checked_effect_source_member(source) == index &&
-        @strategy.checked_effect_source_stage(source) == units - 1 else {
-        return Err(UnsupportedProgram)
-      }
-      source_task = @strategy.checked_effect_source_task(source)
-    }
-    // The same checked inventory owns both namespaces. A private Table input
-    // supplies an Effect root, never an ordinary Result or a send permission.
-    match @strategy.checked_effect_table_input_at(owner.graph, index) {
-      Some(source) => {
-        guard @syntax.effect_header_kind(header) == "store" &&
-          @syntax.effect_header_source_result(header) is None &&
-          @syntax.effect_header_source_table_input(header) is Some(_) &&
-          @strategy.checked_effect_table_input_member(source) == index &&
-          @strategy.checked_effect_table_input_stage(source) == units - 1 &&
-          source_task < 0 else {
-          return Err(UnsupportedProgram)
-        }
-        source_task = @strategy.checked_effect_table_input_task(source)
-      }
-      None =>
-        if @syntax.effect_header_source_result(header) is None ||
-          @syntax.effect_header_source_table_input(header) is Some(_) {
-          return Err(UnsupportedProgram)
-        }
-    }
-    if source_task < 0 {
-      return Err(UnsupportedProgram)
-    }
-    roots.push((name, source_task))
     let command = match
       @stage_results.effect_command_input_for_member(
         @stage_results.effect_static_candidate_command_inputs(
@@ -1137,5 +1096,5 @@ fn[T] client_effect_compilation_original_roots(
       }
     }
   }
-  Ok((roots, terminals))
+  Ok(terminals)
 }

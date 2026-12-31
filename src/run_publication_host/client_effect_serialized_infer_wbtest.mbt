@@ -703,8 +703,6 @@ test "one terminal Content producer keeps a plural Model inventory and rejects a
       limits.max_wire_bytes,
       limits.max_nodes,
       limits.max_depth,
-      true,
-      [],
       infers=[components[0], replacement],
       serialization=Some(component),
     )

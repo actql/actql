@@ -58,6 +58,7 @@ struct CheckedDAG {
   operations : Array[Array[TaskOperationRequirement]]
   numeric : Array[Array[TaskNumericObservation]]
   results : Array[CheckedResultOccurrence]
+  effect_members : Array[CheckedEffectMember]
 }
 
 ///|
@@ -67,8 +68,6 @@ struct CheckedDAG {
 struct CheckedEffectComputationDAG {
   candidate : @checked.EffectProgramStaticCandidate
   graph : CheckedDAG
-  sources : Array[CheckedEffectSourcePort?]
-  table_sources : Array[CheckedEffectTableInputPort?]
 }
 
 ///|
@@ -79,6 +78,20 @@ pub struct CheckedEffectSourcePort {
   stage : Int32
   task : Int32
   occurrence : @execution.ManagedResultOccurrence
+}
+
+///|
+/// The producer consumes the exact authored operand of this member.
+pub(all) enum CheckedEffectMemberInput {
+  ResultPort(CheckedEffectSourcePort)
+  TablePort(CheckedEffectTableInputPort)
+  NoRelation
+}
+
+///|
+pub struct CheckedEffectMember {
+  header : @syntax.EffectHeader
+  input : CheckedEffectMemberInput
 }
 
 ///|
@@ -163,23 +176,18 @@ pub fn prepare_checked_effect_computation_dag(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let sources = match
-    bind_checked_effect_source_ports(occurrences, expanded, logical.owners) {
+  let effect_members = match
+    bind_checked_effect_members(bindings, occurrences, expanded, logical.owners) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let table_sources = match
-    bind_checked_effect_table_inputs(bindings, expanded, logical.owners) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // Keep the original exported prefix and its original occurrences. Private
-  // Effect inputs remain only in `sources`, never in publication inventory.
+  // The original exported prefix is the public Result inventory.
   let graph = {
     ..expanded,
     results: Array::makei(exported, index => expanded.results[index]),
+    effect_members,
   }
-  Ok({ candidate, graph, sources, table_sources, })
+  Ok({ candidate, graph, })
 }
 
 ///|
@@ -232,18 +240,31 @@ fn bind_checked_effect_source_occurrences(
 }
 
 ///|
-fn bind_checked_effect_source_ports(
+fn bind_checked_effect_members(
+  bindings : @results.EffectResultBindings,
   occurrences : Array[CheckedResultOccurrence?],
   graph : CheckedDAG,
   owners : Array[@lower.BoundPrepared],
-) -> Result[Array[CheckedEffectSourcePort?], GraphIssue] {
-  let sources : Array[CheckedEffectSourcePort?] = []
-  for index in 0..<occurrences.length() {
-    match occurrences[index] {
-      None => sources.push(None)
+) -> Result[Array[CheckedEffectMember], GraphIssue] {
+  let incoming = @context.incoming_links_requirements(
+    @context.program_incoming_gates_owner(
+      @checked.incoming_gates(graph.program),
+    ),
+  )
+  let wiring = @context.program_incoming_wiring(incoming)
+  let members = Array(capacity=occurrences.length())
+  for index, selected in occurrences {
+    let binding = @results.effect_result_binding_at(bindings, index).unwrap()
+    let header = @results.effect_result_binding_header(binding)
+    let stage = @syntax.effect_header_stage(header)
+    let input = match selected {
       Some(original) => {
-        let stage = original.task
         let occurrence = original.occurrence
+        guard original.task == stage &&
+          @syntax.effect_header_source_table_input(header) is None &&
+          @results.effect_result_binding_table_input(binding) is None else {
+          return Err(ForeignEffectSource(index))
+        }
         let target = @ports.port_target(
           @execution.managed_result_occurrence_port(occurrence),
         )
@@ -255,18 +276,44 @@ fn bind_checked_effect_source_ports(
           physical_equal(task_owner, owner) else {
           return Err(ForeignEffectSource(index))
         }
-        sources.push(Some({ member_index: index, stage, task, occurrence, }))
+        ResultPort({ member_index: index, stage, task, occurrence, })
       }
+      None =>
+        match
+          bind_checked_effect_table_input(
+            binding, header, index, stage, wiring, graph, owners,
+          ) {
+          Ok(Some(port)) => TablePort(port)
+          Ok(None) => NoRelation
+          Err(issue) => return Err(issue)
+        }
     }
+    members.push({ header, input, })
   }
-  Ok(sources)
+  Ok(members)
+}
+
+///|
+pub fn CheckedDAG::effect_members(
+  self : CheckedDAG,
+) -> ArrayView[CheckedEffectMember] {
+  self.effect_members[:]
+}
+
+///|
+pub fn CheckedEffectMember::producer_task(self : CheckedEffectMember) -> Int32? {
+  match self.input {
+    ResultPort(port) => Some(port.task)
+    TablePort(port) => Some(port.task)
+    NoRelation => None
+  }
 }
 
 ///|
 pub fn checked_effect_source_count(
   value : CheckedEffectComputationDAG,
 ) -> Int32 {
-  value.sources.length()
+  value.graph.effect_members.length()
 }
 
 ///|
@@ -274,7 +321,7 @@ pub fn checked_effect_source_at(
   value : CheckedEffectComputationDAG,
   index : Int32,
 ) -> CheckedEffectSourcePort? {
-  value.sources.get(index).bind(source => source)
+  value.sources_at(index).bind(source => source)
 }
 
 ///|
@@ -338,7 +385,7 @@ pub fn checked_effect_run_owner(
 
 ///|
 pub fn checked_effect_run_source_count(value : CheckedEffectRunDAG) -> Int32 {
-  value.computation.sources.length()
+  checked_effect_source_count(value.computation)
 }
 
 ///|
@@ -346,7 +393,7 @@ pub fn checked_effect_run_source_at(
   value : CheckedEffectRunDAG,
   index : Int32,
 ) -> CheckedEffectSourcePort? {
-  value.computation.sources.get(index).bind(source => source)
+  checked_effect_source_at(value.computation, index)
 }
 
 ///|
@@ -942,6 +989,7 @@ fn prepare_checked_logical_dag_owned(
       end: @lower.node_count(@lower.bound_preparation(owners[unit])),
     }),
     task_outputs: [],
+    effect_members: [],
     data,
     supplied_slots,
     source_decisions: SourceDecisionsPending,
@@ -1127,6 +1175,7 @@ pub fn prepare_source_acquisition_task_projection(
     targets: [graph.targets[task]],
     task_inputs: [graph.task_inputs[task]],
     task_intervals: [graph.task_intervals[task]],
+    effect_members: [],
     task_outputs: [
       graph.task_outputs[task].filter(port => port is TaskNamedOutput(_)),
     ],

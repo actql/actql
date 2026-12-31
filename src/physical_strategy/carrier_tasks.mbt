@@ -673,6 +673,7 @@ fn expand_internal_carrier_tasks_with_work(
     targets,
     task_inputs,
     task_intervals,
+    effect_members: [],
     task_outputs: index_checked_task_outputs(
       owners.length(),
       data,

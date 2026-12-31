@@ -56,14 +56,11 @@ pub fn issue_prepared_client_task_plan_graph(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
+  if @strategy.graph_program_has_effects(value.graph) {
+    return Err(UnsupportedGraph)
+  }
   issue_client_task_plan_graph(
-    value,
-    sequence_limits,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    false,
-    [],
+    value, sequence_limits, max_wire_bytes, max_nodes, max_depth,
   )
 }
 
@@ -78,14 +75,15 @@ pub fn issue_prepared_client_composed_task_plan_graph(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
+  if @strategy.graph_program_has_effects(value.graph) {
+    return Err(UnsupportedGraph)
+  }
   issue_client_task_plan_graph(
     value,
     sequence_limits,
     max_wire_bytes,
     max_nodes,
     max_depth,
-    false,
-    [],
     infer=Some(infer),
     serialization=infer.serialization.map(
       client_borrowed_serialization_task_component,
@@ -133,6 +131,9 @@ fn issue_client_multi_infer_task_plan_graph(
   (ClientTaskPlanGraph, ClientSerializationPlanGraph?),
   ClientTaskPlanGraphIssue,
 ] {
+  if @strategy.graph_program_has_effects(value.graph) {
+    return Err(UnsupportedGraph)
+  }
   guard prepared_client_composed_infer_occurrences(value) is Some(occurrences) &&
     !occurrences.is_empty() &&
     occurrences.length() == components.length() else {
@@ -164,15 +165,7 @@ fn issue_client_multi_infer_task_plan_graph(
       }
   }
   issue_bound_client_task_plan_graph(
-    value,
-    sequence_limits,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    false,
-    [],
-    components,
-    bindings,
+    value, sequence_limits, max_wire_bytes, max_nodes, max_depth, components, bindings,
     serialization,
   ).map(graph => {
     (graph, serialization.map(component => component.serialization))
@@ -476,8 +469,6 @@ fn issue_client_task_plan_graph(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  effects : Bool,
-  effect_roots : Array[(String, Int32)],
   infer~ : ClientInferPlanGraph? = None,
   infers~ : Array[ClientInferPlanGraph] = [],
   serialization~ : ClientSerializationTaskComponent? = None,
@@ -494,8 +485,8 @@ fn issue_client_task_plan_graph(
   }
   prepare_client_task_model_bindings(value, components).bind(bindings => {
     issue_bound_client_task_plan_graph(
-      value, sequence_limits, max_wire_bytes, max_nodes, max_depth, effects, effect_roots,
-      components, bindings, serialization,
+      value, sequence_limits, max_wire_bytes, max_nodes, max_depth, components, bindings,
+      serialization,
     )
   })
 }
@@ -507,25 +498,17 @@ fn issue_bound_client_task_plan_graph(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  effects : Bool,
-  effect_roots : Array[(String, Int32)],
   components : Array[ClientInferPlanGraph],
   bindings : ClientTaskModelBindings,
   serialization : ClientSerializationTaskComponent?,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
   let graph = value.graph
   let count = @strategy.graph_task_count(graph)
+  let effect_members = graph.effect_members()
   if count == 0 ||
     count > max_nodes ||
-    (
-      @strategy.graph_result_count(graph) == 0 &&
-      (
-        !effects ||
-        !@strategy.graph_program_has_effects(graph) ||
-        effect_roots.is_empty()
-      )
-    ) ||
-    (@strategy.graph_program_has_effects(graph) && !effects) ||
+    (@strategy.graph_result_count(graph) == 0 && effect_members.is_empty()) ||
+    (@strategy.graph_program_has_effects(graph) && effect_members.is_empty()) ||
     !client_task_plan_inputs_plannable(value, components) ||
     bindings.models.length() != components.length() ||
     !components.all(component => {
@@ -550,7 +533,7 @@ fn issue_bound_client_task_plan_graph(
         Some(model) =>
           components.any(candidate => physical_equal(model, candidate))
         None =>
-          (effects && components.is_empty()) ||
+          (!effect_members.is_empty() && components.is_empty()) ||
           components.any(model => {
             model.serialization is Some(content) &&
             physical_equal(original, content)
@@ -868,13 +851,14 @@ fn issue_bound_client_task_plan_graph(
         for root in roots {
           @canonical.emit_value(root, writer)
         }
-        for (name, task) in effect_roots {
-          guard fragments.get(task) is Some(fragment) else {
+        for effect in effect_members {
+          guard effect.producer_task() is Some(task) &&
+            fragments.get(task) is Some(fragment) else {
             return Err(InvalidEdge)
           }
           emit_client_compilation_effect_root(
             writer,
-            name,
+            @syntax.effect_header_id(effect.header),
             fragment.node_id,
             fragment.output_port,
           )

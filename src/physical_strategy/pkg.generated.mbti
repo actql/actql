@@ -13,6 +13,7 @@ import {
   "actql/actql/query_planning",
   "actql/actql/relation_results",
   "actql/actql/sourceview_resolution",
+  "actql/actql/stage_syntax",
   "moonbitlang/core/debug",
 }
 
@@ -238,6 +239,7 @@ pub fn CheckedDAG::data_at(Self, Int32) -> DataEdge?
 pub fn CheckedDAG::data_count(Self) -> Int32
 pub fn CheckedDAG::data_iter(Self) -> Iter[DataEdge]
 pub fn CheckedDAG::direct_source_decision(Self, Int32) -> Result[SourceDecision, SourceDecisionIssue]
+pub fn CheckedDAG::effect_members(Self) -> ArrayView[CheckedEffectMember]
 pub fn CheckedDAG::input_counts_at(Self, Int32) -> Int32?
 pub fn CheckedDAG::input_counts_count(Self) -> Int32
 pub fn CheckedDAG::input_counts_iter(Self) -> Iter[Int32]
@@ -278,6 +280,18 @@ pub fn CheckedEffectComputationDAG::sources_iter(Self) -> Iter[CheckedEffectSour
 pub fn CheckedEffectComputationDAG::table_sources_at(Self, Int32) -> CheckedEffectTableInputPort??
 pub fn CheckedEffectComputationDAG::table_sources_count(Self) -> Int32
 pub fn CheckedEffectComputationDAG::table_sources_iter(Self) -> Iter[CheckedEffectTableInputPort?]
+
+pub struct CheckedEffectMember {
+  header : @stage_syntax.EffectHeader
+  input : CheckedEffectMemberInput
+}
+pub fn CheckedEffectMember::producer_task(Self) -> Int32?
+
+pub(all) enum CheckedEffectMemberInput {
+  ResultPort(CheckedEffectSourcePort)
+  TablePort(CheckedEffectTableInputPort)
+  NoRelation
+}
 
 pub struct CheckedEffectRunDAG {
   computation : CheckedEffectComputationDAG

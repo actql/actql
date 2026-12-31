@@ -226,17 +226,15 @@ pub fn checked_effect_preview_member_indexes(
   }
   let stage = @effect_binding.effect_program_run_preview_stage(preview)
   let identity = @effect_binding.effect_program_run_preview_identity(preview)
-  let headers = @checked.effect_program_static_headers(
-    @effect_binding.effect_program_run_static_candidate(run.run),
-  )
+  let members = run.computation.graph_value().effect_members()
   let mut remaining = max_work
   let member_indexes : Map[String, Int32] = Map([])
-  for index in 0..<@syntax.effect_header_count(headers) {
+  for index, effect in members {
     if remaining == 0 {
       return Err(PreviewWorkLimit)
     }
     remaining -= 1
-    let header = @syntax.effect_header_at(headers, index).unwrap()
+    let header = effect.header
     if @syntax.effect_header_stage(header) == stage {
       member_indexes[@syntax.effect_header_id(header)] = index
     }
@@ -253,13 +251,11 @@ pub fn checked_effect_preview_member_indexes(
     guard member_indexes.get(id) is Some(index) else {
       return Err(ForeignCandidate)
     }
-    let source = run.computation.sources_at(index).bind(value => value)
-    let table = run.computation.table_sources_at(index).bind(value => value)
     let expected = @publication.effect_preview_member_relation_source(
       identity, preview_index,
     )
-    match (source, table) {
-      (Some(source), None) =>
+    match members[index].input {
+      @graph.ResultPort(source) =>
         if expected !=
           Some(
             @publication.Result(
@@ -268,7 +264,7 @@ pub fn checked_effect_preview_member_indexes(
           ) {
           return Err(ForeignCandidate)
         }
-      (None, Some(table)) =>
+      @graph.TablePort(table) =>
         if expected !=
           Some(
             @publication.TableInput(
@@ -281,8 +277,10 @@ pub fn checked_effect_preview_member_indexes(
           ) {
           return Err(ForeignCandidate)
         }
-      (None, None) => if expected is Some(_) { return Err(ForeignCandidate) }
-      _ => return Err(ForeignCandidate)
+      @graph.NoRelation =>
+        if expected is Some(_) {
+          return Err(ForeignCandidate)
+        }
     }
     indexes.push(index)
   }

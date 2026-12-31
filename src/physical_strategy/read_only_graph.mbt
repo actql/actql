@@ -249,7 +249,7 @@ pub fn CheckedEffectComputationDAG::graph_value(
 pub fn CheckedEffectComputationDAG::sources_count(
   self : CheckedEffectComputationDAG,
 ) -> Int32 {
-  self.sources.length()
+  self.graph.effect_members.length()
 }
 
 ///|
@@ -257,21 +257,35 @@ pub fn CheckedEffectComputationDAG::sources_at(
   self : CheckedEffectComputationDAG,
   index : Int32,
 ) -> CheckedEffectSourcePort?? {
-  self.sources.get(index)
+  self.graph.effect_members
+  .get(index)
+  .map(effect => {
+    match effect.input {
+      ResultPort(port) => Some(port)
+      TablePort(_) | NoRelation => None
+    }
+  })
 }
 
 ///|
 pub fn CheckedEffectComputationDAG::sources_iter(
   self : CheckedEffectComputationDAG,
 ) -> Iter[CheckedEffectSourcePort?] {
-  self.sources.iter()
+  self.graph.effect_members
+  .iter()
+  .map(effect => {
+    match effect.input {
+      ResultPort(port) => Some(port)
+      TablePort(_) | NoRelation => None
+    }
+  })
 }
 
 ///|
 pub fn CheckedEffectComputationDAG::table_sources_count(
   self : CheckedEffectComputationDAG,
 ) -> Int32 {
-  self.table_sources.length()
+  self.graph.effect_members.length()
 }
 
 ///|
@@ -279,14 +293,28 @@ pub fn CheckedEffectComputationDAG::table_sources_at(
   self : CheckedEffectComputationDAG,
   index : Int32,
 ) -> CheckedEffectTableInputPort?? {
-  self.table_sources.get(index)
+  self.graph.effect_members
+  .get(index)
+  .map(effect => {
+    match effect.input {
+      TablePort(port) => Some(port)
+      ResultPort(_) | NoRelation => None
+    }
+  })
 }
 
 ///|
 pub fn CheckedEffectComputationDAG::table_sources_iter(
   self : CheckedEffectComputationDAG,
 ) -> Iter[CheckedEffectTableInputPort?] {
-  self.table_sources.iter()
+  self.graph.effect_members
+  .iter()
+  .map(effect => {
+    match effect.input {
+      TablePort(port) => Some(port)
+      ResultPort(_) | NoRelation => None
+    }
+  })
 }
 
 ///|

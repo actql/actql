@@ -847,8 +847,6 @@ test "keyed Model whole graph preserves one imported Result from two original So
       1000000,
       100000,
       100,
-      false,
-      [],
       infer=Some(graph),
     ) {
     Ok(_) => ()
@@ -946,8 +944,6 @@ test "joined keyed Result graph refuses foreign owner and invalid original Model
       1000000,
       100000,
       100,
-      false,
-      [],
       infer=Some(component),
     )
     is Err(UnsupportedGraph),

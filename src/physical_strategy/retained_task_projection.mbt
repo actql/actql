@@ -119,6 +119,7 @@ fn prepare_retained_task_projection_owned(
     task_intervals: selected.map(index => original.task_intervals[index]),
     source_decisions: source_decisions_for_projection(original),
     data,
+    effect_members: [],
     task_outputs,
     serialization_models: original.serialization_models,
     model_content_inputs,
@@ -142,13 +143,11 @@ pub fn prepare_retained_effect_task_projection(
     original.captured_prefix != 1 ||
     original.results.length() != 1 ||
     original.results[0].task != 1 ||
-    checked.computation.sources.length() != 1 ||
-    checked.computation.table_sources.length() != 1 ||
-    checked.computation.table_sources[0] is Some(_) ||
-    checked.computation.sources[0] is None {
+    original.effect_members.length() != 1 {
     return Err(UnsupportedGraph)
   }
-  if checked.computation.sources[0].unwrap().task != 1 {
+  guard original.effect_members[0].input is ResultPort(source) &&
+    source.task == 1 else {
     return Err(UnsupportedGraph)
   }
   let projection = match prepare_retained_task_projection_owned(original, 1) {

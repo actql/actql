@@ -187,6 +187,10 @@ test "private intermediate Effect input retains its exact task without a public 
   let input = @strategy.checked_effect_source_at(effects, 0).unwrap()
   assert_eq(@strategy.checked_effect_source_stage(input), 0)
   let task = @strategy.checked_effect_source_task(input)
+  let effects_in_graph = graph.effect_members()
+  assert_eq(effects_in_graph.length(), 1)
+  assert_eq(@syntax.effect_header_id(effects_in_graph[0].header), "save")
+  assert_eq(effects_in_graph[0].producer_task(), Some(task))
   assert_eq(@strategy.graph_task_target(graph, task), Some(@pipeline.Step(1)))
   assert_eq(
     @strategy.graph_stage_target_task(graph, 0, @pipeline.Step(1)),

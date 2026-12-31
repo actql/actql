@@ -452,8 +452,8 @@ fn measure_prepared_client_compilation_construction_owned(
   let effect_plans : Array[(String, String)] = []
   let mut effect_targets = None
   if effect is Some(original) {
-    let (roots, terminals) = match
-      client_effect_compilation_original_roots(original, max_nodes, terminal => {
+    let terminals = match
+      client_effect_compilation_terminals(original, max_nodes, terminal => {
         Ok(terminal)
       }) {
       Ok(value) => value
@@ -471,14 +471,20 @@ fn measure_prepared_client_compilation_construction_owned(
         // emission; keep its independent temporary parser/tree and text.
         results.push(geometry.usage)
       }
-      for (name, task) in roots {
-        guard outputs.get(task) is Some((node, port, _)) else {
+      for effect in value.graph.effect_members() {
+        guard effect.producer_task() is Some(task) &&
+          outputs.get(task) is Some((node, port, _)) else {
           return Err(TaskGraph(InvalidEdge))
         }
         let writer = @encode.construction_measuring_writer(
           max_wire_bytes, max_nodes, max_depth,
         )
-        emit_client_compilation_effect_root(writer, name, node, port)
+        emit_client_compilation_effect_root(
+          writer,
+          @syntax.effect_header_id(effect.header),
+          node,
+          port,
+        )
         graph_roots.push(finish_client_compilation_measurement(writer))
       }
       // Fixed-length placeholders are emitted only into measuring writers.
