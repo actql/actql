@@ -21,6 +21,7 @@ import {readOriginalModelCalls} from './fixtures/committed-model-settlement.fixt
 import {readJoinedModelLease} from './fixtures/installed-dependent-model.fixture.mjs';
 import {modelObservationPolicy} from './fixtures/native-file-model-effect-policy.mjs';
 import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
+import {assertSavedRunReread, savedRunState} from './fixtures/saved-run-state.fixture.mjs';
 import {withHeldNativePublicationLock} from './fixtures/native-publication-lock.fixture.mjs';
 import providerCases from './fixtures/installed-engine-csv-provider-cases.json' with {type: 'json'};
 import matrix from './fixtures/installed-run-shape-cases.json' with {type: 'json'};
@@ -390,17 +391,6 @@ function journalCounts(journal: string) {
 function terminal(state: State) {
   return {runId: state.run_id, status: state.status, stop: state.control?.physical_stop,
     available: state.result_available, error: state.terminal_error};
-}
-
-function savedRunState(journal: string, runId: string): State {
-  const database = new DatabaseSync(journal, {readOnly: true});
-  try {
-    const saved = database.prepare(`SELECT json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'),
-    '$.state') AS wire FROM actql_records WHERE namespace='client_submitted_intents' AND
-    json_extract(json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.state'), '$.run_id')=?`).all(runId);
-    assert.equal(saved.length, 1);
-    return JSON.parse(String(saved[0].wire));
-  } finally {database.close();}
 }
 
 function savedTerminal(journal: string, runId: string) {
@@ -1063,9 +1053,13 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       rows = await nativeRows('first-published-result', state.run_id);
       namedRows = await nativeNamedRows('first-published-result', state.run_id);
     }
-    const cold = entry === 'cli' ? {state: await native('cold', 'status', state.run_id, '--json'),
-      rows: await nativeRows('cold-result', state.run_id), namedRows: await nativeNamedRows('cold-result', state.run_id)}
-      : await sdk(naming ? 'named-cold' : 'cold', 'cold');
+    const cold = entry === 'cli' ? await (async () => {
+      const original = 'resultName' in testCase ? savedRunState(journal, state.run_id) : undefined;
+      const observed = await native('cold', 'status', state.run_id, '--json');
+      if (original) assertSavedRunReread(journal, original, observed, [resultName, ...additionalResultNames]);
+      return {state: observed, rows: await nativeRows('cold-result', state.run_id),
+        namedRows: await nativeNamedRows('cold-result', state.run_id)};
+    })() : await sdk(naming ? 'named-cold' : 'cold', 'cold');
     if (entry === 'cli' && testCase.name === 'c-m0-w0' && !crossCheck) {
       await retainReference(ref);
       await rejectForeignReconciliation(ref, state.run_id);
@@ -1087,7 +1081,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     }
     assert.deepEqual(terminal(cold.state), {runId: report.runId, status: 'succeeded', stop: 'confirmed',
       available: true, error: undefined});
-    if ('resultName' in testCase) assert.equal(cold.state.revision, state.revision);
+    if (entry !== 'cli' && 'resultName' in testCase) assert.equal(cold.state.revision, state.revision);
     assert.deepEqual(cold.rows, rows);
     assert.deepEqual(namedRows ?? {}, expectedNamedResults);
     assert.deepEqual(cold.namedRows ?? {}, expectedNamedResults);

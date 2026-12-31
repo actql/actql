@@ -51,6 +51,7 @@ import {checkProjectFileModelApproval, checkJoinedHttpsSecondLease, checkOrdered
   type JoinedModelPhase} from './fixtures/installed-dependent-model.fixture.mjs';
 import {requireDeclaredModelResultPort} from './fixtures/native-model-custody-observation.mjs';
 import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
+import {assertSavedRunReread, assertSourceAvailability, savedRunState} from './fixtures/saved-run-state.fixture.mjs';
 import {modelObservationPolicy} from './fixtures/native-file-model-effect-policy.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {nativeOrderedMockModelDeleteFixture} from './native-project-configuration-fixture.mjs';
@@ -667,34 +668,6 @@ function assertColdSourceRun(original: string, observed: string, names: readonly
   const before: RunState = JSON.parse(originalState);
   const after: RunState = JSON.parse(observedState);
   assertSourceAvailability(before, after, names, verifyAvailability);
-}
-
-function assertSourceAvailability(before: RunState, after: RunState, names: readonly string[], verifyAvailability: boolean) {
-  const results = names.toSorted();
-  function assertAvailability(state: RunState) {
-    const {next_action, result_available: available, result_availability, revision, updated_at, ...run} = state;
-    assert.deepEqual(next_action, {kind: available ? 'read_result' : 'refresh_availability', results});
-    assert.deepEqual(Object.keys(result_availability).sort(), results);
-    for (const name of results) {
-      assert.deepEqual(result_availability[name], {
-        observed_at: updated_at,
-        state: available ? 'available' : 'unknown',
-        reason: available ? 'confirmed_present' : 'verification_pending',
-      });
-    }
-    return {run, revision, updated_at};
-  }
-  const previous = assertAvailability(before);
-  const current = assertAvailability(after);
-  assert.deepEqual(current.run, previous.run, 'Cold reading keeps the same terminal Run and control state');
-  if (verifyAvailability || before.result_available) assert.equal(after.result_available, true);
-  const refreshed = after.result_available && !before.result_available;
-  assert.equal(current.revision, previous.revision + (refreshed ? 1 : 0));
-  if (refreshed) {
-    assert(Date.parse(current.updated_at) >= Date.parse(previous.updated_at));
-  } else {
-    assert.equal(current.updated_at, previous.updated_at);
-  }
 }
 
 async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false, preferBroadForSecond = false}: {
@@ -7156,7 +7129,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             const state: RunState = result.value;
             assert.deepEqual([state.status, state.control?.physical_stop, state.checkpoint],
               ['succeeded', 'confirmed', undefined], JSON.stringify(state));
-            return {pid: result.pid, runId: state.run_id, revision: state.revision};
+            return {pid: result.pid, runId: state.run_id};
           })();
           const {run, runDefinitionCid} = retainedRun(started.runId);
           assert.equal(run.physical_start_claimed, true);
@@ -7170,15 +7143,16 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             if (entry === 'sdk') {
               const result = await sdk('read-empty-result', reference);
               assert.deepEqual(result.value, started.sdk);
-              return {pids: [result.pid], rows: result.value.rows};
+              return {pids: [result.pid], rows: result.value.rows, revision: result.value.revision};
             }
+            const original = savedRunState(journal, started.runId);
             const status = await native('status', started.runId, '--json');
             const state: RunState = status.value;
-            assert.deepEqual([state.run_id, state.revision, state.status, state.control?.physical_stop,
-              state.result_available, state.checkpoint],
-              [started.runId, started.revision, 'succeeded', 'confirmed', true, undefined]);
+            assertSavedRunReread(journal, original, state, ['answer']);
+            assert.deepEqual([state.run_id, state.status, state.control?.physical_stop,
+              state.result_available, state.checkpoint], [started.runId, 'succeeded', 'confirmed', true, undefined]);
             const result = await native('result', started.runId, '--result', 'answer', '--format', 'jsonl');
-            return {pids: [status.pid, result.pid], rows: [result.value]};
+            return {pids: [status.pid, result.pid], rows: [result.value], revision: state.revision};
           })();
           assert.equal(new Set([started.pid, ...cold.pids]).size, 1 + cold.pids.length);
           assert.equal(cold.rows.length, 1);
@@ -7198,7 +7172,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           await checkUnwritten();
           assert.ifError(failure);
           assert.deepEqual({modelSends: modelSends - before, restGets}, {modelSends: 0, restGets: 0});
-          report.push({case: 'values-empty-result-model', entry, runId: started.runId, revision: started.revision,
+          report.push({case: 'values-empty-result-model', entry, runId: started.runId, revision: cold.revision,
             submitPid: started.pid, coldPids: cold.pids, contentCid: emptyCid, publicationReceiptCid: published.receiptCid,
             rowCount: 0, sizeBytes: 0, physicalStop: 'confirmed', modelSends: 0, additionalStarts: 0});
           continue;
