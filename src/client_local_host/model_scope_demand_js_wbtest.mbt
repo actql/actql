@@ -1,4 +1,83 @@
 ///|
+priv enum TestNodeModelModule {
+  TestNodeSourceFreeModule(ClientInstalledManagedSourceFreePreparation)
+  TestNodeCapturedModule(ClientInstalledManagedCapturePlan)
+}
+
+///|
+// Exercise the installed layout check and the same Plan entrances called by
+// the Host. No additional Node-only Plan constructor is needed in the runtime.
+fn[I] prepare_request_node_model_plan_fixture(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  selected_module : TestNodeModelModule,
+  request : @publication_host.ClientRequestIdentity,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  occurrence : @publication_host.ClientInferOccurrence,
+  graph : @publication_host.ClientInferPlanGraph,
+  model_limits : @resources.LedgerLimits,
+  layout : @publication_host.ClientNodeModelPreparationLayout?,
+  installation : @environment.ModelResponseProfileInstallation,
+  runtime_artifact_cid : String,
+  layout_artifact_cid : String,
+  probability : @environment.DecisionProbabilityProfile?,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  bootstrap~ : (Int64, Int64)? = None,
+) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
+  match
+    @publication_host.check_client_node_model_preparation_layout(
+      layout, graph, installation, runtime_artifact_cid, layout_artifact_cid, probability,
+    ) {
+    Err(issue) => return Err(ModelLayout(issue))
+    Ok(_) => ()
+  }
+  guard layout is Some(layout) else {
+    return Err(ModelLayout(@publication_host.Unavailable))
+  }
+  match selected_module {
+    TestNodeSourceFreeModule(original) =>
+      prepare_request_model_source_free_plan(
+        owner,
+        input,
+        original,
+        request,
+        compiled,
+        definition,
+        occurrence,
+        graph,
+        model_limits,
+        layout.retained_bytes,
+        layout.execution_bytes,
+        max_reservations,
+        max_holdings,
+        max_delegations,
+        bootstrap~,
+      )
+    TestNodeCapturedModule(original) =>
+      prepare_request_model_capture_plan(
+        owner,
+        input,
+        original,
+        request,
+        compiled,
+        definition,
+        occurrence,
+        graph,
+        model_limits,
+        layout.retained_bytes,
+        layout.execution_bytes,
+        max_reservations,
+        max_holdings,
+        max_delegations,
+        bootstrap~,
+      )
+  }
+}
+
+///|
 test "Node Model demand retains distinct original bootstrap and complete read overlap" {
   let model = effect_model_plan_limits
   let ordinary = client_local_preparation_initial_limits(
@@ -36,10 +115,10 @@ test "Node Model demand retains distinct original bootstrap and complete read ov
 test "same Request Model Scope uses configured planning demand and keeps original cleanup" {
   let (f, selected_module, prefix) = request_node_model_plan_inputs()
   let layout = request_node_model_layout_declaration(f.graph)
-  let plan = prepare_request_node_model_source_free_plan(
+  let plan = prepare_request_node_model_plan_fixture(
     f.parent,
     f.input,
-    selected_module,
+    TestNodeSourceFreeModule(selected_module),
     f.request,
     f.compiled,
     f.definition,
@@ -117,10 +196,10 @@ test "Node Model Plan keeps the exact physical component limits on its same clai
     retained_bytes: support.adapter_holding_bytes.to_int64(),
     execution_bytes: support.adapter_workspace_bytes.to_int64(),
   }).unwrap()
-  let plan = prepare_request_node_model_source_free_plan(
+  let plan = prepare_request_node_model_plan_fixture(
     f.parent,
     f.input,
-    selected_module,
+    TestNodeSourceFreeModule(selected_module),
     f.request,
     f.compiled,
     f.definition,
@@ -224,10 +303,10 @@ test "Node Model physical layout exact minimum admits while one-short and foreig
       { ..exact, parameter_values_cid: "sha256:" + "f".repeat(64), },
     ] {
     assert_true(
-      prepare_request_node_model_source_free_plan(
+      prepare_request_node_model_plan_fixture(
         f.parent,
         f.input,
-        selected_module,
+        TestNodeSourceFreeModule(selected_module),
         f.request,
         f.compiled,
         f.definition,
@@ -259,10 +338,10 @@ test "Node Model physical layout exact minimum admits while one-short and foreig
     })
     is None,
   )
-  let plan = prepare_request_node_model_source_free_plan(
+  let plan = prepare_request_node_model_plan_fixture(
     f.parent,
     f.input,
-    selected_module,
+    TestNodeSourceFreeModule(selected_module),
     f.request,
     f.compiled,
     f.definition,
