@@ -288,6 +288,15 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
     run, prepared, request,
   ).unwrap()
   assert_true(physical_equal(capture_plan, plan))
+  let checked = @publication_host.prepared_client_graph(prepared)
+  assert_false(physical_equal(capture_plan.graph, checked))
+  assert_true(
+    physical_equal(
+      @strategy.graph_program(capture_plan.graph),
+      @strategy.graph_program(checked),
+    ),
+  )
+  assert_true(capture_plan.graph.bound_source_decisions() is Ok(_))
   // A cold receiver binds the original envelope in this plan, even when
   // another pending envelope carries the same checked request and amounts.
   let repeated = installed_pending_query_fixture(pending)
@@ -329,6 +338,13 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
   assert_true(physical_equal(selected, requirement))
   assert_true(physical_equal(envelope, capacity))
   assert_eq(scratch, 2048L)
+  let foreign_prepared = installed_source_read_prepared_fixture()
+  assert_true(
+    prepared_installed_catalog_query_inputs(
+      capture_plan, foreign_prepared, contracts, source_query_original_values, source_query_original_fragment,
+    )
+    is None,
+  )
   let ledger = installed_managed_catalog_query_ledger(
     run, prepared, request, capture_plan,
   ).unwrap()

@@ -1590,9 +1590,10 @@ fn installed_capture_plan_matches_catalog_queries(
 ) -> Bool {
   let graph = @publication_host.prepared_client_graph(prepared)
   physical_equal(plan.prepared, prepared) &&
-  physical_equal(plan.graph, graph) &&
+  physical_equal(@strategy.graph_program(plan.graph), @strategy.graph_program(graph)) &&
+  plan.graph.bound_source_decisions() is Ok(_) &&
   plan.captures.length() == plan.transport_execution_bytes.length() &&
-  plan.sequences.length() == @strategy.graph_task_count(graph) &&
+  plan.sequences.length() == @strategy.graph_task_count(plan.graph) &&
   !plan.captures.is_empty() &&
   plan.captures.all(capacity => {
     !capacity.original_input &&
