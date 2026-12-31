@@ -420,12 +420,10 @@ pub fn prepared_installed_effect_managed_whole_source(
   ),
   ClientInstalledManagedRunIssue,
 ] {
-  guard plan.whole_sources.get(occurrence) is Some(Some((_, source))) &&
-    plan.graph.direct_source_decision(occurrence) is Ok(decision) &&
-    decision.matches_whole_read(source.original) else {
-    return Err(ForeignOriginal)
+  match prepared_installed_effect_saved_source_receiver(plan, occurrence) {
+    Ok(RestoredWhole(source)) => Ok((source.original, source.acquisition, source))
+    _ => Err(ForeignOriginal)
   }
-  Ok((source.original, source.acquisition, source))
 }
 
 ///|

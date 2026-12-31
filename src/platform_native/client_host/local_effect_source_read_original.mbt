@@ -630,7 +630,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
           selected.source_read_declaration(),
           run,
           plan,
-          prepared,
           request,
           ledger,
           live,

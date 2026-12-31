@@ -15,7 +15,29 @@ test "saved Model Project selection must survive input binding without fallback"
 ///|
 test "saved Effect Model Query holdings keep the original Run and occurrence" {
   let definition = "sha256:" + "1".repeat(64)
-  let requirement = "sha256:" + "2".repeat(64)
+  let declaration = relation_snapshot_fixture_declaration()
+  let prepared = relation_snapshot_fixture_program(declaration)
+  let (_, checked, _) = relation_snapshot_fixture_input(prepared, declaration)
+  let capacity = @local.installed_pending_query_capture_capacity(
+    checked, 0L, 0L,
+  ).unwrap()
+  let requirement = @planning.query_requirement_cid(checked)
+  let read = (body, binding, fund) => {
+    read_recovered_model_file_snapshot(
+      body,
+      binding,
+      @local.RestoredQuery(checked, capacity),
+      None,
+      fund,
+    ).bind(received => {
+      guard received is QueryModelFileSnapshot(snapshot, original, receiver) &&
+        physical_equal(original, checked) &&
+        physical_equal(receiver, capacity) else {
+        return Err(@local.ClientSourceCaptureIssue::BindingMismatch)
+      }
+      Ok(snapshot)
+    })
+  }
   let body = (index, rows) => {
     @utf8.encode(
       (
@@ -46,13 +68,8 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
       Err(BindingMismatch)
     }
   }
-  let left = read_waiting_model_query_source(first, definition + "/0", 1, fund).unwrap()
-  let right = read_waiting_model_query_source(
-    second,
-    definition + "/1",
-    1,
-    fund,
-  ).unwrap()
+  let left = read(first, definition + "/0", fund).unwrap()
+  let right = read(second, definition + "/1", fund).unwrap()
   assert_eq(left.binding, definition + "/0")
   assert_eq(left.requirement_cid, requirement)
   assert_eq(left.rows, ["first"])
@@ -85,29 +102,23 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
       )
     }
   }
+  assert_true(read(second, definition + "/0", fund) is Err(BindingMismatch))
   assert_true(
-    read_waiting_model_query_source(second, definition + "/0", 1, fund)
-    is Err(BindingMismatch),
+    read(first, "sha256:" + "3".repeat(64) + "/0", fund) is Err(BindingMismatch),
   )
   assert_true(
-    read_waiting_model_query_source(
-      first,
-      "sha256:" + "3".repeat(64) + "/0",
-      1,
-      fund,
-    )
-    is Err(BindingMismatch),
-  )
-  assert_true(
-    read_waiting_model_query_source(first, definition + "/0", 1, (_, _, _) => {
+    read(first, definition + "/0", (_, _, _) => {
       Err(RecoveryWorkFunding(Preparation(Resource(ExecutionLimit))))
     })
     is Err(RecoveryWorkFunding(Preparation(Resource(ExecutionLimit)))),
   )
   assert_true(
-    read_waiting_model_query_source(body(0, "[42]"), definition + "/0", 1, fund)
-    is Err(BindingMismatch),
+    read(body(0, "[42]"), definition + "/0", fund) is Err(BindingMismatch),
   )
+  let foreign = @utf8.encode(
+    @utf8.decode(first).replace(old=requirement, new="sha256:" + "2".repeat(64)),
+  )
+  assert_true(read(foreign, definition + "/0", fund) is Err(BindingMismatch))
 }
 
 ///|

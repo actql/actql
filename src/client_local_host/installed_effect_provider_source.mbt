@@ -34,17 +34,54 @@ pub fn prepared_installed_effect_source_occurrences(
 }
 
 ///|
+/// A saved Source can enter only the receiver of its original bound read.
+pub(all) enum ClientSavedSourceReceiver {
+  RestoredWhole(ClientInstalledWholeSourceCapacity)
+  RestoredQuery(@planning.QueryRequirement, ClientInstalledCaptureCapacity)
+}
+
+///|
+/// Borrow the checked receipt receiver without opening any physical provider.
+pub fn prepared_installed_effect_saved_source_receiver(
+  plan : ClientInstalledEffectManagedPlan,
+  occurrence : Int32,
+) -> Result[ClientSavedSourceReceiver, ClientInstalledManagedRunIssue] {
+  guard plan.graph.direct_source_decision(occurrence) is Ok(decision) else {
+    return Err(ForeignOriginal)
+  }
+  match decision.delivery {
+    @graph.Completed(_, _) => {
+      guard installed_effect_source_capture_index(plan, occurrence)
+        is Some(index) &&
+        plan.captures.get(index) is Some(capacity) &&
+        installed_pending_query_original(decision, capacity.requirement)
+        is Some(_) else {
+        return Err(ForeignOriginal)
+      }
+      Ok(RestoredQuery(capacity.requirement, capacity))
+    }
+    @graph.Supply(_) | @graph.OrderedCandidate(_) => {
+      guard plan.whole_sources.get(occurrence) is Some(Some((_, capacity))) &&
+        decision.matches_whole_read(capacity.original) else {
+        return Err(ForeignOriginal)
+      }
+      Ok(RestoredWhole(capacity))
+    }
+    @graph.Lookup(_, _, _) => Err(ForeignOriginal)
+  }
+}
+
+///|
 /// Borrow the Query original for either a Row or native capture slot. Whole
 /// inputs retain their distinct acquisition; this observation grants no read.
 pub fn prepared_installed_effect_managed_query_requirement(
   plan : ClientInstalledEffectManagedPlan,
   occurrence : Int32,
 ) -> Result[@planning.QueryRequirement, ClientInstalledManagedRunIssue] {
-  guard installed_effect_source_capture_index(plan, occurrence) is Some(index) &&
-    plan.captures.get(index) is Some(capacity) else {
-    return Err(ForeignOriginal)
+  match prepared_installed_effect_saved_source_receiver(plan, occurrence) {
+    Ok(RestoredQuery(requirement, _)) => Ok(requirement)
+    _ => Err(ForeignOriginal)
   }
-  Ok(capacity.requirement)
 }
 
 ///|

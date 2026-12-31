@@ -466,6 +466,8 @@ pub fn client_request_preparation_control_capacity(ClientLocalResourcePolicy) ->
 
 pub fn[I] client_request_whole_file_source(ClientRequestWholeFileInput[I]) -> @sourceview_resolution.SourceAcquisition
 
+pub fn client_saved_query_source_export_limits(@execution_query.CapturedInputSource, @query_planning.QueryRequirement) -> Result[@run_publication_host.PublicationOutputExportLimits, ClientSourceCaptureIssue]
+
 pub fn client_selected_model_sequence_matches(@run_publication_host.ClientInferOccurrence, @execution_relation.GeneratedSequence) -> Bool
 
 pub fn client_serialization_prefix_capacity(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
@@ -1537,6 +1539,8 @@ pub fn prepared_installed_effect_managed_source(ClientInstalledEffectManagedPlan
 pub fn prepared_installed_effect_managed_whole_source(ClientInstalledEffectManagedPlan, Int32) -> Result[(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, ClientInstalledWholeSourceCapacity), ClientInstalledManagedRunIssue]
 
 pub fn prepared_installed_effect_model_sequence(ClientInstalledEffectManagedPlan, @run_publication_host.ClientInferPlanGraph) -> Result[@execution_relation.GeneratedSequence, ClientInstalledManagedRunIssue]
+
+pub fn prepared_installed_effect_saved_source_receiver(ClientInstalledEffectManagedPlan, Int32) -> Result[ClientSavedSourceReceiver, ClientInstalledManagedRunIssue]
 
 pub fn prepared_installed_effect_source_occurrences(ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@run_publication_host.ClientDirectAcquisitionOccurrences?, ClientInstalledManagedRunIssue]
 
@@ -2797,6 +2801,11 @@ pub struct ClientRetainedContentOutput {
   descriptor_wire : String
   rows : Array[String]
   available : () -> Bool
+}
+
+pub(all) enum ClientSavedSourceReceiver {
+  RestoredWhole(ClientInstalledWholeSourceCapacity)
+  RestoredQuery(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity)
 }
 
 pub(all) struct ClientSerializationOutputDemand {

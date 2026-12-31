@@ -334,16 +334,38 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
             .bind(@local.accounted_client_source_capture_source)
             is Some(input) &&
             snapshots.get(index)
-            is Some(QueryModelFileSnapshot(snapshot, requirement, _)) &&
-            @local.prepared_installed_managed_capture_acquisition(plan, index)
-            is Some(acquisition) &&
-            physical_equal(
-              requirement,
-              @rows.row_acquisition_requirement(acquisition),
-            ) &&
-            query_file_row_evidence_limits(input, acquisition) is Ok(bounds) else {
+            is Some(QueryModelFileSnapshot(snapshot, requirement, capacity)) &&
+            self.access.source is ManagedRelationFiles(_, sources, _) &&
+            sources.get(index) is Some(port) else {
             return Err(FileWorkSourceBinding)
           }
+          let bounds = match port.input {
+            ReadRows(row) => {
+              guard @local.prepared_installed_managed_capture_acquisition(
+                  plan, index,
+                )
+                is Some(acquisition) &&
+                physical_equal(acquisition, row.acquisition) &&
+                physical_equal(
+                  requirement,
+                  @rows.row_acquisition_requirement(acquisition),
+                ) else {
+                return Err(FileWorkSourceBinding)
+              }
+              query_file_row_evidence_limits(input, acquisition)
+            }
+            RestoredQuery(original) => {
+              guard physical_equal(original, capacity) &&
+                @local.prepared_installed_restored_query_matches(
+                  plan, index, original,
+                ) else {
+                return Err(FileWorkSourceBinding)
+              }
+              @local.client_saved_query_source_export_limits(input, requirement)
+            }
+            BorrowInput(_) | SupplyRows(_) => return Err(FileWorkSourceBinding)
+          }
+          guard bounds is Ok(bounds) else { return Err(FileWorkSourceBinding) }
           self
           .scan_file_identity(
             input,

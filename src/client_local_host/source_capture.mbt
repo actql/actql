@@ -270,6 +270,43 @@ pub fn client_adopted_source_transfer_export_limits(
 }
 
 ///|
+/// The geometry of the existing saved Query codec. An authenticated receipt
+/// can be checked with this same envelope without a physical provider.
+pub fn client_saved_query_source_export_limits(
+  source : @query.CapturedInputSource,
+  requirement : @planning.QueryRequirement,
+) -> Result[
+  @publication_host.PublicationOutputExportLimits,
+  ClientSourceCaptureIssue,
+] {
+  guard client_source_capture_schema_columns(source, requirement)
+    is Some(columns) else {
+    return Err(BindingMismatch)
+  }
+  guard @query.captured_source_row_count(source) is Some(row_count) else {
+    return Err(CustodyUnavailable)
+  }
+  let wire = { ..source_capture_wire(), max_columns: columns, }
+  Ok({
+    max_result_fields: columns,
+    max_result_mapping_work: 0,
+    max_result_order_work: 0,
+    max_result_workspace_entries: 0,
+    max_rows: row_count,
+    values: source_capture_values(),
+    payload_wire: wire,
+    logical_wire: wire,
+    schema: {
+      max_fields: columns,
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_depth: 100,
+    },
+    max_batch_bytes: 1000000,
+  })
+}
+
+///|
 /// The Host binds Run/request, occurrence, selected configuration, physical
 /// Source, original attempt and authority in its immutable private record.
 /// This string is not an authorization grant. The source/requirement pair is
@@ -283,13 +320,12 @@ pub fn export_client_source_capture(
   if binding.is_empty() || binding.length() > 262144 {
     return Err(BindingMismatch)
   }
-  guard client_source_capture_schema_columns(source, requirement)
-    is Some(columns) else {
-    return Err(BindingMismatch)
+  let limits = match
+    client_saved_query_source_export_limits(source, requirement) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  guard @query.captured_source_row_count(source) is Some(row_count) else {
-    return Err(CustodyUnavailable)
-  }
+  let row_count = limits.max_rows
   if fund is Some(reserve) {
     guard @query.captured_source_cell_identity_start_capacity(source)
       is Some(start) &&
@@ -314,16 +350,11 @@ pub fn export_client_source_capture(
     @query.prepare_captured_source_relation_export(
       source,
       row_count,
-      source_capture_values(),
-      { ..source_capture_wire(), max_columns: columns, },
-      { ..source_capture_wire(), max_columns: columns, },
-      {
-        max_fields: columns,
-        max_bytes: 100000,
-        max_nodes: 10000,
-        max_depth: 100,
-      },
-      1000000,
+      limits.values,
+      limits.payload_wire,
+      limits.logical_wire,
+      limits.schema,
+      limits.max_batch_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Capture(issue))
@@ -439,7 +470,11 @@ pub fn export_client_source_capture(
     Err(issue) => return Err(Export(issue))
   }
   let evidence = match
-    @execution.retain_completion_evidence(retained, 100, columns) {
+    @execution.retain_completion_evidence(
+      retained,
+      100,
+      limits.schema.max_fields,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Evidence(issue))
   }

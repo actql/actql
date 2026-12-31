@@ -365,8 +365,19 @@ test "restored mixed Effect inputs return their own holdings in either physical 
       let capture = capture_installed_original_source_rows(selected, rows).unwrap()
       inputs.push((read, @row_source_host.row_capture_source(capture).unwrap()))
     }
-    let capacity = plan.captures[0]
-    let selected = plan.whole_sources[whole].unwrap().1
+    guard prepared_installed_effect_saved_source_receiver(plan, query)
+      is Ok(RestoredQuery(requirement, capacity)) &&
+      prepared_installed_effect_saved_source_receiver(plan, whole)
+      is Ok(RestoredWhole(selected)) else {
+      fail("expected the original receiver at each Effect source slot")
+    }
+    assert_true(physical_equal(requirement, plan.captures[0].requirement))
+    assert_true(physical_equal(capacity, plan.captures[0]))
+    assert_true(physical_equal(selected, plan.whole_sources[whole].unwrap().1))
+    assert_true(
+      prepared_installed_effect_saved_source_receiver(plan, 2)
+      is Err(ForeignOriginal),
+    )
     let saved = export_client_source_capture(
       inputs[query].1,
       capacity.requirement,
@@ -383,6 +394,23 @@ test "restored mixed Effect inputs return their own holdings in either physical 
     retire_installed_managed_run(owner).unwrap()
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
     let (receiver, ledger) = open()
+    let before_restore = @resources.ledger_usage(ledger)
+    let denied = restore_accounted_client_source_capture(
+      requirement,
+      saved.requirement_cid,
+      "query",
+      saved.binding,
+      saved.descriptor_wire,
+      saved.rows,
+      ledger,
+      capacity,
+      () => false,
+    )
+    assert_true(denied is Err(CustodyUnavailable))
+    let after_refusal = @resources.ledger_usage(ledger)
+    assert_eq(after_refusal.held_bytes, before_restore.held_bytes)
+    assert_eq(after_refusal.attempts, before_restore.attempts)
+    assert_eq(after_refusal.live_reservations, before_restore.live_reservations)
     let task = restore_accounted_client_source_capture(
       capacity.requirement,
       saved.requirement_cid,

@@ -131,8 +131,8 @@ fn NativeClaimedModelResume::restore_effect_queries(
       .bind(pair => pair.0.source_read_declaration())
     match
       restore_effect_source_capture(
-        body, binding, task, index, declaration, run, plan, prepared, request, ledger,
-        current, listings,
+        body, binding, task, index, declaration, run, plan, request, ledger, current,
+        listings,
       ) {
       Ok(receipt) => retain(receipt)
       Err(issue) => return Err(issue)
@@ -166,7 +166,6 @@ fn restore_effect_source_capture(
   declaration : @rows.RowDeclaration?,
   run : @local.ClientInstalledManagedRun,
   plan : @local.ClientInstalledEffectManagedPlan,
-  prepared : @host.PreparedClientEffectComputation,
   request : @host.ClientRequestIdentity,
   ledger : @resources.Ledger,
   current : () -> Bool,
@@ -186,58 +185,23 @@ fn restore_effect_source_capture(
       },
     )
   }
-  let (saved_source, original) = if @local.prepared_installed_effect_managed_whole_source(
-      plan, index,
-    )
-    is Ok((original, _, capacity)) {
-    let snapshot = match
-      @local.read_client_whole_source_snapshot(body, capacity, binding, fund) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    guard declaration is Some(declaration) else { return Err(BindingMismatch) }
-    (
-      NativeRecoveredModelFileSnapshot::WholeModelFileSnapshot(
-        snapshot,
-        capacity,
-        Some(declaration),
-      ),
-      @host.Whole(original),
-    )
-  } else {
-    let (requirement, capacity) = match
-      @local.prepared_installed_effect_managed_source(plan, index) {
-      Ok((_, requirement, _, capacity)) => (requirement, capacity)
-      Err(_) =>
-        match
-          @local.installed_effect_managed_registered_query_capture(
-            run, prepared, request, index,
-          ) {
-          Ok(pair) => pair
-          Err(_) => return Err(BindingMismatch)
-        }
-    }
-    let query = match
-      read_waiting_model_query_source(
-        body,
-        binding,
-        @planning.query_requirement_guards(requirement).max_rows,
-        fund,
-      ) {
-      Ok(query) => query
-      Err(issue) => return Err(issue)
-    }
-    guard @planning.query_requirement_cid(requirement) == query.requirement_cid &&
-      current() else {
-      return Err(BindingMismatch)
-    }
-    (
-      NativeRecoveredModelFileSnapshot::QueryModelFileSnapshot(
-        query, requirement, capacity,
-      ),
-      @host.Query(requirement),
-    )
+  guard @local.prepared_installed_effect_saved_source_receiver(plan, index)
+    is Ok(receiver) else {
+    return Err(BindingMismatch)
   }
+  let saved_source = match
+    read_recovered_model_file_snapshot(
+      body, binding, receiver, declaration, fund,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match saved_source {
+    WholeModelFileSnapshot(_, _, None) => return Err(BindingMismatch)
+    QueryModelFileSnapshot(_) if !current() => return Err(BindingMismatch)
+    _ => ()
+  }
+  let original = saved_source.original()
   let (evidence, logical, started, completed) = saved_source.wires()
   saved_source
   .restore(binding, ledger, current, request, listings)

@@ -22,6 +22,49 @@ priv enum NativeRecoveredModelFileSnapshot {
 }
 
 ///|
+/// Decode the authenticated body at the receiving occurrence chosen by the
+/// Plan. A rejected body is never offered to another Source receiver.
+fn read_recovered_model_file_snapshot(
+  body : Bytes,
+  binding : String,
+  receiver : @local.ClientSavedSourceReceiver,
+  declaration : @rows.RowDeclaration?,
+  fund : (Int32, Int32, Int32) -> Result[Unit, @local.ClientSourceCaptureIssue],
+) -> Result[NativeRecoveredModelFileSnapshot, @local.ClientSourceCaptureIssue] {
+  match receiver {
+    @local.RestoredWhole(capacity) =>
+      @local.read_client_whole_source_snapshot(body, capacity, binding, fund).map(snapshot => {
+          WholeModelFileSnapshot(snapshot, capacity, declaration)
+        },
+      )
+    @local.RestoredQuery(requirement, capacity) =>
+      read_waiting_model_query_source(
+        body,
+        binding,
+        @planning.query_requirement_guards(requirement).max_rows,
+        fund,
+      ).bind(snapshot => {
+        guard snapshot.requirement_cid ==
+          @planning.query_requirement_cid(requirement) else {
+          return Err(BindingMismatch)
+        }
+        Ok(QueryModelFileSnapshot(snapshot, requirement, capacity))
+      })
+  }
+}
+
+///|
+fn NativeRecoveredModelFileSnapshot::original(
+  self : Self,
+) -> @host.ClientInferSourceOriginal {
+  match self {
+    WholeModelFileSnapshot(_, capacity, _) =>
+      @host.Whole(@local.installed_whole_source_original(capacity))
+    QueryModelFileSnapshot(_, requirement, _) => @host.Query(requirement)
+  }
+}
+
+///|
 fn NativeRecoveredModelFileSnapshot::wires(
   self : Self,
 ) -> (String, String, String, String) {
@@ -638,7 +681,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
         @local.ClientSourceCaptureIssue::RecoveryRequestFunding(issue)
       })
     }
-    match originals[index] {
+    let (receiver, declaration) = match originals[index] {
       @sourceviews.WholeInputRoute(_) => {
         let port = match sources {
           WholeSet(inputs, _) => inputs.get(index)
@@ -649,29 +692,14 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
             }
         }
         guard port is Some(port) else { return Err(RecoveredFileSelection) }
-        match
-          @local.read_client_whole_source_snapshot(
-            bodies[index],
-            port.capacity,
-            binding,
-            fund,
-          ) {
-          Err(issue) => return Err(RecoveredFileCapture(issue))
-          Ok(value) => {
-            snapshots.push(
-              WholeModelFileSnapshot(
-                value,
-                port.capacity,
-                if port.authority is Some(_) {
-                  port.declaration
-                } else {
-                  None
-                },
-              ),
-            )
-            receiving.push(Whole(port.capacity, value))
-          }
-        }
+        (
+          @local.RestoredWhole(port.capacity),
+          if port.authority is Some(_) {
+            port.declaration
+          } else {
+            None
+          },
+        )
       }
       @sourceviews.QueryRoute(_) => {
         guard sources is Query(inputs, _) &&
@@ -691,25 +719,29 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
           }
           BorrowInput(_) | SupplyRows(_) => return Err(RecoveredFileSelection)
         }
-        let snapshot = match
-          read_waiting_model_query_source(
-            bodies[index],
-            binding,
-            @planning.query_requirement_guards(requirement).max_rows,
-            fund,
-          ) {
-          Err(issue) => return Err(RecoveredFileCapture(issue))
-          Ok(value) => value
-        }
-        guard snapshot.requirement_cid ==
-          @planning.query_requirement_cid(requirement) else {
-          return Err(RecoveredFileCapture(BindingMismatch))
-        }
-        snapshots.push(QueryModelFileSnapshot(snapshot, requirement, capacity))
-        receiving.push(Query(capacity, snapshot.descriptor, snapshot.rows))
         query_index += 1
+        (@local.RestoredQuery(requirement, capacity), None)
       }
     }
+    let snapshot = match
+      read_recovered_model_file_snapshot(
+        bodies[index],
+        binding,
+        receiver,
+        declaration,
+        fund,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(RecoveredFileCapture(issue))
+    }
+    snapshots.push(snapshot)
+    receiving.push(
+      match snapshot {
+        WholeModelFileSnapshot(value, capacity, _) => Whole(capacity, value)
+        QueryModelFileSnapshot(value, _, capacity) =>
+          Query(capacity, value.descriptor, value.rows)
+      },
+    )
   }
   let scopes = match
     prepare_native_recovered_model_read_scopes(
