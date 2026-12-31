@@ -36,18 +36,18 @@ test "Debug prepares real selected operations before work while Normal remains f
     source_free_root=true,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(normal), 1)
-  assert_true(normal.task_extent_at(0) is Some(@strategy_view.Stage))
-  assert_true(normal.task_extent_at(-1) is None)
-  assert_true(normal.task_extent_at(1) is None)
+  let interval = @strategy.graph_task_interval(normal, 0).unwrap()
+  assert_eq((interval.unit, interval.first, interval.end), (0, 0, 3))
+  assert_true(@strategy.graph_task_interval(normal, -1) is None)
+  assert_true(@strategy.graph_task_interval(normal, 1) is None)
   assert_eq(@strategy.graph_task_count(debug), 3)
   assert_true(physical_equal(@strategy.graph_program(debug), checked))
   for step in 0..<3 {
-    assert_true(
-      debug.task_extent_at(step) is Some(@strategy_view.Step(index)) &&
-      index == step,
+    let interval = @strategy.graph_task_interval(debug, step).unwrap()
+    assert_eq(
+      (interval.unit, interval.first, interval.end),
+      (0, step, step + 1),
     )
-    assert_eq(@strategy.graph_task_selected_step(debug, step), Some(step))
-    assert_eq(@strategy.graph_task_prefix_end(debug, step), None)
     assert_eq(
       @strategy.graph_task_target(debug, step),
       Some(@pipeline.Step(step)),
@@ -149,7 +149,8 @@ test "Debug preserves input-only identity and refuses insufficient task or work 
   ).unwrap()
   assert_eq(@strategy.graph_task_count(debug), 2)
   assert_eq(@strategy.graph_task_target(debug, 1), Some(@pipeline.Input(0)))
-  assert_eq(@strategy.graph_task_selected_step(debug, 1), None)
+  let interval = @strategy.graph_task_interval(debug, 1).unwrap()
+  assert_eq((interval.unit, interval.first, interval.end), (1, 0, 0))
   let prepared = input_result_prepared(debug_graph_chain_document)
   let checked = @strategy.graph_program(prepared.graph)
   let owners = debug_graph_stage_owners(prepared)
@@ -231,4 +232,54 @@ test "checked intervals retain each named intermediate output and receiving edge
   assert_eq(names, Set(["ids", "extra"]))
   assert_eq(consumers, Set([next, 2, 3]))
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
+}
+
+///|
+test "post-Model Filter and Select retain their half-open interval and original input" {
+  let program =
+    #|{"version":"actql/0.1","id":"interval-after-model","stages":[{"id":"main","inputs":{},"steps":[{"as":"seed","values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"hello"}]}},{"from":"seed","assert_rows":{"unique_by":["id"]},"as":"unique"},{"from":"unique","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"},{"from":"classified","filter":"outcome = 'ok'","as":"kept"},{"from":"kept","select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let graph = client_composed_infer_test_program(authored=Some(program)).graph
+  let model = @strategy.graph_stage_operation_task(graph, 0, 2).unwrap()
+  let tail = @strategy.graph_stage_operation_task(graph, 0, 3).unwrap()
+  assert_true(model != tail)
+  assert_eq(@strategy.graph_stage_operation_task(graph, 0, 4), Some(tail))
+  let interval = @strategy.graph_task_interval(graph, tail).unwrap()
+  assert_eq((interval.unit, interval.first, interval.end), (0, 3, 5))
+  assert_eq(@strategy.graph_task_input_count(graph, tail), Some(1))
+  assert_eq(
+    @strategy.graph_task_input_origin_at(graph, tail, 0),
+    Some(@execution.OperationOperand(3, 0)),
+  )
+  assert_eq(@strategy.graph_task_target(graph, tail), Some(@pipeline.Step(4)))
+  assert_true(@strategy.graph_ordered_inputs_complete(graph))
+}
+
+///|
+test "a split listing Lookup supplies the right operand and only its dependent Model" {
+  let (environment, _) = client_keyed_plan_test_environment()
+  let program =
+    #|{"version":"actql/0.1","id":"interval-lookup-model","stages":[{"id":"main","inputs":{"files":{"connector":"lookup-fixture","resource":"files"},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"files","filter":"id <> ''","as":"left"},{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"},{"from":"joined","assert_rows":{"unique_by":["id"]},"as":"unique"},{"from":"unique","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let graph = prepare_effect_free_client_program(
+      program,
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap().graph
+  let filter = @strategy.graph_stage_operation_task(graph, 0, 0).unwrap()
+  let lookup = @strategy.graph_stage_operation_task(graph, 0, 1).unwrap()
+  let model = @strategy.graph_stage_operation_task(graph, 0, 3).unwrap()
+  assert_true(filter != lookup && lookup != model)
+  assert_eq(
+    @strategy.graph_task_input_origin_at(graph, lookup, 0),
+    Some(@execution.OperationOperand(1, 0)),
+  )
+  assert_eq(
+    @strategy.graph_task_input_origin_at(graph, lookup, 1),
+    Some(@execution.OperationOperand(1, 1)),
+  )
+  assert_true(@strategy.graph_keyed_model_plan_inputs_complete(graph, model, 3))
+  assert_false(
+    @strategy.graph_keyed_model_plan_inputs_complete(graph, filter, 0),
+  )
 }

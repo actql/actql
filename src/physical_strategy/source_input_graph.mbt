@@ -95,41 +95,37 @@ pub fn prepare_source_inputs_dag(
       ) &&
       @acquisition.source_acquisition_input(acquisition)
       is @pipeline.Input(input) &&
-      graph_stage_operation_task(original, stage, 0) is Some(task) &&
-      task >= 0 &&
-      task < original.owners.length() &&
+      @checked.unit_pipeline(original.program, stage) is Some(pipeline) &&
       physical_equal(
         @acquisition.source_acquisition_pipeline(acquisition),
-        @lower.pipeline(@lower.bound_preparation(original.owners[task])),
-      ) &&
-      original.input_layouts[task] is DeclaredPorts &&
-      !supplied_slots.any(slot => slot.consumer == task && slot.input == input) &&
-      !original.data.any(edge => edge.consumer == task && edge.input == input) else {
+        pipeline,
+      ) else {
       return Err(UnsupportedIncoming(stage))
     }
-    if task < original.captured_prefix {
-      guard source_input_reactivated_task_target(original, task) is Some(target) else {
-        return Err(UnsupportedIncoming(stage))
-      }
-      seen[task] = true
-      targets[task] = Some(target)
-    } else {
-      // A later Source occurrence supplies its actual receiving port. It may
-      // not widen a selected task target or manufacture an earlier completion.
-      guard @lower.preparation_output_target(
-          @lower.bound_preparation(original.owners[task]),
-        )
-        is Some(target) &&
-        original.targets[task] == Some(target) else {
-        return Err(UnsupportedIncoming(stage))
-      }
+    let ports = stage_declared_source_ports(original, stage, input)
+    if ports.is_empty() {
+      return Err(UnsupportedIncoming(stage))
     }
-    supplied_slots.push({
-      consumer: task,
-      input,
-      source_input: input,
-      operation_input: None,
-    })
+    for port in ports {
+      let task = port.consumer
+      if supplied_slots.any(slot => {
+          slot.consumer == task && slot.input == port.input
+        }) ||
+        original.data.any(edge => {
+          edge.consumer == task && edge.input == port.input
+        }) {
+        return Err(UnsupportedIncoming(stage))
+      }
+      if task < original.captured_prefix {
+        guard source_input_reactivated_task_target(original, task)
+          is Some(target) else {
+          return Err(UnsupportedIncoming(stage))
+        }
+        seen[task] = true
+        targets[task] = Some(target)
+      }
+      supplied_slots.push(port)
+    }
   }
   // Only a Query from this very checked Stage may discharge an unsupplied
   // acquisition task. A supplied Input never completes the receiving task.
@@ -213,9 +209,13 @@ pub fn source_inputs_dag_matches_original(
   if !(graph.captured_prefix <= original.captured_prefix &&
     graph.source_free_root == original.source_free_root &&
     graph_has_original_task_bindings(graph, original) &&
-    ((graph.source_decisions is SourceDecisionsReady(_) &&
-    physical_equal(graph.supplied_slots, original.supplied_slots)) ||
-    graph.supplied_slots_count() > original.supplied_slots_count())) {
+    (
+      (
+        graph.source_decisions is SourceDecisionsReady(_) &&
+        physical_equal(graph.supplied_slots, original.supplied_slots)
+      ) ||
+      graph.supplied_slots_count() > original.supplied_slots_count()
+    )) {
     return false
   }
   if original.bound_source_decisions() is Ok(expected) {

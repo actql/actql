@@ -295,6 +295,28 @@ pub fn CheckedDAG::checked_source_lineage(
 }
 
 ///|
+/// Bound a plan-only walk by the existing indexed Tasks and authored input
+/// edges. Each edge can enqueue one visit and charge one traversal.
+fn checked_plan_source_lineage(
+  graph : CheckedDAG,
+  stage : Int32,
+  target : @pipeline.Target,
+) -> Result[CheckedSourceLineage, GraphIssue] {
+  let (_, edges) = source_lookup_trace_extent(graph, 1L)
+  let mut work = 1L +
+    graph.owners.length().to_int64() +
+    graph.data.length().to_int64() +
+    2L * edges
+  for tasks in graph.stage_tasks {
+    work += tasks.length().to_int64()
+  }
+  if work > 2147483647L {
+    return Err(WorkLimit)
+  }
+  graph.checked_source_lineage(stage, target, work.to_int())
+}
+
+///|
 priv enum SourceLookupTraceIssue {
   ForeignLookupLineage
   PrecedingLookup

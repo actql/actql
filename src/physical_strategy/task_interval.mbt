@@ -78,6 +78,76 @@ pub fn local_input_slot_origin(slot : LocalInputSlot) -> TaskInputOrigin {
 }
 
 ///|
+/// Resolve a compact receiving slot to its exact authored pipeline input.
+fn task_declared_source_port(
+  graph : CheckedDAG,
+  task : Int32,
+  slot : Int32,
+  source_input : Int32,
+) -> LocalInputSlot? {
+  let operation_input = match graph_task_input_origin_at(graph, task, slot) {
+    Some(DeclaredInput(original)) if original == source_input => None
+    Some(OperationOperand(step, operand)) => {
+      guard graph_task_interval(graph, task) is Some(interval) &&
+        step >= interval.first &&
+        step < interval.end &&
+        graph_task_owner(graph, task) is Some(owner) &&
+        @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
+        @lower.node_input_target(node, operand) ==
+        Some(@pipeline.Input(source_input)) else {
+        return None
+      }
+      Some((step, operand))
+    }
+    _ => return None
+  }
+  Some({ consumer: task, input: slot, source_input, operation_input, })
+}
+
+///|
+fn stage_declared_source_ports(
+  graph : CheckedDAG,
+  stage : Int32,
+  source_input : Int32,
+) -> Array[LocalInputSlot] {
+  let receiving = []
+  guard graph.stage_tasks.get(stage) is Some(tasks) else { return receiving }
+  let mut previous = -1
+  for task in tasks {
+    if task != previous {
+      for slot in 0..<graph.task_inputs[task].length() {
+        if task_declared_source_port(graph, task, slot, source_input)
+          is Some(port) {
+          receiving.push(port)
+        }
+      }
+      previous = task
+    }
+  }
+  receiving
+}
+
+///|
+/// A keyed request has one right operand in its checked Join, even when the
+/// same declared Source appears at other ports of the enclosing Unit.
+fn lookup_source_receiving_port(
+  graph : CheckedDAG,
+  task : Int32,
+  step : Int32,
+  source_input : Int32,
+) -> LocalInputSlot? {
+  let mut result = None
+  for slot in 0..<graph.task_inputs[task].length() {
+    if task_declared_source_port(graph, task, slot, source_input) is Some(port) &&
+      (port.operation_input is None || port.operation_input == Some((step, 1))) {
+      guard result is None else { return None }
+      result = Some(port)
+    }
+  }
+  result
+}
+
+///|
 fn empty_checked_task_outputs(count : Int32) -> Array[Array[TaskOutputPort]] {
   Array::makei(count, _ => [])
 }

@@ -270,7 +270,9 @@ pub fn source_decision_binding_extent(
   let ports = if whole == 0L {
     0L
   } else {
-    graph.task_inputs.fold(init=0L, (total, inputs) => total + inputs.length().to_int64())
+    graph.task_inputs.fold(init=0L, (total, inputs) => {
+      total + inputs.length().to_int64()
+    })
   }
   let links = entries - whole + ports
   let receivers = Int64::min(graph.owners.length().to_int64(), links)
@@ -815,40 +817,14 @@ fn bind_lookup_source_delivery(
   binding : @checked.KeyedExecution,
   work : Ref[Int32],
 ) -> SourceDelivery? raise CarrierWorkStop {
-  guard @checked.unit_pipeline(graph.program, subject.stage) is Some(pipeline) else {
+  guard checked_lookup_receiving_coordinate(graph, subject, binding)
+    is Some((task, step, source_input)) else {
     return None
   }
-  let step = @acquisition.keyed_join_step(binding.join)
-  guard binding.stage == subject.stage &&
-    @acquisition.keyed_join_input(binding.join) == subject.input &&
-    graph_stage_operation_task(graph, subject.stage, step) is Some(task) &&
-    @pipeline.step_at(pipeline, step) is Some(join) &&
-    join.operation
-    is @pipeline.Join(right=@pipeline.Input(source_input), checked~) &&
-    physical_equal(checked, @acquisition.keyed_join_operation(binding.join)) &&
-    @pipeline.lookup(
-      pipeline,
-      @acquisition.declaration(subject.source).input_name,
-    ) ==
-    Some(@pipeline.Input(source_input)) else {
+  carrier_work(work, amount=graph.task_inputs[task].length())
+  guard lookup_source_receiving_port(graph, task, step, source_input)
+    is Some({ input, operation_input, .. }) else {
     return None
-  }
-  let ports = graph.task_inputs[task]
-  let mut selected = None
-  for slot, origin in ports {
-    carrier_work(work)
-    if origin == OperationOperand(step, 1) ||
-      origin == DeclaredInput(source_input) {
-      if selected is Some(_) {
-        return None
-      }
-      selected = Some((slot, origin))
-    }
-  }
-  guard selected is Some((input, origin)) else { return None }
-  let operation_input = match origin {
-    OperationOperand(step, operand) => Some((step, operand))
-    DeclaredInput(_) => None
   }
   let facts = @acquisition.keyed_rows_facts(
     @acquisition.lookup_bounds_rows(binding.bounds),
@@ -865,8 +841,49 @@ fn bind_lookup_source_delivery(
 }
 
 ///|
-/// Reuse the supplied slots emitted by the splitter. A fused Task consumes
-/// its pipeline input once; an individual Step consumes each original operand.
+/// One authored Lookup coordinate for planning and the physical binder.
+fn checked_lookup_receiving_coordinate(
+  graph : CheckedDAG,
+  subject : @checked.SourceExecutionSubject,
+  binding : @checked.KeyedExecution,
+) -> (Int32, Int32, Int32)? {
+  let identity = @checked.source_identity(graph.program)
+  let stage = subject.stage
+  let step = @acquisition.keyed_join_step(binding.join)
+  guard physical_equal(subject.owner, identity) &&
+    binding.stage == stage &&
+    subject.input == @acquisition.keyed_join_input(binding.join) &&
+    @context.program_identity_stage_requests(identity, stage) is Some(requests) &&
+    @acquisition.pipeline_request_at(requests, subject.input)
+    is Some(@acquisition.Keyed(mode, request)) &&
+    subject.request is @acquisition.Keyed(original_mode, original_request) &&
+    physical_equal(mode, original_mode) &&
+    physical_equal(request, original_request) &&
+    physical_equal(@acquisition.keyed_join_request(binding.join), request) &&
+    @checked.unit_pipeline(graph.program, stage) is Some(pipeline) &&
+    graph_stage_operation_task(graph, stage, step) is Some(task) &&
+    @pipeline.step_at(pipeline, step) is Some(join) &&
+    join.operation
+    is @pipeline.Join(right=@pipeline.Input(source_input), checked~) &&
+    physical_equal(checked, @acquisition.keyed_join_operation(binding.join)) &&
+    @pipeline.lookup(
+      pipeline,
+      @acquisition.declaration(subject.source).input_name,
+    ) ==
+    Some(@pipeline.Input(source_input)) &&
+    graph_task_owner(graph, task) is Some(owner) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(lowered) &&
+    @lower.node_input_target(lowered, 0) ==
+    Some(@acquisition.keyed_join_left(binding.join)) &&
+    @lower.node_input_target(lowered, 1) == Some(@pipeline.Input(source_input)) else {
+    return None
+  }
+  Some((task, step, source_input))
+}
+
+///|
+/// Reuse the supplied slots emitted by the splitter. Check each Task's
+/// original declarations or operation operands exactly once.
 fn checked_whole_source_ports(
   graph : CheckedDAG,
   subject : @checked.SourceExecutionSubject,
@@ -884,19 +901,11 @@ fn checked_whole_source_ports(
       continue
     }
     previous = task
-    let prepared = @lower.bound_preparation(graph.owners[task])
-    for input, origin in graph.task_inputs[task] {
+    for input in 0..<graph.task_inputs[task].length() {
       carrier_work(work)
-      let operation_input = match origin {
-        DeclaredInput(original) if original == source_input => None
-        OperationOperand(step, operand) => {
-          guard @lower.node_at(prepared, step) is Some(node) else { return None }
-          if @lower.node_input_target(node, operand) != Some(@pipeline.Input(source_input)) {
-            continue
-          }
-          Some((step, operand))
-        }
-        _ => continue
+      guard task_declared_source_port(graph, task, input, source_input)
+        is Some({ operation_input, .. }) else {
+        continue
       }
       guard checked_source_port(
           graph, subject, task, source_input, input, operation_input, work,

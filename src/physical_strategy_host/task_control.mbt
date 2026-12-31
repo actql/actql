@@ -140,22 +140,14 @@ fn independent_control_operation(
   task : Int32,
   entry~ : Bool = false,
 ) -> Int32? {
-  guard @checked.unit_pipeline(graph_program(graph), stage) is Some(pipeline) else {
+  guard @checked.unit_pipeline(graph_program(graph), stage) is Some(pipeline) &&
+    graph_task_interval(graph, task) is Some(interval) &&
+    interval.unit == stage &&
+    interval.end == interval.first + 1 &&
+    graph_task_target(graph, task) == Some(@pipeline.Step(interval.first)) else {
     return None
   }
-  let count = @pipeline.step_count(pipeline)
-  guard count > 0 else { return None }
-  let selected = match graph_task_selected_step(graph, task) {
-    Some(index) => index
-    None => {
-      if !(graph_task_prefix_end(graph, task) == Some(0) ||
-        (graph_task_prefix_end(graph, task) is None && count == 1)) ||
-        graph_task_target(graph, task) != Some(@pipeline.Step(0)) {
-        return None
-      }
-      0
-    }
-  }
+  let selected = interval.first
   if entry && @pipeline.serialization_order(pipeline, selected) is Some(_) {
     return None
   }
