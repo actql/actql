@@ -423,13 +423,14 @@ fn native_completed_model_dependency_capacity(count : Int32) -> (Int64, Int64)? 
 }
 
 ///|
-/// The active approval fences the Read. It never authorizes a predecessor:
-/// only its already restored inventory and original Account decision can do so.
-fn NativeClientMockModelWork::dependency_approval(
+/// The recovery owner fences the Read. A predecessor still needs its own
+/// complete inventory and original Account decision.
+fn NativeClientMockModelWork::dependency_recovery(
   self : Self,
 ) -> Result[(NativeModelWorkResumption, String)?, NativeClientMockModelIssue] {
-  guard self.resumption is Some(resumed) &&
-    resumed.owner is CheckpointOwner(claim) else {
+  guard self.resumption is Some(resumed) else { return Ok(None) }
+  if resumed.owner is SettledOwner(_) &&
+    !(resumed.mode is SettledPredecessor(_)) {
     return Ok(None)
   }
   guard self.observation_time is Some(at) else { return Err(ForeignOriginal) }
@@ -440,9 +441,13 @@ fn NativeClientMockModelWork::dependency_approval(
       }
     }
     SettledPredecessor(saved) => {
+      let preceding = match resumed.owner {
+        CheckpointOwner(claim) => claim.original.preceding
+        SettledOwner(completion) => completion.preceding
+      }
       guard self.account is Some(account) &&
         saved.provider_failure is None &&
-        claim.original.preceding.any(item => physical_equal(item, saved)) else {
+        preceding.any(item => physical_equal(item, saved)) else {
         return Err(ForeignOriginal)
       }
       if saved.check_predecessor(account, at) is Err(issue) {
@@ -549,11 +554,11 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     self._retained_limits.model.max_work,
   )
   let scope_cid = @publication.model_invocation_scope_cid(scope)
-  let approval = match self.dependency_approval() {
+  let recovery = match self.dependency_recovery() {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if replay && approval is None {
+  if replay && recovery is None {
     return Err(ForeignOriginal)
   }
   let origin = if replay && self.provider_role is PortableHttp(_) {
@@ -579,7 +584,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     None
   }
   let mut raw_read : @host.ClientModelRawCaptureRead? = None
-  if approval is Some(_) {
+  if recovery is Some(_) {
     guard @infer.execution_stopped(active) &&
       !@infer.unknown_calls(active) &&
       count == @publication.model_invocation_scope_slot_count(scope) else {
@@ -651,7 +656,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
               binding,
               store_authority,
               DependentSuccess(attempt_cid, {
-                approval,
+                recovery,
                 slot,
                 scope_cid,
                 observation_cid,
@@ -664,7 +669,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-          if approval is Some((resumed, _)) &&
+          if recovery is Some((resumed, _)) &&
             resumed.settled_predecessor() is Some(saved) &&
             !original.matches_predecessor_authority(saved.previous_approval) {
             return Err(CustodyLost)
@@ -750,8 +755,8 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     .observe_model_step_in_original_read(physical=!replay, under_advance=true)
     .bind(_ => self.completed_dependency_current(held, registration, input))
     .bind(_ => {
-      if approval is Some((original, _)) {
-        match self.dependency_approval() {
+      if recovery is Some((original, _)) {
+        match self.dependency_recovery() {
           Ok(Some((current, _))) if physical_equal(current, original) => ()
           Err(issue) => return Err(issue)
           _ => return Err(ForeignOriginal)

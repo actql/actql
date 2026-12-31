@@ -374,7 +374,7 @@ test "dependent Model success Journal points select the exact originating slot a
     )
   }
   let exact : NativeSavedModelSuccessSelection = {
-    approval: None,
+    recovery: None,
     slot: 0,
     scope_cid,
     observation_cid,
@@ -1266,7 +1266,7 @@ test "upstream policy is part of the immutable private Entry and exact settlemen
           binding,
           store,
           DependentSuccess(attempt, {
-            approval: None,
+            recovery: None,
             slot: 0,
             scope_cid: "sha256:" + "d".repeat(64),
             observation_cid: observation,

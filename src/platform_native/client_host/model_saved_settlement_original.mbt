@@ -24,7 +24,7 @@ priv struct NativeSavedModelSuccessLeaves {
 
 ///|
 priv struct NativeSavedModelSuccessSelection {
-  approval : (NativeModelWorkResumption, String)?
+  recovery : (NativeModelWorkResumption, String)?
   slot : Int32
   scope_cid : String
   observation_cid : String
@@ -678,11 +678,10 @@ fn read_native_model_settlement_in_snapshot(
     }
     _ => None
   }
-  let approved = match selection {
-    DependentSuccess(_, { approval: Some((resumed, at)), .. } as expected) => {
-      guard resumed.owner is CheckpointOwner(claim) &&
-        !run.cancellation_requested() &&
-        claim.owns_recorded_model_response(run, at) &&
+  let recovered_scope = match selection {
+    DependentSuccess(_, { recovery: Some((resumed, at)), .. } as expected) => {
+      guard !run.cancellation_requested() &&
+        resumed.owner.owns_recorded_model_response(run, at) &&
         resumed.input() is Some(input) else {
         return Err(CustodyLost)
       }
@@ -704,7 +703,7 @@ fn read_native_model_settlement_in_snapshot(
     run.physical_start_claimed &&
     (
       resuming ||
-      approved is Some(_) ||
+      recovered_scope is Some(_) ||
       failure_checkpoint is Some(_) ||
       run.checkpoint is None
     ) &&
@@ -716,9 +715,9 @@ fn read_native_model_settlement_in_snapshot(
     max_bytes < 2147483519L else {
     return Err(CustodyLost)
   }
-  // A live producer's acknowledged call must be the exact ordinal in
+  // A recovered producer's acknowledged call must be the exact ordinal in
   // this same Read. Keep the success selector and all of its leaf checks.
-  if approved is Some(_) && selection is DependentSuccess(_, expected) {
+  if recovered_scope is Some(_) && selection is DependentSuccess(_, expected) {
     match
       require_original_model_ordinal(
         reads,
@@ -772,7 +771,7 @@ fn read_native_model_settlement_in_snapshot(
   }
   let ordinal_entry = match selection {
     ResumeSettlement(recorded) => recorded.attempt.has_ordinal
-    _ => approved is Some(_) || failure_checkpoint is Some(_)
+    _ => recovered_scope is Some(_) || failure_checkpoint is Some(_)
   }
   guard (!ordinal_entry || settlement_original.settled_at is Some(_)) &&
     settlement_original.location_count() is Some(count) &&
@@ -799,7 +798,7 @@ fn read_native_model_settlement_in_snapshot(
         Err(issue) => return Err(issue)
       }
     }
-    _ => approved
+    _ => recovered_scope
   }
   let failure_approval = match failure_checkpoint {
     Some(checkpoint) => {
