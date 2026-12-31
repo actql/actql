@@ -22,27 +22,40 @@ fn BoundedAggregateResultCapacity::add(
 ) -> Self? {
   let kind = @lower.group_aggregate_function(aggregate)
   let shape = @lower.group_aggregate_result(aggregate).shape
-  let (nodes, coefficient, string) = match (kind, shape) {
-    (@relation.Sum, @contract.Decimal(precision~, ..)) =>
-      (1L, precision.to_int64() + 1L, 0L)
-    (@relation.Sum, @contract.Signed64) => (1L, 0L, 0L)
-    (@relation.StringAgg, _) => {
+  let (nodes, coefficient, string) = match kind {
+    @relation.Sum =>
+      match shape {
+        @contract.Decimal(precision~, ..) => (1L, precision.to_int64() + 1L, 0L)
+        @contract.Signed64 => (1L, 0L, 0L)
+        _ => (0L, 0L, 0L)
+      }
+    @relation.StringAgg => {
       guard @lower.group_aggregate_byte_limit(aggregate) is Some(maximum) &&
         maximum >= 0L else {
         return None
       }
       (1L, 0L, Int64::min(maximum, work))
     }
-    (
-      @relation.AnyValue
-      | @relation.Min
-      | @relation.Max
-      | @relation.First
-      | @relation.Last
-      | @relation.PercentileDisc,
-      @contract.Signed64,
-    ) => (released_contributor_nodes, 0L, 0L)
-    _ => (0L, 0L, 0L)
+    @relation.AnyValue
+    | @relation.Min
+    | @relation.Max
+    | @relation.First
+    | @relation.Last
+    | @relation.PercentileDisc =>
+      if shape is @contract.Signed64 {
+        (released_contributor_nodes, 0L, 0L)
+      } else {
+        (0L, 0L, 0L)
+      }
+    @relation.Count
+    | @relation.CountIf
+    | @relation.Avg
+    | @relation.ArrayAgg
+    | @relation.PercentileCont
+    | @relation.VarPop
+    | @relation.VarSamp
+    | @relation.StddevPop
+    | @relation.StddevSamp => (0L, 0L, 0L)
   }
   guard checked_preparation_add_product(self.nodes, occurrences, nodes)
     is Some(total_nodes) &&
