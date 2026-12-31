@@ -79,10 +79,12 @@ const largeModelApprovalEntry = selection === '--project-model-approval-large-fi
 const engineAcceptanceOutput = selection === '--engine-public-acceptance' &&
   extra.length === 1 && (extra[0] === 'result' || extra[0] === 'store') ? extra[0] : undefined;
 const internalResult = selection === '--engine-internal-result' &&
-  (extra.length === 2 || (extra.length === 3 && extra[1] === '100' && extra[2] === 'later-source')) &&
+  (extra.length === 2 || (extra.length === 3 && extra[1] === '100' &&
+    (extra[2] === 'later-source' || extra[2] === 'same-unit'))) &&
   (extra[0] === 'cli' || extra[0] === 'local' || extra[0] === 'https') &&
   (extra[1] === '1' || extra[1] === '100' || extra[1] === '1000')
   ? {transport: extra[0], rows: extra[1] === '1' ? 1 : extra[1] === '100' ? 100 : 1000,
+    ...(extra[2] === 'same-unit' ? {sameUnit: true as const} : {}),
     ...(extra[2] === 'later-source' ? {sourceAfterInfer: true as const} : {})} as const : undefined;
 const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
 if (internalResult) assert(engineStoreDefaultsFile && isAbsolute(engineStoreDefaultsFile));
@@ -5806,6 +5808,7 @@ type EngineAcceptanceTransport = 'cli' | 'local' | 'https';
 const engineAcceptanceRows = [1, 200, 400, 1000] as const;
 type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number] | 100;
   internalResult?: true;
+  sameUnit?: true;
   sourceAfterInfer?: true;
   outcome: 'success' | 'cancel' | 'capacity' | 'reply-loss' | 'revoked' | 'restart-after-settlement'};
 const engineRowName = (id: number) => 'engine-row-' + id;
@@ -5827,15 +5830,16 @@ type ModelUnitImportCase = {
 
 function modelUnitImportProgram({input, intermediates, store, checkOnly, inProcess, acceptance}: ModelUnitImportCase) {
   const csv = input === 'csv';
+  const seedName = acceptance?.sameUnit ? 'captured_input' : 'input';
   const seed = csv ? {
     id: 'seed', inputs: {events: {connector: 'local', resource: 'events', view: 'records'}},
     steps: [
       {from: 'events', filter: acceptance
         ? {lte: [{field: 'id'}, {literal: acceptance.rows}]}
         : {eq: [{field: 'id'}, {literal: 1}]}},
-      {select: [{id: 'name'}, {text: 'name'}], as: 'input'},
+      {select: [{id: 'name'}, {text: 'name'}], as: seedName},
     ],
-    results: {rows: {from: 'input', fields: ['id', 'text']}},
+    results: {rows: {from: seedName, fields: ['id', 'text']}},
   } : valuesModelTwoStageResult.stages[0];
   // CSV capture precedes the intermediates. With no external capture the
   // literal Values producer is itself the first pre-Model stage.
@@ -5860,11 +5864,16 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly, inProce
     },
   } : step);
   const firstInput = acceptance ? [
-    {from: 'original', derive: {model_text: {concat_strict: [{field: 'text'}, {literal: engineComputedTextSuffix}]}},
+    {from: acceptance.sameUnit ? seedName : 'original',
+      derive: {model_text: {concat_strict: [{field: 'text'}, {literal: engineComputedTextSuffix}]}},
       as: 'computed'},
     {from: 'computed', select: ['id', {text: 'model_text'}], as: 'input'},
   ] : [{from: 'original', select: ['id', 'text'], as: 'input'}];
   const firstSteps = [...firstInput, ...modelSteps];
+  if (acceptance?.sameUnit) {
+    assert(csv && !store && !checkOnly);
+    return {...root, stages: [{...main, inputs: seed.inputs, steps: [...seed.steps, ...firstSteps]}]};
+  }
   const first = {
     ...main,
     inputs: {original: {result: {stage: middle.at(-1)?.id ?? 'seed', result: 'rows'}}},
@@ -6084,8 +6093,9 @@ async function checkEnginePublicAcceptance(output: 'result' | 'store' | undefine
   if (failures.length) throw new AggregateError(failures, 'Engine public acceptance');
 }
 
-function engineAcceptanceLabel({transport, rows, outcome, sourceAfterInfer}: EngineAcceptance, store: boolean) {
+function engineAcceptanceLabel({transport, rows, outcome, sameUnit, sourceAfterInfer}: EngineAcceptance, store: boolean) {
   const label = [transport, store ? 'store' : 'result', rows, outcome];
+  if (sameUnit) label.push('same-unit');
   if (sourceAfterInfer) label.push('later-source');
   return label.join('/');
 }
@@ -7881,7 +7891,7 @@ try {
   } else if (internalResult) {
     await checkProjectModelApproval('all', [], undefined, {
       entry: internalResult.transport === 'cli' ? 'cli' : 'sdk',
-      input: 'csv', intermediates: 1, store: false,
+      input: 'csv', intermediates: internalResult.sameUnit ? 0 : 1, store: false,
       acceptance: {...internalResult, outcome: 'success', internalResult: true},
     });
   } else if (selection === '--engine-public-acceptance') {
