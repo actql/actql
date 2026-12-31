@@ -1317,39 +1317,31 @@ fn[T] emit_client_task_pipeline_body(
   source_selection~ : Array[Int32]? = None,
 ) -> Result[Unit, ClientTaskPipelineIssue] raise @encode.EncodeFailure {
   let prepared = @lower.bound_preparation(input.owner)
-  let pipeline = @lower.pipeline(prepared)
   @encode.begin_object(writer)
   @encode.key(writer, "output")
   @encode.string_value(writer, input.output)
   @encode.key(writer, "sources")
   @encode.begin_object(writer)
-  if projected && input.selected is Some(step) {
-    let node = @lower.node_at(prepared, step).unwrap()
-    for index in 0..<@lower.node_input_count(node) {
-      guard @lower.node_input_target(node, index) is Some(target) &&
-        @lower.preparation_carrier_at(prepared, target) is Some(carrier) else {
-        return Err(UnsupportedCarrier)
+  let selected = if projected { input.selected } else { None }
+  for slot in 0..<client_task_fragment_input_count(input.owner, selected) {
+    let origin = match selected {
+      Some(step) => @strategy_view.OperationOperand(step, slot)
+      None => {
+        if source_selection is Some(indices) && !indices.contains(slot) {
+          continue
+        }
+        @strategy_view.DeclaredInput(slot)
       }
-      @encode.key(writer, client_task_input_label(index))
-      @encode.begin_object(writer)
-      @encode.key(writer, "sort")
-      @encode.string_value(writer, client_task_carrier_sort(carrier))
-      @encode.end_object(writer)
     }
-  } else {
-    for index in 0..<@pipeline.input_count(pipeline) {
-      if source_selection is Some(indices) && !indices.contains(index) {
-        continue
-      }
-      guard @pipeline.input_at(pipeline, index) is Some((name, carrier)) else {
-        return Err(if projected { UnsupportedCarrier } else { Encoding })
-      }
-      @encode.key(writer, name)
-      @encode.begin_object(writer)
-      @encode.key(writer, "sort")
-      @encode.string_value(writer, client_task_carrier_sort(carrier))
-      @encode.end_object(writer)
+    guard client_task_fragment_input(prepared, slot, origin)
+      is Some((name, carrier)) else {
+      return Err(if projected { UnsupportedCarrier } else { Encoding })
     }
+    @encode.key(writer, name)
+    @encode.begin_object(writer)
+    @encode.key(writer, "sort")
+    @encode.string_value(writer, client_task_carrier_sort(carrier))
+    @encode.end_object(writer)
   }
   @encode.end_object(writer)
   @encode.key(writer, "steps")
