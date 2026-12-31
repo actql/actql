@@ -518,9 +518,10 @@ pub fn bind_client_infer_composed_sibling(
     client_infer_occurrence_coordinates(occurrence) else {
     return Err(ForeignInput)
   }
-  guard checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
-    is Ok(keyed_source) else {
-    return Err(ForeignInput)
+  let keyed_source = match
+    checked_keyed_source_coordinates(occurrence.owner, Some(occurrence)) {
+    Ok(value) => value
+    Err(issue) => return Err(KeyedAcquisition(issue))
   }
   if original.keyed is Some((_, observed, _)) {
     let acquisition = observed.lookup.left.acquisition

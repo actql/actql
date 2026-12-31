@@ -6140,6 +6140,7 @@ pub(all) enum ClientInferCallScopeIssue {
   ForeignOwner
   ForeignInput
   UnsupportedBindings
+  KeyedAcquisition(ClientKeyedAcquisitionIssue)
   Encoding
   Evidence(@run_publication.RunEvidenceValueIssue)
 }
