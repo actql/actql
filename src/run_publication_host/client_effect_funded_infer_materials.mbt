@@ -89,8 +89,7 @@ fn client_funded_infer_inventory(
       let (graph, occurrence) = originals[index]
       // The private issued-graph pin is stronger than reconstructing a new
       // graph from mutable copied fields and comparing its wire afterward.
-      if !physical_equal(graph, components[index]) ||
-        !client_funded_graph_original_bindings(compilation, index, graph) ||
+      if !client_funded_graph_original_bindings(compilation, index, graph) ||
         client_infer_graph_original_parts(
           graph,
           owner,
@@ -155,14 +154,18 @@ fn client_funded_plan_text(
 }
 
 ///|
-// A Model component owns its own barrier. The enclosing compilation retained
-// the Model at this index only after validating the shared Lookup Task.
+// The original compiled Model still owns its Model barrier. Lookup identity
+// was checked when the enclosing Plan retained this Model inventory.
 fn client_funded_graph_original_bindings(
   compilation : ClientTaskCompilation,
   index : Int32,
   graph : ClientInferPlanGraph,
 ) -> Bool {
-  guard physical_equal(graph.owner, compilation.owner) else { return false }
+  guard physical_equal(graph.owner, compilation.owner) &&
+    compilation.infers.get(index) is Some(original) &&
+    physical_equal(original, graph) else {
+    return false
+  }
   let mut model = false
   for node in graph.graph_nodes {
     if client_funded_plan_text(node, "profile_id") != Some("actql-infer/0.1") {
@@ -183,11 +186,7 @@ fn client_funded_graph_original_bindings(
     }
     model = true
   }
-  model &&
-  (match compilation.lookup_bound_infers.bind(originals => originals.get(index)) {
-    None => graph.keyed is None
-    Some(original) => physical_equal(original, graph)
-  })
+  model
 }
 
 ///|
