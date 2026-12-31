@@ -198,6 +198,7 @@ test "saved attempts share one bounded read and order only their original Run's 
     total,
     128,
     16,
+    range=RunDecisions,
     next,
     read,
   ).unwrap()
@@ -211,11 +212,25 @@ test "saved attempts share one bounded read and order only their original Run's 
       total - 1,
       128,
       16,
+      range=RunDecisions,
       next,
       read,
     )
     is Err(InvalidDecision(CapacityExceeded)),
   )
+  assert_eq(loaded, 1)
+  loaded = 0
+  let task = read_client_run_execution_attempts(
+    original.request,
+    original.definition,
+    rows[1].body.length(),
+    128,
+    16,
+    range=TaskDecisions(10),
+    next,
+    read,
+  ).unwrap()
+  assert_eq(task.map(decision => decision.task), [10])
   assert_eq(loaded, 1)
 }
 
@@ -292,6 +307,126 @@ test "execution attempt refresh rejects cancellation and changed compiler origin
   }
   assert_true(
     refresh_client_run_execution_decision_parent(original, changed, reserve)
+    is Err(ForeignOriginal),
+  )
+}
+
+///|
+test "a restored Query receipt reads only the original Filter and Select decision" {
+  let parent = worker_key_test_retained()
+  let operations : @strategy.QueryReceiptOperations = { filter: 0, select: 1, }
+  let steps : Array[ClientAttemptOriginalStep] = [
+    { ordinal: 0, id: "original-filter", },
+    { ordinal: 1, id: "original-select", },
+    { ordinal: 2, id: "later-step", },
+  ]
+  let wire = client_managed_execution_attempt_wire(
+    3,
+    1,
+    QuerySource("installed-row-reader", operations),
+    steps[:],
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let expected =
+    #|{"attempt":1,"candidates":[{"registration":"installed-row-reader","state":"selected"}],"logical_step_ids":["original-filter","original-select"],"quantities":[],"site":"local","strategy_revision":0,"task":3}
+  assert_eq(wire, expected)
+  let action = prepare_client_run_execution_decision_write(
+    parent, wire, 4096, 128, 16,
+  ).unwrap()
+  let row = {
+    key: action.mutations[0].target.key,
+    body: action.mutations[0].body,
+    revision: 0L,
+  }
+  let resumed_parent = {
+    ..parent,
+    row: { ..parent.row, revision: parent.row.revision + 7L, },
+  }
+  let saved = read_client_run_execution_decision(
+    resumed_parent, row, 4096, 128, 16,
+  ).unwrap()
+  assert_eq(saved.attempt, 1)
+  assert_eq(saved.task, 3)
+  assert_eq(
+    client_original_query_receipt_attempt([saved], steps[:], operations),
+    Some(1),
+  )
+  let later_wire = client_managed_execution_attempt_wire(
+    3,
+    8,
+    QuerySource("installed-row-reader", operations),
+    steps[:],
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let later = prepare_client_run_execution_decision_write(
+      parent, later_wire, 4096, 128, 16,
+    ).unwrap().mutations[0]
+  let saved_later = read_client_run_execution_decision(
+    resumed_parent,
+    { key: later.target.key, body: later.body, revision: 0L, },
+    4096,
+    128,
+    16,
+  ).unwrap()
+  assert_eq(
+    client_original_query_receipt_attempt([saved_later], steps[:], operations),
+    Some(8),
+  )
+  assert_eq(
+    client_original_query_receipt_attempt(
+      [saved, saved_later],
+      steps[:],
+      operations,
+    ),
+    None,
+  )
+  assert_eq(
+    client_original_query_receipt_attempt([], steps[:], operations),
+    None,
+  )
+  assert_eq(
+    client_original_query_receipt_attempt([saved_later], steps[:], {
+      filter: 0,
+      select: 2,
+    }),
+    None,
+  )
+  assert_true(
+    client_managed_execution_attempt_wire(
+      3,
+      8,
+      RestoredQuerySource(operations),
+      steps[:],
+      4096,
+      128,
+      16,
+    )
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    read_client_run_execution_decision(
+      resumed_parent,
+      { ..row, key: parent.row.key + ":3:8", },
+      4096,
+      128,
+      16,
+    )
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    read_client_run_execution_decision(
+      worker_key_test_retained(
+        request=worker_key_test_request(caller="foreign"),
+      ),
+      row,
+      4096,
+      128,
+      16,
+    )
     is Err(ForeignOriginal),
   )
 }

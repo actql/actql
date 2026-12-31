@@ -1362,8 +1362,21 @@ fn complete_selected_captured_acquisition(
   if !captured_source_matches_checked_slot(run.graph, task, source) {
     return Err(ForeignCapture)
   }
-  // Source liveness can call back into the Host. Check the original slot again
-  // before transferring its allocation or recording successful completion.
+  if run.record_managed_strategy is Some(record) {
+    guard captured_query_receipt_decision(run, task, source)
+      is Ok(QuerySource(registration, operations)) else {
+      return Err(ForeignCapture)
+    }
+    match record(run, task, QuerySource(registration, operations)) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    guard captured_source_matches_checked_slot(run.graph, task, source) else {
+      return Err(ForeignCapture)
+    }
+  }
+  // Source liveness and the recorder can call back into the Host. Recheck
+  // the original slot before moving its allocation or completing the task.
   if run.stopped {
     return Err(Stopped)
   }

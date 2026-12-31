@@ -38,7 +38,7 @@ pub fn start_captured_file_locator(
   if !captured_source_available(source) ||
     !@execution.supplied_relation_read_available(read) ||
     !(match source.owner {
-      QueryCapture(query) =>
+      QueryCapture(query, _) =>
         @execution.supplied_relation_read_matches_input(
           read,
           query_sequence_owner(query),

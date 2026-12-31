@@ -1429,7 +1429,15 @@ pub fn capture_row_run(run : RowRun) -> Result[RowSourceCapture, RowHostIssue] {
     Ok(value) => value
     Err(issue) => return Err(Evidence(issue))
   }
-  let source = match row_captured_source(issuer, run.attempt, observation) {
+  let registration = @connector.capability_registration_selection_key(
+    @planning.acquisition_candidate_registration(
+      @planning.acquisition_choice_candidate(configuration.choice),
+    ),
+  )
+  let source = match
+    row_captured_source(issuer, run.attempt, observation).bind(source => {
+      @query.bind_captured_query_registration(source, registration)
+    }) {
     Ok(value) => value
     Err(issue) => return Err(Consumer(issue))
   }

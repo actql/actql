@@ -204,6 +204,7 @@ fn native_saved_run_explanation(
         run.definition,
         reads,
         (limits.0, limits.0, limits.0),
+        range=RunDecisions,
       ) {
       Err(issue) => return Err(issue)
       Ok(value) => value

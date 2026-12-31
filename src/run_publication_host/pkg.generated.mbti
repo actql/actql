@@ -1940,6 +1940,8 @@ pub fn client_original_keyed_lookup_available(ClientModelReadScope, ClientCompil
 
 pub fn client_original_keyed_prefix_lookup_input(ClientOriginalKeyedPrefixLookup) -> ClientKeyedLookupInput?
 
+pub fn client_original_query_receipt_attempt(ArrayView[ClientRunExecutionDecision], ArrayView[ClientAttemptOriginalStep], @physical_strategy_host.QueryReceiptOperations) -> Int32?
+
 pub fn client_owner_observation_acquisition_bytes(Int32, Int32) -> Int32
 
 pub fn client_owner_observation_cursor_expiry(String, String, String, String, String, String) -> Double
@@ -3814,7 +3816,7 @@ pub fn read_client_retained_model_input(Bytes, String, ClientModelCapturedInputR
 
 pub fn[E] read_client_retained_run_journal(ClientRequestIdentity, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E) -> Result[ClientRetainedRunJournalRow?, ClientRunJournalAppendIssue[E]]
 
-pub fn[E] read_client_run_execution_attempts(ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32, (String, String) -> Result[ClientJournalPhysicalHeader?, E], (ClientJournalPhysicalKey, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[Array[ClientRunExecutionDecision], ClientRunExecutionDecisionReadIssue[E]]
+pub fn[E] read_client_run_execution_attempts(ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32, range~ : ClientRunExecutionDecisionRange, (String, String) -> Result[ClientJournalPhysicalHeader?, E], (ClientJournalPhysicalKey, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[Array[ClientRunExecutionDecision], ClientRunExecutionDecisionReadIssue[E]]
 
 pub fn read_client_run_execution_decision(ClientRetainedRunJournalRow, ClientJournalPhysicalRow, Int32, Int32, Int32) -> Result[ClientRunExecutionDecision, ClientRunExecutionDecisionIssue]
 
@@ -8852,6 +8854,11 @@ pub(all) enum ClientRunExecutionDecisionIssue {
   ForeignOriginal
   InvalidOriginal
   CapacityExceeded
+}
+
+pub(all) enum ClientRunExecutionDecisionRange {
+  RunDecisions
+  TaskDecisions(Int32)
 }
 
 pub(all) enum ClientRunExecutionDecisionReadIssue[E] {

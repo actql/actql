@@ -3273,6 +3273,128 @@ async test "the pending DAG refuses a capture outside its selected Read on the s
 }
 
 ///|
+async test "Query receipt recording refusal stops before completion notification and later work" {
+  let value = installed_query_tasks_fixture(pending=true)
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let recorded : Array[Int32] = []
+  @strategy.install_managed_strategy_recorder(run, (current, task, receipt) => {
+    guard physical_equal(current, run) &&
+      receipt is QuerySource(_, { filter: 0, select: 1, }) &&
+      !@strategy.captured_task_completed(run, task) else {
+      return Err(ForeignCapture)
+    }
+    recorded.push(task)
+    Err(@strategy.managed_strategy_recording_refused())
+  }).unwrap()
+  let acquired : Array[Int32] = []
+  let scope = prepare_installed_pending_source_scope(
+    value.owner,
+    value.plan.prepared,
+    value.plan.request,
+    value.setup,
+    1,
+    10000,
+    () => true,
+    (slot, owner, ledger) => {
+      acquired.push(slot.occurrence)
+      let capture = try! (value.acquire)(
+        slot.occurrence,
+        Some((slot, owner, ledger)),
+      )
+      Ok(OriginalRows(capture))
+    },
+    _ => MissingOutput,
+    keyed=None,
+    scheduled_model=None,
+    prepare_task=None,
+  ).unwrap()
+  let selected : Array[Int32] = []
+  let completed : Array[Int32] = []
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
+    selected.push(task)
+    Ok(())
+  }
+  let result = drive_scheduled_local_task_execution(
+    scope,
+    1,
+    authorize,
+    () => 0.0,
+    () => true,
+    observe_task=Some((task, elapsed) => {
+      if elapsed is Some(_) {
+        completed.push(task)
+      }
+    }),
+  )
+  guard result is Err((failure, None)) else {
+    fail("recording refusal must stop before exporting a result")
+  }
+  assert_eq(recorded, [0])
+  assert_eq(acquired, [0])
+  assert_eq(selected, [0])
+  assert_true(completed.is_empty())
+  assert_false(@strategy.captured_task_completed(run, 0))
+  assert_false(@strategy.captured_task_completed(run, 2))
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
+test "an accepted Query receipt remains the original and cannot record a second completion" {
+  let value = installed_query_tasks_fixture(pending=true)
+  let plan = value.plan
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let subject = @publication_host.client_direct_acquisition_occurrence_subject(
+    plan.direct_occurrences.unwrap(),
+    0,
+  ).unwrap()
+  let capture = (value.acquire)(
+    0,
+    Some(({ task: 0, occurrence: 0, subject, }, value.owner, value.ledger)),
+  )
+  let source = @row_source_host.row_capture_source(capture).unwrap()
+  let decisions : Array[(Int32, String)] = []
+  @strategy.install_managed_strategy_recorder(run, (current, task, receipt) => {
+    guard physical_equal(current, run) &&
+      receipt is QuerySource(registration, { filter: 0, select: 1, }) else {
+      return Err(ForeignCapture)
+    }
+    decisions.push((task, registration))
+    Ok(())
+  }).unwrap()
+  complete_installed_pending_source_capture(
+    value.owner,
+    run,
+    0,
+    0,
+    OriginalRows(capture),
+  ).unwrap()
+  assert_true(@strategy.captured_task_source_original_matches(run, 0, source))
+  let before = @resources.ledger_usage(value.ledger)
+  assert_true(
+    complete_installed_pending_source_capture(
+      value.owner,
+      run,
+      0,
+      0,
+      OriginalRows(capture),
+    )
+    is Err(_),
+  )
+  assert_eq(decisions.length(), 1)
+  assert_eq(decisions[0].0, 0)
+  assert_false(decisions[0].1.is_empty())
+  assert_false(@strategy.captured_task_completed_by_ordered_source(run, 0))
+  assert_eq(@resources.ledger_usage(value.ledger), before)
+  @strategy.stop_captured_dag(run)
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
 test "a bound Query refuses a same-coordinate requirement issued from another acquisition" {
   let value = installed_query_tasks_fixture(pending=true)
   let plan = value.plan

@@ -972,6 +972,8 @@ pub fn read_captured_task_boundary(CapturedDAG, CapturedTaskBoundaryHooks, Captu
 
 pub fn read_captured_task_continuation(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, visitor_backing? : Int64) -> Result[CapturedTaskContinuation, CapturedTaskContinuationIssue]
 
+pub fn recheck_restored_query_decisions(CapturedDAG, (CapturedDAG, Int32, CapturedExecutionDecision) -> Result[Unit, RunIssue]) -> Result[Unit, RunIssue]
+
 pub fn reclaim_closed_task_execution(CapturedDAG, TaskExecution, () -> Bool) -> Result[Bool, @physical_resources.LedgerIssue]
 
 pub fn reclaim_local_host_cleanup(() -> Bool) -> Bool
@@ -1513,6 +1515,8 @@ pub(all) enum CapturedExecutionDecision {
   ManagedCompute(StrategyRevision)
   ManagedComputeSourceResidual(StrategyRevision, ArrayView[CapturedSourceResidual])
   OrderedSource(@execution_query.CapturedSourcePushdown)
+  QuerySource(String, QueryReceiptOperations)
+  RestoredQuerySource(QueryReceiptOperations)
 }
 
 pub struct CapturedExecutionRootStatistics {
@@ -1878,6 +1882,11 @@ pub(all) struct PolicyResponse {
   policy_id : String
   policy_revision : String
   explanation : String
+}
+
+pub(all) struct QueryReceiptOperations {
+  filter : Int32
+  select : Int32
 }
 
 type QueryResidualWorkspace
