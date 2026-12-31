@@ -20,19 +20,12 @@ fn captured_effect_table_input_available_at(
   value : CapturedEffectInputs,
   index : Int32,
 ) -> CapturedEffectTableInput? {
-  if !value.live {
+  guard value.live &&
+    value.members.get(index) is Some(MemberTable(input)) &&
+    captured_table_input_borrow_available(input.borrow) else {
     return None
   }
-  value.table_entries
-  .get(index)
-  .bind(input => input)
-  .bind(input => {
-    if captured_table_input_borrow_available(input.borrow) {
-      Some(input)
-    } else {
-      None
-    }
-  })
+  Some(input)
 }
 
 ///|

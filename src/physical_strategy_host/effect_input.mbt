@@ -8,13 +8,19 @@ struct CapturedEffectInput {
 }
 
 ///|
-/// One Effect Run's complete source inventory. Members without a Result
-/// source retain their position but require no pin. The source inventory is
-/// derived from the checked graph, never supplied by a caller.
+priv enum CapturedEffectMemberInput {
+  MemberResult(CapturedEffectInput)
+  MemberTable(CapturedEffectTableInput)
+  MemberWithoutRelation
+}
+
+///|
+/// One captured input per checked Effect member, in the original graph order.
+/// A scalar invocation needs no pin. The two pin sets retain their original
+/// physical owners and release rules.
 struct CapturedEffectInputs {
   run : CapturedEffectRunDAG
-  entries : Array[CapturedEffectInput?]
-  table_entries : Array[CapturedEffectTableInput?]
+  members : Array[CapturedEffectMemberInput]
   local_results : Array[CapturedEffectLocalResult]
   pins : CapturedAnyResultOutputSet
   table_pins : CapturedTableInputOutputSet
@@ -95,21 +101,25 @@ fn pin_captured_effect_sources_with_ports(
   local_ports : Array[CheckedLocalUnitResultPort],
   admission~ : CapturedEffectPinAdmission? = None,
 ) -> Result[CapturedEffectInputs, RunIssue] {
+  let members = run.checked.computation.graph_value().effect_members()
   let requests : Array[(Int32, @execution.ManagedResultOccurrence)] = []
-  let sources : Array[CheckedEffectSourcePort?] = []
+  let table_requests : Array[(Int32, @execution.ManagedTableInputOccurrence)] = []
   let indexes : Map[String, Int32] = Map([])
-  for index in 0..<captured_effect_run_source_count(run) {
-    let source = captured_effect_run_source_at(run, index)
-    if source is Some(source) {
-      if source.member_index != index {
-        return Err(ForeignCandidate)
+  for index, checked in members {
+    match checked.input {
+      @graph.ResultPort(source) => {
+        if source.member_index != index {
+          return Err(ForeignCandidate)
+        }
+        indexes[source.stage.to_string() +
+        "/" +
+        @execution.managed_result_occurrence_name(source.occurrence)] = requests.length()
+        requests.push((source.task, source.occurrence))
       }
-      indexes[source.stage.to_string() +
-      "/" +
-      @execution.managed_result_occurrence_name(source.occurrence)] = requests.length()
-      requests.push((source.task, source.occurrence))
+      @graph.TablePort(source) =>
+        table_requests.push((source.task, source.occurrence))
+      @graph.NoRelation => ()
     }
-    sources.push(source)
   }
   let local_indexes : Array[Int32] = []
   for port in local_ports {
@@ -136,12 +146,6 @@ fn pin_captured_effect_sources_with_ports(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let table_requests : Array[(Int32, @execution.ManagedTableInputOccurrence)] = []
-  for source in run.checked.computation.table_sources_iter() {
-    if source is Some(source) {
-      table_requests.push((source.task, source.occurrence))
-    }
-  }
   let table_pins = match
     pin_captured_table_input_output_set_in_admission(
       run.captured,
@@ -157,30 +161,24 @@ fn pin_captured_effect_sources_with_ports(
       return Err(issue)
     }
   }
-  let table_entries : Array[CapturedEffectTableInput?] = []
+  let captured_members : Array[CapturedEffectMemberInput] = []
   let mut table_index = 0
-  for source in run.checked.computation.table_sources_iter() {
-    match source {
-      Some(source) => {
+  let mut pin_index = 0
+  for checked in members {
+    match checked.input {
+      @graph.TablePort(source) => {
         let borrow = captured_table_input_output_set_borrow_at(
           table_pins, table_index,
         ).unwrap()
-        table_entries.push(Some({ source, borrow, }))
+        captured_members.push(MemberTable({ source, borrow, }))
         table_index += 1
       }
-      None => table_entries.push(None)
-    }
-  }
-  let entries : Array[CapturedEffectInput?] = []
-  let mut pin_index = 0
-  for source in sources {
-    match source {
-      Some(source) => {
+      @graph.ResultPort(source) => {
         let borrow = captured_any_result_output_set_borrow_at(pins, pin_index).unwrap()
-        entries.push(Some({ source, borrow, }))
+        captured_members.push(MemberResult({ source, borrow, }))
         pin_index += 1
       }
-      None => entries.push(None)
+      @graph.NoRelation => captured_members.push(MemberWithoutRelation)
     }
   }
   let local_results : Array[CapturedEffectLocalResult] = []
@@ -197,8 +195,7 @@ fn pin_captured_effect_sources_with_ports(
   }
   Ok({
     run,
-    entries,
-    table_entries,
+    members: captured_members,
     local_results,
     pins,
     table_pins,
@@ -643,7 +640,7 @@ pub fn release_captured_effect_preview_inputs(
 
 ///|
 pub fn captured_effect_inputs_count(value : CapturedEffectInputs) -> Int32 {
-  value.entries.length()
+  value.members.length()
 }
 
 ///|
@@ -683,15 +680,13 @@ pub fn captured_effect_inputs_retained(value : CapturedEffectInputs) -> Bool {
   if !value.live || value.run.captured.stopped {
     return false
   }
-  for input in value.entries {
-    if input is Some(input) &&
-      !captured_any_result_borrow_retained(input.borrow) {
-      return false
+  for input in value.members {
+    let retained = match input {
+      MemberResult(input) => captured_any_result_borrow_retained(input.borrow)
+      MemberTable(input) => captured_table_input_borrow_retained(input.borrow)
+      MemberWithoutRelation => true
     }
-  }
-  for input in value.table_entries {
-    if input is Some(input) &&
-      !captured_table_input_borrow_retained(input.borrow) {
+    if !retained {
       return false
     }
   }
@@ -712,12 +707,11 @@ pub fn captured_effect_inputs_row_inventory(
     return None
   }
   let mut rows = 0
-  for index in 0..<value.entries.length() {
-    let count = match (value.entries[index], value.table_entries[index]) {
-      (Some(input), None) => captured_any_result_borrow_row_count(input.borrow)
-      (None, Some(input)) => captured_table_input_borrow_row_count(input.borrow)
-      (None, None) => Some(1)
-      _ => None
+  for input in value.members {
+    let count = match input {
+      MemberResult(input) => captured_any_result_borrow_row_count(input.borrow)
+      MemberTable(input) => captured_table_input_borrow_row_count(input.borrow)
+      MemberWithoutRelation => Some(1)
     }
     guard count is Some(count) && count >= 0 else { return None }
     if max_rows is Some(limit) && count > limit {
@@ -783,19 +777,12 @@ fn captured_effect_input_available_at(
   value : CapturedEffectInputs,
   member_index : Int32,
 ) -> CapturedEffectInput? {
-  if !value.live {
+  guard value.live &&
+    value.members.get(member_index) is Some(MemberResult(input)) &&
+    captured_any_result_borrow_available(input.borrow) else {
     return None
   }
-  value.entries
-  .get(member_index)
-  .bind(entry => entry)
-  .bind(input => {
-    if captured_any_result_borrow_available(input.borrow) {
-      Some(input)
-    } else {
-      None
-    }
-  })
+  Some(input)
 }
 
 ///|

@@ -7,14 +7,11 @@ pub fn captured_effect_input_retained(
   member_index : Int32,
   input : CapturedEffectInput,
 ) -> Bool {
-  inputs.live &&
-  inputs.pins.live &&
-  inputs.entries
-  .get(member_index)
-  .bind(value => value)
-  .map(value => {
-    physical_equal(value, input) &&
-    captured_any_result_borrow_retained(value.borrow)
-  }) ==
-  Some(true)
+  guard inputs.live &&
+    inputs.pins.live &&
+    inputs.members.get(member_index) is Some(MemberResult(original)) else {
+    return false
+  }
+  physical_equal(original, input) &&
+  captured_any_result_borrow_retained(original.borrow)
 }
