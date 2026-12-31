@@ -823,8 +823,16 @@ test "Native terminal Content retains the original serialized Plan across reopen
     1000,
     20,
   ).unwrap()
-  let tasks = @host.issue_prepared_client_serialization_compilation(
-    prepared, component, manifests, 1000, 1000, 65536, 8192, 64,
+  let construction = @host.measure_prepared_client_serialization_compilation_construction(
+    prepared, component, manifests,
+    {
+      max_facts: 1000, max_witnesses: 1000,
+      max_wire_bytes: 65536, max_executable_plan_bytes: 65536,
+      max_nodes: 8192, max_depth: 64,
+    },
+  ).unwrap()
+  let tasks = @host.issue_measured_client_serialization_compilation(
+    prepared, component, manifests, construction, nodes_out=Ref(0L),
   ).unwrap()
   let compiled = @host.issue_client_task_compiled_run(
     prepared,

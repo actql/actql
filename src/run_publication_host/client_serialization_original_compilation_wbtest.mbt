@@ -64,8 +64,19 @@ test "serialization compiler reads the issuer original arrays without reparsing 
 test "serialization final writer observation keeps original Plan and typed failure work" {
   let (owner, component) = same_request_serialization_compilation_fixture()
   let manifests = run_materials_manifests()
-  let original = issue_prepared_client_serialization_compilation(
-    owner, component, manifests, 1000, 1000, 100000, 10000, 100,
+  let limits : ClientPureCompilationLimits = {
+    max_facts: 1000,
+    max_witnesses: 1000,
+    max_wire_bytes: 100000,
+    max_executable_plan_bytes: 100000,
+    max_nodes: 10000,
+    max_depth: 100,
+  }
+  let construction = measure_prepared_client_serialization_compilation_construction(
+    owner, component, manifests, limits,
+  ).unwrap()
+  let original = issue_measured_client_serialization_compilation(
+    owner, component, manifests, construction, nodes_out=Ref(0L),
   ).unwrap()
   let parsed = @source.parse_json_bytes_measured(
     @utf8.encode(original.plan.plan.wire),
@@ -73,16 +84,8 @@ test "serialization final writer observation keeps original Plan and typed failu
   ).unwrap()
   let expected = 2L * parsed.usage.nodes.to_int64() - 1L
   let bytes = @utf8.encode(original.plan.plan.wire).length()
-  let limits : ClientPureCompilationLimits = {
-    max_facts: 1000,
-    max_witnesses: 1000,
-    max_wire_bytes: 100000,
-    max_executable_plan_bytes: bytes,
-    max_nodes: 10000,
-    max_depth: 100,
-  }
   let exact = measure_prepared_client_serialization_compilation_construction(
-    owner, component, manifests, limits,
+    owner, component, manifests, { ..limits, max_executable_plan_bytes: bytes, },
   ).unwrap()
   let observed = Ref(-1L)
   let actual = issue_measured_client_serialization_compilation(
@@ -145,15 +148,8 @@ test "same serialization compiler construction bounds cover the original complet
       component.graph_wire_depth,
     ),
   )
-  let original = issue_prepared_client_serialization_compilation(
-    owner,
-    component,
-    manifests,
-    limits.max_facts,
-    limits.max_witnesses,
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
+  let original = issue_measured_client_serialization_compilation(
+    owner, component, manifests, geometry, nodes_out=Ref(0L),
   ).unwrap()
   let parsed = @source.parse_json_bytes_measured(
     @utf8.encode(original.plan.plan.wire),

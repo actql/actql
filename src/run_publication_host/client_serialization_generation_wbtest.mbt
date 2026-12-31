@@ -17,15 +17,20 @@ fn serialization_generation_test_run(
     10000,
     100,
   ).unwrap()
-  let compilation = issue_prepared_client_serialization_compilation(
-    owner,
-    component,
-    run_materials_manifests(),
-    1000,
-    1000,
-    100000,
-    10000,
-    100,
+  let manifests = run_materials_manifests()
+  let limits : ClientPureCompilationLimits = {
+    max_facts: 1000,
+    max_witnesses: 1000,
+    max_wire_bytes: 100000,
+    max_executable_plan_bytes: 100000,
+    max_nodes: 10000,
+    max_depth: 100,
+  }
+  let construction = measure_prepared_client_serialization_compilation_construction(
+    owner, component, manifests, limits,
+  ).unwrap()
+  let compilation = issue_measured_client_serialization_compilation(
+    owner, component, manifests, construction, nodes_out=Ref(0L),
   ).unwrap()
   issue_client_task_compiled_run(
     owner,

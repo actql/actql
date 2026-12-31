@@ -282,15 +282,24 @@ test "Serialize compilation binds the Content profile without claiming pure acqu
     10000,
     100,
   ).unwrap()
-  let compilation = issue_prepared_client_serialization_compilation(
+  let manifests = run_materials_manifests()
+  let limits : ClientPureCompilationLimits = {
+    max_facts: 1000,
+    max_witnesses: 1000,
+    max_wire_bytes: 100000,
+    max_executable_plan_bytes: 100000,
+    max_nodes: 10000,
+    max_depth: 100,
+  }
+  let construction = measure_prepared_client_serialization_compilation_construction(
+    owner, component, manifests, limits,
+  ).unwrap()
+  let compilation = issue_measured_client_serialization_compilation(
     owner,
     component,
-    run_materials_manifests(),
-    1000,
-    1000,
-    100000,
-    10000,
-    100,
+    manifests,
+    construction,
+    nodes_out=Ref(0L),
   ).unwrap()
   assert_true(
     client_task_compilation_serialization(compilation) is Some(saved) &&
@@ -360,30 +369,32 @@ test "Serialize compilation binds the Content profile without claiming pure acqu
     )
     is Err(@publication.RunEvidenceReferenceMismatch("content_generation")),
   )
+  let foreign = serialization_preparation_test_program(projected=true)
+  let nodes = Ref(0L)
   assert_true(
-    issue_prepared_client_serialization_compilation(
-      serialization_preparation_test_program(projected=true),
+    issue_measured_client_serialization_compilation(
+      foreign,
       component,
-      run_materials_manifests(),
-      1000,
-      1000,
-      100000,
-      10000,
-      100,
+      manifests,
+      construction,
+      nodes_out=nodes,
     )
     is Err(ForeignSerializationOwner),
   )
+  assert_eq(nodes.val, 0L)
   assert_true(
-    issue_prepared_client_serialization_compilation(
+    measure_prepared_client_serialization_compilation_construction(
+      foreign, component, manifests, limits,
+    )
+    is Err(TaskGraph(UnsupportedGraph)),
+  )
+  assert_true(
+    measure_prepared_client_serialization_compilation_construction(
       owner,
       component,
-      run_materials_manifests(),
-      1000,
-      1000,
-      1,
-      10000,
-      100,
+      manifests,
+      { ..limits, max_wire_bytes: 1, },
     )
-    is Err(_),
+    is Err(TaskGraph(UnsupportedGraph)),
   )
 }

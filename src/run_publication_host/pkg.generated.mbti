@@ -2999,8 +2999,6 @@ pub fn issue_prepared_client_result_row_contract(PreparedClientProgram, Int32, I
 
 pub fn issue_prepared_client_result_schema(PreparedClientProgram, Int32, @execution_relation.RelationSchemaIdentityLimits) -> Result[@execution_relation.RelationSchemaIdentity, ClientTaskOutputSchemaIssue]
 
-pub fn issue_prepared_client_serialization_compilation(PreparedClientProgram, ClientSerializationPlanGraph, ClientCompilationManifests, Int32, Int32, Int32, Int32, Int32) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
-
 pub fn issue_prepared_client_serialization_plan_component(PreparedClientProgram, Int32, Int32, @run_publication.CapturedEffectDependencyBody, Int32, Int32, Int32, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue]
 
 pub fn issue_prepared_client_serialization_plan_graph(PreparedClientProgram, Int32, Int32, @run_publication.CapturedEffectDependencyBody, Int32, Int32, Int32, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue]
