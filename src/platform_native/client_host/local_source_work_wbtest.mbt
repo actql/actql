@@ -175,13 +175,7 @@ fn open_fixed_account_test_journal(
 }
 
 ///|
-fn local_source_authority_fixture(
-  name : String,
-  submit : Bool,
-  read : Bool,
-) -> (NativeLocalHostConnection, () -> Unit) {
-  let (path, root_opening, custody) = local_source_authority_test_roots()
-  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+fn local_source_authority_test_account(submit : Bool, read : Bool) -> Bytes {
   let entries : Array[String] = []
   // Account wire entries must ascend by entry_id: source-read before submit.
   if read {
@@ -198,14 +192,24 @@ fn local_source_authority_fixture(
       ),
     )
   }
-  let body = @utf8.encode(
+  @utf8.encode(
     "{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[" +
     entries.join(",") +
     "]}",
   )
+}
+
+///|
+fn local_source_authority_fixture(
+  name : String,
+  submit : Bool,
+  read : Bool,
+) -> (NativeLocalHostConnection, () -> Unit) {
+  let (path, root_opening, custody) = local_source_authority_test_roots()
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
   let account = name + ".account.json"
   let writer = root.create_writer(name + ".stage", 4096L).unwrap()
-  writer.append(body).unwrap()
+  writer.append(local_source_authority_test_account(submit, read)).unwrap()
   writer.seal(account).unwrap() |> ignore
   root.close().unwrap()
   open_local_source_authority_test_journal(
@@ -218,80 +222,7 @@ fn local_source_authority_fixture(
 }
 
 ///|
-test "Native Local Source work requires independent submit and Source read permissions" {
-  let crypto = epoch_test_crypto()
-  // Expected outcomes are independent of the account Owner's returned decision.
-  for
-    (submit, read, expected) in [
-      (false, false, false),
-      (true, false, false),
-      (false, true, false),
-      (true, true, true),
-    ] {
-    let (host, release) = local_source_authority_fixture(
-      "local-source-authority-" + submit.to_string() + "-" + read.to_string(),
-      submit,
-      read,
-    )
-    defer release()
-    let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
-    assert_eq(
-      native_local_source_authorized(
-        host, crypto, "operator", "cli", scope, "connector://crm/main/r#v",
-      ),
-      expected,
-    )
-    host.close().unwrap()
-  }
-}
-
-///|
-test "Native Local Source work refuses foreign caller scope Source and closed Host" {
-  let (host, release) = local_source_authority_fixture(
-    "local-source-foreign", true, true,
-  )
-  defer release()
-  let crypto = epoch_test_crypto()
-  let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
-  assert_true(
-    native_local_source_authorized(
-      host, crypto, "operator", "cli", scope, "connector://crm/main/r#v",
-    ),
-  )
-  for
-    (principal, connection, checked_scope, source) in [
-      ("other", "cli", scope, "connector://crm/main/r#v"),
-      ("operator", "other", scope, "connector://crm/main/r#v"),
-      ("operator", "cli", "altered-scope", "connector://crm/main/r#v"),
-      ("operator", "cli", scope, "connector://crm/main/other#v"),
-      (
-        "other",
-        "cli",
-        host.authority_scope_cid("other", "cli", crypto).unwrap(),
-        "connector://crm/main/r#v",
-      ),
-      (
-        "operator",
-        "other",
-        host.authority_scope_cid("operator", "other", crypto).unwrap(),
-        "connector://crm/main/r#v",
-      ),
-    ] {
-    assert_false(
-      native_local_source_authorized(
-        host, crypto, principal, connection, checked_scope, source,
-      ),
-    )
-  }
-  host.close().unwrap()
-  assert_false(
-    native_local_source_authorized(
-      host, crypto, "operator", "cli", scope, "connector://crm/main/r#v",
-    ),
-  )
-}
-
-///|
+#cfg(target="js")
 fn remove_local_source_authority_test_adoption(
   host : NativeLocalHostConnection,
 ) -> Unit {
@@ -305,31 +236,4 @@ fn remove_local_source_authority_test_adoption(
     .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
   })
   .unwrap()
-}
-
-///|
-test "Native Local Source work rechecks original adoption custody after an earlier allow" {
-  let (host, release) = local_source_authority_fixture(
-    "local-source-lost-custody", true, true,
-  )
-  defer release()
-  let crypto = epoch_test_crypto()
-  let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
-  assert_true(
-    native_local_source_authorized(
-      host, crypto, "operator", "cli", scope, "connector://crm/main/r#v",
-    ),
-  )
-  remove_local_source_authority_test_adoption(host)
-  assert_false(
-    native_local_source_authorized(
-      host, crypto, "operator", "cli", scope, "connector://crm/main/r#v",
-    ),
-  )
-  assert_true(host.check_binding() is Err(CustodyLost))
-  assert_true(
-    host.database.read("client_local_adoption", "adoption")
-    is Err(@sqlite.NotFound),
-  )
-  host.close().unwrap()
 }
