@@ -146,7 +146,11 @@ fn prepaid_capacity_request(
     0,
   ).unwrap()
   @connector.prepare_managed_fixed_compute_request_for_bindings(
-    owner, bindings, capacity, obligations,
+    owner,
+    Array::makei(outputs.length(), port => @execution.OperationOperand(0, port))[:],
+    bindings,
+    capacity,
+    obligations,
   ).unwrap()
 }
 

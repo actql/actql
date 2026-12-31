@@ -723,6 +723,7 @@ priv struct ClientTaskPipelineInput {
   output : String
   selected : Int32?
   prefix_end : Int32?
+  ports : ClientFragmentPorts
   first_sequence_step : Int32
   sequence_end : Int32
   mut emission : ClientTaskPipelineEmission?
@@ -732,6 +733,65 @@ priv struct ClientTaskPipelineInput {
 ///|
 fn client_task_pipeline_forwards_input(input : ClientTaskPipelineInput) -> Bool {
   input.selected is Some(_) && input.first_sequence_step == input.sequence_end
+}
+
+///|
+fn client_task_pipeline_projection_start(
+  input : ClientTaskPipelineInput,
+) -> Int32? {
+  match input.ports {
+    CheckedTask(_, _) =>
+      if client_fragment_has_operation_inputs(input.ports) {
+        Some(input.first_sequence_step)
+      } else {
+        None
+      }
+    Operand(step) => Some(step)
+    Declared => input.prefix_end.map(_ => 0)
+  }
+}
+
+///|
+fn client_task_pipeline_projection_workspace(
+  input : ClientTaskPipelineInput,
+) -> (Int64, Int64, Int64, Int64)? {
+  guard !client_task_pipeline_forwards_input(input) &&
+    client_task_pipeline_projection_start(input) is Some(first) else {
+    return Some((0L, 0L, 0L, 0L))
+  }
+  let mut nodes = 0L
+  for step in first..<(input.end_step + 1) {
+    guard @lower.sequence_canonical_node_count(input.sequence, step)
+      is Some(count) else {
+      return None
+    }
+    nodes += count.to_int64()
+  }
+  let mut ports = 0L
+  let mut labels = 0L
+  for slot in 0..<client_fragment_input_count(input.owner, input.ports) {
+    if client_fragment_input_origin(input.ports, slot) is Some(OperationOperand(_, _)) {
+      ports += 1L
+      labels += client_task_input_label(slot).length().to_int64()
+    }
+  }
+  // The node map borrows existing IDs. The operand map can contain one key
+  // tuple, one bucket and one operand tuple per port. Equal keys share a
+  // bucket, but every rewritten slot owns its original label.
+  guard @shape.collection_construction_extent({
+    records: 1L + 2L * ports,
+    record_references: 4L + 2L * ports,
+    record_words: 2L * ports,
+    reference_arrays: ports,
+    reference_items: ports,
+    scalar_arrays: 0L,
+    scalar_items: 0L,
+    maps: 2L,
+    map_entries: nodes + ports,
+  }) is Some(extent) else {
+    return None
+  }
+  Some((extent.record_headers, extent.reference_slots, extent.scalar_words, labels))
 }
 
 ///|
@@ -837,6 +897,7 @@ pub fn emit_prepared_client_task_pipeline(
 priv struct ClientTaskPipelineConstruction {
   wire : String
   body : @canonical.CanonicalValue
+  ports : ClientFragmentPorts
 }
 
 ///|
@@ -955,8 +1016,8 @@ fn measure_client_task_pipeline_construction(
     Ok(geometry) => geometry
     Err(issue) => return Err(issue)
   }
-  if client_task_pipeline_forwards_input(input) ||
-    (input.selected is None && input.prefix_end is None) {
+  guard !client_task_pipeline_forwards_input(input) &&
+    client_task_pipeline_projection_start(input) is Some(first) else {
     // The preserving canonical reader changes object order, not this emitted
     // structure, keys, scalar text or already canonical Number encodings.
     return Ok((initial, initial))
@@ -970,15 +1031,13 @@ fn measure_client_task_pipeline_construction(
     )
     emit_prepared_client_sequence_range(
       retained,
-      input.selected.unwrap_or(0),
+      first,
       input.end_step + 1,
       slice_writer,
     )
     let slice = @encode.finish_measurement_usage(slice_writer)
-    let label_bytes = if input.selected is Some(step) {
-      let count = @lower.node_at(@lower.bound_preparation(input.owner), step)
-        .map(@lower.node_input_count)
-        .unwrap_or(0)
+    let label_bytes = if client_fragment_has_operation_inputs(input.ports) {
+      let count = client_fragment_input_count(input.owner, input.ports)
       if count == 0 {
         0
       } else {
@@ -1081,76 +1140,46 @@ fn prepare_prepared_client_task_pipeline_input(
       return Ok(retained.input)
     }
   }
-  let pipeline = @lower.pipeline(@lower.bound_preparation(owner))
-  let count = @pipeline.step_count(pipeline)
-  let selected = @strategy.graph_task_selected_step(value.graph, task)
-  let prefix_end = @strategy.graph_task_prefix_end(value.graph, task)
-  if count == 0 {
-    guard client_task_output_target(value.graph, task) is Some(target) &&
-      client_task_target_port(@lower.bound_preparation(owner), target)
-      is Some(port) else {
-      return Err(MissingOutput)
-    }
-    return retain_client_task_pipeline_input(
-      value,
-      task,
-      limits,
-      prepare_client_task_pipeline_input(
-        owner,
-        -1,
-        port,
-        None,
-        None,
-        false,
-        limits,
-        preparation=Some((value, task)),
-      ),
-    )
-  }
-  guard client_task_output_step(value.graph, task, count) is Some(end_step) &&
-    @lower.node_at(@lower.bound_preparation(owner), end_step) is Some(output) else {
+  let prepared = @lower.bound_preparation(owner)
+  guard @strategy.graph_task_interval(value.graph, task) is Some(interval) &&
+    client_task_output_target(value.graph, task) is Some(target) &&
+    client_task_target_port(prepared, target) is Some(output) else {
     return Err(MissingOutput)
   }
-  // Selected consumers of a Content completion retain the original checked
-  // producer boundary, rather than trying to lower generation as pure Compute.
-  let mut completed_serialization = None
-  let mut completed_infer = None
-  if selected is Some(step) {
-    let prepared = @lower.bound_preparation(owner)
-    for producer in 0..<step {
-      if @lower.node_at(prepared, producer) is Some(node) &&
-        @lower.payload(node) is @lower.Serialize(_) {
-        completed_serialization = Some((producer, end_step))
+  let sequence = if interval.first == 0 &&
+    interval.end == @lower.node_count(prepared) {
+    prepare_prepared_client_full_sequence(value, task, limits).map_err(issue => {
+      match issue {
+        ClientValuesPipelineIssue::Sequence(issue) =>
+          ClientTaskPipelineIssue::Sequence(issue)
+        _ => ClientTaskPipelineIssue::MissingTask
       }
-    }
-    for
-      occurrence in prepared_client_composed_infer_occurrences(value).unwrap_or([],
-      ) {
-      if physical_equal(occurrence.preparation, owner) && occurrence.step < step {
-        completed_infer = Some(occurrence.step)
-      }
-    }
+    })
+  } else {
+    @lower.prepare_sequence_for_task_interval(
+      owner,
+      interval.first,
+      interval.end,
+      limits,
+    ).map_err(issue => ClientTaskPipelineIssue::Sequence(issue))
   }
   retain_client_task_pipeline_input(
     value,
     task,
     limits,
-    prepare_client_task_pipeline_input(
+    sequence.map(sequence => {
       owner,
-      end_step,
-      @lower.node_id(output),
-      selected,
-      prefix_end,
-      selected is Some(_) && completed_serialization is None,
-      limits,
-      infer_boundary=if completed_serialization is None {
-        completed_infer
-      } else {
-        None
-      },
-      completed_serialization~,
-      preparation=Some((value, task)),
-    ),
+      sequence,
+      end_step: interval.end - 1,
+      output,
+      selected: None,
+      prefix_end: None,
+      ports: CheckedTask(value.graph, task),
+      first_sequence_step: interval.first,
+      sequence_end: interval.end,
+      emission: None,
+      compiler_contracts: value.compiler_contracts,
+    }),
   )
 }
 
@@ -1212,7 +1241,12 @@ fn prepare_client_task_pipeline_input(
         terminal=Some(end_step),
       )
     } else {
-      @lower.prepare_sequence_for_task_interval(owner, operation, operation + 1, limits)
+      @lower.prepare_sequence_for_task_interval(
+        owner,
+        operation,
+        operation + 1,
+        limits,
+      )
     }
   } else if acquisition_prefix {
     @lower.prepare_sequence_prefix(owner, end_step, limits, original_input~)
@@ -1253,6 +1287,7 @@ fn prepare_client_task_pipeline_input(
     output,
     selected,
     prefix_end,
+    ports: client_fragment_ports(selected),
     first_sequence_step,
     sequence_end,
     emission: None,
@@ -1322,16 +1357,19 @@ fn[T] emit_client_task_pipeline_body(
   @encode.string_value(writer, input.output)
   @encode.key(writer, "sources")
   @encode.begin_object(writer)
-  let selected = if projected { input.selected } else { None }
-  for slot in 0..<client_task_fragment_input_count(input.owner, selected) {
-    let origin = match selected {
-      Some(step) => @strategy_view.OperationOperand(step, slot)
-      None => {
-        if source_selection is Some(indices) && !indices.contains(slot) {
-          continue
-        }
-        @strategy_view.DeclaredInput(slot)
-      }
+  let ports = if projected || input.ports is CheckedTask(_, _) {
+    input.ports
+  } else {
+    Declared
+  }
+  for slot in 0..<client_fragment_input_count(input.owner, ports) {
+    guard client_fragment_input_origin(ports, slot) is Some(origin) else {
+      return Err(UnsupportedCarrier)
+    }
+    if origin is DeclaredInput(_) &&
+      source_selection is Some(indices) &&
+      !indices.contains(slot) {
+      continue
     }
     guard client_task_fragment_input(prepared, slot, origin)
       is Some((name, carrier)) else {
@@ -1388,10 +1426,27 @@ fn emit_client_task_pipeline_input_body(
 
 ///|
 priv struct ClientTaskPipelineProjection {
-  selected : Int32?
-  included : Array[String]
-  remap : Array[(String, String)]
+  prepared : @lower.Prepared
+  included : Map[String, Int32]
+  remap : Map[(Int32, String), Array[(Int32, String)]]
   step_values : @canonical.FrozenArray[@canonical.CanonicalValue]
+}
+
+///|
+fn client_original_operand_wire(
+  prepared : @lower.Prepared,
+  step : Int32,
+  operand : Int32,
+) -> String? {
+  guard @lower.node_at(prepared, step) is Some(node) &&
+    @lower.node_input_target(node, operand) is Some(target) else {
+    return None
+  }
+  match target {
+    @pipeline.Input(input) => @lower.input_id(prepared, input)
+    @pipeline.Step(producer) =>
+      @lower.node_at(prepared, producer).map(@lower.node_id)
+  }
 }
 
 ///|
@@ -1405,11 +1460,9 @@ fn emit_client_task_pipeline_projected_steps(
     guard @canonical.object_field(node, "id") is Some(@canonical.String(id)) else {
       raise @encode.InvalidStructure
     }
-    if !input.included.contains(id) {
-      continue
-    }
+    guard input.included.get(id) is Some(step) else { continue }
     emitted += 1
-    if input.selected is None {
+    if input.remap.is_empty() {
       @canonical.emit_value(node, writer)
       continue
     }
@@ -1424,21 +1477,37 @@ fn emit_client_task_pipeline_projected_steps(
           raise @encode.InvalidStructure
         }
         @encode.begin_array(writer)
-        for reference in @canonical.array_values(refs) {
+        let references = @canonical.array_values(refs)
+        for index, reference in references {
           guard reference is @canonical.String(name) else {
             raise @encode.InvalidStructure
           }
-          let mut resolved = if input.included.contains(name) {
-            Some(name)
-          } else {
-            None
-          }
-          if resolved is None {
-            for pair in input.remap {
-              if pair.0 == name {
-                resolved = Some(pair.1)
-                break
+          let resolved = match input.remap.get((step, name)) {
+            None =>
+              if input.included.contains(name) {
+                Some(name)
+              } else {
+                None
               }
+            Some([(_, port)]) => Some(port)
+            Some(ports) => {
+              // A repeated authored operand can use its original position
+              // only when the emitted node uses exactly the authored list.
+              guard @lower.node_at(input.prepared, step) is Some(original) &&
+                references.length() == @lower.node_input_count(original) else {
+                raise @encode.InvalidStructure
+              }
+              for ordinal, value in references {
+                guard value is @canonical.String(original_name) &&
+                  client_original_operand_wire(input.prepared, step, ordinal) ==
+                  Some(original_name) else {
+                  raise @encode.InvalidStructure
+                }
+              }
+              ports
+              .iter()
+              .find_first(port => port.0 == index)
+              .map(port => port.1)
             }
           }
           guard resolved is Some(port) else { raise @encode.InvalidStructure }
@@ -1465,7 +1534,7 @@ fn construct_client_task_pipeline(
   max_depth : Int32,
   source_selection~ : Array[Int32]? = None,
 ) -> Result[ClientTaskPipelineConstruction, ClientTaskPipelineIssue] {
-  let { owner, sequence, end_step, selected, prefix_end, .. } = input
+  let { owner, sequence, end_step, .. } = input
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
   }
@@ -1483,15 +1552,15 @@ fn construct_client_task_pipeline(
       is Some(body) else {
       return Err(Encoding)
     }
-    if client_task_pipeline_forwards_input(input) ||
-      (selected is None && prefix_end is None) {
+    guard !client_task_pipeline_forwards_input(input) &&
+      client_task_pipeline_projection_start(input) is Some(first_step) else {
       let wire = @canonical.stringify_value(
         body, max_wire_bytes, max_nodes, max_depth,
       )
-      return Ok({ wire, body, })
+      return Ok({ wire, body, ports: input.ports, })
     }
-    let first_step = selected.unwrap_or(0)
-    let included : Array[String] = []
+    let prepared = @lower.bound_preparation(owner)
+    let included : Map[String, Int32] = Map([])
     for step in first_step..<(end_step + 1) {
       guard @lower.sequence_canonical_node_count(sequence, step)
         is Some(node_count) else {
@@ -1502,27 +1571,21 @@ fn construct_client_task_pipeline(
           is Some(node) else {
           return Err(Encoding)
         }
-        included.push(node.id)
+        included[node.id] = step
       }
     }
-    let remap : Array[(String, String)] = []
-    if selected is Some(step) {
-      guard @lower.node_at(@lower.bound_preparation(owner), step)
-        is Some(selected_node) else {
+    let remap : Map[(Int32, String), Array[(Int32, String)]] = Map([])
+    for slot in 0..<client_fragment_input_count(owner, input.ports) {
+      guard client_fragment_input_origin(input.ports, slot)
+        is Some(OperationOperand(step, operand)) else {
+        continue
+      }
+      guard client_original_operand_wire(prepared, step, operand) is Some(name) else {
         return Err(Encoding)
       }
-      for input in 0..<@lower.node_input_count(selected_node) {
-        let original = match @lower.node_input_target(selected_node, input) {
-          Some(@pipeline.Step(producer)) =>
-            match @lower.node_at(@lower.bound_preparation(owner), producer) {
-              Some(node) => @lower.node_id(node)
-              None => return Err(Encoding)
-            }
-          Some(@pipeline.Input(source)) => client_task_input_label(source)
-          None => return Err(Encoding)
-        }
-        remap.push((original, client_task_input_label(input)))
-      }
+      let coordinate = (step, name)
+      let ports = remap.get_or_init(coordinate, () => [])
+      ports.push((operand, client_task_input_label(slot)))
     }
     guard @canonical.object_field(body, "steps")
       is Some(@canonical.Array(step_values)) else {
@@ -1533,7 +1596,7 @@ fn construct_client_task_pipeline(
       emit_client_task_pipeline_body(
         input,
         true,
-        { selected, included, remap, step_values, },
+        { prepared, included, remap, step_values, },
         emit_client_task_pipeline_projected_steps,
         task_writer,
         source_selection~,
@@ -1551,7 +1614,7 @@ fn construct_client_task_pipeline(
     let wire = @canonical.stringify_value(
       task_body, max_wire_bytes, max_nodes, max_depth,
     )
-    Ok({ wire, body: task_body, })
+    Ok({ wire, body: task_body, ports: input.ports, })
   } catch {
     _ => Err(Encoding)
   }

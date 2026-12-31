@@ -220,8 +220,9 @@ pub fn prepare_installed_site_compute_request(
   if installed_captured_site_source(run) is None {
     return Ok(None)
   }
-  guard @strategy.graph_task_owner(@strategy.captured_dag_graph(run), task)
-    is Some(owner) else {
+  let graph = @strategy.captured_dag_graph(run)
+  guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+    @strategy.graph_task_input_origins(graph, task) is Some(origins) else {
     return Err(Start(@strategy.ForeignCandidate))
   }
   let input = match
@@ -244,6 +245,7 @@ pub fn prepare_installed_site_compute_request(
   }
   @connector.prepare_managed_fixed_compute_request_for_bindings(
     owner,
+    origins,
     [binding],
     capacity,
     obligations,

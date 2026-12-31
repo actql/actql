@@ -101,8 +101,11 @@ fn measure_client_serialization_graph_construction_owned(
     @lower.node_at(preparation, step) is Some(output) else {
     return Err(UnsupportedGraph)
   }
-  let selected = @strategy.graph_task_selected_step(owner.graph, task) ==
-    Some(step)
+  let selected = client_task_receives_serialization_input(
+    owner.graph,
+    task,
+    step,
+  )
   let prefix = if client_serialization_borrows_input(
       barrier,
       selected,

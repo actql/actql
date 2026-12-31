@@ -146,7 +146,11 @@ test "prepaid Local Interval and Text SET use the original received Relation row
         0,
       ).unwrap()
       @connector.prepare_managed_fixed_compute_request_for_bindings(
-        owner, bindings, capacity, obligations,
+        owner,
+        [@execution.DeclaredInput(0), @execution.DeclaredInput(1)][:],
+        bindings,
+        capacity,
+        obligations,
       ).unwrap()
     } else {
       prepaid_capacity_request(owner, source, [output, output], capacity)

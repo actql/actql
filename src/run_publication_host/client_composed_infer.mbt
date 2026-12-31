@@ -253,8 +253,12 @@ pub fn client_infer_occurrence_is_selected(
   occurrence : ClientInferOccurrence,
 ) -> Bool {
   client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-  @strategy.graph_task_selected_step(occurrence.owner.graph, occurrence.task) ==
-  Some(occurrence.step)
+  @strategy.graph_task_input_origin_at(
+    occurrence.owner.graph,
+    occurrence.task,
+    0,
+  ) ==
+  Some(@execution.OperationOperand(occurrence.step, 0))
 }
 
 ///|

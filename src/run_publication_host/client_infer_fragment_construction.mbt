@@ -67,6 +67,7 @@ fn prepare_client_infer_selected_input_pipeline(
     output: "input_0",
     selected: Some(step),
     prefix_end: None,
+    ports: Operand(step),
     first_sequence_step: step,
     sequence_end: step,
     emission: None,
@@ -98,7 +99,6 @@ fn measure_client_infer_fragment_construction(
       measure_client_task_fragment_construction(
         owner,
         target,
-        input.selected,
         client_infer_input_fragment_id(occurrence),
         input,
         max_wire_bytes,
@@ -141,7 +141,6 @@ fn measure_client_infer_fragment_construction(
   measure_client_task_fragment_construction(
     owner,
     @pipeline.Step(step),
-    selected,
     name,
     input,
     max_wire_bytes,
@@ -187,7 +186,6 @@ fn issue_constructed_client_infer_fragment(
         issue_client_task_fragment_body(
           owner,
           target,
-          input.selected,
           client_infer_input_fragment_id(occurrence),
           construction,
           max_wire_bytes,
@@ -215,7 +213,6 @@ fn issue_constructed_client_infer_fragment(
   issue_client_task_fragment_body(
     owner,
     @pipeline.Step(step),
-    selected,
     if before {
       client_infer_input_fragment_id(occurrence)
     } else {
@@ -269,7 +266,6 @@ fn measure_client_serialized_infer_fragment_construction(
   measure_client_task_fragment_construction(
     owner,
     @pipeline.Step(step),
-    Some(step),
     "task_" +
     occurrence.task.to_string() +
     "_after_serialize_" +
@@ -317,7 +313,6 @@ fn issue_constructed_client_serialized_infer_fragment(
   issue_client_task_fragment_body(
     owner,
     @pipeline.Step(step),
-    Some(step),
     "task_" +
     occurrence.task.to_string() +
     "_after_serialize_" +

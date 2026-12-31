@@ -98,7 +98,9 @@ pub fn captured_operation_input_matches_model(
     model_task < consumer &&
     max_depth > 0 &&
     max_work > 0 &&
-    graph_task_selected_step(run.graph, consumer) == Some(operation_input.0) else {
+    graph_task_interval(run.graph, consumer) is Some(interval) &&
+    operation_input.0 >= interval.first &&
+    operation_input.0 < interval.end else {
     return false
   }
   let active = match run.running {

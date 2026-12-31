@@ -24,25 +24,19 @@ pub fn prepare_dispatch_inputs(
     Err(issue) => return Err(Run(Physical(issue)))
     Ok(_) => ()
   }
-  let owner = @strategy.graph_task_owner(
-    @strategy.captured_dag_graph(run),
-    task,
-  ).unwrap()
-  // A selected task receives its checked operation ports, which can differ
-  // from the enclosing Stage's authored input count.
-  let count = @strategy.graph_task_input_count(
-    @strategy.captured_dag_graph(run),
-    task,
-  ).unwrap()
+  let graph = @strategy.captured_dag_graph(run)
+  guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+    @strategy.graph_task_input_origins(graph, task) is Some(origins) else {
+    return Err(StaleTask)
+  }
+  let count = origins.length()
   let producers = @strategy.captured_next_managed_producers(run)
   if count > 0 && producers.length() != count {
     return Err(StaleTask)
   }
   let inputs : Array[@execution.FixedRelationRead] = []
-  let mut supplied = false
   for port in 0..<count {
     if producers[port] == -1 {
-      supplied = true
       match
         @strategy.captured_supplied_task_input(run, task, input_index=port) {
         Ok(input) => inputs.push(@execution.fixed_supplied_relation_read(input))
@@ -64,34 +58,7 @@ pub fn prepare_dispatch_inputs(
       }
     }
   }
-  let prepared = match
-    @strategy.graph_task_selected_step(@strategy.captured_dag_graph(run), task) {
-    Some(step) =>
-      if supplied {
-        @connector.prepare_selected_fixed_compute_request_with_inputs(
-          owner, step, inputs, capacity,
-        )
-      } else {
-        @connector.prepare_selected_fixed_compute_request(
-          owner,
-          step,
-          inputs.filter_map(@execution.fixed_relation_read_completed),
-          capacity,
-        )
-      }
-    None =>
-      if count == 0 {
-        @connector.prepare_source_free_fixed_compute_request(owner, capacity)
-      } else if supplied {
-        @connector.prepare_fixed_compute_request_with_inputs(
-          owner, inputs, capacity,
-        )
-      } else {
-        @connector.prepare_fixed_compute_request(
-          inputs.filter_map(@execution.fixed_relation_read_completed),
-          capacity,
-        )
-      }
-  }
-  prepared.map_err(issue => Candidate(issue))
+  @connector.prepare_bound_fixed_compute_request(
+    owner, origins, inputs, capacity,
+  ).map_err(issue => Candidate(issue))
 }

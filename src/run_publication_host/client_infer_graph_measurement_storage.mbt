@@ -87,13 +87,13 @@ pub fn prepared_client_infer_graph_measurement_storage(
       .length()
       .to_int64()
   }
-  // Fragment (four geometry tuples + record + producer tuple), each input
-  // contract/edge tuple, possible direct/projected Result geometry and Plan.
+  // Fragment (four geometry tuples, projection workspace, body record and
+  // producer tuple), each contract/edge tuple, Result geometry and Plan.
   let tuples = 4L * count + 2L * ports + 8L * results + 5L + content_parts
   guard @shape.collection_construction_extent({
-      records: tuples + 2L * count + results,
-      record_references: 8L * count + 6L * results + 3L * count + 6L,
-      record_words: 3L * tuples + count + 3L,
+      records: tuples + 3L * count + results,
+      record_references: 9L * count + 6L * results + 3L * count + 6L,
+      record_words: 3L * tuples + 5L * count + 3L,
       reference_arrays: 10L + count,
       reference_items: 5L * count +
       2L * ports +

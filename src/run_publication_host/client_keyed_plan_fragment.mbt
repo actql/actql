@@ -238,7 +238,6 @@ fn measure_client_keyed_plan_fragments(
     measure_client_task_fragment_construction(
       original.preparation,
       original.left_target,
-      None,
       original.left_node_id,
       original.left,
       max_wire_bytes,
@@ -253,7 +252,6 @@ fn measure_client_keyed_plan_fragments(
     measure_client_task_fragment_construction(
       original.preparation,
       @pipeline.Step(original.final_step),
-      Some(original.join_step),
       original.joined_node_id,
       original.joined,
       max_wire_bytes,
@@ -301,7 +299,6 @@ fn issue_client_keyed_plan_fragments(
     issue_client_task_fragment_body(
       original.preparation,
       original.left_target,
-      None,
       original.left_node_id,
       before,
       max_wire_bytes,
@@ -316,7 +313,6 @@ fn issue_client_keyed_plan_fragments(
     issue_client_task_fragment_body(
       original.preparation,
       @pipeline.Step(original.final_step),
-      Some(original.join_step),
       original.joined_node_id,
       joined,
       max_wire_bytes,

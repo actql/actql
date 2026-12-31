@@ -21,6 +21,8 @@ pub(all) enum LocalMaterializingIssue {
 ///|
 struct LocalMaterializingAttempt {
   mut inputs : Array[@execution.FixedRelationRead]
+  input_origins : ArrayView[@execution.TaskInputOrigin]
+  output_target : @pipeline.Target
   mut imports : Array[@execution.CompletedOutputImport?]
   mut copies : Array[@execution.CompletedOutput?]
   limits : LocalImportLimits
@@ -280,9 +282,15 @@ fn[E] prepare_local_materializing_execution_with_startup(
   guard @lower.preparation_output_target(
       @lower.bound_preparation(@connector.fixed_compute_request_owner(request)),
     )
-    is Some(_) else {
+    is Some(original_output) else {
     return Err(Candidate(UnsupportedInputShape))
   }
+  let output_target = @execution.generated_sequence_step_index_at(
+      sequence,
+      @execution.generated_sequence_step_count(sequence) - 1,
+    )
+    .map(step => @pipeline.Step(step))
+    .unwrap_or(original_output)
   let ceilings = join_output_ceilings.copy()
   if join_output_ceiling is Some(ceiling) {
     ceilings.push(ceiling)
@@ -333,6 +341,8 @@ fn[E] prepare_local_materializing_execution_with_startup(
     fn(_) {
       let attempt : LocalMaterializingAttempt = {
         inputs,
+        input_origins: @connector.fixed_compute_request_input_origins(request),
+        output_target,
         imports: Array::make(inputs.length(), None),
         copies: Array::make(inputs.length(), None),
         limits: imports,
@@ -747,11 +757,11 @@ pub fn advance_local_materializing_attempt(
     Ok(Complete(output, progress~, work~)) =>
       if bounded(progress, work, true) {
         // Anchor to the exact reads the provider was started with.
-        let anchored = @execution.anchor_completed_output_fixed_inputs(
+        let anchored = @execution.anchor_completed_output_task_inputs(
           output,
-          @execution.completion_preparation_selected_step(
-            @execution.generated_completion_preparation(attempt.sequence),
-          ),
+          @execution.generated_sequence_owner(attempt.sequence),
+          attempt.output_target,
+          attempt.input_origins,
           attempt.reads,
         )
         guard anchored is Some(anchored) else {
