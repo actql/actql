@@ -1853,6 +1853,40 @@ fn combined_source_unit_completed_fixture(
             model_effect_scope_imported_source(observations, original),
           )
         }
+        let input_source = sources.inputs[0]
+        let (source, logical, started, completed) = @publication.model_source_observation_originals(
+          input_source.observation,
+        )
+        let original_facts = match input_source.original {
+          Whole(original) =>
+            @planning.source_acquisition_evidence_facts(original)
+          Query(original) =>
+            @planning.query_requirement_source_evidence_facts(original)
+        }
+        let facts = original_facts.unwrap()
+        let sibling_source = @publication.admit_model_source_observation(
+          source,
+          logical,
+          facts.source_ref,
+          facts.source_contract_cid,
+          authority,
+          facts.source_data_policy_cid,
+          started,
+          completed,
+        ).unwrap()
+        assert_false(physical_equal(input_source.observation, sibling_source))
+        assert_true(
+          same_effect_model_source_original(
+            input_source.observation,
+            sibling_source,
+          ),
+        )
+        assert_false(
+          same_effect_model_source_original(
+            input_source.observation,
+            sources.inputs[1].observation,
+          ),
+        )
         guard @json.parse(observations[0].wire) is Object(observed) else {
           fail("original import body")
         }

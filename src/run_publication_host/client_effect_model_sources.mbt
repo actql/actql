@@ -220,6 +220,20 @@ fn model_effect_lookup_completion_current(
 }
 
 ///|
+// A Model consumes the checked Lookup occurrence recorded in its Plan. Two
+// Models can share that occurrence while retaining distinct Model plans.
+fn model_effect_lookup_receiver_matches(
+  plan : ClientInferPlanGraph,
+  acquisition : ClientKeyedAcquisition,
+) -> Bool {
+  guard client_infer_plan_native_keyed_acquisition(plan) is Some(expected) else {
+    return false
+  }
+  physical_equal(expected.check, acquisition.check) &&
+  client_infer_occurrence_matches_keyed_source(plan.occurrence, acquisition)
+}
+
+///|
 // The fulfilled Lookup is attached to a checked occurrence in this exact Run.
 // Both initial and restored Unit issuers borrow its one completed observation.
 fn original_model_effect_lookup(
@@ -230,7 +244,7 @@ fn original_model_effect_lookup(
   observation : ClientKeyedLookupObservation,
   admitted : @publication.ModelSourceObservation,
 ) -> Result[
-  (ClientKeyedLookupInput, ClientKeyedNativeCompletion, ClientInferPlanGraph),
+  (ClientKeyedLookupInput, ClientKeyedNativeCompletion),
   ClientEffectLocalInvocationIssue,
 ] {
   let lookup = observation.lookup
@@ -242,8 +256,10 @@ fn original_model_effect_lookup(
   }
   guard lookup.left.composed is Some(original) &&
     physical_equal(original.compiled, compiled) &&
+    physical_equal(original.keyed, lookup.left.acquisition) &&
     client_composed_keyed_original_model_plan(original) is Some(plan) &&
-    client_infer_occurrence_matches_plan(occurrence, plan) else {
+    model_effect_lookup_receiver_matches(plan, original.keyed) &&
+    client_infer_occurrence_matches_keyed_source(occurrence, original.keyed) else {
     return Err(ForeignCapturedInput)
   }
   guard scope.named_sources.any(entry => {
@@ -253,5 +269,5 @@ fn original_model_effect_lookup(
     physical_equal(observation.input, completed.input) else {
     return Err(ForeignSourceObservation)
   }
-  Ok((lookup, completed, plan))
+  Ok((lookup, completed))
 }

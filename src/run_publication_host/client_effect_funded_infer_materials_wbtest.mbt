@@ -311,6 +311,35 @@ test "funded independent Effect Models retain their shared compiled Lookup origi
     prepared_client_composed_infer_occurrences(pure).unwrap()[0],
     2,
   )
+  let opened = client_infer_plan_native_keyed_acquisition(restored[0]).unwrap()
+  let sibling = restored[1]
+  assert_false(physical_equal(restored[0], sibling))
+  assert_false(
+    client_infer_occurrence_matches_plan(sibling.occurrence, restored[0]),
+  )
+  // The already restored Lookup belongs to one checked acquisition. The
+  // second Model has its own restored occurrence, even with one imported Result.
+  assert_eq(client_infer_occurrence_result_import_bound(sibling.occurrence), 1)
+  let program = @strategy.graph_program(sibling.owner.graph)
+  assert_eq(
+    client_unit_result_import_at(program, sibling.stage, 0),
+    Some((0, "rows")),
+  )
+  assert_true(model_effect_lookup_receiver_matches(restored[0], opened))
+  assert_true(model_effect_lookup_receiver_matches(sibling, opened))
+  let foreign_occurrence = prepared_client_effect_infer_occurrences(
+      foreign_prepared,
+    ).unwrap()[0]
+  let foreign = select_client_effect_model_keyed_acquisition(
+      foreign_prepared, foreign_occurrence,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(
+    client_keyed_acquisition_coordinates(foreign),
+    client_keyed_acquisition_coordinates(opened),
+  )
+  assert_false(model_effect_lookup_receiver_matches(sibling, foreign))
   for index, graph in restored {
     assert_eq(graph.graph.wire, graphs[index].graph.wire)
     assert_eq(

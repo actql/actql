@@ -126,7 +126,7 @@ fn issue_saved_model_acquisition(
   }
   let keyed = match (scope.plan.keyed, sources) {
     (None, _) => None
-    (Some(bound), Some(original)) => {
+    (Some(_), Some(original)) => {
       if scope.check_composed_sources(original, Some(saved)) is Err(issue) {
         return Err(issue)
       }
@@ -142,8 +142,11 @@ fn issue_saved_model_acquisition(
           observation,
           admitted,
         ) {
-        Ok((lookup, completed, plan)) =>
-          if !physical_equal(plan, scope.plan) ||
+        Ok((lookup, completed)) =>
+          if !model_effect_lookup_receiver_matches(
+              scope.plan,
+              lookup.left.acquisition,
+            ) ||
             lookup.left.composed.map(original => {
               infer_saved_call_scope_run_originals(
                 saved,
@@ -152,10 +155,6 @@ fn issue_saved_model_acquisition(
               )
             }) !=
             Some(true) ||
-            !physical_equal(
-              lookup.left.acquisition,
-              bound.component.original.fragments.acquisition,
-            ) ||
             client_model_lookup_replayed_at(lookup) is None ||
             !keyed_lookup_responses_current(lookup) {
             return Err(Invocation(ForeignCapturedInput))

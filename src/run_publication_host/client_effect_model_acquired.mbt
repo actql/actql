@@ -313,7 +313,7 @@ fn issue_original_model_acquisition(
       None
     }
     Some((name, observation, admitted)) => {
-      let (lookup, completed, original_plan) = match
+      let (lookup, completed) = match
         original_model_effect_lookup(
           compiled,
           call_scope,
@@ -327,7 +327,10 @@ fn issue_original_model_acquisition(
       }
       if client_infer_occurrence_coordinates(sources.occurrence) ==
         client_infer_occurrence_coordinates(call_scope.plan.occurrence) {
-        guard physical_equal(original_plan, call_scope.plan) else {
+        guard model_effect_lookup_receiver_matches(
+          call_scope.plan,
+          lookup.left.acquisition,
+        ) else {
           return Err(Invocation(ForeignCapturedInput))
         }
       } else {

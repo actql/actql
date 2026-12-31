@@ -358,6 +358,26 @@ fn ClientEffectModelUnitObservations::member_body(
 }
 
 ///|
+// Sibling reads can independently bind a Model observation to the same
+// captured evidence. Compare the retained leaves and interval, not the
+// container created when an occurrence borrows them.
+fn same_effect_model_source_original(
+  left : @publication.ModelSourceObservation,
+  right : @publication.ModelSourceObservation,
+) -> Bool {
+  let (source, input, started, completed) = @publication.model_source_observation_originals(
+    left,
+  )
+  let (other_source, other_input, other_started, other_completed) = @publication.model_source_observation_originals(
+    right,
+  )
+  physical_equal(source, other_source) &&
+  physical_equal(input, other_input) &&
+  started == other_started &&
+  completed == other_completed
+}
+
+///|
 fn ClientEffectModelUnitObservations::matches_original_roots(
   self : Self,
   root : ClientInferCallScope,
@@ -367,7 +387,8 @@ fn ClientEffectModelUnitObservations::matches_original_roots(
     let (scope, _) = selected
     scope.named_sources.all(actual => {
       root.named_sources.any(original => {
-        actual.0 == original.0 && physical_equal(actual.1, original.1)
+        actual.0 == original.0 &&
+        same_effect_model_source_original(actual.1, original.1)
       })
     }) &&
     scope.original_result_inputs.all(actual => {
