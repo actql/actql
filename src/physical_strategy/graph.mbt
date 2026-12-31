@@ -50,6 +50,7 @@ struct CheckedDAG {
   targets : Array[@pipeline.Target?]
   input_counts : Array[Int32]
   task_extents : Array[TaskExtent]
+  task_outputs : Array[Array[TaskOutputPort]]
   data : Array[DataEdge]
   supplied_slots : Array[LocalInputSlot]
   source_decisions : SourceDecisionState
@@ -923,6 +924,7 @@ fn prepare_checked_logical_dag_owned(
       )
     }),
     task_extents: Array::make(count, Stage),
+    task_outputs: [],
     data,
     supplied_slots,
     source_decisions: SourceDecisionsPending,
@@ -1108,6 +1110,9 @@ pub fn prepare_source_acquisition_task_projection(
     targets: [graph.targets[task]],
     input_counts: [graph.input_counts[task]],
     task_extents: [graph.task_extents[task]],
+    task_outputs: [
+      graph.task_outputs[task].filter(port => port is TaskNamedOutput(_)),
+    ],
     data: [],
     supplied_slots: [],
     source_decisions: source_decisions_for_projection(graph),

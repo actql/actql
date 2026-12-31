@@ -27,10 +27,11 @@ fn checked_graph_result_input_port(
     return Err(foreign)
   }
   let prepared = @lower.bound_preparation(owner)
-  let index = match data_edge_operation_input(edge) {
-    Some((step, position)) => {
-      if graph_task_selected_step(graph, consumer) is Some(selected) &&
-        selected != step {
+  let index = match data_edge_input_origin(edge) {
+    OperationOperand(step, position) => {
+      guard graph_task_interval(graph, consumer) is Some(interval) &&
+        step >= interval.first &&
+        step < interval.end else {
         return Err(foreign)
       }
       guard @lower.node_at(prepared, step) is Some(node) else {
@@ -42,7 +43,7 @@ fn checked_graph_result_input_port(
         None => return Err(foreign)
       }
     }
-    None => data_edge_input(edge)
+    DeclaredInput(input) => input
   }
   guard @checked.unit_input_completeness(graph_program(graph), unit, index)
     is Some(completeness) else {

@@ -67,6 +67,8 @@ pub fn data_edge_consumer(DataEdge) -> Int32
 
 pub fn data_edge_input(DataEdge) -> Int32
 
+pub fn data_edge_input_origin(DataEdge) -> TaskInputOrigin
+
 pub fn data_edge_operation_input(DataEdge) -> (Int32, Int32)?
 
 pub fn data_edge_producer(DataEdge) -> Int32
@@ -123,6 +125,8 @@ pub fn graph_task_count(CheckedDAG) -> Int32
 
 pub fn graph_task_input_count(CheckedDAG, Int32) -> Int32?
 
+pub fn graph_task_interval(CheckedDAG, Int32) -> TaskInterval?
+
 pub fn graph_task_numeric_observation_at(CheckedDAG, Int32, Int32) -> TaskNumericObservation?
 
 pub fn graph_task_numeric_observation_count(CheckedDAG, Int32) -> Int32?
@@ -133,6 +137,8 @@ pub fn graph_task_operation_count(CheckedDAG, Int32) -> Int32?
 
 pub fn graph_task_original_index(CheckedDAG, Int32) -> Int32?
 
+pub fn graph_task_output_ports(CheckedDAG, Int32) -> ArrayView[TaskOutputPort]?
+
 pub fn graph_task_owner(CheckedDAG, Int32) -> @lowering_relation.BoundPrepared?
 
 pub fn graph_task_prefix_end(CheckedDAG, Int32) -> Int32?
@@ -142,6 +148,8 @@ pub fn graph_task_selected_step(CheckedDAG, Int32) -> Int32?
 pub fn graph_task_target(CheckedDAG, Int32) -> @pipeline_typing.Target?
 
 pub fn graph_task_unit_index(CheckedDAG, Int32) -> Int32?
+
+pub fn local_input_slot_origin(LocalInputSlot) -> TaskInputOrigin
 
 pub fn prepare_checked_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32) -> Result[CheckedDAG, GraphIssue]
 
@@ -473,11 +481,27 @@ pub enum TaskExtent {
   Step(Int32)
 }
 
+pub(all) enum TaskInputOrigin {
+  DeclaredInput(Int32)
+  OperationOperand(Int32, Int32)
+}
+
+pub struct TaskInterval {
+  unit : Int32
+  first : Int32
+  end : Int32
+}
+
 type TaskNumericObservation
 
 pub struct TaskOperationRequirement {
   site : @pipeline_check_context.OperationRequirementSite
   disposition : @pipeline_check_context.OperationDisposition
+}
+
+pub(all) enum TaskOutputPort {
+  TaskDataOutput(DataEdge)
+  TaskNamedOutput(@execution_relation.ManagedResultOccurrence)
 }
 
 // Type aliases
