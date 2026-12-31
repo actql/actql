@@ -924,6 +924,8 @@ pub fn installed_original_source_read(ClientInstalledOriginalSourceRead) -> Clie
 
 pub fn installed_pending_query_capture_capacity(@query_planning.QueryRequirement, Int64, Int64) -> ClientInstalledCaptureCapacity?
 
+pub fn installed_pending_query_requirement(ClientInstalledCaptureCapacity) -> @query_planning.QueryRequirement?
+
 pub fn installed_pending_source_capture_original(ClientInstalledManagedRun, Int32) -> @client_row_source_host.RowSourceCapture?
 
 pub fn installed_physical_write_preview_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -1551,6 +1553,8 @@ pub fn prepared_installed_managed_keyed_prefix_requirements_fixed(ClientInstalle
 pub fn prepared_installed_managed_publication_limits(ClientInstalledManagedSourceFreePreparation, @run_publication_host.PreparedClientProgram, Int32) -> @run_publication_host.PublicationOutputExportLimits?
 
 pub fn prepared_installed_managed_whole_source_capacity(ClientInstalledManagedCapturePlan, Int32) -> ClientInstalledWholeSourceCapacity?
+
+pub fn prepared_installed_restored_query_matches(ClientInstalledManagedCapturePlan, Int32, ClientInstalledCaptureCapacity) -> Bool
 
 pub fn[I] prepared_request_query_lowering(ClientRequestPreparation[I], I) -> (@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source) raise ClientRequestQueryLoweringIssue
 

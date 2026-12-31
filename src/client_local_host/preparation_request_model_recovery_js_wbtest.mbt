@@ -1443,9 +1443,15 @@ test "recovered Query preserves the preceding working peak" {
 }
 
 ///|
+test "registered Query recovery funds the same checked request with a pending receiver" {
+  check_recovered_query_before_snapshot(2, saved_registered=true)
+}
+
+///|
 fn check_recovered_query_before_snapshot(
   count : Int32,
   prior_peak~ : Bool = false,
+  saved_registered~ : Bool = false,
 ) -> Unit raise {
   let query = original_row_query_contract_fixture
   let evidence = original_row_evidence_contract_fixture
@@ -1566,6 +1572,13 @@ fn check_recovered_query_before_snapshot(
     evidence,
     protocols => {
       let (actual, queries) = collect(protocols)
+      let queries = if saved_registered {
+        queries.map(original => {
+          installed_pending_query_capture_capacity(original.requirement, 0L, 0L).unwrap()
+        })
+      } else {
+        queries
+      }
       Ok((actual, { queries, whole: [], }))
     },
     _ => "recovery",
@@ -1592,6 +1605,13 @@ fn check_recovered_query_before_snapshot(
   assert_eq(after_r - before_r, retained - base)
   assert_eq(after_e - before_e, working - base)
   assert_eq(extent(), (retained, Int64::max(peak, working)))
+  if saved_registered {
+    assert_true(
+      captures.queries.all(capture => {
+        !capture.query_selected && capture.acquisition is None
+      }),
+    )
+  }
   let snapshot = model_recovery_snapshot_capacity(1024, 128, 16).unwrap()
   reserve_request_model_recovery_snapshot(
     owner,

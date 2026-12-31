@@ -682,8 +682,14 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
         let requirement = match port.input {
           ReadRows(input) =>
             @rows.row_acquisition_requirement(input.acquisition)
-          BorrowInput(input) => input.original.requirement()
-          SupplyRows(_) => return Err(RecoveredFileSelection)
+          RestoredQuery(original) => {
+            guard physical_equal(original, capacity) &&
+              port.input.registered_requirement() is Some(requirement) else {
+              return Err(RecoveredFileSelection)
+            }
+            requirement
+          }
+          BorrowInput(_) | SupplyRows(_) => return Err(RecoveredFileSelection)
         }
         let snapshot = match
           read_waiting_model_query_source(

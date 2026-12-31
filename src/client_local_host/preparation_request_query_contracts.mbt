@@ -337,6 +337,12 @@ pub fn[I, T, E] collect_request_native_query_capture_inputs(
         Ok(value) => value
       }
       guard owner.program_domain_quote == Some(extent) &&
+        captures.all(capture => {
+          match capture.acquisition {
+            Some(_) => installed_query_capture_has_declared_acquisition(capture)
+            None => capture.query_selected
+          }
+        }) &&
         request_query_finished_capture_capacity(
           prepared, direct, reads, captures,
         )
@@ -455,10 +461,28 @@ pub fn[I, T, E] collect_recovered_request_native_query_inputs(
       reads,
       collected.1.queries,
     )
-    is Some((r, e)) else {
+    is Some((r, e)) &&
+    collected.1.queries.all(capture => {
+      installed_query_capture_has_declared_acquisition(capture) ||
+      installed_pending_query_requirement(capture) is Some(_)
+    }) else {
     return Err(refuse(Preparation(ForeignOriginal)))
   }
   release(r, e).map(_ => collected)
+}
+
+///|
+fn installed_query_capture_has_declared_acquisition(
+  capture : ClientInstalledCaptureCapacity,
+) -> Bool {
+  match capture.acquisition {
+    Some(acquisition) =>
+      physical_equal(
+        @row_source_host.row_acquisition_requirement(acquisition),
+        capture.requirement,
+      )
+    None => false
+  }
 }
 
 ///|
@@ -486,16 +510,7 @@ fn request_query_finished_capture_capacity(
     guard route is @sourceviews.QueryRoute(query) else { continue }
     guard captures.get(packed) is Some(capture) else { return None }
     packed += 1
-    let selected = match capture.acquisition {
-      Some(acquisition) =>
-        physical_equal(
-          @row_source_host.row_acquisition_requirement(acquisition),
-          capture.requirement,
-        )
-      None => capture.query_selected
-    }
-    guard selected &&
-      physical_equal(
+    guard physical_equal(
         query,
         @query.query_sequence_requirement(
           @planning.query_material_owner(

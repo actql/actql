@@ -969,6 +969,18 @@ pub fn prepared_installed_catalog_query_capacity(
 }
 
 ///|
+/// Check the exact saved-Query receiver, which carries no physical selection.
+pub fn prepared_installed_restored_query_matches(
+  plan : ClientInstalledManagedCapturePlan,
+  occurrence : Int32,
+  original : ClientInstalledCaptureCapacity,
+) -> Bool {
+  installed_pending_query_requirement(original) is Some(_) &&
+  installed_plan_query_capacity(plan, occurrence) is Some(capacity) &&
+  physical_equal(capacity, original)
+}
+
+///|
 /// The selected capacity and the bound delivery must name the same Query.
 /// Equal coordinates or a new acquisition from the same Program are foreign.
 fn installed_pending_query_original(

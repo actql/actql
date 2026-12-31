@@ -994,6 +994,15 @@ pub fn installed_query_capture_capacity_parts(
 }
 
 ///|
+/// The checked receiver for an already captured Query has no physical port.
+pub fn installed_pending_query_requirement(
+  envelope : ClientInstalledCaptureCapacity,
+) -> @planning.QueryRequirement? {
+  guard !envelope.query_selected else { return None }
+  installed_query_capture_capacity_parts(envelope).map(parts => parts.0)
+}
+
+///|
 pub fn installed_selected_query_requirement(
   envelope : ClientInstalledCaptureCapacity,
 ) -> @planning.QueryRequirement? {

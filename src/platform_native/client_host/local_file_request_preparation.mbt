@@ -1358,16 +1358,7 @@ fn NativeLocalModelSource::requirement_for(
 ) -> @local.ModelSourceRequirement? {
   self
   .input(subject, facts.source_ref, facts.source_contract_cid)
-  .map(original => {
-    // Row profiles can build their original Query receiver from the retained
-    // declaration and limits alone. The registered engine still requires a
-    // live provider to construct Query evidence, so it supplies raw input.
-    if original.selected.view is Some(_) {
-      @local.CheckedRoute
-    } else {
-      @local.CompleteInput
-    }
-  })
+  .map(_ => @local.CheckedRoute)
 }
 
 ///|

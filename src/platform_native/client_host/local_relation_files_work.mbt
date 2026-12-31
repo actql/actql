@@ -418,6 +418,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             guard input.read is Some(read) else { return Err(@local.Fenced) }
             read(requested(input.source_ref, current))
           }
+          RestoredQuery(_) => return Err(@local.Fenced)
           BorrowInput(input) => {
             guard borrowed_reads is Some(received) && received[index] is None else {
               return Err(@local.Fenced)

@@ -10,6 +10,19 @@ priv enum NativeQueryInput {
   ReadRows(NativePreparedRow)
   SupplyRows(NativeRelationFileWholeSource)
   BorrowInput(NativeBorrowedQuery)
+  RestoredQuery(@local.ClientInstalledCaptureCapacity)
+}
+
+///|
+fn NativeQueryInput::registered_requirement(
+  self : Self,
+) -> @planning.QueryRequirement? {
+  match self {
+    BorrowInput(input) => Some(input.original.requirement())
+    RestoredQuery(capacity) =>
+      @local.installed_pending_query_requirement(capacity)
+    ReadRows(_) | SupplyRows(_) => None
+  }
 }
 
 ///|
@@ -435,6 +448,13 @@ fn managed_relation_file_sources_match(
         guard @local.prepared_installed_catalog_query_capacity(plan, index)
           is Some(capacity) &&
           original.original.matches_query_capacity(capacity) else {
+          return false
+        }
+      }
+      RestoredQuery(original) => {
+        guard @local.prepared_installed_restored_query_matches(
+          plan, index, original,
+        ) else {
           return false
         }
       }

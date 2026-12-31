@@ -1322,14 +1322,16 @@ fn NativeLocalManagedFileSources::authorize(
               Some(row.authority),
             )
           }
-          BorrowInput(selected) =>
+          BorrowInput(_) | RestoredQuery(_) => {
+            guard source.input.registered_requirement() is Some(requirement) else {
+              return Err(OtherDenied)
+            }
             (
               connection,
-              @planning.query_requirement_source(
-                selected.original.requirement(),
-              ).0,
+              @planning.query_requirement_source(requirement).0,
               None,
             )
+          }
         }
         let decision = authorize(
           {

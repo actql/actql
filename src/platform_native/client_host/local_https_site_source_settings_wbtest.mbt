@@ -1070,6 +1070,86 @@ test "one installed engine document selects a unique checked contract before app
 
 ///|
 #cfg(target="js")
+test "installed Engine Model lends its checked Query receiver to recovery without a physical reader" {
+  let declaration = source_policy_declaration()
+  let view = declaration.views[0]
+  let (_, _, prepared) = source_policy_preparation(declaration~)
+  let sources = model_conformance_original(
+    view.source_ref,
+    view.view_cid,
+    additional=None,
+  )
+  let catalog = NativeLocalFileRun::new().input_catalog(
+    None,
+    None,
+    Some(sources),
+  )
+  let initial = catalog.model_inputs(prepared).unwrap()
+  let (saved, readers) = catalog.recovered_model_inputs(prepared).unwrap()
+  let subject = source_policy_subject(prepared)
+  let facts = @planning.selected_source_evidence_facts(subject.source).unwrap()
+  assert_true(
+    initial.requirement_for(subject, facts) is Some(@local.CheckedRoute),
+  )
+  assert_true(
+    saved.requirement_for(subject, facts) is Some(@local.CheckedRoute),
+  )
+  let occurrences = @host.select_client_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  let query = @host.prepare_client_query_acquisition(
+    prepared,
+    subject.stage,
+    subject.input,
+  ).unwrap()
+  let bodies = (
+    relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
+  )
+  let protocols = @rows.admit_row_acquisition_contracts(bodies.0, bodies.1).unwrap()
+  let reads : Array[@sourceviews.SourceAcquisitionRoute] = [QueryRoute(query)]
+  let (inputs, capacity, transport, scratch) = collect_native_query_capture_inputs(
+    prepared,
+    readers,
+    occurrences,
+    protocols,
+    bodies,
+    native_values_work_test_installed_contracts(),
+    reads[:],
+  )
+  guard inputs is [{ input: RestoredQuery(original), }] &&
+    @local.installed_selected_query_requirement(original) is None else {
+    fail("expected only the saved Query receiver")
+  }
+  assert_true(physical_equal(original, capacity.queries[0]))
+  assert_eq(transport, [0L])
+  assert_eq(scratch, [0L])
+  for authorized in [true, false] {
+    let seen = []
+    let sources : NativeLocalManagedFileSources = Query(inputs, None)
+    let result = sources.authorize("model-reviewer", "installed-host", (
+      action,
+      site,
+    ) => {
+      seen.push((action, site))
+      if authorized {
+        Ok(())
+      } else {
+        Err(OtherDenied)
+      }
+    })
+    guard seen is [(action, None)] else {
+      fail("expected one installed Source read check")
+    }
+    assert_eq(action.principal, "model-reviewer")
+    assert_eq(action.connection, "installed-host")
+    assert_eq(action.resource, facts.source_ref)
+    assert_eq(action.operation, "read")
+    assert_eq(result is Ok(_), authorized)
+  }
+}
+
+///|
+#cfg(target="js")
 fn model_conformance_file_installation(
   file : LocalProjectMockSourceDeclaration,
   name : String,

@@ -103,6 +103,17 @@ fn installed_engine_reader(
       scratch_bytes: binding.memory_bytes,
       effect: Some(prepare),
       query: (_, _, index, requirement, protocols, bodies, fragment) => {
+        // Recovery keeps the already checked Query envelope. The saved
+        // receipt funds the receiver and never admits a new physical read.
+        if port.physical is None {
+          guard @local.installed_pending_query_capture_capacity(
+              requirement, 0L, 0L,
+            )
+            is Some(capacity) else {
+            raise FilePreparationStop(Capacity)
+          }
+          return ({ input: RestoredQuery(capacity), }, capacity, 0L, 0L, None)
+        }
         let (capacity, input, demand) = prepare(
           index, requirement, protocols, bodies, fragment,
         )
