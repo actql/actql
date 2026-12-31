@@ -379,7 +379,7 @@ const inferAdmissionPaths = [
   'spec/local-check-environment.json',
   'src/stage_results/infer_program_test.mbt',
   'src/run_publication_host/client_infer_prefix_wbtest.mbt',
-  'src/client_infer_host/fixture.generated_wbtest.mbt',
+  'src/model_execution/fixtures/original_inputs/data.generated.mbt',
 ];
 const inferFreshness = '  node scripts/infer-host-fixtures.mjs';
 const inferCallers = '  node scripts/local-checks.mjs test moon -- --target js -p client_infer_host';

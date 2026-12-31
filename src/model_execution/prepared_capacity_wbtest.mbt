@@ -124,6 +124,13 @@ fn prepared_capacity_test_rows(
     @pipeline.Step(0),
     source,
   ).unwrap()
+  prepared_capacity_finish_rows(input)
+}
+
+///|
+fn prepared_capacity_finish_rows(
+  input : @relation.InferRowInput,
+) -> @relation.PreparedInferRows raise {
   let preparation = @relation.start_infer_rows_preparation(
     @bounded.control(),
     input,

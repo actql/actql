@@ -59,7 +59,7 @@ const inferAdmissionPaths = new Set([
   'spec/local-check-environment.json',
   'src/stage_results/infer_program_test.mbt',
   'src/run_publication_host/client_infer_prefix_wbtest.mbt',
-  'src/client_infer_host/fixture.generated_wbtest.mbt',
+  'src/model_execution/fixtures/original_inputs/data.generated.mbt',
 ]);
 
 export async function reportChangedLocalChecks(root: string, base: string, ciOnly: ReadonlyMap<string, string>,

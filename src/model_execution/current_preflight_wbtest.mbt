@@ -47,13 +47,13 @@ test "current preflight delegates the same bounded result without changing work"
 
 ///|
 test "factory current loss reaches original Model custody before refusal and retry cleanup" {
-  let rows = prepared_capacity_test_rows()
-  let limits = prepared_capacity_test_limits(100L + 83920L)
   let quantity : ModelQuantityCapacity = {
     limits: { tokens: 64L, cost_units: 0L, duration_ms: 2L, },
     per_attempt: { tokens: 32L, cost_units: 0L, duration_ms: 1L, },
   }
-  let grant = original_startup_test_grant(rows, limits, Some(quantity.limits))
+  let original = original_preflight_fixture(1, quantity)
+  let rows = original.rows
+  let grant = original.grant
   let current = Ref(true)
   let released = Ref(false)
   let starts = Ref(0)
@@ -80,18 +80,7 @@ test "factory current loss reaches original Model custody before refusal and ret
     // No post-factory throw. This same child reaches the Model's inventory.
     Ok(guard_model_request_preflight_current(acquired, () => current.val))
   }
-  let active = start_model_owned(
-    rows,
-    Provider(provider),
-    "sha256:" + "a".repeat(64),
-    limits,
-    None,
-    durable_calls=true,
-    send_mask=Some([true, false]),
-    quantity_capacity=Some(quantity),
-    physical_preflight=Some(preflight),
-    original_startup=Some(grant),
-  ).unwrap()
+  let active = original.start(provider, [true, false], quantity, preflight)
   for _ in 0..<1000 {
     let poll = advance_model_execution(active, 1).unwrap()
     if poll is Continue(_, _) {
@@ -118,4 +107,5 @@ test "factory current loss reaches original Model custody before refusal and ret
   assert_false(@resources.capacity_reservation_open(grant.capacity))
   assert_true(@relation.cleanup_prepared_infer_rows(rows))
   assert_eq(sends.val, 0)
+  original.return_read()
 }

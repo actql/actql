@@ -1,13 +1,4 @@
 ///|
-// Synthetic byte grants isolate the existing multiplicity and lifetime laws.
-// The factory counter is a Core fixture, not an actual SDK construction.
-// These grants price neither schemas nor a normal installed Node layout.
-fn original_physical_multiplicity_limits() -> ModelExecutionLimits {
-  let base = prepared_capacity_test_limits(100L + 2L * 83920L)
-  { ..base, ledger: { ..base.ledger, attempts: 1, }, }
-}
-
-///|
 test "original physical multiplicity keeps all rows but constructs only eligible cursors" {
   for
     (mask, eligible) in [
@@ -15,17 +6,13 @@ test "original physical multiplicity keeps all rows but constructs only eligible
       ([true, false], 1),
       ([false, true], 1),
     ] {
-    let rows = prepared_capacity_test_rows()
-    let limits = original_physical_multiplicity_limits()
     let quantities : ModelQuantityCapacity = {
       limits: { tokens: 128L, cost_units: 0L, duration_ms: 2L, },
       per_attempt: { tokens: 64L, cost_units: 0L, duration_ms: 1L, },
     }
-    let grant = original_startup_test_grant(
-      rows,
-      limits,
-      Some(quantities.limits),
-    )
+    let original = original_preflight_fixture(eligible, quantities, attempts=1)
+    let rows = original.rows
+    let grant = original.grant
     let starts = Ref(0)
     let sends = Ref(0)
     let released = Ref(false)
@@ -37,18 +24,7 @@ test "original physical multiplicity keeps all rows but constructs only eligible
       starts.val += 1
       Ok({ advance: () => Ok(None), cleanup: () => released.val, })
     }
-    let active = start_model_owned(
-      rows,
-      Provider(provider),
-      "sha256:" + "a".repeat(64),
-      limits,
-      None,
-      durable_calls=true,
-      send_mask=Some(mask),
-      quantity_capacity=Some(quantities),
-      physical_preflight=Some(preflight),
-      original_startup=Some(grant),
-    ).unwrap()
+    let active = original.start(provider, mask, quantities, preflight)
     let mut reached = false
     for _ in 0..<1000 {
       if eligible == 0 {
@@ -98,18 +74,19 @@ test "original physical multiplicity keeps all rows but constructs only eligible
     assert_eq(@resources.ledger_usage(grant.ledger).reserved_attempts, 0)
     assert_eq(starts.val, eligible)
     assert_eq(sends.val, 0)
+    original.return_read()
   }
 }
 
 ///|
 test "original physical multiplicity rejects two eligible rows before any physical factory" {
-  let rows = prepared_capacity_test_rows()
-  let limits = original_physical_multiplicity_limits()
   let quantities : ModelQuantityCapacity = {
     limits: { tokens: 128L, cost_units: 0L, duration_ms: 2L, },
     per_attempt: { tokens: 64L, cost_units: 0L, duration_ms: 1L, },
   }
-  let grant = original_startup_test_grant(rows, limits, Some(quantities.limits))
+  let original = original_preflight_fixture(2, quantities, attempts=1)
+  let rows = original.rows
+  let grant = original.grant
   let starts = Ref(0)
   let sends = Ref(0)
   let provider = install_model_provider("models/fixture", _ => {
@@ -120,18 +97,7 @@ test "original physical multiplicity rejects two eligible rows before any physic
     starts.val += 1
     Ok({ advance: () => Ok(None), cleanup: () => true, })
   }
-  let active = start_model_owned(
-    rows,
-    Provider(provider),
-    "sha256:" + "a".repeat(64),
-    limits,
-    None,
-    durable_calls=true,
-    send_mask=Some([true, true]),
-    quantity_capacity=Some(quantities),
-    physical_preflight=Some(preflight),
-    original_startup=Some(grant),
-  ).unwrap()
+  let active = original.start(provider, [true, true], quantities, preflight)
   let mut refused = false
   for _ in 0..<1000 {
     match advance_model_execution(active, 1).unwrap() {
@@ -160,4 +126,5 @@ test "original physical multiplicity rejects two eligible rows before any physic
   assert_eq(@resources.ledger_usage(grant.ledger).reserved_attempts, 0)
   assert_eq(starts.val, 0)
   assert_eq(sends.val, 0)
+  original.return_read()
 }

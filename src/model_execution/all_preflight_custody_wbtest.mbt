@@ -9,15 +9,13 @@ test "original Model holds all eligible preflight plans until every cleanup succ
       ([true, false], 1),
       ([false, false], 0),
     ] {
-    let rows = prepared_capacity_test_rows()
-    let limits = prepared_capacity_test_limits(
-      100L + eligible.to_int64() * 83920L,
-    )
     let quantity : ModelQuantityCapacity = {
       limits: { tokens: 64L, cost_units: 0L, duration_ms: 2L, },
       per_attempt: { tokens: 32L, cost_units: 0L, duration_ms: 1L, },
     }
-    let grant = original_startup_test_grant(rows, limits, Some(quantity.limits))
+    let original = original_preflight_fixture(eligible, quantity)
+    let rows = original.rows
+    let grant = original.grant
     let sends = Ref(0)
     let starts = Ref(0)
     let advances = [0, 0]
@@ -49,18 +47,7 @@ test "original Model holds all eligible preflight plans until every cleanup succ
         },
       })
     }
-    let active = start_model_owned(
-      rows,
-      Provider(provider),
-      "sha256:" + "a".repeat(64),
-      limits,
-      None,
-      durable_calls=true,
-      send_mask=Some(mask),
-      quantity_capacity=Some(quantity),
-      physical_preflight=Some(preflight),
-      original_startup=Some(grant),
-    ).unwrap()
+    let active = original.start(provider, mask, quantity, preflight)
     assert_true(physical_equal(active.state.ledger, grant.ledger))
     for _ in 0..<1000 {
       if active.state.progress.phase is DispatchSlot {
@@ -95,9 +82,12 @@ test "original Model holds all eligible preflight plans until every cleanup succ
     let quantities = model_execution_quantity_usage(active)
     assert_eq(
       before.reserved_retention_bytes,
-      100L + eligible.to_int64() * 83920L,
+      original.limits.ledger.retained_bytes,
     )
-    assert_eq(before.reserved_execution_bytes, 5L + eligible.to_int64() * 256L)
+    assert_eq(
+      before.reserved_execution_bytes,
+      original.limits.ledger.execution_bytes,
+    )
     assert_true(request_model_cancel(active))
     assert_true(advance_model_execution(active, 1).unwrap() is Stopped(_, _, _))
     active.state.output_uses = 1
@@ -140,11 +130,11 @@ test "original Model holds all eligible preflight plans until every cleanup succ
     assert_false(@resources.capacity_reservation_open(grant.capacity))
     assert_eq(
       model_execution_resource_usage(active).reserved_retention_bytes,
-      0L,
+      10L, // Original Read and bootstrap return separately from the Model.
     )
     assert_eq(
       model_execution_resource_usage(active).reserved_execution_bytes,
-      0L,
+      7L,
     )
     assert_eq(model_execution_quantity_usage(active).reserved.tokens, 0L)
     assert_true(@relation.cleanup_prepared_infer_rows(rows))
@@ -152,5 +142,6 @@ test "original Model holds all eligible preflight plans until every cleanup succ
     assert_true(cleanup_model_execution(active).unwrap())
     assert_eq(cleanups, completed)
     assert_eq(sends.val, 0)
+    original.return_read()
   }
 }

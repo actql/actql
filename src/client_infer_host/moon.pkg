@@ -27,6 +27,7 @@ import {
 }
 
 import {
+  "actql/actql/model_execution/fixtures/original_inputs" @original_inputs,
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/connector_io" @io,
   "actql/actql/decode_core" @decode,
