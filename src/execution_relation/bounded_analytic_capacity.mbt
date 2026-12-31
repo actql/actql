@@ -9,7 +9,7 @@ pub fn bounded_analytic_borrows_input(kernel : @lower.PreparedKernel) -> Bool {
 }
 
 ///|
-fn analytic_staged_expression_nodes(expression : @lower.Expression?) -> Int64? {
+fn bounded_expression_staged_nodes(expression : @lower.Expression?) -> Int64? {
   match expression {
     None => Some(0L)
     Some(expression) if @lower.expression_result_borrows_payload(expression) =>
@@ -28,8 +28,8 @@ fn bounded_analytic_staged_layout(
 ) -> (@lower.PreparedAnalytic, Int64)? {
   guard @lower.kernel_analytic(kernel) is Some(analytic) &&
     analytic_execution_supported_with_numeric(analytic) &&
-    bounded_number_group_scalar_schema(@lower.kernel_input_schema(kernel)) &&
-    bounded_number_group_scalar_schema(@lower.kernel_output_schema(kernel)) else {
+    bounded_flat_scalar_schema(@lower.kernel_input_schema(kernel)) &&
+    bounded_flat_scalar_schema(@lower.kernel_output_schema(kernel)) else {
     return None
   }
   let mut scalar_nodes = 0L
@@ -58,8 +58,8 @@ fn bounded_analytic_staged_layout(
         }
       }
     }
-    guard analytic_staged_expression_nodes(argument) is Some(argument_nodes) &&
-      analytic_staged_expression_nodes(@lower.analytic_call_default(call))
+    guard bounded_expression_staged_nodes(argument) is Some(argument_nodes) &&
+      bounded_expression_staged_nodes(@lower.analytic_call_default(call))
       is Some(default_nodes) else {
       return None
     }

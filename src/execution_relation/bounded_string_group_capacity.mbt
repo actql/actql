@@ -116,14 +116,26 @@ fn bounded_string_group_argument(
 pub fn bounded_string_group_borrows_input(
   kernel : @lower.PreparedKernel,
 ) -> Bool {
-  guard @lower.kernel_group(kernel) is Some(group) &&
-    !@lower.group_is_window(group) &&
-    @lower.group_aggregate_count(group) == 1 &&
-    bounded_number_group_scalar_schema(@lower.kernel_input_schema(kernel)) &&
-    bounded_number_group_scalar_schema(@lower.kernel_output_schema(kernel)) &&
-    @lower.group_aggregate_at(group, 0) is Some(aggregate) &&
-    @lower.group_aggregate_function(aggregate) is @relation.StringAgg &&
-    bounded_string_group_argument(
+  guard bounded_scalar_group(kernel) is Some(group) else { return false }
+  let count = @lower.group_aggregate_count(group)
+  let mut string = false
+  for index in 0..<count {
+    let aggregate = @lower.group_aggregate_at(group, index).unwrap()
+    guard bounded_group_contributor(kernel, aggregate) is Some(_) else {
+      return false
+    }
+    string = string ||
+      @lower.group_aggregate_function(aggregate) is @relation.StringAgg
+  }
+  string
+}
+
+///|
+fn bounded_ordered_string_aggregate(
+  kernel : @lower.PreparedKernel,
+  aggregate : @lower.PreparedAggregate,
+) -> Bool {
+  guard bounded_string_group_argument(
       kernel,
       @lower.group_aggregate_argument(aggregate),
     ) &&
@@ -132,10 +144,6 @@ pub fn bounded_string_group_borrows_input(
     @lower.group_aggregate_byte_limit(aggregate) is Some(maximum) &&
     maximum >= 0L &&
     @lower.group_aggregate_order_count(aggregate) > 0 else {
-    return false
-  }
-  if @lower.group_aggregate_filter(aggregate) is Some(filter) &&
-    !bounded_string_group_scalar_filter(filter) {
     return false
   }
   for index in 0..<@lower.group_aggregate_order_count(aggregate) {
@@ -149,41 +157,129 @@ pub fn bounded_string_group_borrows_input(
 }
 
 ///|
-/// A Number cast can detach one bounded Text value per contributor. The
-/// contributor arrays keep that value through ordering and reduction on
-/// the same nonrefilling control budget. The Fragment's transient root,
-/// sorting slots, builder and final output keep their existing quotes.
-fn bounded_string_group_cast_capacity(
+fn bounded_scalar_group(
   kernel : @lower.PreparedKernel,
-  limits : SequenceExecutionLimits,
-) -> Int64? {
+) -> @lower.PreparedGroup? {
   guard @lower.kernel_group(kernel) is Some(group) &&
-    @lower.group_aggregate_at(group, 0) is Some(aggregate) &&
-    @lower.group_aggregate_argument(aggregate)
-    is @lower.AggregateExpression(expression) &&
-    bounded_string_group_number_cast(expression) else {
-    return Some(0L)
-  }
-  // The group can consume more rows than it emits. Each completed cast
-  // retained beyond its Fragment keeps its contributor source and value
-  // slots through permutation and reduction. A cast that cannot reserve
-  // the pair still fits in the existing transient Fragment quote.
-  let count = Int32::min(
-    limits.max_work / scalar_cast_work,
-    limits.rows.operation_entries / aggregate_contributor_slots,
-  ).to_int64()
-  guard checked_preparation_add_product(
-      0L,
-      count,
-      scalar_cast_text_growth_bytes.to_int64(),
-    )
-    is Some(text) else {
+    !@lower.group_is_window(group) &&
+    bounded_flat_scalar_schema(@lower.kernel_input_schema(kernel)) &&
+    bounded_flat_scalar_schema(@lower.kernel_output_schema(kernel)) else {
     return None
   }
-  execution_capacity_inventory_bytes([
-    { unit: ValueNodeSlots, count, copies: 1, },
-    { unit: DecodedTextBytes, count: text, copies: 1, },
-  ])
+  Some(group)
+}
+
+///|
+// One new value can outlive its Fragment in the contributor array. The
+// text bound is for its detached payload, not the original borrowed cell.
+priv enum BoundedGroupContributor {
+  BorrowedContributor
+  ScalarContributor
+  CastTextContributor
+}
+
+///|
+fn bounded_group_contributor(
+  kernel : @lower.PreparedKernel,
+  aggregate : @lower.PreparedAggregate,
+) -> BoundedGroupContributor? {
+  if @lower.group_aggregate_filter(aggregate) is Some(filter) &&
+    !bounded_string_group_scalar_filter(filter) {
+    return None
+  }
+  let argument = @lower.group_aggregate_argument(aggregate)
+  if @lower.group_aggregate_function(aggregate) is @relation.StringAgg {
+    guard bounded_ordered_string_aggregate(kernel, aggregate) else {
+      return None
+    }
+    return Some(
+      if argument is @lower.AggregateExpression(expression) &&
+        bounded_string_group_number_cast(expression) {
+        CastTextContributor
+      } else {
+        BorrowedContributor
+      },
+    )
+  }
+  guard @lower.group_aggregate_order_count(aggregate) == 0 else { return None }
+  match argument {
+    @lower.AggregateRows | @lower.AggregateField(_) => Some(BorrowedContributor)
+    @lower.AggregateExpression(expression) =>
+      match bounded_expression_staged_nodes(Some(expression)) {
+        Some(0L) => Some(BorrowedContributor)
+        Some(_) => Some(ScalarContributor)
+        None => None
+      }
+  }
+}
+
+///|
+// The contributor array is released before the next aggregate. Completed
+// values are kept together until the current group's output row is admitted.
+fn bounded_group_staged_capacity(
+  kernel : @lower.PreparedKernel,
+  limits : SequenceExecutionLimits,
+  received_rows : Int32?,
+) -> Int64? {
+  guard bounded_scalar_group(kernel) is Some(group) &&
+    limits.max_work >= 0 &&
+    limits.rows.operation_entries >= 0 else {
+    return None
+  }
+  let slots = limits.rows.operation_entries / aggregate_contributor_slots
+  let rows = Int32::min(slots, received_rows.unwrap_or(slots))
+  let mut peak = 0L
+  let mut result_nodes = 0L
+  let mut result_bytes = 0L
+  let mut string_bytes = 0L
+  for index in 0..<@lower.group_aggregate_count(group) {
+    let aggregate = @lower.group_aggregate_at(group, index).unwrap()
+    guard bounded_group_contributor(kernel, aggregate) is Some(contributor) else {
+      return None
+    }
+    let (count, width) = match contributor {
+      BorrowedContributor => (0, 0)
+      ScalarContributor => (Int32::min(rows, limits.max_work), 0)
+      CastTextContributor =>
+        (
+          Int32::min(rows, limits.max_work / scalar_cast_work),
+          scalar_cast_text_growth_bytes,
+        )
+    }
+    guard execution_capacity_inventory_bytes([
+        { unit: ValueNodeSlots, count: count.to_int64(), copies: 1, },
+        {
+          unit: DecodedTextBytes,
+          count: count.to_int64() * width.to_int64(),
+          copies: 1,
+        },
+      ])
+      is Some(contributor_bytes) else {
+      return None
+    }
+    peak = Int64::max(peak, contributor_bytes)
+    if @lower.group_aggregate_function(aggregate) is @relation.StringAgg {
+      let maximum = @lower.group_aggregate_byte_limit(aggregate).unwrap()
+      // The same nonrefilling work counter charges each string byte before
+      // allocation. Saturate at that counter rather than summing declared caps.
+      let work = limits.max_work.to_int64()
+      string_bytes += Int64::min(maximum, work - string_bytes)
+      result_nodes += 1L
+    } else if @lower.group_aggregate_function(aggregate) is @relation.Sum &&
+      @lower.group_aggregate_result(aggregate).shape
+      is @contract.Decimal(precision~, ..) {
+      result_bytes += precision.to_int64() + 1L
+      result_nodes += 1L
+    }
+  }
+  guard execution_capacity_inventory_bytes([
+      { unit: ValueNodeSlots, count: result_nodes, copies: 1, },
+      { unit: DecodedTextBytes, count: result_bytes + string_bytes, copies: 1, },
+    ])
+    is Some(staged_results) else {
+    return None
+  }
+  checked_preparation_add_product(peak, staged_results, 1L)
 }
 
 ///|
@@ -206,6 +302,7 @@ pub fn bounded_literal_string_group_chain(sequence : GeneratedSequence) -> Bool 
     generated_sequence_step_at(sequence, 1) is Some(@lower.RowStep(group)) &&
     bounded_string_group_borrows_input(group) &&
     @lower.kernel_group(group) is Some(direct) &&
+    @lower.group_aggregate_count(direct) == 1 &&
     @lower.group_aggregate_at(direct, 0) is Some(aggregate) &&
     @lower.group_aggregate_argument(aggregate) is @lower.AggregateField(_) &&
     @lower.group_aggregate_filter(aggregate) is None &&

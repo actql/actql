@@ -2,6 +2,7 @@
 fn string_group_capacity_fixture(
   recursive~ : Bool = false,
   fragment~ : Bool = false,
+  additional~ : String = "",
   aggregate~ : String = "{\"fn\":\"string_agg\",\"field\":\"payload\",\"order_by\":[{\"id\":\"asc\"}],\"delimiter\":\"|\",\"max_bytes\":4096}",
 ) -> GeneratedSequence raise {
   let owner = bound_pipeline(
@@ -15,6 +16,7 @@ fn string_group_capacity_fixture(
     (if recursive { ",\"unused\":{\"literal\":[1]}" } else { "" }) +
     "}]},\"as\":\"seed\"},{\"group\":{\"by\":[\"bucket\"],\"aggregates\":{\"value\":" +
     aggregate +
+    additional +
     "}}}]",
   )
   let sequence = prepared_sequence(owner)
@@ -157,4 +159,34 @@ test "StringAgg recursive and Text predicates retain their full constructor" {
     assert_eq(bounded.retained_bytes, full.retained_bytes)
     assert_eq(bounded.execution_bytes, full.execution_bytes)
   }
+}
+
+///|
+test "ordered StringAgg and COUNT share one bounded group quote" {
+  let limits = string_group_constructor_limits()
+  let measure : FixedInputGuardMeasureLimits = {
+    max_work: 100000,
+    max_nodes: 100,
+    max_bytes: 5000,
+    max_depth: 10,
+  }
+  let generated = string_group_capacity_fixture(
+    additional=",\"rows\":{\"fn\":\"count\"}",
+  )
+  guard generated_sequence_step_at(generated, 0) is Some(@lower.RowStep(kernel)) else {
+    fail("mixed group kernel missing")
+  }
+  assert_true(bounded_string_group_borrows_input(kernel))
+  let expected = execution_capacity_inventory_bytes([
+    { unit: ValueNodeSlots, count: 1L, copies: 1, },
+    { unit: DecodedTextBytes, count: 4096L, copies: 1, },
+  ])
+  assert_eq(bounded_group_staged_capacity(kernel, limits, Some(3)), expected)
+  let enlarged = { ..measure, max_nodes: 2830000, max_bytes: 10000000, }
+  let original = generated_bounded_sequence_capacity(generated, limits, measure).unwrap()
+  let larger = generated_bounded_sequence_capacity(generated, limits, enlarged).unwrap()
+  assert_eq(
+    (original.retained_bytes, original.execution_bytes),
+    (larger.retained_bytes, larger.execution_bytes),
+  )
 }

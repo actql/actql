@@ -141,6 +141,7 @@ fn local_prepaid_relation_demand(
       local_prepaid_scalar_width(schema) is Some(width) else {
       return None
     }
+    let has_decimal = local_prepaid_has_decimal(schema)
     let ports = @lower.node_input_count(node)
     let inputs = []
     for port in 0..<ports {
@@ -186,7 +187,9 @@ fn local_prepaid_relation_demand(
     // Preserve the existing stricter quote for Text borrowed or constructed
     // after a literal, checked INNER JOIN. Unsupported expressions retain the
     // standing text budget independently of the scalar node proof.
-    if index == 0 {
+    if has_decimal {
+      cell_text = None
+    } else if index == 0 {
       if count > 1 &&
         @execution.generated_sequence_step_at(sequence, index)
         is Some(@lower.JoinStep(join)) &&
@@ -258,12 +261,26 @@ fn local_prepaid_scalar_width(schema : @schema.Schema) -> Int32? {
       | @contract.Boolean
       | @contract.Text(_)
       | @contract.Signed64
+      | @contract.Decimal(..)
       | @contract.Date
       | @contract.Timestamp => ()
       _ => return None
     }
   }
   Some(width)
+}
+
+///|
+// The literal-join Text shortcut counts only Text columns. Decimal nodes can
+// be priced by row count, but their coefficients keep the full text budget.
+fn local_prepaid_has_decimal(schema : @schema.Schema) -> Bool {
+  for column in 0..<@schema.field_count(schema) {
+    if @schema.field_at(schema, column).unwrap().contract.shape
+      is @contract.Decimal(..) {
+      return true
+    }
+  }
+  false
 }
 
 ///|

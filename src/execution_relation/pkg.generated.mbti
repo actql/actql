@@ -947,6 +947,8 @@ pub fn generated_bounded_ranking_capacity(GeneratedSequence, SequenceExecutionLi
 
 pub fn generated_bounded_sequence_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits) -> ExecutionCapacity?
 
+pub fn generated_bounded_sequence_capacity_for_input(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int32?) -> ExecutionCapacity?
+
 pub fn generated_bounded_sequence_match_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int32) -> ExecutionCapacity?
 
 pub fn generated_calendar_output_ceiling(GeneratedSequence, Int32) -> Int64?

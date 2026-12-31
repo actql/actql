@@ -23,7 +23,7 @@ fn group_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> ManagedProvider {
-  managed_provider_with_numeric(
+  let provider = managed_provider_with_numeric(
     sequence => {
       guard @execution.generated_sequence_step_count(sequence) == 1 &&
         @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
@@ -102,4 +102,12 @@ fn group_provider(
       )
     },
   )
+  {
+    ..provider,
+    bounded_relation_capacity: Some((sequence, execution, measure, received) => {
+      @execution.generated_bounded_sequence_capacity_for_input(
+        sequence, execution, measure, received,
+      )
+    }),
+  }
 }

@@ -154,23 +154,15 @@ fn bounded_immediate_binding_schema(schema : @schema.Schema) -> Bool {
 fn bounded_count_group_borrows_input(kernel : @lower.PreparedKernel) -> Bool {
   guard @lower.kernel_count_group(kernel) is Some(group) &&
     @lower.count_group_aggregate_count(group) > 0 &&
-    bounded_number_group_scalar_schema(
-      @lower.kernel_input_schema(kernel),
-      // Unkeyed COUNT charges the original decimal coefficient through its
-      // stepped input measure. COUNT(field) only tests the original for NULL.
-      decimal=@lower.count_group_key_count(group) == 0,
-    ) &&
-    bounded_number_group_scalar_schema(@lower.kernel_output_schema(kernel)) else {
+    bounded_flat_scalar_schema(@lower.kernel_input_schema(kernel)) &&
+    bounded_flat_scalar_schema(@lower.kernel_output_schema(kernel)) else {
     return false
   }
   true
 }
 
 ///|
-fn bounded_number_group_scalar_schema(
-  schema : @schema.Schema,
-  decimal~ : Bool = false,
-) -> Bool {
+fn bounded_flat_scalar_schema(schema : @schema.Schema) -> Bool {
   if !@schema.all_fields_required(schema) {
     return false
   }
@@ -179,46 +171,9 @@ fn bounded_number_group_scalar_schema(
       @contract.Number
       | @contract.Signed64
       | @contract.Boolean
-      | @contract.Text(_) => ()
-      @contract.Decimal(..) if decimal => ()
+      | @contract.Text(_)
+      | @contract.Decimal(..) => ()
       _ => return false
-    }
-  }
-  true
-}
-
-///|
-// The actual bounded group constructor scans the original scalar cells.
-// Its contributor arrays, DISTINCT hash/comparison cursors and output recheck
-// reserve the existing RowWorkspace; no input forest or measurement wire is
-// copied. Keep complete output DATA and Fragment inventories independently.
-// This is a representation proof, not another aggregate-support table.
-fn bounded_scalar_group_borrows_input(kernel : @lower.PreparedKernel) -> Bool {
-  guard @lower.kernel_group(kernel) is Some(group) &&
-    !@lower.group_is_window(group) &&
-    @lower.group_aggregate_count(group) > 0 &&
-    bounded_number_group_scalar_schema(@lower.kernel_input_schema(kernel)) &&
-    bounded_number_group_scalar_schema(@lower.kernel_output_schema(kernel)) else {
-    return false
-  }
-  for index in 0..<@lower.group_aggregate_count(group) {
-    let aggregate = @lower.group_aggregate_at(group, index).unwrap()
-    if @lower.group_aggregate_order_count(aggregate) != 0 {
-      return false
-    }
-    if @lower.group_aggregate_filter(aggregate) is Some(filter) &&
-      !bounded_string_group_scalar_filter(filter) {
-      return false
-    }
-    match @lower.group_aggregate_argument(aggregate) {
-      @lower.AggregateRows => ()
-      @lower.AggregateField(_) => ()
-      @lower.AggregateExpression(expression) =>
-        // Walk the checked expression without copying a branch view. Only
-        // the result can be borrowed; its Fragment still funds evaluation.
-        if !@lower.expression_result_borrows_payload(expression) {
-          return false
-        }
     }
   }
   true
@@ -243,8 +198,8 @@ pub fn bounded_number_group_borrows_input(
     return false
   }
   let input = @lower.kernel_input_schema(kernel)
-  if !bounded_number_group_scalar_schema(input) ||
-    !bounded_number_group_scalar_schema(@lower.kernel_output_schema(kernel)) {
+  if !bounded_flat_scalar_schema(input) ||
+    !bounded_flat_scalar_schema(@lower.kernel_output_schema(kernel)) {
     return false
   }
   for index in 0..<@lower.group_aggregate_count(group) {
@@ -309,13 +264,9 @@ pub fn bounded_join_borrows_input(kernel : @lower.PreparedJoinKernel) -> Bool {
   }
   // The checked keys are fields of these two inputs. When every field
   // qualifies, composite keys require no further name lookup.
-  if bounded_number_group_scalar_schema(output) &&
-    bounded_number_group_scalar_schema(
-      @lower.inner_join_input_schema(profile, true),
-    ) &&
-    bounded_number_group_scalar_schema(
-      @lower.inner_join_input_schema(profile, false),
-    ) {
+  if bounded_flat_scalar_schema(output) &&
+    bounded_flat_scalar_schema(@lower.inner_join_input_schema(profile, true)) &&
+    bounded_flat_scalar_schema(@lower.inner_join_input_schema(profile, false)) {
     return true
   }
   guard kind == @join.Inner else { return false }
@@ -345,8 +296,8 @@ pub fn bounded_join_borrows_input(kernel : @lower.PreparedJoinKernel) -> Bool {
 // measurement body. Optional presence and recursive shapes keep the full recipe.
 fn bounded_distinct_borrows_input(kernel : @lower.PreparedKernel) -> Bool {
   @lower.kernel_body(kernel) is @lower.DistinctRows &&
-  bounded_number_group_scalar_schema(@lower.kernel_input_schema(kernel)) &&
-  bounded_number_group_scalar_schema(@lower.kernel_output_schema(kernel))
+  bounded_flat_scalar_schema(@lower.kernel_input_schema(kernel)) &&
+  bounded_flat_scalar_schema(@lower.kernel_output_schema(kernel))
 }
 
 ///|
@@ -376,6 +327,23 @@ pub fn generated_bounded_sequence_capacity(
   limits : SequenceExecutionLimits,
   measurement : FixedInputGuardMeasureLimits,
 ) -> ExecutionCapacity? {
+  generated_bounded_sequence_capacity_for_input(
+    generated,
+    limits,
+    measurement,
+    None,
+  )
+}
+
+///|
+/// Price the same bounded constructor using the original receiving row count
+/// when the caller holds that proof. Work and row admission remain unchanged.
+pub fn generated_bounded_sequence_capacity_for_input(
+  generated : GeneratedSequence,
+  limits : SequenceExecutionLimits,
+  measurement : FixedInputGuardMeasureLimits,
+  received_rows : Int32?,
+) -> ExecutionCapacity? {
   guard generated_sequence_step_index_at(generated, 0) is Some(step) &&
     generated_sequence_step_index_at(generated, 1) is None &&
     generated_sequence_step_at(generated, 0) is Some(operation) else {
@@ -385,21 +353,21 @@ pub fn generated_bounded_sequence_capacity(
     @lower.RowStep(kernel) => bounded_distinct_borrows_input(kernel)
     _ => false
   }
-  // The same one-step Relation provider invokes the bounded row constructor
-  // for an original whole DISTINCT as for its selected-step view. No legacy
-  // table is constructed. Keep its complete original retained holding below.
-  let whole_distinct = borrowed_distinct &&
-    @lower.sequence_count(generated.sequence) == 1 &&
+  // A whole one-step task uses the same bounded constructor and output
+  // holding as its selected-step view.
+  let whole = @lower.sequence_count(generated.sequence) == 1 &&
     generated.selected_steps is None &&
     generated.selected_prefix_end is None
-  let whole_set = operation is @lower.SetStep(_) &&
-    @lower.sequence_count(generated.sequence) == 1 &&
-    generated.selected_steps is None &&
-    generated.selected_prefix_end is None
+  let whole_distinct_or_set = whole &&
+    (borrowed_distinct || operation is @lower.SetStep(_))
+  let whole_group = whole &&
+    operation is @lower.RowStep(kernel) &&
+    @lower.kernel_group(kernel) is Some(_) &&
+    bounded_group_step_supported(generated, kernel)
   if !(generated.selected_steps is Some([_]) ||
     operation is @lower.ValuesStep(_) ||
-    whole_distinct ||
-    whole_set ||
+    whole_distinct_or_set ||
+    whole_group ||
     whole_single_select_sequence(generated)) {
     return generated_sequence_capacity(generated, limits, measurement)
   }
@@ -568,7 +536,7 @@ pub fn generated_bounded_sequence_capacity(
             (match @lower.kernel_body(kernel) {
               @lower.AssertAll(predicate) =>
                 bounded_string_group_scalar_filter(predicate) &&
-                bounded_number_group_scalar_schema(input)
+                bounded_flat_scalar_schema(input)
               _ => false
             }) ||
             // ASSERT UNIQUE compares original cells through its bounded
@@ -657,18 +625,12 @@ pub fn generated_bounded_sequence_capacity(
       )
     _ => false
   }
-  let borrowed_scalar_group = match operation {
-    @lower.RowStep(kernel) =>
-      bounded_scalar_group_borrows_input(kernel) &&
-      bounded_group_step_supported(generated, kernel)
-    _ => false
+  let staged_group = match operation {
+    @lower.RowStep(kernel) if bounded_group_step_supported(generated, kernel) =>
+      bounded_group_staged_capacity(kernel, limits, received_rows)
+    _ => None
   }
-  let borrowed_string_group = match operation {
-    @lower.RowStep(kernel) =>
-      bounded_string_group_borrows_input(kernel) &&
-      bounded_group_step_supported(generated, kernel)
-    _ => false
-  }
+  let borrowed_scalar_group = staged_group is Some(_)
   if operation is @lower.RowStep(kernel) &&
     (
       @lower.kernel_group(kernel) is Some(_) ||
@@ -679,7 +641,6 @@ pub fn generated_bounded_sequence_capacity(
     !borrowed_analytic &&
     !borrowed_number_group &&
     !borrowed_scalar_group &&
-    !borrowed_string_group &&
     !borrowed_pivot {
     return generated_sequence_capacity(generated, limits, measurement)
   }
@@ -723,12 +684,12 @@ pub fn generated_bounded_sequence_capacity(
   // copied input forests or a physical-measurement canonical body.
   let mut borrowed_set = operation is @lower.SetStep(_) &&
     @lower.node_input_count(node) == 2 &&
-    bounded_number_group_scalar_schema(schema)
+    bounded_flat_scalar_schema(schema)
   if borrowed_set {
     for index in 0..<2 {
       if @lower.node_input_target(node, index)
         .bind(target => @lower.preparation_schema_at(prepared, target))
-        .map(schema => bounded_number_group_scalar_schema(schema))
+        .map(schema => bounded_flat_scalar_schema(schema))
         .unwrap_or(false) ==
         false {
         borrowed_set = false
@@ -776,8 +737,7 @@ pub fn generated_bounded_sequence_capacity(
       borrowed_window_group ||
       borrowed_analytic ||
       borrowed_number_group ||
-      borrowed_scalar_group ||
-      borrowed_string_group,
+      borrowed_scalar_group,
     // Append uses the same workspace-funded binary input scan as CROSS JOIN;
     // its constructor receives no physical measurement forest or wire buffer.
     literal_output_nodes=if singleton_number_extremum {
@@ -800,8 +760,7 @@ pub fn generated_bounded_sequence_capacity(
       borrowed_window_group ||
       borrowed_analytic ||
       borrowed_number_group ||
-      borrowed_scalar_group ||
-      borrowed_string_group,
+      borrowed_scalar_group,
   )
   guard ordinary is Some(ordinary) else { return None }
   let ordinary = if staged_analytic is Some(staged) {
@@ -819,10 +778,8 @@ pub fn generated_bounded_sequence_capacity(
       return generated_sequence_capacity(generated, limits, measurement)
     }
     { retained_bytes: full.retained_bytes, execution_bytes: execution, }
-  } else if borrowed_string_group {
-    guard operation is @lower.RowStep(kernel) &&
-      bounded_string_group_cast_capacity(kernel, limits) is Some(staged) &&
-      checked_preparation_add_product(ordinary.execution_bytes, staged, 1L)
+  } else if staged_group is Some(staged) {
+    guard checked_preparation_add_product(ordinary.execution_bytes, staged, 1L)
       is Some(execution) else {
       return generated_sequence_capacity(generated, limits, measurement)
     }
@@ -909,7 +866,7 @@ pub fn generated_bounded_sequence_capacity(
       ).map(quote => quote.for_reservation())
     }
   }
-  if whole_distinct || whole_set {
+  if whole_distinct_or_set {
     guard generated_sequence_capacity(generated, limits, measurement)
       is Some(original) &&
       original.retained_bytes >= ordinary.retained_bytes &&

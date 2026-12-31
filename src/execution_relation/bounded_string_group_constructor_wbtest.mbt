@@ -222,7 +222,11 @@ test "ordered Number CAST retains its staged contributor text and the original e
     { unit: ValueNodeSlots, count: 2L, copies: 1, },
     { unit: DecodedTextBytes, count: 128L, copies: 1, },
   ])
-  assert_eq(bounded_string_group_cast_capacity(kernel, limited), expected)
+  let staged_contributors = policy => {
+    bounded_group_staged_capacity(kernel, policy, None).unwrap() -
+    bounded_group_staged_capacity(kernel, policy, Some(0)).unwrap()
+  }
+  assert_eq(staged_contributors(limited), expected.unwrap())
   // The implementation holds two workspace slots for each retained
   // contributor, including during its stable ordering and reduction.
   let workspace_limited = {
@@ -230,19 +234,13 @@ test "ordered Number CAST retains its staged contributor text and the original e
     rows: { ..limited.rows, operation_entries: 3, },
   }
   assert_eq(
-    bounded_string_group_cast_capacity(kernel, workspace_limited),
+    staged_contributors(workspace_limited),
     execution_capacity_inventory_bytes([
       { unit: ValueNodeSlots, count: 1L, copies: 1, },
       { unit: DecodedTextBytes, count: 64L, copies: 1, },
-    ]),
+    ]).unwrap(),
   )
-  assert_eq(
-    bounded_string_group_cast_capacity(kernel, {
-      ..workspace_limited,
-      max_work: 63,
-    }),
-    Some(0L),
-  )
+  assert_eq(staged_contributors({ ..workspace_limited, max_work: 63, }), 0L)
   let schema =
     #|{"id":{"type":"number","nullable":false},"v":{"type":"number","nullable":false}}
   let rows =

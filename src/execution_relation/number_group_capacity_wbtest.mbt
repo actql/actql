@@ -154,7 +154,10 @@ test "direct Number group borrows only its existing scalar constructor input" {
       fail("original group kernel missing")
     }
     assert_eq(bounded_number_group_borrows_input(kernel), number_borrowed)
-    assert_eq(bounded_scalar_group_borrows_input(kernel), borrowed)
+    assert_eq(
+      bounded_group_staged_capacity(kernel, limits, None) is Some(_),
+      borrowed,
+    )
     let original = generated_bounded_sequence_capacity(
       selected, limits, measure,
     ).unwrap()
@@ -236,7 +239,10 @@ test "mixed Number reductions borrow row COUNT without conflating field COUNT" {
       fail("original mixed group kernel missing")
     }
     assert_eq(bounded_number_group_borrows_input(kernel), number_borrowed)
-    assert_eq(bounded_scalar_group_borrows_input(kernel), borrowed)
+    assert_eq(
+      bounded_group_staged_capacity(kernel, limits, None) is Some(_),
+      borrowed,
+    )
     let bounded = generated_bounded_sequence_capacity(selected, limits, measure).unwrap()
     let full = generated_sequence_capacity(selected, limits, measure).unwrap()
     if borrowed {
@@ -273,4 +279,45 @@ test "COUNT borrows required int64 cells even when the field is unused or null" 
     let kernel = row_kernel(owner, 1)
     assert_true(bounded_number_group_borrows_input(kernel))
   }
+}
+
+///|
+test "Decimal grouping prices coefficients and INT64 expressions use receiving rows" {
+  let owner = bound_pipeline(
+    (
+      #|[{"values":{"schema":{"amount":{"type":"decimal","precision":18,"scale":2,"nullable":false},"id":{"type":"int64","nullable":false}},"rows":[{"amount":"1.25","id":"1"},{"amount":"-0.25","id":"2"}]},"as":"seed"},{"group":{"by":["amount"],"aggregates":{"amount_total":{"fn":"sum","field":"amount"},"integer_total":{"fn":"sum","expr":{"cast":{"value":{"field":"id"},"target":{"type":"int64"}}}}}}}]
+    ),
+  )
+  let kernel = row_kernel(owner, 1)
+  let limits = string_group_constructor_limits()
+  let one_output = { ..limits, rows: { ..limits.rows, max_rows: 1, }, }
+  let result = execution_capacity_inventory_bytes([
+    { unit: ValueNodeSlots, count: 1L, copies: 1, },
+    { unit: DecodedTextBytes, count: 39L, copies: 1, },
+  ]).unwrap()
+  let contributor = execution_capacity_inventory_bytes([
+    { unit: ValueNodeSlots, count: 1L, copies: 1, },
+  ]).unwrap()
+  assert_eq(
+    bounded_group_staged_capacity(kernel, one_output, Some(0)),
+    Some(result),
+  )
+  assert_eq(
+    bounded_group_staged_capacity(kernel, one_output, Some(2)),
+    Some(result + 2L * contributor),
+  )
+  assert_eq(
+    bounded_group_staged_capacity(
+      kernel,
+      {
+        ..one_output,
+        rows: {
+          ..one_output.rows,
+          operation_entries: aggregate_contributor_slots,
+        },
+      },
+      Some(2),
+    ),
+    Some(result + contributor),
+  )
 }
