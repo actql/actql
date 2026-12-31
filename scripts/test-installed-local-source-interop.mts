@@ -110,7 +110,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' ||
     selection === '--project-csv-bindings' || selection === '--project-csv-sets' ||
-    selection === '--project-bounded-sql-operators' ||
+    selection === '--project-bounded-sql-operators' || selection === '--project-check-environment' ||
     selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
     selection === '--project-shared-lookup-model-imports' ||
@@ -2459,6 +2459,77 @@ async function checkProjectCsvSets() {
     } finally { duckdb.closeSync(); }
   } finally { instance.closeSync(); }
   if (failures.length) throw new AggregateError(failures, 'Installed Project CSV set operations');
+}
+
+async function checkProjectCheckEnvironment() {
+  const project = join(scratch.path, 'project-check-environment');
+  const directory = join(project, '.actql');
+  const env = {...process.env, HOME: join(scratch.path, 'project-check-environment-home'),
+    ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)};
+  child([cli, 'init', project], scratch.path, env, 'project-check-environment-init');
+  const seeds = `WITH amounts AS (
+    SELECT 1 AS id, 'a' AS grp, CAST(1.25 AS DOUBLE) AS amount
+    UNION ALL SELECT 2, 'a', CAST(2.5 AS DOUBLE)
+    UNION ALL SELECT 3, 'b', CAST(-0.25 AS DOUBLE)
+    UNION ALL SELECT 4, 'b', CAST(1 AS DOUBLE)
+  ) `;
+  const cases = [
+    {name: 'double-sum', sql: seeds + 'SELECT SUM(amount) AS total FROM amounts', rows: [{total: 4.5}]},
+    {name: 'double-avg', sql: seeds + 'SELECT AVG(amount) AS mean FROM amounts', rows: [{mean: 1.125}]},
+    {name: 'double-sum-over', sql: seeds +
+      'SELECT id, SUM(amount) OVER(PARTITION BY grp) AS total FROM amounts ORDER BY id',
+    rows: [{id: 1, total: 3.75}, {id: 2, total: 3.75}, {id: 3, total: 0.75}, {id: 4, total: 0.75}]},
+    {name: 'time-format', sql:
+      "SELECT FORMAT_TIMESTAMP('yyyy/MM/dd HH:mm:ss.SSS', TIMESTAMP '2026-01-02 03:04:05.123456+00') AS t",
+    rows: [{t: '2026/01/02 03:04:05.123'}]},
+  ];
+  const fileCase = {name: 'csv-double-sum',
+    sql: 'SELECT SUM(CAST(amount AS DOUBLE)) AS total FROM local.payments', rows: [{total: 30}]};
+  const digest = (body: string | Buffer) => createHash('sha256').update(body).digest('hex');
+  const failures: Error[] = [];
+  for (const test of [...cases, fileCase]) {
+    await writeFile(join(project, test.name + '.sql'), test.sql, {flag: 'wx'});
+    await writeFile(join(project, test.name + '.json'), JSON.stringify(test.rows), {flag: 'wx'});
+  }
+  for (const phase of ['before', 'after'] as const) {
+    if (phase === 'after') {
+      const {connectors} = projectCsvBindingInputs({local: ['payments']});
+      await mkdir(join(project, 'data'), {recursive: true});
+      await writeFile(join(project, 'data', 'payments.csv'), 'id,customer_id,region,amount\nP1,C1,east,10\nP2,C2,west,20\n');
+      await writeFile(join(project, 'connectors.json'), canonicalText(connectors));
+      child([cli, 'adopt', '--json'], project, env, 'project-check-environment-adopt');
+    }
+    for (const test of phase === 'before' ? cases : [...cases, fileCase]) {
+      const program = join(project, test.name + '.sql');
+      const expected = join(project, test.name + '.json');
+      const sourceSha256 = digest(await readFile(program));
+      assert.equal(sourceSha256, digest(test.sql));
+      for (const entry of ['cli', 'sdk'] as const) {
+        const label = `project-check-environment-${phase}-${entry}-${test.name}`;
+        try {
+          if (entry === 'cli') {
+            const args = ['--format', 'sql', '--program-file', basename(program), '--json'];
+            const checked = JSON.parse(child([cli, 'check', ...args], project, env, label + '-check').stdout);
+            assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
+            assert.equal(checked.report?.runnable?.verdict, 'yes', JSON.stringify(checked));
+            const run = JSON.parse(child([cli, 'run', ...args], project, env, label + '-run').stdout);
+            assert.equal(run.status, 'succeeded', JSON.stringify(run));
+            assert.equal(run.control?.physical_stop, 'confirmed');
+            const result = child([cli, 'result', run.run_id, '--result', 'main', '--format', 'jsonl'],
+              project, env, label + '-result');
+            assert.deepEqual(result.stdout.trim().split('\n').map(line => JSON.parse(line)), test.rows);
+          } else {
+            child(['--input-type=module', '-e', localProjectCsvExtent, directory, program, expected,
+              'submit', join(project, label + '.json'), '', 'yes'], consumer, env, label);
+          }
+          report.push({case: label, sourceSha256, rows: test.rows, physicalStop: 'confirmed'});
+        } catch (cause) {
+          failures.push(new Error(label, {cause}));
+        }
+      }
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'Project registration preserves the installed checker');
 }
 
 async function checkProjectBoundedSqlOperators() {
@@ -8978,6 +9049,8 @@ try {
     await checkProjectCsvSets();
   } else if (selection === '--project-bounded-sql-operators') {
     await checkProjectBoundedSqlOperators();
+  } else if (selection === '--project-check-environment') {
+    await checkProjectCheckEnvironment();
   } else if (selection === '--project-listing-union-content') {
     await checkProjectListingUnionContent();
   } else if (selection === '--pure-lookup-consumers') {

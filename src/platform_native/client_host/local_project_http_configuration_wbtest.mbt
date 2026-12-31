@@ -115,17 +115,44 @@ test "a project REST alias uses the Account's physical connection" {
     is Ok(selected) else {
     fail("Calendar declaration must be prepared before checking the alias")
   }
-  let base_wire = @host.client_local_product_assets().environment
+  let table =
+    #|{"conversion_law":"actql-calendar-boundaries/0.1","coverage_end_ms":253402300800000,"coverage_start_ms":-62135596800000,"tzdb_version":"test-fixture","version":"actql-tzdb-table/0.1","zones":{"UTC":{"initial_offset_seconds":0,"transitions":[]}}}
+  let bytes = @utf8.encode(table)
+  let calendar_pin = "sha256:" + @sha.hex(bytes)
+  let base_wire = runtime_operator_fixture(
+    @host.client_local_product_assets().environment.replace(
+      old="\"capacity\":{",
+      new="\"calendar\":{\"conversion_law\":\"actql-calendar-boundaries/0.1\",\"table_bytes_cid\":\"" +
+        calendar_pin +
+        "\",\"tzdb_version\":\"test-fixture\",\"version\":\"actql-calendar-selection/0.1\"},\"capacity\":{",
+    ),
+  )
   guard @json.parse(base_wire) is Object(base_fields) &&
     base_fields.get("evidence_bundle_cid") is Some(String(evidence)) else {
     fail("Original Product Check Environment")
   }
-  let base = @host.admit_client_check_environment(
-    base_wire,
-    evidence,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  let original_wire = @host.admit_client_check_environment_wire(
+    base_wire, evidence,
   ).unwrap()
+  let original = @host.admit_local_relation_check_environment_from_wire(
+    original_wire,
+    tea=true,
+    calendar=true,
+  ).unwrap()
+  let base = @checked.checking_environment_with_calendar_artifact(
+    original,
+    bytes,
+    {
+      max_bytes: 1000,
+      max_nodes: 100,
+      max_depth: 8,
+      max_zones: 1,
+      max_transitions: 0,
+    },
+    max_selection_work=10000,
+  ).unwrap()
+  let base_profile = @checked.checking_environment_profile_selection(base)
+  let base_calendar = @checked.checking_environment_calendar_profile(base).unwrap()
   let definition = project_http_configuration_definition(
     selected, "installed-calendar",
   )
@@ -159,11 +186,9 @@ test "a project REST alias uses the Account's physical connection" {
       authority_scope_cid: "sha256:" + "a".repeat(64),
     }).unwrap()
   }
-  let bindings = []
-  for (wire, allowed) in [(standard, true), (authored, false)] {
-    let account = @authorization.admit_account_configuration_json(wire).unwrap()
-    let check = @host.prepare_funded_client_project_read_check(
-      base,
+  let read_check = (environment, account) => {
+    @host.prepare_funded_client_project_read_check(
+      environment,
       [selected],
       entry => {
         query_alias: entry.connection.connection_alias,
@@ -175,7 +200,35 @@ test "a project REST alias uses the Account's physical connection" {
       "local-cli",
       _ => Ok(()),
       issue => issue,
+    )
+  }
+  let bindings = []
+  for (wire, allowed) in [(standard, true), (authored, false)] {
+    let account = @authorization.admit_account_configuration_json(wire).unwrap()
+    let check = read_check(base, account).unwrap()
+    assert_true(
+      @checked.checking_environment_profile_selection(check.environment) ==
+      base_profile,
+    )
+    let extended_wire = @checked.checking_environment_wire(check.environment)
+    assert_false(physical_equal(original_wire, extended_wire))
+    let selected_calendar = @checked.checking_environment_calendar_profile(
+      check.environment,
     ).unwrap()
+    assert_true(
+      physical_equal(
+        @environment.calendar_selection_environment(
+          @environment.selected_calendar_selection(selected_calendar),
+        ),
+        extended_wire,
+      ),
+    )
+    assert_true(
+      physical_equal(
+        @environment.selected_calendar_profile(selected_calendar),
+        @environment.selected_calendar_profile(base_calendar),
+      ),
+    )
     guard @json.parse(check.publication) is Object(fields) &&
       fields.get("aliases") is Some(Array(aliases)) else {
       fail("Project Source must publish checked aliases")
@@ -196,6 +249,16 @@ test "a project REST alias uses the Account's physical connection" {
     )
   }
   let account = @authorization.admit_account_configuration_json(standard).unwrap()
+  let same_bytes = @host.admit_client_check_environment_wire(
+    base_wire, evidence,
+  ).unwrap()
+  let wrong_owner = @checked.checking_environment(
+    same_bytes,
+    base_profile.expressions,
+    base_profile.operations,
+    calendar=Some(base_calendar),
+  )
+  assert_true(read_check(wrong_owner, account) is Err(InvalidCheckEnvironment))
   let pending : @checkpoint.ResumeIntentView = {
     state: ResumePending,
     generation: 0L,

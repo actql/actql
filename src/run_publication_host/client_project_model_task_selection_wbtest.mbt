@@ -275,6 +275,63 @@ test "Project ModelTask extension retains the installed checker profiles and sel
     task,
   )
   assert_eq(@environment.model_task_identity(resolved).2, task_cid)
+  let connections =
+    #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"events":{"path":"events.csv","key":["id"],"columns":{"id":"int64"}}}}}}
+  let files = admit_client_project_connections(connections)
+    .unwrap()
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
+    .unwrap()
+  let catalog = files
+    .prepare_catalog_specification("/project/data", {
+      max_files: 3,
+      max_entries: 8,
+      max_pages: 2,
+      max_attempts: 2,
+      max_listing_bytes: 65536,
+      max_duration_ms: 1000,
+      max_path_bytes: 100,
+      max_page_bytes: 256,
+    })
+    .unwrap()
+    .issue()
+    .unwrap()
+  let account_wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"test","entries":[{"entry_id":"file","outcome":"allow","principal":{"any_of":["reader"]},"connection":{"any_of":["local"]},"resource":{"any_of":["events"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+  let account = @authorization.admit_account_configuration_json(account_wire).unwrap()
+  let read_check = base => {
+    prepare_funded_client_project_local_file_check(
+      base,
+      [catalog],
+      account,
+      "reader",
+      _ => Ok(()),
+      issue => issue,
+    )
+  }
+  let extended = read_check(next).unwrap().environment
+  assert_true(
+    @checked.checking_environment_profile_selection(extended) == after,
+  )
+  let extended_wire = @checked.checking_environment_wire(extended)
+  let extended_tasks = @checked.checking_environment_model_tasks(extended).unwrap()
+  assert_false(physical_equal(extended_wire, prepared_wire))
+  assert_true(
+    physical_equal(
+      @environment.model_tasks_environment(extended_tasks),
+      extended_wire,
+    ),
+  )
+  let extended_task = @environment.resolve_model_task(
+    extended_tasks, "model-task:t",
+  ).unwrap()
+  assert_eq(@environment.model_task_identity(extended_task).2, task_cid)
+  let wrong_owner = @checked.checking_environment(
+    wire,
+    before.expressions,
+    before.operations,
+    model_tasks=Some(tasks),
+  )
+  assert_true(read_check(wrong_owner) is Err(InvalidCheckEnvironment))
 }
 
 ///|

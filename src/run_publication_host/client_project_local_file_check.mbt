@@ -433,12 +433,10 @@ pub fn[T, E] prepare_funded_client_project_read_check(
     Some(inventory)
   }
   let scope_cid = "sha256:" + @sha.hex(@utf8.encode(visible))
-  guard admit_client_check_environment(
-      body,
-      cid,
-      { text_time: false, veca: false, },
-      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-    )
+  // Catalogs extend the installed checker. Its selected profiles and
+  // request policies keep their original owners across the new wire.
+  guard admit_client_check_environment_wire(body, cid) is Some(wire) &&
+    @checked.checking_environment_with_extended_wire(base, wire)
     is Some(environment) else {
     return Err(invalid(InvalidCheckEnvironment))
   }
