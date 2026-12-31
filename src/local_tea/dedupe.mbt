@@ -6,11 +6,7 @@ priv enum DedupePhase {
   LoadField
   LoadTerm
   LoadVerify
-  SortBeginPass
-  SortBeginRun
-  SortChoose
-  SortCompare
-  SortWrite
+  Sorting
   GroupBegin
   GroupCompare
   GroupTieBegin
@@ -48,20 +44,9 @@ priv struct DedupeState {
   mut name_offset : Int32
   mut current : (@schema.FieldName, @value.CheckedValue)?
   mut cells : Array[@value.CheckedValue?]
-  mut source_order : Array[Int32]
-  mut target_order : Array[Int32]
+  sort : TemporalMerge
   initialized_cells : Ref[Int32]
   initialized_orders : Ref[Int32]
-  mut width : Int32
-  mut run_start : Int32
-  mut middle : Int32
-  mut run_end : Int32
-  mut left : Int32
-  mut right : Int32
-  mut write : Int32
-  mut compare_left : Int32
-  mut compare_right : Int32
-  mut choose_left : Bool
   mut group_start : Int32
   mut group_scan : Int32
   mut survivors : Array[Int32]
@@ -182,9 +167,9 @@ fn dedupe_initialize_step(state : DedupeState) -> Unit {
         state.phase = InitializeOrders
       }
     InitializeOrders =>
-      if state.source_order.length() < state.records {
-        state.source_order.push(state.source_order.length())
-        state.target_order.push(0)
+      if state.sort.source_order.length() < state.records {
+        state.sort.source_order.push(state.sort.source_order.length())
+        state.sort.target_order.push(0)
         state.initialized_orders.val += 1
       } else {
         state.phase = LoadBegin
@@ -297,8 +282,8 @@ fn dedupe_load_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
   match state.phase {
     LoadBegin => {
       if state.record >= state.records {
-        state.width = 1
-        state.phase = SortBeginPass
+        state.sort.width = 1
+        state.phase = Sorting
         return Ok(())
       }
       guard dedupe_source_field_count(state.source, state.record) is Some(_) else {
@@ -364,95 +349,28 @@ fn dedupe_load_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
 }
 
 ///|
-fn dedupe_sort_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
-  match state.phase {
-    SortBeginPass => {
-      if state.records < 2 || state.width >= state.records {
-        state.group_start = 0
-        state.phase = GroupBegin
-      } else {
-        state.run_start = 0
-        state.phase = SortBeginRun
-      }
-      Ok(())
+fn dedupe_merge_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
+  match state.sort.advance(state.records) {
+    MergeProgress => ()
+    MergeFinished => {
+      state.group_start = 0
+      state.phase = GroupBegin
     }
-    SortBeginRun => {
-      if state.run_start >= state.records {
-        let prior = state.source_order
-        state.source_order = state.target_order
-        state.target_order = prior
-        state.width = if state.width > state.records / 2 {
-          state.records
-        } else {
-          state.width * 2
-        }
-        state.phase = SortBeginPass
-        return Ok(())
-      }
-      state.middle = state.run_start +
-        Int32::min(state.width, state.records - state.run_start)
-      state.run_end = state.middle +
-        Int32::min(state.width, state.records - state.middle)
-      state.left = state.run_start
-      state.right = state.middle
-      state.write = state.run_start
-      state.phase = SortChoose
-      Ok(())
-    }
-    SortChoose => {
-      if state.write >= state.run_end {
-        state.run_start = state.run_end
-        state.phase = SortBeginRun
-      } else if state.left >= state.middle {
-        state.choose_left = false
-        state.phase = SortWrite
-      } else if state.right >= state.run_end {
-        state.choose_left = true
-        state.phase = SortWrite
-      } else {
-        state.compare_left = state.source_order[state.left]
-        state.compare_right = state.source_order[state.right]
-        state.term = 0
-        state.phase = SortCompare
-      }
-      Ok(())
-    }
-    SortCompare => {
-      guard dedupe_compare_term(
-          state,
-          state.compare_left,
-          state.compare_right,
-          state.term,
-        )
+    MergeComparisonStarted => state.term = 0
+    MergeCompare(left, right) => {
+      guard dedupe_compare_term(state, left, right, state.term)
         is Some(comparison) else {
-        return Err(InvalidDedupeValue(state.compare_left, state.term))
+        return Err(InvalidDedupeValue(left, state.term))
       }
       state.term += 1
       if comparison != 0 {
-        state.choose_left = comparison < 0
-        state.phase = SortWrite
+        state.sort.select(if comparison < 0 { MergeLeft } else { MergeRight })
       } else if state.term >= state.terms {
-        state.choose_left = true
-        state.phase = SortWrite
+        state.sort.select(MergeLeft)
       }
-      Ok(())
     }
-    SortWrite => {
-      state.target_order[state.write] = if state.choose_left {
-        let selected = state.source_order[state.left]
-        state.left += 1
-        selected
-      } else {
-        let selected = state.source_order[state.right]
-        state.right += 1
-        selected
-      }
-      state.write += 1
-      state.phase = SortChoose
-      Ok(())
-    }
-    _ => Err(InvalidDedupeKernel)
   }
+  Ok(())
 }
 
 ///|
@@ -471,8 +389,8 @@ fn dedupe_group_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
     GroupBegin => {
       if state.group_start >= state.records {
         state.cells = []
-        state.source_order = []
-        state.target_order = []
+        state.sort.source_order = []
+        state.sort.target_order = []
         state.emit = 0
         state.phase = EmitBegin
       } else {
@@ -486,8 +404,8 @@ fn dedupe_group_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
       Ok(())
     }
     GroupCompare => {
-      let leader = state.source_order[state.group_start]
-      let candidate = state.source_order[state.group_scan]
+      let leader = state.sort.source_order[state.group_start]
+      let candidate = state.sort.source_order[state.group_scan]
       guard dedupe_compare_term(state, leader, candidate, state.term)
         is Some(comparison) else {
         return Err(InvalidDedupeValue(candidate, state.term))
@@ -510,8 +428,8 @@ fn dedupe_group_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
       Ok(())
     }
     GroupTieCompare => {
-      let leader = state.source_order[state.group_start]
-      let candidate = state.source_order[state.group_scan]
+      let leader = state.sort.source_order[state.group_start]
+      let candidate = state.sort.source_order[state.group_scan]
       guard dedupe_compare_term(state, leader, candidate, state.term)
         is Some(comparison) else {
         return Err(InvalidDedupeValue(candidate, state.term))
@@ -534,7 +452,7 @@ fn dedupe_group_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
       Ok(())
     }
     GroupFinish => {
-      state.survivors.push(state.source_order[state.group_start])
+      state.survivors.push(state.sort.source_order[state.group_start])
       state.group_start = state.group_scan
       state.phase = GroupBegin
       Ok(())
@@ -658,9 +576,9 @@ fn dedupe_step(
           Err(issue) => return @bounded.Failed(issue, progress, used)
         }
       }
-      SortBeginPass | SortBeginRun | SortChoose | SortCompare | SortWrite => {
+      Sorting => {
         used += 1
-        match dedupe_sort_step(state) {
+        match dedupe_merge_step(state) {
           Ok(_) => ()
           Err(issue) => return @bounded.Failed(issue, progress, used)
         }
@@ -714,8 +632,8 @@ fn cleanup_dedupe_state(state : DedupeState) -> Bool {
   state.current = None
   state.name_offset = 0
   state.cells = []
-  state.source_order = []
-  state.target_order = []
+  state.sort.source_order = []
+  state.sort.target_order = []
   state.survivors = []
   state.emit_fields = []
   true
@@ -793,20 +711,9 @@ fn start_dedupe_source(
     name_offset: 0,
     current: None,
     cells: [],
-    source_order: [],
-    target_order: [],
+    sort: temporal_merge(),
     initialized_cells,
     initialized_orders,
-    width: 1,
-    run_start: 0,
-    middle: 0,
-    run_end: 0,
-    left: 0,
-    right: 0,
-    write: 0,
-    compare_left: 0,
-    compare_right: 0,
-    choose_left: false,
     group_start: 0,
     group_scan: 0,
     survivors: [],

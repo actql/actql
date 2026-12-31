@@ -226,7 +226,7 @@ test "Events session cancellation releases retained labels and final emission" {
     assert_true(cleanup_session(execution).unwrap())
     assert_eq(execution.state.label_starts.length(), 0)
     assert_eq(execution.state.label_ends.length(), 0)
-    assert_eq(execution.state.target_order.length(), 0)
+    assert_eq(execution.state.sort.target_order.length(), 0)
     assert_true(@records.producer_read_available(input))
     assert_true(@records.discard_completed(source))
   }

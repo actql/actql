@@ -664,15 +664,12 @@ pub fn start_bounded_join(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[BoundedJoinExecution, BoundedJoinIssue] {
-  if max_rows < 0 ||
-    max_work < 0 ||
-    max_frames < 0 ||
-    max_entries < 0 ||
-    max_name_bytes < 0 {
+  if !valid_bounded_binary_limits(
+      max_rows, max_work, max_frames, max_entries, max_name_bytes,
+    ) {
     return Err(InvalidExecution)
   }
-  guard fixed_relation_read_from_trusted(left) is Some(left) &&
-    fixed_relation_read_from_trusted(right) is Some(right) else {
+  guard read_bounded_binary_inputs(left, right) is Some((left, right)) else {
     return Err(InvalidExecution)
   }
   let owner = @lower.sequence_owner(generated.sequence)
@@ -840,21 +837,17 @@ pub fn start_bounded_join(
     completion
   }
   let port_preparation = match
-    start_trusted_output_preparation(
+    bind_binary_output_preparation(
       completion,
-      @pipeline.Step(step),
+      step,
       max_entries,
       max_name_bytes,
-      Some([
-        trusted_output_fixed_relation_input(left),
-        trusted_output_fixed_relation_input(right),
-      ]),
+      trusted_output_fixed_relation_input(left),
+      trusted_output_fixed_relation_input(right),
+      output,
     ) {
     Ok(value) => value
-    Err(issue) => {
-      cancel_admitted_output(output) |> ignore
-      return Err(Completion(issue))
-    }
+    Err(issue) => return Err(Completion(issue))
   }
   let state : BoundedJoinState = {
     left,

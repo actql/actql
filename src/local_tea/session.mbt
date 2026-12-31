@@ -6,11 +6,7 @@ priv enum SessionPhase {
   LoadField
   LoadTerm
   LoadVerify
-  SortBeginPass
-  SortBeginRun
-  SortChoose
-  SortCompare
-  SortWrite
+  Sorting
   VerifyIdentity
   ResetOrder
   GroupBegin
@@ -68,8 +64,7 @@ priv struct SessionState {
   mut current : (@schema.FieldName, @value.CheckedValue)?
   mut cells : Array[@value.CheckedValue?]
   mut times : Array[Int64]
-  mut source_order : Array[Int32]
-  mut target_order : Array[Int32]
+  sort : TemporalMerge
   preserve_order : Bool
   mut label_starts : Array[Int64]
   mut label_ends : Array[Int64]
@@ -77,16 +72,6 @@ priv struct SessionState {
   initialized_records : Ref[Int32]
   mut sort_identity : Bool
   mut identity_scan : Int32
-  mut width : Int32
-  mut run_start : Int32
-  mut middle : Int32
-  mut run_end : Int32
-  mut left : Int32
-  mut right : Int32
-  mut write : Int32
-  mut compare_left : Int32
-  mut compare_right : Int32
-  mut choose_left : Bool
   mut group_start : Int32
   mut group_scan : Int32
   mut previous_time : Int64
@@ -226,8 +211,8 @@ fn session_initialize_step(state : SessionState) -> Unit {
     InitializeRecords =>
       if state.times.length() < state.records {
         state.times.push(0L)
-        state.source_order.push(state.source_order.length())
-        state.target_order.push(0)
+        state.sort.source_order.push(state.sort.source_order.length())
+        state.sort.target_order.push(0)
         if state.preserve_order {
           state.label_starts.push(0L)
           state.label_ends.push(0L)
@@ -333,8 +318,8 @@ fn session_load_step(state : SessionState) -> Result[Unit, SessionIssue] {
           return Ok(())
         }
         state.sort_identity = true
-        state.width = 1
-        state.phase = SortBeginPass
+        state.sort.width = 1
+        state.phase = Sorting
         return Ok(())
       }
       guard session_source_field_count(state.source, state.record) is Some(_) else {
@@ -415,100 +400,41 @@ fn session_load_step(state : SessionState) -> Result[Unit, SessionIssue] {
 }
 
 ///|
-fn session_sort_step(state : SessionState) -> Result[Unit, SessionIssue] {
-  match state.phase {
-    SortBeginPass => {
-      if state.records < 2 || state.width >= state.records {
-        if state.sort_identity {
-          state.identity_scan = 1
-          state.phase = VerifyIdentity
-        } else {
-          state.group_start = 0
-          state.phase = GroupBegin
-        }
+fn session_merge_step(state : SessionState) -> Result[Unit, SessionIssue] {
+  match state.sort.advance(state.records) {
+    MergeProgress => ()
+    MergeFinished =>
+      if state.sort_identity {
+        state.identity_scan = 1
+        state.phase = VerifyIdentity
       } else {
-        state.run_start = 0
-        state.phase = SortBeginRun
+        state.group_start = 0
+        state.phase = GroupBegin
       }
-      Ok(())
-    }
-    SortBeginRun => {
-      if state.run_start >= state.records {
-        let prior = state.source_order
-        state.source_order = state.target_order
-        state.target_order = prior
-        state.width = if state.width > state.records / 2 {
-          state.records
-        } else {
-          state.width * 2
-        }
-        state.phase = SortBeginPass
-        return Ok(())
-      }
-      state.middle = state.run_start +
-        Int32::min(state.width, state.records - state.run_start)
-      state.run_end = state.middle +
-        Int32::min(state.width, state.records - state.middle)
-      state.left = state.run_start
-      state.right = state.middle
-      state.write = state.run_start
-      state.phase = SortChoose
-      Ok(())
-    }
-    SortChoose => {
-      if state.write >= state.run_end {
-        state.run_start = state.run_end
-        state.phase = SortBeginRun
-      } else if state.left >= state.middle {
-        state.choose_left = false
-        state.phase = SortWrite
-      } else if state.right >= state.run_end {
-        state.choose_left = true
-        state.phase = SortWrite
-      } else {
-        state.compare_left = state.source_order[state.left]
-        state.compare_right = state.source_order[state.right]
-        state.term = if state.sort_identity { state.keys + 1 } else { 0 }
-        state.phase = SortCompare
-      }
-      Ok(())
-    }
-    SortCompare => {
-      guard session_compare_term(
-          state,
-          state.compare_left,
-          state.compare_right,
-          state.term,
-        )
+    MergeComparisonStarted =>
+      state.term = if state.sort_identity { state.keys + 1 } else { 0 }
+    MergeCompare(left, right) => {
+      guard session_compare_term(state, left, right, state.term)
         is Some(comparison) else {
-        return Err(InvalidSessionValue(state.compare_left, state.term))
+        return Err(InvalidSessionValue(left, state.term))
       }
       if !state.sort_identity {
         state.term += 1
       }
       if comparison != 0 {
-        state.choose_left = comparison < 0
-        state.phase = SortWrite
+        state.sort.select(if comparison < 0 { MergeLeft } else { MergeRight })
       } else if state.sort_identity || state.term >= state.terms {
-        state.choose_left = true
-        state.phase = SortWrite
+        state.sort.select(MergeLeft)
       }
-      Ok(())
     }
-    SortWrite => {
-      state.target_order[state.write] = if state.choose_left {
-        let selected = state.source_order[state.left]
-        state.left += 1
-        selected
-      } else {
-        let selected = state.source_order[state.right]
-        state.right += 1
-        selected
-      }
-      state.write += 1
-      state.phase = SortChoose
-      Ok(())
-    }
+  }
+  Ok(())
+}
+
+///|
+fn session_sort_step(state : SessionState) -> Result[Unit, SessionIssue] {
+  match state.phase {
+    Sorting => session_merge_step(state)
     VerifyIdentity => {
       if state.identity_scan >= state.records {
         state.sort_identity = false
@@ -516,8 +442,8 @@ fn session_sort_step(state : SessionState) -> Result[Unit, SessionIssue] {
         state.phase = ResetOrder
         return Ok(())
       }
-      let left = state.source_order[state.identity_scan - 1]
-      let right = state.source_order[state.identity_scan]
+      let left = state.sort.source_order[state.identity_scan - 1]
+      let right = state.sort.source_order[state.identity_scan]
       guard session_compare_term(state, left, right, state.keys + 1)
         is Some(comparison) else {
         return Err(InvalidSessionValue(right, state.keys + 1))
@@ -530,10 +456,11 @@ fn session_sort_step(state : SessionState) -> Result[Unit, SessionIssue] {
     }
     ResetOrder => {
       if state.identity_scan >= state.records {
-        state.width = 1
-        state.phase = SortBeginPass
+        state.sort.width = 1
+        state.sort.phase = BeginPass
+        state.phase = Sorting
       } else {
-        state.source_order[state.identity_scan] = state.identity_scan
+        state.sort.source_order[state.identity_scan] = state.identity_scan
         state.identity_scan += 1
       }
       Ok(())
@@ -686,10 +613,10 @@ fn session_identity_step(state : SessionState) -> Result[Unit, SessionIssue] {
         state.group_start = state.group_scan
         state.phase = GroupBegin
       } else {
-        let record = state.source_order[state.emit]
+        let record = state.sort.source_order[state.emit]
         state.label_starts[record] = state.session_start
         state.label_ends[record] = state.session_end
-        state.target_order[record] = state.identity_first
+        state.sort.target_order[record] = state.identity_first
         state.emit += 1
       }
       Ok(())
@@ -700,8 +627,8 @@ fn session_identity_step(state : SessionState) -> Result[Unit, SessionIssue] {
 
 ///|
 fn session_finish_group(state : SessionState) -> Result[Unit, SessionIssue] {
-  let first = state.source_order[state.group_start]
-  let last = state.source_order[state.group_scan - 1]
+  let first = state.sort.source_order[state.group_start]
+  let last = state.sort.source_order[state.group_scan - 1]
   state.session_start = state.times[first]
   let last_time = state.times[last]
   if last_time > 9223372036854775807L - state.gap {
@@ -724,10 +651,10 @@ fn session_group_step(state : SessionState) -> Result[Unit, SessionIssue] {
     GroupBegin => {
       if state.group_start >= state.records {
         state.times = []
-        state.source_order = []
+        state.sort.source_order = []
         if !state.preserve_order {
           state.cells = []
-          state.target_order = []
+          state.sort.target_order = []
         }
         if state.preserve_order {
           state.emit = 0
@@ -737,7 +664,7 @@ fn session_group_step(state : SessionState) -> Result[Unit, SessionIssue] {
         }
         return Ok(())
       }
-      let first = state.source_order[state.group_start]
+      let first = state.sort.source_order[state.group_start]
       state.previous_time = state.times[first]
       state.group_scan = state.group_start + 1
       state.term = 0
@@ -752,8 +679,8 @@ fn session_group_step(state : SessionState) -> Result[Unit, SessionIssue] {
       }
     }
     GroupCompareKey => {
-      let first = state.source_order[state.group_start]
-      let candidate = state.source_order[state.group_scan]
+      let first = state.sort.source_order[state.group_start]
+      let candidate = state.sort.source_order[state.group_scan]
       guard session_compare_term(state, first, candidate, state.term)
         is Some(comparison) else {
         return Err(InvalidSessionValue(candidate, state.term))
@@ -769,7 +696,7 @@ fn session_group_step(state : SessionState) -> Result[Unit, SessionIssue] {
       }
     }
     GroupBoundary => {
-      let candidate = state.source_order[state.group_scan]
+      let candidate = state.sort.source_order[state.group_scan]
       let time = state.times[candidate]
       if state.previous_time > 9223372036854775807L - state.gap {
         return Err(SessionArithmetic(candidate))
@@ -803,7 +730,7 @@ fn session_emit_step(state : SessionState) -> Result[Bool, SessionIssue] {
           state.label_starts = []
           state.label_ends = []
           state.cells = []
-          state.target_order = []
+          state.sort.target_order = []
           state.phase = Finish
         } else {
           state.group_start = state.group_scan
@@ -814,7 +741,7 @@ fn session_emit_step(state : SessionState) -> Result[Bool, SessionIssue] {
       if state.preserve_order {
         state.session_start = state.label_starts[state.emit]
         state.session_end = state.label_ends[state.emit]
-        state.identity_first = state.target_order[state.emit]
+        state.identity_first = state.sort.target_order[state.emit]
       }
       if state.output_record_limit is Some(limit) &&
         state.emit.to_int64() >= limit {
@@ -823,7 +750,7 @@ fn session_emit_step(state : SessionState) -> Result[Bool, SessionIssue] {
       let record = if state.preserve_order {
         state.emit
       } else {
-        state.source_order[state.emit]
+        state.sort.source_order[state.emit]
       }
       guard session_source_field_count(state.source, record) is Some(fields) &&
         session_checked_add(fields, 3) is Some(width) &&
@@ -859,7 +786,7 @@ fn session_emit_step(state : SessionState) -> Result[Bool, SessionIssue] {
       let record = if state.preserve_order {
         state.emit
       } else {
-        state.source_order[state.emit]
+        state.sort.source_order[state.emit]
       }
       let count = session_source_field_count(state.source, record).unwrap_or(-1)
       if state.emit_field >= count {
@@ -962,13 +889,7 @@ fn session_step(
         Ok(())
       }
       LoadBegin | LoadField | LoadTerm | LoadVerify => session_load_step(state)
-      SortBeginPass
-      | SortBeginRun
-      | SortChoose
-      | SortCompare
-      | SortWrite
-      | VerifyIdentity
-      | ResetOrder => session_sort_step(state)
+      Sorting | VerifyIdentity | ResetOrder => session_sort_step(state)
       GroupBegin | GroupCompareKey | GroupBoundary => session_group_step(state)
       IdentityBegin | IdentityTerm | IdentityCommit | LabelRecords =>
         session_identity_step(state)
@@ -1015,8 +936,8 @@ fn cleanup_session_state(state : SessionState) -> Bool {
   state.name_offset = 0
   state.cells = []
   state.times = []
-  state.source_order = []
-  state.target_order = []
+  state.sort.source_order = []
+  state.sort.target_order = []
   state.label_starts = []
   state.label_ends = []
   state.session_id = ""
@@ -1141,8 +1062,7 @@ fn start_session_with_source(
     current: None,
     cells: [],
     times: [],
-    source_order: [],
-    target_order: [],
+    sort: temporal_merge(),
     preserve_order,
     label_starts: [],
     label_ends: [],
@@ -1150,16 +1070,6 @@ fn start_session_with_source(
     initialized_records,
     sort_identity: false,
     identity_scan: 0,
-    width: 1,
-    run_start: 0,
-    middle: 0,
-    run_end: 0,
-    left: 0,
-    right: 0,
-    write: 0,
-    compare_left: 0,
-    compare_right: 0,
-    choose_left: false,
     group_start: 0,
     group_scan: 0,
     previous_time: 0L,

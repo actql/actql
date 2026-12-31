@@ -1,4 +1,31 @@
 ///|
+fn[L : RelationRows, R : RelationRows] admit_temporal_join_rows(
+  left : L,
+  right : R,
+  max_rows : Int32,
+  max_search_visits : Int64,
+  workspace : RowWorkspace,
+) -> Result[(Int32, Int32), RowIssue] {
+  if max_rows < 0 ||
+    max_search_visits < 0L ||
+    workspace.live != 0 ||
+    workspace.peak != 0 ||
+    workspace.limit < 0 {
+    return Err(InvalidRowLimits)
+  }
+  let left_count = IndexedRows::row_count(left)
+  let right_count = IndexedRows::row_count(right)
+  if left_count > max_rows || right_count > max_rows {
+    return Err(RowLimit)
+  }
+  if right_count != 0 &&
+    left_count.to_int64() > max_search_visits / right_count.to_int64() {
+    return Err(RowLimit)
+  }
+  Ok((left_count, right_count))
+}
+
+///|
 fn asof_null(value : Value) -> Bool {
   value is Null || value is Captured(@admitted.Null)
 }
@@ -24,21 +51,12 @@ fn[L : RelationRows, R : RelationRows] evaluate_asof_join_rows(
     right.relation_id() != @lower.asof_join_input(kernel, false) {
     return Err(InputMismatch)
   }
-  if max_rows < 0 ||
-    max_search_visits < 0L ||
-    workspace.live != 0 ||
-    workspace.peak != 0 ||
-    workspace.limit < 0 {
-    return Err(InvalidRowLimits)
-  }
-  let left_count = IndexedRows::row_count(left)
-  let right_count = IndexedRows::row_count(right)
-  if left_count > max_rows || right_count > max_rows {
-    return Err(RowLimit)
-  }
-  if right_count != 0 &&
-    left_count.to_int64() > max_search_visits / right_count.to_int64() {
-    return Err(RowLimit)
+  let (left_count, right_count) = match
+    admit_temporal_join_rows(
+      left, right, max_rows, max_search_visits, workspace,
+    ) {
+    Ok(counts) => counts
+    Err(issue) => return Err(issue)
   }
   let mut retained = 0
   let run = fn() -> Result[Table, RowIssue] {

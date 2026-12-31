@@ -1375,84 +1375,83 @@ fn cleanup_pool_state(state : PoolState) -> Bool {
 }
 
 ///|
-fn start_pool_carrier_source(
-  control : @bounded.Control,
-  sequence : @lower.PreparedSequence,
-  step : Int32,
-  source : PoolSource,
+priv enum PoolIdentityLayout {
+  OriginalPoolIdentity(Int32)
+  EncodedPoolIdentity(Int32)
+}
+
+///|
+priv struct PoolOutputLayout {
+  vectors : @carrier.Vectors
+  fields : Int32
+  component : @contract.Contract
+  member_count : @contract.Contract
+  append_slots : Int32
+}
+
+///|
+fn pool_output_layout(
   vectors : @carrier.Vectors,
+  max_value_depth : Int32,
+) -> PoolOutputLayout? {
+  let rows = @carrier.vector_records(vectors)
+  let fields = @carrier.field_count(rows)
+  guard @carrier.vector_components(vectors).contract is Some(component) &&
+    @carrier.lookup(rows, @schema.Unqualified("member_count"))
+    is @carrier.Present({ contract: Some(member_count), .. }) &&
+    @storage.append_workspace_slots(
+      fields,
+      @carrier.vector_identity_count(vectors),
+      max_value_depth,
+    )
+    is Some(append_slots) else {
+    return None
+  }
+  Some({ vectors, fields, component, member_count, append_slots, })
+}
+
+///|
+priv struct CheckedPoolInput {
+  owner : @lower.BoundPrepared
+  step : Int32
+  source : PoolSource
+  vectors : @carrier.Vectors
+  prepared : @lower.PreparedVector
+  pool_method : @lower.PreparedVectorPoolMethod
+  dimensions : Int32
+  groups : Int32
+  identity : PoolIdentityLayout
+  component_name : @schema.FieldName
+  workspace_slots : Int32
+}
+
+///|
+// Start the same kernel after the input-specific checks have kept their
+// original identity, scratch reservation, and row count.
+fn start_checked_pool(
+  control : @bounded.Control,
+  input : CheckedPoolInput,
+  layout : PoolOutputLayout,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
   control_work_limit : Int32,
 ) -> Result[PoolExecution, PoolIssue] {
-  let owner = @lower.sequence_owner(sequence)
-  guard @lower.sequence_step(sequence, step)
-    is Some(@lower.VectorStep(prepared)) &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
-    @lower.operation(node) == "VEC.pool" else {
-    return Err(InvalidPoolKernel)
-  }
-  let records = match source {
-    Stored(_, storage) => Some(@storage.record_count(storage))
-    Viewed(view) => @carrier_runtime.producer_view_record_count(view)
-    Relation(_) => None
-  }
-  guard records is Some(records) &&
-    @lower.vector_output_carrier(prepared)
-    is @carrier.VectorValue(output_vectors) &&
-    @lower.vector_pool_group_count(prepared) is Some(group_count) &&
-    @lower.vector_pool_method(prepared) is Some(pool_method) else {
-    return Err(PoolInputUnavailable)
-  }
-  let raw_dimensions = @carrier.vector_dimensions(vectors)
-  guard raw_dimensions >= 1.0 && raw_dimensions <= 2147483647.0 else {
-    return Err(InvalidPoolLimits)
-  }
-  let dimensions = raw_dimensions.to_int()
-  let identity_count = @carrier.vector_identity_count(vectors)
-  let output_rows = @carrier.vector_records(output_vectors)
-  let output_fields = @carrier.field_count(output_rows)
-  let component = @carrier.vector_components(output_vectors)
-  guard dimensions.to_double() == raw_dimensions &&
-    group_count > 0 &&
-    identity_count > 0 &&
-    component.contract is Some(component_contract) &&
-    @carrier.lookup(output_rows, @schema.Unqualified("member_count"))
-    is @carrier.Present({ contract: Some(member_count_contract), .. }) &&
-    @storage.append_workspace_slots(
-      output_fields,
-      @carrier.vector_identity_count(output_vectors),
-      limits.max_value_depth,
-    )
-    is Some(append_slots) &&
-    pool_workspace(
-      records,
-      dimensions,
-      group_count,
-      identity_count,
-      output_fields,
-      append_slots~,
-    )
-    is Some(workspace) &&
-    workspace <= limits.max_workspace_slots else {
-    return Err(PoolWorkspaceLimit)
-  }
   if control_work_limit < 0 {
     return Err(InvalidPoolLimits)
   }
   if control_work_limit == 0 {
     return Err(PoolWorkLimit)
   }
-  let reduction = match pool_method {
+  let reduction = match input.pool_method {
     @lower.PoolMean => @numeric.Mean
     @lower.PoolSum => @numeric.Sum
     @lower.PoolMax => @numeric.Max
   }
   let output = match
     @records.prepare_output(
-      owner,
-      @pipeline.Step(step),
+      input.owner,
+      @pipeline.Step(input.step),
       limits,
       storage_bytes,
       available,
@@ -1460,14 +1459,26 @@ fn start_pool_carrier_source(
     Ok(value) => value
     Err(issue) => return Err(PoolOutput(issue))
   }
+  let member_identity_contract = if input.identity is EncodedPoolIdentity(_) {
+    @contract.string_contract(nullable=false)
+  } else {
+    None
+  }
+  if input.identity is EncodedPoolIdentity(_) &&
+    member_identity_contract is None {
+    @records.cancel_output(output) |> ignore
+    return Err(InvalidPoolKernel)
+  }
+  let (source_identity_count, identity_count) = match input.identity {
+    OriginalPoolIdentity(count) => (count, count)
+    EncodedPoolIdentity(count) => (count, 1)
+  }
   let state : PoolState = {
-    source,
-    // Keep the existing conservative kernel reservation live through append.
-    // Shared append separately reserves its cursor and growing retained output.
-    caller_workspace_slots: workspace - append_slots,
-    vectors,
-    output_vectors,
-    prepared,
+    source: input.source,
+    caller_workspace_slots: input.workspace_slots - layout.append_slots,
+    vectors: input.vectors,
+    output_vectors: layout.vectors,
+    prepared: input.prepared,
     value_limits: {
       max_nodes: limits.max_value_nodes,
       max_depth: limits.max_value_depth,
@@ -1477,16 +1488,16 @@ fn start_pool_carrier_source(
     output: Some(output),
     output_append: None,
     reduction,
-    dimensions,
-    group_count,
+    dimensions: input.dimensions,
+    group_count: input.groups,
     identity_count,
-    source_identity_count: identity_count,
-    encode_member_identity: false,
-    member_identity_contract: None,
-    component_name: @carrier.vector_components(vectors).name,
-    output_component_contract: component_contract,
-    member_count_contract,
-    output_id: @lower.vector_pool_output_id(prepared),
+    source_identity_count,
+    encode_member_identity: input.identity is EncodedPoolIdentity(_),
+    member_identity_contract,
+    component_name: input.component_name,
+    output_component_contract: layout.component,
+    member_count_contract: layout.member_count,
+    output_id: @lower.vector_pool_output_id(input.prepared),
     phase: BeginRecord,
     record: 0,
     field: 0,
@@ -1540,6 +1551,82 @@ fn start_pool_carrier_source(
     max_noninterruptible_value_nodes: limits.max_value_nodes,
     max_noninterruptible_value_bytes: limits.max_value_bytes,
   })
+}
+
+///|
+fn start_pool_carrier_source(
+  control : @bounded.Control,
+  sequence : @lower.PreparedSequence,
+  step : Int32,
+  source : PoolSource,
+  vectors : @carrier.Vectors,
+  limits : @storage.Limits,
+  storage_bytes : Int64,
+  available : () -> Bool,
+  control_work_limit : Int32,
+) -> Result[PoolExecution, PoolIssue] {
+  let owner = @lower.sequence_owner(sequence)
+  guard @lower.sequence_step(sequence, step)
+    is Some(@lower.VectorStep(prepared)) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
+    @lower.operation(node) == "VEC.pool" else {
+    return Err(InvalidPoolKernel)
+  }
+  let records = match source {
+    Stored(_, storage) => Some(@storage.record_count(storage))
+    Viewed(view) => @carrier_runtime.producer_view_record_count(view)
+    Relation(_) => None
+  }
+  guard records is Some(records) &&
+    @lower.vector_output_carrier(prepared)
+    is @carrier.VectorValue(output_vectors) &&
+    @lower.vector_pool_group_count(prepared) is Some(group_count) &&
+    @lower.vector_pool_method(prepared) is Some(pool_method) else {
+    return Err(PoolInputUnavailable)
+  }
+  let raw_dimensions = @carrier.vector_dimensions(vectors)
+  guard raw_dimensions >= 1.0 && raw_dimensions <= 2147483647.0 else {
+    return Err(InvalidPoolLimits)
+  }
+  let dimensions = raw_dimensions.to_int()
+  let identity_count = @carrier.vector_identity_count(vectors)
+  guard dimensions.to_double() == raw_dimensions &&
+    group_count > 0 &&
+    identity_count > 0 &&
+    pool_output_layout(output_vectors, limits.max_value_depth) is Some(layout) &&
+    pool_workspace(
+      records,
+      dimensions,
+      group_count,
+      identity_count,
+      layout.fields,
+      append_slots=layout.append_slots,
+    )
+    is Some(workspace) &&
+    workspace <= limits.max_workspace_slots else {
+    return Err(PoolWorkspaceLimit)
+  }
+  start_checked_pool(
+    control,
+    {
+      owner,
+      step,
+      source,
+      vectors,
+      prepared,
+      pool_method,
+      dimensions,
+      groups: group_count,
+      identity: OriginalPoolIdentity(identity_count),
+      component_name: @carrier.vector_components(vectors).name,
+      workspace_slots: workspace,
+    },
+    layout,
+    limits,
+    storage_bytes,
+    available,
+    control_work_limit,
+  )
 }
 
 ///|
@@ -1689,146 +1776,51 @@ pub fn start_relation_pool(
     is Some(workspace_identities) else {
     return Err(PoolWorkspaceLimit)
   }
-  let output_rows = @carrier.vector_records(output_vectors)
-  let output_fields = @carrier.field_count(output_rows)
-  let component = @carrier.vector_components(output_vectors)
   guard dimensions.to_double() == raw_dimensions &&
     group_count > 0 &&
     source_identity_count > 0 &&
     identity_count > 0 &&
-    component.contract is Some(component_contract) &&
-    @carrier.lookup(output_rows, @schema.Unqualified("member_count"))
-    is @carrier.Present({ contract: Some(member_count_contract), .. }) &&
+    pool_output_layout(output_vectors, limits.max_value_depth) is Some(layout) &&
     pool_checked_add(limits.max_value_depth, 10) is Some(recheck_slots) &&
-    @storage.append_workspace_slots(
-      output_fields,
-      @carrier.vector_identity_count(output_vectors),
-      limits.max_value_depth,
-    )
-    is Some(append_slots) &&
     pool_workspace(
       @execution.producer_read_row_count(input),
       dimensions,
       group_count,
       workspace_identities,
-      output_fields,
+      layout.fields,
       recheck_slots~,
-      append_slots~,
+      append_slots=layout.append_slots,
     )
     is Some(workspace) &&
     workspace <= limits.max_workspace_slots else {
     return Err(PoolWorkspaceLimit)
   }
-  if limits.max_work < 0 {
-    return Err(InvalidPoolLimits)
-  }
-  if limits.max_work == 0 {
-    return Err(PoolWorkLimit)
-  }
-  let reduction = match pool_method {
-    @lower.PoolMean => @numeric.Mean
-    @lower.PoolSum => @numeric.Sum
-    @lower.PoolMax => @numeric.Max
-  }
-  let output = match
-    @records.prepare_output(
-      owner,
-      @pipeline.Step(step),
-      limits,
-      storage_bytes,
-      available,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(PoolOutput(issue))
-  }
-  let member_identity_contract = if encode_member_identity {
-    @contract.string_contract(nullable=false)
+  let identity = if encode_member_identity {
+    EncodedPoolIdentity(source_identity_count)
   } else {
-    None
+    OriginalPoolIdentity(source_identity_count)
   }
-  guard !encode_member_identity || member_identity_contract is Some(_) else {
-    @records.cancel_output(output) |> ignore
-    return Err(InvalidPoolKernel)
-  }
-  let state : PoolState = {
-    source: Relation(input),
-    // Includes source identity encoding and input recheck custody from admission.
-    caller_workspace_slots: workspace - append_slots,
-    vectors,
-    output_vectors,
-    prepared,
-    value_limits: {
-      max_nodes: limits.max_value_nodes,
-      max_depth: limits.max_value_depth,
-      max_text_bytes: limits.max_value_bytes,
+  start_checked_pool(
+    control,
+    {
+      owner,
+      step,
+      source: Relation(input),
+      vectors,
+      prepared,
+      pool_method,
+      dimensions,
+      groups: group_count,
+      identity,
+      component_name: @schema.Unqualified(component_name),
+      workspace_slots: workspace,
     },
-    input_recheck: None,
-    output: Some(output),
-    output_append: None,
-    reduction,
-    dimensions,
-    group_count,
-    identity_count,
-    source_identity_count,
-    encode_member_identity,
-    member_identity_contract,
-    component_name: @schema.Unqualified(component_name),
-    output_component_contract: component_contract,
-    member_count_contract,
-    output_id: @lower.vector_pool_output_id(prepared),
-    phase: BeginRecord,
-    record: 0,
-    field: 0,
-    group_probe: 0,
-    identity_probe: 0,
-    identity_builder: None,
-    identity_text: None,
-    identity_copy: None,
-    identity_offset: 0,
-    identity_recheck: None,
-    identity_bytes: 0,
-    current_field: None,
-    name_offset: 0,
-    source_vector: None,
-    group_values: [],
-    identity_values: [],
-    collected_groups: [],
-    collected_identities: [],
-    component: 0,
-    records: [],
-    scratch: [],
-    sort_mode: IdentityOrder,
-    width: 1,
-    run_start: 0,
-    left_index: 0,
-    middle: 0,
-    right_index: 0,
-    run_end: 0,
-    merge_index: 0,
-    compare_index: 0,
-    key_comparison: None,
-    copy_index: 0,
-    duplicate_index: 1,
-    group_start: 0,
-    group_end: 1,
-    member_index: 0,
-    fold: None,
-    output_vector: None,
-    pooled_vector: None,
-    output_field: 0,
-    output_fields: [],
-    control_work_remaining: limits.max_work,
-  }
-  let (session, token) = @bounded.start(
-    control, state, pool_step, cleanup_pool_state, @records.discard_completed,
+    layout,
+    limits,
+    storage_bytes,
+    available,
+    limits.max_work,
   )
-  Ok({
-    state,
-    session,
-    token: Some(token),
-    max_noninterruptible_value_nodes: limits.max_value_nodes,
-    max_noninterruptible_value_bytes: limits.max_value_bytes,
-  })
 }
 
 ///|

@@ -772,11 +772,9 @@ pub fn start_bounded_set(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[BoundedSetExecution, BoundedSetIssue] {
-  if max_rows < 0 ||
-    max_work < 0 ||
-    max_frames < 0 ||
-    max_entries < 0 ||
-    max_name_bytes < 0 {
+  if !valid_bounded_binary_limits(
+      max_rows, max_work, max_frames, max_entries, max_name_bytes,
+    ) {
     return Err(InvalidExecution)
   }
   let owner = @lower.sequence_owner(generated.sequence)
@@ -805,10 +803,10 @@ pub fn start_bounded_set(
     width > @schema.field_count(producer_read_schema(right)) {
     return Err(Rows(RowLimit))
   }
-  let workspace = row_workspace(max_entries)
-  let control : ControlBudget = { remaining: max_work, max_frames, }
-  guard binary_input_scan(left, right, input_values, control, workspace)
-    is Some(input_scan) else {
+  guard prepare_binary_row_scan(
+      left, right, input_values, max_entries, max_work, max_frames,
+    )
+    is Some((workspace, control, input_scan)) else {
     return Err(InvalidExecution)
   }
   let output = match
@@ -825,21 +823,17 @@ pub fn start_bounded_set(
   let live = Ref(true)
   let accepted = Ref(false)
   let port_preparation = match
-    start_trusted_output_preparation(
+    bind_binary_output_preparation(
       generated_completion_preparation(generated),
-      @pipeline.Step(step),
+      step,
       max_entries,
       max_name_bytes,
-      Some([
-        trusted_output_relation_input(left),
-        trusted_output_relation_input(right),
-      ]),
+      trusted_output_relation_input(left),
+      trusted_output_relation_input(right),
+      output,
     ) {
     Ok(value) => value
-    Err(issue) => {
-      cancel_admitted_output(output) |> ignore
-      return Err(Completion(issue))
-    }
+    Err(issue) => return Err(Completion(issue))
   }
   let state : BoundedSetState = {
     left,
