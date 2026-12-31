@@ -440,6 +440,12 @@ pub fn client_infer_plan_native_keyed_read_profile(
 }
 
 ///|
+/// The checked receiver retained by this Model's Lookup component.
+pub fn client_infer_plan_lookup_task(value : ClientInferPlanGraph) -> Int32? {
+  value.keyed.map(component => component.original.fragments.task)
+}
+
+///|
 fn issue_client_infer_plan_graph_for_occurrence(
   occurrence : ClientInferOccurrence,
   execution : @environment.ModelExecutionContract,
