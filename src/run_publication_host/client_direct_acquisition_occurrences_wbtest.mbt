@@ -562,6 +562,55 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
   assert_eq(decisions.lookup_left_acquisitions(lookup).unwrap().to_owned(), [
     acquisition,
   ])
+  let late_subject = @checked.source_execution_subject(late.original)
+  let late_requests = @context.program_identity_stage_requests(
+    late_subject.owner,
+    late_subject.stage,
+  ).unwrap()
+  let (late_route, _) = @strategy.select_checked_source_acquisition_route(
+    graph,
+    late_subject.stage,
+    late_requests,
+    late_subject.input,
+    1000000,
+  )
+  guard late_route is Ok(@acquisition.WholeInputRoute(late_read)) else {
+    fail("the independent late Source must use its installed Whole port")
+  }
+  let late_assessment = @planning.assess_checked_source_pushdown(
+    WholeInputRoute(late_read),
+    @strategy.graph_task_owner(graph, unrelated_task).unwrap(),
+    None,
+    pushdown,
+  ).unwrap()
+  let installed_reads = reads.copy()
+  installed_reads[late.direct_read_index().unwrap()] = OriginalRead(
+    late_read, late_assessment,
+  )
+  let (installed, _) = bind_client_source_decisions(
+    direct,
+    installed_reads[:],
+    1000000,
+  ).unwrap()
+  let decisions_with_whole = installed.bound_source_decisions().unwrap()
+  let supplied = installed.direct_source_decision(1).unwrap()
+  guard supplied.matches_whole_read(late_read) &&
+    supplied.delivery is @strategy_view.Supply(ports) &&
+    ports.iter().all(port => port.consumer == unrelated_task) &&
+    ports.length() > 0 else {
+    fail("the retained Whole read belongs only to its receiving task")
+  }
+  assert_eq(installed.task_source_decisions(lookup_task).unwrap().to_owned(), [
+    lookup,
+  ])
+  assert_eq(
+    decisions_with_whole.lookup_left_acquisitions(lookup).unwrap().to_owned(),
+    [acquisition],
+  )
+  assert_eq(
+    installed.task_source_decisions(unrelated_task).unwrap().to_owned(),
+    [unrelated],
+  )
   let projected = @strategy_view.prepare_source_acquisition_task_projection(
     bound, acquisition_task,
   ).unwrap()
@@ -849,7 +898,11 @@ test "Direct input routes keep each receiving port distinct from query completio
       retained_bytes: 1000000L,
       execution_bytes: 1000000L,
     }).unwrap()
-    let pending = @strategy.open_pending_source_inputs_dag(raw_bound, ledger, keyed_task=None).unwrap()
+    let pending = @strategy.open_pending_source_inputs_dag(
+      raw_bound,
+      ledger,
+      keyed_task=None,
+    ).unwrap()
     assert_eq(@strategy.next_captured_task(pending), Some(0))
     assert_false(@strategy.captured_task_completed(pending, query))
     assert_false(@strategy.captured_task_completed(pending, whole))

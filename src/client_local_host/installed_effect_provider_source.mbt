@@ -15,7 +15,10 @@ pub fn prepared_installed_effect_source_occurrences(
   }
   match plan.direct_occurrences {
     Some(selected) => {
-      if !installed_direct_occurrences_match_owner(selected, Effect(prepared)) {
+      // A Program with a Lookup but no Direct reads owns an empty inventory.
+      // It is still an installed Source plan with its bound receiving port.
+      if plan.graph.bound_source_decisions() is Err(_) ||
+        !installed_direct_occurrences_match_owner(selected, Effect(prepared)) {
         return Err(ForeignOriginal)
       }
       Ok(Some(selected))
