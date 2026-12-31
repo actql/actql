@@ -698,7 +698,7 @@ pub fn data_edge_consumer(@physical_strategy.DataEdge) -> Int32
 
 pub fn data_edge_input(@physical_strategy.DataEdge) -> Int32
 
-pub fn data_edge_input_origin(@physical_strategy.DataEdge) -> @physical_strategy.TaskInputOrigin
+pub fn data_edge_input_origin(@physical_strategy.DataEdge) -> @execution_relation.TaskInputOrigin
 
 pub fn data_edge_operation_input(@physical_strategy.DataEdge) -> (Int32, Int32)?
 
@@ -766,7 +766,9 @@ pub fn graph_task_count(@physical_strategy.CheckedDAG) -> Int32
 
 pub fn graph_task_input_count(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_input_origin_at(@physical_strategy.CheckedDAG, Int32, Int32) -> @physical_strategy.TaskInputOrigin?
+pub fn graph_task_input_origin_at(@physical_strategy.CheckedDAG, Int32, Int32) -> @execution_relation.TaskInputOrigin?
+
+pub fn graph_task_input_origins(@physical_strategy.CheckedDAG, Int32) -> ArrayView[@execution_relation.TaskInputOrigin]?
 
 pub fn graph_task_interval(@physical_strategy.CheckedDAG, Int32) -> @physical_strategy.TaskInterval?
 
@@ -810,7 +812,7 @@ pub fn host_task_success_site_operation_settled(HostTaskSuccessProgress) -> Bool
 
 pub fn install_managed_strategy_recorder(CapturedDAG, (CapturedDAG, Int32, CapturedExecutionDecision) -> Result[Unit, RunIssue]) -> Result[Unit, RunIssue]
 
-pub fn local_input_slot_origin(@physical_strategy.LocalInputSlot) -> @physical_strategy.TaskInputOrigin
+pub fn local_input_slot_origin(@physical_strategy.LocalInputSlot) -> @execution_relation.TaskInputOrigin
 
 pub fn managed_failure_runtime_action_code(ManagedFailureRuntimeAction) -> Int32
 
@@ -2077,7 +2079,7 @@ pub using @physical_strategy {type NumericObservationFamily}
 
 pub using @physical_strategy {type RetainedTaskProjection}
 
-pub using @physical_strategy {type TaskInputOrigin}
+pub using @execution_relation {type TaskInputOrigin}
 
 pub using @physical_strategy {type TaskInterval}
 

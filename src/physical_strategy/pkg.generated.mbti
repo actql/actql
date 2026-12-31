@@ -67,7 +67,7 @@ pub fn data_edge_consumer(DataEdge) -> Int32
 
 pub fn data_edge_input(DataEdge) -> Int32
 
-pub fn data_edge_input_origin(DataEdge) -> TaskInputOrigin
+pub fn data_edge_input_origin(DataEdge) -> @execution_relation.TaskInputOrigin
 
 pub fn data_edge_operation_input(DataEdge) -> (Int32, Int32)?
 
@@ -125,7 +125,9 @@ pub fn graph_task_count(CheckedDAG) -> Int32
 
 pub fn graph_task_input_count(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_input_origin_at(CheckedDAG, Int32, Int32) -> TaskInputOrigin?
+pub fn graph_task_input_origin_at(CheckedDAG, Int32, Int32) -> @execution_relation.TaskInputOrigin?
+
+pub fn graph_task_input_origins(CheckedDAG, Int32) -> ArrayView[@execution_relation.TaskInputOrigin]?
 
 pub fn graph_task_interval(CheckedDAG, Int32) -> TaskInterval?
 
@@ -151,7 +153,7 @@ pub fn graph_task_target(CheckedDAG, Int32) -> @pipeline_typing.Target?
 
 pub fn graph_task_unit_index(CheckedDAG, Int32) -> Int32?
 
-pub fn local_input_slot_origin(LocalInputSlot) -> TaskInputOrigin
+pub fn local_input_slot_origin(LocalInputSlot) -> @execution_relation.TaskInputOrigin
 
 pub fn prepare_checked_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32) -> Result[CheckedDAG, GraphIssue]
 
@@ -483,12 +485,6 @@ pub enum TaskExtent {
   Step(Int32)
 }
 
-#derive(Eq, @debug.Debug)
-pub(all) enum TaskInputOrigin {
-  DeclaredInput(Int32)
-  OperationOperand(Int32, Int32)
-}
-
 pub struct TaskInterval {
   unit : Int32
   first : Int32
@@ -508,5 +504,6 @@ pub(all) enum TaskOutputPort {
 }
 
 // Type aliases
+pub using @execution_relation {type TaskInputOrigin}
 
 // Traits

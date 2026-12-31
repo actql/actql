@@ -539,7 +539,7 @@ fn expand_internal_carrier_tasks_with_work(
       for operand in 0..<@lower.node_input_count(node) {
         carrier_work(work)
         let slot = inputs.length()
-        let origin = OperationOperand(step, operand)
+        let origin = @execution.OperationOperand(step, operand)
         let position = Some((step, operand))
         match @lower.node_input_target(node, operand) {
           Some(@pipeline.Step(previous)) => {

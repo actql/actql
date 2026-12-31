@@ -3450,6 +3450,12 @@ type SuppliedRelationRead
 
 type SuppliedScoreValidation
 
+#derive(Eq, @debug.Debug)
+pub(all) enum TaskInputOrigin {
+  DeclaredInput(Int32)
+  OperationOperand(Int32, Int32)
+}
+
 type TrustedOutputInput
 
 #derive(Eq, @debug.Debug)
