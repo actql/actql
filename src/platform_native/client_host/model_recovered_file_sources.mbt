@@ -89,26 +89,41 @@ fn NativeRecoveredModelFileSnapshot::wires(
 }
 
 ///|
+type NativeRecoveredSourceView = (
+  @planning.QuerySourceEvidenceFacts,
+  @rows.RowDeclaration?,
+)
+
+///|
+fn native_recovered_source_view(
+  original : @host.ClientInferSourceOriginal,
+  declaration : @rows.RowDeclaration?,
+) -> NativeRecoveredSourceView? {
+  let facts = match original {
+    @host.Whole(acquisition) =>
+      @planning.source_acquisition_evidence_facts(acquisition)
+    @host.Query(requirement) =>
+      @planning.query_requirement_source_evidence_facts(requirement)
+  }
+  facts.map(facts => (facts, declaration))
+}
+
+///|
 // Recover the checked Source view and its selected listing declaration. A
 // saved row cannot select its own issuer or supply a substitute view CID.
 fn NativeRecoveredModelFileSnapshot::source_view(
   self : Self,
-) -> (@planning.QuerySourceEvidenceFacts, @rows.RowDeclaration?)? {
-  match self {
-    WholeModelFileSnapshot(_, capacity, declaration) => {
-      let acquisition = @local.installed_whole_source_acquisition(capacity)
-      let listing = declaration.filter(_ => {
-        @rows.row_input_acquisition_is_listing(acquisition)
+) -> NativeRecoveredSourceView? {
+  let declaration = match self {
+    WholeModelFileSnapshot(_, capacity, declaration) =>
+      declaration.filter(_ => {
+        @rows.row_input_acquisition_is_listing(
+          @local.installed_whole_source_acquisition(capacity),
+        )
       })
-      @planning.source_acquisition_evidence_facts(
-        @local.installed_whole_source_original(capacity),
-      ).map(facts => (facts, listing))
-    }
-    QueryModelFileSnapshot(_, requirement, _, declaration) =>
-      @planning.query_requirement_source_evidence_facts(requirement).map(facts => {
-        (facts, declaration)
-      })
+    QueryModelFileSnapshot(_, _, _, declaration) => declaration
   }
+  native_recovered_source_view(self.original(), declaration)
 }
 
 ///|
@@ -179,7 +194,7 @@ fn NativeLocalFileRun::recovered_listing_origins(
 ///|
 fn NativeLocalListingOrigins::reference_issuer_for_snapshot(
   self : Self,
-  view : (@planning.QuerySourceEvidenceFacts, @rows.RowDeclaration?),
+  view : NativeRecoveredSourceView,
   request : @host.ClientRequestIdentity,
   current : () -> Bool,
 ) -> @values.ReferenceIssuer? {
@@ -196,25 +211,35 @@ fn NativeLocalListingOrigins::reference_issuer_for_snapshot(
 }
 
 ///|
-/// Recovery lends only the issuer of the selected declaration. The signed
-/// snapshot binds the row and envelope CIDs, not a new physical Read.
-fn NativeLocalListingOrigins::reference_issuer(
+// The checked Lookup must have exactly one matching saved listing occurrence.
+// Both callers lend their already selected inputs; the row values choose none.
+fn NativeLocalListingOrigins::select_lookup_listing(
   self : Self,
-  declaration : @rows.RowDeclaration,
-  capacity : @local.ClientInstalledWholeSourceCapacity,
+  origin : NativeModelContentOrigin,
+  count : Int32,
+  source_at : (Int32) -> NativeRecoveredSourceView?,
   request : @host.ClientRequestIdentity,
   current : () -> Bool,
-) -> @values.ReferenceIssuer? {
-  let acquisition = @local.installed_whole_source_acquisition(capacity)
-  guard @rows.row_input_acquisition_is_listing(acquisition) else { return None }
-  let facts = @rows.row_input_acquisition_facts(acquisition)
-  self.reference_issuer_for_view(
-    declaration,
-    facts.source_ref,
-    facts.source_contract_cid,
-    request,
-    current,
-  )
+) -> (Int32, @rows.RowDeclaredView, @values.ReferenceIssuer)? {
+  let mut selected = None
+  for index in 0..<count {
+    guard source_at(index) is Some((facts, declaration) as view) else {
+      return None
+    }
+    guard origin.listing_view(facts.source_ref, facts.source_contract_cid)
+      is Some(listing) else {
+      continue
+    }
+    guard selected is None &&
+      declaration is Some(bound) &&
+      physical_equal(bound, origin.declaration) &&
+      self.reference_issuer_for_snapshot(view, request, current)
+      is Some(issuer) else {
+      return None
+    }
+    selected = Some((index, listing, issuer))
+  }
+  selected
 }
 
 ///|
