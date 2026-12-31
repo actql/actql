@@ -778,6 +778,22 @@ test "Direct input routes keep each receiving port distinct from query completio
         prefix.at_source is None &&
         prefix.at_receipt == 1,
       )
+      assert_eq(@strategy_view.graph_task_target(bound, query), None)
+      assert_eq(
+        @strategy_view.graph_task_original_output_target(bound, query),
+        Some(@pipeline.Step(1)),
+      )
+      guard bound.data_iter().find_first(edge => edge.producer == query)
+        is Some(edge) else {
+        fail("the acquired Query must lend its checked Result edge")
+      }
+      assert_true(
+        @strategy_view.graph_data_producer_target_matches(bound, edge),
+      )
+      assert_eq(
+        @strategy_view.graph_task_original_output_target(bound, whole),
+        @strategy_view.graph_task_target(bound, whole),
+      )
       guard whole_plan.delivery is @strategy_view.Supply(slots) else {
         fail("whole input must retain original receiving slots")
       }

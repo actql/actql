@@ -61,7 +61,7 @@ fn captured_original_dependency_edge(
     edge.producer >= 0 &&
     edge.producer < edge.consumer &&
     run.done[edge.producer] &&
-    @graph.graph_task_target(graph, edge.producer) == Some(edge.target) &&
+    @graph.graph_data_producer_target_matches(graph, edge) &&
     edge.input >= 0 else {
     return None
   }

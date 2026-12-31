@@ -93,6 +93,8 @@ pub fn graph_data_at(CheckedDAG, Int32) -> DataEdge?
 
 pub fn graph_data_count(CheckedDAG) -> Int32
 
+pub fn graph_data_producer_target_matches(CheckedDAG, DataEdge) -> Bool
+
 pub fn graph_direct_plan_inputs_complete(CheckedDAG) -> Bool
 
 pub fn graph_has_original_task_bindings(CheckedDAG, CheckedDAG) -> Bool
@@ -150,6 +152,8 @@ pub fn graph_task_operation_count(CheckedDAG, Int32) -> Int32?
 pub fn graph_task_operation_receiving_slot(CheckedDAG, Int32, @lowering_relation.BoundPrepared, Int32, Int32) -> Int32?
 
 pub fn graph_task_original_index(CheckedDAG, Int32) -> Int32?
+
+pub fn graph_task_original_output_target(CheckedDAG, Int32) -> @pipeline_typing.Target?
 
 pub fn graph_task_output_ports(CheckedDAG, Int32) -> ArrayView[TaskOutputPort]?
 

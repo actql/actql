@@ -201,7 +201,7 @@ fn validate_restored_task_cut(
       }
     } else if producer != 0 {
       required[edge.producer] = true
-      if graph_task_target(graph, edge.producer) != Some(edge.target) {
+      if !@graph.graph_data_producer_target_matches(graph, edge) {
         return Err(MissingOutput(edge.producer))
       }
     }
@@ -220,7 +220,7 @@ fn validate_restored_task_cut(
       let target = @pipeline.producer_target(
         @ports.port_input(@execution.managed_result_occurrence_port(result)),
       )
-      if graph_task_target(graph, task) != Some(target) {
+      if @graph.graph_task_original_output_target(graph, task) != Some(target) {
         return Err(MissingOutput(task))
       }
       required[task] = true
@@ -229,7 +229,8 @@ fn validate_restored_task_cut(
   for item in cut.completed {
     match item.output {
       Some(output) if required[item.task] => {
-        guard graph_task_target(graph, item.task) is Some(target) &&
+        guard @graph.graph_task_original_output_target(graph, item.task)
+          is Some(target) &&
           @execution.completed_output_matches_port(
             output,
             graph.owners_at(item.task).unwrap(),
