@@ -755,3 +755,57 @@ pub fn completed_result_export_open_metadata_capacity(
     owned_wire_bytes: 0L,
   }).bind(bytes => execution_capacity(0L, bytes))
 }
+
+///|
+/// Live metadata and the current row's writer inventory for one exact
+/// Original Result export. A caller funds the returned quotes on its owner.
+pub struct CompletedResultStreamFunding {
+  priv metadata : Int64
+  priv mut writer : Int64
+}
+
+///|
+pub fn completed_result_stream_funding(
+  preparation : CompletedResultRelationExportPreparation,
+  stream : CompletedOutputExport,
+) -> CompletedResultStreamFunding? {
+  completed_result_export_open_metadata_capacity(preparation, stream).map(quote => {
+    metadata: quote.execution_bytes,
+    writer: 0L,
+  })
+}
+
+///|
+/// Advance the writer's measured inventory alongside the open metadata.
+pub fn CompletedResultStreamFunding::writer_quote(
+  self : Self,
+  writer : ExecutionCapacity,
+) -> ExecutionCapacity? {
+  self.writer = writer.execution_bytes
+  self.workspace_with_row(0L).bind(bytes => execution_capacity(0L, bytes))
+}
+
+///|
+/// Price a caller's additional work while the current row writer is live.
+pub fn CompletedResultStreamFunding::workspace_with_row(
+  self : Self,
+  additional : Int64,
+) -> Int64? {
+  checked_preparation_add_product(self.metadata, self.writer, 1L).bind(bytes => {
+    checked_preparation_add_product(bytes, additional, 1L)
+  })
+}
+
+///|
+/// The reference collector reports its retained increment and transient
+/// scratch separately. Neither substitutes for the existing row backing.
+pub fn CompletedResultStreamFunding::reference_quote(
+  self : Self,
+  retained : Int64,
+  scratch : Int64,
+) -> ExecutionCapacity? {
+  self
+  .workspace_with_row(scratch)
+  .bind(bytes => checked_preparation_add_product(bytes, retained, 1L))
+  .bind(peak => execution_capacity(retained, peak))
+}

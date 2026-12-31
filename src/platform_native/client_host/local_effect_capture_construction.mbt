@@ -1103,12 +1103,12 @@ fn NativeLocalEffectCaptureConstruction::export_metadata_funding(
 pub fn native_local_effect_open_export_metadata(
   preparation : @execution.CompletedResultRelationExportPreparation,
   stream : @execution.CompletedOutputExport,
-) -> Result[Int64, NativeLocalEffectProposalIssue] {
-  match
-    @execution.completed_result_export_open_metadata_capacity(
-      preparation, stream,
-    ) {
-    Some(value) => Ok(@execution.execution_capacity_execution_bytes(value))
+) -> Result[
+  @execution.CompletedResultStreamFunding,
+  NativeLocalEffectProposalIssue,
+] {
+  match @execution.completed_result_stream_funding(preparation, stream) {
+    Some(funding) => Ok(funding)
     None => Err(Managed(InsufficientCapacity))
   }
 }
@@ -1135,7 +1135,7 @@ pub fn NativeLocalEffectCaptureConstruction::retain_export_metadata(
 // this quote against their original capture before either constructor runs.
 pub fn NativeLocalEffectCaptureConstruction::export_row_funding(
   self : Self,
-  fixed_workspace : Int64,
+  funding : @execution.CompletedResultStreamFunding,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> (
   (@execution.ExecutionCapacity) -> Bool,
@@ -1143,56 +1143,27 @@ pub fn NativeLocalEffectCaptureConstruction::export_row_funding(
   Ref[Int64],
   (Int64, Int64) -> Bool,
 ) {
-  let mut writer = 0L
   let decoded = Ref(0L)
-  let before_emit = fn(capacity) {
-    let next = @execution.execution_capacity_execution_bytes(capacity)
-    let quote = @execution.checked_preparation_add_product(
-      fixed_workspace, next, 1L,
-    ).bind(bytes => @execution.execution_capacity(0L, bytes))
-    if !report_native_local_effect_proposal_issue(
-        self.prepare_body_result(quote),
-        report,
-      ) {
-      return false
-    }
-    writer = next
-    true
+  let before_emit = capacity => {
+    self.prepare_body(report, funding.writer_quote(capacity))
   }
   let before_decode = fn(bytes, nodes, depth) {
-    let capacity = @local.installed_effect_capture_row_decode_workspace(
-      bytes, nodes, depth,
-    )
-    guard capacity is Some(quote) &&
-      @execution.checked_preparation_add_product(fixed_workspace, writer, 1L)
-      is Some(coheld) &&
-      @execution.checked_preparation_add_product(
-        coheld,
-        @execution.execution_capacity_execution_bytes(quote),
-        1L,
+    guard @local.installed_effect_capture_row_decode_workspace(
+        bytes, nodes, depth,
+      )
+      is Some(decode) &&
+      funding.workspace_with_row(
+        @execution.execution_capacity_execution_bytes(decode),
       )
       is Some(peak) &&
-      report_native_local_effect_proposal_issue(
-        self.prepare_body_result(@execution.execution_capacity(0L, peak)),
-        report,
-      ) else {
+      self.prepare_body(report, @execution.execution_capacity(0L, peak)) else {
       return false
     }
     decoded.val = peak
     true
   }
-  let fund_references = fn(retained, scratch) {
-    let capacity = @execution.checked_preparation_add_product(
-        fixed_workspace, writer, 1L,
-      )
-      .bind(workspace => {
-        @execution.checked_preparation_add_product(workspace, scratch, 1L)
-      })
-      .bind(workspace => {
-        @execution.checked_preparation_add_product(workspace, retained, 1L)
-      })
-      .bind(peak => @execution.execution_capacity(retained, peak))
-    self.prepare_body(report, capacity)
+  let fund_references = (retained, scratch) => {
+    self.prepare_body(report, funding.reference_quote(retained, scratch))
   }
   (before_emit, before_decode, decoded, fund_references)
 }

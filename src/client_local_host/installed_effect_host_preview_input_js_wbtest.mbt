@@ -837,9 +837,6 @@ test "registered proposals and Preview reuse the pinned Run control around the o
   retain_installed_effect_captured_input_inventory(
     owner, prepared, request, plan, inputs,
   ).unwrap()
-  let limits = installed_effect_managed_publication_limits(
-    owner, prepared, request, plan, 4096,
-  ).unwrap()
   let control = owner.effect_operation_controls.unwrap()
   let before = @resources.ledger_usage(ledger)
   let replacement = @strategy.pin_captured_effect_sources(captured, 64).unwrap()
@@ -855,7 +852,7 @@ test "registered proposals and Preview reuse the pinned Run control around the o
   assert_true(@strategy.release_captured_effect_inputs(replacement))
   assert_eq(@resources.ledger_usage(ledger), before)
   reserve_installed_effect_registered_capture_result(
-    owner, prepared, request, plan, inputs, 0, limits,
+    owner, prepared, request, plan, inputs, 0,
   ).unwrap()
   reserve_installed_effect_registered_capture_capacity(
     owner, prepared, request, plan, inputs, body,

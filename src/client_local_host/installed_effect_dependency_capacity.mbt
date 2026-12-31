@@ -839,7 +839,6 @@ pub fn reserve_installed_effect_registered_capture_result(
   plan : ClientInstalledEffectManagedPlan,
   inputs : @strategy.CapturedEffectInputs,
   index : Int32,
-  limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard @strategy.captured_effect_local_result_at(inputs, index)
     is Some(original) else {
@@ -847,8 +846,7 @@ pub fn reserve_installed_effect_registered_capture_result(
   }
   let borrow = @strategy.captured_effect_local_result_borrow(original)
   guard @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) &&
-    completed_unit_result_export_capacity(borrow, rows, limits, 0L, None)
-    is Some(capacity) else {
+    completed_unit_result_view_capacity(borrow, rows, None) is Some(capacity) else {
     return Err(InsufficientCapacity)
   }
   reserve_installed_effect_registered_capture_capacity(

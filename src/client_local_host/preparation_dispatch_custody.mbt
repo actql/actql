@@ -1233,7 +1233,7 @@ fn installed_effect_model_unit_result_export_limits(
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   index : Int32,
-  measured~ : (@execution.ManagedPublicationBridgeLimits, Int32?)? = None,
+  managed~ : @execution.ManagedPublicationBridgeLimits? = None,
 ) -> Result[
   @publication_host.PublicationOutputExportLimits,
   ClientEffectUnitPreparationIssue,
@@ -1247,7 +1247,7 @@ fn installed_effect_model_unit_result_export_limits(
     return Err(Run(ForeignOriginal))
   }
   let borrow = @strategy.captured_effect_local_result_borrow(result)
-  reserve_installed_effect_result_view(value, plan, request, borrow, measured)
+  reserve_installed_effect_result_view(value, plan, request, borrow, managed)
 }
 
 ///|
@@ -1258,7 +1258,7 @@ fn reserve_installed_effect_result_view(
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   borrow : @strategy.CapturedAnyResultBorrow,
-  measured : (@execution.ManagedPublicationBridgeLimits, Int32?)?,
+  managed : @execution.ManagedPublicationBridgeLimits?,
 ) -> Result[
   @publication_host.PublicationOutputExportLimits,
   ClientEffectUnitPreparationIssue,
@@ -1271,7 +1271,6 @@ fn reserve_installed_effect_result_view(
     is Some(limits) else {
     return Err(Run(InsufficientCapacity))
   }
-  let managed = measured.map(original => original.0)
   if managed is Some(_) &&
     !@strategy.captured_any_result_borrow_requires_managed_export(borrow) {
     return Err(Export(ForeignOutput))
@@ -1297,33 +1296,9 @@ fn reserve_installed_effect_result_view(
     is Some(limits) else {
     return Err(Run(InsufficientCapacity))
   }
-  let row_bytes = Int32::min(
-    limits.max_batch_bytes,
-    measured
-    .bind(original => original.1)
-    .unwrap_or(limits.payload_wire.max_bytes),
-  )
-  guard local_whole_producer_export_codec(limits, managed, Some(row_bytes))
-    is Some(codec) &&
-    completed_unit_result_export_capacity(borrow, rows, limits, codec, managed)
-    is Some(encoding) else {
+  guard completed_unit_result_view_capacity(borrow, rows, managed)
+    is Some(capacity) else {
     return Err(Run(InsufficientCapacity))
-  }
-  let capacity = if rows == 0 {
-    encoding
-  } else {
-    // A decoded row coexists with the current writer and the pinned Result.
-    // Use the same projected row bound as the encoder. The payload window
-    // bounds a complete row if no narrower measured bound is available.
-    let row_nodes = Int32::min(row_bytes, limits.payload_wire.max_nodes)
-    let row_depth = Int32::min(row_nodes, limits.payload_wire.max_depth)
-    guard installed_effect_capture_row_decode_workspace(
-        row_bytes, row_nodes, row_depth,
-      ).bind(decoding => @execution.add_execution_capacity(encoding, decoding))
-      is Some(capacity) else {
-      return Err(Run(InsufficientCapacity))
-    }
-    capacity
   }
   match
     reserve_effect_unit_publication_capacity(value, plan, request, capacity) {
@@ -1331,27 +1306,6 @@ fn reserve_installed_effect_result_view(
     Err(issue) => return Err(Run(issue))
   }
   Ok(limits)
-}
-
-///|
-// Keep the installed Effect export's original up-front codec reservation.
-fn completed_unit_result_export_capacity(
-  borrow : @strategy.CapturedAnyResultBorrow,
-  rows : Int32,
-  limits : @publication_host.PublicationOutputExportLimits,
-  codec : Int64,
-  managed : @execution.ManagedPublicationBridgeLimits?,
-) -> @execution.ExecutionCapacity? {
-  guard completed_unit_result_view_capacity(borrow, rows, managed) is Some(view) &&
-    @execution.checked_preparation_add_product(
-      2L * limits.schema.max_bytes.to_int64(),
-      codec,
-      2L,
-    ).bind(peak => @execution.execution_capacity(codec, peak))
-    is Some(encoding) else {
-    return None
-  }
-  @execution.add_execution_capacity(view, encoding)
 }
 
 ///|
@@ -1459,7 +1413,7 @@ fn[T] installed_effect_model_unit_managed_export(
       plan.capacity_plan.exports.wire.max_columns,
       plan.capacity_plan.exports.wire.max_bytes,
     )
-    is Some((geometry, result_row)) else {
+    is Some((geometry, _)) else {
     return Err(Export(ForeignOutput))
   }
   installed_effect_model_unit_result_export_limits(
@@ -1469,7 +1423,7 @@ fn[T] installed_effect_model_unit_managed_export(
     run,
     inputs,
     index,
-    measured=Some((geometry, result_row)),
+    managed=Some(geometry),
   ).map(limits => (geometry, limits))
 }
 

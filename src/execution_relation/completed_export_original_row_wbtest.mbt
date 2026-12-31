@@ -483,10 +483,7 @@ test "Result export admits the original row measurement before allocating its cu
   let (other_preparation, other) = original_export_row_preparation(
     source, occurrence,
   )
-  assert_true(
-    completed_result_export_open_metadata_capacity(first_preparation, other)
-    is None,
-  )
+  assert_true(completed_result_stream_funding(first_preparation, other) is None)
   let live_bytes = execution_capacity_execution_bytes(
     completed_result_export_open_metadata_capacity(first_preparation, first).unwrap(),
   )
@@ -525,6 +522,8 @@ test "Result export admits the original row measurement before allocating its cu
       ),
       live_bytes,
     )
+    let funding = completed_result_stream_funding(preparation, stream).unwrap()
+    assert_eq(funding.workspace_with_row(0L), Some(live_bytes))
     let mut starts = 0
     let mut emits = 0
     let mut before_cursor = false
@@ -538,7 +537,9 @@ test "Result export admits the original row measurement before allocating its cu
           stream, 100, 10, 4096,
         )
         is Err(Closed)
-      let quote = execution_capacity_execution_bytes(capacity) + live_bytes
+      let quote = execution_capacity_execution_bytes(
+        funding.writer_quote(capacity).unwrap(),
+      )
       if accept {
         exact.val = quote
       }

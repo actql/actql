@@ -713,6 +713,8 @@ pub fn completed_result_export_retained_metadata_capacity(CompletedResultRelatio
 
 pub fn completed_result_key_validation_matches(CompletedResultKeyValidation, CompletedResultRelationExportPreparation, @relation_schema.Field) -> Bool
 
+pub fn completed_result_stream_funding(CompletedResultRelationExportPreparation, CompletedOutputExport) -> CompletedResultStreamFunding?
+
 pub fn completed_row_count(CompletedOutput) -> Int32
 
 pub fn completed_segment_inputs_construction_inventory(Int32) -> PreparationRepresentationUnits?
@@ -2424,6 +2426,13 @@ pub(all) enum CompletedResultKeyIssue {
 type CompletedResultKeyValidation
 
 type CompletedResultRelationExportPreparation
+
+pub struct CompletedResultStreamFunding {
+  // private fields
+}
+pub fn CompletedResultStreamFunding::reference_quote(Self, Int64, Int64) -> ExecutionCapacity?
+pub fn CompletedResultStreamFunding::workspace_with_row(Self, Int64) -> Int64?
+pub fn CompletedResultStreamFunding::writer_quote(Self, ExecutionCapacity) -> ExecutionCapacity?
 
 pub(all) enum CompletedResultViewIssue {
   InvalidLimits

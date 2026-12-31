@@ -87,6 +87,12 @@ fn NativeLocalFileEffectWork::prepare_keyed_model_effect_source_imports(
         refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
       }
       fn capture_result() -> Unit raise Error {
+        let rows = @strategy.captured_any_result_borrow_row_count(
+          @strategy.captured_effect_local_result_borrow(result),
+        ).unwrap_or(limits.output_workspace)
+        if !construction.fund_proposal_export_order(report, limits, rows) {
+          refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+        }
         let exported = if !@strategy.captured_any_result_borrow_requires_managed_export(
             @strategy.captured_effect_local_result_borrow(result),
           ) {
@@ -112,6 +118,7 @@ fn NativeLocalFileEffectWork::prepare_keyed_model_effect_source_imports(
           31,
           wire,
           limits.output_work,
+          capacity => construction.prepare_body(report, capacity),
           stream => source.stream = Some(stream),
           receipt => source.receipt = Some(receipt),
           report,

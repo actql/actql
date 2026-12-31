@@ -762,7 +762,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       let wire = limits.payload_wire
       if registered {
         @local.reserve_installed_effect_registered_capture_result(
-          run, prepared, request, plan, inputs, index, limits,
+          run, prepared, request, plan, inputs, index,
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
         .require_native_local_effect_proposal(report)
@@ -835,11 +835,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       let preparation = @strategy.captured_effect_local_result_export_preparation(
         exported,
       )
-      let fund_metadata = if registered {
-        capacity => construction.prepare_body(report, Some(capacity))
-      } else {
-        construction.export_metadata_funding(report)
-      }
+      let fund_metadata = construction.export_metadata_funding(report)
       while !@execution.advance_completed_result_relation_export(
               preparation,
               31,
@@ -855,13 +851,9 @@ pub fn prepare_native_local_direct_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       entry.stream = Some(stream)
-      let export_workspace = if registered {
-        0L
-      } else {
-        native_local_effect_open_export_metadata(preparation, stream).require_native_local_effect_proposal(
-          report,
-        )
-      }
+      let export_workspace = native_local_effect_open_export_metadata(
+        preparation, stream,
+      ).require_native_local_effect_proposal(report)
       let (before_emit, before_decode, decoded, fund_references) = construction.export_row_funding(
         export_workspace, report,
       )
@@ -904,11 +896,9 @@ pub fn prepare_native_local_direct_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       entry.receipt = Some(receipt)
-      if !registered {
-        construction
-        .retain_export_metadata(preparation, receipt)
-        .require_native_local_effect_proposal(report)
-      }
+      construction
+      .retain_export_metadata(preparation, receipt)
+      .require_native_local_effect_proposal(report)
       let artifact = if origin is KeyedSource(source) {
         let name = @execution.managed_result_occurrence_name(
           @strategy.captured_any_result_borrow_occurrence(

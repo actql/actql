@@ -470,11 +470,43 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
   let computed_results = []
   for entry in selected.results {
     let exported = entry.exported.require_original_effect_model_source_input()
+    let current = () => {
+      self.read_lifetime.is_live() &&
+      @strategy.captured_effect_local_unit_result_export_retained(
+        inputs, exported,
+      )
+    }
     let (_, receipt) = finish_original_effect_source_result_export(
       exported,
       256,
       wire,
       limits.output_work,
+      capacity => {
+        if !current() {
+          return report_native_local_effect_proposal_issue(
+            Err(Managed(Retired)),
+            report,
+          )
+        }
+        let funded = match capacity {
+          Some(quote) =>
+            @local.reserve_effect_unit_publication_capacity(
+              run, plan, request, quote,
+            ).map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+          None =>
+            Err(NativeLocalEffectProposalIssue::Managed(InsufficientCapacity))
+        }
+        report_native_local_effect_proposal_issue(
+          funded.bind(_ => {
+            if current() {
+              Ok(())
+            } else {
+              Err(Managed(Retired))
+            }
+          }),
+          report,
+        )
+      },
       stream => entry.stream = Some(stream),
       receipt => entry.receipt = Some(receipt),
       report,

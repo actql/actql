@@ -201,37 +201,6 @@ pub fn prepare_local_unit_result_export(
 }
 
 ///|
-// The installed Effect export prepays its codec. The Whole producer pays for
-// measured stream metadata and just the current row instead.
-fn local_whole_producer_export_codec(
-  limits : @publication_host.PublicationOutputExportLimits,
-  geometry : @execution.ManagedPublicationBridgeLimits?,
-  result_row : Int32?,
-) -> Int64? {
-  let wire = limits.payload_wire
-  let row = result_row.unwrap_or(wire.max_bytes)
-  let bytes = Int64::min(
-    wire.max_bytes.to_int64(),
-    1L + limits.max_rows.to_int64() * row.to_int64(),
-  ).to_int()
-  // The managed receipt bounds the original projected cells, including repeated
-  // selections. Without a receipt, each JSON value node needs at least one byte
-  // and each complete-row writer uses its original bounded row window.
-  let value_nodes = match geometry {
-    Some(original) =>
-      original.values.max_nodes.to_int64() * limits.max_result_fields.to_int64()
-    None => bytes.to_int64()
-  }
-  let nodes = Int64::min(limits.values.max_nodes.to_int64(), value_nodes).to_int()
-  @local.local_export_retention_capacity({
-    max_rows: limits.max_rows,
-    values: { ..limits.values, max_nodes: nodes, },
-    wire: { ..wire, max_bytes: bytes, },
-    max_batch_bytes: Int32::min(limits.max_batch_bytes, Int32::max(1, row)),
-  })
-}
-
-///|
 // Final Named Result sizing can be too narrow for this producer. Construct
 // its view bounds from its own checked port and already measured rows under
 // the same installed execution, value and wire policy.
@@ -386,30 +355,23 @@ fn finish_local_whole_unit_result_export(
   defer (if !stream_finished {
     @execution.cancel_completed_output_export(stream)
   })
-  guard @execution.completed_result_export_open_metadata_capacity(
-      preparation, stream,
-    )
-    is Some(metadata) else {
+  guard @execution.completed_result_stream_funding(preparation, stream)
+    is Some(funding) else {
     return Err(Capacity)
   }
-  let metadata = @execution.execution_capacity_execution_bytes(metadata)
-  let mut writer = 0L
-  let fund_row = capacity => {
-    writer = @execution.execution_capacity_execution_bytes(capacity)
-    @execution.checked_preparation_add_product(metadata, writer, 1L)
-    .map(bytes => reserve(0L, bytes))
+  let fund_stream = fn(quote : @execution.ExecutionCapacity?) {
+    quote
+    .map(capacity => {
+      reserve(
+        @execution.execution_capacity_retained_bytes(capacity),
+        @execution.execution_capacity_execution_bytes(capacity),
+      )
+    })
     .unwrap_or(false)
   }
+  let fund_row = capacity => fund_stream(funding.writer_quote(capacity))
   let fund_references = (retained, scratch) => {
-    @execution.checked_preparation_add_product(metadata, writer, 1L)
-    .bind(bytes => {
-      @execution.checked_preparation_add_product(bytes, scratch, 1L)
-    })
-    .bind(bytes => {
-      @execution.checked_preparation_add_product(bytes, retained, 1L)
-    })
-    .map(bytes => reserve(retained, bytes))
-    .unwrap_or(false)
+    fund_stream(funding.reference_quote(retained, scratch))
   }
   if !current() {
     return Err(ForeignOriginal)
