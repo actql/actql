@@ -74,9 +74,9 @@ fn request_whole_source_route_frontier_bytes(
   // are fixed controls; complete Query construction has its own later quote.
   guard cost is Some(base) &&
     @execution.preparation_representation_cost({
-      // Also hold the temporary locator tuple (H1/R2/W2) for each input.
+      // Retain the route vector reference and each locator tuple (H1/R2/W2).
       record_headers: 7L + 7L * n,
-      reference_slots: 10L + 14L * n,
+      reference_slots: 11L + 14L * n,
       scalar_words: 5L + 10L * n,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,

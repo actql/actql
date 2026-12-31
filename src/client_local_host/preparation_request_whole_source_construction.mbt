@@ -18,7 +18,9 @@ pub fn[I] reserve_request_whole_source_construction(
       ) catch {
         issue => return Err(issue)
       }
-      reserve_request_selected_whole_source_inputs(owner, input, sources) catch {
+      reserve_request_selected_whole_source_inputs(owner, input, sources, whole=source => {
+        Some(source)
+      }) catch {
         issue => return Err(issue)
       }
       Ok((direct, sources))
@@ -32,17 +34,17 @@ pub fn[I] reserve_request_whole_source_construction(
 }
 
 ///|
-fn[I] reserve_request_selected_whole_source_inputs(
+fn[I, Route] reserve_request_selected_whole_source_inputs(
   owner : ClientRequestPreparation[I],
   input : I,
-  sources : Array[@sourceviews.SourceAcquisition],
+  sources : Array[Route],
+  whole~ : (Route) -> @sourceviews.SourceAcquisition?,
   phase~ : ClientRequestPreparationPhase = ProgramPlanReserved,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
     raise Preparation(ForeignOriginal)
   }
-  guard request_selected_whole_input_bytes(sources, source => Some(source))
-    is Some(bytes) else {
+  guard request_selected_whole_input_bytes(sources, whole) is Some(bytes) else {
     raise Preparation(Policy)
   }
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
@@ -124,7 +126,9 @@ pub fn[I] prepare_request_file_source_inputs(
         issue => return Err(FileSourceSelection(issue))
       }
       if !sources.is_empty() {
-        reserve_request_selected_whole_source_inputs(owner, input, sources) catch {
+        reserve_request_selected_whole_source_inputs(owner, input, sources, whole=source => {
+          Some(source)
+        }) catch {
           issue => return Err(FileWholeConstruction(issue))
         }
         if @publication_host.client_direct_acquisition_occurrence_count(direct) ==
@@ -723,13 +727,17 @@ pub fn[I] prepare_request_whole_file_module(
 pub enum ClientRequestNativeFileSourceInputs {
   WholeSourceInputs(
     @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisition],
+    Array[@sourceviews.SourceAcquisitionRoute],
   )
   QuerySourceInputs(
     @planning.QueryEvidenceContracts,
     @publication_host.ClientDirectAcquisitionOccurrences,
+    Array[@sourceviews.SourceAcquisitionRoute],
   )
-  MissingQueryContracts(@publication_host.ClientDirectAcquisitionOccurrences)
+  MissingQueryContracts(
+    @publication_host.ClientDirectAcquisitionOccurrences,
+    Array[@sourceviews.SourceAcquisitionRoute],
+  )
 }
 
 ///|
@@ -783,12 +791,7 @@ pub fn[I] reserve_request_model_file_source_inputs(
         issue => return Err(issue)
       }
       guard owner.compiled_program is Some(prepared) &&
-        request_selected_whole_input_bytes(sources, route => {
-          match route {
-            @sourceviews.WholeInputRoute(source) => Some(source)
-            _ => None
-          }
-        })
+        request_selected_whole_input_bytes(sources, selected_whole_source_route)
         is Some(whole_bytes) else {
         return Err(Preparation(Policy))
       }
@@ -847,29 +850,29 @@ pub fn[I] prepare_request_native_file_source_inputs(
 ] {
   preparation_module_call(
     () => {
-      let (direct, sources) = reserve_request_whole_source_routes(
+      let phase = if serialization {
+        ContentPlanReserved
+      } else {
+        ProgramPlanReserved
+      }
+      let (direct, sources) = reserve_request_source_routes(
         owner,
         input,
         request,
-        select_query=!serialization,
-        phase=if serialization {
-          ContentPlanReserved
-        } else {
-          ProgramPlanReserved
-        },
+        !serialization,
+        None,
+        phase,
+        retain=route => Some(route),
       ) catch {
         issue => return Err(NativeFileSourceSelection(issue))
       }
-      if !sources.is_empty() {
+      if sources.any(route => route is @sourceviews.WholeInputRoute(_)) {
         reserve_request_selected_whole_source_inputs(
           owner,
           input,
           sources,
-          phase=if serialization {
-            ContentPlanReserved
-          } else {
-            ProgramPlanReserved
-          },
+          whole=selected_whole_source_route,
+          phase~,
         ) catch {
           issue => return Err(NativeFileWholeConstruction(issue))
         }
@@ -887,14 +890,14 @@ pub fn[I] prepare_request_native_file_source_inputs(
       owner.program_domain_quote = None
       owner.phase = ProgramPlanReserved
       guard bodies is Some((query, evidence)) else {
-        return Ok(MissingQueryContracts(direct))
+        return Ok(MissingQueryContracts(direct, sources))
       }
       let (contracts, occurrences) = admit_request_query_acquisition_contracts_for_original(
         owner,
         input,
         prepared,
         direct,
-        CheckedQueryReads,
+        SelectedSourceReads(sources[:]),
         query,
         evidence,
       ) catch {
@@ -902,10 +905,20 @@ pub fn[I] prepare_request_native_file_source_inputs(
       }
       Ok(
         ClientRequestNativeFileSourceInputs::QuerySourceInputs(
-          contracts, occurrences,
+          contracts, occurrences, sources,
         ),
       )
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+}
+
+///|
+pub fn selected_whole_source_route(
+  route : @sourceviews.SourceAcquisitionRoute,
+) -> @sourceviews.SourceAcquisition? {
+  match route {
+    @sourceviews.WholeInputRoute(source) => Some(source)
+    @sourceviews.QueryRoute(_) => None
+  }
 }

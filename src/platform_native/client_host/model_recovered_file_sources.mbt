@@ -590,11 +590,10 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
           program,
           source.1,
           occurrences,
-          [],
           protocols,
           (query, evidence),
           contracts,
-          reads,
+          originals[:],
         ) catch {
           FilePreparationStop(issue) =>
             return Err(RecoveredFilePreparation(issue))

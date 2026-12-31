@@ -67,8 +67,10 @@ test "Direct mixed inputs keep the original occurrence through Query funding in 
         request,
         None,
       )
-      is Ok(WholeSourceInputs(direct, [original])) else {
-      fail("expected one supplied port")
+      is Ok(WholeSourceInputs(direct, reads)) &&
+      reads.get(1 - query) is Some(@sourceviews.WholeInputRoute(original)) &&
+      reads.get(query) is Some(@sourceviews.QueryRoute(_)) else {
+      fail("expected the selected Whole and Query in their original positions")
     }
     assert_eq(
       @publication_host.client_direct_acquisition_occurrence_count(direct),
@@ -90,7 +92,7 @@ test "Direct mixed inputs keep the original occurrence through Query funding in 
       request_query_acquisition_constructor_capacity(
         prepared,
         direct,
-        CheckedQueryReads,
+        SelectedSourceReads(reads[:]),
         original_row_query_contract_fixture,
         original_row_evidence_contract_fixture,
       )

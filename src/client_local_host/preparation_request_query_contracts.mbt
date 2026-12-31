@@ -551,7 +551,21 @@ fn request_query_finished_capture_capacity(
         )
       None => capture.query_selected
     }
+    let same_original = match reads {
+      CheckedQueryReads => true
+      SelectedSourceReads(originals) =>
+        originals.get(index) is Some(@sourceviews.QueryRoute(query)) &&
+        physical_equal(
+          query,
+          @query.query_sequence_requirement(
+            @planning.query_material_owner(
+              @planning.query_requirement_material(capture.requirement),
+            ),
+          ),
+        )
+    }
     guard selected &&
+      same_original &&
       @publication_host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((stage, source, _)) &&
       @publication_host.client_query_requirement_matches_program(

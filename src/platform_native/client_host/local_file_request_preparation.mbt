@@ -746,9 +746,10 @@ pub fn[I] prepare_native_local_file_request_module(
       Ok(value) => value
       Err(issue) => raise FilePreparationStop(FileInputs(issue))
     }
-    let (direct, supplied) = match selected {
-      @local.WholeSourceInputs(direct, originals) if originals.length() ==
-        @host.client_direct_acquisition_occurrence_count(direct) =>
+    let (direct, originals) = match selected {
+      @local.WholeSourceInputs(direct, originals) if originals.all(route => {
+          route is @sourceviews.WholeInputRoute(_)
+        }) =>
         return prepare_native_local_whole_files_request_module(
           parent,
           input,
@@ -761,10 +762,11 @@ pub fn[I] prepare_native_local_file_request_module(
           original_run=Some(original_run),
           dispatch_materials~,
         )
-      @local.WholeSourceInputs(direct, originals) => (direct, originals)
-      @local.MissingQueryContracts(direct) => (direct, [])
-      @local.QuerySourceInputs(_, _) => raise FilePreparationStop(Selection)
+      @local.WholeSourceInputs(direct, originals)
+      | @local.MissingQueryContracts(direct, originals) => (direct, originals)
+      @local.QuerySourceInputs(_, _, _) => raise FilePreparationStop(Selection)
     }
+    let reads = @local.SelectedSourceReads(originals[:])
     guard bodies is Some((query, evidence)) else {
       raise FilePreparationStop(MissingQueryContracts)
     }
@@ -774,7 +776,7 @@ pub fn[I] prepare_native_local_file_request_module(
         input,
         prepared,
         direct,
-        @local.CheckedQueryReads,
+        reads,
         query,
         evidence,
         protocols => {
@@ -785,11 +787,10 @@ pub fn[I] prepare_native_local_file_request_module(
             prepared,
             readers,
             direct,
-            supplied,
             protocols,
             (query, evidence),
             contracts,
-            @local.CheckedQueryReads,
+            originals[:],
           ) catch {
             FilePreparationStop(issue) => return Err(issue)
           }
@@ -1010,11 +1011,10 @@ fn collect_native_query_capture_inputs(
   prepared : @host.PreparedClientProgram,
   readers : NativeLocalRequestSourceReaders,
   direct : @host.ClientDirectAcquisitionOccurrences,
-  supplied : Array[@sourceviews.SourceAcquisition],
   protocols : @planning.QueryEvidenceContracts,
   protocol_bodies : (String, String),
   contracts : @local.ClientInstalledSequenceContracts,
-  reads : @local.ClientQueryConstructionReads,
+  reads : ArrayView[@sourceviews.SourceAcquisitionRoute],
 ) -> (
   Array[NativeRelationFileQuerySource],
   @local.ClientInstalledCapturePlanSources,
@@ -1022,6 +1022,7 @@ fn collect_native_query_capture_inputs(
   Array[Int64],
 ) raise LocalFilePreparationStop {
   let count = @host.client_direct_acquisition_occurrence_count(direct)
+  guard reads.length() == count else { raise FilePreparationStop(Selection) }
   let sources : Array[NativeRelationFileQuerySource] = []
   let capacities : @local.ClientInstalledCapturePlanSources = {
     queries: [],
@@ -1032,31 +1033,10 @@ fn collect_native_query_capture_inputs(
   let resident_demands : Array[@resident.ResidentSourceInstallationDemand] = []
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
-    guard @host.client_direct_acquisition_binding_at(direct, index)
-      is Some(binding) else {
+    guard reads.get(index) is Some(route) else {
       raise FilePreparationStop(Selection)
     }
-    let selected_route = match reads {
-      @local.SelectedSourceReads(routes) => {
-        guard routes.length() == count && routes.get(index) is Some(route) else {
-          raise FilePreparationStop(Selection)
-        }
-        Some(route)
-      }
-      @local.CheckedQueryReads => None
-    }
-    let whole = match (selected_route, binding) {
-      (Some(@sourceviews.WholeInputRoute(source)), _) => Some(source)
-      (Some(@sourceviews.QueryRoute(_)), _) => None
-      (None, @host.SupplyPort(_, _)) => {
-        guard supplied.get(capacities.whole.length()) is Some(source) else {
-          raise FilePreparationStop(Selection)
-        }
-        Some(source)
-      }
-      (None, @host.CaptureTask(_)) => None
-    }
-    if whole is Some(source) {
+    if route is @sourceviews.WholeInputRoute(source) {
       let (input, transfer, scratch, demand) = native_local_whole_file_input(
         prepared,
         readers,
@@ -1065,7 +1045,7 @@ fn collect_native_query_capture_inputs(
         index,
         source,
         None,
-        selected_route is Some(_),
+        readers.selected is Some(_),
       )
       if demand is Some(original) {
         resident_demands.push(original)
@@ -1076,7 +1056,9 @@ fn collect_native_query_capture_inputs(
       executing.push(scratch)
       continue
     }
-    guard binding is @host.CaptureTask(task) else {
+    guard route is @sourceviews.QueryRoute(query) &&
+      @host.client_direct_acquisition_binding_at(direct, index)
+      is Some(@host.CaptureTask(task)) else {
       raise FilePreparationStop(Selection)
     }
     let (facts, selected) = readers.select_query_occurrence(direct, index)
@@ -1085,24 +1067,9 @@ fn collect_native_query_capture_inputs(
       max_rows: selected.max_rows,
     })
     let requirement = native_local_file_preparation_result(
-      (match selected_route {
-        Some(@sourceviews.QueryRoute(query)) =>
-          @local.prepare_selected_local_query_occurrence_requirement(
-            prepared, direct, index, query, contracts, values, fragment, ordered,
-            registered_rows,
-          )
-        _ =>
-          @local.prepare_local_query_occurrence_requirement(
-            prepared,
-            direct,
-            index,
-            contracts,
-            values,
-            fragment,
-            ordered,
-            registered_rows~,
-          )
-      }).map_err(issue => Requirement(issue)),
+      @local.prepare_selected_local_query_occurrence_requirement(
+        prepared, direct, index, query, contracts, values, fragment, ordered, registered_rows,
+      ).map_err(issue => Requirement(issue)),
     )
     let (input, capacity, transfer, scratch, demand) = (selected.query)(
       prepared, count, task, requirement, protocols, protocol_bodies, fragment,
@@ -1114,10 +1081,6 @@ fn collect_native_query_capture_inputs(
     capacities.queries.push(capacity)
     transport.push(transfer)
     executing.push(scratch)
-  }
-  if reads is @local.CheckedQueryReads &&
-    supplied.length() != capacities.whole.length() {
-    raise FilePreparationStop(Selection)
   }
   if !resident_demands.is_empty() {
     native_local_file_preparation_result(
@@ -1206,7 +1169,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
   readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
   direct : @host.ClientDirectAcquisitionOccurrences,
-  originals : Array[@sourceviews.SourceAcquisition],
+  originals : Array[@sourceviews.SourceAcquisitionRoute],
   original_run~ : @local.ClientInstalledCaptureRun? = None,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
@@ -1221,7 +1184,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
               contracts,
               direct,
               originals,
-              whole=source => Some(source),
+              whole=@local.selected_whole_source_route,
             ),
             readers.keyed_source(prepared),
           ),
@@ -1539,11 +1502,10 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
           prepared,
           readers,
           occurrences,
-          [],
           protocols,
           (query, evidence),
           contracts,
-          reads,
+          originals[:],
         ) catch {
           FilePreparationStop(issue) => return Err(issue)
         }
@@ -1699,7 +1661,7 @@ fn[I] NativeLocalFileRun::prepare_terminal_source_request(
             contracts,
             direct,
             originals,
-            whole=source => Some(source),
+            whole=@local.selected_whole_source_route,
             serialization=Some(component),
             input_only=false,
           ),

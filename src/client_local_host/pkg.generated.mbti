@@ -1890,6 +1890,8 @@ pub fn select_installed_source_input(@run_publication_host.PreparedClientProgram
 
 pub fn[I] select_request_retained_whole_file(ClientRequestPreparation[I], I, @run_publication_host.ClientSavedSubmissionSnapshot, String) -> Result[(@run_publication_host.ClientRequestIdentity, ClientRequestWholeFileInput[I]), ClientRequestRetainedWholeFileIssue]
 
+pub fn selected_whole_source_route(@sourceview_resolution.SourceAcquisitionRoute) -> @sourceview_resolution.SourceAcquisition?
+
 pub fn source_input_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
 
 pub fn start_client_acquired_serialization_prefix(@run_publication_host.PreparedClientProgram, Int32, Int32, @execution_query.CapturedInputSource, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @physical_resources.Ledger, workspace? : @execution_relation.ExecutionCapacity?, keyed? : @run_publication_host.ClientKeyedLookupInput?) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue]
@@ -2730,9 +2732,9 @@ pub enum ClientRequestFileSourceIssue {
 }
 
 pub enum ClientRequestNativeFileSourceInputs {
-  WholeSourceInputs(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition])
-  QuerySourceInputs(@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences)
-  MissingQueryContracts(@run_publication_host.ClientDirectAcquisitionOccurrences)
+  WholeSourceInputs(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
+  QuerySourceInputs(@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
+  MissingQueryContracts(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute])
 }
 
 pub enum ClientRequestNativeFileSourceIssue {

@@ -16,7 +16,9 @@ test "Native file Request keeps Query admission errors terminal" {
     )
     match bodies {
       Some((query, _)) if query == protocols.0 => {
-        guard selected is Ok(QuerySourceInputs(_, direct)) else {
+        guard selected is Ok(QuerySourceInputs(_, direct, reads)) &&
+          reads.length() == 2 &&
+          reads.all(read => read is @sourceviews.QueryRoute(_)) else {
           fail("the original Query has both authenticated capture occurrences")
         }
         assert_eq(
@@ -42,7 +44,7 @@ test "Native file Request keeps Query admission errors terminal" {
           selected
           is Err(NativeFileQueryContracts(ModelSource(InvalidContracts))),
         )
-      None => assert_true(selected is Ok(MissingQueryContracts(_)))
+      None => assert_true(selected is Ok(MissingQueryContracts(_, _)))
     }
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -1890,7 +1892,7 @@ test "Native Query returns finished writers after retaining the original capture
         request,
         None,
       )
-      is Ok(MissingQueryContracts(direct)) else {
+      is Ok(MissingQueryContracts(direct, reads)) else {
       fail("the checked Query occurrences are already selected")
     }
     let capacity = parent.program_capacity.unwrap()
@@ -1901,7 +1903,7 @@ test "Native Query returns finished writers after retaining the original capture
       input,
       prepared,
       direct,
-      CheckedQueryReads,
+      SelectedSourceReads(reads[:]),
       original_row_query_contract_fixture,
       original_row_evidence_contract_fixture,
       protocols => {
@@ -1913,14 +1915,19 @@ test "Native Query returns finished writers after retaining the original capture
         ).unwrap()
         let declaration = pure_provider_declaration()
         let captures = Array::makei(2, index => {
-          let requirement = prepare_local_query_occurrence_requirement(
+          guard reads[index] is @sourceviews.QueryRoute(query) else {
+            abort("original Query")
+          }
+          let requirement = prepare_selected_local_query_occurrence_requirement(
             prepared,
             direct,
             index,
+            query,
             contracts,
             contracts.original.values_body,
             contracts.original.fragment_body,
             contracts.original.ordered_body,
+            None,
           ).unwrap()
           let selected = @row_source_host.prepare_row_source(
             requirement, declaration,
@@ -1949,7 +1956,7 @@ test "Native Query returns finished writers after retaining the original capture
       let (r, e) = request_query_finished_capture_capacity(
         prepared,
         direct,
-        CheckedQueryReads,
+        SelectedSourceReads(reads[:]),
         captures,
       ).unwrap()
       assert_true(r > 0L && e > r)
