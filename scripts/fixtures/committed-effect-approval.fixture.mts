@@ -128,17 +128,35 @@ export function readModelApprovalSourceReservations(directory: string, checkpoin
   `).all(checkpointCid + '/source/*', 'model-checkpoint:' + checkpointCid + '/source/*'));
 }
 
-const custodyKinds = ['capture', 'preview', 'checkpoint', 'continuation'] as const;
+const custodyKinds = ['capture', 'preview', 'checkpoint', 'review', 'continuation'] as const;
+
+function effectHoldingParts(db: DatabaseSync, address: string) {
+  const prefix = address + ':';
+  return db.prepare(`SELECT record_key, revision, length(body) AS bytes
+    FROM actql_records WHERE namespace = 'effect_capture_custody_parts'
+      AND substr(record_key, 1, length(?)) = ? ORDER BY record_key`).all(prefix, prefix);
+}
 
 function effectHoldings(db: DatabaseSync) {
-  const select = db.prepare('SELECT record_key FROM actql_records WHERE namespace = ?');
-  return new Map(custodyKinds.map(kind => [kind, new Set(select.all('effect_' + kind + '_custody')
-    .map(row => String(row.record_key)))]));
+  const select = db.prepare('SELECT record_key, revision, length(body) AS bytes FROM actql_records WHERE namespace = ?');
+  const reservationFor = db.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
+    WHERE namespace = 'publication_payload' AND reservation_key = ?`);
+  return new Map(custodyKinds.map(kind => {
+    const namespace = 'effect_' + kind + '_custody';
+    return [kind, new Map(select.all(namespace).map(record => {
+      const key = String(record.record_key), reservation = 'effect-' + kind + ':' + key;
+      // Capture keeps its original part address. The other holdings sharing a
+      // Checkpoint CID have independent parts under their reservation keys.
+      const address = kind === 'capture' ? key : reservation;
+      return [key, {namespace, key, reservation, address, record,
+        parts: effectHoldingParts(db, address), capacity: reservationFor.get(reservation)}] as const;
+    }))] as const;
+  }));
 }
 
 // Only one submission runs between these observations in the isolated
 // installation. Identify its new Preview without asking for permission to
-// disclose the Review, then follow the exact four keys through cold reopen.
+// disclose the Review, then follow the exact holdings through cold reopen.
 export function observeEffectRetirement(directory: string) {
   const prior = observeJournal(directory, effectHoldings);
   return (runDefinitionCid: string, runId: string, checkpointCid: string) => {
@@ -148,26 +166,29 @@ export function observeEffectRetirement(directory: string) {
       assert.equal(checkpoint.run_id, runId);
       assert.equal(checkpoint.checkpoint_cid, checkpointCid);
       assert.equal(saved.resolution_cid, null);
+      assert.equal(readEffectReceipts(db, runDefinitionCid).length, 0);
       const current = effectHoldings(db);
       const keys = custodyKinds.map(kind => {
-        const added = [...current.get(kind)!].filter(key => !prior.get(kind)!.has(key));
+        const added = [...current.get(kind)!.values()].filter(({key}) => !prior.get(kind)!.has(key));
         assert.equal(added.length, 1, kind);
-        const [key] = added;
-        if (kind === 'checkpoint' || kind === 'continuation') assert.equal(key, checkpointCid);
-        const namespace = 'effect_' + kind + '_custody', reservation = 'effect-' + kind + ':' + key;
-        const record = db.prepare('SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?')
-          .get(namespace, key);
-        assert(record?.body instanceof Uint8Array, kind);
-        const sealed = JSON.parse(Buffer.from(record.body).toString('utf8'));
-        assert.equal(sealed.version, 'actql-private-publication-evidence/0.1');
-        for (const field of ['nonce', 'tag', 'ciphertext']) {
-          assert(Buffer.from(sealed[field], 'base64').length > 0, kind);
+        const [holding] = added;
+        const {key, address, record, parts, capacity} = holding;
+        if (kind === 'checkpoint' || kind === 'review' || kind === 'continuation') {
+          assert.equal(key, checkpointCid);
         }
-        const capacity = db.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
-          WHERE namespace = 'publication_payload' AND reservation_key = ?`).get(reservation);
-        assert.equal(capacity?.reserved_bytes, record.body.byteLength, kind);
-        assert.equal(capacity?.reserved_objects, 1, kind);
-        return {namespace, key, reservation};
+        assert(typeof record.bytes === 'number' && record.bytes > 0, kind);
+        assert.equal(record.revision, 0, kind);
+        assert.deepEqual(new Set(parts.map(part => part.record_key)),
+          new Set(parts.map((_, index) => address + ':' + index)), kind);
+        let bytes = record.bytes;
+        for (const part of parts) {
+          assert.equal(part.revision, 0, kind);
+          assert(typeof part.bytes === 'number' && part.bytes > 0, kind);
+          bytes += part.bytes;
+        }
+        assert.equal(capacity?.reserved_bytes, bytes, kind);
+        assert.equal(capacity?.reserved_objects, parts.length + 1, kind);
+        return holding;
       });
       return {keys, previewCid: checkpoint.required_artifact.artifact_cid, reviewCid: checkpoint.review_projection_cid};
     });
@@ -183,13 +204,15 @@ export function observeEffectRetirement(directory: string) {
       assert.equal(resolution.required_artifact_cid, original.previewCid);
       assert.equal(resolution.resolution_cid, saved.resolution_cid);
       assert(resolution.proof);
-      if (expected !== 'succeeded') assert.equal(readEffectReceipts(db, runDefinitionCid).length, 0);
-      for (const {namespace, key, reservation} of original.keys) {
+      assert.equal(readEffectReceipts(db, runDefinitionCid).length, expected === 'succeeded' ? 1 : 0);
+      for (const {namespace, key, reservation, address} of original.keys) {
         assert.equal(db.prepare('SELECT 1 FROM actql_records WHERE namespace = ? AND record_key = ?')
           .get(namespace, key), undefined, namespace);
+        assert.deepEqual(effectHoldingParts(db, address), [], namespace);
         assert.equal(db.prepare(`SELECT 1 FROM actql_capacity
           WHERE namespace = 'publication_payload' AND reservation_key = ?`).get(reservation), undefined, reservation);
       }
+      assert.deepEqual(effectHoldings(db), prior);
     });
   };
 }
