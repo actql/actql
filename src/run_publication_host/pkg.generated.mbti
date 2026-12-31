@@ -35,7 +35,6 @@ import {
   "actql/actql/query_program",
   "actql/actql/query_syntax",
   "actql/actql/relation_join_shape",
-  "actql/actql/relation_results",
   "actql/actql/relation_schema",
   "actql/actql/relation_typing",
   "actql/actql/remote_credential",
@@ -1413,10 +1412,6 @@ pub fn client_infer_scope_snapshot_construction_capacity(ClientInferCallScope, I
 pub fn client_infer_scope_snapshot_measurement_capacity() -> @execution_relation.ExecutionCapacity?
 
 pub fn client_infer_whole_egress_dependency_original(ClientInferWholeResultReaderOriginal, ClientWholeModelEgressOriginal, @check_environment.DataClassification) -> ClientInferEgressDependencyOriginal?
-
-pub fn client_infer_whole_result_input_edge(ClientInferOccurrence, Int32, @physical_strategy_host.CapturedDAG, @relation_results.ResultPort) -> Int32?
-
-pub fn client_infer_whole_result_reader_matches(ClientInferOccurrence, Int32, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, @execution_relation.ProducerRead) -> Bool
 
 pub fn client_infer_whole_result_reader_retained(ClientInferWholeResultReaderOriginal) -> Bool
 
@@ -3311,10 +3306,6 @@ pub fn prepare_client_infer_retained_effect_result_artifact_input(ClientInferOcc
 pub fn prepare_client_infer_retained_producer_completion(ClientInferOccurrence, @execution_relation.GeneratedSequence) -> (@execution_relation.GeneratedSequence, @execution_relation.CompletionPreparation)?
 
 pub fn prepare_client_infer_retained_whole_result_artifact_input(ClientInferOccurrence, ClientInferPlanGraph, Int32, @execution_relation.CompletedOutput, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, ClientInferWholeResultReaderOriginal) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
-
-pub fn prepare_client_infer_whole_result_artifact_input(ClientInferOccurrence, ClientInferPlanGraph, Int32, @execution_relation.CompletedOutput, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.FixedRelationRead)], @execution_relation.CompletedSegmentInputs, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, reader? : ClientInferWholeResultReaderOriginal?) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
-
-pub fn prepare_client_infer_whole_result_reader(ClientInferOccurrence, Int32, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, @execution_relation.ProducerRead) -> ClientInferWholeResultReaderOriginal?
 
 pub fn prepare_client_keyed_acquisition(PreparedClientProgram, Int32, Int32, Int32, join_step? : Int32?) -> Result[ClientKeyedAcquisition, ClientKeyedAcquisitionIssue]
 

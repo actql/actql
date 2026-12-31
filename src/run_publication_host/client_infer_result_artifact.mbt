@@ -338,62 +338,6 @@ pub fn restore_whole_result_artifact_input(
 }
 
 ///|
-/// A Whole-backed Model prefix must consume the canonical exported Result
-/// from the already completed producer Unit at its own checked input port.
-pub fn prepare_client_infer_whole_result_artifact_input(
-  occurrence : ClientInferOccurrence,
-  plan : ClientInferPlanGraph,
-  import_index : Int32,
-  input : @execution.CompletedOutput,
-  sequence : @execution.GeneratedSequence,
-  bindings : Array[(Int32, Int32, @execution.FixedRelationRead)],
-  completed : @execution.CompletedSegmentInputs,
-  artifact : ClientWholeLocalResultArtifact,
-  manifest : ClientWholeLocalResultManifest,
-  reader~ : ClientInferWholeResultReaderOriginal? = None,
-) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
-  guard whole_result_import_interface(
-      occurrence, plan, import_index, artifact, manifest,
-    )
-    is Some(interface) &&
-    client_infer_original_input_matches_output(occurrence, input) &&
-    completed_result_import_matches(input, sequence, bindings, completed) &&
-    @strategy.captured_completed_unit_result_input_original(artifact.custody)
-    is Some(original) &&
-    client_infer_result_input_slot(occurrence, interface) is Some(slot) &&
-    @execution.completed_segment_inputs_has_exact_pipeline_input(
-      completed,
-      occurrence.preparation,
-      slot,
-      original,
-    ) &&
-    client_whole_local_result_manifest_matches(manifest, artifact) else {
-    return Err(ForeignInput)
-  }
-  if reader is Some(original) &&
-    !(physical_equal(original.occurrence, occurrence) &&
-    original.import_index == import_index &&
-    physical_equal(original.artifact, artifact) &&
-    physical_equal(original.manifest, manifest) &&
-    @execution.completed_segment_inputs_has_exact_pipeline_reader(
-      completed,
-      occurrence.preparation,
-      slot,
-      original.read,
-    ) &&
-    client_infer_whole_result_reader_retained(original)) {
-    return Err(ForeignInput)
-  }
-  Ok({
-    occurrence,
-    input,
-    original: Whole(artifact, manifest, reader),
-    interface,
-    restored_from: None,
-  })
-}
-
-///|
 // Both producers must cross the same completed receiving prefix. The producer
 // proof remains specific to the retained representation used by that prefix.
 fn completed_result_import_matches(
@@ -670,27 +614,6 @@ pub fn client_unit_result_import_at(
 }
 
 ///|
-/// Select one checked receiving edge on the original Whole graph. A matching
-/// producer Result alone is insufficient when two ports import the same view.
-pub fn client_infer_whole_result_input_edge(
-  occurrence : ClientInferOccurrence,
-  index : Int32,
-  run : @strategy.CapturedDAG,
-  port : @results.ResultPort,
-) -> Int32? {
-  let graph = @strategy.captured_dag_graph(run)
-  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-    @strategy.source_inputs_dag_matches_original(graph, occurrence.owner.graph) &&
-    client_whole_unit_result_import_edge(run, occurrence.task, index)
-    is Some(edge) &&
-    @strategy_view.graph_result_input_port(graph, edge) is Ok(Some(actual)) &&
-    physical_equal(actual, port) else {
-    return None
-  }
-  Some(edge)
-}
-
-///|
 /// Select the existing physical edge for a checked Result import at a Task.
 pub fn client_whole_unit_result_import_edge(
   run : @strategy.CapturedDAG,
@@ -754,22 +677,6 @@ pub fn client_graph_unit_result_import_edge(
 }
 
 ///|
-/// Match a receiving import to the exact previously staged Reader. The
-/// Artifact and Manifest remain borrowed from the original producer Run.
-pub fn client_infer_whole_result_reader_matches(
-  occurrence : ClientInferOccurrence,
-  import_index : Int32,
-  artifact : ClientWholeLocalResultArtifact,
-  manifest : ClientWholeLocalResultManifest,
-  read : @execution.ProducerRead,
-) -> Bool {
-  prepare_client_infer_whole_result_reader(
-    occurrence, import_index, artifact, manifest, read,
-  )
-  is Some(_)
-}
-
-///|
 /// Original checked receiving edge after matching its actual staged Reader.
 /// Its authority is limited to reobserving the already installed retention.
 struct ClientInferWholeResultReaderOriginal {
@@ -779,41 +686,6 @@ struct ClientInferWholeResultReaderOriginal {
   manifest : ClientWholeLocalResultManifest
   edge : Int32
   read : @execution.ProducerRead
-}
-
-///|
-pub fn prepare_client_infer_whole_result_reader(
-  occurrence : ClientInferOccurrence,
-  import_index : Int32,
-  artifact : ClientWholeLocalResultArtifact,
-  manifest : ClientWholeLocalResultManifest,
-  read : @execution.ProducerRead,
-) -> ClientInferWholeResultReaderOriginal? {
-  let owner = artifact.invocation.owner
-  guard client_whole_local_result_manifest_member(manifest, artifact)
-    is Some(index) &&
-    @strategy.captured_completed_unit_result_export_original(
-      artifact.custody,
-      owner.results,
-      index,
-    )
-    is Some((port, receipt)) &&
-    physical_equal(receipt, artifact.export_receipt) &&
-    client_infer_whole_result_input_edge(
-      occurrence,
-      import_index,
-      owner.run,
-      port,
-    )
-    is Some(edge) &&
-    @strategy.captured_completed_unit_result_input_matches(
-      artifact.custody,
-      edge,
-      read,
-    ) else {
-    return None
-  }
-  Some({ occurrence, import_index, artifact, manifest, edge, read, })
 }
 
 ///|

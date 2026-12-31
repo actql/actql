@@ -3981,7 +3981,7 @@ async fn run_csv_model_publication(
                 imported.index,
                 imported.artifact,
                 imported.manifest,
-                reader=Some(reader),
+                reader,
               )
               is Ok(_) else {
               return Err(@infer_host.InvalidAdvance)

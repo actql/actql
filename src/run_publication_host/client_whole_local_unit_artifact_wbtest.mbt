@@ -412,604 +412,564 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     client_whole_local_result_manifest_cid(manifest),
     "sha256:" + @sha.text_hex(manifest_preimage).unwrap(),
   )
-  let (original_port, _) = @strategy.captured_completed_unit_result_export_original(
-    handoff, results, 0,
-  ).unwrap()
-  let first_edge = client_infer_whole_result_input_edge(
-    occurrences[0],
-    0,
-    run,
-    original_port,
-  ).unwrap()
-  let second_edge = client_infer_whole_result_input_edge(
-    occurrences[1],
-    0,
-    run,
-    original_port,
-  ).unwrap()
-  assert_true(first_edge != second_edge)
+  let occurrence = occurrences[0]
+  let sibling = occurrences[1]
+  let plan = plans[0]
+  let original = occurrence.provenance.unwrap()
+  let imported_edge = original.result_imports()[0]
+  let sibling_edge = sibling.provenance.unwrap().result_imports()[0]
+  assert_eq(original.result_imports().length(), 1)
+  assert_eq(imported_edge.ordinal, 0)
+  assert_true(physical_equal(imported_edge.port, checked_port))
+  assert_true(physical_equal(sibling_edge.port, checked_port))
+  assert_true(imported_edge.edge_index != sibling_edge.edge_index)
+  let receiver = @strategy.data_edge_consumer(imported_edge.receiver)
+  let sibling_receiver = @strategy.data_edge_consumer(sibling_edge.receiver)
+  assert_true(receiver != occurrence.task)
+  assert_true(sibling_receiver != sibling.task)
   let run_graph = @strategy.captured_dag_graph(run)
-  for index, edge in [first_edge, second_edge] {
-    assert_eq(
-      @strategy.data_edge_consumer(
-        @strategy.graph_data_at(run_graph, edge).unwrap(),
-      ),
-      occurrences[index].task,
-    )
-    assert_true(
-      client_infer_whole_result_input_edge(
-        occurrences[index],
-        1,
-        run,
-        original_port,
-      )
-      is None,
-    )
-  }
-  let unrelated = @strategy.graph_result_occurrence(prepared.graph, 0).unwrap()
-  let wrong_port = @execution.managed_result_occurrence_port(unrelated)
-  assert_true(
-    client_infer_whole_result_input_edge(occurrences[0], 0, run, wrong_port)
-    is None,
+  let sibling_result_task = @strategy.graph_result_task(run_graph, 1).unwrap()
+  assert_eq(@strategy.graph_result_name(run_graph, 1), Some("b"))
+  assert_eq(
+    @strategy.graph_task_unit_index(run_graph, sibling_result_task),
+    Some(sibling.stage),
   )
-  let selected_source = @strategy.captured_completed_unit_result_input_original(
-    handoff,
-  ).unwrap()
+  assert_true(sibling_result_task > sibling.task)
+  let sibling_consumes_model = for
+    index in 0..<@strategy.graph_data_count(run_graph) {
+    let edge = @strategy.graph_data_at(run_graph, index).unwrap()
+    if @strategy.data_edge_producer(edge) == sibling.task &&
+      @strategy.data_edge_consumer(edge) == sibling_result_task &&
+      @strategy.data_edge_target(edge) == @pipeline.Step(sibling.step) {
+      break true
+    }
+  } nobreak {
+    false
+  }
+  assert_true(sibling_consumes_model)
+  assert_eq(
+    @strategy.graph_task_unit_index(run_graph, receiver),
+    Some(occurrence.stage),
+  )
+  assert_eq(
+    @strategy.graph_task_unit_index(run_graph, sibling_receiver),
+    Some(sibling.stage),
+  )
+  assert_true(
+    @strategy.retain_captured_completed_unit_result_input(
+      handoff,
+      sibling_edge.edge_index,
+      10000,
+      20000,
+    )
+    is Err(_),
+  )
   let (_, current_read) = @strategy.retain_captured_completed_unit_result_input(
-    handoff, first_edge, 10000, 20000,
+    handoff,
+    imported_edge.edge_index,
+    10000,
+    20000,
   ).unwrap()
   let imported = prepare_client_whole_unit_result_input(
-    occurrences[0].task,
-    0,
-    artifact,
-    manifest,
-    current_read,
+    receiver, 0, artifact, manifest, current_read,
   ).unwrap()
-  assert_eq(imported.edge, first_edge)
+  assert_eq(imported.edge, imported_edge.edge_index)
+  assert_true(physical_equal(imported.interface, imported_edge.interface))
   assert_true(
     prepare_client_whole_unit_result_input(
-      occurrences[1].task,
-      0,
-      artifact,
-      manifest,
-      current_read,
+      receiver, 1, artifact, manifest, current_read,
     )
     is None,
   )
   assert_true(
     prepare_client_whole_unit_result_input(
-      occurrences[0].task,
+      sibling_receiver, 0, artifact, manifest, current_read,
+    )
+    is None,
+  )
+  assert_true(
+    prepare_client_whole_unit_result_input(
+      receiver,
       0,
       { ..artifact, },
       manifest,
       current_read,
     )
     is None,
-  )
-  let reader_original = prepare_client_infer_whole_result_reader(
-    occurrences[0],
-    0,
-    artifact,
-    manifest,
-    current_read,
-  ).unwrap()
-  assert_true(client_infer_whole_result_reader_retained(reader_original))
-  assert_true(
-    client_infer_whole_result_reader_matches(
-      occurrences[0],
-      0,
-      artifact,
-      manifest,
-      current_read,
-    ),
-  )
-  assert_false(
-    client_infer_whole_result_reader_matches(
-      occurrences[1],
-      0,
-      artifact,
-      manifest,
-      current_read,
-    ),
-  )
-  assert_false(
-    client_infer_whole_result_reader_matches(
-      occurrences[0],
-      0,
-      { ..artifact, },
-      manifest,
-      current_read,
-    ),
   )
   let rebound = @execution.rebind_producer_representation(
-    current_read, selected_source,
+    current_read,
+    @strategy.captured_completed_unit_result_input_original(handoff).unwrap(),
   ).unwrap()
   assert_true(@execution.producer_read_same_binding(current_read, rebound))
-  assert_false(
-    client_infer_whole_result_reader_matches(
-      occurrences[0],
-      0,
-      artifact,
-      manifest,
-      rebound,
-    ),
+  assert_true(
+    prepare_client_whole_unit_result_input(
+      receiver, 0, artifact, manifest, rebound,
+    )
+    is None,
   )
-  let different_borrow = @execution.restrict_completed_output(selected_source, () => {
-    true
-  })
-  let mut previous_artifact = None
-  for index, occurrence in occurrences {
-    let selected_sources = if index == 0 {
-      sources
-    } else {
-      bind_client_infer_composed_sibling(sources, occurrence).unwrap()
-    }
-    let (prefix, suffix) = @local_query_time.select_installed_model_component(
-      sequences[occurrence.task],
-      occurrence,
-    ).unwrap()
-    for (staged, exact) in [(true, true), (false, true), (false, false)] {
-      if index != 0 && staged {
-        continue
-      }
-      let bound = @execution.bind_completed_input(
-        occurrence.preparation,
-        0,
-        owner,
-        if exact {
-          selected_source
-        } else {
-          different_borrow
-        },
-      ).unwrap()
-      let read = if staged {
-        current_read
-      } else {
-        @execution.prepare_producer_read(
-          occurrence.preparation,
-          bound,
-          10000,
-          20000,
-        ).unwrap()
-      }
-      let child = @local_query_time.start_client_composed_infer_input(
-        occurrence,
-        prefix,
-        [@local.managed_provider_relation_input(read)],
-        execution,
-        { max_work: 100000, max_bytes: 20000, max_nodes: 10000, max_depth: 20, },
-        {
-          max_items: 100,
-          max_work: 100000,
-          max_frames: 100,
-          max_workspace_slots: 10000,
-          values: { max_nodes: 10000, max_depth: 64, max_text_bytes: 20000, },
-          logical: {
-            max_input_rows: 100L,
-            max_value_bytes: 20000L,
-            max_live_value_bytes: 100000L,
-            max_work: 100000L,
-          },
-        },
-      ).unwrap()
-      let mut prepared_rows = None
-      for _ in 0..<1000 {
-        match @local_query_time.advance_client_infer_input(child, 32).unwrap() {
-          @local_query_time.Complete(rows, ..) => {
-            prepared_rows = Some(rows)
-            break
-          }
-          @local_query_time.Continue(..) => ()
-          _ => fail("original Whole Model prefix")
-        }
-      }
-      let input = @local_query_time.client_infer_completed_input(child).unwrap()
-      let selected = @local_query_time.client_infer_completed_whole_result_artifact_input(
-        child,
-        occurrence,
-        plans[index],
-        0,
-        artifact,
-        manifest,
-        reader=if index == 0 { Some(reader_original) } else { None },
-      )
-      if index == 0 && exact && !staged {
-        assert_true(selected is Err(ForeignInput))
-        assert_true(
-          @local_query_time.cleanup_client_infer_input(child).unwrap(),
-        )
-        continue
-      }
-      if exact {
-        let original = selected.unwrap()
-        assert_eq(
-          client_infer_result_artifact_input_binding(
-            original, occurrence, input,
-          ).unwrap(),
-          ("rows", client_whole_local_result_artifact_cid(artifact)),
-        )
-        assert_true(
-          client_infer_result_artifact_input_binding(
-            original,
-            occurrences[1 - index],
-            input,
-          )
-          is Err(ForeignInput),
-        )
-        let scan = @execution.start_completed_relation_identity_scan(
-          input,
-          10,
-          execution.rows.input_values,
-          wire,
-          wire,
-          { max_fields: 10, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
-          1000000,
-          100000,
-          incremental_metadata=true,
-        ).unwrap()
-        for _ in 0..<1000 {
-          if @execution.advance_completed_relation_identity_scan(scan, 32).unwrap().0 {
-            break
-          }
-        }
-        let model_receipt = @execution.finish_completed_relation_identity_scan(
-          scan,
-        ).unwrap()
-        assert_true(
-          issue_client_infer_occurrence_call_scope(
-            occurrence,
-            plans[index],
-            input,
-            model_receipt,
-            100000,
-            10000,
-            100,
-            result_inputs=[original],
-          )
-          is Err(ForeignInput),
-        )
-        let call_scope = issue_client_infer_occurrence_call_scope(
-          occurrence,
-          plans[index],
-          input,
-          model_receipt,
-          100000,
-          10000,
-          100,
-          sources=Some(selected_sources),
-          result_inputs=[original],
-        ).unwrap()
-        assert_eq(
-          client_infer_call_scope_matches_whole_result_reader(
-            call_scope, reader_original,
-          ),
-          staged,
-        )
-        if staged {
-          call_scope.result_inputs[0] = { ..original, }
-          assert_false(client_infer_result_input_inventory_current(call_scope))
-          assert_false(
-            client_infer_call_scope_matches_whole_result_reader(
-              call_scope, reader_original,
-            ),
-          )
-          call_scope.result_inputs[0] = original
-        }
-        assert_eq(suffix is Some(_), index == 1)
-        whole_model_recorded_outcome_control(
-          compiled,
-          definition,
-          call_scope,
-          prepared_rows.unwrap(),
-          sequences[occurrence.task],
-          input,
-          suffix,
-          model_receipt,
-          execution,
-          wire,
-        )
-        assert_eq(call_scope.sources.length(), 2)
-        for source_index in 0..<2 {
-          assert_true(
-            physical_equal(
-              call_scope.sources[source_index],
-              sources.inputs[source_index].observation,
-            ),
-          )
-        }
-        let program = @strategy.graph_program(prepared.graph)
-        let observes = issue_original_scope_result_import_observations(
-          program,
-          call_scope,
-          WholeScope(run, request, definition),
-          65536,
-          8192,
-          64,
-          before_body=Some((label, geometry) => {
-            label == "result_import_observation" && geometry.bytes > 0
-          }),
-        ).unwrap()
-        assert_eq(observes.length(), 1)
-        assert_true(physical_equal(observes[0].input, original))
-        let imported = [(original.interface, artifact, manifest)]
-        let derived = client_whole_model_import_relations(
-          imported,
-          65536,
-          8192,
-          64,
-          (label, shape) => label == "acquisition_relation" && shape.bytes > 0,
-        ).unwrap()
-        assert_eq(derived.length(), 1)
-        assert_true(physical_equal(derived[0].0, artifact.scope.unwrap()))
-        let relation = @publication.publication_contract_json(derived[0].1)
-        assert_true(relation.contains("\"kind\":\"derivation\""))
-        assert_true(relation.contains("\"actual_row_count\":1"))
-        assert_true(
-          relation.contains(
-            "\"effective_data_policy_cid\":\"" + producer_policy.cid + "\"",
-          ),
-        )
-        assert_true(
-          relation.contains(
-            "\"effective_retention_policy_cid\":\"" +
-            @publication.publication_contract_identity(artifact.retention) +
-            "\"",
-          ),
-        )
-        assert_true(
-          client_whole_model_import_relations(
-            [(original.interface, { ..artifact, }, manifest)],
-            65536,
-            8192,
-            64,
-            (_, _) => false,
-          )
-          is Err(Invocation(ForeignResultImport)),
-        )
-        fn modeled_policy(unit : Int32) raise {
-          let declared = @checked.unit_publication_at(program, unit, 0).unwrap()
-          let selected = @context.publication_row_limit_result(
-            @checked.publication_selection(declared),
-          )
-          @checked.prepare_local_result_source_policy(
-            program,
-            unit,
-            selected.port,
-            100000,
-            65536,
-            8192,
-            64,
-          ).unwrap()
-        }
-        let policy = modeled_policy(occurrence.stage)
-        assert_eq(
-          client_whole_local_imported_result_policy(
-            Some(call_scope),
-            occurrence.stage,
-            selected_sources,
-            imported,
-            policy,
-            program,
-          ).unwrap(),
-          (policy.cid, true),
-        )
-        assert_true(
-          client_whole_local_imported_result_policy(
-            Some(call_scope),
-            occurrence.stage,
-            selected_sources,
-            [],
-            policy,
-            program,
-          )
-          is Err(ForeignDefinition),
-        )
-        assert_true(
-          client_whole_local_imported_result_policy(
-            Some(call_scope),
-            occurrence.stage,
-            selected_sources,
-            imported,
-            modeled_policy(occurrences[1 - index].stage),
-            program,
-          )
-          is Err(ForeignDefinition),
-        )
-        let preimage = "{\"consumer_unit_definition_cid\":\"" +
-          call_scope.unit_definition_cid +
-          "\",\"import_interface_cid\":\"" +
-          original.interface.cid +
-          "\",\"input_name\":\"rows\",\"producer_local_manifest_cid\":\"" +
-          manifest.cid +
-          "\",\"result_artifact_cid\":\"" +
-          client_whole_local_result_artifact_cid(artifact) +
-          "\",\"version\":\"actql-result-import-observation/0.1\"}"
-        assert_eq(observes[0].cid, "sha256:" + @sha.text_hex(preimage).unwrap())
-        assert_eq(
-          observes[0].wire,
-          preimage.replace(
-            old=",\"version\":",
-            new=",\"self_cid\":\"" + observes[0].cid + "\",\"version\":",
-          ),
-        )
-        let funding = Ref(0)
-        let equal_foreign = prepare_client_request_identity(
-          prepared,
-          "sha256:" + "a".repeat(64),
-          "whole-unit",
-          "sha256:" + "b".repeat(64),
-        ).unwrap()
-        assert_eq(equal_foreign, request)
-        assert_true(
-          issue_original_scope_result_import_observations(
-            program,
-            call_scope,
-            WholeScope(run, equal_foreign, definition),
-            65536,
-            8192,
-            64,
-            before_body=Some((_, _) => {
-              funding.val += 1
-              true
-            }),
-          )
-          is Err(ForeignResultImport),
-        )
-        assert_eq(funding.val, 0)
-        assert_true(
-          issue_original_scope_result_import_observations(
-            program,
-            call_scope,
-            WholeScope(run, request, definition),
-            65536,
-            8192,
-            64,
-            before_body=Some((_, _) => {
-              funding.val += 1
-              call_scope.result_inputs.clear()
-              true
-            }),
-          )
-          is Err(ForeignResultImport),
-        )
-        assert_eq(funding.val, 1)
-        call_scope.result_inputs.push(original)
-        let snapshot = client_infer_call_scope_snapshot(call_scope).unwrap()
-        let retained = Ref(true)
-        let saved = read_client_infer_saved_call_scope(
-          compiled,
-          definition,
-          occurrence,
-          plans[index],
-          snapshot,
-          client_request_authority_scope_cid(request),
-          () => retained.val,
-        ).unwrap()
-        assert_eq(saved.result_inputs, [
-          (
-            "rows",
-            client_whole_local_result_artifact_cid(artifact),
-            manifest.cid,
-          ),
-        ])
-        let rebind = restore_whole_result_artifact_input(
-          saved,
-          input,
-          0,
-          artifact,
-          manifest,
-          if staged {
-            Some(reader_original)
-          } else {
-            None
-          },
-        ).unwrap()
-        check_restored_result_port_owner(
-          saved,
-          snapshot,
-          client_request_authority_scope_cid(request),
-          model_receipt,
-          Some(selected_sources),
-          original,
-          rebind,
-        )
-        let restored = restore_client_infer_call_scope(
-          saved,
-          input,
-          model_receipt,
-          sources=Some(selected_sources),
-          result_inputs=[rebind],
-        ).unwrap()
-        assert_true(
-          saved_model_imported_scope_matches(compiled, restored, saved),
-        )
-        assert_eq(client_infer_call_scope_snapshot(restored).unwrap(), snapshot)
-        assert_eq(
-          client_infer_call_scope_matches_whole_result_reader(
-            restored, reader_original,
-          ),
-          staged,
-        )
-        assert_true(
-          claim_original_whole_model_terminal(restored) is Ok(Some(_)),
-        )
-        assert_true(
-          claim_original_whole_model_terminal(restored) is Err(ForeignInput),
-        )
-        assert_true(
-          restore_whole_result_artifact_input(
-            saved,
-            input,
-            1,
-            artifact,
-            manifest,
-            None,
-          )
-          is Err(ForeignInput),
-        )
-        assert_true(
-          restore_client_infer_call_scope(
-            saved,
-            input,
-            model_receipt,
-            sources=Some(selected_sources),
-          )
-          is Err(ForeignInput),
-        )
-        assert_true(
-          restore_client_infer_call_scope(
-            saved,
-            input,
-            model_receipt,
-            sources=Some({
-              ..selected_sources,
-              inputs: selected_sources.inputs.rev(),
-            }),
-            result_inputs=[rebind],
-          )
-          is Err(ForeignInput),
-        )
-        retained.val = false
-        assert_true(
-          client_infer_call_scope_snapshot(restored) is Err(ForeignInput),
-        )
-        assert_false(
-          saved_model_imported_scope_matches(compiled, restored, saved),
-        )
-        let snapshot_value = parse_plan_identity_value(
-          snapshot, 1000000, 100000, 100,
-        ).unwrap()
-        let empty_sources = parse_plan_identity_value("[]", 10, 10, 10).unwrap()
-        let without_sources = @canonical.object_with_replaced_fields(
-          snapshot_value,
-          [("sources", empty_sources)],
-        ).unwrap()
-        assert_true(
-          read_client_infer_saved_call_scope(
-            compiled,
-            definition,
-            occurrence,
-            plans[index],
-            @canonical.stringify_value(without_sources, 1000000, 100000, 100),
-            client_request_authority_scope_cid(request),
-            () => true,
-          )
-          is Err(ForeignInput),
-        )
-        let call_artifact = @publication.run_evidence_value_identity(
-          call_scope.artifact,
-        )
-        if previous_artifact is Some(previous) {
-          assert_true(call_artifact != previous)
-        }
-        previous_artifact = Some(call_artifact)
-        @execution.cancel_completed_relation_export_receipt(model_receipt)
-      } else {
-        assert_true(selected is Err(ForeignInput))
-      }
-      assert_true(@local_query_time.cleanup_client_infer_input(child).unwrap())
+  assert_true(
+    retain_client_infer_whole_result_reader(sibling, imported) is None,
+  )
+
+  // ASSERT owns the imported Reader. INFER takes only ASSERT's exact completed output.
+  let assertion_owner = @strategy.graph_task_owner(run_graph, receiver).unwrap()
+  let assertion_dispatch = @local_driver.prepare_local_managed_dispatch_with_outputs(
+      installed,
+      [@local_driver.local_managed_captured_relation_input()],
+      @execution.process_managed_obligations(assertion_owner),
+      0L,
+    )
+    .unwrap()
+    .unwrap()
+  @strategy.select_captured_managed_registration(run, receiver, registration).unwrap()
+  let assertion = @local_driver.start_local_managed_dispatch_node(
+    assertion_dispatch,
+  ).unwrap()
+  (assertion.execute)().unwrap()
+  let assertion_available = Ref(true)
+  let keep_assertion = () => assertion_available.val
+  (assertion.prepare_finalization)(
+    receiver,
+    assertion.storage_bytes,
+    keep_assertion,
+  ).unwrap()
+  for _ in 0..<100 {
+    if (assertion.advance_finalization)(64).unwrap().complete {
+      break
     }
   }
+  assert_true((assertion.settle)().unwrap() is InputsReturned)
+  let assertion_completed = (assertion.complete)(
+    receiver,
+    assertion.storage_bytes,
+    keep_assertion,
+  ).unwrap()
+  assert_eq((assertion.output_rows)(), 1)
+  let assertion_bridge = @execution.prepare_managed_publication_bridge(
+    assertion_completed,
+    (assertion.material)().unwrap(),
+    10,
+    execution.rows.input_values,
+    100,
+    10000,
+  ).unwrap()
+  @execution.append_managed_publication_bridge_wire(
+    assertion_bridge,
+    (assertion.output_row)(0).unwrap(),
+    row,
+  ).unwrap()
+  let assertion_output = @execution.finish_managed_publication_bridge(
+    assertion_bridge,
+  ).unwrap()
+  let operand_edge = original.operand_edge(run_graph, occurrence.task).unwrap()
+  let operand = @strategy.graph_data_at(run_graph, operand_edge).unwrap()
+  assert_eq(@strategy.data_edge_producer(operand), receiver)
+  let model_read = @strategy.captured_task_input(
+    run,
+    occurrence.task,
+    10000,
+    20000,
+    input_index=@strategy.data_edge_input(operand),
+    data_index=operand_edge,
+    borrow_managed=Some(task => {
+      if task == receiver {
+        Some((assertion_completed, assertion_output))
+      } else {
+        None
+      }
+    }),
+  ).unwrap()
+  let reader_original = retain_client_infer_whole_result_reader(
+    occurrence, imported,
+  ).unwrap()
+  assert_true(client_infer_whole_result_reader_retained(reader_original))
+  let (prefix, suffix) = @local_query_time.select_installed_model_component(
+    sequences[occurrence.task],
+    occurrence,
+  ).unwrap()
+  assert_true(suffix is None)
+  let child = @local_query_time.start_client_composed_infer_input(
+    occurrence,
+    prefix,
+    [@local.managed_provider_relation_input(model_read)],
+    execution,
+    { max_work: 100000, max_bytes: 20000, max_nodes: 10000, max_depth: 20, },
+    {
+      max_items: 100,
+      max_work: 100000,
+      max_frames: 100,
+      max_workspace_slots: 10000,
+      values: { max_nodes: 10000, max_depth: 64, max_text_bytes: 20000, },
+      logical: {
+        max_input_rows: 100L,
+        max_value_bytes: 20000L,
+        max_live_value_bytes: 100000L,
+        max_work: 100000L,
+      },
+    },
+  ).unwrap()
+  let prepared_rows = for _ in 0..<1000 {
+    match @local_query_time.advance_client_infer_input(child, 32).unwrap() {
+      @local_query_time.Complete(rows, ..) => break rows
+      @local_query_time.Continue(..) => ()
+      _ => fail("original Whole Model operand")
+    }
+  } nobreak {
+    fail("original Whole Model operand did not complete")
+  }
+  let input = @local_query_time.client_infer_completed_input(child).unwrap()
+  assert_true(
+    prepare_client_infer_retained_whole_result_artifact_input(
+      occurrence,
+      plan,
+      0,
+      @strategy.captured_completed_unit_result_input_original(handoff).unwrap(),
+      artifact,
+      manifest,
+      reader_original,
+    )
+    is Err(ForeignInput),
+  )
+  let original = prepare_client_infer_retained_whole_result_artifact_input(
+    occurrence, plan, 0, input, artifact, manifest, reader_original,
+  ).unwrap()
+  assert_eq(
+    client_infer_result_artifact_input_binding(original, occurrence, input).unwrap(),
+    ("rows", client_whole_local_result_artifact_cid(artifact)),
+  )
+  assert_true(
+    client_infer_result_artifact_input_binding(original, sibling, input)
+    is Err(ForeignInput),
+  )
+  let scan = @execution.start_completed_relation_identity_scan(
+    input,
+    10,
+    execution.rows.input_values,
+    wire,
+    wire,
+    { max_fields: 10, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
+    1000000,
+    100000,
+    incremental_metadata=true,
+  ).unwrap()
+  for _ in 0..<1000 {
+    if @execution.advance_completed_relation_identity_scan(scan, 32).unwrap().0 {
+      break
+    }
+  }
+  let model_receipt = @execution.finish_completed_relation_identity_scan(scan).unwrap()
+  assert_true(
+    issue_client_infer_occurrence_call_scope(
+      occurrence,
+      plan,
+      input,
+      model_receipt,
+      100000,
+      10000,
+      100,
+      result_inputs=[original],
+    )
+    is Err(ForeignInput),
+  )
+  let call_scope = issue_client_infer_occurrence_call_scope(
+    occurrence,
+    plan,
+    input,
+    model_receipt,
+    100000,
+    10000,
+    100,
+    sources=Some(sources),
+    result_inputs=[original],
+  ).unwrap()
+  assert_true(
+    client_infer_call_scope_matches_whole_result_reader(
+      call_scope, reader_original,
+    ),
+  )
+  call_scope.result_inputs[0] = { ..original, }
+  assert_false(client_infer_result_input_inventory_current(call_scope))
+  assert_false(
+    client_infer_call_scope_matches_whole_result_reader(
+      call_scope, reader_original,
+    ),
+  )
+  call_scope.result_inputs[0] = original
+  whole_model_recorded_outcome_control(
+    compiled,
+    definition,
+    call_scope,
+    prepared_rows,
+    sequences[occurrence.task],
+    model_receipt,
+    execution,
+    wire,
+  )
+  assert_eq(call_scope.sources.length(), 2)
+  for source_index in 0..<2 {
+    assert_true(
+      physical_equal(
+        call_scope.sources[source_index],
+        sources.inputs[source_index].observation,
+      ),
+    )
+  }
+  let program = @strategy.graph_program(prepared.graph)
+  let observes = issue_original_scope_result_import_observations(
+    program,
+    call_scope,
+    WholeScope(run, request, definition),
+    65536,
+    8192,
+    64,
+    before_body=Some((label, geometry) => {
+      label == "result_import_observation" && geometry.bytes > 0
+    }),
+  ).unwrap()
+  assert_eq(observes.length(), 1)
+  assert_true(physical_equal(observes[0].input, original))
+  let imported = [(original.interface, artifact, manifest)]
+  let derived = client_whole_model_import_relations(imported, 65536, 8192, 64, (
+    label,
+    shape,
+  ) => label == "acquisition_relation" && shape.bytes > 0).unwrap()
+  assert_eq(derived.length(), 1)
+  assert_true(physical_equal(derived[0].0, artifact.scope.unwrap()))
+  let relation = @publication.publication_contract_json(derived[0].1)
+  assert_true(relation.contains("\"kind\":\"derivation\""))
+  assert_true(relation.contains("\"actual_row_count\":1"))
+  assert_true(
+    relation.contains(
+      "\"effective_data_policy_cid\":\"" + producer_policy.cid + "\"",
+    ),
+  )
+  assert_true(
+    relation.contains(
+      "\"effective_retention_policy_cid\":\"" +
+      @publication.publication_contract_identity(artifact.retention) +
+      "\"",
+    ),
+  )
+  assert_true(
+    client_whole_model_import_relations(
+      [(original.interface, { ..artifact, }, manifest)],
+      65536,
+      8192,
+      64,
+      (_, _) => false,
+    )
+    is Err(Invocation(ForeignResultImport)),
+  )
+  fn modeled_policy(unit : Int32) raise {
+    let declared = @checked.unit_publication_at(program, unit, 0).unwrap()
+    let selected = @context.publication_row_limit_result(
+      @checked.publication_selection(declared),
+    )
+    @checked.prepare_local_result_source_policy(
+      program,
+      unit,
+      selected.port,
+      100000,
+      65536,
+      8192,
+      64,
+    ).unwrap()
+  }
+  let policy = modeled_policy(occurrence.stage)
+  assert_eq(
+    client_whole_local_imported_result_policy(
+      Some(call_scope),
+      occurrence.stage,
+      sources,
+      imported,
+      policy,
+      program,
+    ).unwrap(),
+    (policy.cid, true),
+  )
+  assert_true(
+    client_whole_local_imported_result_policy(
+      Some(call_scope),
+      occurrence.stage,
+      sources,
+      [],
+      policy,
+      program,
+    )
+    is Err(ForeignDefinition),
+  )
+  assert_true(
+    client_whole_local_imported_result_policy(
+      Some(call_scope),
+      occurrence.stage,
+      sources,
+      imported,
+      modeled_policy(sibling.stage),
+      program,
+    )
+    is Err(ForeignDefinition),
+  )
+  let preimage = "{\"consumer_unit_definition_cid\":\"" +
+    call_scope.unit_definition_cid +
+    "\",\"import_interface_cid\":\"" +
+    original.interface.cid +
+    "\",\"input_name\":\"rows\",\"producer_local_manifest_cid\":\"" +
+    manifest.cid +
+    "\",\"result_artifact_cid\":\"" +
+    client_whole_local_result_artifact_cid(artifact) +
+    "\",\"version\":\"actql-result-import-observation/0.1\"}"
+  assert_eq(observes[0].cid, "sha256:" + @sha.text_hex(preimage).unwrap())
+  assert_eq(
+    observes[0].wire,
+    preimage.replace(
+      old=",\"version\":",
+      new=",\"self_cid\":\"" + observes[0].cid + "\",\"version\":",
+    ),
+  )
+  let funding = Ref(0)
+  let equal_foreign = prepare_client_request_identity(
+    prepared,
+    "sha256:" + "a".repeat(64),
+    "whole-unit",
+    "sha256:" + "b".repeat(64),
+  ).unwrap()
+  assert_eq(equal_foreign, request)
+  assert_true(
+    issue_original_scope_result_import_observations(
+      program,
+      call_scope,
+      WholeScope(run, equal_foreign, definition),
+      65536,
+      8192,
+      64,
+      before_body=Some((_, _) => {
+        funding.val += 1
+        true
+      }),
+    )
+    is Err(ForeignResultImport),
+  )
+  assert_eq(funding.val, 0)
+  assert_true(
+    issue_original_scope_result_import_observations(
+      program,
+      call_scope,
+      WholeScope(run, request, definition),
+      65536,
+      8192,
+      64,
+      before_body=Some((_, _) => {
+        funding.val += 1
+        call_scope.result_inputs.clear()
+        true
+      }),
+    )
+    is Err(ForeignResultImport),
+  )
+  assert_eq(funding.val, 1)
+  call_scope.result_inputs.push(original)
+  let snapshot = client_infer_call_scope_snapshot(call_scope).unwrap()
+  let retained = Ref(true)
+  let saved = read_client_infer_saved_call_scope(
+    compiled,
+    definition,
+    occurrence,
+    plan,
+    snapshot,
+    client_request_authority_scope_cid(request),
+    () => retained.val,
+  ).unwrap()
+  assert_eq(saved.result_inputs, [
+    ("rows", client_whole_local_result_artifact_cid(artifact), manifest.cid),
+  ])
+  let rebind = restore_whole_result_artifact_input(
+    saved,
+    input,
+    0,
+    artifact,
+    manifest,
+    Some(reader_original),
+  ).unwrap()
+  check_restored_result_port_owner(
+    saved,
+    snapshot,
+    client_request_authority_scope_cid(request),
+    model_receipt,
+    Some(sources),
+    original,
+    rebind,
+  )
+  let restored = restore_client_infer_call_scope(
+    saved,
+    input,
+    model_receipt,
+    sources=Some(sources),
+    result_inputs=[rebind],
+  ).unwrap()
+  assert_true(saved_model_imported_scope_matches(compiled, restored, saved))
+  assert_eq(client_infer_call_scope_snapshot(restored).unwrap(), snapshot)
+  assert_true(
+    client_infer_call_scope_matches_whole_result_reader(
+      restored, reader_original,
+    ),
+  )
+  assert_true(claim_original_whole_model_terminal(restored) is Ok(Some(_)))
+  assert_true(
+    claim_original_whole_model_terminal(restored) is Err(ForeignInput),
+  )
+  assert_true(
+    restore_whole_result_artifact_input(
+      saved,
+      input,
+      1,
+      artifact,
+      manifest,
+      None,
+    )
+    is Err(ForeignInput),
+  )
+  assert_true(
+    restore_client_infer_call_scope(
+      saved,
+      input,
+      model_receipt,
+      sources=Some(sources),
+    )
+    is Err(ForeignInput),
+  )
+  assert_true(
+    restore_client_infer_call_scope(
+      saved,
+      input,
+      model_receipt,
+      sources=Some({ ..sources, inputs: sources.inputs.rev(), }),
+      result_inputs=[rebind],
+    )
+    is Err(ForeignInput),
+  )
+  retained.val = false
+  assert_true(client_infer_call_scope_snapshot(restored) is Err(ForeignInput))
+  assert_false(saved_model_imported_scope_matches(compiled, restored, saved))
+  let snapshot_value = parse_plan_identity_value(snapshot, 1000000, 100000, 100).unwrap()
+  let empty_sources = parse_plan_identity_value("[]", 10, 10, 10).unwrap()
+  let without_sources = @canonical.object_with_replaced_fields(snapshot_value, [
+    ("sources", empty_sources),
+  ]).unwrap()
+  assert_true(
+    read_client_infer_saved_call_scope(
+      compiled,
+      definition,
+      occurrence,
+      plan,
+      @canonical.stringify_value(without_sources, 1000000, 100000, 100),
+      client_request_authority_scope_cid(request),
+      () => true,
+    )
+    is Err(ForeignInput),
+  )
+  @execution.cancel_completed_relation_export_receipt(model_receipt)
+  assert_true(@local_query_time.cleanup_client_infer_input(child).unwrap())
   @execution.cancel_completed_relation_export_receipt(receipt)
   assert_false(client_whole_local_result_manifest_matches(manifest, artifact))
   assert_false(client_infer_whole_result_reader_retained(reader_original))
@@ -1017,7 +977,13 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   @execution.close_managed_publication_bridge(bridge)
   producer_available.val = false
   (operations.close)()
+  @execution.close_managed_publication_bridge(assertion_bridge)
+  assertion_available.val = false
+  (assertion.close)()
   @strategy.stop_captured_dag(run)
+  @strategy.close_captured_task_output(run, receiver)
+  assert_true((assertion.execution_stopped)())
+  assert_true((assertion.cleanup_refresh)())
   @strategy.close_captured_task_output(run, 0)
   @strategy.refresh_captured_retention(run)
   assert_true((operations.execution_stopped)())
@@ -1041,8 +1007,6 @@ fn whole_model_recorded_outcome_control(
   scope : ClientInferCallScope,
   rows : @execution.PreparedInferRows,
   sequence : @execution.GeneratedSequence,
-  input : @execution.CompletedOutput,
-  suffix : @execution.GeneratedSequence?,
   input_receipt : @execution.CompletedRelationExportReceipt,
   execution : @execution.SequenceExecutionLimits,
   wire : @execution.RowWireLimits,
@@ -1094,14 +1058,7 @@ fn whole_model_recorded_outcome_control(
   ).unwrap()
   assert_true(scope.custody is PendingWholeOutcome)
   let terminal = claim_original_whole_model_terminal(scope).unwrap().unwrap()
-  assert_eq(
-    terminal.step,
-    if suffix is Some(_) {
-      occurrence.step + 1
-    } else {
-      occurrence.step
-    },
-  )
+  assert_eq(terminal.step, occurrence.step)
   assert_true(claim_original_whole_model_terminal(scope) is Err(ForeignInput))
   assert_false(
     record_original_whole_model_terminal(terminal, foreign, foreign, () => true),
@@ -1182,54 +1139,18 @@ fn whole_model_recorded_outcome_control(
   let different_receipt = export_original(foreign)
   assert_false(client_whole_model_terminal_matches(scope, receipt))
   assert_false(client_whole_model_terminal_output_matches(scope, output))
-  let completed = match suffix {
-    Some(sequence) => {
-      let child = @local_query_time.start_client_infer_suffix(
-        sequence,
-        [output, input],
-        execution,
-        { max_work: 100000, max_bytes: 20000, max_nodes: 10000, max_depth: 20, },
-      ).unwrap()
-      Some((child, finish_whole_model_fixture_suffix(child)))
-    }
-    None => None
-  }
-  let terminal_output = completed.map(pair => pair.1).unwrap_or(output)
-  let terminal_receipt = if completed is Some(_) {
-    let exported = export_original(terminal_output)
-    assert_not_eq(
-      @execution.relation_schema_cid(
-        @execution.completed_relation_export_schema_identity(receipt),
-      ),
-      @execution.relation_schema_cid(
-        @execution.completed_relation_export_schema_identity(exported),
-      ),
-    )
-    exported
-  } else {
-    receipt
-  }
-  // Equal rows and the same checked target cannot select the direct terminal.
-  // In the suffix case, the Outcome itself cannot stand in for its result.
-  let wrong_terminal = if completed is Some(_) { output } else { foreign }
   assert_false(
-    record_original_whole_model_terminal(terminal, output, wrong_terminal, () => {
-      true
-    }),
+    record_original_whole_model_terminal(terminal, output, foreign, () => true),
   )
   assert_false(
-    record_original_whole_model_terminal(terminal, foreign, terminal_output, () => {
-      true
-    }),
+    record_original_whole_model_terminal(terminal, foreign, output, () => true),
   )
   assert_false(
-    record_original_whole_model_terminal(terminal, output, terminal_output, () => {
-      false
-    }),
+    record_original_whole_model_terminal(terminal, output, output, () => false),
   )
   let original_import = scope.result_inputs[0]
   assert_false(
-    record_original_whole_model_terminal(terminal, output, terminal_output, () => {
+    record_original_whole_model_terminal(terminal, output, output, () => {
       scope.result_inputs[0] = { ..original_import, }
       true
     }),
@@ -1237,41 +1158,42 @@ fn whole_model_recorded_outcome_control(
   scope.result_inputs[0] = original_import
   let entered = Ref(false)
   assert_true(
-    record_original_whole_model_terminal(terminal, output, terminal_output, () => {
+    record_original_whole_model_terminal(terminal, output, output, () => {
       entered.val = true
-      !record_original_whole_model_terminal(terminal, output, terminal_output, () => {
-        true
-      })
+      !record_original_whole_model_terminal(terminal, output, output, () => true)
     }),
   )
   assert_true(entered.val)
-  assert_true(client_whole_model_terminal_matches(scope, terminal_receipt))
-  assert_true(
-    client_whole_model_terminal_output_matches(scope, terminal_output),
-  )
-  assert_false(
-    client_whole_model_terminal_output_matches(scope, wrong_terminal),
-  )
-  assert_eq(
-    client_whole_model_terminal_matches(scope, receipt),
-    completed is None,
-  )
+  assert_true(client_whole_model_terminal_matches(scope, receipt))
+  assert_true(client_whole_model_terminal_output_matches(scope, output))
+  assert_false(client_whole_model_terminal_output_matches(scope, foreign))
   assert_false(client_whole_model_terminal_matches(scope, different_receipt))
   assert_false(
-    record_original_whole_model_terminal(terminal, output, terminal_output, () => {
-      true
-    }),
+    record_original_whole_model_terminal(terminal, output, output, () => true),
   )
-  let result_port = @strategy.graph_result_occurrence(
-    scope.owner.graph,
-    if completed is Some(_) {
-      1
-    } else {
-      0
-    },
-  ).unwrap()
+  let result_port = @strategy.graph_result_occurrence(scope.owner.graph, 0).unwrap()
+  let sibling_result = @strategy.graph_result_occurrence(scope.owner.graph, 1).unwrap()
+  assert_true(
+    @execution.prepare_completed_result_relation_export(
+      output,
+      sibling_result,
+      {
+        max_fields: 10,
+        max_mapping_work: 100,
+        max_order_work: 100,
+        max_workspace_entries: 100,
+      },
+      10,
+      values,
+      wire,
+      wire,
+      { max_fields: 10, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
+      256,
+    )
+    is Err(_),
+  )
   let view = @execution.prepare_completed_result_relation_export(
-    terminal_output,
+    output,
     result_port,
     {
       max_fields: 10,
@@ -1291,9 +1213,7 @@ fn whole_model_recorded_outcome_control(
   }
   let (result_receipt, _) = @execution.finish_completed_relation_export(view).unwrap()
   assert_true(
-    @execution.completed_relation_export_matches_output(
-      result_receipt, terminal_output,
-    ),
+    @execution.completed_relation_export_matches_output(result_receipt, output),
   )
   assert_false(client_whole_model_outcome_matches(scope, result_receipt))
   let logical = @execution.logical_relation_cid(
@@ -1356,18 +1276,12 @@ fn whole_model_recorded_outcome_control(
   )
   assert_true(client_whole_model_terminal_matches(scope, result_receipt))
   retire_original_whole_model_terminal(terminal)
-  assert_false(client_whole_model_terminal_matches(scope, terminal_receipt))
+  assert_false(client_whole_model_terminal_matches(scope, receipt))
   assert_false(
-    record_original_whole_model_terminal(terminal, output, terminal_output, () => {
-      true
-    }),
+    record_original_whole_model_terminal(terminal, output, output, () => true),
   )
   @execution.cancel_completed_relation_export_receipt(different_receipt)
   @execution.cancel_completed_relation_export_receipt(result_receipt)
-  if completed is Some((child, _)) {
-    @execution.cancel_completed_relation_export_receipt(terminal_receipt)
-    assert_true(@local.cleanup_managed_provider(child).unwrap())
-  }
   @execution.cancel_completed_relation_export_receipt(receipt)
   live.val = false
   assert_false(@execution.completed_output_available(output))
@@ -1384,18 +1298,4 @@ fn whole_model_recorded_outcome_control(
   assert_true(
     finish_client_model_read_scope(read_scope, compiled, definition, plan, true).unwrap(),
   )
-}
-
-///|
-fn finish_whole_model_fixture_suffix(
-  child : @local.ManagedProviderExecution,
-) -> @execution.CompletedOutput raise {
-  for _ in 0..<1000 {
-    match @local.advance_managed_provider(child, 32).unwrap() {
-      @local.Complete(value, ..) => return value
-      @local.Continue(..) => ()
-      _ => fail("original Whole Model Compute suffix failed")
-    }
-  }
-  fail("original Whole Model Compute suffix did not finish")
 }

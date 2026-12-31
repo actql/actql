@@ -83,7 +83,7 @@ enum ResultArtifactSelection {
     Int32,
     @publication_host.ClientWholeLocalResultArtifact,
     @publication_host.ClientWholeLocalResultManifest,
-    @publication_host.ClientInferWholeResultReaderOriginal?,
+    @publication_host.ClientInferWholeResultReaderOriginal,
   )
 }
 
@@ -694,7 +694,7 @@ pub fn bind_whole_result_artifact_input(
   import_index : Int32,
   artifact : @publication_host.ClientWholeLocalResultArtifact,
   manifest : @publication_host.ClientWholeLocalResultManifest,
-  reader~ : @publication_host.ClientInferWholeResultReaderOriginal? = None,
+  reader : @publication_host.ClientInferWholeResultReaderOriginal,
 ) -> Result[Unit, Issue] {
   guard active.composed_sources is Some(sources) &&
     @publication_host.client_infer_occurrence_reached_result_import_at(
@@ -760,7 +760,7 @@ pub fn Execution::matches_result_reader(
       @publication_host.client_infer_call_scope_matches_internal_output_reader(
         scope, original,
       )
-    (Some(WholeResult(_, _, _, Some(consumed))), WholeModelReader(original)) =>
+    (Some(WholeResult(_, _, _, consumed)), WholeModelReader(original)) =>
       physical_equal(consumed, original) &&
       @publication_host.client_infer_call_scope_matches_whole_result_reader(
         scope, original,
@@ -1184,17 +1184,17 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
           WholeResult(index, artifact, manifest, reader) =>
             if active.saved_call_scope is Some(saved) {
               @publication_host.restore_whole_result_artifact_input(
-                saved, completed, index, artifact, manifest, reader,
+                saved, completed, index, artifact, manifest, Some(reader),
               )
             } else {
-              @input.client_infer_completed_whole_result_artifact_input(
-                active.input,
+              @publication_host.prepare_client_infer_retained_whole_result_artifact_input(
                 active.occurrence,
                 plan,
                 index,
+                completed,
                 artifact,
                 manifest,
-                reader~,
+                reader,
               )
             }
         }

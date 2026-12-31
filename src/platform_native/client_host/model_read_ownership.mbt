@@ -253,14 +253,14 @@ fn NativeLocalModelReadOwnership::open(
               binding,
             )
         }
-        guard reader is Some(_) else { return Err(ForeignOriginal) }
+        guard reader is Some(reader) else { return Err(ForeignOriginal) }
         match
           @infer.bind_whole_result_artifact_input(
             active,
             binding.index,
             binding.artifact,
             binding.manifest,
-            reader~,
+            reader,
           ) {
           Err(issue) => return Err(Model(issue))
           Ok(_) => ()
