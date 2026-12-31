@@ -43,12 +43,14 @@ export async function installedCaseNormalizationCases(duckdb: DuckDBConnection):
     input.map(({id, name}) => `(${id}, '${name}')`).join(','));
   const cases: Case[] = [];
   async function add(name: string, query: string, numberedColumns: readonly string[] = [],
-    format: 'sql' | 'aql' = 'sql', store = false) {
+    format: 'sql' | 'aql' = 'sql', store = false, authoredStore?: string) {
     const oracle = (await duckdb.runAndReadAll(query)).getRowObjects();
     const expectedRows = oracle.map(row => Object.fromEntries(Object.entries(row).map(([column, value]) =>
       [column, publicColumn(value, numberedColumns.includes(column) ? 'number' : 'string')])));
     const source = format === 'sql' ? query : store
-      ? query.replace(/ ORDER BY id$/u, '') + "\n|> ASSERT UNIQUE BY (id)\n|> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'one.jsonl', max_rows = 10, max_bytes = 512)" +
+      ? (authoredStore
+        ?? query.replace(/ ORDER BY id$/u, '') + "\n|> ASSERT UNIQUE BY (id)\n|> SERIALIZE FORMAT JSONL ORDER BY id") +
+        " OPTIONS (name = 'one.jsonl', max_rows = 10, max_bytes = 512)" +
         '\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n'
       : query + '\n|> RESULT answer\n';
     cases.push({name, source, format, resultName: format === 'sql' ? 'main' : 'answer',
@@ -77,7 +79,30 @@ export async function installedCaseNormalizationCases(duckdb: DuckDBConnection):
   await add('case-aql-store', "SELECT id, CASE WHEN id < 4 THEN name END AS x FROM local.events ORDER BY id", [], 'aql', true);
   await add('case-searched-int64-explicit',
     'SELECT id, CASE WHEN id < 4 THEN id ELSE NULL END AS x FROM local.events ORDER BY id');
-  assert.equal(cases.length, 29);
+  const eight = Array.from({length: 8}, (_, index) =>
+    `CASE WHEN id <= ${index + 1} THEN id END AS c${index + 1}`);
+  await add('case-eight-columns', `SELECT id, ${eight.join(', ')} FROM local.events ORDER BY id`);
+  const nullable = 'CASE WHEN id < 4 THEN name END';
+  await add('case-key-sort-store',
+    `SELECT id, ${nullable} AS x FROM local.events ORDER BY x ASC NULLS LAST, id`, [], 'aql', true,
+    `SELECT id, ${nullable} AS x FROM local.events
+|> ASSERT UNIQUE BY (id)
+|> ORDER BY x ASC NULLS LAST
+|> SERIALIZE FORMAT JSONL PRESERVE ORDER`);
+  const dropped = 'SELECT id, name AS discarded, ' + nullable + ' AS x FROM local.events';
+  await add('case-drop-key-sort-store',
+    `SELECT id, ${nullable} AS x FROM local.events ORDER BY x ASC NULLS LAST, id`, [], 'aql', true,
+    `${dropped}
+|> DROP discarded
+|> ASSERT UNIQUE BY (id)
+|> ORDER BY x ASC NULLS LAST
+|> SERIALIZE FORMAT JSONL PRESERVE ORDER`);
+  await add('drop-store-without-case', 'SELECT id, name AS x FROM local.events ORDER BY id', [], 'aql', true,
+    `SELECT id, name AS discarded, name AS x FROM local.events
+|> DROP discarded
+|> ASSERT UNIQUE BY (id)
+|> SERIALIZE FORMAT JSONL ORDER BY id`);
+  assert.equal(cases.length, 33);
   assert.deepEqual(cases.find(test => test.name === 'case-searched-int64-explicit')?.expectedRows,
     cases.find(test => test.name === 'case-searched-int64-select')?.expectedRows);
   return cases;
