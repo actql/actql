@@ -39,7 +39,7 @@ test "whole Source dispatch uses its exact Plan graph and existing Run Ledger" {
     1,
     3,
   ).unwrap()
-  let selected = select_installed_source_input(prepared, request, 0, 0).unwrap()
+  let selected = test_select_installed_source_input(prepared, request, 0, 0)
   guard selected is @sourceviews.WholeInputRoute(original) else {
     fail("unfiltered Source must select whole input before Plan construction")
   }

@@ -68,7 +68,7 @@ test "source-free expanded left preserves the independent acquired right capture
     time, prepared, compiled, definition, request,
   ).unwrap()
   |> ignore
-  guard select_installed_source_input(prepared, request, stage, input).unwrap()
+  guard test_select_installed_source_input(prepared, request, stage, input)
     is @sourceviews.WholeInputRoute(original) else {
     fail("same original SQL must select its Whole input route")
   }

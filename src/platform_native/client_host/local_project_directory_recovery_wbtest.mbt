@@ -229,17 +229,21 @@ async test "Project Model start and recovery keep File and HTTP originals beside
     _ => fail("the bound snapshot must retain its original description")
   }
   let contracts = native_values_work_test_installed_contracts()
-  guard @local.select_checked_installed_source_input(
-      http_owner,
-      subject.stage,
-      subject.input,
-      1000000,
-    )
-    is Ok(@sourceviews.QueryRoute(query)) else {
-    fail("the original HTTP filter must use the checked Query route")
-  }
   let direct = @host.select_client_direct_acquisition_occurrences(
     http_owner, 1000000,
+  ).unwrap()
+  assert_eq(
+    @host.client_direct_acquisition_binding_at(direct, 0),
+    Some(CaptureTask(0)),
+  )
+  assert_eq(
+    @host.client_direct_acquisition_occurrence_at(direct, 0),
+    Some((subject.stage, subject.input, 0)),
+  )
+  let query = @host.prepare_client_query_acquisition(
+    http_owner,
+    subject.stage,
+    subject.input,
   ).unwrap()
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   let requirement = @local.prepare_selected_local_query_occurrence_requirement(

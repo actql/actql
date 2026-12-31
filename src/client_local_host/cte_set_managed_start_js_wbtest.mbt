@@ -15,7 +15,7 @@ test "set expression starts its first task beside the original whole Source" {
     "sha256:" + "a".repeat(64),
     "set-first-task",
   ).unwrap()
-  guard select_installed_source_input(prepared, request, 0, 0).unwrap()
+  guard test_select_installed_source_input(prepared, request, 0, 0)
     is @sourceviews.WholeInputRoute(original) else {
     fail("the same set expression selects Whole Source")
   }

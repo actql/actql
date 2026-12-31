@@ -55,16 +55,24 @@ test "Native file Request keeps Query admission errors terminal" {
 fn checked_query_reads_for_test(
   prepared : @publication_host.PreparedClientProgram,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
-) -> Array[@sourceviews.SourceAcquisitionRoute] {
-  Array::makei(
-    @publication_host.client_direct_acquisition_occurrence_count(direct),
-    index => {
-      let (stage, input, _) = @publication_host.client_direct_acquisition_occurrence_at(
-        direct, index,
-      ).unwrap()
-      select_checked_installed_source_input(prepared, stage, input, 1000000).unwrap()
-    },
-  )
+) -> Array[@sourceviews.SourceAcquisitionRoute] raise ClientRequestProgramPlanIssue {
+  let reads = []
+  for
+    index in 0..<@publication_host.client_direct_acquisition_occurrence_count(
+      direct,
+    ) {
+    reads.push(
+      select_request_source_input_at(
+        prepared,
+        direct,
+        index,
+        CheckedRoute,
+        None,
+        _ => (),
+      ),
+    )
+  }
+  reads
 }
 
 ///|
@@ -1720,7 +1728,7 @@ test "installed filtered SQL read keeps its actual checked acquisition route" {
     "sha256:" + "a".repeat(64),
     "actual-filtered-read-route",
   ).unwrap()
-  let route = select_installed_source_input(prepared, request, 0, 0).unwrap()
+  let route = test_select_installed_source_input(prepared, request, 0, 0)
   let graph = @publication_host.prepared_client_graph(prepared)
   println(
     "actual-filtered-read-route=" +

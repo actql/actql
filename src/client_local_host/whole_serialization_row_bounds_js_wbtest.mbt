@@ -819,13 +819,15 @@ async test "Whole Serialization keeps three checked upstream results on their or
     prepared, component, direct,
   )
   for index in 0..<3 {
-    let (stage, slot, _) = @publication_host.client_direct_acquisition_occurrence_at(
-      direct, index,
-    ).unwrap()
-    guard select_installed_source_acquisition(
-        prepared, stage, slot, demand, 100000,
+    guard select_request_source_input_at(
+        prepared,
+        direct,
+        index,
+        demand,
+        None,
+        _ => (),
       )
-      is Ok(@sourceviews.WholeInputRoute(original)) else {
+      is @sourceviews.WholeInputRoute(original) else {
       fail("the checked Source must select the Whole route")
     }
     sources.push(

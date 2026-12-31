@@ -1,4 +1,50 @@
 ///|
+fn test_select_installed_source_input(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  stage : Int32,
+  ordinal : Int32,
+) -> @sourceviews.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue {
+  guard installed_source_request_matches(prepared, request) else {
+    raise Preparation(ForeignOriginal)
+  }
+  test_select_checked_installed_source_input(prepared, stage, ordinal, 1000000)
+}
+
+///|
+fn test_select_checked_installed_source_input(
+  prepared : @publication_host.PreparedClientProgram,
+  stage : Int32,
+  ordinal : Int32,
+  max_work : Int32,
+) -> @sourceviews.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue {
+  let direct = match
+    installed_direct_occurrences_owned(Pure(prepared), max_work~) {
+    Ok(value) => value
+    Err(issue) => raise Installed(issue)
+  }
+  for
+    index in 0..<@publication_host.client_direct_acquisition_occurrence_count(
+      direct,
+    ) {
+    if @publication_host.client_direct_acquisition_occurrence_at(direct, index)
+      is Some((owner, input, _)) &&
+      owner == stage &&
+      input == ordinal {
+      return select_request_source_input_at(
+        prepared,
+        direct,
+        index,
+        CheckedRoute,
+        None,
+        _ => (),
+      )
+    }
+  }
+  raise Preparation(ForeignOriginal)
+}
+
+///|
 fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
@@ -74,13 +120,14 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
   ).unwrap()
   if !split {
     assert_true(
-      select_installed_source_acquisition(
+      select_request_source_input_at(
         prepared,
-        stage,
-        ordinal,
+        direct,
+        0,
         installed_serialization_source_requirement(prepared, component, direct),
-        1000000,
-      ).unwrap()
+        None,
+        _ => (),
+      )
       is @sourceviews.WholeInputRoute(_),
     )
     let plan = prepare_installed_managed_whole_serialization_sources_plan(
@@ -341,13 +388,14 @@ test "terminal Content uses the installed original Query occurrence" {
     Some(CaptureTask(task)),
   )
   assert_true(
-    select_installed_source_acquisition(
+    select_request_source_input_at(
       prepared,
-      stage,
-      ordinal,
+      direct,
+      0,
       installed_serialization_source_requirement(prepared, component, direct),
-      1000000,
-    ).unwrap()
+      None,
+      _ => (),
+    )
     is @sourceviews.QueryRoute(_),
   )
   let contracts = prepare_installed_sequence_contracts(

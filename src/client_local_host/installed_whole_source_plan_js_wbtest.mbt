@@ -39,7 +39,7 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     1,
     3,
   ).unwrap()
-  let selected = select_installed_source_input(prepared, request, 0, 0).unwrap()
+  let selected = test_select_installed_source_input(prepared, request, 0, 0)
   guard selected is @sourceviews.WholeInputRoute(original) else {
     fail("unfiltered Source must select whole input before Plan construction")
   }
@@ -373,7 +373,7 @@ fn whole_source_selected_capture_bytes_fixture(
     "sha256:" + "a".repeat(64),
     "same-whole-source-bytes",
   ).unwrap()
-  guard select_installed_source_input(prepared, request, 0, 0).unwrap()
+  guard test_select_installed_source_input(prepared, request, 0, 0)
     is @sourceviews.WholeInputRoute(original) else {
     fail("unfiltered Source must retain whole input")
   }
@@ -611,7 +611,7 @@ test "declared Whole inputs lend the checked prefix to an inline Model" {
     "sha256:" + "a".repeat(64),
     "declared-inline-model",
   ).unwrap()
-  guard select_installed_source_input(prepared, request, 0, 0).unwrap()
+  guard test_select_installed_source_input(prepared, request, 0, 0)
     is @sourceviews.WholeInputRoute(original) else {
     fail("The inline Model must borrow the original Whole input")
   }

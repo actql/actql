@@ -5634,13 +5634,13 @@ fn request_captured_models_original_case(
       let (stage, source, _) = @publication_host.client_direct_acquisition_occurrence_at(
         occurrences, index,
       ).unwrap()
-      guard select_installed_source_input(
+      guard test_select_installed_source_input(
           materials.prepared,
           request,
           stage,
           source,
         )
-        is Ok(@sourceviews.WholeInputRoute(original)) else {
+        is @sourceviews.WholeInputRoute(original) else {
         fail("saved Source must keep the original Whole input route")
       }
       sources.push(

@@ -49,7 +49,7 @@ test "exact CTE string Results keep both original exports and same Ledger cleanu
     "sha256:" + "a".repeat(64),
     "result-cte-string-original",
   ).unwrap()
-  guard select_installed_source_input(prepared, request, 0, 0).unwrap()
+  guard test_select_installed_source_input(prepared, request, 0, 0)
     is @sourceviews.WholeInputRoute(original) else {
     fail("the same set expression selects Whole Source")
   }

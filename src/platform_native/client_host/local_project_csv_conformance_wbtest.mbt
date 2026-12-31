@@ -799,6 +799,9 @@ async fn check_project_csv_acquisition(
         )
         is Ok(_),
       )
+      let direct = @host.select_client_direct_acquisition_occurrences(
+        owner, 1000000,
+      ).unwrap()
       let selected_whole = []
       assert_true(
         checked_direct_inputs_match(owner, (subject, facts) => {
@@ -809,15 +812,21 @@ async fn check_project_csv_acquisition(
           if !(route is @local.CheckedRoute) {
             return false
           }
-          selected_whole.push(
-            @local.select_checked_installed_source_input(
-              owner,
-              subject.stage,
-              subject.input,
-              1000000,
-            )
-            is Ok(@sourceviews.WholeInputRoute(_)),
-          )
+          let mut whole = false
+          for
+            index in 0..<@host.client_direct_acquisition_occurrence_count(
+              direct,
+            ) {
+            if @host.client_direct_acquisition_occurrence_at(direct, index)
+              is Some((stage, input, _)) &&
+              stage == subject.stage &&
+              input == subject.input {
+              whole = @host.client_direct_acquisition_binding_at(direct, index)
+                is Some(SupplyPort(_, _))
+              break
+            }
+          }
+          selected_whole.push(whole)
           try {
             let current = initial.select(
               subject,

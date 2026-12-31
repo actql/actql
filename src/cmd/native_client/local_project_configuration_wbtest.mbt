@@ -1686,11 +1686,6 @@ test "Native Mock readonly JOIN has a record source and a typed listing source" 
     None,
     @run_host.client_standard_program_preparation_limits(),
   ).unwrap()
-  let request = @run_host.prepare_source_free_client_request_identity(
-    prepared,
-    "sha256:" + "a".repeat(64),
-    "native-mock-readonly-join",
-  ).unwrap()
   let occurrences = @run_host.select_client_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
@@ -1703,12 +1698,13 @@ test "Native Mock readonly JOIN has a record source and a typed listing source" 
     let (stage, input_index, _) = @run_host.client_direct_acquisition_occurrence_at(
       occurrences, index,
     ).unwrap()
-    guard @local_values.select_installed_source_input(
-        prepared, request, stage, input_index,
-      ).unwrap()
-      is @sourceviews.WholeInputRoute(source) else {
+    guard @run_host.client_direct_acquisition_binding_at(occurrences, index)
+      is Some(SupplyPort(_, _)) else {
       fail("Both checked inputs must remain on their original Whole route")
     }
+    let source = @run_host.prepare_client_source_acquisition(
+      prepared, stage, input_index,
+    ).unwrap()
     let target = @sourceviews.declaration(
       @sourceviews.mode_input(@sourceviews.source_acquisition_mode(source)),
     )

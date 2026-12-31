@@ -15,7 +15,7 @@ test "set expression keeps original tasks beside measured installed execution ov
     "sha256:" + "a".repeat(64),
     "set-first-task",
   ).unwrap()
-  guard select_installed_source_input(prepared, request, 0, 0).unwrap()
+  guard test_select_installed_source_input(prepared, request, 0, 0)
     is @sourceviews.WholeInputRoute(original) else {
     fail("the same set expression selects Whole Source")
   }
@@ -235,7 +235,7 @@ test "nested set startup keeps full parents and original Ledger through final cl
     "sha256:" + "a".repeat(64),
     "nested-set-original",
   ).unwrap()
-  guard select_installed_source_input(prepared, request, 0, 0).unwrap()
+  guard test_select_installed_source_input(prepared, request, 0, 0)
     is @sourceviews.WholeInputRoute(original) else {
     fail("the same set expression selects Whole Source")
   }

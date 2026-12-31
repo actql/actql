@@ -1,18 +1,21 @@
 ///|
 test "base Source handoff retains the same Plan acquisition and checked input selection" {
   let plan = effect_operation_source_plan_fixture()
-  let selection = select_installed_effect_source_input(
-    plan.prepared,
-    plan.request,
-    0,
-    0,
+  let direct = plan.direct_occurrences.unwrap()
+  assert_eq(
+    @publication_host.client_direct_acquisition_occurrence_at(direct, 0),
+    Some((0, 0, 0)),
+  )
+  assert_eq(
+    @publication_host.client_direct_acquisition_binding_at(direct, 0),
+    Some(CaptureTask(0)),
+  )
+  let subject = @publication_host.client_direct_acquisition_occurrence_subject(
+    direct, 0,
   ).unwrap()
-  guard selection is @sourceviews.QueryRoute(query) else {
-    fail("expected checked Query input")
-  }
   let (_, requirement, _, _) = prepared_installed_effect_managed_source(plan, 0).unwrap()
   assert_eq(
-    @planning.query_acquisition_source_evidence_facts(query).unwrap().source_ref,
+    @planning.selected_source_evidence_facts(subject.source).unwrap().source_ref,
     @planning.query_requirement_source(requirement).0,
   )
   let (input, initial, _, parent) = effect_parent_test_preparation(
@@ -938,9 +941,12 @@ test "Effect Plan keeps the registered Query and its downstream Model on one Req
     checked,
     acquired=true,
   )
-  guard select_installed_effect_source_input(prepared, request, 0, 0)
-    is Ok(@sourceviews.QueryRoute(query)) &&
-    @planning.query_acquisition_source_evidence_facts(query) is Some(facts) else {
+  let direct = installed_direct_occurrences_owned(Effect(prepared)).unwrap()
+  guard @publication_host.client_direct_acquisition_binding_at(direct, 0)
+    is Some(CaptureTask(0)) &&
+    @publication_host.client_direct_acquisition_occurrence_subject(direct, 0)
+    is Some(subject) &&
+    @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
     fail("the filtered acquisition must retain its checked Query route")
   }
   let extent = prepare_installed_effect_operation_extent(

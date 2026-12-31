@@ -1800,27 +1800,31 @@ fn native_pure_file_request_payload(
             "sha256:" + "8".repeat(64),
             "native-numeric-file-component",
           ).native_file_route_value("original Request identity")
-          let selected = @local_values.select_installed_source_input(
-            prepared, request, 0, 0,
-          ).native_file_route_value("select actual acquisition route")
+          let direct = @run_host.select_client_direct_acquisition_occurrences(
+            prepared, 1000000,
+          ).native_file_route_value("original acquisition inventory")
+          assert_eq(
+            @run_host.client_direct_acquisition_occurrence_at(direct, 0),
+            Some((0, 0, 0)),
+          )
           let graph = @run_host.prepared_client_graph(prepared)
           if boundary {
             assert_eq(@strategy.graph_task_count(graph), 33)
             assert_eq(@strategy.graph_captured_prefix(graph), 1)
             assert_eq(@strategy.graph_result_task(graph, 0), Some(32))
           }
-          let route = match selected {
-            @sourceviews.QueryRoute(_) => "query"
-            @sourceviews.WholeInputRoute(_) => "whole-input"
+          let route = match
+            @run_host.client_direct_acquisition_binding_at(direct, 0) {
+            Some(CaptureTask(_)) => "query"
+            Some(SupplyPort(_, _)) => "whole-input"
+            None =>
+              fail("the checked File input must retain its receiving port")
           }
           let mut plan_issue = None
           if prepare_plan {
-            guard selected is @sourceviews.WholeInputRoute(source) else {
-              fail("actual authored aggregate must retain its Whole input")
-            }
             let outcome = Ok(
               native_pure_file_capture_plan(
-                facility, original, prepared, request, source,
+                facility, original, prepared, request,
               ),
             ) catch {
               ClientStop(message) => Err(message)
@@ -2174,29 +2178,12 @@ fn native_pure_file_capture_plan(
   original : LocalProjectMockDeclarations,
   prepared : @run_host.PreparedClientProgram,
   request : @run_host.ClientRequestIdentity,
-  source : @sourceviews.SourceAcquisition,
 ) -> (
   @local_values.ClientInstalledWholeSourceCapacity,
   @row_host.RowDeclaration,
   Int64,
   @run_host.ClientRunCompilation,
 ) raise {
-  let subject = @sourceviews.declaration(
-    @sourceviews.mode_input(@sourceviews.source_acquisition_mode(source)),
-  )
-  let selected = original.sources
-    .iter()
-    .find_first(value => {
-      value._retained_connection == subject.connector &&
-      value._retained_declaration.views.any(view => {
-        view.resource == subject.resource
-      })
-    })
-    .unwrap()
-  let row = selected._retained_rows
-    .iter()
-    .find_first(row => row.view.resource == subject.resource)
-    .unwrap()
   // Native intake already returned this SAME reserved Plan-input borrower.
   // A second reserve is WrongPhase; do not duplicate the original phase.
   let assets = @run_host.client_local_product_assets()
@@ -2233,13 +2220,33 @@ fn native_pure_file_capture_plan(
   let artifact = compiled.native_file_route_value(
     "compile original Source Program once",
   )
+  guard @local_values.prepare_request_native_file_source_inputs(
+      facility.parent,
+      facility.input,
+      request,
+      None,
+    ).native_file_route_value("select actual acquisition route")
+    is WholeSourceInputs(direct, [@sourceviews.WholeInputRoute(source)]) else {
+    fail("the installed aggregate must retain its original Whole input")
+  }
+  let subject = @sourceviews.declaration(
+    @sourceviews.mode_input(@sourceviews.source_acquisition_mode(source)),
+  )
+  let selected = original.sources
+    .iter()
+    .find_first(value => {
+      value._retained_connection == subject.connector &&
+      value._retained_declaration.views.any(view => {
+        view.resource == subject.resource
+      })
+    })
+    .unwrap()
+  let row = selected._retained_rows
+    .iter()
+    .find_first(row => row.view.resource == subject.resource)
+    .unwrap()
   assert_false(row.provider.has_ordered_key())
   let page_bytes = row.limits.page.max_bytes.to_int64()
-  // Exercise the same Whole module constructor as the CLI before any physical
-  // Source or Journal work. The caller already reserved the Plan inputs.
-  let direct = @run_host.select_client_direct_acquisition_occurrences(
-    prepared, 100000,
-  ).native_file_route_value("select the original checked Source occurrence")
   let prepared_module = @local_host.prepare_native_local_whole_files_request_module(
     facility.parent,
     facility.input,
@@ -3427,15 +3434,6 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     writers=SelectedEffectWriters(
       ProjectEffectWriters(project.write_installations.unwrap()),
     ),
-  )
-  assert_true(
-    @local_values.select_installed_effect_source_input(
-      prepared,
-      original.request,
-      0,
-      0,
-    )
-    is Ok(QueryRoute(_)),
   )
   let limits = @local_host.local_project_mock_file_limits()
   let capture_recipes = []

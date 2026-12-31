@@ -47,31 +47,6 @@ fn installed_source_listing_policy(
 }
 
 ///|
-/// Pre-Plan selection from this exact Prepared/Request invocation. The closed
-/// choice retains its actual Query or Source original; reference getters are DATA.
-/// Query construction errors cannot select the whole-input constructor.
-pub fn select_installed_source_input(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  stage : Int32,
-  source_index : Int32,
-  requirement~ : ModelSourceRequirement = CheckedRoute,
-) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
-  guard installed_source_request_matches(prepared, request) else {
-    return Err(ForeignOriginal)
-  }
-  if requirement is CompleteInput &&
-    !(@publication_host.prepared_client_composed_infer_count(prepared)
-    is Some(count) &&
-    count > 0) {
-    return Err(ForeignOriginal)
-  }
-  select_installed_source_acquisition(
-    prepared, stage, source_index, requirement, 1000000,
-  )
-}
-
-///|
 fn installed_source_request_matches(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -81,45 +56,6 @@ fn installed_source_request_matches(
   @publication_host.client_request_program_cid(request) &&
   identity.parameter_values_cid ==
   @publication_host.client_request_parameters_cid(request)
-}
-
-///|
-/// Inspect the same checked route for static metadata without issuing a Run.
-pub fn select_checked_installed_source_input(
-  prepared : @publication_host.PreparedClientProgram,
-  stage : Int32,
-  source_index : Int32,
-  max_work : Int32,
-) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
-  select_installed_source_acquisition(
-    prepared,
-    stage,
-    source_index,
-    CheckedRoute,
-    max_work,
-  )
-}
-
-///|
-fn select_installed_source_acquisition(
-  prepared : @publication_host.PreparedClientProgram,
-  stage : Int32,
-  source_index : Int32,
-  requirement : ModelSourceRequirement,
-  max_work : Int32,
-) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
-  let graph = @publication_host.prepared_client_graph(prepared)
-  match
-    installed_source_complete_input_required(
-      prepared, stage, source_index, requirement,
-    ) {
-    Some(missing) =>
-      installed_complete_source_input(
-        graph, stage, source_index, max_work, missing,
-      )
-    None =>
-      select_installed_source_input_graph(graph, stage, source_index, max_work~)
-  }
 }
 
 ///|
@@ -207,44 +143,6 @@ fn installed_serialization_source_requirement(
     }
   }
   CompleteInput
-}
-
-///|
-/// The same immutable selection for an Effect's checked captured prefix.
-/// This projects Requests only; the retained Plan constructs its acquisition.
-pub fn select_installed_effect_source_input(
-  prepared : @publication_host.PreparedClientEffectComputation,
-  request : @publication_host.ClientRequestIdentity,
-  stage : Int32,
-  source_index : Int32,
-) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
-  if !installed_effect_managed_request_matches(prepared, request) {
-    return Err(ForeignOriginal)
-  }
-  select_installed_source_input_graph(
-    installed_managed_owner_graph(Effect(prepared)),
-    stage,
-    source_index,
-  )
-}
-
-///|
-fn select_installed_source_input_graph(
-  graph : @strategy.CheckedDAG,
-  stage : Int32,
-  source_index : Int32,
-  max_work~ : Int32 = 1000000,
-) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
-  guard @context.program_identity_stage_requests(
-      @checked.source_identity(@strategy.graph_program(graph)),
-      stage,
-    )
-    is Some(requests) else {
-    return Err(SourceAcquisition(@publication_host.MissingRequests))
-  }
-  @strategy.select_checked_source_acquisition_route(
-    graph, stage, requests, source_index, max_work,
-  ).0.map_err(issue => SourceRoute(issue))
 }
 
 ///|

@@ -170,7 +170,7 @@ test "published SQL and Pipe share the checked Source ordered slice" {
     ).unwrap()
     let graph = @publication_host.prepared_client_graph(prepared)
     assert_eq(@strategy.graph_task_count(graph), 1)
-    guard select_checked_installed_source_input(prepared, 0, 0, 10000).unwrap()
+    guard test_select_checked_installed_source_input(prepared, 0, 0, 10000)
       is @sourceviews.WholeInputRoute(original) else {
       fail("ordered reads must keep the Whole Source proof")
     }
@@ -351,7 +351,7 @@ async fn check_whole_source_publication_fixture(
   ).unwrap()
   if earlier_filter {
     let original = match
-      select_installed_source_input(prepared, request, 0, 0).unwrap() {
+      test_select_installed_source_input(prepared, request, 0, 0) {
       @sourceviews.WholeInputRoute(value) => value
       @sourceviews.QueryRoute(query) =>
         @sourceviews.derive_source_acquisition(
@@ -380,7 +380,7 @@ async fn check_whole_source_publication_fixture(
     },
     3,
   ).unwrap()
-  let selected = select_installed_source_input(prepared, request, 0, 0).unwrap()
+  let selected = test_select_installed_source_input(prepared, request, 0, 0)
   guard selected is @sourceviews.WholeInputRoute(original) else {
     fail("unfiltered Source must select whole input before Plan construction")
   }

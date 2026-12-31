@@ -68,7 +68,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
     time, prepared,
   )
   assert_true(invocation is Some(_))
-  guard select_installed_source_input(prepared, request, 0, 0).unwrap()
+  guard test_select_installed_source_input(prepared, request, 0, 0)
     is @sourceviews.WholeInputRoute(original) else {
     fail("unfiltered Source must retain its actual whole input route")
   }

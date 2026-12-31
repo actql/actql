@@ -63,7 +63,7 @@ fn unfiltered_join_whole_input(
     )
     is Err(Sequences),
   )
-  guard select_installed_source_input(prepared, request, stage, 0).unwrap()
+  guard test_select_installed_source_input(prepared, request, stage, 0)
     is @sourceviews.WholeInputRoute(original) else {
     fail("unfiltered JOIN must retain its actual Whole input")
   }

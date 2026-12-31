@@ -69,7 +69,14 @@ test "set output expression Whole Source preparation retains its original graph"
     @publication_host.client_direct_acquisition_occurrence_count(direct),
     1,
   )
-  guard select_installed_source_input(prepared, request, 0, 0).unwrap()
+  guard select_request_source_input_at(
+      prepared,
+      direct,
+      0,
+      CheckedRoute,
+      None,
+      _ => (),
+    )
     is @sourceviews.WholeInputRoute(original) else {
     fail("set expression must use the original Whole input")
   }
@@ -80,9 +87,17 @@ test "set output expression Whole Source preparation retains its original graph"
     "duckdb",
     installed_row_input_policy(10000, 10000000, 110101, 2, 10000),
   ).unwrap()
-  let graph = @strategy.prepare_source_inputs_dag(
-    @publication_host.prepared_client_graph(prepared),
-    [source.original],
+  let (graph, (source_retained, source_execution)) = installed_capture_source_decisions(
+    Pure(prepared),
+    direct,
+    [
+      InstalledWholeMaterial(
+        0,
+        source.original,
+        @row_source_host.row_input_acquisition_limits(source.acquisition),
+        source.reader,
+      ),
+    ].iter(),
   ).unwrap()
   let sequences = prepare_client_local_sequences_owned(
     Pure(prepared),
@@ -185,14 +200,20 @@ test "set output expression Whole Source preparation retains its original graph"
   assert_true(physical_equal(plan.prepared, prepared))
   assert_true(physical_equal(plan.request, request))
   assert_true(physical_equal(plan.whole_sources[0], source))
+  assert_true(
+    plan.graph
+    .direct_source_decision(0)
+    .unwrap()
+    .matches_whole_read(source.original),
+  )
   let (selector_retained, _) = installed_direct_occurrences_layout(1).unwrap()
   assert_eq(
     plan.limits.retained_bytes,
-    runtime.limits.retained_bytes + selector_retained,
+    runtime.limits.retained_bytes + selector_retained + source_retained,
   )
   assert_eq(
     plan.limits.execution_bytes,
-    runtime.limits.execution_bytes + selector_retained,
+    runtime.limits.execution_bytes + selector_retained + source_execution,
   )
   assert_eq(plan.limits.transfer_bytes, runtime.limits.transfer_bytes)
 }

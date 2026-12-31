@@ -2047,9 +2047,9 @@ test "Request Whole domain exact and one-short keep the same original reservatio
         let (stage, source_index, _) = @publication_host.client_direct_acquisition_occurrence_at(
           direct, index,
         ).unwrap()
-        guard select_installed_source_input(
+        guard test_select_installed_source_input(
             prepared, request, stage, source_index,
-          ).unwrap()
+          )
           is @sourceviews.WholeInputRoute(source) else {
           fail("the original complete input cannot be rewritten as Query")
         }
