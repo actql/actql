@@ -2482,6 +2482,7 @@ async function checkProjectCheckEnvironment() {
     {name: 'time-format', sql:
       "SELECT FORMAT_TIMESTAMP('yyyy/MM/dd HH:mm:ss.SSS', TIMESTAMP '2026-01-02 03:04:05.123456+00') AS t",
     rows: [{t: '2026/01/02 03:04:05.123'}]},
+    {name: 'regexp-contains', sql: "SELECT REGEXP_CONTAINS('abc', 'b') AS result", rows: [{result: true}]},
   ];
   const fileCase = {name: 'csv-double-sum',
     sql: 'SELECT SUM(CAST(amount AS DOUBLE)) AS total FROM local.payments', rows: [{total: 30}]};
