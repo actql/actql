@@ -257,6 +257,7 @@ fn issue_client_terminal_model_content_component(
     output: content.output,
     graph: content.graph,
     external_ports: [],
+    result_receiver: selected.result_receiver,
   })
   .map_err(issue => Serialization(issue))
 }
@@ -271,6 +272,7 @@ fn client_borrowed_serialization_task_component(
     output: original.output,
     graph: original.graph,
     external_ports: [],
+    result_receiver: None,
   }
 }
 
@@ -745,34 +747,38 @@ fn issue_bound_client_task_plan_graph(
     _ => return Err(Encoding)
   }
   try {
+    let result_receiver = serialization.bind(component => {
+      component.result_receiver
+    })
     let emitted : Result[Unit, ClientTaskPlanGraphIssue] = emit_client_compilation_graph(
       writer,
       writer => {
         for index in 0..<@strategy.graph_data_count(graph) {
-          guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-            return Err(InvalidEdge)
+          let input = match
+            select_client_task_plan_input(graph, index, result_receiver) {
+            Ok(input) => input
+            Err(issue) => return Err(issue)
           }
+          let edge = input.edge
           let producer = @strategy.data_edge_producer(edge)
           let consumer = @strategy.data_edge_consumer(edge)
           if producer < 0 || producer >= consumer || consumer >= count {
             return Err(InvalidEdge)
           }
-          let input = client_task_edge_input(graph, edge)
           guard fragments.get(producer) is Some(source) &&
             input_fragments.get(consumer) is Some(destination) &&
-            input is Some((input_name, carrier)) &&
             client_task_carrier_kind(source.output_carrier) is Some(source_kind) &&
-            @carrier.kind(carrier) == source_kind &&
+            @carrier.kind(input.carrier) == source_kind &&
             input_nodes.get(consumer) is Some(consumer_node) &&
             @canonical.object_field(consumer_node, "input_contracts")
             is Some(input_contracts) &&
-            @canonical.object_field(input_contracts, input_name)
+            @canonical.object_field(input_contracts, input.destination_port)
             is Some(@canonical.String(input_contract_cid)) else {
             return Err(InvalidEdge)
           }
           let projection = match
             issue_client_task_result_input_projection(
-              graph, index, source, max_wire_bytes, max_nodes, max_depth,
+              input, source, max_wire_bytes, max_nodes, max_depth,
             ) {
             Ok(value) => value
             Err(issue) => return Err(issue)
@@ -802,7 +808,7 @@ fn issue_bound_client_task_plan_graph(
               source_node,
               source_port,
               left,
-              input_name,
+              input.destination_port,
               (value, writer) => @encode.string_value(writer, value),
             )
             redirected = true
@@ -815,14 +821,14 @@ fn issue_bound_client_task_plan_graph(
               source_node,
               source_port,
               destination.node_id,
-              input_name,
+              input.destination_port,
               (value, writer) => @encode.string_value(writer, value),
             )
           }
           if serialization is Some(component) &&
             component.serialization.task == consumer {
             for (name, node_id, port, cid) in component.external_ports {
-              if name != input_name {
+              if name != input.declaration {
                 continue
               }
               if cid != source_contract {

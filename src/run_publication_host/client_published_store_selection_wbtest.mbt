@@ -19,6 +19,34 @@ fn published_selection_environment() -> @checked.CheckEnvironment raise {
 }
 
 ///|
+fn published_selection_store_targets(
+  environment : @checked.CheckEnvironment,
+  limits : ClientEffectComputationLimits,
+) -> @update_targets.StoreTargetPublication {
+  let wire = @checked.checking_environment_wire(environment)
+  let mappings = @environment.check_mapping_contract_shapes(
+    wire,
+    limits.mapping,
+    limits.max_mapping_work,
+  ).unwrap()
+  let registry = @environment.check_contract_registry(wire, limits.mapping).unwrap()
+  let catalogs = @environment.check_catalog_contents(registry, limits.mapping).unwrap()
+  @update_targets.bind_store_target_publication(
+    mappings,
+    catalogs,
+    [
+      {
+        name: [{ value: "archive", quoted: false, }],
+        target_ref: "connector://storage/archive",
+        installation_binding_cid: "sha256:" + "8".repeat(64),
+        installation_owner_cid: "sha256:83a8d70240b5ff70509fe61c30e141a5ab8caf859a48e1ae9605dc69df4763c7",
+      },
+    ],
+    1000,
+  ).unwrap()
+}
+
+///|
 fn published_selection_prepare(
   mixed~ : Bool = false,
   selected~ : Bool = true,
@@ -53,36 +81,17 @@ fn published_selection_prepare(
   } else {
     limits
   }
-  let mappings = @environment.check_mapping_contract_shapes(
-    @checked.checking_environment_wire(publication_environment),
-    limits.mapping,
-    limits.max_mapping_work,
-  ).unwrap()
-  let registry = @environment.check_contract_registry(
-    @checked.checking_environment_wire(publication_environment),
-    limits.mapping,
-  ).unwrap()
-  let catalogs = @environment.check_catalog_contents(registry, limits.mapping).unwrap()
   let store_targets = if selected {
-    Some(
-      @update_targets.bind_store_target_publication(
-        mappings,
-        catalogs,
-        [
-          {
-            name: [{ value: "archive", quoted: false, }],
-            target_ref: "connector://storage/archive",
-            installation_binding_cid: "sha256:" + "8".repeat(64),
-            installation_owner_cid: "sha256:83a8d70240b5ff70509fe61c30e141a5ab8caf859a48e1ae9605dc69df4763c7",
-          },
-        ],
-        1000,
-      ).unwrap(),
-    )
+    Some(published_selection_store_targets(publication_environment, limits))
   } else {
     None
   }
   let update_targets = if mixed && selected {
+    let mappings = @environment.check_mapping_contract_shapes(
+      @checked.checking_environment_wire(publication_environment),
+      limits.mapping,
+      limits.max_mapping_work,
+    ).unwrap()
     Some(
       @update_targets.bind_update_target_publication(
         mappings,
@@ -147,6 +156,127 @@ fn published_selection_prepare(
     limits,
     update_targets~,
     store_targets~,
+  )
+}
+
+///|
+test "published STORE binds a prior Result to the original Content operand" {
+  let document =
+    #|{"version":"actql/0.1","id":"store-prior-result","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}},{"id":"source","inputs":{"prior":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"prior","serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":32}},"as":"attachment"}],"results":{"content":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save":{"command":{"contract":"command:fixture.upload.v1","from":{"result":"content"},"input":{"id":{"field":"name"},"value":{"field":"name"}},"target":{"published_store":{"mapping_ref":"mapping:fixture.archive.v1","target_ref":"connector://storage/archive"}}}}}}],"results":{"answer":{"from":{"stage":"source","result":"content"}}}}
+  let env = published_selection_environment()
+  let limits = client_standard_effect_computation_limits()
+  let store_targets = Some(published_selection_store_targets(env, limits))
+  let prepare = document => {
+    prepare_client_effect_computation(
+      Unsubmitted,
+      document,
+      Json,
+      env,
+      None,
+      [],
+      limits,
+      store_targets~,
+    ).unwrap()
+  }
+  let owner = prepare(document)
+  let policy = Some(serialization_plan_test_policy())
+  let selection = select_client_effect_compiler(owner, None, [], policy).unwrap()
+  guard selection.content is CompilerContent(selected) else {
+    fail("Missing checked Content output")
+  }
+  let receiver = selected.result_receiver.unwrap()
+  let graph = selection.program.graph
+  assert_eq(@strategy.graph_data_count(graph), 1)
+  let input = select_client_task_plan_input(graph, 0, Some(receiver)).unwrap()
+  assert_eq((input.declaration, input.destination_port), ("prior", "input_0"))
+  assert_true(
+    select_client_task_plan_input(
+      client_effect_program_view(prepare(document)).graph,
+      0,
+      Some(receiver),
+    )
+    is Err(InvalidEdge),
+  )
+  let manifests = run_materials_manifests()
+  let codec = client_standard_pure_compilation_limits()
+  let sequence = run_materials_limits().sequence
+  let measured = measure_prepared_client_effect_compilation_construction(
+    { selection, normalization: None, sequence, },
+    manifests,
+    codec,
+  ).unwrap()
+  let geometry = client_effect_compilation_construction_geometry(measured)
+  let compiled = issue_selected_client_effect_compilation(
+    selection,
+    manifests,
+    sequence,
+    codec.max_facts,
+    codec.max_witnesses,
+    codec.max_wire_bytes,
+    codec.max_nodes,
+    codec.max_depth,
+    None,
+    geometry.executable_plan,
+  ).unwrap()
+  let plan = parse_plan_identity_value(
+    compiled.compiled.plan.plan.wire,
+    codec.max_wire_bytes,
+    codec.max_nodes,
+    codec.max_depth,
+  ).unwrap()
+  let edges = @canonical.object_field(plan, "data_edges").unwrap()
+  assert_compilation_geometry_covers(geometry.edges, edges)
+  let roots = @canonical.object_field(plan, "root_refs").unwrap()
+  assert_compilation_geometry_covers(geometry.roots, roots)
+  let content = compiled.compiled.serialization.unwrap()
+  let node = content.output.node_id
+  let port = content.output.output_port
+  let edges = @canonical.stringify_value(
+    edges,
+    codec.max_wire_bytes,
+    codec.max_nodes,
+    codec.max_depth,
+  )
+  assert_true(
+    edges.contains("\"to\":{\"node_id\":\"" + node + "\",\"port\":\"input_0\"}"),
+  )
+  assert_false(edges.contains("\"port\":\"prior\""))
+  let roots = @canonical.stringify_value(
+    roots,
+    codec.max_wire_bytes,
+    codec.max_nodes,
+    codec.max_depth,
+  )
+  assert_true(
+    roots.contains(
+      "\"name\":\"save\",\"ref\":{\"node_id\":\"" +
+      node +
+      "\",\"port\":\"" +
+      port +
+      "\"},\"role\":\"effect_result\"",
+    ),
+  )
+  let ordered = prepare(
+    document.replace(
+      old="\"preserve_order\":true",
+      new="\"order_by\":[{\"field\":\"id\",\"dir\":\"asc\"}]",
+    ),
+  )
+  let ordered = select_client_effect_compiler(ordered, None, [], policy).unwrap()
+  guard ordered.content is CompilerContent(selected) else {
+    fail("Missing checked ordered Content output")
+  }
+  assert_true(selected.result_receiver is None)
+  assert_true(
+    issue_client_serialization_effect_component(
+      ordered.program,
+      selected,
+      sequence,
+      codec.max_wire_bytes,
+      codec.max_nodes,
+      codec.max_depth,
+    )
+    is Err(Generation(Input(ExternalInput))),
   )
 }
 

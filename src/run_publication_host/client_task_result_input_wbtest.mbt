@@ -107,6 +107,7 @@ test "checked Result dependency refuses foreign Carrier and contract identities"
   for index in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, index).unwrap()
     if @strategy_view.graph_result_input_port(graph, index) is Ok(Some(_)) {
+      let input = select_client_task_plan_input(graph, index, None).unwrap()
       let source = issue_prepared_client_task_fragment(
         prepared,
         @strategy.data_edge_producer(edge),
@@ -124,7 +125,7 @@ test "checked Result dependency refuses foreign Carrier and contract identities"
         ] {
         assert_true(
           issue_client_task_result_input_projection(
-            graph, index, foreign, 1000000, 100000, 100,
+            input, foreign, 1000000, 100000, 100,
           )
           is Err(ContractMismatch),
         )

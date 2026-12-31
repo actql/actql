@@ -17,23 +17,50 @@ fn client_task_result_input_output(port : @results.ResultPort) -> String {
 }
 
 ///|
-fn client_task_result_input_projection_port(
+priv struct ClientTaskPlanInput {
+  index : Int32
+  edge : @strategy.DataEdge
+  declaration : String
+  destination_port : String
+  carrier : @carrier.Carrier
+  projection : @results.ResultPort?
+}
+
+///|
+/// Keep the checked edge label for suffix consumers. Only the corresponding
+/// Result edge of a directly supplied Content barrier uses its operand port.
+fn select_client_task_plan_input(
   graph : @strategy.CheckedDAG,
   index : Int32,
-) -> Result[@results.ResultPort?, ClientTaskPlanGraphIssue] {
-  @strategy_view.graph_result_input_port(graph, index)
-  .map_err(_ => ClientTaskPlanGraphIssue::InvalidEdge)
-  .map(port => {
-    port.filter(port => {
-      let projection = @pipeline.publication_projection(
-        @results.port_publication(port),
-      )
-      !client_result_port_preserves_output(
-        port,
-        @relation.input_schema(projection),
-      )
-    })
+  receiver : ClientContentResultReceiver?,
+) -> Result[ClientTaskPlanInput, ClientTaskPlanGraphIssue] {
+  guard @strategy.graph_data_at(graph, index) is Some(edge) &&
+    client_task_edge_input(graph, edge) is Some((declaration, carrier)) else {
+    return Err(InvalidEdge)
+  }
+  let result = match @strategy_view.graph_result_input_port(graph, index) {
+    Ok(port) => port
+    Err(_) => return Err(InvalidEdge)
+  }
+  let destination_port = if result is Some(_) &&
+    receiver is Some(original) &&
+    @strategy.data_edge_consumer(edge) == original.task &&
+    @strategy.data_edge_input(edge) == original.slot {
+    guard physical_equal(original.graph, graph) else { return Err(InvalidEdge) }
+    client_task_input_label(0)
+  } else {
+    declaration
+  }
+  let projection = result.filter(port => {
+    let projection = @pipeline.publication_projection(
+      @results.port_publication(port),
+    )
+    !client_result_port_preserves_output(
+      port,
+      @relation.input_schema(projection),
+    )
   })
+  Ok({ index, edge, declaration, destination_port, carrier, projection, })
 }
 
 ///|
@@ -74,18 +101,14 @@ fn[P, C] emit_client_task_result_input_parts(
 
 ///|
 fn issue_client_task_result_input_projection(
-  graph : @strategy.CheckedDAG,
-  index : Int32,
+  input : ClientTaskPlanInput,
   source : ClientTaskFragmentNode,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientTaskResultInputProjection?, ClientTaskPlanGraphIssue] {
-  let port = match client_task_result_input_projection_port(graph, index) {
-    Ok(Some(port)) => port
-    Ok(None) => return Ok(None)
-    Err(issue) => return Err(issue)
-  }
+  guard input.projection is Some(port) else { return Ok(None) }
+  let node_id = client_compilation_result_input_node_id(input.index)
   let projection = @pipeline.publication_projection(
     @results.port_publication(port),
   )
@@ -105,7 +128,6 @@ fn issue_client_task_result_input_projection(
     is Some(("relation", output_cid)) else {
     return Err(ContractMismatch)
   }
-  let node_id = client_compilation_result_input_node_id(index)
   try {
     let pipeline_writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
     emit_client_result_projection_pipeline(pipeline_writer, port)
@@ -163,17 +185,12 @@ fn issue_client_task_result_input_projection(
 ///|
 /// Size the same checked dependency projection used by construction.
 fn measure_client_task_result_input_projection(
-  graph : @strategy.CheckedDAG,
-  index : Int32,
+  input : ClientTaskPlanInput,
   source_node : String,
   source_port : String,
 ) -> Result[(ClientResultGraphConstruction, String)?, ClientTaskPlanGraphIssue] {
-  let port = match client_task_result_input_projection_port(graph, index) {
-    Ok(Some(port)) => port
-    Ok(None) => return Ok(None)
-    Err(issue) => return Err(issue)
-  }
-  let node_id = client_compilation_result_input_node_id(index)
+  guard input.projection is Some(port) else { return Ok(None) }
+  let node_id = client_compilation_result_input_node_id(input.index)
   let output = client_task_result_input_output(port)
   try {
     let writer = @encode.measuring_writer(2147483647, 2147483647, 2147483647)

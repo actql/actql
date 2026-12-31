@@ -518,17 +518,25 @@ fn measure_prepared_client_compilation_construction_owned(
     profiles.push(profile)
   }
   try {
+    let result_receiver = match compiler_content {
+      CompilerContent(selected) => selected.result_receiver
+      _ => None
+    }
     for index in 0..<@strategy.graph_data_count(graph) {
-      guard @strategy.graph_data_at(graph, index) is Some(edge) &&
-        outputs.get(@strategy.data_edge_producer(edge))
+      let input = match
+        select_client_task_plan_input(graph, index, result_receiver) {
+        Ok(input) => input
+        Err(issue) => return Err(TaskGraph(issue))
+      }
+      let edge = input.edge
+      guard outputs.get(@strategy.data_edge_producer(edge))
         is Some((source_node, source_port, source_carrier)) &&
-        inputs.get(@strategy.data_edge_consumer(edge)) is Some(destination) &&
-        client_task_edge_input(graph, edge) is Some((input_name, _)) else {
+        inputs.get(@strategy.data_edge_consumer(edge)) is Some(destination) else {
         return Err(TaskGraph(InvalidEdge))
       }
       let projection = match
         measure_client_task_result_input_projection(
-          graph, index, source_node, source_port,
+          input, source_node, source_port,
         ) {
         Ok(value) => value
         Err(issue) => return Err(TaskGraph(issue))
@@ -539,14 +547,18 @@ fn measure_prepared_client_compilation_construction_owned(
           projections.push(projection)
           graph_nodes.push(unknown_client_compilation_geometry(projection.node))
           graph_edges.push(unknown_client_compilation_geometry(projection.edge))
-          (client_compilation_result_input_node_id(index), port)
+          (client_compilation_result_input_node_id(input.index), port)
         }
       }
       let mut redirected = false
       for left in client_task_lookup_left_consumers(bindings, edge) {
         graph_edges.push(
           measure_client_task_graph_edge(
-            source_carrier, source_node, source_port, left, input_name,
+            source_carrier,
+            source_node,
+            source_port,
+            left,
+            input.destination_port,
           ),
         )
         redirected = true
@@ -554,7 +566,11 @@ fn measure_prepared_client_compilation_construction_owned(
       if !redirected {
         graph_edges.push(
           measure_client_task_graph_edge(
-            source_carrier, source_node, source_port, destination, input_name,
+            source_carrier,
+            source_node,
+            source_port,
+            destination,
+            input.destination_port,
           ),
         )
       }
@@ -562,7 +578,7 @@ fn measure_prepared_client_compilation_construction_owned(
         selected.task == @strategy.data_edge_consumer(edge) &&
         content_inputs is Some(external) {
         for (name, destination, port) in external {
-          if name == input_name {
+          if name == input.declaration {
             graph_edges.push(
               measure_client_content_graph_edge(
                 (source_node, source_port, source_carrier),

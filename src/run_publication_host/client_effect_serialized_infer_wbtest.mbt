@@ -306,8 +306,9 @@ test "original Effect compilation retains Content and Model components and their
   for index in 0..<@strategy.graph_data_count(checked) {
     let edge = @strategy.graph_data_at(checked, index).unwrap()
     let source = outputs[@strategy.data_edge_producer(edge)]
+    let input = select_client_task_plan_input(checked, index, None).unwrap()
     let projection = issue_client_task_result_input_projection(
-      checked, index, source, 1000000, 100000, 100,
+      input, source, 1000000, 100000, 100,
     ).unwrap()
     if projection is Some(projection) {
       expected.push(identity(projection.node))
