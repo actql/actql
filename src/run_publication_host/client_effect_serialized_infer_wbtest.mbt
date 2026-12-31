@@ -155,34 +155,48 @@ test "original Effect Infer KEEP retains the authentic Content producer edge" {
 test "original Effect compilation retains Content and Model components and their input edge" {
   let owner = client_effect_serialized_infer_fixture()
   let occurrence = prepared_client_effect_infer_occurrence(owner).unwrap()
-  assert_eq(client_infer_occurrence_coordinates(occurrence), (1, 1, 3))
+  let prepared = occurrence.owner
+  let checked = prepared_client_graph(prepared)
+  let (model_task, stage, model_step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  guard prepared_client_effect_serialization_occurrences(owner)
+    is [(content_task, content_step)] else {
+    fail("Expected one checked Content occurrence")
+  }
+  let content_interval = @strategy.graph_task_interval(checked, content_task).unwrap()
+  let model_interval = @strategy.graph_task_interval(checked, model_task).unwrap()
+  assert_eq((content_interval.unit, model_interval.unit), (stage, stage))
+  assert_eq(
+    (content_interval.first, content_interval.end),
+    (content_step, content_step + 1),
+  )
+  assert_eq(
+    (model_interval.first, model_interval.end),
+    (model_step, model_step + 1),
+  )
+  assert_true(content_task < model_task)
+  assert_eq(
+    client_infer_input_content_coordinates(occurrence),
+    Some((content_task, content_step)),
+  )
+  let limits = run_materials_limits().sequence
   let execution = client_infer_graph_test_execution(
-    occurrence.owner,
+    prepared,
     occurrence=Some(occurrence),
   )
   let component = issue_installed_client_composed_infer_plan_graph(
-    occurrence,
-    execution,
-    run_materials_limits().sequence,
-    1000000,
-    100000,
-    100,
+    occurrence, execution, limits, 1000000, 100000, 100,
   ).unwrap()
-  let content = component.serialization.unwrap()
-  assert_eq((content.task, content.step), (1, 1))
-  assert_true(physical_equal(content.owner, occurrence.owner))
-  assert_true(
-    physical_equal(
-      @lower.serialization_owner(content.barrier),
-      occurrence.preparation,
-    ),
+  assert_eq(
+    (component.task, component.source_ordinal),
+    (model_task, model_step),
   )
-  assert_false(component.input.node_id == content.input.node_id)
   assert_true(component.graph.transformations.is_empty())
   let compilation = issue_prepared_client_effect_compilation(
     owner,
     run_materials_manifests(),
-    run_materials_limits().sequence,
+    limits,
     1000,
     10000,
     1000000,
@@ -193,47 +207,183 @@ test "original Effect compilation retains Content and Model components and their
   ).unwrap()
   assert_true(physical_equal(compilation.owner, owner))
   assert_true(physical_equal(compilation.compiled.infer.unwrap(), component))
-  assert_true(
-    physical_equal(compilation.compiled.serialization.unwrap(), content),
+  let content = compilation.compiled.serialization.unwrap()
+  assert_eq(
+    client_serialization_plan_graph_coordinates(content),
+    (content_task, content_step),
   )
-  let task_graph = issue_client_task_plan_graph(
-    occurrence.owner,
-    run_materials_limits().sequence,
-    1000000,
-    100000,
-    100,
-    true,
-    [("save", 2)],
-    infer=Some(component),
-  ).unwrap()
-  let graph = parse_plan_identity_value(task_graph.wire, 1000000, 100000, 100).unwrap()
-  guard @canonical.object_field(graph, "data_edges")
-    is Some(@canonical.Array(edges)) else {
-    fail("Combined checked graph edges")
-  }
-  let mut external = 0
-  for edge in @canonical.array_values(edges) {
-    let from = @canonical.object_field(edge, "from").unwrap()
-    let to = @canonical.object_field(edge, "to").unwrap()
-    if @canonical.object_field(from, "node_id")
-      is Some(@canonical.String("task_0")) {
-      external += 1
-      assert_true(
-        @canonical.object_field(to, "node_id") is Some(@canonical.String(id)) &&
-        id == content.input.node_id,
-      )
-      assert_true(
-        @canonical.object_field(to, "port") is Some(@canonical.String("rows")),
-      )
-    }
-  }
-  assert_eq(external, 1)
+  assert_true(physical_equal(content.owner, prepared))
+  assert_true(
+    physical_equal(
+      @lower.serialization_owner(content.barrier),
+      @strategy.graph_task_owner(checked, content_task).unwrap(),
+    ),
+  )
+  assert_false(component.input.node_id == content.input.node_id)
   let plan = parse_plan_identity_value(
     client_task_executable_plan_wire(compilation.compiled.plan),
     1000000,
     100000,
     100,
   ).unwrap()
+  // Build the expected AoA inventory from the original checked Tasks and
+  // their Result ports, independently of the executable Plan's node array.
+  let identity = (node : @canonical.CanonicalValue) => {
+    guard @canonical.object_field(node, "node_id")
+      is Some(@canonical.String(id)) &&
+      @canonical.object_field(node, "logical_cid")
+      is Some(@canonical.String(cid)) else {
+      fail("Missing AoA fragment identity")
+    }
+    (id, cid)
+  }
+  let expected : Array[(String, String)] = []
+  let outputs : Array[ClientTaskFragmentNode] = []
+  for task in 0..<@strategy.graph_task_count(checked) {
+    let (fragment, output) = if task == content_task {
+      (content.input, content.output)
+    } else if task == model_task {
+      (component.input, component.output)
+    } else {
+      let pure = issue_prepared_client_task_fragment(
+        prepared, task, limits, 1000000, 100000, 100,
+      ).unwrap()
+      (pure, pure)
+    }
+    expected.push((fragment.node_id, fragment.logical_cid))
+    outputs.push(output)
+  }
+  guard @canonical.object_field(plan, "root_refs")
+    is Some(@canonical.Array(roots)) else {
+    fail("Missing executable Plan Result ports")
+  }
+  for result in 0..<@strategy.graph_result_count(checked) {
+    let task = @strategy.graph_result_task(checked, result).unwrap()
+    let (node, port, contract, infer_output) = if task == model_task {
+      let (step, node, port, contract) = client_infer_result_producer(
+        occurrence,
+        result,
+        component.result_producers,
+      ).unwrap()
+      (node, port, contract, Some((occurrence, step)))
+    } else {
+      let output = outputs[task]
+      (output.node_id, output.output_port, output.output_contract_cid, None)
+    }
+    let parts = issue_client_result_plan_parts(
+      prepared,
+      result,
+      node,
+      port,
+      contract,
+      1000000,
+      100000,
+      100,
+      infer_output~,
+      serialization_output=if task == content_task {
+        Some(content.barrier)
+      } else {
+        None
+      },
+    ).unwrap()
+    let root = @canonical.stringify_value(parts.root, 1000000, 100000, 100)
+    let mut occurrences = 0
+    for actual in @canonical.array_values(roots) {
+      if @canonical.stringify_value(actual, 1000000, 100000, 100) == root {
+        occurrences += 1
+      }
+    }
+    assert_eq(occurrences, 1)
+    if parts.transformation is Some((node, _)) {
+      expected.push(identity(node))
+    }
+  }
+  guard @canonical.object_field(plan, "data_edges")
+    is Some(@canonical.Array(edges)) else {
+    fail("Missing executable Plan data edges")
+  }
+  let seen_inputs : Array[Int32] = []
+  for index in 0..<@strategy.graph_data_count(checked) {
+    let edge = @strategy.graph_data_at(checked, index).unwrap()
+    let source = outputs[@strategy.data_edge_producer(edge)]
+    let projection = issue_client_task_result_input_projection(
+      checked, index, source, 1000000, 100000, 100,
+    ).unwrap()
+    if projection is Some(projection) {
+      expected.push(identity(projection.node))
+    }
+    let consumer = @strategy.data_edge_consumer(edge)
+    let destination = if consumer == content_task {
+      content.input
+    } else if consumer == model_task {
+      component.input
+    } else {
+      continue
+    }
+    assert_false(seen_inputs.contains(consumer))
+    seen_inputs.push(consumer)
+    let (to_port, _) = client_task_edge_input(checked, edge).unwrap()
+    let (from_node, from_port) = match projection {
+      Some(value) => (value.node_id, value.output_port)
+      None => (source.node_id, source.output_port)
+    }
+    let mut matches = 0
+    for actual in @canonical.array_values(edges) {
+      let from = @canonical.object_field(actual, "from").unwrap()
+      let to = @canonical.object_field(actual, "to").unwrap()
+      if @canonical.object_field(from, "node_id") is Some(@canonical.String(id)) &&
+        id == from_node &&
+        @canonical.object_field(from, "port") is Some(@canonical.String(port)) &&
+        port == from_port &&
+        @canonical.object_field(to, "node_id") is Some(@canonical.String(id)) &&
+        id == destination.node_id &&
+        @canonical.object_field(to, "port") is Some(@canonical.String(port)) &&
+        port == to_port {
+        matches += 1
+      }
+    }
+    assert_eq(matches, 1)
+  }
+  assert_true(seen_inputs.contains(content_task))
+  assert_true(seen_inputs.contains(model_task))
+  guard @canonical.object_field(plan, "nodes") is Some(@canonical.Array(nodes)) else {
+    fail("Missing executable Plan nodes")
+  }
+  let actual = []
+  let seen : Map[String, Unit] = Map([])
+  for node in @canonical.array_values(nodes) {
+    if @canonical.object_field(node, "kind")
+      is Some(@canonical.String("aoa_fragment")) {
+      let (id, cid) = identity(node)
+      assert_false(seen.contains(id))
+      seen[id] = ()
+      actual.push((id, cid))
+    }
+  }
+  assert_eq(actual, expected)
+  let preimage = expected.map(pair => {
+    Json::object({
+      "logical_cid": Json::string(pair.1),
+      "node_id": Json::string(pair.0),
+    })
+  })
+  let expected_cid = @canonical.cid_value(
+    @canonical.from_json(Json::array(preimage), 100000, 100, 1000000),
+    1000000,
+    100000,
+    100,
+  )
+  let compiled = parse_plan_identity_value(
+    @publication.publication_contract_json(compilation.compiled.compiled_plan),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  assert_true(
+    @canonical.object_field(compiled, "aoa_logical_cid")
+    is Some(@canonical.String(cid)) &&
+    cid == expected_cid,
+  )
   let expected_profiles = "[{\"contract_cid\":\"" +
     @environment.compiler_inference_barrier_contract_cid() +
     "\",\"profile_id\":\"actql-infer/0.1\"},{\"contract_cid\":\"" +
