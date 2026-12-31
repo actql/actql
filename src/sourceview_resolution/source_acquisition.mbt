@@ -128,20 +128,50 @@ pub fn source_acquisition_unary_steps(
   value : SourceAcquisition,
   max_work : Int32,
 ) -> Result[Array[Int32], SourceAcquisitionIssue] {
+  source_acquisition_unary_chain(value, max_work).map(chain => chain.steps)
+}
+
+///|
+pub(all) enum SourceUnaryBoundary {
+  EndOfSourceChain
+  SharedSourceTarget
+  SourceHostOperation
+}
+
+///|
+pub struct SourceUnaryChain {
+  steps : Array[Int32]
+  boundary : SourceUnaryBoundary
+}
+
+///|
+/// Report the reason at the exact target that stopped the unique chain.
+pub fn source_acquisition_unary_chain(
+  value : SourceAcquisition,
+  max_work : Int32,
+) -> Result[SourceUnaryChain, SourceAcquisitionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }
   let uses = value.owner.uses
-  guard pipeline_use_count(uses, value.source_index) == Some(1) &&
+  let count = pipeline_use_count(uses, value.source_index).unwrap_or(0)
+  if count > 1 {
+    return Ok({ steps: [], boundary: SharedSourceTarget, })
+  }
+  guard count == 1 &&
     pipeline_use_at(uses, value.source_index, 0)
     is Some(StepInput(first, Primary)) else {
-    return Ok([])
+    let boundary = match pipeline_use_at(uses, value.source_index, 0) {
+      Some(ResultInput(_)) | None => EndOfSourceChain
+      _ => SourceHostOperation
+    }
+    return Ok({ steps: [], boundary, })
   }
   let count = @pipeline.step_count(value.pipeline)
   if count > max_work {
     return Err(WorkLimit)
   }
-  // -1 is unconsumed, -2 has multiple consumers or is used by a Result.
+  // -1 ends the chain, -2 shares the output between consumers or a Result.
   let next = Array::make(count, -1)
   let mut remaining = max_work - count
   for i in 0..<count {
@@ -169,7 +199,8 @@ pub fn source_acquisition_unary_steps(
   remaining -= result_count
   for i in 0..<result_count {
     if @results.target(@results.result_at(results, i).unwrap())
-      is @pipeline.Step(index) {
+      is @pipeline.Step(index) &&
+      next[index] != -1 {
       next[index] = -2
     }
   }
@@ -192,5 +223,12 @@ pub fn source_acquisition_unary_steps(
     target = @pipeline.Step(index)
     index = next[index]
   }
-  Ok(prefix)
+  let boundary = if index == -2 {
+    SharedSourceTarget
+  } else if index >= 0 {
+    SourceHostOperation
+  } else {
+    EndOfSourceChain
+  }
+  Ok({ steps: prefix, boundary, })
 }

@@ -223,16 +223,13 @@ fn compile_native_filter_select_base(
           expression: limits.expressions,
         },
       )
-      is Ok(assessment) &&
-      assessment.operations.length() >= 2 else {
+      is Ok(assessment) else {
       return Err(UnsupportedShape)
     }
-    for index in 0..<2 {
-      match assessment.operations[index].decision {
-        Exact => ()
-        Residual(reason) => return Err(Pushdown(reason))
-        Prefilter => return Err(Pushdown(SemanticMismatch))
-      }
+    match @planning.checked_filter_select_receipt(assessment) {
+      Ok(_) => ()
+      Err(MissingFilterSelect) => return Err(UnsupportedShape)
+      Err(FilterSelectResidual(reason)) => return Err(Pushdown(reason))
     }
   }
   // Imports and returned columns have different physical mappings. Only the

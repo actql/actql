@@ -429,6 +429,8 @@ pub fn source_acquisition_route(SourceAcquisition, Int32) -> Result[SourceAcquis
 
 pub fn source_acquisition_source_index(SourceAcquisition) -> Int32
 
+pub fn source_acquisition_unary_chain(SourceAcquisition, Int32) -> Result[SourceUnaryChain, SourceAcquisitionIssue]
+
 pub fn source_acquisition_unary_steps(SourceAcquisition, Int32) -> Result[Array[Int32], SourceAcquisitionIssue]
 
 pub fn source_acquisition_work(SourceAcquisition) -> Int32
@@ -875,6 +877,17 @@ pub(all) enum SourceAcquisitionRoute {
 pub(all) enum SourceAcquisitionRouteIssue {
   QueryShape(QueryAcquisitionIssue)
   SourceInput(SourceAcquisitionIssue)
+}
+
+pub(all) enum SourceUnaryBoundary {
+  EndOfSourceChain
+  SharedSourceTarget
+  SourceHostOperation
+}
+
+pub struct SourceUnaryChain {
+  steps : Array[Int32]
+  boundary : SourceUnaryBoundary
 }
 
 #derive(Eq, @debug.Debug)

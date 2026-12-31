@@ -62,7 +62,6 @@ pub fn compile_native_source_order(
         name_bytes: limits.max_sql_bytes,
         expression: limits.expressions,
       },
-      ordered_read=true,
     )
     is Ok(assessment) else {
     return Err(UnsupportedShape)

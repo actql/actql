@@ -100,6 +100,7 @@ fn prepare_retained_task_projection_owned(
     targets,
     input_counts: selected.map(index => original.input_counts[index]),
     task_extents: selected.map(index => original.task_extents[index]),
+    source_decisions: SourceDecisionsPending,
     data: data.map(edge => { ..edge, consumer: task, }),
     serialization_models: original.serialization_models,
     supplied_slots: [],

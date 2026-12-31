@@ -1637,6 +1637,7 @@ fn expand_internal_carrier_tasks_with_work(
     task_extents,
     data,
     supplied_slots,
+    source_decisions: SourceDecisionsPending,
     control,
     operations,
     numeric,

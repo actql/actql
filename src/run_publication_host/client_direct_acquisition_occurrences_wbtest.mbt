@@ -323,6 +323,28 @@ test "preconsumer Direct coverage keeps original joined inputs while later keyed
   let prepared = first.owner
   let selected = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
   assert_eq(client_direct_acquisition_occurrence_count(selected), 2)
+  let checked = @strategy.graph_program(prepared.graph)
+  let mut keyed = 0
+  for index in 0..<@checked.source_execution_count(checked) {
+    let check = @checked.source_execution_at(checked, index).unwrap()
+    if @checked.source_execution_kind(check) is @checked.KeyedRequest(_) {
+      keyed += 1
+      let subject = @checked.source_execution_subject(check)
+      let requests = @context.program_identity_stage_requests(
+        subject.owner,
+        subject.stage,
+      ).unwrap()
+      assert_true(
+        @acquisition.derive_source_acquisition(requests, subject.input, 1000000)
+        is Err(UnsupportedMode),
+      )
+      assert_true(
+        @acquisition.derive_query_acquisition(requests, subject.input, 1000000)
+        is Err(UnsupportedShape),
+      )
+    }
+  }
+  assert_eq(keyed, 1)
   assert_true(client_direct_source_input_coverage(prepared, selected, 2, true))
   assert_false(
     client_direct_source_input_coverage(prepared, selected, 2, false),
@@ -374,6 +396,116 @@ test "Direct input routes keep each receiving port distinct from query completio
     assert_true(graph.is_capture_task(query))
     assert_false(graph.is_capture_task(whole))
     assert_eq(@strategy.graph_captured_prefix(graph), whole)
+    let checked = @strategy.graph_program(graph)
+    let pushdown : @planning.SourcePushdownLimits = {
+      work: 1000,
+      bindings: 100,
+      name_bytes: 1000,
+      expression: {
+        max_work: 1000,
+        max_nodes: 100,
+        max_depth: 10,
+        max_literal_nodes: 100,
+        max_literal_text_bytes: 1000,
+      },
+    }
+    let query_input = prepare_client_source_acquisition(prepared, query, 0).unwrap()
+    let query_assessment = @planning.assess_checked_source_pushdown(
+      query_input,
+      @strategy.graph_task_owner(graph, query).unwrap(),
+      None,
+      pushdown,
+    ).unwrap()
+    let whole_assessment = @planning.assess_checked_source_pushdown(
+      port,
+      @strategy.graph_task_owner(graph, whole).unwrap(),
+      None,
+      pushdown,
+    ).unwrap()
+    let selections : Array[@strategy_view.SourceDecisionInput] = []
+    for index in 0..<@checked.source_execution_count(checked) {
+      let original = @checked.source_execution_at(checked, index).unwrap()
+      if physical_equal(original, direct.checks[query]) {
+        selections.push({
+          occurrence: index,
+          original,
+          read_plan: QueryRead(capture, query_assessment),
+        })
+      }
+      if physical_equal(original, direct.checks[whole]) {
+        selections.push({
+          occurrence: index,
+          original,
+          read_plan: OriginalRead(port, whole_assessment),
+        })
+      }
+    }
+    assert_eq(selections.length(), 2)
+    for input_order in [selections, [selections[1], selections[0]]] {
+      let bound = @strategy_view.bind_source_decisions(
+        graph,
+        input_order[:],
+        1000000,
+      ).unwrap()
+      assert_true(@strategy_view.graph_has_original_task_bindings(bound, graph))
+      assert_true(
+        graph.bound_source_decisions()
+        is Err(@strategy_view.SourceDecisionsNotBound),
+      )
+      assert_true(
+        @strategy_view.bind_source_decisions(bound, input_order[:], 1000000)
+        is Err(@strategy_view.SourceDecisionsAlreadyBound),
+      )
+      let decisions = bound.bound_source_decisions().unwrap()
+      assert_eq(decisions.receiving(query).unwrap().to_owned(), [query])
+      assert_eq(decisions.receiving(whole).unwrap().to_owned(), [whole])
+      assert_true(decisions.receiving(2) is None)
+      let query_plan = decisions.at(query).unwrap()
+      let whole_plan = decisions.at(whole).unwrap()
+      assert_true(physical_equal(query_plan.original, direct.checks[query]))
+      assert_true(physical_equal(whole_plan.original, direct.checks[whole]))
+      assert_eq(query_plan.prefilter, None)
+      assert_true(
+        query_plan.stopped_by is @planning.Residual(ImplementationUnavailable),
+      )
+      assert_true(
+        query_plan.delivery is @strategy_view.Completed(target, prefix) &&
+        target.task == query &&
+        target.target == @pipeline.Step(1) &&
+        prefix.at_source is None &&
+        prefix.at_receipt == 1,
+      )
+      guard whole_plan.delivery is @strategy_view.Supply(slots) else {
+        fail("whole input must retain original receiving slots")
+      }
+      assert_eq(slots.length(), 1)
+      assert_true(physical_equal(slots[0], graph.supplied_slots_at(0).unwrap()))
+      assert_eq(slots[0].consumer, whole)
+      assert_eq(query_plan.residual_unary_steps().to_owned(), [])
+      assert_eq(whole_plan.residual_unary_steps().to_owned(), [0])
+    }
+    assert_true(
+      @strategy_view.bind_source_decisions(graph, selections[:1], 1000000)
+      is Err(@strategy_view.MissingSourceDecision(_)),
+    )
+    let duplicates = [selections[0], selections[0]]
+    assert_true(
+      @strategy_view.bind_source_decisions(graph, duplicates[:], 1000000)
+      is Err(@strategy_view.DuplicateSourceDecision(_)),
+    )
+    assert_true(
+      @strategy_view.bind_source_decisions(
+        prepared.graph,
+        selections[:],
+        1000000,
+      )
+      is Err(@strategy_view.ForeignSourcePort(_)),
+    )
+    let wrong_kind = [{ ..selections[0], read_plan: KeyedRead, }, selections[1]]
+    assert_true(
+      @strategy_view.bind_source_decisions(graph, wrong_kind[:], 1000000)
+      is Err(@strategy_view.ForeignSourcePort(_)),
+    )
     let (source, identity, requirement, observation, logical) = pure_three_source_capture(
       prepared,
       query,

@@ -16,9 +16,12 @@ pub struct SourcePushdownAssessment {
 
 ///|
 pub struct CheckedSourcePushdown {
-  operations : Array[SourcePushdownAssessment]
+  priv source : @acquisition.SourceAcquisition
+  priv owner : @lower.BoundPrepared
+  priv unary_chain : @acquisition.SourceUnaryChain
+  operations : ArrayView[SourcePushdownAssessment]
   required_columns : Array[@schema.FieldName]
-  priv ordered : @query.OrderedSourceSteps?
+  priv ordered : CheckedOrderedSourceTake?
 }
 
 ///|
@@ -28,6 +31,86 @@ pub struct CheckedOrderedSourceTake {
   output_step : Int32
   count : Int64
   offset : Int64
+}
+
+///|
+pub(all) enum SourceDecisionStop {
+  EndOfChain
+  SharedInput
+  HostOperation
+  RecheckPrefilter
+  LookupBoundary
+  Residual(@environment.PushdownResidualReason)
+}
+
+///|
+pub fn CheckedSourcePushdown::matches_owner(
+  self : Self,
+  owner : @lower.BoundPrepared,
+) -> Bool {
+  physical_equal(self.owner, owner)
+}
+
+///|
+pub fn CheckedSourcePushdown::matches_source(
+  self : Self,
+  source : @acquisition.SourceAcquisition,
+) -> Bool {
+  physical_equal(self.source, source)
+}
+
+///|
+pub fn CheckedSourcePushdown::matches_query(
+  self : Self,
+  query : @acquisition.QueryAcquisition,
+) -> Bool {
+  physical_equal(
+    @acquisition.source_acquisition_owner(self.source),
+    @acquisition.query_acquisition_owner(query),
+  ) &&
+  @acquisition.source_acquisition_source_index(self.source) ==
+  @acquisition.query_acquisition_source_index(query)
+}
+
+///|
+pub fn CheckedSourcePushdown::original_unary_steps(
+  self : Self,
+) -> ArrayView[Int32] {
+  self.unary_chain.steps[:]
+}
+
+///|
+pub fn CheckedSourcePushdown::query_prefilter(
+  self : Self,
+  query : @acquisition.QueryAcquisition,
+) -> Int32? {
+  guard self.matches_query(query) else { return None }
+  let step = @acquisition.query_acquisition_filter_index(query)
+  if self.operations.any(operation => {
+      operation.step == step &&
+      operation.operation is Filter &&
+      operation.decision is (Exact | Prefilter)
+    }) {
+    Some(step)
+  } else {
+    None
+  }
+}
+
+///|
+pub fn CheckedSourcePushdown::stopped_by(self : Self) -> SourceDecisionStop {
+  for operation in self.operations {
+    match operation.decision {
+      Exact => ()
+      Prefilter => return RecheckPrefilter
+      Residual(reason) => return Residual(reason)
+    }
+  }
+  match self.unary_chain.boundary {
+    EndOfSourceChain => EndOfChain
+    SharedSourceTarget => SharedInput
+    SourceHostOperation => HostOperation
+  }
 }
 
 ///|
@@ -108,8 +191,46 @@ fn ordered_receipt_completed_prefix(
 pub fn checked_ordered_source_take(
   assessment : CheckedSourcePushdown,
 ) -> CheckedOrderedSourceTake? {
-  guard assessment.ordered is Some(steps) &&
-    assessment.operations
+  assessment.ordered
+}
+
+///|
+pub(all) enum FilterSelectReceiptIssue {
+  MissingFilterSelect
+  FilterSelectResidual(@environment.PushdownResidualReason)
+}
+
+///|
+/// A native Query receipt must prove its original Filter and Select. A
+/// prefilter alone is insufficient, even when it preserves all matches.
+pub fn checked_filter_select_receipt(
+  assessment : CheckedSourcePushdown,
+) -> Result[Unit, FilterSelectReceiptIssue] {
+  guard assessment.operations
+    is [
+      { step: 0, operation: Filter, decision: filter, .. },
+      { step: 1, operation: Projection, decision: projection, .. },
+      ..,
+    ] else {
+    return Err(MissingFilterSelect)
+  }
+  for decision in [filter, projection] {
+    match decision {
+      Exact => ()
+      Residual(reason) => return Err(FilterSelectResidual(reason))
+      Prefilter => return Err(FilterSelectResidual(SemanticMismatch))
+    }
+  }
+  Ok(())
+}
+
+///|
+fn collect_checked_ordered_source_take(
+  candidate : @query.OrderedSourceSteps?,
+  operations : Array[SourcePushdownAssessment],
+) -> CheckedOrderedSourceTake? {
+  guard candidate is Some(steps) &&
+    operations
     is [
       {
         step: sort_step,
@@ -160,7 +281,6 @@ pub fn assess_checked_source_pushdown(
   owner : @lower.BoundPrepared,
   capability : SourcePushdownCapability?,
   limits : SourcePushdownLimits,
-  ordered_read~ : Bool = false,
 ) -> Result[CheckedSourcePushdown, QueryPlanningIssue] {
   if limits.work < 0 || limits.bindings < 0 || limits.name_bytes < 0 {
     return Err(InvalidLimits)
@@ -185,17 +305,17 @@ pub fn assess_checked_source_pushdown(
       return Err(ForeignCapability(0))
     }
   }
-  let steps = match
-    @acquisition.source_acquisition_unary_steps(source, limits.work) {
-    Ok(steps) => steps
+  let unary_chain = match
+    @acquisition.source_acquisition_unary_chain(source, limits.work) {
+    Ok(chain) => chain
     Err(InvalidLimits) => return Err(InvalidLimits)
     Err(_) => return Err(PlanningLimit)
   }
-  let ordered = if ordered_read {
-    @query.ordered_source_steps(source, steps)
-  } else {
-    None
-  }
+  // Only a checked, exclusive Sort/Take chain can use ordered receipt
+  // validation. Its two requirements still need exact capability answers
+  // before the assessment supplies an ordered request candidate.
+  let steps = unary_chain.steps
+  let ordered = @query.ordered_source_steps(source, steps)
   let operations = []
   let mut earlier_residual = false
   let mut output = @acquisition.source_acquisition_input(source)
@@ -240,8 +360,11 @@ pub fn assess_checked_source_pushdown(
     operations.push({ step: index, operation, requirement, decision, })
   }
   Ok({
-    operations,
-    ordered,
+    source,
+    owner,
+    unary_chain,
+    operations: operations[:],
+    ordered: collect_checked_ordered_source_take(ordered, operations),
     required_columns: source_pushdown_required_columns(
       pipeline,
       if ordered is Some(_) {

@@ -70,7 +70,6 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
         },
       }),
       limits,
-      ordered_read=true,
     )
     is Ok(assessment) else {
     return None

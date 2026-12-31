@@ -9,6 +9,7 @@ import {
   "actql/actql/pipeline_check_context",
   "actql/actql/pipeline_typing",
   "actql/actql/program_check",
+  "actql/actql/query_planning",
   "actql/actql/relation_results",
   "actql/actql/sourceview_resolution",
   "moonbitlang/core/debug",
@@ -16,6 +17,8 @@ import {
 
 // Values
 pub fn bind_checked_effect_run_dag(CheckedEffectComputationDAG, @effect_program_binding.EffectProgramRunCandidate) -> Result[CheckedEffectRunDAG, CheckedEffectRunIssue]
+
+pub fn bind_source_decisions(CheckedDAG, ArrayView[SourceDecisionInput], Int32) -> Result[CheckedDAG, SourceDecisionIssue]
 
 pub fn checked_effect_computation_graph(CheckedEffectComputationDAG) -> CheckedDAG
 
@@ -173,6 +176,8 @@ pub fn retained_task_projection_target(RetainedTaskProjection) -> @pipeline_typi
 
 pub fn select_checked_source_acquisition_route(CheckedDAG, Int32, @sourceview_resolution.PipelineRequests, Int32, Int32) -> (Result[@sourceview_resolution.SourceAcquisitionRoute, @sourceview_resolution.SourceAcquisitionRouteIssue], Int32)
 
+pub fn source_decision_binding_extent(CheckedDAG, ArrayView[SourceDecisionInput]) -> (Int64, Int64)?
+
 pub fn source_inputs_dag_matches_original(CheckedDAG, CheckedDAG) -> Bool
 
 pub fn task_numeric_observation_family(TaskNumericObservation) -> NumericObservationFamily
@@ -194,7 +199,12 @@ pub fn visit_graph_task_units(CheckedDAG, (Int32, Int32) -> Unit) -> Unit
 // Errors
 
 // Types and methods
+type BoundSourceDecisions
+pub fn BoundSourceDecisions::at(Self, Int32) -> SourceDecision?
+pub fn BoundSourceDecisions::receiving(Self, Int32) -> ArrayView[Int32]?
+
 type CheckedDAG
+pub fn CheckedDAG::bound_source_decisions(Self) -> Result[BoundSourceDecisions, SourceDecisionIssue]
 pub fn CheckedDAG::capture_count(Self) -> Int32
 pub fn CheckedDAG::captured_prefix_value(Self) -> Int32
 pub fn CheckedDAG::control_at(Self, Int32) -> ControlEdge?
@@ -315,6 +325,12 @@ pub(all) enum CheckedTaskReferenceIssue {
   ReferenceLimit
 }
 
+pub struct CompletedSourcePort {
+  task : Int32
+  target : @pipeline_typing.Target
+  // private fields
+}
+
 pub struct ControlEdge {
   predecessor : Int32
   consumer : Int32
@@ -373,6 +389,12 @@ pub(all) enum NumericObservationFamily {
   Analytic
 }
 
+pub(all) enum PlannedSourceRead {
+  QueryRead(@sourceview_resolution.QueryAcquisition, @query_planning.CheckedSourcePushdown)
+  OriginalRead(@sourceview_resolution.SourceAcquisition, @query_planning.CheckedSourcePushdown)
+  KeyedRead
+}
+
 pub struct RetainedTaskProjection {
   original : CheckedDAG
   graph : CheckedDAG
@@ -383,6 +405,39 @@ pub struct RetainedTaskProjection {
 
 pub(all) enum RetainedTaskProjectionIssue {
   UnsupportedGraph
+}
+
+pub struct SourceDecision {
+  original : @program_check.SourceExecution
+  delivery : SourceDelivery
+  prefilter : Int32?
+  stopped_by : @query_planning.SourceDecisionStop
+  // private fields
+}
+pub fn SourceDecision::reader(Self) -> @sourceview_resolution.ResolvedInput
+pub fn SourceDecision::residual_unary_steps(Self) -> ArrayView[Int32]
+
+pub(all) struct SourceDecisionInput {
+  occurrence : Int32
+  original : @program_check.SourceExecution
+  read_plan : PlannedSourceRead
+}
+
+pub(all) enum SourceDecisionIssue {
+  SourceDecisionInvalidLimits
+  SourceDecisionWorkLimit
+  SourceDecisionsNotBound
+  SourceDecisionsAlreadyBound
+  ForeignSourceDecision(Int32)
+  DuplicateSourceDecision(Int32)
+  MissingSourceDecision(Int32)
+  ForeignSourcePort(Int32)
+}
+
+pub enum SourceDelivery {
+  Completed(CompletedSourcePort, @query_planning.CompletedPrefix)
+  Supply(ArrayView[LocalInputSlot])
+  Lookup(LocalInputSlot, @program_check.KeyedExecution, @sourceview_resolution.KeyedSourceFacts)
 }
 
 pub enum TaskExtent {

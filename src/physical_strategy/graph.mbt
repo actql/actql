@@ -52,6 +52,7 @@ struct CheckedDAG {
   task_extents : Array[TaskExtent]
   data : Array[DataEdge]
   supplied_slots : Array[LocalInputSlot]
+  source_decisions : SourceDecisionState
   control : Array[ControlEdge]
   operations : Array[Array[TaskOperationRequirement]]
   numeric : Array[Array[TaskNumericObservation]]
@@ -924,6 +925,7 @@ fn prepare_checked_logical_dag_owned(
     task_extents: Array::make(count, Stage),
     data,
     supplied_slots,
+    source_decisions: SourceDecisionsPending,
     control,
     operations,
     numeric,
@@ -1109,6 +1111,7 @@ pub fn prepare_source_acquisition_task_projection(
     task_extents: [graph.task_extents[task]],
     data: [],
     supplied_slots: [],
+    source_decisions: SourceDecisionsPending,
     control: [],
     operations: [graph.operations[task]],
     numeric: [graph.numeric[task]],

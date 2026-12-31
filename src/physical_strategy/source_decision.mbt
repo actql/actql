@@ -1,0 +1,549 @@
+///|
+/// The output to be supplied after its original attempt verifies completion.
+pub struct CompletedSourcePort {
+  task : Int32
+  target : @pipeline.Target
+  priv chain_index : Int32
+}
+
+///|
+/// Physical placement of one acquisition. Supply can feed several checked
+/// ports without duplicating the acquisition or its owner. Lookup delivers to
+/// one checked Join on the original left dependency.
+pub enum SourceDelivery {
+  Completed(CompletedSourcePort, @planning.CompletedPrefix)
+  Supply(ArrayView[LocalInputSlot])
+  Lookup(LocalInputSlot, @checked.KeyedExecution, @acquisition.KeyedSourceFacts)
+}
+
+///|
+/// One original occurrence. The provider prefilter is only a candidate
+/// reduction; it never removes the authored Filter from receipt/Host work.
+/// A decision carries no physical connection or permission to read.
+pub struct SourceDecision {
+  original : @checked.SourceExecution
+  delivery : SourceDelivery
+  priv source_chain : ArrayView[Int32]
+  prefilter : Int32?
+  stopped_by : @planning.SourceDecisionStop
+}
+
+///|
+/// The original execution requirements, independent of the delivery port.
+/// The RowRun's verified receipt and attempt are separate from this plan.
+pub(all) enum PlannedSourceRead {
+  QueryRead(@acquisition.QueryAcquisition, @planning.CheckedSourcePushdown)
+  OriginalRead(@acquisition.SourceAcquisition, @planning.CheckedSourcePushdown)
+  KeyedRead
+}
+
+///|
+/// The occurrence index is local to this checked Program. Keeping the nominal
+/// original as well prevents an equal coordinate from satisfying another Plan.
+pub(all) struct SourceDecisionInput {
+  occurrence : Int32
+  original : @checked.SourceExecution
+  read_plan : PlannedSourceRead
+}
+
+///|
+pub(all) enum SourceDecisionIssue {
+  SourceDecisionInvalidLimits
+  SourceDecisionWorkLimit
+  SourceDecisionsNotBound
+  SourceDecisionsAlreadyBound
+  ForeignSourceDecision(Int32)
+  DuplicateSourceDecision(Int32)
+  MissingSourceDecision(Int32)
+  ForeignSourcePort(Int32)
+}
+
+///|
+priv enum SourceDecisionState {
+  SourceDecisionsPending
+  SourceDecisionsReady(BoundSourceDecisions)
+}
+
+///|
+/// A single record per acquisition and a reverse index borrowed by its
+/// receiving Tasks. The index stores ordinal references, never a second read.
+struct BoundSourceDecisions {
+  entries : Array[SourceDecision]
+  by_task : Map[Int32, Array[Int32]]
+}
+
+///|
+/// A fully bound plan with no acquisitions is different from a graph whose
+/// source ports have not yet been bound. Only the former can begin execution.
+pub fn CheckedDAG::bound_source_decisions(
+  self : Self,
+) -> Result[BoundSourceDecisions, SourceDecisionIssue] {
+  match self.source_decisions {
+    SourceDecisionsPending => Err(SourceDecisionsNotBound)
+    SourceDecisionsReady(decisions) => Ok(decisions)
+  }
+}
+
+///|
+pub fn BoundSourceDecisions::at(self : Self, index : Int32) -> SourceDecision? {
+  self.entries.get(index)
+}
+
+///|
+pub fn BoundSourceDecisions::receiving(
+  self : Self,
+  task : Int32,
+) -> ArrayView[Int32]? {
+  self.by_task.get(task).map(entries => entries[:])
+}
+
+///|
+/// Retained and construction bytes for binding the supplied decision set.
+/// Original requests and physical slots are borrowed. The indexed records
+/// also retain the assessed chain that derives each receiving task's suffix.
+pub fn source_decision_binding_extent(
+  graph : CheckedDAG,
+  inputs : ArrayView[SourceDecisionInput],
+) -> (Int64, Int64)? {
+  let entries = inputs.length().to_int64()
+  let mut whole = 0L
+  let mut chains = 0L
+  let mut chain_steps = 0L
+  for input in inputs {
+    match input.read_plan {
+      QueryRead(_, assessment) | OriginalRead(_, assessment) => {
+        chains += 1L
+        chain_steps += assessment.original_unary_steps().length().to_int64()
+      }
+      KeyedRead => ()
+    }
+    if input.read_plan is OriginalRead(_, assessment) {
+      if @planning.checked_ordered_source_take(assessment) is None {
+        whole += 1L
+      }
+    }
+  }
+  let ports = if whole == 0L {
+    0L
+  } else {
+    graph.supplied_slots.length().to_int64()
+  }
+  let links = entries - whole + ports
+  let receivers = Int64::min(graph.owners.length().to_int64(), links)
+  let arrays = 1L + whole + receivers + chains
+  let items = entries + ports + links + chain_steps
+  guard @shape.reference_array_retained_extent(arrays, 8L * arrays + 2L * items)
+    is Some(array) &&
+    @shape.map_retained_extent(1L, 8L + 4L * receivers, receivers) is Some(map) &&
+    @shape.add_collection_construction_extents(array, map) is Some(retained) &&
+    @shape.collection_construction_extent({
+      records: 0L,
+      record_references: 0L,
+      record_words: 0L,
+      reference_arrays: arrays,
+      reference_items: items,
+      scalar_arrays: 0L,
+      scalar_items: 0L,
+      maps: 2L,
+      map_entries: receivers + entries,
+    })
+    is Some(construction) else {
+    return None
+  }
+  // The graph copy, Ready case and table; each decision, its delivery,
+  // checked output/target or borrowed-view wrapper, prefix, stop and prefilter.
+  let headers = 3L + 8L * entries
+  let references = 18L + 13L * entries
+  let words = 3L + 8L * entries
+  guard @execution.preparation_representation_cost({
+      record_headers: retained.record_headers + headers,
+      reference_slots: retained.reference_slots + references,
+      scalar_words: retained.scalar_words + words,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(retained_bytes) &&
+    @execution.preparation_representation_cost({
+      // The bounded binder has one live search/result and work counter.
+      record_headers: construction.record_headers + headers + 12L,
+      reference_slots: construction.reference_slots + references + 12L,
+      scalar_words: construction.scalar_words + words + 16L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(construction_bytes) else {
+    return None
+  }
+  Some((retained_bytes, construction_bytes))
+}
+
+///|
+pub fn SourceDecision::reader(self : Self) -> @acquisition.ResolvedInput {
+  @checked.source_execution_subject(self.original).source
+}
+
+///|
+/// Only the same input's checked unary chain can be shortened by a completed
+/// prefix. The rest of the Task's checked branches remain unchanged. A Lookup
+/// has no unary source prefix, and the Join still consumes both original inputs.
+pub fn SourceDecision::residual_unary_steps(self : Self) -> ArrayView[Int32] {
+  match self.delivery {
+    Completed(port, _) => self.source_chain[port.chain_index + 1:]
+    Supply(_) | Lookup(_, _, _) => self.source_chain
+  }
+}
+
+///|
+/// Bind the complete set against one unchanged graph, then expose its Task
+/// index. Input order cannot choose a winner or change the acquisition order.
+pub fn bind_source_decisions(
+  graph : CheckedDAG,
+  inputs : ArrayView[SourceDecisionInput],
+  max_work : Int32,
+) -> Result[CheckedDAG, SourceDecisionIssue] {
+  if max_work < 0 {
+    return Err(SourceDecisionInvalidLimits)
+  }
+  if graph.source_decisions is SourceDecisionsReady(_) {
+    return Err(SourceDecisionsAlreadyBound)
+  }
+  let work = Ref(max_work)
+  let by_occurrence : Map[Int32, SourceDecisionInput] = Map([])
+  let entries : Array[SourceDecision] = []
+  let by_task : Map[Int32, Array[Int32]] = Map([])
+  try {
+    for input in inputs {
+      carrier_work(work)
+      guard @checked.source_execution_at(graph.program, input.occurrence)
+        is Some(original) &&
+        physical_equal(original, input.original) &&
+        is_source_decision_original(original) else {
+        return Err(ForeignSourceDecision(input.occurrence))
+      }
+      if by_occurrence.contains(input.occurrence) {
+        return Err(DuplicateSourceDecision(input.occurrence))
+      }
+      by_occurrence[input.occurrence] = input
+    }
+    for index in 0..<@checked.source_execution_count(graph.program) {
+      carrier_work(work)
+      let original = @checked.source_execution_at(graph.program, index).unwrap()
+      if !is_source_decision_original(original) {
+        continue
+      }
+      guard by_occurrence.get(index) is Some(input) else {
+        return Err(MissingSourceDecision(index))
+      }
+      guard bind_source_delivery(graph, input, work) is Some(delivery) else {
+        return Err(ForeignSourcePort(index))
+      }
+      let (prefilter, stopped_by, source_chain) = match input.read_plan {
+        QueryRead(query, assessment) =>
+          (
+            assessment.query_prefilter(query),
+            assessment.stopped_by(),
+            assessment.original_unary_steps(),
+          )
+        OriginalRead(_, assessment) =>
+          (None, assessment.stopped_by(), assessment.original_unary_steps())
+        KeyedRead => (None, @planning.LookupBoundary, [])
+      }
+      let entry = entries.length()
+      entries.push({ original, delivery, source_chain, prefilter, stopped_by, })
+      match delivery {
+        Completed(port, _) => index_source_receiver(by_task, port.task, entry)
+        Supply(slots) =>
+          for slot in slots {
+            carrier_work(work)
+            index_source_receiver(by_task, slot.consumer, entry)
+          }
+        Lookup(port, _, _) =>
+          index_source_receiver(by_task, port.consumer, entry)
+      }
+    }
+    Ok({
+      ..graph,
+      source_decisions: SourceDecisionsReady({ entries, by_task, }),
+    })
+  } catch {
+    CarrierWorkStop => Err(SourceDecisionWorkLimit)
+  }
+}
+
+///|
+fn index_source_receiver(
+  by_task : Map[Int32, Array[Int32]],
+  task : Int32,
+  entry : Int32,
+) -> Unit {
+  match by_task.get(task) {
+    Some(entries) => if entries.last() != Some(entry) { entries.push(entry) }
+    None => by_task[task] = [entry]
+  }
+}
+
+///|
+fn is_source_decision_original(check : @checked.SourceExecution) -> Bool {
+  match @checked.source_execution_kind(check) {
+    @checked.CarrierResponse =>
+      @checked.source_execution_subject(check).request
+      is @acquisition.Direct(_, _)
+    @checked.KeyedRequest(_) => true
+    _ => false
+  }
+}
+
+///|
+fn bind_source_delivery(
+  graph : CheckedDAG,
+  selected : SourceDecisionInput,
+  work : Ref[Int32],
+) -> SourceDelivery? raise CarrierWorkStop {
+  let subject = @checked.source_execution_subject(selected.original)
+  let stage = subject.stage
+  guard @context.program_identity_stage_requests(subject.owner, stage)
+    is Some(requests) &&
+    graph.stage_tasks.get(stage).bind(tasks => tasks.get(0)) is Some(owner_task) &&
+    graph.owners.get(owner_task) is Some(owner) else {
+    return None
+  }
+  match
+    (@checked.source_execution_kind(selected.original), selected.read_plan) {
+    (@checked.CarrierResponse, QueryRead(query, assessment)) => {
+      guard physical_equal(
+          requests,
+          @acquisition.query_acquisition_owner(query),
+        ) &&
+        subject.input == @acquisition.query_acquisition_source_index(query) &&
+        assessment.matches_owner(owner) &&
+        assessment.matches_query(query) &&
+        @planning.query_receipt_completed_prefix(query) is Some(prefix) else {
+        return None
+      }
+      bind_completed_source_delivery(graph, stage, assessment, prefix, work)
+    }
+    (@checked.CarrierResponse, OriginalRead(source, assessment)) => {
+      guard physical_equal(
+          requests,
+          @acquisition.source_acquisition_owner(source),
+        ) &&
+        subject.input == @acquisition.source_acquisition_source_index(source) &&
+        assessment.matches_owner(owner) &&
+        assessment.matches_source(source) else {
+        return None
+      }
+      if @planning.checked_ordered_source_take(assessment) is Some(ordered) {
+        guard ordered.completed_prefix() is Some(prefix) else { return None }
+        return bind_completed_source_delivery(
+          graph, stage, assessment, prefix, work,
+        )
+      }
+      guard @acquisition.source_acquisition_input(source)
+        is @pipeline.Input(input) &&
+        checked_whole_source_ports(graph, stage, input, work) is Some(ports) else {
+        return None
+      }
+      Some(Supply(ports[:]))
+    }
+    (@checked.KeyedRequest(binding), KeyedRead) =>
+      bind_lookup_source_delivery(graph, subject, binding, work)
+    _ => None
+  }
+}
+
+///|
+fn bind_completed_source_delivery(
+  graph : CheckedDAG,
+  stage : Int32,
+  assessment : @planning.CheckedSourcePushdown,
+  prefix : @planning.CompletedPrefix,
+  work : Ref[Int32],
+) -> SourceDelivery? raise CarrierWorkStop {
+  let target = @pipeline.Step(prefix.at_receipt)
+  guard graph_stage_target_task(graph, stage, target) is Some(task) else {
+    return None
+  }
+  for chain_index, step in assessment.original_unary_steps() {
+    carrier_work(work)
+    if step == prefix.at_receipt {
+      return Some(Completed({ task, target, chain_index, }, prefix))
+    }
+  }
+  None
+}
+
+///|
+fn bind_lookup_source_delivery(
+  graph : CheckedDAG,
+  subject : @checked.SourceExecutionSubject,
+  binding : @checked.KeyedExecution,
+  work : Ref[Int32],
+) -> SourceDelivery? raise CarrierWorkStop {
+  guard @checked.unit_pipeline(graph.program, subject.stage) is Some(pipeline) else {
+    return None
+  }
+  let step = @acquisition.keyed_join_step(binding.join)
+  guard binding.stage == subject.stage &&
+    @acquisition.keyed_join_input(binding.join) == subject.input &&
+    graph_stage_operation_task(graph, subject.stage, step) is Some(task) &&
+    @pipeline.step_at(pipeline, step) is Some(join) &&
+    join.operation
+    is @pipeline.Join(right=@pipeline.Input(source_input), checked~) &&
+    physical_equal(checked, @acquisition.keyed_join_operation(binding.join)) &&
+    @pipeline.lookup(
+      pipeline,
+      @acquisition.declaration(subject.source).input_name,
+    ) ==
+    Some(@pipeline.Input(source_input)) else {
+    return None
+  }
+  let (input, operation_input) = if graph.task_extents[task] is Step(_) {
+    (1, Some((step, 1)))
+  } else {
+    (source_input, None)
+  }
+  let facts = @acquisition.keyed_rows_facts(
+    @acquisition.lookup_bounds_rows(binding.bounds),
+  )
+  guard @acquisition.keyed_facts_at(facts, binding.index) is Some(facts) &&
+    physical_equal(@acquisition.keyed_source_join(facts), binding.join) &&
+    checked_whole_source_port(
+      graph, task, source_input, input, operation_input, work,
+    )
+    is Some(port) else {
+    return None
+  }
+  Some(Lookup(port, binding, facts))
+}
+
+///|
+/// Reuse the supplied slots emitted by the splitter. A fused Task consumes
+/// its pipeline input once; an individual Step consumes each original operand.
+fn checked_whole_source_ports(
+  graph : CheckedDAG,
+  stage : Int32,
+  source_input : Int32,
+  work : Ref[Int32],
+) -> Array[LocalInputSlot]? raise CarrierWorkStop {
+  guard graph.stage_tasks.get(stage) is Some(tasks) else { return None }
+  let slots = []
+  let mut previous = -1
+  for task in tasks {
+    carrier_work(work)
+    // A fused prefix appears once per operation in the Stage-to-Task map.
+    if task == previous {
+      continue
+    }
+    previous = task
+    let prepared = @lower.bound_preparation(graph.owners[task])
+    match graph.task_extents[task] {
+      Step(step) => {
+        guard @lower.node_at(prepared, step) is Some(node) else { return None }
+        for input in 0..<@lower.node_input_count(node) {
+          carrier_work(work)
+          if @lower.node_input_target(node, input) ==
+            Some(@pipeline.Input(source_input)) {
+            guard checked_whole_source_port(
+                graph,
+                task,
+                source_input,
+                input,
+                Some((step, input)),
+                work,
+              )
+              is Some(port) else {
+              return None
+            }
+            slots.push(port)
+          }
+        }
+      }
+      Stage | Prefix(_) => {
+        if graph.task_extents[task] is Prefix(last) &&
+          !prefix_uses_source_input(prepared, last, source_input, work) {
+          continue
+        }
+        guard checked_whole_source_port(
+            graph,
+            task,
+            source_input,
+            source_input,
+            None,
+            work,
+          )
+          is Some(port) else {
+          return None
+        }
+        slots.push(port)
+      }
+    }
+  }
+  for slot in graph.supplied_slots {
+    carrier_work(work)
+    if slot.source_input != source_input {
+      continue
+    }
+    carrier_work(work, amount=tasks.length())
+    if !tasks.contains(slot.consumer) {
+      continue
+    }
+    carrier_work(work, amount=slots.length())
+    if !slots.any(original => physical_equal(original, slot)) {
+      return None
+    }
+  }
+  guard !slots.is_empty() else { return None }
+  Some(slots)
+}
+
+///|
+fn prefix_uses_source_input(
+  prepared : @lower.Prepared,
+  last : Int32,
+  source_input : Int32,
+  work : Ref[Int32],
+) -> Bool raise CarrierWorkStop {
+  for step in 0..<=last {
+    carrier_work(work)
+    guard @lower.node_at(prepared, step) is Some(node) else { return false }
+    for input in 0..<@lower.node_input_count(node) {
+      carrier_work(work)
+      if @lower.node_input_target(node, input) ==
+        Some(@pipeline.Input(source_input)) {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+fn checked_whole_source_port(
+  graph : CheckedDAG,
+  consumer : Int32,
+  source_input : Int32,
+  input : Int32,
+  operation_input : (Int32, Int32)?,
+  work : Ref[Int32],
+) -> LocalInputSlot? raise CarrierWorkStop {
+  guard input >= 0 && input < graph.input_counts[consumer] else { return None }
+  for edge in graph.data {
+    carrier_work(work)
+    if edge.consumer == consumer && edge.input == input {
+      return None
+    }
+  }
+  let mut selected = None
+  for slot in graph.supplied_slots {
+    carrier_work(work)
+    if slot.consumer == consumer && slot.input == input {
+      guard selected is None &&
+        slot.source_input == source_input &&
+        slot.operation_input == operation_input else {
+        return None
+      }
+      selected = Some(slot)
+    }
+  }
+  selected
+}
