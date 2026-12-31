@@ -84,10 +84,7 @@ async fn NativeLocalResidentWholeSource::read(
   )
   let result = { ..refused, close: stopped.val, stopped: transport.returned, }
   if transport.failure is Some(issue) {
-    return {
-      ..result,
-      failure: registered_acquisition_refusal(issue),
-    }
+    return { ..result, failure: registered_acquisition_refusal(issue), }
   }
   if responses.consume_observation() is Err(_) || !current() {
     return result
@@ -101,7 +98,14 @@ async fn NativeLocalResidentWholeSource::read(
         return result
       }
     }
-    WholeInput => {
+    WholeInput(fallback) => {
+      if fallback is OrderedCompanionRefused(_, query) {
+        @local.retain_installed_source_order_residual(
+          read,
+          query.pushdown_steps,
+          ImplementationUnavailable,
+        )
+      }
       if @rows.finish_row_run(run) is Err(_) {
         return result
       }

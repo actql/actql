@@ -33,9 +33,10 @@ async fn InstalledNativeWholeTransport::validated_query(
   current : () -> Bool,
   used : Ref[Int64],
   remaining : Ref[@duckdb_input.PhysicalResultLimits],
-) -> Result[ClientDuckDBOrderedRead?, @source.ResidentSourceComputeIssue] noraise {
+) -> Result[InstalledNativeWholeSelection, @source.ResidentSourceComputeIssue] noraise {
+  let fallback = WholeInput(NoOrderedCandidate)
   guard candidate is Some({ acquisition, query, completion, }) else {
-    return Ok(None)
+    return Ok(fallback)
   }
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let bounds = self.bounds.result
@@ -49,7 +50,7 @@ async fn InstalledNativeWholeTransport::validated_query(
       limits.retention.max_work,
     )
     is Some(plan) else {
-    return Ok(None)
+    return Ok(fallback)
   }
   let active = fn() {
     current() &&
@@ -77,7 +78,7 @@ async fn InstalledNativeWholeTransport::validated_query(
   }
   guard active() else { return Err(CooperativeAcquisition(SourceNotCurrent)) }
   if !supported.val {
-    return Ok(None)
+    return Ok(fallback)
   }
   // The auxiliary witness has its own three fields, independent of the
   // projection width. The installed frame bytes, nodes and rows still apply.
@@ -118,7 +119,9 @@ async fn InstalledNativeWholeTransport::validated_query(
     Some(Err(InvalidInput)) =>
       return Err(CooperativeAcquisition(OrderedInputRejected))
     Some(Err(InputRowLimit)) =>
-      return Err(CooperativeAcquisition(TransportFailure(Observed(Some("Rows")))))
+      return Err(
+        CooperativeAcquisition(TransportFailure(Observed(Some("Rows")))),
+      )
     Some(Err(InvalidWitness)) | None =>
       return Err(CooperativeAcquisition(Transport))
   }
@@ -141,25 +144,40 @@ async fn InstalledNativeWholeTransport::validated_query(
     limits.page.max_bytes.to_int64(),
     self.bounds.transfer_bytes - used.val,
   )
-  reserve_ordered_read(
-    run,
-    acquisition,
-    query,
-    completion,
-    slice,
-    self.width,
-    frame_rows,
-    frame_bytes,
-    (plan, n),
-  )
-  .map(value => Some(value))
-  .map_err(issue => {
-    match issue {
-      Physical(limit) => Capacity(limit)
-      PhysicalCapacity(refusal) => ResidualCapacity(refusal)
-      _ => CooperativeAcquisition(Capture)
+  match
+    reserve_ordered_read(
+      run,
+      acquisition,
+      query,
+      completion,
+      slice,
+      self.width,
+      frame_rows,
+      frame_bytes,
+      (plan, n),
+    ) {
+    Ok(value) => {
+      guard active() else {
+        return Err(CooperativeAcquisition(SourceNotCurrent))
+      }
+      if value is WholeInput(OrderedCompanionRefused(_, _)) {
+        // The witness has already used one row and three cells. A full
+        // response must still fit this Read's remaining physical allowance.
+        if n > after_witness.max_rows {
+          return Err(
+            CooperativeAcquisition(TransportFailure(Observed(Some("Rows")))),
+          )
+        }
+        if cells > after_witness.max_cells.to_int64() {
+          return Err(Capacity(ExecutionLimit))
+        }
+      }
+      Ok(value)
     }
-  })
+    Err(Physical(limit)) => Err(Capacity(limit))
+    Err(PhysicalCapacity(refusal)) => Err(ResidualCapacity(refusal))
+    Err(_) => Err(CooperativeAcquisition(Capture))
+  }
 }
 
 ///|

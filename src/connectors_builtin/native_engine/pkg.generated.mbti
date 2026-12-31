@@ -54,6 +54,11 @@ pub fn InstalledNativeComputeRun::configured(Self) -> @connectors_builtin.Config
 pub fn InstalledNativeComputeRun::read_result(Self, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[@execution_relation.CompletedOutput?, @client_local_host.LocalValuesResultExportIssue]
 pub fn InstalledNativeComputeRun::tasks(Self, () -> Bool) -> @client_local_host.LocalCapturedCompute
 
+pub enum InstalledNativeWholeFallback {
+  NoOrderedCandidate
+  OrderedCompanionRefused(@client_row_source_host.RowHostIssue, @adapter.NativeSourceOrder)
+}
+
 pub struct InstalledNativeWholeInputLimits {
   max_rows : Int32
   page : @client_row_source_host.RowPageLimits
@@ -70,7 +75,7 @@ pub fn InstalledNativeWholeRead::finish_ordered_query(Self, @client_row_source_h
 
 pub enum InstalledNativeWholeSelection {
   NoResponseSelected
-  WholeInput
+  WholeInput(InstalledNativeWholeFallback)
   OrderedInput(ClientDuckDBOrderedRead)
 }
 

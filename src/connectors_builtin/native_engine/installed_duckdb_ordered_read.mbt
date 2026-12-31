@@ -97,7 +97,7 @@ fn reserve_ordered_read(
   frame_rows : Int64,
   frame_bytes : Int64,
   validation : (@duckdb_input.OrderedValidation, Int32),
-) -> Result[ClientDuckDBOrderedRead, @row_source_host.RowHostIssue] {
+) -> Result[InstalledNativeWholeSelection, @row_source_host.RowHostIssue] {
   let owner = @row_source_host.row_input_bound_owner(acquisition)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let frame_cells = frame_rows * width.to_int64()
@@ -140,6 +140,8 @@ fn reserve_ordered_read(
       }
     }) {
     Ok(value) => value
+    Err(issue) if issue.is_memory_limit() =>
+      return Ok(WholeInput(OrderedCompanionRefused(issue, query)))
     Err(issue) => return Err(issue)
   }
   let output = match
@@ -153,7 +155,7 @@ fn reserve_ordered_read(
     Err(_) => return Err(@row_source_host.InvalidSpecification)
   }
   retained.val = Some(output)
-  Ok({
+  Ok(OrderedInput({
     run,
     companion,
     acquisition,
@@ -165,7 +167,7 @@ fn reserve_ordered_read(
     physical: None,
     finished: false,
     validation,
-  })
+  }))
 }
 
 ///|

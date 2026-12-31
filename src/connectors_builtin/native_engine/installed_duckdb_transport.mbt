@@ -82,8 +82,14 @@ pub fn InstalledNativeWholeTransport::acquisition_label(
 ///|
 pub enum InstalledNativeWholeSelection {
   NoResponseSelected
-  WholeInput
+  WholeInput(InstalledNativeWholeFallback)
   OrderedInput(ClientDuckDBOrderedRead)
+}
+
+///|
+pub enum InstalledNativeWholeFallback {
+  NoOrderedCandidate
+  OrderedCompanionRefused(@row_source_host.RowHostIssue, @duckdb_input.NativeSourceOrder)
 }
 
 ///|
@@ -202,8 +208,8 @@ pub async fn InstalledNativeWholeTransport::read(
           refusal.val = Some(issue)
           false
         }
-        Ok(None) => {
-          selection.val = WholeInput
+        Ok(WholeInput(_) as whole) => {
+          selection.val = whole
           let total = Ref(0)
           receive_installed_duckdb_columns(
             command,
@@ -233,7 +239,7 @@ pub async fn InstalledNativeWholeTransport::read(
           ) &&
           current()
         }
-        Ok(Some(companion)) => {
+        Ok(OrderedInput(companion)) => {
           selection.val = OrderedInput(companion)
           receive_installed_duckdb_columns(
             command,
@@ -252,6 +258,7 @@ pub async fn InstalledNativeWholeTransport::read(
             },
           )
         }
+        Ok(NoResponseSelected) => false
       }
     },
     current,

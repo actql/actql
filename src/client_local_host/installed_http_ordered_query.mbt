@@ -82,7 +82,7 @@ pub fn PreparedInstalledHttpOrder::render(
   )
   let decisions = @planning.checked_source_pushdown_steps(assessment)
   guard @planning.checked_ordered_source_take(assessment) is Some(take) else {
-    retain_http_order_residual(read, decisions, SemanticMismatch)
+    retain_installed_source_order_residual(read, decisions[:], SemanticMismatch)
     return Ok(None)
   }
   let sql = match
@@ -91,14 +91,14 @@ pub fn PreparedInstalledHttpOrder::render(
     ) {
     Ok(sql) => sql
     Err(Ineligible(reason)) => {
-      retain_http_order_residual(read, decisions, reason)
+      retain_installed_source_order_residual(read, decisions[:], reason)
       return Ok(None)
     }
     Err(OrderPlanning(issue)) => return Err(OrderPlanningRefused(issue))
   }
   // The binding may still be unable to build the query request. This reason
   // is consumed only when the original reader supplies a whole capture.
-  retain_http_order_residual(read, decisions, ImplementationUnavailable)
+  retain_installed_source_order_residual(read, decisions[:], ImplementationUnavailable)
   guard @row_source_host.row_input_ordered_output_context(
       acquisition,
       take.output_step,
@@ -155,9 +155,9 @@ fn assess_installed_http_source_order(
 }
 
 ///|
-fn retain_http_order_residual(
+pub fn retain_installed_source_order_residual(
   read : ClientInstalledSourceRead,
-  decisions : Array[@environment.SourcePushdownStepDecision],
+  decisions : ArrayView[@environment.SourcePushdownStepDecision],
   reason : @environment.PushdownResidualReason,
 ) -> Unit {
   guard decisions.any(step => {
