@@ -51,7 +51,6 @@ pub using @graph {
   graph_program_has_effects,
   prepare_checked_dag,
   prepare_checked_debug_dag,
-  prepare_source_input_dag,
   prepare_source_inputs_dag,
   select_checked_source_acquisition_route,
   source_inputs_dag_matches_original,

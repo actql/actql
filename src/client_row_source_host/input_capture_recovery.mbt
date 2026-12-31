@@ -7,6 +7,26 @@ pub fn row_input_acquisition_limits(
 }
 
 ///|
+/// The same RowInput allowance funds assessment before a physical request.
+pub fn row_input_pushdown_limits(
+  acquisition : RowInputAcquisition,
+) -> @planning.SourcePushdownLimits {
+  let limits = acquisition.preparation.limits
+  {
+    work: limits.retention.max_work,
+    bindings: limits.wire.max_columns,
+    name_bytes: limits.wire.max_bytes,
+    expression: {
+      max_work: limits.retention.max_work,
+      max_nodes: limits.retention.max_nodes,
+      max_depth: limits.retention.max_depth,
+      max_literal_nodes: limits.retention.max_nodes,
+      max_literal_text_bytes: limits.retention.max_text_bytes,
+    },
+  }
+}
+
+///|
 /// Existing checked Source facts, invocation and exact input occurrence. This
 /// private snapshot identity grants neither custody nor execution authority.
 pub fn row_input_capture_identity(

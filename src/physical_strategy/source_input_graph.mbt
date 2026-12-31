@@ -65,62 +65,6 @@ pub fn select_checked_source_acquisition_route(
 }
 
 ///|
-/// Physical view of the same checked computation after whole Source input
-/// acquisition. The original root still executes all authored operations;
-/// no capture Step or completed task is fabricated. The initial implementation
-/// accepts one original direct Source input, independently of Query shape.
-pub fn prepare_source_input_dag(
-  original : CheckedDAG,
-  acquisition : @acquisition.SourceAcquisition,
-) -> Result[CheckedDAG, GraphIssue] {
-  guard original.source_decisions is SourceDecisionsPending &&
-    original.captured_prefix == 1 &&
-    !original.source_free_root &&
-    !original.owners.is_empty() &&
-    original.original_tasks[0] == 0 &&
-    original.stage_tasks[0] == [0] &&
-    original.task_extents[0] is Stage &&
-    original.input_counts[0] == 1 &&
-    @acquisition.source_acquisition_input(acquisition) is @pipeline.Input(0) &&
-    physical_equal(
-      @acquisition.source_acquisition_pipeline(acquisition),
-      @lower.pipeline(@lower.bound_preparation(original.owners[0])),
-    ) &&
-    @context.program_identity_stage_requests(
-      @checked.source_identity(original.program),
-      0,
-    )
-    is Some(requests) &&
-    physical_equal(requests, @acquisition.source_acquisition_owner(acquisition)) &&
-    @acquisition.pipeline_requests_count(requests) == 1 &&
-    @acquisition.source_acquisition_source_index(acquisition) == 0 &&
-    !original.data.any(edge => edge.consumer == 0) &&
-    !original.supplied_slots.any(slot => slot.consumer == 0) else {
-    return Err(UnsupportedIncoming(0))
-  }
-  guard @lower.preparation_output_target(
-      @lower.bound_preparation(original.owners[0]),
-    )
-    is Some(target) else {
-    return Err(UnsupportedIncoming(0))
-  }
-  let targets = original.targets.copy()
-  targets[0] = Some(target)
-  let supplied_slots = original.supplied_slots.copy()
-  supplied_slots.push({
-    consumer: 0,
-    input: 0,
-    source_input: 0,
-    operation_input: None,
-  })
-  let graph = { ..original, captured_prefix: 0, targets, supplied_slots, }
-  if !graph_ordered_inputs_complete(graph) {
-    return Err(UnsupportedIncoming(0))
-  }
-  Ok(graph)
-}
-
-///|
 /// Bind complete Direct inputs to their original task/input coordinates. Task
 /// numbering and all authored operations remain those of the checked graph.
 /// A local generator can precede a receiving task without a captured prefix.
@@ -261,17 +205,23 @@ pub fn source_inputs_dag_matches_original(
   if !(graph.captured_prefix <= original.captured_prefix &&
     graph.source_free_root == original.source_free_root &&
     graph_has_original_task_bindings(graph, original) &&
-    graph.supplied_slots.length() > original.supplied_slots.length()) {
+    graph.supplied_slots_count() > original.supplied_slots_count()) {
     return false
+  }
+  if original.bound_source_decisions() is Ok(expected) {
+    guard graph.bound_source_decisions() is Ok(actual) &&
+      physical_equal(expected, actual) else {
+      return false
+    }
   }
   for task in 0..<original.targets.length() {
     let expected = if task < original.captured_prefix &&
       !graph.is_capture_task(task) {
       source_input_reactivated_task_target(original, task)
     } else {
-      original.targets[task]
+      graph_task_target(original, task)
     }
-    if graph.targets[task] != expected {
+    if graph_task_target(graph, task) != expected {
       return false
     }
   }

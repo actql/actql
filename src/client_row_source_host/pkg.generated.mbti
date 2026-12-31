@@ -603,6 +603,8 @@ pub fn row_input_program(RowInputAcquisition) -> @pipeline_check_context.Program
 
 pub fn row_input_projected_document_limits(RowInputAcquisition) -> RowInputLimits?
 
+pub fn row_input_pushdown_limits(RowInputAcquisition) -> @query_planning.SourcePushdownLimits
+
 pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String
 
 pub fn row_listing_report_inventory(Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?

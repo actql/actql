@@ -45,21 +45,7 @@ pub fn InstalledHttpSourceReadSelection::prepare_ordered_query(
     !columns.is_empty() else {
     return Ok(None)
   }
-  let acquire_limits = @row_source_host.row_input_acquisition_limits(
-    acquisition,
-  )
-  let limits : @planning.SourcePushdownLimits = {
-    work: acquire_limits.retention.max_work,
-    bindings: acquire_limits.wire.max_columns,
-    name_bytes: acquire_limits.wire.max_bytes,
-    expression: {
-      max_work: acquire_limits.retention.max_work,
-      max_nodes: acquire_limits.retention.max_nodes,
-      max_depth: acquire_limits.retention.max_depth,
-      max_literal_nodes: acquire_limits.retention.max_nodes,
-      max_literal_text_bytes: acquire_limits.retention.max_text_bytes,
-    },
-  }
+  let limits = @row_source_host.row_input_pushdown_limits(acquisition)
   assess_installed_http_source_order(original, acquisition, limits)
   .map(assessment => {
     Some({

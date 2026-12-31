@@ -167,6 +167,41 @@ test "Effect Direct input after Values supplies its original receiving port" {
   assert_true(@strategy.source_inputs_dag_matches_original(supplied, graph))
   assert_true(@strategy.graph_ordered_inputs_complete(supplied))
   assert_false(supplied.is_capture_task(1))
+  let program = @strategy.graph_program(graph)
+  let assessed = @planning.assess_checked_source_pushdown(
+    source,
+    @strategy.graph_task_owner(graph, 1).unwrap(),
+    None,
+    {
+      work: 1000,
+      bindings: 100,
+      name_bytes: 1000,
+      expression: {
+        max_work: 1000,
+        max_nodes: 100,
+        max_depth: 10,
+        max_literal_nodes: 100,
+        max_literal_text_bytes: 1000,
+      },
+    },
+  ).unwrap()
+  let inputs : Array[@strategy_view.SourceDecisionInput] = []
+  for occurrence in 0..<@checked.source_execution_count(program) {
+    let original = @checked.source_execution_at(program, occurrence).unwrap()
+    if physical_equal(original, direct.checks[0]) {
+      inputs.push({
+        occurrence,
+        original,
+        read_plan: OriginalRead(source, assessed),
+      })
+    }
+  }
+  let bound = bind_client_source_decisions(direct, inputs[:], 1000).unwrap()
+  assert_true(@strategy.source_inputs_dag_matches_original(bound, graph))
+  assert_true(@strategy.graph_ordered_inputs_complete(bound))
+  assert_eq(bound.supplied_slots_count(), 1)
+  assert_eq(bound.supplied_slots_at(0).unwrap().consumer, 1)
+  assert_false(bound.is_capture_task(1))
   let bounds = run_materials_limits()
   let compiled = issue_prepared_client_effect_compilation(
     prepared,
