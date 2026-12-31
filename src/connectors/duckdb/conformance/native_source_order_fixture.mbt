@@ -61,24 +61,17 @@ fn native_source_order_fixture(
     ),
   )
   match
-    @duckdb.compile_native_source_order(
-      source,
-      owner,
-      declaration,
-      "main",
-      "records",
-      {
-        max_entries: 100,
-        max_sql_bytes: 10000,
-        expressions: {
-          max_nodes: 100,
-          max_work: 10000,
-          max_depth: 100,
-          max_literal_nodes: 100,
-          max_literal_text_bytes: 1000,
-        },
+    @duckdb.prepare_native_source_order(source, owner, declaration, {
+      max_entries: 100,
+      max_sql_bytes: 10000,
+      expressions: {
+        max_nodes: 100,
+        max_work: 10000,
+        max_depth: 100,
+        max_literal_nodes: 100,
+        max_literal_text_bytes: 1000,
       },
-    ) {
+    }).bind(order => order.render("main", "records")) {
     Ok(query) => Some({ program: identity, source, owner, query, })
     Err(@duckdb.UnsupportedShape) => None
     Err(_) => fail("ordered Source SQL fixture failed")

@@ -19,14 +19,26 @@ pub struct NativeSourceOrder {
 }
 
 ///|
-pub fn compile_native_source_order(
+/// The same checked assessment can bind the Source decision and render its
+/// request. An assessment has no physical connection or completed receipt.
+pub struct PreparedNativeSourceOrder {
+  assessment : @planning.CheckedSourcePushdown
+  take : @planning.CheckedOrderedSourceTake
+  priv source : @sourcequery.SourceAcquisition
+  priv owner : @lower.BoundPrepared
+  priv schema : @schema.Schema
+  priv kernel : @lower.PreparedKernel
+  priv output_columns : ArrayView[Int32]
+  priv limits : NativeQueryLimits
+}
+
+///|
+pub fn prepare_native_source_order(
   source : @sourcequery.SourceAcquisition,
   owner : @lower.BoundPrepared,
   declaration : @environment.SourcePushdown?,
-  database_schema : String,
-  table : String,
   limits : NativeQueryLimits,
-) -> Result[NativeSourceOrder, NativeQueryIssue] {
+) -> Result[PreparedNativeSourceOrder, NativeQueryIssue] {
   let input = @sourcequery.source_acquisition_input(source)
   guard input is @pipeline.Input(index) &&
     @lower.preparation_input_schema(@lower.bound_preparation(owner), index)
@@ -66,18 +78,50 @@ pub fn compile_native_source_order(
     is Ok(assessment) else {
     return Err(UnsupportedShape)
   }
-  guard @planning.checked_ordered_source_take(assessment)
-    is Some({ count, offset, take_step, output_step, .. }) &&
+  guard @planning.checked_ordered_source_take(assessment) is Some(take) &&
     ordered_kernel.val is Some(kernel) else {
     return Err(UnsupportedShape)
   }
   let columns = Array::makei(@schema.field_count(schema), index => {
     @schema.reference_name(@schema.field_at(schema, index).unwrap().name)
   })
-  guard @planning.ordered_source_output_columns(owner, output_step, columns)
+  guard @planning.ordered_source_output_columns(
+      owner,
+      take.output_step,
+      columns,
+    )
     is Some(output_columns) else {
     return Err(UnsupportedShape)
   }
+  Ok({
+    assessment,
+    take,
+    source,
+    owner,
+    schema,
+    kernel,
+    output_columns: output_columns[:],
+    limits,
+  })
+}
+
+///|
+pub fn PreparedNativeSourceOrder::render(
+  self : Self,
+  database_schema : String,
+  table : String,
+) -> Result[NativeSourceOrder, NativeQueryIssue] {
+  let {
+    assessment,
+    take,
+    source,
+    owner,
+    schema,
+    kernel,
+    output_columns,
+    limits,
+  } = self
+  let { count, offset, take_step, output_step, .. } = take
   let terms = @lower.kernel_sort_term_count(kernel)
   if terms > limits.max_entries {
     return Err(Limit)
@@ -122,7 +166,7 @@ pub fn compile_native_source_order(
     offset,
     take_step,
     output_step,
-    output_columns: output_columns[:],
+    output_columns,
     pushdown_steps: @planning.checked_source_pushdown_steps(assessment)[:],
     source,
     owner,

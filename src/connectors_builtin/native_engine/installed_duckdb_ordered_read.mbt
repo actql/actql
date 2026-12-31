@@ -61,30 +61,24 @@ fn client_duckdb_order_candidate(
     program,
     @sourceviews.selected_contract(@sourceviews.mode_input(mode)),
   )
-  guard @duckdb_input.compile_native_source_order(
-      source,
-      owner,
-      declaration,
-      database_schema,
-      table,
-      {
-        max_entries: work,
-        max_sql_bytes: sql_bytes,
-        expressions: {
-          max_nodes: limits.retention.max_nodes,
-          max_work: work,
-          max_depth: limits.retention.max_depth,
-          max_literal_nodes: limits.retention.max_nodes,
-          max_literal_text_bytes: limits.retention.max_text_bytes,
-        },
+  guard @duckdb_input.prepare_native_source_order(source, owner, declaration, {
+      max_entries: work,
+      max_sql_bytes: sql_bytes,
+      expressions: {
+        max_nodes: limits.retention.max_nodes,
+        max_work: work,
+        max_depth: limits.retention.max_depth,
+        max_literal_nodes: limits.retention.max_nodes,
+        max_literal_text_bytes: limits.retention.max_text_bytes,
       },
-    )
-    is Ok(query) &&
+    })
+    is Ok(order) &&
     @row_source_host.row_input_ordered_output_context(
       acquisition,
-      query.output_step,
+      order.take.output_step,
     )
-    is Ok(completion) else {
+    is Ok(completion) &&
+    order.render(database_schema, table) is Ok(query) else {
     return None
   }
   Some({ acquisition, query, completion, })

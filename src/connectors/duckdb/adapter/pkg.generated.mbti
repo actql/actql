@@ -9,6 +9,7 @@ import {
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
   "actql/actql/pipeline_typing",
+  "actql/actql/query_planning",
   "actql/actql/relation_schema",
   "actql/actql/sourceview_resolution",
   "actql/actql/value_admission",
@@ -86,8 +87,6 @@ pub fn compile_fixed_query(@lowering_relation.BoundPrepared, String, String, Nat
 pub fn compile_native_filter_select(@lowering_relation.BoundPrepared, String, String, NativeQueryLimits) -> Result[NativeQuery, NativeQueryIssue]
 
 pub fn compile_native_filter_select_prefix(@lowering_relation.PreparedSequence, String, String, NativeQueryLimits, pushdown? : (@sourceview_resolution.SourceAcquisition, @check_environment.SourcePushdown?)?) -> Result[NativeQuery, NativeQueryIssue]
-
-pub fn compile_native_source_order(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, @check_environment.SourcePushdown?, String, String, NativeQueryLimits) -> Result[NativeSourceOrder, NativeQueryIssue]
 
 pub fn decode_physical_fields(String, TransportColumnLimits) -> Result[Array[(String, PhysicalType)], PhysicalFieldsIssue]
 
@@ -414,6 +413,8 @@ pub fn prepare_native_receiving(NativeScan, PhysicalResultLimits, Int32, NativeV
 pub fn prepare_native_root_guard(NativeQuery, Int32) -> Result[NativeRootGuard, NativeRootGuardIssue]
 
 pub fn prepare_native_scan(NativeQuery, Int32, Int32) -> Result[NativeScan, NativeQueryIssue]
+
+pub fn prepare_native_source_order(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, @check_environment.SourcePushdown?, NativeQueryLimits) -> Result[PreparedNativeSourceOrder, NativeQueryIssue]
 
 pub fn prepare_ordered_validation(NativeSourceOrder, Int32, Int32, Int32, Int32) -> OrderedValidation?
 
@@ -792,6 +793,13 @@ pub(all) enum PhysicalType {
   TimestampTZ
   NaiveTimestamp
 }
+
+pub struct PreparedNativeSourceOrder {
+  assessment : @query_planning.CheckedSourcePushdown
+  take : @query_planning.CheckedOrderedSourceTake
+  // private fields
+}
+pub fn PreparedNativeSourceOrder::render(Self, String, String) -> Result[NativeSourceOrder, NativeQueryIssue]
 
 type ResidentImport
 
