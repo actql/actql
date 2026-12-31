@@ -488,6 +488,11 @@ async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
     decisions.at(left_index) is Some({ delivery: Completed(source, _), .. }) else {
     fail("expected the original Direct receipt")
   }
+  let direct_index = decisions
+    .at(left_index)
+    .unwrap()
+    .direct_read_index()
+    .unwrap()
   let (_, _, join) = @publication_host.client_keyed_acquisition_coordinates(
     keyed,
   ).unwrap()
@@ -507,7 +512,7 @@ async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
   let (compiled, definition) = keyed_capture_parent_compiled(plan.prepared)
   let receive : async (
     @publication_host.ClientKeyedLeftRead,
-    Array[@row_source_host.RowSourceCapture],
+    Array[@row_source_host.RowCapturedInput],
     @resources.Ledger,
   ) -> Result[
     @publication_host.ClientKeyedLookupInput,
@@ -519,7 +524,11 @@ async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
       @strategy.captured_task_completed(run, predecessor) &&
       @strategy.next_captured_task(run) == Some(task) &&
       physical_equal(@strategy.captured_dag_ledger(run), ledger) &&
-      captures is [capture] &&
+      captures is [input] &&
+      @row_source_host.row_captured_input_live_capture(input) is Some(capture) &&
+      installed_pending_source_capture_original(owner, direct_index)
+      is Some(expected) &&
+      physical_equal(capture, expected) &&
       @row_source_host.row_capture_source(capture) is Ok(_) else {
       return Err(Fenced)
     }
@@ -559,6 +568,11 @@ async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
       acquisition: keyed,
       compiled,
       definition,
+      original: index => {
+        installed_pending_source_capture_original(owner, index).bind(
+          @row_source_host.row_capture_input,
+        )
+      },
       receive,
       refuse: _ => Fenced,
     }),
