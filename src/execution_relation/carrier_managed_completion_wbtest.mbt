@@ -310,9 +310,31 @@ test "selected carrier completions retain exact internal operation inputs" {
   let consumer_live = Ref(true)
   let consumer_raw = raw_event_completion_at(owner, 1, consumer_live, 32L)
   let consumer_reference = @managed_carrier.completion_reference(consumer_raw)
+  let checked = generated_task_completion_preparation(
+    consumer_generated,
+    owner,
+    [OperationOperand(1, 0)],
+  ).unwrap()
+  let wrong_slot = generated_task_completion_preparation(
+    consumer_generated,
+    owner,
+    [DeclaredInput(0)],
+  ).unwrap()
+  assert_true(
+    prepare_carrier_managed_completion_port_with_inputs(
+      selected_managed_execution_profile(),
+      wrong_slot,
+      @pipeline.Step(1),
+      10,
+      100,
+      (_ : Unit) => Some(consumer_reference),
+      inputs=[common],
+    )
+    is Err(ForeignInputs),
+  )
   let consumer_port = prepare_carrier_managed_completion_port_with_inputs(
     selected_managed_execution_profile(),
-    generated_completion_preparation(consumer_generated),
+    checked,
     @pipeline.Step(1),
     10,
     100,

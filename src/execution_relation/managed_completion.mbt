@@ -214,6 +214,26 @@ struct ManagedCompletionReference {
 }
 
 ///|
+fn managed_completion_inputs_match(
+  preparation : CompletionPreparation,
+  profile : ManagedExecutionProfile,
+  inputs : Array[ManagedInputBinding],
+) -> Bool {
+  let origins = preparation.input_origins
+  if inputs.length() != origins.length() {
+    return false
+  }
+  let owner = completion_preparation_owner(preparation)
+  for slot, input in inputs {
+    if !managed_input_binding_matches_task_input(input, owner, origins[slot]) ||
+      managed_input_binding_profile_cid(input) != managed_execution_profile_cid(profile) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 pub fn[P, T] prepare_managed_completion_port(
   profile : ManagedExecutionProfile,
   preparation : CompletionPreparation,
@@ -241,24 +261,6 @@ pub fn[P, T] prepare_managed_completion_port(
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
   }
-  if managed_inputs is Some(values) {
-    if values.length() > max_entries {
-      return Err(Limit)
-    }
-    let owner = completion_preparation_owner(preparation)
-    if values.length() !=
-      @lower.preparation_input_count(@lower.bound_preparation(owner)) {
-      return Err(ForeignInputs)
-    }
-    for index, input in values {
-      if !physical_equal(input.receiver, owner) ||
-        input.input_index != index ||
-        input.output.profile.cid != profile.cid ||
-        !managed_producer_read_available(input) {
-        return Err(ForeignInputs)
-      }
-    }
-  }
   let selected_common_inputs = match common_inputs {
     Some(values) => values.copy()
     None =>
@@ -266,32 +268,14 @@ pub fn[P, T] prepare_managed_completion_port(
       .map(values => values.map(input => managed_relation_input_binding(input)))
       .unwrap_or([])
   }
-  if common_inputs is Some(_) {
+  if common_inputs is Some(_) || managed_inputs is Some(_) {
     if selected_common_inputs.length() > max_entries {
       return Err(Limit)
     }
-    let owner = completion_preparation_owner(preparation)
-    let expected_input_count = match preparation.selected_step {
-      Some(step) =>
-        @lower.node_at(@lower.bound_preparation(owner), step)
-        .map(node => @lower.node_input_count(node))
-        .unwrap_or(-1)
-      None => @lower.preparation_input_count(@lower.bound_preparation(owner))
-    }
-    if selected_common_inputs.length() != expected_input_count {
+    if !managed_completion_inputs_match(
+        preparation, profile, selected_common_inputs,
+      ) {
       return Err(ForeignInputs)
-    }
-    for index, input in selected_common_inputs {
-      let exact = match preparation.selected_step {
-        Some(step) =>
-          managed_input_binding_matches_operation_input(
-            input, owner, step, index,
-          )
-        None => managed_input_binding_matches_input(input, owner, index)
-      }
-      if !exact || managed_input_binding_profile_cid(input) != profile.cid {
-        return Err(ForeignInputs)
-      }
     }
   }
   // Managed inputs carry their own exact receiving-port proof. Validate that

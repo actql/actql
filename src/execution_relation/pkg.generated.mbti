@@ -997,6 +997,8 @@ pub fn generated_sequence_step_index_at(GeneratedSequence, Int32) -> Int32?
 
 pub fn generated_session_output_ceiling(GeneratedSequence, Int32) -> Int64?
 
+pub fn generated_task_completion_preparation(GeneratedSequence, @lowering_relation.BoundPrepared, ArrayView[TaskInputOrigin]) -> CompletionPreparation?
+
 pub fn generated_traversal_ceilings(GeneratedSequence, Int32) -> (Int64, Int64)?
 
 pub fn generated_workspace_budget_refused(GeneratedSequence) -> Bool
