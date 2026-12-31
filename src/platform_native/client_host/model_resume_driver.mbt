@@ -125,6 +125,15 @@ fn effect_model_lookup_material(
       _ => return Err(())
     }
   }
+  // Plan task/step order owns both physical receipt ranges and the saved
+  // Source ordinals, regardless of which Model mentions an acquisition first.
+  occurrences.sort_by((left, right) => {
+    if left.at.1 == right.at.1 {
+      left.at.2.compare(right.at.2)
+    } else {
+      left.at.1.compare(right.at.1)
+    }
+  })
   Ok(occurrences)
 }
 

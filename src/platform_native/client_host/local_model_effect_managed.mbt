@@ -214,8 +214,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
             !supplied(value.1.input)
           })
         }
-        let count = pending().count()
-        if count == 0 {
+        if pending().next() is None {
           return None
         }
         let selected = (item : NativeModelLookupOccurrence) => {
@@ -223,17 +222,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
           @host.bound_client_keyed_source_port(item.keyed, graph)
         }
         Some(async fn() noraise {
-          // Acquisitions append to one physical receipt array. Every missing
-          // slot here must belong to its next original ordinal before any Read.
-          let prefix = self.model_lookups
-            .iter()
-            .filter(item => item.lookup is None)
-            .take(count)
-            .filter(item => {
-              selected(item) is Some((_, slot, _)) && !supplied(slot.input)
-            })
-            .count()
-          guard capture_keyed is Some(capture) && prefix == count else {
+          guard capture_keyed is Some(capture) &&
+            pending().all(port => {
+              self.model_lookups.any(item => {
+                item.lookup is None &&
+                selected(item) is Some((index, slot, _)) &&
+                index == port.0 &&
+                physical_equal(slot, port.1)
+              })
+            }) else {
             return Err(@local.UnsupportedGraph)
           }
           for offset, item in self.model_lookups {
