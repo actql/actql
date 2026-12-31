@@ -2254,7 +2254,7 @@ fn native_pure_file_capture_plan(
     ),
     contracts,
     direct,
-    [source],
+    [@sourceviews.WholeInputRoute(source)],
   ).native_file_route_value("prepare the original Whole plan")
   guard prepared_module is WholeSet([binding], None) else {
     fail("the installed Whole plan must retain the selected File Source")
