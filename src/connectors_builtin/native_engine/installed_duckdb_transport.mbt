@@ -147,13 +147,13 @@ pub async fn InstalledNativeWholeTransport::read(
   source : @source.ResidentSourceConfiguration,
   sql : String,
   run : @row_source_host.RowRun,
-  acquisition : @row_source_host.RowInputAcquisition,
   responses : @local.InstalledWholeSourceResponses,
   current : () -> Bool,
   stopped : Ref[() -> Bool],
   prepared~ : @publication.PreparedClientProgram,
   capacity~ : @local.ClientInstalledWholeSourceCapacity,
 ) -> InstalledNativeWholeRead noraise {
+  let acquisition = @local.installed_whole_source_acquisition(capacity)
   let physical = match source.physical {
     Native(operations) => operations.cooperative_read()
     Cooperative(read) => @driver.cooperative_source_with_failures(read)
@@ -175,10 +175,19 @@ pub async fn InstalledNativeWholeTransport::read(
       let total = Ref(0)
       let widest_frame = Ref(0L)
       let remaining = Ref(self.bounds.result)
+      let order = if @local.installed_ordered_source_shape(prepared) {
+        client_duckdb_order_candidate(
+          capacity,
+          source.database_schema,
+          source.table,
+          self.bounds.max_sql_bytes,
+        )
+      } else {
+        None
+      }
       let candidate = match
         self.validated_query(
-          command, source, prepared, capacity, run, acquisition, responses, current,
-          used, refusal, remaining,
+          command, run, order, responses, current, used, refusal, remaining,
         ) {
         Err(_) => return false
         Ok(Some(value)) => Ok(Some(value))
@@ -213,12 +222,8 @@ pub async fn InstalledNativeWholeTransport::read(
             return false
           }
           prepare_installed_duckdb_ordered_read(
-            prepared,
             run,
-            capacity,
-            source.database_schema,
-            source.table,
-            self.bounds.max_sql_bytes,
+            order,
             total.val,
             total.val.to_int64() * self.width.to_int64(),
             used.val,

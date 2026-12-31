@@ -76,7 +76,6 @@ async fn NativeLocalResidentWholeSource::read(
     self.source,
     sql,
     run,
-    acquisition,
     responses,
     current,
     stopped,

@@ -17,6 +17,15 @@ pub struct ClientDuckDBOrderedRead {
 }
 
 ///|
+/// One checked candidate for this original source and transport. Both the
+/// validation and whole-response paths keep the same prepared statements.
+priv struct ClientDuckDBOrderCandidate {
+  acquisition : @row_source_host.RowInputAcquisition
+  query : @duckdb_input.NativeSourceOrder
+  completion : @execution.CompletionPreparation
+}
+
+///|
 /// Compile a candidate against this original Source acquisition.
 /// The reader admits the second statement against its measured allowance.
 fn client_duckdb_order_candidate(
@@ -24,7 +33,7 @@ fn client_duckdb_order_candidate(
   database_schema : String,
   table : String,
   sql_bytes : Int32,
-) -> (@duckdb_input.NativeSourceOrder, @execution.CompletionPreparation)? {
+) -> ClientDuckDBOrderCandidate? {
   let source = @local.installed_whole_source_original(capacity)
   let acquisition = @local.installed_whole_source_acquisition(capacity)
   let program = @row_source_host.row_input_program(acquisition)
@@ -78,19 +87,15 @@ fn client_duckdb_order_candidate(
     is Ok(completion) else {
     return None
   }
-  Some((query, completion))
+  Some({ acquisition, query, completion, })
 }
 
 ///|
 /// Decide using only installed declarations, the checked terminal operation,
 /// and the remaining allowance of the already-open reader.
-pub fn prepare_installed_duckdb_ordered_read(
-  prepared : @publication.PreparedClientProgram,
+fn prepare_installed_duckdb_ordered_read(
   run : @row_source_host.RowRun,
-  capacity : @local.ClientInstalledWholeSourceCapacity,
-  database_schema : String,
-  table : String,
-  sql_bytes : Int32,
+  candidate : ClientDuckDBOrderCandidate?,
   whole_rows : Int32,
   whole_cells : Int64,
   used_bytes : Int64,
@@ -100,7 +105,8 @@ pub fn prepare_installed_duckdb_ordered_read(
   header_bytes : Int64,
   widest_row_bytes : Int64,
 ) -> Result[ClientDuckDBOrderedRead?, @row_source_host.RowHostIssue] {
-  guard @local.installed_ordered_source_shape(prepared) &&
+  guard candidate is Some({ acquisition, query, completion, }) &&
+    query.count > 0L &&
     whole_rows >= 0 &&
     whole_rows <= max_rows &&
     whole_cells >= 0L &&
@@ -112,18 +118,10 @@ pub fn prepare_installed_duckdb_ordered_read(
     (whole_rows == 0 || widest_row_bytes > 0L) else {
     return Ok(None)
   }
-  let acquisition = @local.installed_whole_source_acquisition(capacity)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let width = @schema.field_count(
     @row_source_host.row_input_acquisition_schema(acquisition),
   )
-  guard client_duckdb_order_candidate(
-      capacity, database_schema, table, sql_bytes,
-    )
-    is Some((query, completion)) &&
-    query.count > 0L else {
-    return Ok(None)
-  }
   let full = whole_rows.to_int64()
   let slice = Int64::min(query.count, full - Int64::min(full, query.offset))
   let cells = slice * width.to_int64()

@@ -27,28 +27,20 @@ fn ordered_validation_remainder(
 async fn InstalledNativeWholeTransport::validated_query(
   self : Self,
   command : @physical.CooperativeSourceCommand,
-  source : @source.ResidentSourceConfiguration,
-  prepared : @publication.PreparedClientProgram,
-  capacity : @local.ClientInstalledWholeSourceCapacity,
   run : @row_source_host.RowRun,
-  acquisition : @row_source_host.RowInputAcquisition,
+  candidate : ClientDuckDBOrderCandidate?,
   responses : @local.InstalledWholeSourceResponses,
   current : () -> Bool,
   used : Ref[Int64],
   refusal : Ref[@driver.CooperativeSourceFailure?],
   remaining : Ref[@duckdb_input.PhysicalResultLimits],
 ) -> Result[ClientDuckDBOrderedRead?, Unit] noraise {
+  guard candidate is Some({ acquisition, query, completion, }) else {
+    return Ok(None)
+  }
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let bounds = self.bounds.result
-  guard @local.installed_ordered_source_shape(prepared) &&
-    client_duckdb_order_candidate(
-      capacity,
-      source.database_schema,
-      source.table,
-      self.bounds.max_sql_bytes,
-    )
-    is Some((query, completion)) &&
-    ordered_validation_remainder(bounds, query.count, self.width)
+  guard ordered_validation_remainder(bounds, query.count, self.width)
     is Some(after_witness) &&
     @duckdb_input.prepare_ordered_validation(
       query,
