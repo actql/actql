@@ -395,11 +395,13 @@ test "independent Model tasks share the same checked Lookup occurrence" {
   let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
   let first_ports = client_infer_direct_source_ports(first, direct).unwrap()
   let second_ports = client_infer_direct_source_ports(second, direct).unwrap()
-  assert_true(
-    client_infer_keyed_receiving_input(first, shared, first_ports) is Some(_),
+  assert_eq(
+    client_infer_keyed_receiving_input(first, shared, first_ports),
+    Some("remote"),
   )
-  assert_true(
-    client_infer_keyed_receiving_input(second, shared, second_ports) is Some(_),
+  assert_eq(
+    client_infer_keyed_receiving_input(second, shared, second_ports),
+    Some("remote"),
   )
   let (elsewhere, first_lookup, _) = client_keyed_plan_test_inputs(
     plural=true,
@@ -1063,8 +1065,18 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
   )
   assert_eq(original.target, @pipeline.Step(join_step + 1))
   assert_true(client_infer_occurrence_matches_keyed_source(occurrence, keyed))
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let ports = client_infer_direct_source_ports(occurrence, direct).unwrap()
+  assert_eq(ports, [(0, "received")])
+  assert_eq(
+    client_infer_keyed_receiving_input(occurrence, keyed, ports),
+    Some("received"),
+  )
   let (_, foreign, _) = client_keyed_plan_test_inputs()
   assert_false(client_infer_occurrence_matches_keyed_source(occurrence, foreign))
+  assert_true(
+    client_infer_keyed_receiving_input(occurrence, foreign, ports) is None,
+  )
   assert_true(
     prepared_client_infer_graph_measurement_storage(occurrence, native_keyed=true)
     is Some(_),
@@ -1118,6 +1130,74 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
       destination.get("port") == Some(Json::string("received"))
     }),
   )
+}
+
+///|
+test "Lookup evidence follows the reached Result alias through direct and projected Model input" {
+  let (environment, _) = client_keyed_plan_test_environment(plural=true)
+  let document =
+    #|{"version":"actql/0.1","id":"keyed-model-result-aliases","stages":[
+    #|  {"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},
+    #|   "steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],
+    #|   "results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},
+    #|  {"id":"joined","inputs":{"left":{"result":{"stage":"capture","result":"rows"}},
+    #|       "remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},
+    #|   "steps":[{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],
+    #|       "select":{"id":"left.id","text":"right.text"}},"as":"matched"},
+    #|       {"from":"matched","assert_rows":{"unique_by":["id"]},"as":"unique"}],
+    #|   "results":{"rows":{"from":"unique","fields":["id","text"]}}},
+    #|  {"id":"main","inputs":{"first_rows":{"result":{"stage":"joined","result":"rows"}},
+    #|                        "second_rows":{"result":{"stage":"joined","result":"rows"}}},
+    #|   "steps":[{"from":"first_rows","infer":{"contract":"model-task:risk-score.v1","key":"id",
+    #|       "input":{"text":{"field":"text"}}},"as":"first"},
+    #|       {"from":"second_rows","select":["id","text"],"as":"projected"},
+    #|       {"from":"projected","infer":{"contract":"model-task:risk-score.v1","key":"id",
+    #|       "input":{"text":{"field":"text"}}},"as":"second"}],
+    #|   "results":{"first":{"from":"first","fields":["id","outcome"]},
+    #|               "second":{"from":"second","fields":["id","outcome"]}}}],
+    #| "results":{"first":{"from":{"stage":"main","result":"first"}},
+    #|            "second":{"from":{"stage":"main","result":"second"}}}}
+  let prepared = prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  guard prepared_client_composed_infer_occurrences(prepared)
+    is Some([first, second]) else {
+    fail("both Model receivers must belong to the checked graph")
+  }
+  let (stage, input, step) = checked_keyed_source_coordinates(
+      prepared,
+      Some(first),
+    )
+    .unwrap()
+    .unwrap()
+  let keyed = prepare_client_keyed_acquisition(
+    prepared,
+    stage,
+    input,
+    1000000,
+    join_step=Some(step),
+  ).unwrap()
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  for (occurrence, name) in [(first, "first_rows"), (second, "second_rows")] {
+    let ports = client_infer_direct_source_ports(occurrence, direct).unwrap()
+    assert_eq(ports, [(0, name)])
+    assert_eq(
+      client_infer_keyed_receiving_input(occurrence, keyed, ports),
+      Some(name),
+    )
+    guard occurrence.provenance is Ok(provenance) &&
+      provenance.result_imports() is [observed] &&
+      client_infer_checked_source_receiver(occurrence, keyed.check)
+      is Some(ImportedResult(selected)) else {
+      fail("expected the actual checked Result edge for this Model")
+    }
+    assert_true(physical_equal(selected, observed.interface))
+    assert_eq(selected.input_name, name)
+  }
 }
 
 ///|

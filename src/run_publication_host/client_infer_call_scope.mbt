@@ -245,6 +245,25 @@ pub fn issue_client_infer_occurrence_call_scope(
     occurrence,
     result_bindings.length(),
   )
+  if sources is Some(value) && value.keyed is Some((name, observed, _)) {
+    let bound = result_inputs
+      .iter()
+      .find_first(original => original.interface.input_name == name)
+    let receiver = client_infer_checked_source_receiver(
+      occurrence,
+      observed.lookup.left.acquisition.check,
+    )
+    match (receiver, bound) {
+      (Some(ImportedResult(interface)), Some(original)) if physical_equal(
+          interface,
+          original.interface,
+        ) => ()
+      (Some(ImportedResult(interface)), _) if interface.input_name == name =>
+        return Err(ForeignInput)
+      (_, Some(_)) => return Err(ForeignInput)
+      _ => ()
+    }
+  }
   if sources is Some(value) && !all_result_inputs {
     for index, port in value.ports {
       let name = port.1
@@ -318,7 +337,8 @@ pub fn issue_client_infer_occurrence_call_scope(
           @publication.run_evidence_value_identity(input.logical),
         )
       }
-      if value.keyed is Some((name, keyed, _)) {
+      if value.keyed is Some((name, keyed, _)) &&
+        !result_bindings.any(binding => binding.0 == name) {
         @encode.key(writer, name)
         @encode.string_value(
           writer,
@@ -922,7 +942,6 @@ fn infer_scope_expected_direct_sources(
     is Ok((original, ports)) else {
     return Err(ForeignInput)
   }
-  let pipeline = @lower.pipeline(@lower.bound_preparation(original.preparation))
   let expected : Array[(String, @planning.QuerySourceEvidenceFacts)] = []
   for (slot, name) in ports {
     let source = @checked.source_execution_subject(direct.checks[slot]).source
@@ -931,7 +950,7 @@ fn infer_scope_expected_direct_sources(
     }
     expected.push((name, facts))
   }
-  match checked_keyed_source_original(owner, Some(original), 1000000) {
+  match client_infer_checked_keyed_source(original) {
     Ok(None) => ()
     Ok(Some((check, binding))) => {
       let subject = @checked.source_execution_subject(check)
@@ -944,17 +963,13 @@ fn infer_scope_expected_direct_sources(
         )
         is Ok(keyed) &&
         physical_equal(keyed.check, check) &&
+        client_infer_keyed_receiving_input(original, keyed, ports) is Some(name) &&
         @planning.keyed_source_evidence_facts(keyed.facts) is Some(facts) else {
-        return Err(ForeignInput)
-      }
-      let name = @acquisition.declaration(subject.source).input_name
-      if !(@pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_))) ||
-        expected.any(entry => entry.0 == name) {
         return Err(ForeignInput)
       }
       expected.push((name, facts))
     }
-    Err(_) => return Err(ForeignInput)
+    Err(issue) => return Err(issue)
   }
   Ok(expected)
 }

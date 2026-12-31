@@ -95,7 +95,6 @@ fn client_infer_direct_source_ports(
 ) -> Result[Array[(Int32, String)], ClientInferCallScopeIssue] {
   let owner = occurrence.owner
   let graph = owner.graph
-  let program = @strategy.graph_program(graph)
   let pipeline = @lower.pipeline(
     @lower.bound_preparation(occurrence.preparation),
   )
@@ -110,35 +109,35 @@ fn client_infer_direct_source_ports(
     return Err(ForeignInput)
   }
   let ports : Array[(Int32, String)] = []
+  let receivers : Array[ClientInferSourceReceiver] = []
   for slot, check in direct.checks {
     match lineage.contains(check) {
       Ok(true) => ()
       Ok(false) => continue
       Err(_) => return Err(ForeignInput)
     }
-    guard model_effect_checked_source_port_name(
-        program,
-        occurrence.stage,
-        check,
-      )
-      is Some(name) &&
-      @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(input)) &&
+    guard client_infer_checked_source_receiver(occurrence, check)
+      is Some(receiver) else {
+      return Err(ForeignInput)
+    }
+    let name = receiver.name()
+    guard @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(input)) &&
       lineage.receives(occurrence.stage, input) else {
       return Err(ForeignInput)
     }
-    if ports.any(previous => {
-        previous.1 == name &&
-        !model_effect_checks_share_result_port(
-          program,
-          occurrence.stage,
-          name,
-          direct.checks[previous.0],
-          check,
-        )
-      }) {
-      return Err(ForeignInput)
+    for index, previous in ports {
+      if previous.1 != name {
+        continue
+      }
+      guard receiver is ImportedResult(original) &&
+        receivers[index] is ImportedResult(earlier) &&
+        physical_equal(original, earlier) &&
+        !physical_equal(direct.checks[previous.0], check) else {
+        return Err(ForeignInput)
+      }
     }
     ports.push((slot, name))
+    receivers.push(receiver)
   }
   Ok(ports)
 }
@@ -265,9 +264,9 @@ pub fn admit_client_infer_composed_sources_owned(
       observation,
     })
   }
-  guard checked_keyed_source_original(owner, Some(occurrence), 1000000)
-    is Ok(expected_keyed) else {
-    return Err(ForeignInput)
+  let expected_keyed = match client_infer_checked_keyed_source(occurrence) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let keyed_input = match (keyed, expected_keyed) {
     (None, None) => None
@@ -310,17 +309,32 @@ pub fn admit_client_infer_composed_sources_owned(
 }
 
 ///|
+fn client_infer_checked_keyed_source(
+  occurrence : ClientInferOccurrence,
+) -> Result[
+  (@checked.SourceExecution, @checked.KeyedExecution)?,
+  ClientInferCallScopeIssue,
+] {
+  checked_keyed_source_original(
+    occurrence.owner,
+    Some(occurrence),
+    client_standard_program_preparation_limits().max_graph_work,
+  ).map_err(issue => KeyedAcquisition(issue))
+}
+
+///|
 fn client_infer_keyed_receiving_input(
   occurrence : ClientInferOccurrence,
   acquisition : ClientKeyedAcquisition,
   ports : Array[(Int32, String)],
 ) -> String? {
-  let pipeline = @lower.pipeline(
-    @lower.bound_preparation(occurrence.preparation),
-  )
-  guard acquisition.composed_model_input_slot() is Some(input) &&
-    @pipeline.input_at(pipeline, input) is Some((name, _)) &&
-    !ports.any(entry => entry.1 == name) else {
+  guard client_keyed_plan_program_matches(acquisition, occurrence.owner) &&
+    client_infer_checked_source_receiver(occurrence, acquisition.check)
+    is Some(receiver) else {
+    return None
+  }
+  let name = receiver.name()
+  if receiver is DeclaredSource(_) && ports.any(entry => entry.1 == name) {
     return None
   }
   Some(name)
@@ -449,8 +463,7 @@ pub fn client_infer_composed_sources_matches(
   }
   match value.keyed {
     None =>
-      match
-        checked_keyed_source_coordinates(occurrence.owner, Some(occurrence)) {
+      match client_infer_checked_keyed_source(occurrence) {
         Ok(None) => ()
         _ => return false
       }
@@ -518,18 +531,18 @@ pub fn bind_client_infer_composed_sibling(
     client_infer_occurrence_coordinates(occurrence) else {
     return Err(ForeignInput)
   }
-  let keyed_source = match
-    checked_keyed_source_coordinates(occurrence.owner, Some(occurrence)) {
+  let keyed_source = match client_infer_checked_keyed_source(occurrence) {
     Ok(value) => value
-    Err(issue) => return Err(KeyedAcquisition(issue))
+    Err(issue) => return Err(issue)
   }
   if original.keyed is Some((_, observed, _)) {
     let acquisition = observed.lookup.left.acquisition
-    let subject = @checked.source_execution_subject(acquisition.check)
-    let step = @acquisition.keyed_join_step(acquisition.binding.join)
     if (
         keyed_source is None ||
-        keyed_source == Some((subject.stage, subject.input, step))
+        (
+          keyed_source is Some((check, _)) &&
+          physical_equal(check, acquisition.check)
+        )
       ) &&
       model_effect_keyed_sibling_import_matches(
         original.occurrence,
@@ -551,11 +564,12 @@ pub fn bind_client_infer_composed_sibling(
   }
   let rebound = match (keyed_source, original.keyed) {
     (None, _) => None
-    (Some(_), Some((_, observed, observation))) => {
+    (Some((check, _)), Some((_, observed, observation))) => {
       let lookup = observed.lookup
       // These ports follow the receiving occurrence's edges. The completed
       // Lookup separately checks the entire original Source inventory.
-      guard client_keyed_lookup_task_completed(lookup) &&
+      guard physical_equal(check, lookup.left.acquisition.check) &&
+        client_keyed_lookup_task_completed(lookup) &&
         client_model_keyed_observation_sources_match(
           lookup,
           occurrence,

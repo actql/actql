@@ -89,35 +89,70 @@ fn model_effect_result_port_source(
 }
 
 ///|
-fn model_effect_checked_source_port_name(
-  program : @checked.CheckedProgram,
-  unit : Int32,
-  check : @checked.SourceExecution,
-) -> String? {
-  let subject = @checked.source_execution_subject(check)
-  if subject.stage == unit {
-    return Some(@acquisition.declaration(subject.source).input_name)
+priv enum ClientInferSourceReceiver {
+  DeclaredSource(String)
+  ImportedResult(@checked.BuiltResultInterface)
+}
+
+///|
+fn ClientInferSourceReceiver::name(self : Self) -> String {
+  match self {
+    DeclaredSource(name) => name
+    ImportedResult(original) => original.input_name
   }
-  let mut name = None
-  for index in 0..<@checked.unit_result_import_count(program, unit).unwrap_or(0) {
-    let interface = @checked.unit_result_import_at(program, unit, index).unwrap()
+}
+
+///|
+// Only Results actually reached by the Model operand can name its Source
+// evidence. Other aliases of the same producer are not receiving edges.
+fn client_infer_checked_source_receiver(
+  occurrence : ClientInferOccurrence,
+  check : @checked.SourceExecution,
+) -> ClientInferSourceReceiver? {
+  let subject = @checked.source_execution_subject(check)
+  let program = @strategy.graph_program(occurrence.owner.graph)
+  guard physical_equal(subject.owner, @checked.source_identity(program)) else {
+    return None
+  }
+  if subject.stage == occurrence.stage {
+    let name = @acquisition.declaration(subject.source).input_name
+    let pipeline = @lower.pipeline(
+      @lower.bound_preparation(occurrence.preparation),
+    )
+    guard @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_)) else {
+      return None
+    }
+    return Some(DeclaredSource(name))
+  }
+  guard occurrence.provenance is Ok(provenance) else { return None }
+  let mut receiver = None
+  for port in provenance.result_imports() {
+    let interface = port.interface
     guard model_effect_result_port_policy(program, interface) is Some(policy) else {
       continue
     }
-    for source in 0..<@checked.publication_policy_source_count(policy) {
-      if @checked.publication_policy_source_at(policy, source).map(value => {
-          physical_equal(value, check)
-        }) ==
-        Some(true) {
-        if name is Some(_) {
-          return None
+    let matches = match @checked.source_execution_kind(check) {
+      @checked.KeyedRequest(_) =>
+        model_effect_keyed_policy_matches(policy, check)
+      _ => {
+        let mut same = false
+        for index in 0..<@checked.publication_policy_source_count(policy) {
+          if @checked.publication_policy_source_at(policy, index)
+            is Some(original) &&
+            physical_equal(original, check) {
+            same = true
+            break
+          }
         }
-        name = Some(interface.input_name)
-        break
+        same
       }
     }
+    if matches {
+      guard receiver is None else { return None }
+      receiver = Some(ImportedResult(interface))
+    }
   }
-  name
+  receiver
 }
 
 ///|
@@ -216,20 +251,6 @@ fn model_effect_keyed_policy_matches(
 }
 
 ///|
-fn model_effect_keyed_result_port_matches(
-  program : @checked.CheckedProgram,
-  interface : @checked.BuiltResultInterface,
-  source : ClientInferOccurrence,
-  check : @checked.SourceExecution,
-) -> Bool {
-  @checked.unit_definition_cid(program, source.stage) ==
-  Some(interface.producer_unit_definition_cid) &&
-  model_effect_result_port_policy(program, interface)
-  .map(policy => model_effect_keyed_policy_matches(policy, check))
-  .unwrap_or(false)
-}
-
-///|
 fn model_effect_keyed_sibling_import_matches(
   original : ClientInferOccurrence,
   sibling : ClientInferOccurrence,
@@ -240,33 +261,14 @@ fn model_effect_keyed_sibling_import_matches(
     return false
   }
   if original.stage == sibling.stage {
-    return checked_keyed_source_original(
-        original.owner,
-        Some(original),
-        1000000,
-      )
-      is Ok(Some((check, _))) &&
+    return client_infer_checked_keyed_source(original) is Ok(Some((check, _))) &&
       physical_equal(check, keyed.check)
   }
   let program = @strategy.graph_program(original.owner.graph)
-  for
-    index in 0..<@checked.unit_result_import_count(program, sibling.stage).unwrap_or(
-      0,
-    ) {
-    guard @checked.unit_result_import_at(program, sibling.stage, index)
-      is Some(interface) else {
-      return false
-    }
-    if model_effect_keyed_result_port_matches(
-        program,
-        interface,
-        original,
-        keyed.check,
-      ) {
-      return true
-    }
-  }
-  false
+  client_infer_checked_source_receiver(sibling, keyed.check)
+  is Some(ImportedResult(interface)) &&
+  @checked.unit_definition_cid(program, original.stage) ==
+  Some(interface.producer_unit_definition_cid)
 }
 
 ///|
@@ -286,8 +288,7 @@ pub fn client_effect_keyed_model_result_lends_original(
   index : Int32,
   artifact : ClientEffectLocalResultArtifact,
 ) -> Bool {
-  let program = @strategy.graph_program(occurrence.owner.graph)
-  guard @checked.unit_result_import_at(program, occurrence.stage, index)
+  guard client_infer_reached_result_interface(occurrence, index)
     is Some(interface) else {
     return false
   }
@@ -320,12 +321,14 @@ fn model_effect_keyed_artifact_lends_original(
     artifact.custody is AcquiredUnit(pin) &&
     artifact.invocation.unit == sources.occurrence.stage &&
     @strategy.captured_effect_local_unit_inputs_match_run(pin, host) &&
-    model_effect_keyed_result_port_matches(
-      program,
-      interface,
-      sources.occurrence,
+    client_infer_checked_source_receiver(
+      occurrence,
       observed.lookup.left.acquisition.check,
-    ) else {
+    )
+    is Some(ImportedResult(receiver)) &&
+    physical_equal(receiver, interface) &&
+    @checked.unit_definition_cid(program, sources.occurrence.stage) ==
+    Some(interface.producer_unit_definition_cid) else {
     return false
   }
   @strategy.captured_effect_completed_input_matches(host, task, input, read, custody_current=() => {
@@ -339,39 +342,6 @@ fn model_effect_keyed_artifact_lends_original(
     client_keyed_lookup_native_completion(observed.lookup) is Some(same) &&
     physical_equal(same, completion)
   })
-}
-
-///|
-// Distinct original Source ancestors may feed ONE checked Result port. This
-// is ancestry membership, never a second completed input or a read grant.
-fn model_effect_checks_share_result_port(
-  program : @checked.CheckedProgram,
-  unit : Int32,
-  name : String,
-  left : @checked.SourceExecution,
-  right : @checked.SourceExecution,
-) -> Bool {
-  if physical_equal(left, right) {
-    return false
-  }
-  for index in 0..<@checked.unit_result_import_count(program, unit).unwrap_or(0) {
-    let interface = @checked.unit_result_import_at(program, unit, index).unwrap()
-    if interface.input_name != name {
-      continue
-    }
-    guard model_effect_result_port_policy(program, interface) is Some(policy) else {
-      return false
-    }
-    let mut a = false
-    let mut b = false
-    for slot in 0..<@checked.publication_policy_source_count(policy) {
-      let original = @checked.publication_policy_source_at(policy, slot).unwrap()
-      a = a || physical_equal(original, left)
-      b = b || physical_equal(original, right)
-    }
-    return a && b
-  }
-  false
 }
 
 ///|
