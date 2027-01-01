@@ -348,7 +348,7 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
   {status: 'waiting_checkpoint'; held: RunState; review: string} |
   {status: 'cancelled'; result: 'answer' | 'updates'} |
   {status: 'needs_reconciliation'; result?: 'answer' | 'updates';
-    unresolvedEffect?: {submissionRef: SubmissionReference; recordedState: RunState}} |
+    unresolvedEffect?: {submissionRef: SubmissionReference; recordedState: RunState; effectNames: readonly string[]}} |
   {status: 'running'; result: 'updates'; submissionRef: SubmissionReference; document: string;
     recordedState: RunState; observation: RunState} |
   {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined;
@@ -367,14 +367,16 @@ async function verifyColdUpdate(input: ColdUpdate) {
   return child.pid;
 }
 
-function verifyUnresolvedEffectPresentation(ref: RunReference, state: RunState, reconciled: RunState) {
+function verifyUnresolvedEffectPresentation(
+  ref: RunReference, state: RunState, reconciled: RunState, effectNames: readonly string[],
+) {
   assert.equal(state.status, 'needs_reconciliation');
-  assert.deepEqual(state.next_action, {kind: 'reconcile', effects: ['save']});
+  assert.deepEqual(state.next_action, {kind: 'reconcile', effects: effectNames});
   assert.equal(state.control?.physical_stop, 'confirmed');
   assert.equal(state.result_available, false);
   const explanation = {observation: 'effect_outcome_unknown',
     summary: 'External Effect outcomes are unknown. Computation stop does not establish their outcome or resource release.',
-    effects: ['save'], physicalStop: 'confirmed', controlRevision: state.control?.revision,
+    effects: effectNames, physicalStop: 'confirmed', controlRevision: state.control?.revision,
     next: {operation: 'reconcile', ref}};
   assert.deepEqual(explainEffectUncertainty(state), explanation, '[check-mutation:effect-explanation]');
   assert.deepEqual(explainEffectUncertainty(state, {locale: 'ja'}), {...explanation,
@@ -545,13 +547,14 @@ if (process.argv[2] === 'read-committed-source-update') {
         }
       }
       if (input.status === 'needs_reconciliation' && input.unresolvedEffect !== undefined) {
-        const found = await client.lookupSubmission(input.unresolvedEffect.submissionRef);
+        const {submissionRef, recordedState, effectNames} = input.unresolvedEffect;
+        const found = await client.lookupSubmission(submissionRef);
         assert.equal(found.kind, 'ready');
-        assert.deepEqual(found.submissionRef, input.unresolvedEffect.submissionRef);
+        assert.deepEqual(found.submissionRef, submissionRef);
         assert.deepEqual(found.admission.ref, ref);
-        assert.deepEqual(state, input.unresolvedEffect.recordedState, '[check-mutation:effect-restart]');
+        assert.deepEqual(state, recordedState, '[check-mutation:effect-restart]');
         const reconciled = await run.reconcile();
-        verifyUnresolvedEffectPresentation(ref, state, reconciled);
+        verifyUnresolvedEffectPresentation(ref, state, reconciled, effectNames);
         assert.deepEqual(await run.status(), state);
       } else {
         assert.deepEqual(await run.reconcile(), input.status === 'running' ? input.observation : state);
@@ -2346,7 +2349,8 @@ export function registerSalesforceRecoveryTests() {
       {timeout: 35_000, skip: entry === 'CLI' && !process.env.ACTQL_TEST_NATIVE_LOCAL_CLI}, async t => {
         const {fixture, cli, staging, journal, projection} = await holdComposedSalesforceApproval(t, 'local',
           entry === 'CLI', {rateLimitWriteOnce: true});
-        const {directory, hostInput, members, held, run, open} = fixture;
+        const {directory, hostInput, members, held, run, open, submissionRef} = fixture;
+        const effectNames = ['save_0'];
         const posts = () => members.map(({provider}) =>
           provider.seen.filter(({method}) => method === 'POST').map(({body}) => JSON.parse(body!)));
         assert.deepEqual(posts(), [[], []]);
@@ -2354,7 +2358,7 @@ export function registerSalesforceRecoveryTests() {
         const assertUnresolved = (state: RunState) => {
           assert.equal(state.run_id, held.run_id);
           assert.equal(state.status, 'needs_reconciliation');
-          assert.deepEqual(state.next_action, {kind: 'reconcile', effects: ['save_0']});
+          assert.deepEqual(state.next_action, {kind: 'reconcile', effects: effectNames});
           assert.equal(state.control?.physical_stop, 'confirmed');
           assert.equal(state.result_available, false);
         };
@@ -2368,19 +2372,21 @@ export function registerSalesforceRecoveryTests() {
           const {stdout} = await child;
           return {state: JSON.parse(stdout) as RunState, pid};
         };
-        let applicationPid = process.pid;
+        let application: {pid: number; state: RunState};
         if (entry === 'CLI') {
-          const applied = await cliObservation('reconcile');
-          assertUnresolved(applied.state);
-          applicationPid = applied.pid;
+          application = await cliObservation('reconcile');
         } else {
           const host = await open('local');
           try {
             const original = await host.client.attach(run.ref);
             assert.deepEqual(original.ref, run.ref);
-            assertUnresolved(await original.reconcile({signal: AbortSignal.timeout(12_000)}));
+            const reconciled = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+            const recorded = await original.status();
+            assert.deepEqual(recorded, reconciled);
+            application = {pid: process.pid, state: recorded};
           } finally {await host.close();}
         }
+        assertUnresolved(application.state);
         const originalPosts = [
           [{External_Key__c: 'left-original', Name: 'left-original'}],
           [{External_Key__c: 'right-original', Name: 'right-original'}],
@@ -2425,12 +2431,13 @@ export function registerSalesforceRecoveryTests() {
         assert.equal(previous?.cid, unknown.cid);
         if (entry === 'CLI') {
           const cold = await cliObservation('reconcile');
-          assert.notEqual(cold.pid, applicationPid);
+          assert.notEqual(cold.pid, application.pid);
           assertUnresolved(cold.state);
           assertUnresolved((await cliObservation('status')).state);
         } else {
           assert.notEqual(await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
-            transport: 'local', status: 'needs_reconciliation', result: 'answer', physicalStop: 'confirmed'}), applicationPid);
+            transport: 'local', status: 'needs_reconciliation', result: 'answer', physicalStop: 'confirmed',
+            unresolvedEffect: {submissionRef, recordedState: application.state, effectNames}}), application.pid);
         }
         assert.deepEqual(posts(), originalPosts);
         assert.deepEqual(journal().receipts, receipts);
@@ -4725,7 +4732,8 @@ export function registerSalesforceWireAndPolicyTests() {
           transport: transport === 'local' ? 'https' : 'local', status: 'needs_reconciliation', executionAttempts};
         await verifyColdUpdate(coldInput);
         if (policy === 'halt') {
-          const sameEntrance = {...coldInput, transport, unresolvedEffect: {submissionRef, recordedState: uncertain}};
+          const sameEntrance = {...coldInput, transport,
+            unresolvedEffect: {submissionRef, recordedState: uncertain, effectNames: ['save']}};
           const first = await verifyColdUpdate(sameEntrance);
           const second = await verifyColdUpdate(sameEntrance);
           assert.equal(new Set([process.pid, first, second]).size, 3);
