@@ -7514,13 +7514,16 @@ async function checkProjectModelHttpParity({checkStaticSources = false} = {}) {
   const root = join(scratch.path, 'http-check-parity');
   await mkdir(root, {mode: 0o700});
   const {key, certificate} = issueProjectModelTestCertificate(root);
-  let modelSends = 0, restGets = 0, requests = 0;
+  let modelSends = 0, restGets = 0, requests = 0, connections = 0;
   const provider = createServer({key: await readFile(key), cert: await readFile(certificate)}, (request, response) => {
     requests++;
     if (request.method === 'POST') modelSends++;
     if (request.method === 'GET') restGets++;
     response.destroy();
   });
+  provider.on('connection', () => { connections++; });
+  const peerTraffic = () => ({connections, requests, modelSends, restGets});
+  const noPeerTraffic = {connections: 0, requests: 0, modelSends: 0, restGets: 0};
   const listening = once(provider, 'listening');
   provider.listen(0, '127.0.0.1');
   await listening;
@@ -7532,6 +7535,7 @@ async function checkProjectModelHttpParity({checkStaticSources = false} = {}) {
       const {project, env, program, journal, native, input} = projectCheck;
       const checked = JSON.parse((await native('check', ...input)).stdout);
       requireAdoptedModelCheck(checked, journal, selected);
+      assert.deepEqual(peerTraffic(), noPeerTraffic);
       const phase = selected ? 'check-http-selected' : 'check-http-unselected';
       const sdk = JSON.parse((await execFileAsync(process.execPath,
         ['--input-type=module', '-e', projectModelApprovalClient, project, phase, program, journal],
@@ -7558,11 +7562,11 @@ async function checkProjectModelHttpParity({checkStaticSources = false} = {}) {
         assert.deepEqual((await readdir(standalone)).sort(), ['config.json', check_environment.file].sort());
         requireAdoptedModelCheck(checked, journal, true);
       }
-      assert.deepEqual({physicalStarts: sdk.physicalStarts, requests, modelSends, restGets},
-        {physicalStarts: 0, requests: 0, modelSends: 0, restGets: 0});
+      assert.equal(sdk.physicalStarts, 0);
+      assert.deepEqual(peerTraffic(), noPeerTraffic);
       const evidence = {case: phase, sourceSha,
         cli: {verdict: checked.report.verdict, runnable: checked.report.runnable},
-        sdk, modelSends, restGets, requests, runs: 0};
+        sdk, ...peerTraffic(), runs: 0};
       report.push(evidence);
       console.log(JSON.stringify(evidence));
       if (selected) {
@@ -7571,15 +7575,15 @@ async function checkProjectModelHttpParity({checkStaticSources = false} = {}) {
         const refused = await checkAndRejectUnavailableModel({...projectCheck, program,
           input: ['--format', 'json', '--program-file', basename(program), '--json'],
         }, 'content-before-model-cli');
-        assert.deepEqual({requests, modelSends, restGets}, {requests: 0, modelSends: 0, restGets: 0});
-        const evidence = {case: 'content-before-model', sourceSha, ...refused, requests, modelSends, restGets, runs: 0};
+        assert.deepEqual(peerTraffic(), noPeerTraffic);
+        const evidence = {case: 'content-before-model', sourceSha, ...refused, ...peerTraffic(), runs: 0};
         report.push(evidence);
         console.log(JSON.stringify(evidence));
       }
     }
     if (checkStaticSources) {
       await checkAdoptedCsvExplanation(root, `https://localhost:${(provider.address() as AddressInfo).port}`, key, certificate);
-      assert.deepEqual({requests, modelSends, restGets}, {requests: 0, modelSends: 0, restGets: 0});
+      assert.deepEqual(peerTraffic(), noPeerTraffic);
     }
   } finally {
     provider.closeAllConnections();
