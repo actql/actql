@@ -1066,6 +1066,10 @@ priv enum NativeReturnedWorkFailure {
     NativeLocalFileEffectTerminalFailure?,
     @local.ClientInstalledManagedRunIssue?,
   )
+  SettledEffectModelFailure(
+    NativeLocalEffectCompilation,
+    @publication.BoundModelHttpFailure,
+  )
   EffectModelDispatchRefusal(
     NativeLocalEffectCompilation,
     @local.LocalModelDispatchRefusal,
@@ -1089,13 +1093,22 @@ fn NativeLocalJournalCapture::defer_returned_work_failure(
   credentials : Array[@credential_resource.NativeReturnedSourceReadGrant],
 ) -> Bool {
   guard operation.receiver.run_stop_after_return is None else { return false }
-  let (values, source, effect, original, detail) = match reason {
-    ValuesRefusal(issue) => (Some(issue), None, None, None, None)
-    SourceRefusal(issue) => (None, Some(issue), None, None, None)
+  let (values, source, effect, original, detail, model_failure) = match reason {
+    ValuesRefusal(issue) => (Some(issue), None, None, None, None, None)
+    SourceRefusal(issue) => (None, Some(issue), None, None, None, None)
     EffectRefusal(original, issue, detail) =>
-      (None, None, issue, Some(original), detail)
+      (None, None, issue, Some(original), detail, None)
+    SettledEffectModelFailure(original, failure) =>
+      (None, None, None, Some(original), None, Some(failure))
     EffectModelDispatchRefusal(original, reason) =>
-      (Some(ModelDispatchFailure(reason)), None, None, Some(original), None)
+      (
+        Some(ModelDispatchFailure(reason)),
+        None,
+        None,
+        Some(original),
+        None,
+        None,
+      )
   }
   let mut unknown = None
   operation.receiver.run_stop_after_return = Some(() => {
@@ -1115,6 +1128,7 @@ fn NativeLocalJournalCapture::defer_returned_work_failure(
           source_failure=source,
           effect_failure=effect,
           stopped_effect=original,
+          model_failure~,
           failure_message=detail.map(issue => {
             @publication.unpublished_run_diagnostic().1 +
             " [" +
@@ -1273,6 +1287,17 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             journal.saved_run_state_locked(reference, start.request(), reads~) {
             Ok(value) => value
             Err(issue) => return Err(issue)
+          }
+          if model_failure is Some(_) &&
+            stopped_effect is Some(_) &&
+            start is ResumedModelValuesStart(_) {
+            guard !execution_unknown &&
+              run.dispatch_reserved &&
+              run.physical_start_claimed &&
+              run.run_observation_originals is Some(_) &&
+              run.publication_policy_originals is Some(_) else {
+              return Err(CustodyLost)
+            }
           }
           if model_settlement_refusal is Some(refusal) {
             guard !execution_unknown &&
@@ -2209,16 +2234,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     owner is Some(unsent) &&
     physical_equal(unsent, work))
   })
-  // Keep the entered call alive through the same terminal transaction as
-  // a standalone Model. A saved Entry alone is not physical stop evidence.
+  // A resumed HTTP outcome has its exact original claim. Keep the entered
+  // call only when it is still unknown. A settled failure can carry its
+  // receipt to the common terminal Write after the whole Work returns.
   if !source_pending &&
     dispatch_refusal is None &&
     start is ResumedModelValuesStart(resumed) &&
     (observed || (unsettled_call && model_scopes is None)) {
-    let publisher = match bind_live_publisher() {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
     guard self.resumed_model is Some((_, group)) &&
       targets_returned &&
       owner is Some(work) &&
@@ -2226,14 +2248,53 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       resumed.owner is CheckpointOwner(claim) &&
       work.claimed_model_resume() is Some(original) &&
       physical_equal(claim, original) &&
-      physical_equal(resumed.journal, host.journal) &&
+      physical_equal(resumed.journal, host.journal) else {
+      return Err(Journal(Journal(CustodyLost)))
+    }
+    if evidence is Some(SettledFailure(_)) {
+      guard !unsettled_call && model_scopes is Some(scopes) else {
+        return Err(Journal(Journal(CustodyLost)))
+      }
+      let publisher = match
+        operation.bind_returned_effect_failure_store(
+          start,
+          self.first,
+          policy,
+          store,
+        ) {
+        Ok(value) if value.store_binding == resumed.binding => value
+        Ok(_) => return Err(Journal(Journal(CustodyLost)))
+        Err(issue) => return Err(Publisher(issue))
+      }
+      let failure = match
+        work.bind_stopped_http_failure(store, self.first.definition) {
+        Ok(value) => value
+        Err(issue) => return Err(Journal(Journal(issue)))
+      }
+      if journal.defer_returned_work_failure(
+          operation,
+          start,
+          publisher,
+          reference,
+          @host.client_compiled_run_result_names(work.compiled),
+          Some(scopes),
+          SettledEffectModelFailure(self.first, failure),
+          ports.clock,
+          None,
+          self.acquisition.returned_source_credentials,
+        ) {
+        return Ok(None)
+      }
+      return Err(Journal(OriginalResourceScopePending))
+    }
+    let publisher = match bind_live_publisher() {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard evidence is Some(UnknownResponse) &&
+      unfinished is Some(active) &&
+      physical_equal(active, work) &&
       resumed.binding == publisher.store_binding &&
-      (match evidence {
-        Some(UnknownResponse) =>
-          unfinished is Some(active) && physical_equal(active, work)
-        Some(SettledFailure(_)) => !unsettled_call
-        _ => false
-      }) &&
       (ports.with_request(journal, () => {
         self.close_publication_children(Some(run)) is Ok(true)
       }) catch {
