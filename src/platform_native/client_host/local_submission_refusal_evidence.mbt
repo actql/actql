@@ -24,7 +24,7 @@ pub fn[I] NativeClientSubmittedPreparationIssue::confirmed_problem(
   file : NativeLocalFileRun,
   context : NativeLocalSubmissionRefusalContext,
   check_key : () -> Bytes?,
-) -> (() -> ((String, String), Json?))? {
+) -> (() -> ((String, String), Json?)?)? {
   let { source, environment, publication, publication_wire, site, scope, } = context
   let source = source.filter(value => !value.originals.is_empty())
   let installed_keyed_sources = file.checked_keyed_source_availability(
@@ -99,7 +99,7 @@ pub fn[I] NativeClientSubmittedPreparationIssue::confirmed_problem(
       )
       is Some(_)
     },
-    current_order_visible: () => {
+    current_site_visible: () => {
       policy.site_diagnostic_visibility_current(journal, scope)
     },
     current_source_aliases_visible: () => {

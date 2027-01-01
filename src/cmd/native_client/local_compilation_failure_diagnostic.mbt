@@ -62,6 +62,7 @@ fn local_compilation_preparation_tag(
     ParameterSource(_) => 10L
     SerializationOutputLimit => 11L
     CheckedPlanUnsupported => 12L
+    CheckedSourcePlanUnsupported => 13L
   }
 }
 

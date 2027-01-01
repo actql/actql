@@ -299,7 +299,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
           local_stop_submitted_preparation(issue)
         }
         self.return_refused_business_preparation(capture)
-        let (problem, _) = project()
+        guard project() is Some((problem, _)) else {
+          local_stop_submitted_preparation(issue)
+        }
         let record = match
           capture.record_rejected_local_submission_in_original_read(
             policy,
@@ -324,6 +326,12 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             )
           HeldPreparation | AlreadyAdmitted(_) => return Err(record)
           AwaitingAdmission => stop("LocalSubmissionAcceptanceUnknown")
+        }
+      }
+      if issue is RequestPreparation(CheckedSourcePlanUnsupported) {
+        let policy = local_run_policy_binding(self, capture, configuration)
+        guard policy.site_diagnostic_visibility_current(capture, scope) else {
+          local_stop_submitted_preparation(issue)
         }
       }
       guard issue.checked_plan_refusal() is Some(problem) else {

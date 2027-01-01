@@ -1510,7 +1510,7 @@ pub(all) enum NativeClientSubmittedPreparationIssue {
   RequestBranchUnavailable
 }
 pub fn NativeClientSubmittedPreparationIssue::checked_plan_refusal(Self) -> (String, String)?
-pub fn[I] NativeClientSubmittedPreparationIssue::confirmed_problem(Self, @client_local_host.ClientRequestPreparation[I], I, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, NativeLocalFileRun, NativeLocalSubmissionRefusalContext, () -> Bytes?) -> (() -> ((String, String), @json.Json?))?
+pub fn[I] NativeClientSubmittedPreparationIssue::confirmed_problem(Self, @client_local_host.ClientRequestPreparation[I], I, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, NativeLocalFileRun, NativeLocalSubmissionRefusalContext, () -> Bytes?) -> (() -> ((String, String), @json.Json?)?)?
 
 pub enum NativeClientSubmittedRequestBody {
   Program(@physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientProgram])

@@ -448,7 +448,8 @@ pub fn NativeClientSubmittedPreparationIssue::checked_plan_refusal(
   self : Self,
 ) -> (String, String)? {
   match self {
-    RequestPreparation(CheckedPlanUnsupported) => unsupported_source_plan()
+    RequestPreparation(CheckedPlanUnsupported | CheckedSourcePlanUnsupported) =>
+      unsupported_source_plan()
     Preparation(EffectComputation(Static(issue)))
     | Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) =>
       @local_input.client_static_effect_submission_problem(issue)
@@ -652,7 +653,7 @@ priv struct NativeLocalPreparationProblemEvidence {
   structural_report : (@local.ClientRequestStructuralRefusal) -> Json?
   authored_report : (@local.ClientRequestTerminalIssue, String, Bool) -> Json?
   original_file_input_visible : (@local.ClientRequestTerminalIssue, String) -> Bool
-  current_order_visible : () -> Bool
+  current_site_visible : () -> Bool
   current_source_aliases_visible : () -> Bool
 }
 
@@ -664,11 +665,20 @@ fn NativeClientSubmittedPreparationIssue::confirmed_problem_from_evidence(
   self : Self,
   source : NativeLocalInstalledSources?,
   evidence : NativeLocalPreparationProblemEvidence,
-) -> (() -> ((String, String), Json?))? {
+) -> (() -> ((String, String), Json?)?)? {
+  if self is RequestPreparation(CheckedSourcePlanUnsupported) {
+    return Some(() => {
+      guard (evidence.current_site_visible)() &&
+        unsupported_source_plan() is Some(problem) else {
+        return None
+      }
+      Some((problem, None))
+    })
+  }
   if self is Request(CheckOutcome(Rejected(_))) &&
     (evidence.checked_input_visible)(true) {
     return Some(() => {
-      let problem = if (evidence.current_order_visible)() {
+      let problem = if (evidence.current_site_visible)() {
         (
           @host.client_authored_query_refusal_code(
             "ClientProgramOrderUnresolved",
@@ -678,7 +688,7 @@ fn NativeClientSubmittedPreparationIssue::confirmed_problem_from_evidence(
       } else {
         ("ClientProgramRejected", "operation_failed")
       }
-      (problem, None)
+      Some((problem, None))
     })
   }
   guard self.problem_from_checked_input(source, checked_input_visible=() => {
@@ -690,21 +700,21 @@ fn NativeClientSubmittedPreparationIssue::confirmed_problem_from_evidence(
   if self is StructuralRefusal(structure) &&
     code == @host.client_authored_program_structure_problem {
     let report = (evidence.structural_report)(structure)
-    return Some(() => (problem, report))
+    return Some(() => Some((problem, report)))
   }
   guard self is Request(terminal) &&
     code != @host.client_authored_program_structure_problem &&
     !(@host.client_submission_problem_evidence(code) is NoneRequired) else {
-    return Some(() => (problem, None))
+    return Some(() => Some((problem, None)))
   }
   if source is None {
     let report = (evidence.authored_report)(terminal, code, true)
-    return Some(() => (problem, report))
+    return Some(() => Some((problem, report)))
   }
   if code == "ClientProgramInvalidInput" &&
     (evidence.original_file_input_visible)(terminal, code) {
     return Some(() => {
-      ((@host.client_authored_query_input_problem, "invalid_input"), None)
+      Some(((@host.client_authored_query_input_problem, "invalid_input"), None))
     })
   }
   if source.bind(source => source.resident()) is Some(_) &&
@@ -712,17 +722,19 @@ fn NativeClientSubmittedPreparationIssue::confirmed_problem_from_evidence(
     is Some(disclosed) &&
     (evidence.authored_report)(terminal, code, false) is Some(_) {
     return Some(() => {
-      (
-        if (evidence.current_source_aliases_visible)() {
-          disclosed
-        } else {
-          problem
-        },
-        None,
+      Some(
+        (
+          if (evidence.current_source_aliases_visible)() {
+            disclosed
+          } else {
+            problem
+          },
+          None,
+        ),
       )
     })
   }
-  Some(() => (problem, None))
+  Some(() => Some((problem, None)))
 }
 
 ///|

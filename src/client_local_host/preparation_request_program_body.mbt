@@ -124,7 +124,7 @@ fn[I] request_program_plan_quote(
     if !@publication_host.client_checked_source_publication_policy_available(
         @strategy.graph_program(graph),
       ) {
-      return Err(CheckedPlanUnsupported)
+      return Err(CheckedSourcePlanUnsupported)
     }
     guard installed_text_bound_views_layout(graph) is Some(text_bound_views) else {
       return Err(Policy)

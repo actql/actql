@@ -211,6 +211,7 @@ test "write target refusals expose the same decision for unresolved and ambiguou
 
 ///|
 test "confirmed submission refusal keeps read-only policy separate from missing authority" {
+  let site_visible = Ref(None)
   let evidence : NativeLocalPreparationProblemEvidence = {
     checked_input_visible: _ => {
       abort("Read-only refusal must not inspect input visibility")
@@ -224,9 +225,7 @@ test "confirmed submission refusal keeps read-only policy separate from missing 
     original_file_input_visible: (_, _) => {
       abort("Read-only refusal must not inspect File visibility")
     },
-    current_order_visible: () => {
-      abort("Read-only refusal must not inspect order visibility")
-    },
+    current_site_visible: () => site_visible.val.unwrap(),
     current_source_aliases_visible: () => {
       abort("Read-only refusal must not inspect Source aliases")
     },
@@ -235,7 +234,7 @@ test "confirmed submission refusal keeps read-only policy separate from missing 
   let project = read_only
     .confirmed_problem_from_evidence(None, evidence)
     .unwrap()
-  let (problem, report) = project()
+  let (problem, report) = project().unwrap()
   assert_eq(problem, ("ACTQL_E_READ_ONLY_EFFECT", "operation_failed"))
   assert_true(report is None)
   let unconfirmed = NativeClientSubmittedPreparationIssue::RequestPreparation(
@@ -243,6 +242,19 @@ test "confirmed submission refusal keeps read-only policy separate from missing 
   )
   assert_true(
     unconfirmed.confirmed_problem_from_evidence(None, evidence) is None,
+  )
+  let unavailable = NativeClientSubmittedPreparationIssue::RequestPreparation(
+    CheckedSourcePlanUnsupported,
+  )
+  let project = unavailable
+    .confirmed_problem_from_evidence(None, evidence)
+    .unwrap()
+  site_visible.val = Some(false)
+  assert_true(project() is None)
+  site_visible.val = Some(true)
+  assert_eq(
+    project().unwrap().0,
+    ("ClientProgramUnsupported", "implementation_limit"),
   )
 }
 

@@ -244,7 +244,7 @@ fn[I, T] with_request_static_pure_view(
   if !@publication_host.client_checked_source_publication_policy_available(
       @strategy.graph_program(@publication_host.prepared_client_graph(prepared)),
     ) {
-    return Err(Preparation(CheckedPlanUnsupported))
+    return Err(Preparation(CheckedSourcePlanUnsupported))
   }
   owner.phase = Selecting
   let original_current = () => {

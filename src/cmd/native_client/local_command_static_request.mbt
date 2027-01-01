@@ -345,16 +345,15 @@ fn LocalCommandPreparationOriginal::explain_static_request(
         },
       },
     )
-    let view = match presentation {
-      StaticExplanation(_, _) => native_static_explanation_value(result)
-      StaticPlan(_) =>
-        match result {
-          Ok(value) => value
-          Err(issue) =>
-            local_stop_submitted_preparation(
-              @local_host.Request(issue.plan_terminal_issue()),
-            )
-        }
+    let view = match (presentation, result) {
+      (_, Err(Preparation(CheckedSourcePlanUnsupported))) => None
+      (StaticExplanation(_, _), result) =>
+        Some(native_static_explanation_value(result))
+      (StaticPlan(_), Ok(value)) => Some(value)
+      (StaticPlan(_), Err(issue)) =>
+        local_stop_submitted_preparation(
+          @local_host.Request(issue.plan_terminal_issue()),
+        )
     }
     if business.request_body is Some(body) {
       @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {
@@ -364,20 +363,31 @@ fn LocalCommandPreparationOriginal::explain_static_request(
       |> ignore
       business.request_body = None
     }
-    match disclosure {
-      PlainPlan =>
-        local_explain_reply(
-          view,
-          producer.arguments.flags.get("json").unwrap_or(false),
-          verbose=producer.arguments.flags.get("verbose").unwrap_or(false),
-        )
-      StructuredExplanation(_) => view
-    }
+    view.map(view => {
+      match disclosure {
+        PlainPlan =>
+          local_explain_reply(
+            view,
+            producer.arguments.flags.get("json").unwrap_or(false),
+            verbose=producer.arguments.flags.get("verbose").unwrap_or(false),
+          )
+        StructuredExplanation(_) => view
+      }
+    })
   })
   if read is ExplanationInstallation(original) && !original.context.current() {
     stop("LocalCheckContextUnavailable")
   }
   disclosure.require_current()
+  guard report is Some(report) else {
+    let issue = @local_host.NativeClientSubmittedPreparationIssue::RequestPreparation(
+      CheckedSourcePlanUnsupported,
+    )
+    guard issue.checked_plan_refusal() is Some((code, classification)) else {
+      local_stop_submitted_preparation(issue)
+    }
+    local_stop_recorded_preparation_refusal(code, classification)
+  }
   report
 }
 

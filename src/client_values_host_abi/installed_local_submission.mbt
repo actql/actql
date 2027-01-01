@@ -2647,8 +2647,9 @@ async fn run_installed_local_submission(
         let resumed = journal
           .resume_original_read_after_preparation()
           .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-        if resumed is Ok(_) && confirmed is Some(project) {
-          let (problem, report) = project()
+        if resumed is Ok(_) &&
+          confirmed is Some(project) &&
+          project() is Some((problem, report)) {
           return record_preparation_refusal(problem, report)
         }
         let (preparation, authoring, inputs) = require_installed_local_submission(
