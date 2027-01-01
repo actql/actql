@@ -1076,14 +1076,23 @@ async test "an intermediate checked File Result feeds terminal serialization on 
   }
   let prefix = receiver.producer
   assert_eq(@graph.graph_task_unit_index(graph, prefix), Some(unit))
-  assert_eq(@graph.graph_stage_operation_task(graph, unit, prefix_step), Some(prefix))
+  assert_eq(
+    @graph.graph_stage_operation_task(graph, unit, prefix_step),
+    Some(prefix),
+  )
   assert_true(@graph.graph_result_input_port(graph, index) is Ok(None))
-  assert_true(provenance.result_imports().iter().any(imported => {
-    imported.receiver.producer == computed &&
-    imported.receiver.consumer == prefix &&
-    @graph.graph_result_input_port(graph, imported.edge_index) is Ok(Some(port)) &&
-    physical_equal(port, imported.port)
-  }))
+  assert_true(
+    provenance
+    .result_imports()
+    .iter()
+    .any(imported => {
+      imported.receiver.producer == computed &&
+      imported.receiver.consumer == prefix &&
+      @graph.graph_result_input_port(graph, imported.edge_index)
+      is Ok(Some(port)) &&
+      physical_equal(port, imported.port)
+    }),
+  )
   assert_true(
     @publication_host.client_serialization_plan_upstream_inputs(
       component, prepared,

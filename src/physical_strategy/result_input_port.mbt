@@ -67,7 +67,8 @@ fn checked_graph_data_input_binding(
         Some(@pipeline.Step(previous)) => {
           guard edge.source_input is None &&
             edge.target == @pipeline.Step(previous) &&
-            graph_stage_operation_task(graph, unit, previous) == Some(edge.producer) else {
+            graph_stage_operation_task(graph, unit, previous) ==
+            Some(edge.producer) else {
             return Err(foreign)
           }
           return Ok(UnitStep(previous))
