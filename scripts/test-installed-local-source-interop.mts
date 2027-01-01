@@ -6985,7 +6985,74 @@ type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk
   | typeof filteredCsvApprovals[number]['selection'] | typeof sharedLookupApprovals[number]['selection']
   | typeof sharedLookupImportApprovals[number]['selection']
   | typeof independentLookupApprovals[number]['selection']
-  | 'csv-int64' | 'read-only-effect' | 'http-check-parity';
+  | 'csv-int64' | 'read-only-effect';
+
+function issueProjectModelTestCertificate(root: string) {
+  const key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
+  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key, '-out', certificate,
+    '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
+  return {key, certificate};
+}
+
+async function prepareProjectModelHttpCheck(root: string, endpoint: string, certificate: string,
+  selected: boolean, scenario: Parameters<typeof adoptedDirectModelProfile>[0]) {
+  const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
+  const name = selected ? 'selected-execution' : 'unselected-execution';
+  const project = join(root, name);
+  const home = join(root, 'home-' + name);
+  const env = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
+    ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
+  await mkdir(home, {mode: 0o700});
+  await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
+    'file', platformPackage, ...(selected ? [] : ['--omit-execution-selection'])],
+  {cwd: consumer, env, timeout: 30000});
+  const program = join(project, 'original.json');
+  const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
+    localSqliteFormat.storeLocation.journalDatabaseFile);
+  await writeFile(program, canonicalText(adoptedDirectModelProgram));
+  const native = (...args: string[]) => execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
+    join(project, 'source'), '--config-file', 'config.json', '--input-root', project, ...args],
+  {cwd: project, env, timeout: 90000});
+  const input = ['--format', 'json', '--program-file', basename(program), '--json'];
+  return {project, env, program, journal, native, input};
+}
+
+async function checkProjectModelHttpParity() {
+  const root = join(scratch.path, 'http-check-parity');
+  await mkdir(root, {mode: 0o700});
+  const {key, certificate} = issueProjectModelTestCertificate(root);
+  let modelSends = 0, restGets = 0, requests = 0;
+  const provider = createServer({key: await readFile(key), cert: await readFile(certificate)}, (request, response) => {
+    requests++;
+    if (request.method === 'POST') modelSends++;
+    if (request.method === 'GET') restGets++;
+    response.destroy();
+  });
+  const listening = once(provider, 'listening');
+  provider.listen(0, '127.0.0.1');
+  await listening;
+  try {
+    const scenario = 'direct-project';
+    const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${adoptedDirectModelProfile(scenario).path}`;
+    for (const selected of [true, false]) {
+      const {project, env, program, journal, native, input} =
+        await prepareProjectModelHttpCheck(root, endpoint, certificate, selected, scenario);
+      const checked = JSON.parse((await native('check', ...input)).stdout);
+      requireAdoptedModelCheck(checked, journal, selected);
+      const phase = selected ? 'check-http-selected' : 'check-http-unselected';
+      const sdk = JSON.parse((await execFileAsync(process.execPath,
+        ['--input-type=module', '-e', projectModelApprovalClient, project, phase, program, journal],
+        {cwd: consumer, env, timeout: 30000})).stdout);
+      assert.deepEqual(sdk.runnable, checked.report.runnable);
+      assert.deepEqual({physicalStarts: sdk.physicalStarts, requests, modelSends, restGets},
+        {physicalStarts: 0, requests: 0, modelSends: 0, restGets: 0});
+      report.push({case: phase, sourceSha, cli: checked.report.runnable, sdk, modelSends, restGets});
+    }
+  } finally {
+    provider.closeAllConnections();
+    await new Promise<void>((resolve, reject) => provider.close(error => error ? reject(error) : resolve()));
+  }
+}
 
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   refusalCases: ModelPreparationRefusalCase[] = [],
@@ -7023,9 +7090,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
     : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}-${csvVariant}`
     : valuesResultEntry || sharedLookupEntry ? cases : 'project-model-approval'));
   await mkdir(root, {mode: 0o700});
-  const key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
-  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key, '-out', certificate,
-    '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
+  const {key, certificate} = issueProjectModelTestCertificate(root);
   let modelSends = 0, restGets = 0;
   let modelInput = 'first';
   const acceptedInputs = new Set<string>();
@@ -7084,43 +7149,6 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   await listening;
   try {
     const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
-    async function prepareHttpCheck(selected: boolean) {
-      const name = selected ? 'selected-execution' : 'unselected-execution';
-      const project = join(root, name);
-      const home = join(root, 'home-' + name);
-      const env = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
-        ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
-      await mkdir(home, {mode: 0o700});
-      await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
-        'file', platformPackage, ...(selected ? [] : ['--omit-execution-selection'])],
-      {cwd: consumer, env, timeout: 30000});
-      const program = join(project, 'original.json');
-      const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
-        localSqliteFormat.storeLocation.journalDatabaseFile);
-      await writeFile(program, canonicalText(adoptedDirectModelProgram));
-      const native = (...args: string[]) => execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
-        join(project, 'source'), '--config-file', 'config.json', '--input-root', project, ...args],
-      {cwd: project, env, timeout: 90000});
-      const input = ['--format', 'json', '--program-file', basename(program), '--json'];
-      return {project, env, program, journal, native, input};
-    }
-    if (cases === 'http-check-parity') {
-      for (const selected of [true, false]) {
-        const {project, env, program, journal, native, input} = await prepareHttpCheck(selected);
-        const checked = JSON.parse((await native('check', ...input)).stdout);
-        requireAdoptedModelCheck(checked, journal, selected);
-        const phase = selected ? 'check-http-selected' : 'check-http-unselected';
-        const sdk = JSON.parse((await execFileAsync(process.execPath,
-          ['--input-type=module', '-e', projectModelApprovalClient, project, phase, program, journal],
-          {cwd: consumer, env, timeout: 30000})).stdout);
-        assert.deepEqual(sdk.runnable, checked.report.runnable);
-        assert.deepEqual({physicalStarts: sdk.physicalStarts, modelSends, restGets},
-          {physicalStarts: 0, modelSends: 0, restGets: 0});
-        assert.ifError(failure);
-        report.push({case: phase, sourceSha, cli: checked.report.runnable, sdk, modelSends, restGets});
-      }
-      return;
-    }
     if (refusalCases.length) {
       for (const refusalCase of refusalCases) {
         report.push(await checkInstalledModelPreparationRefusal(root, endpoint, certificate, installer, refusalCase,
@@ -8314,7 +8342,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       return;
     }
     const providerBefore = {modelSends, restGets};
-    const {project, env, program, journal, native, input} = await prepareHttpCheck(false);
+    const {project, env, program, journal, native, input} = await prepareProjectModelHttpCheck(root, endpoint, certificate, false, scenario);
     const cliCheck = await native('check', ...input);
     const checked = JSON.parse(cliCheck.stdout);
     requireAdoptedModelCheck(checked, journal, false);
@@ -8846,6 +8874,7 @@ async function checkInstalledSourceInterop() {
   checks.push(...await checkAdoptedDependentModelRecovery());
   checks.push(...await checkAdoptedDependentModelReplyLoss());
   checks.push(...await Promise.allSettled([
+    checkProjectModelHttpParity(),
     checkProjectModelApproval('without-large-file'),
     checkProjectCsvModelApproval(),
     checkProjectModelApproval('values-store'),
@@ -9070,7 +9099,7 @@ try {
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval('all');
   } else if (selection === '--model-http-check-parity') {
-    await checkProjectModelApproval('http-check-parity');
+    await checkProjectModelHttpParity();
   } else if (selection === '--project-model-approval-csv') {
     await checkProjectCsvModelApproval();
   } else if (selection === '--project-shared-lookup-model-approval' || selection === '--project-shared-lookup-model-imports') {
