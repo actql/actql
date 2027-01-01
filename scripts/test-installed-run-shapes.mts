@@ -70,7 +70,7 @@ const sdkChild = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
 import {once} from 'node:events';
-import {writeSync} from 'node:fs';
+import {existsSync, renameSync, writeFileSync, writeSync} from 'node:fs';
 import {access, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
@@ -78,7 +78,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const [project, phase, document, format, reference, checkpointId, checkpointKind, nextCheckpoint, deadline,
-  entry, hostKey, certificate, settlementFixture, resultNamesWire] = process.argv.slice(1);
+  entry, hostKey, certificate, settlementFixture, resultNamesWire, observerCut] = process.argv.slice(1);
 const [resultName, ...additionalResultNames] = JSON.parse(resultNamesWire);
 process.chdir(project);
 let physicalStarts = 0;
@@ -152,8 +152,8 @@ try {
     const operation = phase.slice('checkpointless-'.length);
     let state;
     if (operation !== 'attach') {
-      // Attach while the producer holds its original Write. Remain in
-      // this PID so the selected operation is the first one after exit.
+      // The Model settlement is durable while the producer still owns
+      // the Write. Keep this Execution through the producer's exit.
       const timeout = signal();
       await writeFile('checkpointless-observer-ready', '', {flag: 'wx'});
       for (;;) {
@@ -177,7 +177,21 @@ try {
       if (phase === 'cut-before-effect-review') {
         const {stopAfterCommittedModelSettlement} = await import(settlementFixture);
         stopAfterCommittedModelSettlement({slot: 0, stop(boundary, detail, runId) {
-          writeSync(1, JSON.stringify({boundary, ...detail, runId}) + '\n');
+          const committed = JSON.stringify({boundary, ...detail, runId});
+          if (observerCut === 'after-commit') {
+            writeFileSync('checkpointless-settlement-committed.tmp', committed, {flag: 'wx'});
+            renameSync('checkpointless-settlement-committed.tmp', 'checkpointless-settlement-committed');
+            // This hook is synchronous at COMMIT return. Keep the producer's
+            // original Store while the separate observer obtains Execution.
+            const wait = new Int32Array(new SharedArrayBuffer(4));
+            const stopAt = performance.now() + Number(deadline);
+            while (!existsSync('checkpointless-observer-attached')) {
+              const remaining = stopAt - performance.now();
+              assert(remaining > 0, 'Observer did not attach at the committed settlement');
+              Atomics.wait(wait, 0, 0, Math.min(remaining, 5));
+            }
+          }
+          writeSync(1, committed + '\n');
           process.exit(77);
         }});
       }
@@ -650,7 +664,9 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     JSON.parse(await child(label,
       ['--input-type=module', '-e', sdkChild, project, phase, document.file, document.format, prior,
         approval?.checkpoint ?? '', approval?.kind ?? '', String(approval?.nextCheckpoint ?? false), String(deadline),
-        selected, key, certificate, settlementFixture, JSON.stringify([resultName, ...additionalResultNames])],
+        selected, key, certificate, settlementFixture, JSON.stringify([resultName, ...additionalResultNames]),
+        effectRecovery?.recoverWith === 'sdk' && effectRecovery.operation !== 'attach'
+          ? 'after-commit' : 'immediate'],
       consumer, phase === 'cut-after-settlement' || phase === 'cut-before-effect-review' ? 77 : 0, signal));
   const lookup = async (label: string): Promise<Lookup> => entry === 'cli'
     ? native(label, 'lookup-submission', ...selection) : sdk('lookup', label);
@@ -800,23 +816,13 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         assert.equal(admitted.kind, 'ready');
         const ref: Ref = admitted.admission.ref;
         await retainReference(ref);
-        if (effectRecovery.recoverWith === 'sdk' && effectRecovery.operation !== 'attach') {
-          observer = sdk('checkpointless-' + effectRecovery.operation, 'first-recovery',
-            undefined, sdkConnection, processLifetime.signal);
-          void observer.catch(() => {});
-          await Promise.race([
-            awaitRecoveryFile(join(project, 'checkpointless-observer-ready'), processLifetime.signal),
-            observer.then(() => assert.fail('Observer completed before the producer stopped')),
-          ]);
-        }
         const beforeResponse = readModelResponseCommits(journal, ref.runDefinitionCid);
         assert.equal(beforeResponse.calls.length, 1);
         const [originalEntry] = beforeResponse.calls;
         assert(originalEntry && originalEntry.slot === 0 && originalEntry.saved === null);
         assert.equal(report.requests, 1);
         recoveryReport.beforeResponse = beforeResponse;
-        allowResponse();
-        const cut = await original.catch(error => {
+        const durableCut = original.catch(error => {
           // The recovery operation has not been released. Keep the producer's
           // original failure and identify how far its admitted call progressed.
           try {
@@ -826,6 +832,39 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
           }
           throw error;
         });
+        void durableCut.catch(() => {});
+        allowResponse();
+        if (effectRecovery.recoverWith === 'sdk' && effectRecovery.operation !== 'attach') {
+          const committed = join(project, 'checkpointless-settlement-committed');
+          await Promise.race([
+            awaitRecoveryFile(committed, processLifetime.signal),
+            durableCut.then(() => assert.fail('Producer returned before the observer attached')),
+          ]);
+          const event = JSON.parse(await readFile(committed, 'utf8'));
+          assert.equal(event.boundary, 'infer_model_settlement_committed');
+          assert.equal(event.attemptCid, originalEntry.attempt);
+          assert.equal(event.runDefinitionCid, ref.runDefinitionCid);
+          const held = readModelResponseCommits(journal, ref.runDefinitionCid);
+          assert.equal(held.calls.length, 1);
+          assert(held.calls[0]?.saved && held.calls[0].attempt === originalEntry.attempt);
+          const heldRows = journalCounts(journal);
+          assert.equal(heldRows.public_index, 0);
+          assert.equal(heldRows.client_effect_row_receipt, 0);
+          observer = sdk('checkpointless-' + effectRecovery.operation, 'first-recovery',
+            undefined, sdkConnection, processLifetime.signal);
+          void observer.catch(() => {});
+          await Promise.race([
+            awaitRecoveryFile(join(project, 'checkpointless-observer-ready'), processLifetime.signal),
+            observer.then(() => assert.fail('Observer completed before the producer stopped')),
+          ]);
+          // This attach can only observe the still-owned producer. The
+          // selected recovery operation must run after the original exit.
+          assert.deepEqual(readModelResponseCommits(journal, ref.runDefinitionCid), held);
+          assert.deepEqual(journalCounts(journal), heldRows);
+          assert.equal(report.requests, 1);
+          await writeFile(join(project, 'checkpointless-observer-attached'), '', {flag: 'wx'});
+        }
+        const cut = await durableCut;
         assert.equal(cut.boundary, 'infer_model_settlement_committed');
         assert.equal(cut.runDefinitionCid, ref.runDefinitionCid);
         assert.equal(cut.runId, beforeResponse.runId);
