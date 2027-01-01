@@ -50,9 +50,7 @@ priv struct Execution {
   mut reference_issuer : @value.ReferenceIssuer?
   max_rows : Int32
   max_value_bytes : Int32
-  selected_step : Int32?
   projection_step : Int32
-  construction_steps : Int32
   mut phase : Phase
   constructions : Array[@bridge.RowsToGraphExecution]
   mut normalization : @sga.NormalizeExecution?
@@ -60,7 +58,6 @@ priv struct Execution {
   mean_policy : MeanPolicy?
   mean_comparison_limits : @value.Limits
   mut mean : @sga.MeanExecution?
-  mut graph : @graph.Completed?
   mut transform : @sga.SubgraphExecution?
   mut delta_apply : @sga.DeltaApplyExecution?
   mut relation : RelationExecution?
@@ -327,221 +324,183 @@ fn fail_execution(
 fn accepts(sequence : @execution.GeneratedSequence) -> Bool {
   let owner = @execution.generated_sequence_owner(sequence)
   let prepared = @lower.bound_preparation(owner)
-  let selected = @execution.completion_preparation_selected_step(
-    @execution.generated_completion_preparation(sequence),
-  )
-  let accepts_step = fn(index, operation) {
-    guard @lower.node_at(prepared, index) is Some(node) else { return false }
-    // The prepared owner's typed ports, not wire spelling or a legacy module
-    // claim, select the one current Graph representation.
-    let current_graph = fn(carrier) {
-      match carrier {
-        @carrier.GraphValue(_) => true
-        _ => false
-      }
-    }
-    match operation {
-      @lower.GraphConstructionStep(_) =>
-        @lower.operation(node) == "BRIDGE.rows.to_graph" &&
-        current_graph(@lower.node_output_carrier(node))
-      @lower.GraphMatchStep(matched) => {
-        guard @lower.node_input_target(node, 0) is Some(input) &&
-          @lower.preparation_carrier_at(prepared, input) is Some(carrier) else {
-          return false
-        }
-        current_graph(carrier) &&
-        @lower.operation(node) ==
-        (if @lower.graph_match_nodes(matched) {
-          "SGA.match_nodes"
-        } else {
-          "SGA.match_edges"
-        })
-      }
-      @lower.GraphTraverseStep(traverse) => {
-        guard @lower.node_input_target(node, 0) is Some(input) &&
-          @lower.preparation_carrier_at(prepared, input) is Some(carrier) else {
-          return false
-        }
-        current_graph(carrier) &&
-        @lower.operation(node) ==
-        (if @lower.graph_traverse_shortest(traverse) is Some(_) {
-          "SGA.shortest_path"
-        } else if @lower.graph_traverse_is_reach(traverse) {
-          "SGA.reachable"
-        } else {
-          "SGA.traverse"
-        }) &&
-        accepts_traverse(traverse)
-      }
-      @lower.GraphSubgraphStep(subgraph) => {
-        guard @lower.node_input_target(node, 0) is Some(input) &&
-          @lower.preparation_carrier_at(prepared, input) is Some(carrier) else {
-          return false
-        }
-        current_graph(carrier) &&
-        @lower.operation(node) == "SGA.subgraph" &&
-        (
-          @lower.graph_subgraph_literal_id_count(subgraph) is Some(_) ||
-          @lower.graph_subgraph_relation_selector_field(subgraph) is Some(_)
-        ) &&
-        (
-          @lower.graph_subgraph_literal_edge_predicate(subgraph) is Some(_) ||
-          @lower.graph_subgraph_edge_predicate(subgraph) is Some(_)
-        )
-      }
-      @lower.CarrierProjectionStep(_) =>
-        (
-          @lower.operation(node) == "BRIDGE.graph.to_node_rows" ||
-          @lower.operation(node) == "BRIDGE.graph.to_edge_rows"
-        ) &&
-        @lower.node_input_target(node, 0)
-        .bind(target => @lower.preparation_carrier_at(prepared, target))
-        .map(current_graph)
-        .unwrap_or(false)
-      @lower.GraphDiagnosticStep(diagnostic) => {
-        guard @lower.node_input_target(node, 0) is Some(input) &&
-          @lower.preparation_carrier_at(prepared, input) is Some(carrier) else {
-          return false
-        }
-        current_graph(carrier) &&
-        @lower.operation(node) ==
-        (match @lower.graph_diagnostic_kind(diagnostic) {
-          @lower.BoundsDiagnostic => "SGA.bounds_check"
-          @lower.IncomingDegreeDiagnostic
-          | @lower.OutgoingDegreeDiagnostic
-          | @lower.TotalDegreeDiagnostic => "SGA.degree_metrics"
-          @lower.WeakComponentsDiagnostic | @lower.StrongComponentsDiagnostic =>
-            "SGA.components"
-        })
-      }
-      @lower.GraphEqualityStep(_) => {
-        guard @lower.node_input_target(node, 0) is Some(left) &&
-          @lower.node_input_target(node, 1) is Some(right) &&
-          @lower.preparation_carrier_at(prepared, left) is Some(left_carrier) &&
-          @lower.preparation_carrier_at(prepared, right) is Some(right_carrier) else {
-          return false
-        }
-        current_graph(left_carrier) &&
-        current_graph(right_carrier) &&
-        @lower.operation(node) == "SGA.equal"
-      }
-      @lower.GraphNormalizeStep(_) =>
-        @lower.operation(node) == "SGA.normalize" &&
-        @lower.node_input_target(node, 0)
-        .bind(target => @lower.preparation_carrier_at(prepared, target))
-        .map(current_graph)
-        .unwrap_or(false)
-      @lower.GraphUnionStep(union) | @lower.GraphSubtractionStep(union) => {
-        let count = @graph_type.union_input_count(
-          @lower.graph_union_checked(union),
-        )
-        (
-          @lower.operation(node) == "SGA.union_structural" ||
-          (@lower.operation(node) == "SGA.graft" && count == 2) ||
-          (@lower.operation(node) == "SGA.diff_structural" && count == 2)
-        ) &&
-        count >= 2 &&
-        @lower.node_input_count(node) == count &&
-        ({
-          let mut valid = true
-          for input in 0..<count {
-            if !@lower.node_input_target(node, input)
-              .bind(target => @lower.preparation_carrier_at(prepared, target))
-              .map(current_graph)
-              .unwrap_or(false) {
-              valid = false
-            }
-          }
-          valid
-        })
-      }
-      @lower.GraphMeanStep(mean) => {
-        let count = @graph_type.mean_sample_count(
-          @graph_type.checked_mean_options(@lower.graph_mean_checked(mean)),
-        )
-        @lower.operation(node) == "SGA.mean_structural" &&
-        count >= 1 &&
-        @lower.node_input_count(node) == count &&
-        ({
-          let mut valid = true
-          for input in 0..<count {
-            if !@lower.node_input_target(node, input)
-              .bind(target => @lower.preparation_carrier_at(prepared, target))
-              .map(current_graph)
-              .unwrap_or(false) {
-              valid = false
-            }
-          }
-          valid
-        })
-      }
-      @lower.GraphDeltaStep(delta) => {
-        guard @lower.node_input_target(node, 0) is Some(base) &&
-          @lower.node_input_target(node, 1) is Some(changes) &&
-          @lower.preparation_carrier_at(prepared, base) is Some(base_carrier) &&
-          @lower.preparation_carrier_at(prepared, changes)
-          is Some(changes_carrier) else {
-          return false
-        }
-        current_graph(base_carrier) &&
-        (match @graph_type.delta_operation(@lower.graph_delta_checked(delta)) {
-          @graph_type.Application(_) =>
-            @lower.operation(node) == "SGA.apply_delta" &&
-            @carrier.kind(changes_carrier) == @carrier.RelationKind &&
-            current_graph(@lower.graph_delta_output_carrier(delta))
-          @graph_type.Difference =>
-            @lower.operation(node) == "SGA.diff" &&
-            current_graph(changes_carrier) &&
-            @carrier.kind(@lower.graph_delta_output_carrier(delta)) ==
-            @carrier.RelationKind
-        })
-      }
-      // No tuple Graph constructor/projection or legacy SGA execution fallback.
-      // Other new-profile operations remain explicit unsupported selections.
+  guard @execution.generated_sequence_step_count(sequence) == 1 &&
+    @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
+    @execution.generated_sequence_step_at(sequence, 0) is Some(operation) else {
+    return false
+  }
+  guard @lower.node_at(prepared, step) is Some(node) &&
+    @lower.node_managed_operation(node).placement is CarrierOperation else {
+    return false
+  }
+  // The prepared owner's typed ports, not wire spelling or a legacy module
+  // claim, select the one current Graph representation.
+  let current_graph = fn(carrier) {
+    match carrier {
+      @carrier.GraphValue(_) => true
       _ => false
     }
   }
-  if selected is Some(step) {
-    return match
-      @lower.sequence_step(
-        @execution.generated_prepared_sequence(sequence),
-        step,
-      ) {
-      Some(operation) => accepts_step(step, operation)
-      None => false
+  match operation {
+    @lower.GraphConstructionStep(_) =>
+      @lower.operation(node) == "BRIDGE.rows.to_graph" &&
+      current_graph(@lower.node_output_carrier(node))
+    @lower.GraphMatchStep(matched) => {
+      guard @lower.node_input_target(node, 0) is Some(input) &&
+        @lower.preparation_carrier_at(prepared, input) is Some(carrier) else {
+        return false
+      }
+      current_graph(carrier) &&
+      @lower.operation(node) ==
+      (if @lower.graph_match_nodes(matched) {
+        "SGA.match_nodes"
+      } else {
+        "SGA.match_edges"
+      })
     }
-  }
-  let count = @execution.generated_sequence_step_count(sequence)
-  if count < 1 || count > 2 {
-    return false
-  }
-  let index = Ref(0)
-  let accepted = @execution.generated_sequence_all_steps(sequence, fn(step) {
-    let current = index.val
-    index.val += 1
-    accepts_step(current, step)
-  })
-  if !accepted || index.val != count {
-    return false
-  }
-  if count == 2 {
-    // Multi-operation execution owns one constructor and one consumer. Longer
-    // Programs use the existing selected-step task composition instead.
-    match
-      @lower.sequence_step(@execution.generated_prepared_sequence(sequence), 0) {
-      Some(@lower.GraphConstructionStep(_)) => ()
-      _ => return false
+    @lower.GraphTraverseStep(traverse) => {
+      guard @lower.node_input_target(node, 0) is Some(input) &&
+        @lower.preparation_carrier_at(prepared, input) is Some(carrier) else {
+        return false
+      }
+      current_graph(carrier) &&
+      @lower.operation(node) ==
+      (if @lower.graph_traverse_shortest(traverse) is Some(_) {
+        "SGA.shortest_path"
+      } else if @lower.graph_traverse_is_reach(traverse) {
+        "SGA.reachable"
+      } else {
+        "SGA.traverse"
+      }) &&
+      accepts_traverse(traverse)
     }
-    match
-      @lower.sequence_step(@execution.generated_prepared_sequence(sequence), 1) {
-      Some(@lower.GraphMatchStep(_))
-      | Some(@lower.GraphTraverseStep(_))
-      | Some(@lower.GraphSubgraphStep(_))
-      | Some(@lower.GraphDiagnosticStep(_)) => ()
-      _ => return false
+    @lower.GraphSubgraphStep(subgraph) => {
+      guard @lower.node_input_target(node, 0) is Some(input) &&
+        @lower.preparation_carrier_at(prepared, input) is Some(carrier) else {
+        return false
+      }
+      current_graph(carrier) &&
+      @lower.operation(node) == "SGA.subgraph" &&
+      (
+        @lower.graph_subgraph_literal_id_count(subgraph) is Some(_) ||
+        @lower.graph_subgraph_relation_selector_field(subgraph) is Some(_)
+      ) &&
+      (
+        @lower.graph_subgraph_literal_edge_predicate(subgraph) is Some(_) ||
+        @lower.graph_subgraph_edge_predicate(subgraph) is Some(_)
+      )
     }
+    @lower.CarrierProjectionStep(_) =>
+      (
+        @lower.operation(node) == "BRIDGE.graph.to_node_rows" ||
+        @lower.operation(node) == "BRIDGE.graph.to_edge_rows"
+      ) &&
+      @lower.node_input_target(node, 0)
+      .bind(target => @lower.preparation_carrier_at(prepared, target))
+      .map(current_graph)
+      .unwrap_or(false)
+    @lower.GraphDiagnosticStep(diagnostic) => {
+      guard @lower.node_input_target(node, 0) is Some(input) &&
+        @lower.preparation_carrier_at(prepared, input) is Some(carrier) else {
+        return false
+      }
+      current_graph(carrier) &&
+      @lower.operation(node) ==
+      (match @lower.graph_diagnostic_kind(diagnostic) {
+        @lower.BoundsDiagnostic => "SGA.bounds_check"
+        @lower.IncomingDegreeDiagnostic
+        | @lower.OutgoingDegreeDiagnostic
+        | @lower.TotalDegreeDiagnostic => "SGA.degree_metrics"
+        @lower.WeakComponentsDiagnostic | @lower.StrongComponentsDiagnostic =>
+          "SGA.components"
+      })
+    }
+    @lower.GraphEqualityStep(_) => {
+      guard @lower.node_input_target(node, 0) is Some(left) &&
+        @lower.node_input_target(node, 1) is Some(right) &&
+        @lower.preparation_carrier_at(prepared, left) is Some(left_carrier) &&
+        @lower.preparation_carrier_at(prepared, right) is Some(right_carrier) else {
+        return false
+      }
+      current_graph(left_carrier) &&
+      current_graph(right_carrier) &&
+      @lower.operation(node) == "SGA.equal"
+    }
+    @lower.GraphNormalizeStep(_) =>
+      @lower.operation(node) == "SGA.normalize" &&
+      @lower.node_input_target(node, 0)
+      .bind(target => @lower.preparation_carrier_at(prepared, target))
+      .map(current_graph)
+      .unwrap_or(false)
+    @lower.GraphUnionStep(union) | @lower.GraphSubtractionStep(union) => {
+      let count = @graph_type.union_input_count(
+        @lower.graph_union_checked(union),
+      )
+      (
+        @lower.operation(node) == "SGA.union_structural" ||
+        (@lower.operation(node) == "SGA.graft" && count == 2) ||
+        (@lower.operation(node) == "SGA.diff_structural" && count == 2)
+      ) &&
+      count >= 2 &&
+      @lower.node_input_count(node) == count &&
+      ({
+        let mut valid = true
+        for input in 0..<count {
+          if !@lower.node_input_target(node, input)
+            .bind(target => @lower.preparation_carrier_at(prepared, target))
+            .map(current_graph)
+            .unwrap_or(false) {
+            valid = false
+          }
+        }
+        valid
+      })
+    }
+    @lower.GraphMeanStep(mean) => {
+      let count = @graph_type.mean_sample_count(
+        @graph_type.checked_mean_options(@lower.graph_mean_checked(mean)),
+      )
+      @lower.operation(node) == "SGA.mean_structural" &&
+      count >= 1 &&
+      @lower.node_input_count(node) == count &&
+      ({
+        let mut valid = true
+        for input in 0..<count {
+          if !@lower.node_input_target(node, input)
+            .bind(target => @lower.preparation_carrier_at(prepared, target))
+            .map(current_graph)
+            .unwrap_or(false) {
+            valid = false
+          }
+        }
+        valid
+      })
+    }
+    @lower.GraphDeltaStep(delta) => {
+      guard @lower.node_input_target(node, 0) is Some(base) &&
+        @lower.node_input_target(node, 1) is Some(changes) &&
+        @lower.preparation_carrier_at(prepared, base) is Some(base_carrier) &&
+        @lower.preparation_carrier_at(prepared, changes)
+        is Some(changes_carrier) else {
+        return false
+      }
+      current_graph(base_carrier) &&
+      (match @graph_type.delta_operation(@lower.graph_delta_checked(delta)) {
+        @graph_type.Application(_) =>
+          @lower.operation(node) == "SGA.apply_delta" &&
+          @carrier.kind(changes_carrier) == @carrier.RelationKind &&
+          current_graph(@lower.graph_delta_output_carrier(delta))
+        @graph_type.Difference =>
+          @lower.operation(node) == "SGA.diff" &&
+          current_graph(changes_carrier) &&
+          @carrier.kind(@lower.graph_delta_output_carrier(delta)) ==
+          @carrier.RelationKind
+      })
+    }
+    // No tuple Graph constructor/projection or legacy SGA execution fallback.
+    // Other new-profile operations remain explicit unsupported selections.
+    _ => false
   }
-  true
 }
 
 ///|
@@ -647,14 +606,6 @@ fn terminal_poll(
 }
 
 ///|
-fn discard(value : @graph.Completed?) -> Bool {
-  match value {
-    Some(output) => @graph.discard_completed(output)
-    None => false
-  }
-}
-
-///|
 fn complete_graph_poll(
   value : Execution,
   output : @graph.Completed,
@@ -692,8 +643,6 @@ fn complete_graph_poll(
       return fail_execution(value)
     }
   }
-  discard(value.graph) |> ignore
-  value.graph = None
   value.terminal = true
   value.phase = Terminal
   Ok(
@@ -718,7 +667,7 @@ fn advance_execution(
           @sga.start_graph_composition_views(
             value.control,
             value.sequence,
-            value.selected_step.unwrap_or(0),
+            value.projection_step,
             value.carrier_inputs,
             value.limits,
             value.storage_bytes,
@@ -745,7 +694,7 @@ fn advance_execution(
             return complete_graph_poll(
               value,
               output,
-              value.selected_step.unwrap_or(0),
+              value.projection_step,
               progress,
               work,
             )
@@ -773,7 +722,7 @@ fn advance_execution(
           @sga.start_mean_views(
             value.control,
             value.sequence,
-            value.selected_step.unwrap_or(0),
+            value.projection_step,
             value.carrier_inputs,
             value.limits,
             value.mean_comparison_limits,
@@ -802,7 +751,7 @@ fn advance_execution(
             return complete_graph_poll(
               value,
               output,
-              value.selected_step.unwrap_or(0),
+              value.projection_step,
               progress,
               work,
             )
@@ -824,7 +773,7 @@ fn advance_execution(
         guard value.carrier_inputs.length() == 1 else {
           return fail_execution(value)
         }
-        let step = value.selected_step.unwrap_or(0)
+        let step = value.projection_step
         match
           @sga.start_normalize_view(
             value.control,
@@ -858,7 +807,7 @@ fn advance_execution(
             return complete_graph_poll(
               value,
               output,
-              value.selected_step.unwrap_or(0),
+              value.projection_step,
               progress,
               work,
             )
@@ -913,10 +862,7 @@ fn advance_execution(
         }
       }
       StartConstruction => {
-        let step = value.selected_step.unwrap_or(0)
-        if value.selected_step is None && step >= value.construction_steps {
-          return fail_execution(value)
-        }
+        let step = value.projection_step
         // The keyed contract uses the existing bounded construction session;
         // completion and cleanup stay with the same provider and lifecycle.
         let started = match @lower.sequence_step(value.sequence, step) {
@@ -965,66 +911,47 @@ fn advance_execution(
             return Ok(poll)
           }
           Ok(@bridge.Complete(output, progress~, work~)) => {
-            if constructor_material(value.generated) {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
+            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
+              delta(work, value.stage_work) is Some(work_delta) else {
+              @graph.discard_completed(output) |> ignore
+              return fail_execution(value)
+            }
+            let prepared_material = match value.snapshot_policy {
+              None => @graph.completed_material(output).map_err(_ => issue())
+              Some(policy) =>
+                @bridge.completed_graph_snapshot_material(
+                  value.control,
+                  @execution.generated_sequence_owner(value.generated),
+                  @pipeline.Step(value.projection_step),
+                  output,
+                  value.limits,
+                  policy.serialization,
+                  policy.read,
+                  policy.maximum_bytes,
+                  policy.maximum_frame_bytes,
+                  policy.workspace_bytes,
+                  // Restored output belongs to its own completion owner.
+                  // Releasing this provider's scratch must not revoke that
+                  // generation. The snapshot port checks source availability
+                  // and the restored lifecycle still enforces reclamation.
+                  () => true,
+                  reference_issuer=value.reference_issuer,
+                ).map_err(_ => issue())
+            }
+            let material = match prepared_material {
+              Ok(value) => value
+              Err(_) => {
                 @graph.discard_completed(output) |> ignore
                 return fail_execution(value)
               }
-              let prepared_material = match value.snapshot_policy {
-                None => @graph.completed_material(output).map_err(_ => issue())
-                Some(policy) =>
-                  @bridge.completed_graph_snapshot_material(
-                    value.control,
-                    @execution.generated_sequence_owner(value.generated),
-                    @pipeline.Step(value.selected_step.unwrap_or(0)),
-                    output,
-                    value.limits,
-                    policy.serialization,
-                    policy.read,
-                    policy.maximum_bytes,
-                    policy.maximum_frame_bytes,
-                    policy.workspace_bytes,
-                    // Restored output belongs to its own completion owner.
-                    // Releasing this provider's scratch must not revoke that
-                    // generation. The snapshot port checks source availability
-                    // and the restored lifecycle still enforces reclamation.
-                    () => true,
-                    reference_issuer=value.reference_issuer,
-                  ).map_err(_ => issue())
-              }
-              let material = match prepared_material {
-                Ok(value) => value
-                Err(_) => {
-                  @graph.discard_completed(output) |> ignore
-                  return fail_execution(value)
-                }
-              }
-              value.terminal = true
-              value.phase = Terminal
-              return Ok(
-                @local.managed_provider_carrier_complete(
-                  material, progress_delta, work_delta,
-                ),
-              )
             }
-            guard continue_poll(value, progress, work) is Some(poll) else {
-              return fail_execution(value)
-            }
-            value.graph = Some(output)
-            value.phase = if @lower.sequence_step(
-                value.sequence,
-                value.projection_step,
-              )
-              is Some(@lower.GraphSubgraphStep(_)) {
-              StartTransform
-            } else {
-              StartProjection
-            }
-            if poll is @local.Continue(work=work_delta, ..) && work_delta > 0L {
-              return Ok(poll)
-            }
+            value.terminal = true
+            value.phase = Terminal
+            return Ok(
+              @local.managed_provider_carrier_complete(
+                material, progress_delta, work_delta,
+              ),
+            )
           }
           Ok(@bridge.Failed(cause, progress~, work~)) => {
             let failure = match cause {
@@ -1049,11 +976,8 @@ fn advance_execution(
         }
       }
       StartTransform => {
-        let direct_view = if value.graph is None &&
-          value.carrier_inputs.length() == 1 {
-          Some(value.carrier_inputs[0])
-        } else {
-          None
+        guard value.carrier_inputs.get(0) is Some(view) else {
+          return fail_execution(value)
         }
         let selector = match
           @lower.sequence_step(value.sequence, value.projection_step) {
@@ -1066,41 +990,17 @@ fn advance_execution(
             }
           _ => return fail_execution(value)
         }
-        let started = if direct_view is Some(view) {
-          @sga.start_subgraph_view(
-            value.control,
-            value.sequence,
-            value.projection_step,
-            view,
-            selector,
-            value.limits,
-            value.storage_bytes,
-            fn() { true },
-            control_work_limit=Some(value.limits.max_work),
-          )
-        } else {
-          guard value.graph is Some(graph) &&
-            @graph.prepare_step_read(
-              @execution.generated_sequence_owner(value.generated),
-              value.projection_step,
-              0,
-              graph,
-            )
-            is Ok(read) else {
-            return fail_execution(value)
-          }
-          @sga.start_subgraph(
-            value.control,
-            value.sequence,
-            value.projection_step,
-            read,
-            selector,
-            value.limits,
-            value.storage_bytes,
-            fn() { true },
-            control_work_limit=Some(value.limits.max_work),
-          )
-        }
+        let started = @sga.start_subgraph_view(
+          value.control,
+          value.sequence,
+          value.projection_step,
+          view,
+          selector,
+          value.limits,
+          value.storage_bytes,
+          fn() { true },
+          control_work_limit=Some(value.limits.max_work),
+        )
         value.transform = match started {
           Ok(execution) => Some(execution)
           Err(_) => return fail_execution(value)
@@ -1149,128 +1049,56 @@ fn advance_execution(
         }
       }
       StartProjection => {
-        let equality_views = match
-          @lower.sequence_step(value.sequence, value.projection_step) {
-          Some(@lower.GraphEqualityStep(_)) if value.graph is None &&
-            value.carrier_inputs.length() == 2 => true
-          _ => false
-        }
-        let direct_view = if value.graph is None &&
-          value.carrier_inputs.length() == 1 {
-          Some(value.carrier_inputs[0])
-        } else {
-          None
-        }
-        let input = if direct_view is Some(_) || equality_views {
-          None
-        } else {
-          guard value.graph is Some(output) else {
-            return fail_execution(value)
-          }
-          match
-            @graph.prepare_step_read(
-              @execution.generated_sequence_owner(value.generated),
-              value.projection_step,
-              0,
-              output,
-            ) {
-            Ok(read) => Some(read)
-            Err(_) => return fail_execution(value)
-          }
+        guard value.carrier_inputs.get(0) is Some(view) else {
+          return fail_execution(value)
         }
         let started = match
           @lower.sequence_step(value.sequence, value.projection_step) {
           Some(@lower.GraphMatchStep(matched)) =>
             if @lower.graph_match_nodes(matched) {
-              let started = if direct_view is Some(view) {
-                @sga.start_match_nodes_view(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  view,
-                  value.max_rows,
-                  {
-                    max_nodes: value.limits.max_value_nodes,
-                    max_text_bytes: value.max_value_bytes,
-                    max_depth: value.limits.max_value_depth,
-                    max_work: value.limits.max_work,
-                  },
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              } else {
-                guard input is Some(read) else { return fail_execution(value) }
-                @sga.start_match_nodes(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  read,
-                  value.max_rows,
-                  {
-                    max_nodes: value.limits.max_value_nodes,
-                    max_text_bytes: value.max_value_bytes,
-                    max_depth: value.limits.max_value_depth,
-                    max_work: value.limits.max_work,
-                  },
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              }
+              let started = @sga.start_match_nodes_view(
+                value.control,
+                @execution.generated_completion_preparation(value.generated),
+                value.sequence,
+                value.projection_step,
+                view,
+                value.max_rows,
+                {
+                  max_nodes: value.limits.max_value_nodes,
+                  max_text_bytes: value.max_value_bytes,
+                  max_depth: value.limits.max_value_depth,
+                  max_work: value.limits.max_work,
+                },
+                value.limits.max_workspace_slots,
+                value.limits.max_value_bytes,
+                value.limits.max_value_bytes,
+                value.inputs,
+                control_work_limit=Some(value.limits.max_work),
+              )
               match started {
                 Ok(execution) => MatchNodesExecution(execution)
                 Err(_) => return fail_execution(value)
               }
             } else {
-              let started = if direct_view is Some(view) {
-                @sga.start_match_edges_view(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  view,
-                  value.max_rows,
-                  {
-                    max_nodes: value.limits.max_value_nodes,
-                    max_text_bytes: value.max_value_bytes,
-                    max_depth: value.limits.max_value_depth,
-                    max_work: value.limits.max_work,
-                  },
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              } else {
-                guard input is Some(read) else { return fail_execution(value) }
-                @sga.start_match_edges(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  read,
-                  value.max_rows,
-                  {
-                    max_nodes: value.limits.max_value_nodes,
-                    max_text_bytes: value.max_value_bytes,
-                    max_depth: value.limits.max_value_depth,
-                    max_work: value.limits.max_work,
-                  },
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              }
+              let started = @sga.start_match_edges_view(
+                value.control,
+                @execution.generated_completion_preparation(value.generated),
+                value.sequence,
+                value.projection_step,
+                view,
+                value.max_rows,
+                {
+                  max_nodes: value.limits.max_value_nodes,
+                  max_text_bytes: value.max_value_bytes,
+                  max_depth: value.limits.max_value_depth,
+                  max_work: value.limits.max_work,
+                },
+                value.limits.max_workspace_slots,
+                value.limits.max_value_bytes,
+                value.limits.max_value_bytes,
+                value.inputs,
+                control_work_limit=Some(value.limits.max_work),
+              )
               match started {
                 Ok(execution) => MatchEdgesExecution(execution)
                 Err(_) => return fail_execution(value)
@@ -1303,48 +1131,25 @@ fn advance_execution(
             } else {
               value.max_rows
             }
-            let started = if direct_view is Some(view) {
-              @sga.start_traverse_view(
-                value.control,
-                @execution.generated_completion_preparation(value.generated),
-                value.sequence,
-                value.projection_step,
-                view,
-                max_rows,
-                {
-                  max_nodes: value.limits.max_value_nodes,
-                  max_text_bytes: value.max_value_bytes,
-                  max_depth: value.limits.max_value_depth,
-                  max_work: value.limits.max_work,
-                },
-                value.limits.max_workspace_slots,
-                value.limits.max_value_bytes,
-                value.limits.max_value_bytes,
-                value.inputs,
-                max_paths~,
-              )
-            } else {
-              guard input is Some(input) else { return fail_execution(value) }
-              @sga.start_traverse(
-                value.control,
-                @execution.generated_completion_preparation(value.generated),
-                value.sequence,
-                value.projection_step,
-                input,
-                max_rows,
-                {
-                  max_nodes: value.limits.max_value_nodes,
-                  max_text_bytes: value.max_value_bytes,
-                  max_depth: value.limits.max_value_depth,
-                  max_work: value.limits.max_work,
-                },
-                value.limits.max_workspace_slots,
-                value.limits.max_value_bytes,
-                value.limits.max_value_bytes,
-                value.inputs,
-                max_paths~,
-              )
-            }
+            let started = @sga.start_traverse_view(
+              value.control,
+              @execution.generated_completion_preparation(value.generated),
+              value.sequence,
+              value.projection_step,
+              view,
+              max_rows,
+              {
+                max_nodes: value.limits.max_value_nodes,
+                max_text_bytes: value.max_value_bytes,
+                max_depth: value.limits.max_value_depth,
+                max_work: value.limits.max_work,
+              },
+              value.limits.max_workspace_slots,
+              value.limits.max_value_bytes,
+              value.limits.max_value_bytes,
+              value.inputs,
+              max_paths~,
+            )
             match started {
               Ok(execution) => TraverseExecution(execution)
               Err(_) => return fail_execution(value)
@@ -1357,35 +1162,18 @@ fn advance_execution(
               max_depth: value.limits.max_value_depth,
               max_work: value.limits.max_work,
             }
-            let started = if direct_view is Some(view) {
-              @bridge.start_graph_view_to_rows(
-                value.control,
-                @execution.generated_completion_preparation(value.generated),
-                value.sequence,
-                value.projection_step,
-                view,
-                value.max_rows,
-                limits,
-                value.limits.max_workspace_slots,
-                value.limits.max_value_bytes,
-                control_work_limit=Some(value.limits.max_work),
-              )
-            } else {
-              guard input is Some(read) else { return fail_execution(value) }
-              @bridge.start_graph_to_rows(
-                value.control,
-                @execution.generated_completion_preparation(value.generated),
-                value.sequence,
-                value.projection_step,
-                read,
-                value.max_rows,
-                limits,
-                value.limits.max_workspace_slots,
-                value.limits.max_value_bytes,
-                value.inputs,
-                control_work_limit=Some(value.limits.max_work),
-              )
-            }
+            let started = @bridge.start_graph_view_to_rows(
+              value.control,
+              @execution.generated_completion_preparation(value.generated),
+              value.sequence,
+              value.projection_step,
+              view,
+              value.max_rows,
+              limits,
+              value.limits.max_workspace_slots,
+              value.limits.max_value_bytes,
+              control_work_limit=Some(value.limits.max_work),
+            )
             match started {
               Ok(execution) => GraphRowsExecution(execution)
               Err(_) => return fail_execution(value)
@@ -1400,38 +1188,20 @@ fn advance_execution(
             }
             if @lower.graph_diagnostic_kind(diagnostic) ==
               @lower.BoundsDiagnostic {
-              let started = if direct_view is Some(view) {
-                @sga.start_graph_bounds_view(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  view,
-                  value.max_rows,
-                  limits,
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              } else {
-                guard input is Some(read) else { return fail_execution(value) }
-                @sga.start_graph_bounds(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  read,
-                  value.max_rows,
-                  limits,
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              }
+              let started = @sga.start_graph_bounds_view(
+                value.control,
+                @execution.generated_completion_preparation(value.generated),
+                value.sequence,
+                value.projection_step,
+                view,
+                value.max_rows,
+                limits,
+                value.limits.max_workspace_slots,
+                value.limits.max_value_bytes,
+                value.limits.max_value_bytes,
+                value.inputs,
+                control_work_limit=Some(value.limits.max_work),
+              )
               match started {
                 Ok(execution) => GraphBoundsExecution(execution)
                 Err(_) => return fail_execution(value)
@@ -1440,38 +1210,20 @@ fn advance_execution(
               @lower.WeakComponentsDiagnostic ||
               @lower.graph_diagnostic_kind(diagnostic) ==
               @lower.StrongComponentsDiagnostic {
-              let started = if direct_view is Some(view) {
-                @sga.start_components_view(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  view,
-                  value.max_rows,
-                  limits,
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              } else {
-                guard input is Some(read) else { return fail_execution(value) }
-                @sga.start_components(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  read,
-                  value.max_rows,
-                  limits,
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              }
+              let started = @sga.start_components_view(
+                value.control,
+                @execution.generated_completion_preparation(value.generated),
+                value.sequence,
+                value.projection_step,
+                view,
+                value.max_rows,
+                limits,
+                value.limits.max_workspace_slots,
+                value.limits.max_value_bytes,
+                value.limits.max_value_bytes,
+                value.inputs,
+                control_work_limit=Some(value.limits.max_work),
+              )
               match started {
                 Ok(execution) => ComponentsExecution(execution)
                 Err(@sga.ComponentsOutputLimit) =>
@@ -1482,38 +1234,20 @@ fn advance_execution(
                 Err(_) => return fail_execution(value)
               }
             } else {
-              let started = if direct_view is Some(view) {
-                @sga.start_graph_degree_view(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  view,
-                  value.max_rows,
-                  limits,
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              } else {
-                guard input is Some(read) else { return fail_execution(value) }
-                @sga.start_graph_degree(
-                  value.control,
-                  @execution.generated_completion_preparation(value.generated),
-                  value.sequence,
-                  value.projection_step,
-                  read,
-                  value.max_rows,
-                  limits,
-                  value.limits.max_workspace_slots,
-                  value.limits.max_value_bytes,
-                  value.limits.max_value_bytes,
-                  value.inputs,
-                  control_work_limit=Some(value.limits.max_work),
-                )
-              }
+              let started = @sga.start_graph_degree_view(
+                value.control,
+                @execution.generated_completion_preparation(value.generated),
+                value.sequence,
+                value.projection_step,
+                view,
+                value.max_rows,
+                limits,
+                value.limits.max_workspace_slots,
+                value.limits.max_value_bytes,
+                value.limits.max_value_bytes,
+                value.inputs,
+                control_work_limit=Some(value.limits.max_work),
+              )
               match started {
                 Ok(execution) => GraphDegreeExecution(execution)
                 Err(_) => return fail_execution(value)
@@ -1521,7 +1255,7 @@ fn advance_execution(
             }
           }
           Some(@lower.GraphEqualityStep(_)) => {
-            guard equality_views && value.inputs.is_empty() else {
+            guard value.carrier_inputs.length() == 2 && value.inputs.is_empty() else {
               return fail_execution(value)
             }
             match
@@ -1681,8 +1415,6 @@ fn advance_execution(
               delta(work, value.stage_work) is Some(work_delta) else {
               return fail_execution(value)
             }
-            discard(value.graph) |> ignore
-            value.graph = None
             value.terminal = true
             value.phase = Terminal
             return Ok(
@@ -1807,8 +1539,6 @@ fn cleanup_execution(
       Err(_) => failed = true
     }
   }
-  discard(value.graph) |> ignore
-  value.graph = None
   let mut construction_pending = false
   for active in value.constructions {
     if @bridge.rows_to_graph_cleanup_pending(active) {
@@ -2044,30 +1774,17 @@ pub fn provider(
           @local.CarrierInput(value) => carriers.push(value)
         }
       }
-      let direct_traverse = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphTraverseStep(_)) => selected_step is Some(_)
-        _ => false
+      guard @execution.generated_sequence_step_index_at(sequence, 0)
+        is Some(step) &&
+        @execution.generated_sequence_step_at(sequence, 0) is Some(operation) else {
+        return Err(@connector.InvalidLimits)
       }
-      let direct_subgraph = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphSubgraphStep(_)) => selected_step is Some(_)
-        _ => false
-      }
+      let direct_traverse = operation is @lower.GraphTraverseStep(_)
+      let direct_subgraph = operation is @lower.GraphSubgraphStep(_)
       let direct_delta = delta_material(sequence)
       let direct_diff = delta_diff_material(sequence)
-      let direct_subgraph_relation_count = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphSubgraphStep(subgraph)) =>
+      let direct_subgraph_relation_count = match operation {
+        @lower.GraphSubgraphStep(subgraph) =>
           if @lower.graph_subgraph_relation_selector_field(subgraph) is Some(_) {
             1
           } else {
@@ -2075,12 +1792,8 @@ pub fn provider(
           }
         _ => 0
       }
-      let direct_traverse_relation_count = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphTraverseStep(traverse)) => {
+      let direct_traverse_relation_count = match operation {
+        @lower.GraphTraverseStep(traverse) => {
           let source_count = if @lower.graph_traverse_start_relation_field(
               traverse,
             )
@@ -2102,55 +1815,30 @@ pub fn provider(
         }
         _ => 1
       }
-      let direct_match = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphMatchStep(_)) => selected_step is Some(_)
-        Some(@lower.CarrierProjectionStep(_)) => selected_step is Some(_)
+      let direct_match = match operation {
+        @lower.GraphMatchStep(_) => true
+        @lower.CarrierProjectionStep(_) => true
         _ => false
       }
-      let direct_diagnostic = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphDiagnosticStep(_)) => selected_step is Some(_)
+      let direct_diagnostic = match operation {
+        @lower.GraphDiagnosticStep(_) => true
         _ => false
       }
-      let direct_equality = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphEqualityStep(_)) => selected_step is Some(_)
+      let direct_equality = match operation {
+        @lower.GraphEqualityStep(_) => true
         _ => false
       }
-      let direct_normalize = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphNormalizeStep(_)) => true
+      let direct_normalize = match operation {
+        @lower.GraphNormalizeStep(_) => true
         _ => false
       }
-      let direct_union_inputs = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphUnionStep(union))
-        | Some(@lower.GraphSubtractionStep(union)) =>
+      let direct_union_inputs = match operation {
+        @lower.GraphUnionStep(union) | @lower.GraphSubtractionStep(union) =>
           Some(@graph_type.union_input_count(@lower.graph_union_checked(union)))
         _ => None
       }
-      let direct_mean_inputs = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphMeanStep(mean)) =>
+      let direct_mean_inputs = match operation {
+        @lower.GraphMeanStep(mean) =>
           Some(
             @graph_type.mean_sample_count(
               @graph_type.checked_mean_options(@lower.graph_mean_checked(mean)),
@@ -2172,12 +1860,8 @@ pub fn provider(
       } else {
         limits
       }
-      let property_inputs = match
-        @lower.sequence_step(
-          @execution.generated_prepared_sequence(sequence),
-          selected_step.unwrap_or(0),
-        ) {
-        Some(@lower.GraphConstructionStep(graph)) =>
+      let property_inputs = match operation {
+        @lower.GraphConstructionStep(graph) =>
           Some(
             @lower.graph_construction_node_count(graph) +
             @lower.graph_construction_edge_count(graph),
@@ -2186,7 +1870,7 @@ pub fn provider(
       }
       if property_inputs is Some(count) {
         // A selected task has one read per checked operation occurrence. A
-        // fused prefix instead has one read per pipeline input, which can be
+        // whole Unit has one read per declared pipeline input, which can be
         // reused by several definitions. Construction still checks every
         // occurrence through input_at; no producer identity is inferred.
         let expected = if selected_step is Some(_) {
@@ -2236,7 +1920,6 @@ pub fn provider(
       } else if !carriers.is_empty() {
         return Err(@connector.Execution(@execution.InputSet))
       }
-      let construction_steps = if property_inputs is Some(_) { 1 } else { 0 }
       let state : Execution = {
         generated: sequence,
         sequence: @execution.generated_prepared_sequence(sequence),
@@ -2253,11 +1936,7 @@ pub fn provider(
         reference_issuer,
         max_rows,
         max_value_bytes,
-        selected_step,
-        projection_step: selected_step.unwrap_or(
-          @execution.generated_sequence_step_count(sequence) - 1,
-        ),
-        construction_steps,
+        projection_step: step,
         phase: if direct_mean_inputs is Some(_) {
           StartMean
         } else if direct_union_inputs is Some(_) {
@@ -2266,7 +1945,7 @@ pub fn provider(
           StartNormalize
         } else if direct_delta {
           ApplyingDelta
-        } else if construction_steps == 1 {
+        } else if property_inputs is Some(_) {
           StartConstruction
         } else if direct_subgraph {
           StartTransform
@@ -2279,7 +1958,6 @@ pub fn provider(
         mean_policy,
         mean_comparison_limits,
         mean: None,
-        graph: None,
         transform: None,
         delta_apply: None,
         relation: None,
