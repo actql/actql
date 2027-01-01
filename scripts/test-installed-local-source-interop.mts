@@ -114,6 +114,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--static-source-explanation' || selection === '--duckdb-source-start-order' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-listing-capacity' || selection === '--empty-result-consumers' ||
+    selection === '--serialized-csv-model-refusal' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' ||
@@ -7275,7 +7276,7 @@ function issueProjectModelTestCertificate(root: string) {
 
 async function prepareProjectModelHttpCheck(root: string, endpoint: string, certificate: string,
   selected: boolean, scenario: Parameters<typeof adoptedDirectModelProfile>[0],
-  sources: 'file' | 'csv-file-store' = 'file') {
+  sources: 'file' | 'csv' | 'csv-file-store' = 'file') {
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const name = sources === 'csv-file-store' ? 'adopted-csv-explanation' :
     selected ? 'selected-execution' : 'unselected-execution';
@@ -7284,7 +7285,7 @@ async function prepareProjectModelHttpCheck(root: string, endpoint: string, cert
   const env = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
     ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
   await mkdir(home, {mode: 0o700});
-  if (sources === 'csv-file-store') {
+  if (sources !== 'file') {
     const operator = join(home, '.config', 'actql');
     await mkdir(operator, {recursive: true, mode: 0o700});
     await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}),
@@ -7348,6 +7349,76 @@ const contentBeforeModelCheckProgram = {
   ], results: {answer: {from: 'classified', fields: ['name', 'outcome', 'value']}}}],
   results: {answer: {from: {stage: 'main', result: 'answer'}}},
 };
+
+async function checkSerializedCsvModelRefusal() {
+  const root = join(scratch.path, 'serialized-csv-model-refusal');
+  await mkdir(root, {mode: 0o700});
+  const {key, certificate} = issueProjectModelTestCertificate(root);
+  const scenario = 'direct-project';
+  const profile = adoptedDirectModelProfile(scenario);
+  const [unit] = contentBeforeModelCheckProgram.stages;
+  const [, serialization, assertRows, infer] = unit.steps;
+  assert(serialization.serialize);
+  const {format, name, bounds} = serialization.serialize;
+  const programText = canonicalText({...contentBeforeModelCheckProgram, id: 'serialized-csv-model-resume',
+    stages: [{...unit, inputs: {events: {connector: 'local', resource: 'events', view: 'records'}}, steps: [
+      {from: 'events', select: ['id', 'name'], as: 'selected'},
+      {...serialization, from: 'selected', serialize: {format, name, bounds, fields: ['name'], order_by: [{id: 'asc'}]}},
+      assertRows, infer,
+    ]}]});
+  const programSha256 = createHash('sha256').update(programText).digest('hex');
+  let requests = 0;
+  const provider = createServer({key: await readFile(key), cert: await readFile(certificate)}, (_, response) => {
+    requests++;
+    response.destroy();
+  });
+  const listening = once(provider, 'listening');
+  provider.listen(0, '127.0.0.1');
+  await listening;
+  const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
+  const failures: Error[] = [];
+  try {
+    for (const csvRows of [0, 1] as const) {
+      const directory = join(root, `rows-${csvRows}`);
+      await mkdir(directory);
+      const csvText = csvRows === 0 ? 'id,name\n' : 'id,name\n1,first\n';
+      const evidence = {case: 'serialized-csv-model-refusal', sourceSha, csvRows, programSha256,
+        csvSha256: createHash('sha256').update(csvText).digest('hex')};
+      const before = requests;
+      try {
+        const {project, env, journal, program} = await prepareProjectModelHttpCheck(
+          directory, endpoint, certificate, true, scenario, 'csv');
+        await writeFile(join(project, 'data/events.csv'), csvText);
+        await writeFile(program, programText);
+        // Both the CSV case and the VALUES case require the same checked and
+        // saved refusal, with no physical start before or after submission.
+        const {stdout} = await execFileAsync(process.execPath,
+          ['--input-type=module', '-e', projectModelApprovalClient, project,
+            'check-unavailable-model', basename(program), journal], {cwd: consumer, env, timeout: 30000});
+        const sdk = JSON.parse(stdout);
+        const database = new DatabaseSync(journal, {readOnly: true});
+        try {
+          const phases = database.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.phase') AS phase
+            FROM actql_records WHERE namespace = 'client_submitted_intents'`).all().map(row => row.phase);
+          const execution = database.prepare(`SELECT namespace FROM actql_records
+            WHERE namespace IN ('client_runs', 'model_evidence_custody', 'client_model_call_originals',
+              'client_model_call_settlements', 'client_effect_row_receipt', 'public_index')`).all();
+          assert.deepEqual(phases, ['preparation_failed']);
+          assert.deepEqual(execution, []);
+          assert.equal(requests - before, 0);
+          report.push({...evidence, status: 'passed', sdk, submissionPhases: phases, runs: 0, requests: 0});
+        } finally {database.close();}
+      } catch (cause) {
+        report.push({...evidence, status: 'failed', requests: requests - before});
+        failures.push(new Error(`Serialized CSV to Model refusal (${csvRows} input rows)`, {cause}));
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Installed serialized CSV Model refusal');
+  } finally {
+    provider.closeAllConnections();
+    await new Promise<void>((resolve, reject) => provider.close(error => error ? reject(error) : resolve()));
+  }
+}
 
 async function checkAdoptedCsvExplanation(root: string, origin: string, key: string, certificate: string) {
   const scenario = 'direct-project-https';
@@ -9503,6 +9574,8 @@ try {
       artifact, consumer, platformPackage, cli, report,
       root: join(scratch.path, 'project-file-listing-capacity-store'),
     }, {kind: 'single-listing', count: 256, entry: 'cli'});
+  } else if (selection === '--serialized-csv-model-refusal') {
+    await checkSerializedCsvModelRefusal();
   } else if (selection === '--empty-result-consumers') {
     const failures: Error[] = [];
     for (const entry of ['cli', 'sdk'] as const) {
