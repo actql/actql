@@ -470,18 +470,39 @@ fn check_borrowed_join(
 }
 
 ///|
-test "startup propagates each received JOIN occurrence and rejects an absent or swapped edge" {
+test "startup finds declared JOIN inputs by owner and input number" {
+  let (_, foreign_reads, _) = borrowed_join_fixture(2, false)
+  let foreign = @execution.ordinary_relation_input_binding(foreign_reads[0])
   for count in [2, 3] {
     let (sequence, reads, _) = borrowed_join_fixture(count, false)
     let inputs = reads.map(@execution.ordinary_relation_input_binding)
+    let expected = Some(if count == 2 { 4 } else { 8 })
     assert_eq(
       local_received_row_bound(sequence, inputs).map(geometry => geometry.0),
-      Some(if count == 2 { 4 } else { 8 }),
+      expected,
+    )
+    let reordered = Array::makei(count, index => inputs[count - 1 - index])
+    assert_eq(
+      local_received_row_bound(sequence, reordered).map(geometry => geometry.0),
+      expected,
     )
     assert_true(local_received_row_bound(sequence, [inputs[0]]) is None)
-    assert_true(
-      local_received_row_bound(sequence, [inputs[1], inputs[0]]) is None,
-    )
+    let duplicated = Array::makei(count + 1, index => {
+      if index < count {
+        inputs[index]
+      } else {
+        inputs[0]
+      }
+    })
+    assert_true(local_received_row_bound(sequence, duplicated) is None)
+    let changed = Array::makei(count, index => {
+      if index == 0 {
+        foreign
+      } else {
+        inputs[index]
+      }
+    })
+    assert_true(local_received_row_bound(sequence, changed) is None)
   }
   let (limited, reads, _) = borrowed_join_fixture(2, false, guarded_text=true)
   assert_eq(
