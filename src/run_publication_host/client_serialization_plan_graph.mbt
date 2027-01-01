@@ -497,9 +497,17 @@ fn issue_acquired_client_serialization_plan_graph(
       is Ok(provenance) &&
       provenance.reaches_step(model.stage, model.source_ordinal) &&
       (if model.stage == unit {
-        @checked.publication_policy_model_step_count(selected) == 1 &&
-        @checked.publication_policy_model_step_at(selected, 0) is Some(checked) &&
-        checked.step == model.source_ordinal
+        // The checked operand selects the producer. Its upstream Models also
+        // contribute to the policy, so match the producer's occurrence.
+        for index in 0..<@checked.publication_policy_model_step_count(selected) {
+          if @checked.publication_policy_model_step_at(selected, index)
+            is Some(checked) &&
+            checked.step == model.source_ordinal {
+            break true
+          }
+        } nobreak {
+          false
+        }
       } else {
         !provenance.result_imports().is_empty() &&
         @checked.publication_policy_import_count(selected) > 0
