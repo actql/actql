@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {access, mkdir, mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import {EventEmitter, once} from 'node:events';
 import {syncBuiltinESMExports} from 'node:module';
 import type {AddressInfo} from 'node:net';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
+import {promisify} from 'node:util';
 import {graphCombinedCancellationStateName, graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceStateName,
   graphPublicHostCases, graphRelationSubgraphCases, graphProjectionStateName, graphRelationSubgraphStateName, graphRowSelectionStateName,
   graphSelectorDeriveStateName, graphTraversalStateName,
@@ -694,15 +696,64 @@ function assertFixedGraphSnapshot(observed: ReturnType<ReturnType<typeof observe
 async function checkAdoptedKeyedGraph(t: TestContext, mode: 'local' | 'remote') {
   const tls = await useGraphFixtureTls(t, mode);
   const directory = await prepareAdoptedGraphStoreFixture(t, graphKeyedStateName(mode));
-  await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
+  const runs = await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
     const evidence: string[] = [];
-    await checkKeyedGraph(client, mode, t, {starts, snapshotCount: () => snapshots().length}, async run => {
+    const originals = await checkKeyedGraph(client, mode, t, {starts, snapshotCount: () => snapshots().length}, async run => {
       const carriers = snapshots().filter(item => item.original?.run === run.ref.runDefinitionCid && item.rowCount === undefined);
       assert.equal(carriers.length, 1);
       assertFixedGraphSnapshot(carriers, run, 2, expectedSnapshot);
       evidence.push(run.ref.runDefinitionCid);
     });
     assert.deepEqual(starts, evidence, 'each Graph is executed once and attach uses the published original');
+    return originals;
+  });
+  const receipts = await mkdtemp(join(dirname(directory), `${graphKeyedStateName(mode)}-receipts-`));
+  const original = join(receipts, 'keyed-graph-warm.json');
+  const receipt = join(receipts, 'keyed-graph-cold.json');
+  await writeFile(original, JSON.stringify({mode, directory, producerPid: process.pid, ...runs}));
+  t.diagnostic(`closed warm Graph host; retained MATCH/TRAIL originals at ${original}`);
+  const environment: NodeJS.ProcessEnv = {...process.env, ACTQL_TEST_KEYED_GRAPH_REOPEN: original};
+  delete environment.NODE_TEST_CONTEXT;
+  await promisify(execFile)(process.execPath, [
+    '--test', '--test-name-pattern', '^cold keyed graph retained originals$', fileURLToPath(import.meta.url),
+  ], {env: environment, signal: t.signal});
+  const cold = JSON.parse(await readFile(receipt, 'utf8'));
+  assert.ok(Number.isSafeInteger(cold.readerPid));
+  assert.notEqual(cold.readerPid, process.pid);
+  assert.deepEqual(cold, {mode, producerPid: process.pid, readerPid: cold.readerPid,
+    matchRef: runs.match.ref, trailRef: runs.trail.ref, physicalStarts: 0, newSnapshots: 0});
+  t.diagnostic(`cold Graph receipt at ${receipt}`);
+}
+
+const keyedGraphReopenPath = process.env.ACTQL_TEST_KEYED_GRAPH_REOPEN;
+if (keyedGraphReopenPath !== undefined) {
+  test('cold keyed graph retained originals', {timeout:60_000}, async t => {
+    const original: Awaited<ReturnType<typeof checkKeyedGraph>> & {
+      mode: 'local' | 'remote'; directory: string; producerPid: number;
+    } = JSON.parse(await readFile(keyedGraphReopenPath, 'utf8'));
+    const {mode, directory, producerPid, match, trail} = original;
+    assert.notEqual(process.pid, producerPid);
+    await withAdoptedGraphStore(t, mode, directory, await useGraphFixtureTls(t, mode),
+      async (client, {starts, snapshots}) => {
+        for (const expected of [match, trail]) {
+          const attached = await client.attach(expected.ref);
+          assert.deepEqual(attached.ref, expected.ref);
+          const state = await attached.status();
+          assert.deepEqual(state, expected.state);
+          assert.equal(state.control?.physical_stop, 'confirmed');
+          const result = attached.result('answer');
+          assert.deepEqual((await result.describe()).columns, expected.columns);
+          assert.deepEqual(await result.all(), expected.rows);
+        }
+        assert.deepEqual(starts, []);
+        assert.deepEqual(snapshots(), []);
+      });
+    assertCombinedGraphRun(directory, match.ref, 2);
+    assertCombinedGraphRun(directory, trail.ref, 2);
+    await writeFile(join(dirname(keyedGraphReopenPath), 'keyed-graph-cold.json'), JSON.stringify({
+      mode, producerPid, readerPid: process.pid, matchRef: match.ref, trailRef: trail.ref,
+      physicalStarts: 0, newSnapshots: 0,
+    }));
   });
 }
 
@@ -736,9 +787,10 @@ async function checkKeyedGraph(client: Client, mode: 'local' | 'remote', t: Test
   const result = run.result('answer');
   const description = await result.describe();
   assert.deepEqual(description.columns,[{name:'key',contract:{type:'number',nullable:false}}]);
-  assert.deepEqual(await result.all(),[{key:10},{key:11}]);
+  const matchRows = [{key:10},{key:11}];
+  assert.deepEqual(await result.all(),matchRows);
   await assertSnapshot(run);
-  assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),[{key:10},{key:11}]);
+  assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),matchRows);
 
   const trail = structuredClone(fixture);
   trail.id = 'graph-trail';
@@ -749,13 +801,16 @@ async function checkKeyedGraph(client: Client, mode: 'local' | 'remote', t: Test
   const paths = await client.run(canonicalText(trail), {format:'json',submissionRef:client.newSubmission({nonce:`property-trail-${mode}`})});
   const pathsState = await paths.wait();
   assert.equal(pathsState.status,'succeeded',JSON.stringify(pathsState));
-  const rows = await paths.result('answer').all();
+  const trailResult = paths.result('answer');
+  const rows = await trailResult.all();
   // Independent TRAIL oracle: two different self-loop keys can each be used
   // once; the two ordered two-hop permutations survive. No order is invented.
   const expected = [[10,11],[11,10]].map(keys => ({start_id:identity('N',1),end_id:identity('N',1),
     hop_count:2,node_ids:[identity('N',1),identity('N',1),identity('N',1)],edge_ids:keys.map(key=>identity('E',key))}));
   assert.deepEqual(rows.map(canonicalText).sort(),graphIdentityRowWire(expected).map(canonicalText).sort());
   await assertSnapshot(paths);
+  return {match: {ref: run.ref, state, columns: description.columns, rows: matchRows},
+    trail: {ref: paths.ref, state: pathsState, columns: (await trailResult.describe()).columns, rows}};
 }
 
 async function checkPresenceFilter(client: Client, mode: 'local' | 'remote', empty: boolean, profile: string,
