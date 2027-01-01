@@ -24,8 +24,8 @@ import {readCommittedRunSourceEvidence} from './fixtures/two-source-public-query
 import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
-import {projectFileStoreKeyedSource, projectFileStoreOrdinaryCases, projectFileStorePriorEmptyResult,
-  projectFileStorePriorResult, projectFileStoreSharedResultCases, projectFileStoreThreeCsvCases,
+import {projectFileStoreKeyedSource, projectFileStoreOrdinaryCases, projectFileStorePriorResult,
+  projectFileStoreSharedResultCases, projectFileStoreThreeCsvCases,
   projectFileStoreWideEnvironmentCases} from './fixtures/project-file-store-inventory-cases.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
