@@ -132,7 +132,6 @@ pub fn start_installed_managed_keyed_serialization_prefix(
           let inputs = match
             prepare_acquired_serialization_prefix_inputs(
               prepared,
-              selected.serialization_task,
               source,
               original_prefix.sequence,
               query,

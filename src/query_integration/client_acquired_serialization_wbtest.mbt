@@ -163,16 +163,24 @@ fn acquired_serialization_ledger(
 }
 
 ///|
-fn acquired_serialization_generation_fixture(
-  infer~ : Bool = false,
-  revoke_issuer~ : Bool = false,
-) -> Unit raise {
-  let prepared = acquired_serialization_prepared(infer~)
+fn acquired_serialization_receiver(
+  prepared : @publication_host.PreparedClientProgram,
+) -> (Int32, Int32) raise {
   guard @publication_host.prepared_client_serialization_occurrences(prepared)
     is [(task, step)] else {
     fail("expected one checked Content occurrence")
   }
   assert_eq(step, 3)
+  (task, step)
+}
+
+///|
+fn acquired_serialization_generation_fixture(
+  infer~ : Bool = false,
+  revoke_issuer~ : Bool = false,
+) -> Unit raise {
+  let prepared = acquired_serialization_prepared(infer~)
+  let (task, step) = acquired_serialization_receiver(prepared)
   let graph = @publication_host.prepared_client_graph(prepared)
   let unit = @strategy.graph_task_unit_index(graph, task).unwrap()
   let query = @publication_host.prepare_client_query_acquisition(
@@ -1273,6 +1281,7 @@ fn acquired_serialization_model_scope_fixture(
 ///|
 test "acquired serialization cancellation retains its reservation until stop and leaves capture owned by its producer" {
   let prepared = acquired_serialization_prepared()
+  let (task, step) = acquired_serialization_receiver(prepared)
   let (registry, values, fragment, ordered) = acquired_serialization_contracts()
   let limits = compute_test_limits()
   let measurement : @execution.FixedInputGuardMeasureLimits = {
@@ -1282,12 +1291,12 @@ test "acquired serialization cancellation retains its reservation until stop and
     max_depth: 100,
   }
   let capacity = @client_local_host.client_acquired_serialization_prefix_capacity(
-    prepared, 0, 3, registry, values, fragment, ordered, limits, measurement,
+    prepared, task, step, registry, values, fragment, ordered, limits, measurement,
   ).unwrap()
   let ledger = acquired_serialization_ledger(capacity)
   let (source, acquisition) = acquired_serialization_capture(prepared)
   let prefix = @client_local_host.start_client_acquired_serialization_prefix(
-    prepared, 0, 3, source, registry, values, fragment, ordered, limits, measurement,
+    prepared, task, step, source, registry, values, fragment, ordered, limits, measurement,
     ledger,
   ).unwrap()
   assert_true(
@@ -1326,6 +1335,7 @@ test "acquired serialization cancellation retains its reservation until stop and
 ///|
 test "acquired serialization rejects a foreign capture and one-short reservation without borrowing or replay" {
   let prepared = acquired_serialization_prepared()
+  let (task, step) = acquired_serialization_receiver(prepared)
   let (registry, values, fragment, ordered) = acquired_serialization_contracts()
   let limits = compute_test_limits()
   let measurement : @execution.FixedInputGuardMeasureLimits = {
@@ -1335,7 +1345,7 @@ test "acquired serialization rejects a foreign capture and one-short reservation
     max_depth: 100,
   }
   let capacity = @client_local_host.client_acquired_serialization_prefix_capacity(
-    prepared, 0, 3, registry, values, fragment, ordered, limits, measurement,
+    prepared, task, step, registry, values, fragment, ordered, limits, measurement,
   ).unwrap()
   let (foreign, foreign_acquisition) = acquired_serialization_capture(
     acquired_serialization_prepared(),
@@ -1343,8 +1353,8 @@ test "acquired serialization rejects a foreign capture and one-short reservation
   let ledger = acquired_serialization_ledger(capacity)
   assert_true(
     @client_local_host.start_client_acquired_serialization_prefix(
-      prepared, 0, 3, foreign, registry, values, fragment, ordered, limits, measurement,
-      ledger,
+      prepared, task, step, foreign, registry, values, fragment, ordered, limits,
+      measurement, ledger,
     )
     is Err(Capture(_)),
   )
@@ -1354,8 +1364,8 @@ test "acquired serialization rejects a foreign capture and one-short reservation
   let short = acquired_serialization_ledger(capacity, short=true)
   assert_true(
     @client_local_host.start_client_acquired_serialization_prefix(
-      prepared, 0, 3, source, registry, values, fragment, ordered, limits, measurement,
-      short,
+      prepared, task, step, source, registry, values, fragment, ordered, limits,
+      measurement, short,
     )
     is Err(Physical(ExecutionLimit)),
   )

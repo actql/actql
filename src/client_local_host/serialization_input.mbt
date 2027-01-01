@@ -295,7 +295,7 @@ fn start_client_acquired_serialization_prefix_owned(
   }
   let inputs = match
     prepare_acquired_serialization_prefix_inputs(
-      prepared, task, source, sequence, query, execution, measurement, ledger, keyed,
+      prepared, source, sequence, query, execution, measurement, ledger, keyed,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -320,7 +320,6 @@ fn start_client_acquired_serialization_prefix_owned(
 // these liveness callbacks and input/row-buffer constructors can enter.
 fn prepare_acquired_serialization_prefix_inputs(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int32,
   source : @query.CapturedInputSource,
   sequence : @execution.GeneratedSequence,
   original_query : @sourceviews.QueryAcquisition,
@@ -330,7 +329,7 @@ fn prepare_acquired_serialization_prefix_inputs(
   keyed : @publication_host.ClientKeyedLookupInput?,
 ) -> Result[Array[@local.ManagedProviderInput], ClientSerializationPrefixIssue] {
   guard @sourceviews.query_acquisition_capture(original_query)
-    is @pipeline.Step(capture) else {
+    is @pipeline.Step(_) else {
     return Err(Unavailable)
   }
   let owner = @execution.generated_sequence_owner(sequence)
@@ -369,20 +368,16 @@ fn prepare_acquired_serialization_prefix_inputs(
       guard @lower.node_input_target(node, port) is Some(target) else {
         return Err(Unavailable)
       }
-      if (task == 0 || keyed is Some(_)) &&
-        target is @pipeline.Step(target) &&
-        target > capture {
+      if serialization_prefix_internal_input(sequence, consumer, target) {
         continue
       }
-      if task == 1 && target is @pipeline.Step(_) {
-        continue
-      }
-      let bound = match
-        (if task == 1 && target is @pipeline.Input(index) {
+      let binding = match target {
+        @pipeline.Input(index) =>
           @query.bind_captured_source(source, owner, index)
-        } else {
+        @pipeline.Step(_) =>
           @query.bind_captured_source_operation(source, owner, consumer, port)
-        }) {
+      }
+      let bound = match binding {
         Ok(bound) => bound
         Err(issue) => return Err(Capture(issue))
       }
@@ -400,6 +395,24 @@ fn prepare_acquired_serialization_prefix_inputs(
     }
   }
   Ok(inputs)
+}
+
+///|
+// A prefix executes its checked interval in step order. Confirm the producer's
+// position in this sequence before relying on its internal completion.
+fn serialization_prefix_internal_input(
+  sequence : @execution.GeneratedSequence,
+  consumer : Int32,
+  target : @pipeline.Target,
+) -> Bool {
+  guard target is @pipeline.Step(producer) &&
+    @execution.generated_sequence_step_index_at(sequence, 0) is Some(first) else {
+    return false
+  }
+  producer >= first &&
+  producer < consumer &&
+  @execution.generated_sequence_step_index_at(sequence, producer - first) ==
+  Some(producer)
 }
 
 ///|
@@ -470,7 +483,6 @@ fn prepare_whole_serialization_prefix_inputs(
   }
   let mut used = 0
   let observed = Array::make(slots.length(), false)
-  let steps : Array[Int32] = []
   for index in 0..<@execution.generated_sequence_step_count(sequence) {
     guard @execution.generated_sequence_step_index_at(sequence, index)
       is Some(step) &&
@@ -488,11 +500,12 @@ fn prepare_whole_serialization_prefix_inputs(
             used += 1
           }
         }
-        Some(@pipeline.Step(producer)) if steps.contains(producer) => ()
+        Some(target) if serialization_prefix_internal_input(
+            sequence, step, target,
+          ) => ()
         _ => return Err(Unavailable)
       }
     }
-    steps.push(step)
   }
   guard used == slots.length() &&
     used > 0 &&

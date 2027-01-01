@@ -885,13 +885,12 @@ fn start_installed_managed_serialization_prefix_owned(
               guard @publication_host.client_compiled_run_serialization(
                   selected._observed_compiled,
                 )
-                is Some(component) else {
+                is Some(_) else {
                 return Err(ForeignOriginal)
               }
               let inputs = match
                 prepare_acquired_serialization_prefix_inputs(
                   prepared,
-                  component.task,
                   source,
                   selected.sequence,
                   query,
