@@ -170,34 +170,31 @@ fn NativeClientRunRecord::initial_compute_started(self : Self) -> Bool {
 }
 
 ///|
-fn NativeLocalJournalCapture::unpublished_initial_model(
+fn NativeClientRunRecord::has_unpublished_initial_model(
   self : Self,
   submitted : NativeClientSubmittedIntentRecord,
+  definition_cid : String,
+) -> Bool {
+  submitted.run_state_original is None &&
+  self.initial_compute_claimed() &&
+  submitted.owns_model_run(self) &&
+  @publication.publication_contract_identity(self.definition) == definition_cid
+}
+
+///|
+fn NativeLocalJournalCapture::original_model_writer_parked(
+  self : Self,
   run : NativeClientRunRecord,
   definition_cid : String,
-  observation~ : Bool = false,
 ) -> Bool {
-  guard submitted.run_state_original is None &&
-    (
-      run.initial_compute_started() ||
-      (observation && run.initial_compute_claimed())
-    ) &&
-    submitted.owns_model_run(run) &&
-    @publication.publication_contract_identity(run.definition) == definition_cid else {
-    return false
-  }
-  // A parked producer still owns the original Work even if its Store
-  // happens to be available for a different request on this Host.
-  if self.original_resources is Some(resources) &&
-    @publication.run_definition_namespace(run.definition) is Some(namespace_id) &&
-    resources.waiting_model_controls.contains({
-      namespace_id,
-      scope: @host.client_request_authority_scope_cid(run.request),
-      definition_cid,
-    }) {
-    return false
-  }
-  true
+  // A parked producer owns the Work even while its Store can admit a Read.
+  self.original_resources is Some(resources) &&
+  @publication.run_definition_namespace(run.definition) is Some(namespace_id) &&
+  resources.waiting_model_controls.contains({
+    namespace_id,
+    scope: @host.client_request_authority_scope_cid(run.request),
+    definition_cid,
+  })
 }
 
 ///|
@@ -216,17 +213,30 @@ pub fn[T, Issue] reobserve_after_model_completion(
 }
 
 ///|
-/// A Run observation can only select an existing initial Model scope. The
-/// writer must independently admit publication and verify the complete
-/// inventory in its own Store before it can use any saved response.
-pub fn NativeLocalJournalCapture::observed_model_completion_in_original_read(
+pub(all) enum NativeObservedModelWrite {
+  LocalSubmission
+  ConfiguredSubmission(NativeLocalConfiguredHttpsWrite)
+}
+
+///|
+pub(all) enum NativeObservedModelResolution {
+  ObserveSavedModel
+  OriginalModelWriterActive
+  ResolveSavedModel(
+    NativeClientSubmittedRunAdmission,
+    @host.ClientSubmittedIntent,
+  )
+}
+
+///|
+/// Classify the observed Run within the current Read. The writer must still
+/// hold exclusive Store custody and confirm the saved settlement census.
+pub fn NativeLocalJournalCapture::observed_model_resolution_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
   selected : NativeClientOriginalRunSelection,
-) -> Result[
-  (NativeClientSubmittedRunAdmission, @host.ClientSubmittedIntent)?,
-  NativeLocalAdoptionIssue,
-] {
+  write : NativeObservedModelWrite,
+) -> Result[NativeObservedModelResolution, NativeLocalAdoptionIssue] {
   guard authority.current_in_original_run_read(self) &&
     selected.scope == authority.scope else {
     return Err(Journal(AuthorizationDenied))
@@ -234,7 +244,8 @@ pub fn NativeLocalJournalCapture::observed_model_completion_in_original_read(
   let definition_cid = @publication.publication_contract_identity(
     selected.definition,
   )
-  self.with_original_journal_queries((host, queries) => {
+  self
+  .with_original_journal_queries((host, queries) => {
     let reads = queries.access()
     queries.with_original_journal_snapshot(reads, () => {
       match
@@ -244,7 +255,7 @@ pub fn NativeLocalJournalCapture::observed_model_completion_in_original_read(
             key: definition_cid,
           }),
         ) {
-        Ok(None) => return Ok(None)
+        Ok(None) => return Ok(ObserveSavedModel)
         Err(issue) => return Err(Journal(Physical(issue)))
         Ok(Some(_)) => ()
       }
@@ -253,21 +264,42 @@ pub fn NativeLocalJournalCapture::observed_model_completion_in_original_read(
       .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
       .bind(pair => {
         let (submitted, run) = pair
-        guard self.unpublished_initial_model(
-            submitted,
-            run,
-            definition_cid,
-            observation=true,
-          ) &&
+        guard run.has_unpublished_initial_model(submitted, definition_cid) &&
           submitted.run_admission is Some(admission) else {
-          return Ok(None)
+          return Ok(ObserveSavedModel)
         }
         guard authority.current_in_original_run_read(self) else {
           return Err(Journal(AuthorizationDenied))
         }
-        Ok(Some((admission, submitted.intent)))
+        if self.original_model_writer_parked(run, definition_cid) {
+          return Ok(OriginalModelWriterActive)
+        }
+        Ok(ResolveSavedModel(admission, submitted.intent))
       })
     })
+  })
+  .map(selection => {
+    guard selection is ResolveSavedModel(_, _) else { return selection }
+    let permitted = match write {
+      LocalSubmission =>
+        self.local_submission_current_in_original_read(
+          authority.principal,
+          authority.connection,
+          authority.scope,
+        )
+      ConfiguredSubmission(grant) =>
+        grant.current(
+          self,
+          authority.principal,
+          authority.connection,
+          authority.scope,
+        )
+    }
+    if permitted {
+      selection
+    } else {
+      ObserveSavedModel
+    }
   })
 }
 
@@ -304,11 +336,12 @@ pub fn NativeLocalJournalCapture::has_initial_model_recovery_in_original_read(
       .retained_submission_with_run(reference, reads=Some(reads))
       .bind(original => {
         guard original is Some((submitted, Some(run))) &&
-          self.unpublished_initial_model(
+          run.has_unpublished_initial_model(
             submitted,
-            run,
             admitted.run_definition_cid,
-          ) else {
+          ) &&
+          !run.cancellation_requested() &&
+          !self.original_model_writer_parked(run, admitted.run_definition_cid) else {
           return Ok(false)
         }
         queries
@@ -1113,7 +1146,6 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     self
     .prepare_original_model_recovery_outline(
       saved,
-      None,
       request.result_policy,
       () => {
         operation

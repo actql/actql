@@ -848,7 +848,6 @@ fn[Input] prepare_native_saved_effect_model_request(
 /// original Request scope and Provider port, which this does not start.
 pub fn[Providers, Issue] prepare_native_saved_model_work(
   saved : @host.ClientModelResumePreparationOriginal,
-  selected : NativeLocalCheckpointSelection?,
   result_policy_cid : String,
   compile : () -> Result[
     (
@@ -884,7 +883,7 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
       return Err(issue(SavedModelGraphUnavailable))
     }
     providers(graphs).bind(installed => {
-      native_saved_model_command_preparation(saved, compiled, selected)
+      native_saved_model_command_preparation(saved, compiled)
       .map_err(cause => issue(SavedModelRequest(cause)))
       .bind(preparation => {
         let bounds = Array(capacity=graphs.length())
@@ -965,6 +964,13 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
 ] {
   // This is the dispatching path for a saved operator approval. A Mock
   // registration cannot be substituted for its original provider.
+  guard selected.checkpoint_kind() == @checkpoint.ModelInvocation &&
+    @host.client_request_identity_relation(selected.request(), saved.request)
+    is @host.SameRequest &&
+    selected.run_definition_cid() ==
+    @publication.publication_contract_identity(saved.definition) else {
+    return Err(preparation_issue(SavedModelRequest(ForeignRun)))
+  }
   let kind = if saved.effect is Some(_) { @local.Effect } else { @local.Pure }
   let configured = match registrations.resume_http(kind) {
     Ok(value) => value
@@ -985,7 +991,6 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
     self
     .prepare_original_model_recovery_plan(
       saved,
-      Some(selected),
       result_policy_cid,
       configured,
       () => Ok(original),
@@ -1007,7 +1012,6 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
 fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_plan(
   self : Self,
   saved : @host.ClientModelResumePreparationOriginal,
-  selected : NativeLocalCheckpointSelection?,
   result_policy_cid : String,
   configured : ArrayView[LocalModelHttpInstallationSettings],
   compile : () -> Result[
@@ -1027,7 +1031,7 @@ fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_plan(
 ) -> Result[NativeOriginalModelHttpRecoveryPlan, Issue] {
   self
   .prepare_original_model_recovery_outline(
-    saved, selected, result_policy_cid, compile, preparation_issue,
+    saved, result_policy_cid, compile, preparation_issue,
   )
   .bind(outline => {
     self.bind_original_model_recovery_providers(
@@ -1046,7 +1050,6 @@ fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_plan(
 fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_outline(
   self : Self,
   saved : @host.ClientModelResumePreparationOriginal,
-  selected : NativeLocalCheckpointSelection?,
   result_policy_cid : String,
   compile : () -> Result[
     (
@@ -1060,7 +1063,6 @@ fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_outline(
 ) -> Result[NativeSavedModelWorkPreparation[Unit], Issue] {
   prepare_native_saved_model_work(
     saved,
-    selected,
     result_policy_cid,
     compile,
     _ => Ok(()),
@@ -1845,28 +1847,13 @@ pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(
 }
 
 ///|
-/// Bind the existing command's execution input to an authenticated Model
-/// resume selection. This does not admit a submission or authorize a send.
+/// Bind the compiled command to the authenticated saved preparation. The
+/// caller proves the current claim or settled replay separately.
 pub fn native_saved_model_command_preparation(
   original : @host.ClientModelResumePreparationOriginal,
   compiled : @host.ClientCompiledRun,
-  selected : NativeLocalCheckpointSelection?,
 ) -> Result[NativeClientSubmittedPreparation, NativeClientRunJournalIssue] {
-  // The Journal has already joined the submitted intent with this Run.
-  // SameRequest includes the original caller input binding.
-  if selected is Some(selected) &&
-    (
-      selected.checkpoint_kind() != @checkpoint.ModelInvocation ||
-      @host.client_request_identity_relation(
-        selected.request(),
-        original.request,
-      ) !=
-      @host.SameRequest ||
-      selected.run_definition_cid() !=
-      @publication.publication_contract_identity(original.definition)
-    ) {
-    return Err(ForeignRun)
-  }
+  let intent_cid = @host.client_submitted_intent_cid(original.intent)
   guard @host.client_compiled_run_has_infers(compiled) &&
     @host.check_client_compiled_run_definition(compiled, original.definition)
     is Ok(_) else {
@@ -1875,12 +1862,12 @@ pub fn native_saved_model_command_preparation(
   let preparation : NativeClientPreparation = match
     (original.effect, compiled.compilation) {
     (None, @host.Tasks(_)) => Computation(compiled.owner)
-    (Some(effect), @host.Effects(allowed)) if selected is Some(_) => {
+    (Some(effect), @host.Effects(allowed)) => {
       guard physical_equal(original.definition, effect.definition) &&
         @host.client_request_identity_relation(original.request, effect.request)
         is SameRequest &&
-        effect.materials.intent_cid ==
-        @host.client_submitted_intent_cid(original.intent) else {
+        @host.client_submitted_intent_cid(effect.intent) == intent_cid &&
+        effect.materials.intent_cid == intent_cid else {
         return Err(ForeignRun)
       }
       EffectComputation(
@@ -1889,11 +1876,7 @@ pub fn native_saved_model_command_preparation(
     }
     _ => return Err(ForeignRun)
   }
-  Ok({
-    intent_cid: @host.client_submitted_intent_cid(original.intent),
-    preparation,
-    lowered_effect_query: false,
-  })
+  Ok({ intent_cid, preparation, lowered_effect_query: false, })
 }
 
 ///|

@@ -24,7 +24,6 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
   command : String,
   child : @argparse.Matches,
 ) -> LocalCommonStatusSelection raise ClientStop {
-  let settings = configuration.settings
   guard selected.original.may_need_model_completion() &&
     self.business is Some(business) &&
     !business.request_retiring &&
@@ -35,17 +34,13 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
   let completed : Result[LocalCommonStatusSelection, LocalCommonStatusIssue] = self.with_command_preparation_read(
     (host, capture) => {
       guard local_host_result(
-          capture.observed_model_completion_in_original_read(
+          capture.observed_model_resolution_in_original_read(
             selected.authority,
             selected.original,
+            @local_host.LocalSubmission,
           ),
         )
-        is Some((admission, intent)) &&
-        capture.local_submission_current_in_original_read(
-          settings.principal,
-          settings.connection,
-          selected.authority.run_read_scope(),
-        ) else {
+        is @local_host.ResolveSavedModel(admission, intent) else {
         return Ok(selected)
       }
       let managed = local_host_result(

@@ -82,19 +82,26 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
         Err(RunReadScope(issue)) => return Err(Adoption(issue))
         Err(_) => return Err(Adoption(Journal(AuthorizationDenied)))
       }
-      let (admission, intent) = match
-        journal.observed_model_completion_in_original_read(read, selected) {
-        Ok(None) => return Ok(false)
-        Ok(Some(value)) => value
-        Err(issue) => return Err(Adoption(issue))
+      let write = match authority {
+        AdoptedLocal => @installed_host.LocalSubmission
+        ConfiguredHttps(_, _, _) => {
+          guard policy.configured_https_write() is Some((_, grant)) else {
+            return Ok(false)
+          }
+          @installed_host.ConfiguredSubmission(grant)
+        }
       }
-      if authority is AdoptedLocal &&
-        !journal.local_submission_current_in_original_read(
-          principal,
-          subject,
-          read.run_read_scope(),
+      let (admission, intent) = match
+        journal.observed_model_resolution_in_original_read(
+          read, selected, write,
         ) {
-        return Ok(false)
+        Ok(
+          @installed_host.ObserveSavedModel
+          | @installed_host.OriginalModelWriterActive,
+        ) => return Ok(false)
+        Ok(@installed_host.ResolveSavedModel(admission, intent)) =>
+          (admission, intent)
+        Err(issue) => return Err(Adoption(issue))
       }
       guard policy.sdk_publication_store() is Some(installation) &&
         @publication.run_definition_namespace(selected.definition()) ==

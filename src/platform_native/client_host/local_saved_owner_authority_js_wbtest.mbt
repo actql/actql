@@ -128,12 +128,38 @@ test "Saved Owners require the current HTTPS RunRead even for a cursor and canno
     .unwrap()
     .unwrap()
   }
-  let (original, selected, before, first) = capture
+  let (original, selected, before, first, admissible, foreign) = capture
     .with_original_read(_ => {
       let (authority, selected, _) = select(account).unwrap()
-      (authority, selected, retained(), observe(authority, selected))
+      let write = capture
+        .admit_configured_https_write_in_original_read(
+          principal,
+          () => Some(account),
+          "selected-realization",
+        )
+        .unwrap()
+      let admissible = capture.observed_model_resolution_in_original_read(
+        authority,
+        selected,
+        ConfiguredSubmission(write),
+      )
+      let foreign = capture.observed_model_resolution_in_original_read(
+        authority,
+        { ..selected, scope: "different-original-scope", },
+        ConfiguredSubmission(write),
+      )
+      (
+        authority,
+        selected,
+        retained(),
+        observe(authority, selected),
+        admissible,
+        foreign,
+      )
     })
     .unwrap()
+  assert_true(admissible is Ok(ObserveSavedModel))
+  assert_true(foreign is Err(Journal(AuthorizationDenied)))
   guard first is Ok(Ok(first)) else {
     fail("expected a saved Run observation with its original policy")
   }
