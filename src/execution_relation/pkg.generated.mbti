@@ -263,6 +263,8 @@ pub fn bind_infer_captured_input(@lowering_relation.PreparedInferInputs, @loweri
 
 pub fn bind_infer_completed_input(@lowering_relation.PreparedInferInputs, @lowering_relation.BoundPrepared, @pipeline_typing.Target, CompletedOutput) -> Result[InferRowInput, InferPreparationIssue]
 
+pub fn bind_infer_producer_read(@lowering_relation.PreparedInferInputs, @lowering_relation.BoundPrepared, Int32, ProducerRead) -> Result[InferRowInput, InferPreparationIssue]
+
 pub fn bind_live_completed_input(@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, CompletedOutput, () -> Bool) -> Result[BoundProducerInput, ProducerBindingIssue]
 
 pub fn[P, T] bind_managed_completion_attempt(ManagedCompletionPort[P, T], ManagedExecutionAttempt) -> Bool
@@ -1532,6 +1534,8 @@ pub fn prepared_infer_rows_key(PreparedInferRows, Int32, Int32) -> @value_admiss
 pub fn prepared_infer_rows_matches_completed_input(PreparedInferRows, CompletedOutput) -> Bool
 
 pub fn prepared_infer_rows_owner(PreparedInferRows) -> @relation_evidence.CheckedInfer
+
+pub fn prepared_infer_rows_producer_read(PreparedInferRows) -> ProducerRead?
 
 pub fn prepared_infer_rows_value(PreparedInferRows, Int32, Int32) -> @value_admission.CheckedValue?
 

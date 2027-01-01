@@ -290,8 +290,9 @@ pub fn issue_client_infer_occurrence_call_scope(
     is Some(unit_definition_cid) else {
     return Err(ForeignOwner)
   }
-  if !client_infer_original_input_matches_output(occurrence, input) ||
-    !@execution.completed_relation_export_matches_output(receipt, input) {
+  if !client_infer_input_receipt_matches(
+      occurrence, input, receipt, result_inputs,
+    ) {
     return Err(ForeignInput)
   }
   let bindings = match
@@ -1378,8 +1379,9 @@ pub fn restore_client_infer_call_scope(
 ) -> Result[ClientInferCallScope, ClientInferCallScopeIssue] {
   let occurrence = value.occurrence
   if !(value.available)() ||
-    !client_infer_original_input_matches_output(occurrence, input) ||
-    !@execution.completed_relation_export_matches_output(receipt, input) {
+    !client_infer_input_receipt_matches(
+      occurrence, input, receipt, result_inputs,
+    ) {
     return Err(ForeignInput)
   }
   guard parse_plan_identity_value(

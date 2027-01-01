@@ -15,31 +15,16 @@ fn client_infer_selected_input(
     return Some((@strategy.data_edge_target(edge), port))
   }
   let graph = occurrence.owner.graph
-  let task = occurrence.task
   let owner = occurrence.preparation
-  let step = occurrence.step
-  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-    @strategy_view.graph_task_interval(graph, task) is Some(interval) &&
-    interval.first == step &&
-    @strategy.graph_task_input_count(graph, task) == Some(1) &&
-    @strategy_view.graph_task_operation_receiving_slot(
-      graph, task, owner, step, 0,
-    )
-    is Some(slot) &&
-    @strategy.graph_task_input_origin_at(graph, task, slot) is Some(origin) &&
+  guard client_infer_checked_receiving_edge(occurrence) is Some(index) &&
+    @strategy.graph_data_at(graph, index) is Some(edge) &&
     client_infer_original_input_target(occurrence) is Some(target) &&
-    client_task_fragment_input(@lower.bound_preparation(owner), slot, origin)
+    client_task_fragment_input(
+      @lower.bound_preparation(owner),
+      @strategy.data_edge_input(edge),
+      @strategy_view.data_edge_input_origin(edge),
+    )
     is Some((port, _)) else {
-    return None
-  }
-  if origin is @execution.DeclaredInput(source) &&
-    !graph
-    .data_iter()
-    .any(edge => {
-      edge.consumer == task &&
-      edge.input == slot &&
-      edge.source_input == Some(source)
-    }) {
     return None
   }
   Some((target, port))

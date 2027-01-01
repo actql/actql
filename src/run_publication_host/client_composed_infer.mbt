@@ -267,13 +267,23 @@ pub fn client_infer_occurrence_preparation(
 pub fn client_infer_occurrence_is_selected(
   occurrence : ClientInferOccurrence,
 ) -> Bool {
-  client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-  @strategy.graph_task_input_origin_at(
-    occurrence.owner.graph,
-    occurrence.task,
-    0,
-  ) ==
-  Some(@execution.OperationOperand(occurrence.step, 0))
+  client_infer_checked_receiving_edge(occurrence) is Some(_)
+}
+
+///|
+fn client_infer_checked_receiving_edge(
+  occurrence : ClientInferOccurrence,
+) -> Int32? {
+  let graph = occurrence.owner.graph
+  let task = occurrence.task
+  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+    @strategy_view.graph_task_interval(graph, task) is Some(interval) &&
+    interval.first == occurrence.step &&
+    @strategy.graph_task_input_count(graph, task) == Some(1) &&
+    occurrence.provenance is Ok(provenance) else {
+    return None
+  }
+  provenance.operand_edge(graph, task)
 }
 
 ///|

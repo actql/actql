@@ -512,6 +512,18 @@ pub fn client_infer_occurrence_result_import_count(
 }
 
 ///|
+/// Only an import on the exact Model operand can supply its original Reader.
+pub fn client_infer_occurrence_has_result_operand(
+  occurrence : ClientInferOccurrence,
+) -> Bool {
+  guard client_infer_checked_receiving_edge(occurrence) is Some(edge) &&
+    occurrence.provenance is Ok(provenance) else {
+    return false
+  }
+  provenance.result_imports().iter().any(port => port.edge_index == edge)
+}
+
+///|
 /// Upper ordinal of the Unit's imports. Individual choices still bind their
 /// actual receiving Task, including after a checked Unit is split.
 pub fn client_infer_occurrence_result_import_bound(
@@ -710,6 +722,25 @@ pub fn client_infer_whole_result_reader_retained(
 }
 
 ///|
+/// Only the exact checked operand supplies mapped rows. An inherited Result
+/// remains ancestry evidence and keeps its existing reachability check.
+pub fn client_infer_whole_result_matches_mapped_input(
+  original : ClientInferWholeResultReaderOriginal,
+  occurrence : ClientInferOccurrence,
+  rows : @execution.PreparedInferRows,
+) -> Bool {
+  guard physical_equal(original.occurrence, occurrence) else { return false }
+  match client_infer_checked_receiving_edge(occurrence) {
+    Some(edge) if original.edge == edge =>
+      @execution.prepared_infer_rows_producer_read(rows).map(read => {
+        physical_equal(read, original.read)
+      }) ==
+      Some(true)
+    _ => true
+  }
+}
+
+///|
 /// Keep the installed original Result binding. Inherited evidence contains
 /// the earlier Reader's committed identity and never supplies it to INFER.
 pub fn retain_client_infer_whole_result_reader(
@@ -761,7 +792,6 @@ pub fn prepare_client_infer_retained_whole_result_artifact_input(
     physical_equal(original.artifact, artifact) &&
     physical_equal(original.manifest, manifest) &&
     client_infer_occurrence_is_selected(occurrence) &&
-    client_infer_original_input_matches_output(occurrence, input) &&
     occurrence.provenance is Ok(provenance) &&
     @strategy.captured_operand_completion_matches(
       artifact.invocation.owner.run,
@@ -783,4 +813,37 @@ pub fn prepare_client_infer_retained_whole_result_artifact_input(
     interface,
     restored_from: None,
   })
+}
+
+///|
+/// Compare the exact live Model receiving port to the receipt for its row
+/// view. An inherited import can prove ancestry but cannot supply this view.
+fn client_infer_input_receipt_matches(
+  occurrence : ClientInferOccurrence,
+  input : @execution.CompletedOutput,
+  receipt : @execution.CompletedRelationExportReceipt,
+  bindings : Array[ClientInferResultArtifactInput],
+) -> Bool {
+  if client_infer_original_input_matches_output(occurrence, input) {
+    return @execution.completed_relation_export_matches_output(receipt, input)
+  }
+  guard client_infer_checked_receiving_edge(occurrence) is Some(edge) else {
+    return false
+  }
+  bindings.any(binding => {
+    guard binding.original is Whole(_, _, original) &&
+      original.edge == edge &&
+      physical_equal(original.occurrence, occurrence) &&
+      @execution.producer_read_has_exact_output(original.read, input) &&
+      @execution.producer_read_matches_operation_input(
+        original.read,
+        occurrence.preparation,
+        occurrence.step,
+        0,
+      ) else {
+      return false
+    }
+    client_infer_whole_result_reader_retained(original)
+  }) &&
+  @execution.completed_relation_export_matches_output(receipt, input)
 }

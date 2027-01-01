@@ -10,6 +10,14 @@ pub fn prepare_infer_completion(
   step : Int32,
 ) -> CompletionPreparation? {
   let owner = generated_sequence_owner(prefix)
+  if rows.input.source is ReceivingRead(_) {
+    let selected = generated_completion_preparation(prefix)
+    guard selected.selected_step == Some(step) &&
+      infer_completion_matches_rows(selected, rows) else {
+      return None
+    }
+    return Some(selected)
+  }
   let count = generated_sequence_step_count(prefix)
   guard step > 0 &&
     count > 0 &&
@@ -65,7 +73,11 @@ pub fn infer_completion_matches_rows(
   let owner = completion_preparation_owner(value)
   guard !rows.reclaimed &&
     physical_equal(rows.input.expected, owner) &&
-    rows.input.target is @pipeline.Step(_) &&
+    (match rows.input.source {
+      ReceivingRead(read) =>
+        producer_read_matches_operation_input(read, owner, step, 0)
+      _ => rows.input.target is @pipeline.Step(_)
+    }) &&
     @lower.infer_output_binding(
       owner,
       step,

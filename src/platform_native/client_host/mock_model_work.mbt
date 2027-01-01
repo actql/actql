@@ -614,20 +614,11 @@ pub fn NativeClientMockModelWork::open_with_original_model_scope(
 }
 
 ///|
-// The checked DAG still holds its producer reads. Only a Work without an
-// authenticated input consumes them again. A settled predecessor has its
-// own original input even when the next Model owns the dispatch claim.
-fn NativeClientMockModelWork::original_model_task_ports(
+// Check the ports supplied by this original DAG before opening the Model.
+fn NativeClientMockModelWork::check_original_model_task_ports(
   self : Self,
-  sources : @host.ClientInferComposedSources?,
   inputs : Array[@compute_local.ManagedProviderInput],
-) -> Result[
-  (
-    @host.ClientInferComposedSources?,
-    Array[@compute_local.ManagedProviderInput],
-  ),
-  NativeClientMockModelIssue,
-] {
+) -> Result[Unit, NativeClientMockModelIssue] {
   if self.requires_model_output_dependencies() {
     guard self.output_dependencies is Some(staged) &&
       staged.egress is Some(_) &&
@@ -643,10 +634,7 @@ fn NativeClientMockModelWork::original_model_task_ports(
       return Err(Egress(ForeignOwner))
     }
   }
-  match self.resumption.bind(resumed => resumed.input()) {
-    Some(_) => Ok((sources, []))
-    None => Ok((sources, inputs))
-  }
+  Ok(())
 }
 
 ///|
@@ -722,12 +710,11 @@ pub fn NativeClientMockModelWork::open(
     }
     let opened = match self.resumption.bind(resumed => resumed.input()) {
       Some(input) => {
-        guard inputs.is_empty() && prior_input_work == 0L else {
-          return Err(ForeignOriginal)
-        }
+        guard prior_input_work == 0L else { return Err(ForeignOriginal) }
         @infer.start_original_retained_composed(
           self.graph,
           input_sequence,
+          inputs,
           self._retained_provider,
           input,
           @host.client_request_authority_scope_cid(self.request),

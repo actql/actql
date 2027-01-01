@@ -110,6 +110,7 @@ pub fn start_original_restored_composed(
     occurrence,
     plan,
     prefix,
+    [],
     provider,
     binding,
     descriptor_wire,
@@ -134,6 +135,7 @@ pub fn[R : @input.ClientInferRetainedRows] start_original_restored_composed_rows
   occurrence : @publication_host.ClientInferOccurrence,
   plan : @publication_host.ClientInferPlanGraph,
   prefix : @relation.GeneratedSequence,
+  task_inputs : Array[@local.ManagedProviderInput],
   provider : @model.ModelProvider,
   binding : String,
   descriptor_wire : String,
@@ -188,22 +190,43 @@ pub fn[R : @input.ClientInferRetainedRows] start_original_restored_composed_rows
       Ref((body.retained, body.execution)),
     )
   })
-  let started = start_restored_composed_input_rows(
-    occurrence,
-    plan,
-    prefix,
-    provider,
-    binding,
-    binding,
-    descriptor_wire,
-    rows,
-    custody_available,
-    limits,
-    saved_scope=Some(saved_scope),
-    sources~,
-    reference_issuer?,
-    original_read~,
-  )
+  let started = if @publication_host.client_infer_occurrence_has_result_operand(
+      occurrence,
+    ) {
+    // The saved scope still verifies the receipt obtained from this exact
+    // checked receiving view, including the original Artifact and Manifest.
+    // The authenticated fixed input supplies no replacement publisher.
+    start_composed(
+      occurrence,
+      plan,
+      prefix,
+      task_inputs,
+      provider,
+      limits,
+      sources~,
+    ).map(active => {
+      active.durable_calls = true
+      active.saved_call_scope = Some(saved_scope)
+      active
+    })
+  } else {
+    start_restored_composed_input_rows(
+      occurrence,
+      plan,
+      prefix,
+      provider,
+      binding,
+      binding,
+      descriptor_wire,
+      rows,
+      custody_available,
+      limits,
+      saved_scope=Some(saved_scope),
+      sources~,
+      reference_issuer?,
+      original_read~,
+    )
+  }
   // A failed constructor still leaves its actual Resource growth retained.
   if identity_body is Some(body) && original_read is Some((_, _, _, _, _, held)) {
     body.retained = held.val.0
@@ -231,6 +254,7 @@ pub fn[R : @input.ClientInferRetainedRows] start_original_restored_composed_rows
 pub fn start_original_retained_composed(
   plan : @publication_host.ClientInferPlanGraph,
   sequence : @relation.GeneratedSequence,
+  inputs : Array[@local.ManagedProviderInput],
   provider : @model.ModelProvider,
   input : @publication_host.ClientModelResumeInputOriginal,
   authority_scope_cid : String,
@@ -267,6 +291,7 @@ pub fn start_original_retained_composed(
       occurrence,
       plan,
       sequence,
+      inputs,
       provider,
       input.input_binding,
       input.descriptor_wire,

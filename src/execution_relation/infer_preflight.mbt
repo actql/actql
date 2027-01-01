@@ -12,6 +12,7 @@ struct InferRowInput {
 priv enum InferRowSource {
   CapturedInput(CapturedRows)
   CompletedInput(CompletedOutput)
+  ReceivingRead(ProducerRead)
 }
 
 ///|
@@ -102,10 +103,37 @@ pub fn bind_infer_completed_input(
 }
 
 ///|
+/// Use the original checked receiving view, including its column projection.
+pub fn bind_infer_producer_read(
+  prepared : @lower.PreparedInferInputs,
+  expected : @lower.BoundPrepared,
+  step : Int32,
+  read : ProducerRead,
+) -> Result[InferRowInput, InferPreparationIssue] {
+  if !producer_read_available(read) {
+    return Err(InputUnavailable)
+  }
+  if !producer_read_has_cell_access(read) {
+    return Err(InputRepresentationUnavailable)
+  }
+  guard producer_read_matches_operation_input(read, expected, step, 0) &&
+    physical_equal(
+      producer_read_schema(read),
+      @evidence.infer_input_schema(@lower.infer_inputs_owner(prepared)),
+    ) &&
+    @lower.node_at(@lower.bound_preparation(expected), step) is Some(node) &&
+    @lower.node_infer_input_target(node) is Some(target) else {
+    return Err(ForeignInput)
+  }
+  Ok({ prepared, expected, target, source: ReceivingRead(read), })
+}
+
+///|
 fn infer_rows_count(input : InferRowInput) -> Int32 {
   match input.source {
     CapturedInput(rows) => captured_row_count(rows)
     CompletedInput(output) => completed_row_count(output)
+    ReceivingRead(read) => producer_read_row_count(read)
   }
 }
 
@@ -115,6 +143,7 @@ fn infer_rows_available(input : InferRowInput) -> Bool {
     CapturedInput(rows) => physical_equal(rows.owner, input.expected)
     CompletedInput(output) =>
       completed_output_matches_port(output, input.expected, input.target)
+    ReceivingRead(read) => producer_read_available(read)
   }
 }
 
@@ -127,6 +156,7 @@ fn infer_rows_cell(
   match input.source {
     CapturedInput(rows) => captured_cell(rows, row, column).map(capture)
     CompletedInput(output) => completed_cell(output, row, column)
+    ReceivingRead(read) => producer_read_cell(read, row, column)
   }
 }
 
@@ -157,8 +187,22 @@ pub fn prepared_infer_rows_matches_completed_input(
   }
   match value.input.source {
     CompletedInput(source) => completed_output_same_occurrence(source, output)
+    ReceivingRead(read) => producer_read_has_exact_output(read, output)
     CapturedInput(_) => false
   }
+}
+
+///|
+/// Borrow the same receiving input used for row mapping while it is live.
+pub fn prepared_infer_rows_producer_read(
+  value : PreparedInferRows,
+) -> ProducerRead? {
+  guard !value.reclaimed &&
+    value.input.source is ReceivingRead(read) &&
+    producer_read_available(read) else {
+    return None
+  }
+  Some(read)
 }
 
 ///|
@@ -576,7 +620,7 @@ fn infer_preparation_step(
           @schema.field_at(schema, state.field).unwrap().name,
         )
         let position = match state.input.source {
-          CapturedInput(_) => Some(state.field)
+          CapturedInput(_) | ReceivingRead(_) => Some(state.field)
           CompletedInput(output) => {
             if state.column >= completed_column_count(output) {
               return Err(ForeignInput)

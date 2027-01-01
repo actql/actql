@@ -618,6 +618,21 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   } nobreak {
     fail("original Whole Model operand did not complete")
   }
+  guard @execution.prepared_infer_rows_producer_read(prepared_rows)
+    is Some(mapped_read) else {
+    fail("missing original Model operand")
+  }
+  assert_true(physical_equal(mapped_read, model_read))
+  assert_true(
+    client_infer_whole_result_matches_mapped_input(
+      reader_original, occurrence, prepared_rows,
+    ),
+  )
+  assert_false(
+    client_infer_whole_result_matches_mapped_input(
+      reader_original, sibling, prepared_rows,
+    ),
+  )
   let input = @local_query_time.client_infer_completed_input(child).unwrap()
   assert_true(
     prepare_client_infer_retained_whole_result_artifact_input(

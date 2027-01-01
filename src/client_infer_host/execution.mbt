@@ -1160,6 +1160,7 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
         Err(issue) => return fail(active, IdentityExport(issue))
       }
       guard active.plan is Some(plan) &&
+        active.rows is Some(rows) &&
         @input.client_infer_completed_input(active.input) is Some(completed) else {
         return fail(active, InvalidAdvance)
       }
@@ -1181,7 +1182,14 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
                 manifest,
               )
             }
-          WholeResult(index, artifact, manifest, reader) =>
+          WholeResult(index, artifact, manifest, reader) => {
+            if !@publication_host.client_infer_whole_result_matches_mapped_input(
+                reader,
+                active.occurrence,
+                rows,
+              ) {
+              return fail(active, CallScope(@publication_host.ForeignInput))
+            }
             if active.saved_call_scope is Some(saved) {
               @publication_host.restore_whole_result_artifact_input(
                 saved, completed, index, artifact, manifest, reader,
@@ -1197,6 +1205,7 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
                 reader,
               )
             }
+          }
         }
         match input {
           Ok(value) => result_inputs.push(value)

@@ -36,9 +36,7 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
   }
   let limits = work._retained_limits
   let (body, retained, execution) = funding
-  let (task_sources, task_inputs) = require_model_effect_step(
-    work.original_model_task_ports(sources, inputs),
-  )
+  require_model_effect_step(work.check_original_model_task_ports(inputs))
   require_model_effect_step(
     work.open(
       sequence,
@@ -47,9 +45,9 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
       execution,
       limits.mapping.logical.max_live_value_bytes,
       limits.identity.wire.max_bytes.to_int64(),
-      sources=task_sources,
+      sources~,
       input_body_read=Some(body),
-      inputs=task_inputs,
+      inputs~,
       prior_input_work=0L,
     ),
   )

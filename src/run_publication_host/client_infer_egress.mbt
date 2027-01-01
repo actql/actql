@@ -321,7 +321,7 @@ pub fn client_infer_pending_egress_dependency_edge(
     }
     return Some(ResultImport)
   }
-  guard client_infer_occurrence_is_selected(occurrence) &&
+  guard client_infer_checked_receiving_edge(occurrence) is Some(index) &&
     producer.task < occurrence.task &&
     producer.source_ordinal < occurrence.step else {
     return None
@@ -334,27 +334,17 @@ pub fn client_infer_pending_egress_dependency_edge(
       break
     }
   }
-  guard original else { return None }
-  let mut selected = None
-  for index in 0..<@strategy.graph_data_count(graph) {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    if @strategy.data_edge_consumer(edge) == occurrence.task &&
-      @strategy.data_edge_input(edge) == import_index {
-      guard selected is None &&
-        @strategy.data_edge_operation_input(edge) ==
-        Some((occurrence.step, import_index)) &&
-        @strategy.data_edge_target(edge) is @pipeline.Step(_) &&
-        @strategy.graph_task_unit_index(
-          graph,
-          @strategy.data_edge_producer(edge),
-        ) ==
-        Some(occurrence.stage) else {
-        return None
-      }
-      selected = Some(InternalOperation(index, edge))
-    }
+  guard original &&
+    @strategy.graph_data_at(graph, index) is Some(edge) &&
+    @strategy.data_edge_input(edge) == import_index &&
+    @strategy.data_edge_operation_input(edge) ==
+    Some((occurrence.step, import_index)) &&
+    @strategy.data_edge_target(edge) is @pipeline.Step(_) &&
+    @strategy.graph_task_unit_index(graph, @strategy.data_edge_producer(edge)) ==
+    Some(occurrence.stage) else {
+    return None
   }
-  selected
+  Some(InternalOperation(index, edge))
 }
 
 ///|

@@ -195,17 +195,28 @@ pub fn start_client_composed_infer_input(
     occurrence,
   )
   if @publication_host.client_infer_occurrence_is_selected(occurrence) {
-    let owner = @publication_host.client_infer_occurrence_preparation(
-      occurrence,
-    )
     guard keyed is None &&
       client_selected_model_sequence_matches(occurrence, sequence) &&
       inputs is [@local.RelationInput(read)] &&
-      @execution.producer_read_matches_operation_input(read, owner, step, 0) &&
       @execution.producer_read_original_output(read) is Some(output) else {
       return Err(UnsupportedProgram)
     }
-    return start_client_completed_infer_input(occurrence, output, mapping)
+    let (owner, _, target, expressions) = match
+      completed_infer_input_expressions(occurrence) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let bound = match
+      @execution.bind_infer_producer_read(expressions, owner, step, read) {
+      Ok(value) => value
+      Err(issue) => return Err(Mapping(issue))
+    }
+    return start_bound_completed_infer_input(
+      owner, step, target, expressions, output, bound, mapping,
+    ).map(active => {
+      active.sequence = Some(sequence)
+      active
+    })
   }
   if !physical_equal(
       @publication_host.client_infer_occurrence_preparation(occurrence),
@@ -353,6 +364,28 @@ pub fn start_client_completed_infer_input(
   if limits.max_work < 0 {
     return Err(InvalidLimits)
   }
+  let (owner, step, target, expressions) = match
+    completed_infer_input_expressions(occurrence) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let bound = match
+    @execution.bind_infer_completed_input(expressions, owner, target, output) {
+    Ok(value) => value
+    Err(issue) => return Err(Mapping(issue))
+  }
+  start_bound_completed_infer_input(
+    owner, step, target, expressions, output, bound, limits,
+  )
+}
+
+///|
+fn completed_infer_input_expressions(
+  occurrence : @publication_host.ClientInferOccurrence,
+) -> Result[
+  (@lower.BoundPrepared, Int32, @pipeline.Target, @lower.PreparedInferInputs),
+  ClientInferInputIssue,
+] {
   let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
@@ -371,11 +404,19 @@ pub fn start_client_completed_infer_input(
     Ok(value) => value
     Err(issue) => return Err(Preparation(issue))
   }
-  let bound = match
-    @execution.bind_infer_completed_input(expressions, owner, target, output) {
-    Ok(value) => value
-    Err(issue) => return Err(Mapping(issue))
-  }
+  Ok((owner, step, target, expressions))
+}
+
+///|
+fn start_bound_completed_infer_input(
+  owner : @lower.BoundPrepared,
+  step : Int32,
+  target : @pipeline.Target,
+  expressions : @lower.PreparedInferInputs,
+  output : @execution.CompletedOutput,
+  bound : @execution.InferRowInput,
+  limits : @execution.InferPreparationLimits,
+) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   let control = @bounded.control()
   let mapping = match
     @execution.start_infer_rows_preparation(control, bound, limits) {

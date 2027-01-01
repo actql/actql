@@ -228,9 +228,8 @@ fn NativeLocalModelReadOwnership::open(
     }
     None => None
   }
-  let (task_sources, task_inputs) = match
-    work.original_model_task_ports(sources, inputs) {
-    Ok(value) => value
+  match work.check_original_model_task_ports(inputs) {
+    Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   work
@@ -238,9 +237,9 @@ fn NativeLocalModelReadOwnership::open(
     scope,
     prefix,
     suffix,
-    task_inputs,
+    inputs,
     read => self.reads[index] = Some(read),
-    sources=task_sources,
+    sources~,
   )
   .bind(active => {
     if bindings is Some((original, bindings)) {
