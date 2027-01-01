@@ -7358,6 +7358,17 @@ function modelSourceFanInProgram(name: typeof modelSourceFanInCases[number]['nam
   return {...valuesModelStoreJsonProgram, id: name, stages};
 }
 
+function requireProjectModelStoreContent(rows: Array<{
+  name: string; row_count: number | string; size_bytes: number | string;
+  content: {$actql_ref: string; metadata: {content_cid: string}};
+}>, rowCount: number, expectedContent: string, contentCid: string) {
+  assert.equal(rows.length, 1);
+  const [row] = rows;
+  assert.deepEqual([row.name, Number(row.row_count), Number(row.size_bytes),
+    row.content.$actql_ref, row.content.metadata.content_cid],
+  ['one.jsonl', rowCount, Buffer.byteLength(expectedContent), 'content', contentCid]);
+}
+
 async function checkModelSourceFanIn({name, sends}: typeof modelSourceFanInCases[number]) {
   const root = join(scratch.path, name);
   const project = join(root, 'sdk-file-store'), home = join(root, 'home');
@@ -7480,8 +7491,7 @@ async function checkModelSourceFanIn({name, sends}: typeof modelSourceFanInCases
     const file = join(destination, 'one.jsonl');
     assert.equal(await readFile(file, 'utf8'), content);
     const originalFile = await stat(file, {bigint: true});
-    const expectedRows = [{name: 'one.jsonl', row_count: 1, size_bytes: Buffer.byteLength(content), contentCid}];
-    assert.deepEqual(applied.value.rows, expectedRows);
+    requireProjectModelStoreContent(applied.value.rows, 1, content, contentCid);
     const published = readEnginePublicationReceipt(journal, runDefinitionCid, 1);
     const original = readModelResponseCommits(journal, runDefinitionCid);
     assert.equal(original.calls.length, sends.length);
@@ -10444,14 +10454,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         })();
         if (store) {
           assert.deepEqual(await stored(), committed);
-          assert.equal(cold.value.rows.length, 1);
-          const [row] = cold.value.rows;
-          assert.equal(row.name, 'one.jsonl');
-          assert.equal(Number(row.row_count),
-            independentLookup ? independentLookupRows.length : engineResultRowCount(acceptance));
-          assert.equal(Number(row.size_bytes), Buffer.byteLength(expectedContent));
-          assert.equal(row.content.$actql_ref, 'content');
-          assert.equal(row.content.metadata.content_cid, expectedContentCid);
+          requireProjectModelStoreContent(cold.value.rows,
+            independentLookup ? independentLookupRows.length : engineResultRowCount(acceptance),
+            expectedContent, expectedContentCid);
         } else if (independentLookup?.output === 'result') {
           assert.deepEqual(cold.value.rows, independentLookupRows);
           await checkUnwritten();

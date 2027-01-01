@@ -2397,6 +2397,26 @@ test "saved Effect Capture withholds authenticated material until the original R
 
 ///|
 #cfg(target="js")
+test "logical Effect Capture is capped before writing to a larger Store" {
+  let logical = @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES
+  let bytes = 2L * logical.to_int64()
+  captured_recovery_store(
+    writer_loan_test_directory(),
+    captured_recovery_cid("logical-effect-capture-extent"),
+    initialize=true,
+    record_bytes=1048576L,
+    payload_bytes=bytes,
+    store => {
+      assert_eq(store.effect_capture_max_bytes(), logical)
+      assert_eq(store.effect_capture_storage_extent().limit().to_int64(), bytes)
+      assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+      assert_true(store.close().unwrap())
+    },
+  )
+}
+
+///|
+#cfg(target="js")
 test "private Capture exceeds the physical part width and reopens at the exact Store byte boundary" {
   check_configured_private_capture_extent(351256, 1048576L, 1405152)
 }
@@ -2487,6 +2507,7 @@ fn check_configured_private_capture_extent(
       })
       assert_true(direct is Ok(_))
       assert_eq(quoted_bytes.val, envelope_bytes)
+      assert_eq(store.effect_capture_max_bytes().to_int64(), payload_bytes)
       // The same AAD role is used for private Result payloads. Their original
       // per-record plaintext ceiling must still reject this Capture's bytes.
       assert_true(
@@ -2565,18 +2586,21 @@ fn check_configured_private_capture_extent(
         })
         .unwrap()
       let digest = @sha.hex(bytes)
-      let refused = store.with_write(write => {
-        store.retire_terminal_effect_capture_parts(
-          write,
-          holding,
-          original_header,
-          identity,
-          digest,
-          crypto,
-          key,
-          _ => false,
-        )
-      })
+      let retire = fund => {
+        store.with_write(write => {
+          database(store.database.begin_immediate()).bind(_ => {
+            match
+              store.retire_terminal_effect_capture_parts(
+                write, holding, original_header, identity, digest, crypto, key, fund,
+              ) {
+              Ok(_) => database(store.database.commit())
+              Err(issue) =>
+                database(store.database.rollback()).bind(_ => Err(issue))
+            }
+          })
+        })
+      }
+      let refused = retire(_ => false)
       assert_true(refused is Err(RecoveryRequired))
       assert_eq(
         store.database.read("effect_capture_custody", holding).unwrap().body,
@@ -2585,23 +2609,10 @@ fn check_configured_private_capture_extent(
       assert_eq(store.capacity_usage().unwrap().reserved_bytes, payload_bytes)
       assert_eq(store.capacity_usage().unwrap().reserved_objects, object_count)
       let funded = Ref(0)
-      store
-      .with_write(write => {
-        store.retire_terminal_effect_capture_parts(
-          write,
-          holding,
-          original_header,
-          identity,
-          digest,
-          crypto,
-          key,
-          quote => {
-            funded.val = quote.envelope_bytes
-            true
-          },
-        )
-      })
-      .unwrap()
+      retire(quote => {
+        funded.val = quote.envelope_bytes
+        true
+      }).unwrap()
       assert_eq(funded.val, envelope_bytes)
       assert_true(
         store.database.read("effect_capture_custody", holding)

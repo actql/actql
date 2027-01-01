@@ -18,7 +18,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     self.proposals is None else {
     raise NativeLocalEffectProposalStop::Unavailable
   }
-  let dependency_bytes = capture_bytes.min(@publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES)
   let report = ports.report_proposal
   ports.with_request(journal, () => {
     guard work.local_observation is Some(selected) else {
@@ -417,7 +416,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
               retention,
               {
                 max_entries: Int32::min(4096, limits.output_work),
-                max_total_bytes: dependency_bytes,
+                max_total_bytes: capture_bytes,
                 max_depth: Int32::min(64, wire.max_depth),
                 max_references: Int32::min(65536, limits.output_work),
               },
@@ -441,7 +440,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         }
         if producer_unit != effect_unit {
           self.import_completed_model_results(
-            held, work, producer, models, effect_unit, dependency_bytes, report,
+            held, work, producer, models, effect_unit, capture_bytes, report,
           )
         }
       }
@@ -617,7 +616,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           exported,
           receipt,
           rows,
-          dependency_bytes,
+          capture_bytes,
           wire.max_nodes,
           wire.max_depth,
           before_body=Some(

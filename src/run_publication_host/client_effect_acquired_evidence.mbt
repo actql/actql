@@ -53,7 +53,7 @@ pub fn client_effect_acquired_catalog_bodies(
   )
   let bodies = []
   let seen : Map[String, Bool] = Map([])
-  let mut remaining = Int32::min(max_bytes, 16777216)
+  let mut remaining = max_bytes
   for (role, cid) in references {
     let key = role + "\u0000" + cid
     if seen.contains(key) {

@@ -550,7 +550,7 @@ pub fn client_effect_combined_source_unit_catalog_bodies(
   )
   let bodies = []
   let seen : Map[String, Bool] = Map([])
-  let mut remaining = Int32::min(max_bytes, 16777216)
+  let mut remaining = max_bytes
   for index in 0..<value.contributions.length() {
     let references = match
       client_effect_combined_source_unit_catalog_dependencies_at(value, index) {

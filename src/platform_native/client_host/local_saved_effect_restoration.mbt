@@ -115,11 +115,11 @@ pub fn NativeLocalSavedEffectReview::prepare_saved_approval_capture_in_original_
   })
   .bind(_ => {
     self
-        .finish_approval_capture_in_original_read(
-          journal,
-          now(),
-          saved_effect_review_wire_limits(self.store.effect_capture_max_bytes()),
-        )
+    .finish_approval_capture_in_original_read(
+      journal,
+      now(),
+      saved_effect_review_wire_limits(self.store.effect_capture_max_bytes()),
+    )
     .map_err(issue => {
       match issue {
         StoreOperationCapture(original) => Restore(original)
@@ -955,7 +955,9 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
     let captured = match restoration.capture_wire {
       None => None
       Some(wire) => {
-        let wire_limits = saved_effect_review_wire_limits(self.store.effect_capture_max_bytes())
+        let wire_limits = saved_effect_review_wire_limits(
+          self.store.effect_capture_max_bytes(),
+        )
         guard epoch_text(fields, "captured_run_cid") is Some(cid) &&
           @publication.admit_publication_contract(
             "captured_run",

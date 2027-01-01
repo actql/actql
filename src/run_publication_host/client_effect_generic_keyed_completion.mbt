@@ -24,7 +24,6 @@ priv struct ClientEffectKeyedGenericCompletion {
   lookup_retention : @publication.PublicationContract
   scope : @publication.PublicationContract
   retention : @publication.PublicationContract
-  response_request_cids : Array[String]
 }
 
 ///|
@@ -37,22 +36,6 @@ priv struct ClientEffectKeyedGenericState {
   mut observed_at : String?
   mut completed : ClientEffectKeyedGenericCompletion?
   mut bodies : Array[@publication.CapturedEffectDependencyBody]?
-}
-
-///|
-// Both keyed completions bind the observed original Request value. The
-// protocol's attempt, activation and transport have separate CIDs.
-fn client_keyed_observed_request_cids(
-  lookup : ClientKeyedLookupInput,
-) -> Array[String]? {
-  let cids = Array(capacity=lookup.known.length())
-  for (wire, _, _) in lookup.known {
-    match @sha.text_hex(wire) {
-      Ok(value) => cids.push("sha256:" + value)
-      Err(_) => return None
-    }
-  }
-  Some(cids)
 }
 
 ///|
@@ -529,18 +512,13 @@ fn prepare_client_effect_keyed_generic_completion(
   let snapshot = @execution.output_stream_identity(
       @execution.completed_relation_export_content(receipt),
     ).0
-  let request_count = lookup.known.length().to_int64()
-  guard @shape.reference_array_retained_extent(1L, request_count)
-    is Some(request_array) &&
-    @execution.preparation_representation_cost({
-      // Observation H1/R4, completion H1/R10, its Some H1/R1/W1,
-      // Source-input/evidence pair, relation/order/scope tuple and the
-      // two original inputs of the lookup derivation. The exact response
-      // Requests share one CID per captured request with dependency admission.
-      record_headers: 10L + request_array.record_headers + request_count,
-      reference_slots: 26L + request_array.reference_slots,
-      scalar_words: 6L + request_array.scalar_words,
-      owned_utf16_units: 71L * request_count,
+  guard @execution.preparation_representation_cost({
+      // The completed Lookup retains the captured relation and observation.
+      // A Unit that publishes actual Request values funds their own scope.
+      record_headers: 10L,
+      reference_slots: 25L,
+      scalar_words: 6L,
+      owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
     is Some(controls) else {
@@ -565,10 +543,6 @@ fn prepare_client_effect_keyed_generic_completion(
     max_nodes,
     max_depth,
     fn(_) {
-      guard client_keyed_observed_request_cids(lookup)
-        is Some(response_request_cids) else {
-        return Err(Dependency(Dependency(InvalidBody)))
-      }
       let rows = @execution.output_stream_identity(
           @execution.completed_relation_export_content(receipt),
         ).3
@@ -663,7 +637,6 @@ fn prepare_client_effect_keyed_generic_completion(
         lookup_retention,
         scope: requests.scope,
         retention: state.retention,
-        response_request_cids,
       }
       let contracts = [
         relation,

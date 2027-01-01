@@ -54,7 +54,9 @@ fn prepare_private_effect_custody(
   }
   let owned_key = key[:].to_owned()
   let envelope = match
-    seal_named_private_evidence(crypto, owned_key, kind, semantic_cid, plain, extent) {
+    seal_named_private_evidence(
+      crypto, owned_key, kind, semantic_cid, plain, extent,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -123,7 +125,9 @@ pub fn Store::effect_capture_custody_construction(
     Ok(layout) => layout
     Err(issue) => return Err(issue)
   }
-  self.admit_effect_capture_storage(layout.envelope_bytes).map(_ => {
+  self
+  .admit_effect_capture_storage(layout.envelope_bytes)
+  .map(_ => {
     if layout.envelope_bytes <= self.max_record_bytes {
       layout
     } else {
@@ -183,10 +187,7 @@ pub fn[Issue] Store::observe_effect_capture(
         parts.reference.bytes.to_int64(),
       )
     } else {
-      guard private_evidence_envelope_construction(
-          header.body_bytes,
-          extent,
-        )
+      guard private_evidence_envelope_construction(header.body_bytes, extent)
         is Some(layout) else {
         return Err(RecoveryRequired)
       }
@@ -312,7 +313,12 @@ fn Store::read_private_evidence_bytes_at_extent(
   }
   let plain = match
     open_named_private_evidence(
-      crypto, key, kind, semantic_cid, envelope, self.private_effect_custody_extent(table),
+      crypto,
+      key,
+      kind,
+      semantic_cid,
+      envelope,
+      self.private_effect_custody_extent(table),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -809,7 +815,11 @@ pub fn Store::stage_direct_effect_continuation_in_journal_write(
     let anchor = prepared.anchor_cid
     let envelope = match
       seal_named_private_evidence(
-        crypto, key, "continuation_record", anchor, continuation._retained_plain,
+        crypto,
+        key,
+        "continuation_record",
+        anchor,
+        continuation._retained_plain,
         self.private_record_evidence_extent(),
       ) {
       Ok(value) => value

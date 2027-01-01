@@ -95,7 +95,7 @@ pub fn issue_client_effect_capture_inventory(
   if limits.max_entries < 0 ||
     limits.max_entries > 4096 ||
     limits.max_total_bytes < 1 ||
-    limits.max_total_bytes > 16777216 ||
+    limits.max_total_bytes > @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES ||
     captures.length() > limits.max_entries ||
     retention_bodies.length() > limits.max_entries {
     return Err(Dependency(InvalidLimits))

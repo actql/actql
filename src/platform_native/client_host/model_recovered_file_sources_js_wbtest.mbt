@@ -632,17 +632,22 @@ test "Project contents lends the admitted listing and response profile only to i
 }
 
 ///|
-test "declared listing lends its rebound Model profile and physical evidence without opening the file" {
+fn declared_model_listing_fixture() -> LocalProjectMockSourceDeclaration {
   // The installed mock template supplies listing and content in the same declaration.
   let entry =
     #|{"views":[{"resource":"files","resource_kind":"file","data_classification":"internal","schema":{"resource":{"type":"resource_ref","resource_kind":"file","nullable":false},"version":{"type":"string","nullable":false},"name":{"type":"string","nullable":false},"path":{"type":"string","nullable":true},"media_type":{"type":"string","nullable":true},"size_bytes":{"type":"number","nullable":true},"modified_at":{"type":"timestamp","nullable":true}},"request_schema":{"type":"object","nullable":false,"additional_properties":false,"fields":{"paths":{"type":"array","nullable":true,"items":{"type":"string","nullable":false}},"glob":{"type":"string","nullable":true}}},"acquisition":{"kind":"scan","authority":"read_metadata"}},{"resource":"contents","resource_kind":"file","data_classification":"internal","schema":{"resource":{"type":"resource_ref","resource_kind":"file","nullable":false},"version":{"type":"string","nullable":false},"content":{"type":"content_ref","media_type":"text/plain","nullable":false}},"request_schema":{"type":"object","nullable":false,"additional_properties":false,"fields":{"resource":{"type":"resource_ref","resource_kind":"file","nullable":false},"version":{"type":"string","nullable":false}}},"acquisition":{"kind":"fetch","authority":"read_content","correlation":{"request_fields":["resource","version"],"response_fields":["resource","version"],"identity":["resource","version"],"cardinality":"one"}}}],"query_aliases":[{"name":"records.files","resource":"files","request":{"paths":null,"glob":null}},{"name":"records.contents","resource":"contents"}],"data":[{"resource":"files","items_path":["records","files","rows"],"key_path":["records","files","key"],"primary_identity":"id","schema":{"id":{"type":"string","nullable":false},"name":{"type":"string","nullable":false},"version":{"type":"string","nullable":false},"media_type":{"type":"string","nullable":false},"content_utf8":{"type":"string","nullable":false}}}],"file_bindings":[{"listing_resource":"files","content_resource":"contents","data_resource":"files","identity_field":"id","name_field":"name","version_field":"version","media_type_field":"media_type","content_utf8_field":"content_utf8"}]}
-  let source = prepare_local_project_file_declaration(
+  prepare_local_project_file_declaration(
     "records",
     "local-file",
     "{\"connections\":{\"records\":" + entry + "}}",
     entry,
     "/fixture/records.json",
   ).unwrap()
+}
+
+///|
+test "declared listing lends its rebound Model profile and physical evidence without opening the file" {
+  let source = declared_model_listing_fixture()
   let file = local_project_mock_file_source(source, "sha256:" + "a".repeat(64)).unwrap()
   let (_, binding) = file._retained_listings[0]
   let listing = binding.listing
@@ -700,6 +705,113 @@ test "declared listing lends its rebound Model profile and physical evidence wit
       content.source_ref,
       content.view_cid,
     ),
+  )
+}
+
+///|
+fn declared_model_listing_recovery_fixture(
+  current : () -> Bool,
+) -> (LocalProjectMockFileSource, @values.ReferenceIssuer) raise {
+  let source = declared_model_listing_fixture()
+  let declared_authority = "sha256:" + "a".repeat(64)
+  let request = @host.prepare_client_request_identity(
+    relation_snapshot_fixture_program(relation_snapshot_fixture_declaration()),
+    "sha256:" + "b".repeat(64),
+    "saved-declared-listing",
+    @host.source_free_caller_input_intent_cid(),
+  ).unwrap()
+  assert_true(
+    @host.client_request_authority_scope_cid(request) != declared_authority,
+  )
+  let live = local_project_mock_file_source(source, declared_authority).unwrap()
+  let restored = local_project_mock_file_source(source, declared_authority).unwrap()
+  assert_true(restored.references.known is Some([]))
+  let (_, binding) = restored._retained_listings[0]
+  let origins : NativeLocalListingOrigins = {
+    project: None,
+    declared: Some([restored]),
+  }
+  let issuer = origins
+    .reference_issuer_for_snapshot(
+      {
+        reference: binding.listing.source_ref,
+        cid: binding.listing.view_cid,
+        declaration: Some(source._retained_declaration),
+      },
+      request,
+      current,
+    )
+    .unwrap()
+  (live, issuer)
+}
+
+///|
+fn declared_model_listing_saved_reference(
+  file : LocalProjectMockFileSource,
+) -> @values.ReferenceValue {
+  let (_, binding) = file._retained_listings[0]
+  let issued = file.references
+    .observe_identity(
+      file._retained_issuer,
+      file._retained_contract,
+      binding,
+      "original-file",
+    )
+    .unwrap()
+  guard issued.value is @values.Reference(reference) else {
+    abort("expected a File ResourceRef")
+  }
+  reference
+}
+
+///|
+test "saved declared File reference uses the declaration authority and remains subject to current access" {
+  let current = Ref(true)
+  let (live, issuer) = declared_model_listing_recovery_fixture(() => current.val)
+  let original = declared_model_listing_saved_reference(live)
+  let wire = @values.reference_wire(original)
+  let read = () => {
+    @values.issue_reference(issuer, live._retained_contract, wire, {
+      max_bytes: @utf8.encode(wire).length(),
+      max_nodes: @values.reference_wire_nodes(original),
+      max_depth: 1,
+      max_text_units: wire.length(),
+    })
+  }
+  let restored = read().unwrap()
+  guard restored.value is @values.Reference(reference) else {
+    fail("expected restored File ResourceRef")
+  }
+  assert_eq(@values.reference_wire(reference), wire)
+  assert_true(@values.reference_available(reference))
+  current.val = false
+  assert_false(@values.reference_available(reference))
+  assert_true(read() is Err(Unauthorized))
+}
+
+///|
+test "saved declared File reference rejects the same identity issued under another declaration authority" {
+  let (live, issuer) = declared_model_listing_recovery_fixture(() => true)
+  let other = local_project_mock_file_source(
+    live._retained_original,
+    "sha256:" + "c".repeat(64),
+  ).unwrap()
+  let original = declared_model_listing_saved_reference(live)
+  let foreign = declared_model_listing_saved_reference(other)
+  assert_eq(
+    @values.reference_identity_cid(foreign),
+    @values.reference_identity_cid(original),
+  )
+  let wire = @values.reference_wire(foreign)
+  assert_true(wire != @values.reference_wire(original))
+  assert_true(
+    @values.issue_reference(issuer, live._retained_contract, wire, {
+      max_bytes: @utf8.encode(wire).length(),
+      max_nodes: @values.reference_wire_nodes(foreign),
+      max_depth: 1,
+      max_text_units: wire.length(),
+    })
+    is Err(IssuerRejected),
   )
 }
 

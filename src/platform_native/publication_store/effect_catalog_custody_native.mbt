@@ -188,7 +188,12 @@ fn Store::restore_effect_catalog_custody_in_scope(
   }
   let plain = match
     open_named_private_evidence(
-      crypto, key, "effect_catalog", holding, row.body, self.private_record_evidence_extent(),
+      crypto,
+      key,
+      "effect_catalog",
+      holding,
+      row.body,
+      self.private_record_evidence_extent(),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

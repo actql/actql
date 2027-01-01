@@ -91,3 +91,86 @@ test "measured original Request facts keep full CID admission and cannot bless c
   )
   assert_eq(lookup.max_work, 1000000)
 }
+
+///|
+test "observed requests borrow live wires and read the same values from Native saved pages" {
+  let (lookup, cleanup) = keyed_wire_usage_fixture()
+  defer assert_true(cleanup())
+  start_client_keyed_lookup_request_plan(lookup).unwrap()
+  for row in 0..<2 {
+    retain_client_keyed_lookup_planned_request(
+      lookup,
+      keyed_work_request(lookup, row),
+    ).unwrap()
+  }
+  lookup.planned_order = Some([1, 0])
+  let live = capture_keyed_observed_requests(lookup, 1000000, 10000, 100, None).unwrap()
+  assert_eq(live.length(), 2)
+  assert_eq(live[0].wire, lookup.known[1].0)
+  assert_eq(live[1].wire, lookup.known[0].0)
+  let original = live.map(request => {
+    let cid = "sha256:" + "1".repeat(64)
+    let envelope = "{\"continuation\":null,\"request_schema_cid\":\"" +
+      cid +
+      "\",\"request_values\":" +
+      request.wire +
+      ",\"source_view_contract_cid\":\"" +
+      cid +
+      "\",\"transport_plan_cid\":\"" +
+      cid +
+      "\",\"version\":\"actql-lookup-semantic-request/0.1\"}"
+    @publication.seal_publication_contract(
+      "native_file_lookup_request", envelope, 1000000, 10000, 100,
+    ).unwrap()
+  })
+  // The only page field this projection reads is the admitted semantic
+  // Request. The Journal replay fixture separately verifies full page custody.
+  let pages = original.map(request => ClientLookupOriginalPage::{
+    request,
+    slot: request,
+    activation: request,
+    raw: request,
+    retention: request,
+    event: request,
+    adoption: request,
+    logical: "",
+    body: "",
+  })
+  lookup.replayed = Some((NativePages(pages), () => true, ""))
+  defer {
+    lookup.replayed = None
+  }
+  let live_history = lookup.known
+  lookup.known = []
+  defer {
+    lookup.known = live_history
+  }
+  let measured = Ref(0)
+  let cold = capture_keyed_observed_requests(
+    lookup,
+    1000000,
+    10000,
+    100,
+    Some((kind, geometry) => {
+      measured.val += 1
+      kind == "request_values" && geometry.bytes > 0
+    }),
+  ).unwrap()
+  assert_eq(measured.val, 2)
+  assert_eq(cold.length(), live.length())
+  for index, request in cold {
+    assert_eq(request.cid, live[index].cid)
+    assert_eq(request.wire, live[index].wire)
+    assert_eq(request.owned_wire_units, request.wire.length())
+  }
+  assert_true(
+    capture_keyed_observed_requests(
+      lookup,
+      1000000,
+      10000,
+      100,
+      Some((_, _) => false),
+    )
+    is None,
+  )
+}

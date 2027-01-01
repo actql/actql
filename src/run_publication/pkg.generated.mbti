@@ -314,6 +314,8 @@ pub fn captured_effect_dependency_body_representation_extent(CapturedEffectDepen
 
 pub fn captured_effect_dependency_body_wire_usage(CapturedEffectDependencyBody) -> (Int32, Int32, Int32)?
 
+pub fn captured_effect_dependency_byte_limit(Int32) -> Int32
+
 pub fn captured_effect_dependency_inventory_count(CapturedEffectDependencyInventory) -> Int32
 
 pub fn captured_effect_dependency_inventory_json(CapturedEffectDependencyInventory) -> String
@@ -1139,6 +1141,8 @@ pub fn model_source_observation_matches_input(ModelSourceObservation, RunEvidenc
 pub fn model_source_observation_originals(ModelSourceObservation) -> (RunEvidenceValue, RunEvidenceValue, String, String)
 
 pub fn native_effect_source_custody_record_json(PublicationContract, CapturedEffectSourceArtifact, String, String, String, Int64, Bool, Int32) -> Result[String, PublicationContractIssue]
+
+pub fn native_file_lookup_observed_request_values(PublicationContract) -> @canonical_json.CanonicalValue?
 
 pub fn native_file_read_profile_contract_bindings(PublicationContract) -> (String, String, String)?
 

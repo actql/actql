@@ -2,6 +2,12 @@
 pub const CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES : Int32 = 16777216
 
 ///|
+/// Bound the complete logical Effect evidence before any part of it is built.
+pub fn captured_effect_dependency_byte_limit(available_bytes : Int32) -> Int32 {
+  available_bytes.min(CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES)
+}
+
+///|
 /// Bounds for the evidence closure, independent of relation payload limits.
 #derive(Eq, Debug)
 pub(all) struct CapturedEffectDependencyLimits {

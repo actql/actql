@@ -222,6 +222,15 @@ pub fn model_lookup_receipt_interval(
 }
 
 ///|
+/// Borrow the actual Request values from an admitted Native semantic Request.
+pub fn native_file_lookup_observed_request_values(
+  request : PublicationContract,
+) -> @json.CanonicalValue? {
+  guard request.name == "native_file_lookup_request" else { return None }
+  @json.object_field(request.value, "request_values")
+}
+
+///|
 /// A durable page must close this activation, not just report a matching
 /// logical row. The immutable receipt orders calls by batch, lifecycle by CID.
 pub fn model_lookup_page_original(

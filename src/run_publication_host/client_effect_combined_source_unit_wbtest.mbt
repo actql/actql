@@ -530,7 +530,9 @@ fn open_combined_unit_model_input(
         registry,
         request,
         [@connector.prepared_compute_candidate(candidate)],
-        None,
+        // The installed Local module selects its only registered candidate
+        // even when measured duration is absent.
+        Some([0]),
         100,
       ).unwrap()
       is Proposed(choice) else {
@@ -2231,8 +2233,28 @@ fn combined_source_unit_completed_fixture(
       }
       // These are inherited imports. The decoder may admit both names; the
       // original port order is verified when the saved Scope borrows them.
-      let names = [0, 1].map(index => {
-        client_infer_occurrence_reached_result_import_at(occurrence, index).unwrap().1
+      let reached = occurrence.input.provenance.result_imports()
+      assert_eq(reached.length(), 2)
+      let names = Array::makei(reached.length(), index => {
+        let import_port = reached[index]
+        assert_eq(import_port.receiver.consumer, receiver)
+        assert_eq(
+          client_graph_unit_result_import_edge(
+            graph,
+            receiver,
+            import_port.ordinal,
+          ),
+          Some(import_port.edge_index),
+        )
+        assert_eq(
+          client_infer_occurrence_reached_result_import_at(
+            occurrence,
+            import_port.ordinal,
+          ),
+          Some((0, "out")),
+        )
+        assert_true(physical_equal(import_port.port, result_port))
+        import_port.interface.input_name
       })
       let sorted = names.copy()
       sorted.sort()

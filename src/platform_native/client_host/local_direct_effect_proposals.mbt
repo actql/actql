@@ -413,7 +413,6 @@ pub fn prepare_native_local_direct_effect_proposals(
     ..
   } = original
   let registered = producer is Registered
-  let dependency_bytes = capture_bytes.min(@publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES)
   let (held, limits, unit) = prepare_original_effect_proposal_inputs(
     run, original, max_bytes, registered, published_target_for, retain, report,
   )
@@ -908,7 +907,7 @@ pub fn prepare_native_local_direct_effect_proposals(
           exported,
           receipt,
           rows,
-          dependency_bytes,
+          capture_bytes,
           metadata_nodes,
           metadata_depth,
           before_body=Some(

@@ -16,6 +16,7 @@ struct ClientEffectImportedEvidence {
   invocation : ClientEffectLocalInvocation
   observations : Array[ClientEffectResultImportObservation]
   lookup : ClientEffectImportedLookupCustody?
+  observed_requests : Array[ClientKeyedObservedRequest]
   direct_sources : Array[ClientEffectImportedDirectEvidence]
   relations : Array[@publication.PublicationContract]
   scope : @publication.PublicationContract
@@ -76,7 +77,7 @@ priv struct ClientEffectImportedLookupEvidence {
   source : @publication.RunEvidenceValue
   scope : @publication.PublicationContract
   relation : @publication.PublicationContract
-  response_request_cids : Array[String]
+  lookup : ClientKeyedLookupInput
   custody : ClientEffectImportedLookupCustody
 }
 
@@ -362,7 +363,7 @@ fn issue_effect_preview_input_evidence(
         source: completed.observation.source,
         scope: completed.scope,
         relation: completed.lookup_relation,
-        response_request_cids: completed.response_request_cids,
+        lookup,
         custody: PreviewLookup(parent, lookup, host, completed),
       })
     }
@@ -460,6 +461,23 @@ fn issue_original_effect_imported_evidence(
       )
     }
   }
+  let observed_requests = match keyed_completion {
+    None => []
+    Some(completed) => {
+      guard capture_keyed_observed_requests(
+          completed.lookup,
+          scope_bytes,
+          scope_nodes,
+          scope_depth,
+          before_body,
+        )
+        is Some(requests) &&
+        completed.custody.current() else {
+        return Err(Invocation(ForeignSourceObservation))
+      }
+      requests
+    }
+  }
   let scope = match
     @publication.issue_combined_acquisition_scope(
       scopes,
@@ -468,7 +486,7 @@ fn issue_original_effect_imported_evidence(
       scope_depth,
       before_body~,
       observed_requests=keyed_completion.map(completed => {
-        (completed.scope, completed.response_request_cids)
+        (completed.scope, observed_requests.map(request => request.cid))
       }),
     ) {
     Ok(value) => value
@@ -486,6 +504,7 @@ fn issue_original_effect_imported_evidence(
     invocation,
     observations,
     lookup: keyed_completion.map(completed => completed.custody),
+    observed_requests,
     direct_sources,
     relations,
     scope,
@@ -510,6 +529,32 @@ pub fn client_effect_imported_scope_json(
   value : ClientEffectImportedEvidence,
 ) -> String {
   @publication.publication_contract_json(value.scope)
+}
+
+///|
+/// Retain the exact preimages named by this scope, beside the scope itself.
+pub fn client_effect_imported_scope_bodies(
+  value : ClientEffectImportedEvidence,
+) -> Array[(String, String, String)] {
+  let bodies = Array(capacity=client_effect_imported_scope_body_count(value))
+  bodies.push(
+    (
+      "acquisition_scope",
+      @publication.publication_contract_identity(value.scope),
+      @publication.publication_contract_json(value.scope),
+    ),
+  )
+  for request in value.observed_requests {
+    bodies.push(("request_values", request.cid, request.wire))
+  }
+  bodies
+}
+
+///|
+pub fn client_effect_imported_scope_body_count(
+  value : ClientEffectImportedEvidence,
+) -> Int32 {
+  1 + value.observed_requests.length()
 }
 
 ///|
@@ -607,20 +652,35 @@ pub fn client_effect_imported_evidence_retained_bytes(
     Some(PreviewLookup(_, _, _, _)) => (2L, 5L, 0L)
     Some(PreconsumerLookup(_, _, _, _, _)) => (2L, 4L, 2L)
   }
+  let request_count = value.observed_requests.length().to_int64()
+  let mut observed_wire_units = 0L
+  for request in value.observed_requests {
+    observed_wire_units += request.owned_wire_units.to_int64()
+  }
   guard @shape.reference_array_retained_extent(
-      3L,
+      4L,
       value.observations.capacity().to_int64() +
       value.relations.capacity().to_int64() +
-      value.direct_sources.capacity().to_int64(),
+      value.direct_sources.capacity().to_int64() +
+      value.observed_requests.capacity().to_int64(),
     )
     is Some(arrays) &&
     @execution.preparation_representation_cost({
-      // The optional Lookup retains its original custody handles only.
-      record_headers: 4L + lookup_headers + arrays.record_headers,
-      reference_slots: 12L + lookup_refs + arrays.reference_slots,
-      scalar_words: 1L + lookup_words + arrays.scalar_words,
+      // Each Request contributes its pair and CID. Only a replayed wire is
+      // an owned String; live wire text remains on the original Lookup.
+      record_headers: 4L +
+      lookup_headers +
+      arrays.record_headers +
+      2L * request_count,
+      reference_slots: 13L +
+      lookup_refs +
+      arrays.reference_slots +
+      2L * request_count,
+      scalar_words: 1L + lookup_words + arrays.scalar_words + request_count,
       owned_utf16_units: value.invocation.cid.length().to_int64() +
-      value.invocation.wire.length().to_int64(),
+      value.invocation.wire.length().to_int64() +
+      71L * request_count +
+      observed_wire_units,
       owned_wire_bytes: 0L,
     })
     is Some(controls) &&

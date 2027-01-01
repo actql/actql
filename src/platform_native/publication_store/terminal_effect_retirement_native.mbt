@@ -297,7 +297,10 @@ fn Store::retire_terminal_effect_capture_parts(
   let extent = self.private_effect_custody_extent("effect_capture_custody")
   guard row.revision == 0L &&
     self.decode_effect_capture_parts(row.body) is Ok(Some(parts)) &&
-    private_evidence_envelope_construction(parts.reference.bytes.to_int64(), extent)
+    private_evidence_envelope_construction(
+      parts.reference.bytes.to_int64(),
+      extent,
+    )
     is Some(layout) &&
     fund(effect_capture_parts_construction(layout, parts.reference.bytes)) else {
     return Err(RecoveryRequired)

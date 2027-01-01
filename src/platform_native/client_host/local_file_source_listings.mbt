@@ -130,6 +130,19 @@ pub fn LocalProjectMockFileSource::retire(self : Self) -> Unit {
 }
 
 ///|
+fn LocalProjectMockFileReferences::reference_scope(
+  self : Self,
+) -> @values.ResourceReferenceScope {
+  {
+    provider_namespace: self.provider,
+    resource_kind: "file",
+    provider_identity_cid: self.scope,
+    authority_scope_cid: self.authority,
+    boundary_cid: self.scope,
+  }
+}
+
+///|
 // Private callback of the physical listing projection: its identity comes
 // from an original checked row, never from authored reference-shaped JSON.
 pub fn LocalProjectMockFileReferences::observe_identity(
@@ -150,9 +163,10 @@ pub fn LocalProjectMockFileReferences::observe_identity(
       .map(value => Ok(value))
       .unwrap_or(Err(ForeignOriginal))
   }
+  let scope = self.reference_scope()
   let cid = match
     local_project_mock_file_cid({
-      "scope": Json::string(self.scope),
+      "scope": Json::string(scope.boundary_cid),
       "collection": Json::string(binding._retained_selection.resource),
       "identity": Json::string(identity),
     }) {
@@ -163,11 +177,11 @@ pub fn LocalProjectMockFileReferences::observe_identity(
     local_project_mock_relation_wire({
       "$actql_ref": "resource",
       "version": "actql-resource-ref/0.1",
-      "provider_namespace": Json::string(self.provider),
-      "resource_kind": "file",
-      "provider_identity_cid": Json::string(self.scope),
-      "authority_scope_cid": Json::string(self.authority),
-      "boundary_cid": Json::string(self.scope),
+      "provider_namespace": Json::string(scope.provider_namespace),
+      "resource_kind": Json::string(scope.resource_kind),
+      "provider_identity_cid": Json::string(scope.provider_identity_cid),
+      "authority_scope_cid": Json::string(scope.authority_scope_cid),
+      "boundary_cid": Json::string(scope.boundary_cid),
       "identity_cid": Json::string(cid),
     }) {
     Ok(value) => value

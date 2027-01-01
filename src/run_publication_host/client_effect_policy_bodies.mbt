@@ -74,10 +74,6 @@ fn checked_client_publication_policy_bodies(
   before_measure~ : ((Int32, Int32) -> Bool)? = None,
   current~ : (() -> Bool)? = None,
 ) -> Result[Array[(String, String, String)], @checked.LocalDependencyBodyIssue] {
-  let remaining = Int32::min(
-    max_bytes,
-    @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES,
-  )
   let mut work = Int32::min(max_nodes, 4096)
   let count = @checked.unit_count(program)
   if count > work {
@@ -105,7 +101,7 @@ fn checked_client_publication_policy_bodies(
   checked_client_source_policy_bodies(
     program,
     policy,
-    remaining,
+    max_bytes,
     max_nodes,
     max_depth,
     work,
@@ -145,10 +141,8 @@ fn checked_client_source_policy_bodies(
 ) -> Result[Array[(String, String, String)], @checked.LocalDependencyBodyIssue] {
   let mut remaining_work = work
   let cid = policy.cid
-  let mut remaining = Int32::min(
-    max_bytes,
-    @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES,
-  )
+  let max_bytes = @publication.captured_effect_dependency_byte_limit(max_bytes)
+  let mut remaining = max_bytes
   let bodies : Array[(String, String, String)] = []
   let seen : Map[String, Bool] = Map([])
   let emit_funding = if before_emit is Some(_) {
@@ -411,10 +405,7 @@ fn checked_client_source_policy_bodies(
         0,
         {
           max_entries: Int32::min(max_nodes, 4096),
-          max_total_bytes: Int32::min(
-            max_bytes,
-            @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES,
-          ),
+          max_total_bytes: max_bytes,
           // The dependency graph keeps its own existing depth ceiling.
           max_depth: Int32::min(max_depth, 64),
           max_references: Int32::min(max_nodes, 4096),

@@ -1,4 +1,30 @@
 ///|
+fn native_mock_effect_captured_rows(
+  result : @local_host.NativeLocalEffectUnitResult,
+) -> Json raise {
+  let capture = result._retained_dependency.unwrap()
+  let relation = @run_host.client_effect_dependency_capture_body_at(capture, 0).unwrap()
+  let (bytes, nodes, depth) = @publication.captured_effect_dependency_body_wire_usage(
+    relation,
+  ).unwrap()
+  let rows = @run_host.client_effect_dependency_capture_relation_rows(
+    capture,
+    result.artifact.unwrap(),
+    bytes,
+    nodes,
+    depth,
+  ).unwrap()
+  let values = []
+  for index in 0..<@canonical.array_count(rows) {
+    let row = @canonical.array_at(rows, index).unwrap()
+    values.push(
+      @json.parse(@canonical.stringify_value(row, bytes, nodes, depth)),
+    )
+  }
+  Json::array(values)
+}
+
+///|
 fn local_project_effect_inputs(
   prepared : @run_host.PreparedClientEffectComputation,
   project : LocalProjectMockDeclarations,
@@ -2912,7 +2938,7 @@ async fn native_shared_file_effect_observes_and_previews(
         receipt,
       ),
     )
-    let snapshot = @json.parse(unit._retained_wire.unwrap())
+    let snapshot = native_mock_effect_captured_rows(unit)
     assert_eq(snapshot, Json::array([expected_row]))
     for index, selector in selectors {
       let proposal = proposals.members[index]
@@ -3812,7 +3838,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
             "empty_input": "",
           }
           assert_eq(
-            @json.parse(final_result._retained_wire.unwrap()),
+            native_mock_effect_captured_rows(final_result),
             Json::array([expected_row]),
           )
           Ok(())
@@ -4038,7 +4064,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
   let proposals = state.proposals.unwrap()
   assert_eq(proposals.members.length(), 1)
   let result = proposals.unit_results[0]
-  assert_eq(@json.parse(result._retained_wire.unwrap()), [
+  assert_eq(native_mock_effect_captured_rows(result), [
     { "group": "inserted", "value": null },
   ])
   let manifest = proposals._retained_local_manifest.unwrap()

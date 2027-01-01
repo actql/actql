@@ -53,13 +53,19 @@ fn Store::private_record_evidence_extent(
 }
 
 ///|
-fn Store::effect_capture_storage_extent(self : Store) -> @publication.PrivateEvidenceExtent {
+fn Store::effect_capture_storage_extent(
+  self : Store,
+) -> @publication.PrivateEvidenceExtent {
   @publication.StoreRecord(self.captured_publication_wire_limit())
 }
 
 ///|
+/// The checked Capture is one logical wire. Encrypted evidence can require
+/// multiple physical records and is quoted against the Store separately.
 pub fn Store::effect_capture_max_bytes(self : Store) -> Int32 {
-  self.effect_capture_storage_extent().limit()
+  @publication.captured_effect_dependency_byte_limit(
+    self.effect_capture_storage_extent().limit(),
+  )
 }
 
 ///|
@@ -86,13 +92,7 @@ fn seal_named_private_evidence(
   guard @publication.private_evidence_aad(role, identity) is Some(aad) else {
     return Err(PrivateEvidence(InvalidInput))
   }
-  seal_original_private_evidence(
-    crypto,
-    key,
-    aad,
-    plain,
-    extent,
-  )
+  seal_original_private_evidence(crypto, key, aad, plain, extent)
 }
 
 ///|
@@ -107,13 +107,7 @@ fn open_named_private_evidence(
   guard @publication.private_evidence_aad(role, identity) is Some(aad) else {
     return Err(PrivateEvidence(InvalidInput))
   }
-  open_original_private_evidence(
-    crypto,
-    key,
-    aad,
-    envelope,
-    extent,
-  )
+  open_original_private_evidence(crypto, key, aad, envelope, extent)
 }
 
 ///|

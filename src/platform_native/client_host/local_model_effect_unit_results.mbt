@@ -143,7 +143,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
         exported,
         receipt,
         rows,
-        max_bytes.min(@publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES),
+        max_bytes,
         wire.max_nodes,
         wire.max_depth,
         before_body=Some(construction.snapshot_dependency_funding(report, keys)),

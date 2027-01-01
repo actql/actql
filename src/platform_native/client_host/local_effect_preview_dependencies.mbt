@@ -51,7 +51,6 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     preview._retained_captured_sources.is_empty() else {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
-  let max_bytes = max_bytes.min(@publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES)
   let prepared = first.materials.prepared
   let limits = @host.client_standard_effect_computation_limits().effects
   let values_publication = match proposals.origin {
@@ -143,7 +142,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   entries += proposals._retained_lookup_dependencies.length().to_int64() +
     2L * direct.identities.length().to_int64()
   for original in proposals.completed_unit_inputs {
-    entries += 1L +
+    entries += @host.client_effect_imported_scope_body_count(original).to_int64() +
       @host.client_effect_imported_relation_count(original).to_int64() +
       @host.client_effect_imported_direct_source_body_count(original)
   }
@@ -321,9 +320,9 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     }
   }
   for imported in proposals.completed_unit_inputs {
-    kinds.push("acquisition_scope")
-    identities.push(None)
-    wires.push(@host.client_effect_imported_scope_json(imported))
+    for (kind, cid, wire) in @host.client_effect_imported_scope_bodies(imported) {
+      append(kind, cid, wire)
+    }
     for wire in @host.client_effect_imported_relation_bodies(imported) {
       kinds.push("acquisition_relation")
       identities.push(None)

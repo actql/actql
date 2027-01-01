@@ -271,7 +271,6 @@ fn NativeLocalListingOrigins::reference_issuer_for_view(
     .iter()
     .find_first(file => {
       physical_equal(file._retained_original._retained_declaration, declaration) &&
-      file.references.authority == authority &&
       file.references.known is Some(_) &&
       file._retained_listings.any(pair => {
         pair.1.listing.source_ref == source_ref &&
@@ -284,13 +283,7 @@ fn NativeLocalListingOrigins::reference_issuer_for_view(
   let references = file.references
   Some(
     @values.bind_scoped_resource_reference_issuer(
-      {
-        provider_namespace: references.provider,
-        resource_kind: "file",
-        provider_identity_cid: references.scope,
-        authority_scope_cid: authority,
-        boundary_cid: references.scope,
-      },
+      references.reference_scope(),
       _ => references.known is Some(_) && current(),
     ),
   )

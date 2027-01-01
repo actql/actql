@@ -659,7 +659,7 @@ fn prepare_declared_file_lookup_dependencies(
           left.response_retention,
           {
             max_entries: 4096,
-            max_total_bytes: 16777216,
+            max_total_bytes: @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES,
             max_references: 65536,
             max_depth,
           },

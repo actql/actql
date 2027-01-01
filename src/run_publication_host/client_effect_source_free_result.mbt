@@ -395,17 +395,14 @@ fn issue_completed_effect_preconsumer_unit(
   let keyed : ClientEffectImportedLookupEvidence? = match lookup {
     None => None
     Some((selected, completed, custody)) => {
-      guard selected.publication_identity is Some(identity) &&
-        selected.known.length() <= max_nodes &&
-        client_keyed_observed_request_cids(selected)
-        is Some(response_request_cids) else {
+      guard selected.publication_identity is Some(identity) else {
         return Err(Invocation(ForeignSourceObservation))
       }
       Some({
         source: completed.source,
         scope: identity.scope,
         relation: completed.relation,
-        response_request_cids,
+        lookup: selected,
         custody,
       })
     }

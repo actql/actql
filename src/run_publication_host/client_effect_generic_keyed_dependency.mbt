@@ -31,7 +31,6 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     lookup.identity_bodies is Some(right_bodies) &&
     lookup.publication_identity is Some(identity) &&
     lookup.left.composed is Some(original) &&
-    completed.response_request_cids.length() == lookup.known.length() &&
     !state.sources.is_empty() &&
     state.sources.length() == original.sources.length() else {
     return Err(ForeignInput)
@@ -403,24 +402,6 @@ fn build_client_effect_keyed_generic_dependency_bodies(
       @execution.relation_schema_cid(right_schema),
       right_bodies.1,
     )
-    // Each original Request is DATA of the actual generic RowRun. Its opaque
-    // attempt/capture remains borrowed on lookup.known; there is no archive,
-    // Native call-slot, activation, attempt-event or adoption to manufacture.
-    for index, (wire, _, original_history) in lookup.known {
-      guard original_history is Some(history) &&
-        history.wire_bytes > 0 &&
-        history.wire_nodes > 0 &&
-        physical_equal(history.request.left, lookup.left) else {
-        return Err(ForeignInput)
-      }
-      append_measured(
-        "request_values",
-        completed.response_request_cids[index],
-        wire,
-        Some((history.wire_bytes, history.wire_nodes)),
-        true,
-      )
-    }
     guard @environment.lookup_execution_policy(
         @acquisition.lookup_bounds_policy(original.keyed.binding.bounds),
       )
