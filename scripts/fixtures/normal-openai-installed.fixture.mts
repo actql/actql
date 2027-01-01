@@ -654,9 +654,14 @@ async function checkUnpublishedDirectResult(run: Run, state: Awaited<ReturnType<
 }
 const usageCaptures = 0, usageAuthorizations = 0;
 let checkedWithoutPhysicalWork = false;
+let capabilityPhysicalStarts = 0;
+const capabilityCheckAuthorization = {observe(event: string) {
+  if (event === 'physical_start_reserved') capabilityPhysicalStarts++;
+}};
 const openOptions = {stateDir: '.state',
   installation: {llm: {transport: registerSdkProviders}, modelSdkRegistrations,
-    ...(fresh && registeredUnknown ? {authorization: {observe: diagnostic.observeWait}} : {})}} satisfies OpenOptions;
+    ...(capabilities ? {authorization: capabilityCheckAuthorization} :
+      fresh && registeredUnknown ? {authorization: {observe: diagnostic.observeWait}} : {})}} satisfies OpenOptions;
 if (adoptedRegistered && fresh) {
   const taskRoutes = warmCampaign || capabilities || responsesOverLimit ? [selectedRoute, selectedRoute] : routes;
   const tasks = await Promise.all(taskRoutes.map(async (route, index) => {
@@ -741,7 +746,33 @@ async function checkRegisteredProgram(client: Client, selected: Parameters<Clien
   const checked = await client.check(selected, {kind: 'program', scope: 'bound_input'});
   assert.equal((checked as {report: {verdict: string}}).report.verdict, 'verified', JSON.stringify(checked));
   assert.deepEqual([calls, projectTlsConnects], previousIo);
+  return checked;
 }
+
+async function checkRegisteredCapability(client: Client, available: boolean) {
+  const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
+  const runHeads = journal.prepare(`SELECT record_key, revision FROM actql_records
+    WHERE namespace = 'client_runs' ORDER BY record_key`);
+  const counts = () => ({physicalStarts: capabilityPhysicalStarts, credentialReads: capabilityCredentialReads,
+    tlsConnects: projectTlsConnects, calls, registrations: registrationCalls});
+  try {
+    const before = runHeads.all();
+    const previousIo = counts();
+    const previousModel = await startupModelJournalCounts();
+    const checked = await checkRegisteredProgram(client, program('model-task:first', 'text', 'first', 'string'));
+    assert(checked.outcome === 'completed' && 'report' in checked);
+    assert.deepEqual(checked.report.runnable, available
+      ? {verdict: 'yes', reasons: []}
+      : {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
+    assert.deepEqual(runHeads.all(), before);
+    assert.deepEqual(await startupModelJournalCounts(), previousModel);
+    assert.deepEqual(counts(), previousIo);
+    return {verdict: checked.report.verdict, runnable: checked.report.runnable,
+      addedRuns: 0, physicalStarts: 0, credentialReads: 0, tlsConnects: 0, calls: 0, registrations: 0};
+  } finally {journal.close();}
+}
+
+let registeredCapabilityCheck: Awaited<ReturnType<typeof checkRegisteredCapability>> | undefined;
 
 async function approveRegisteredWork(client: Client, run: Run, count: number,
   observeEntry?: (signal: AbortSignal) => ReturnType<Run['wait']>) {
@@ -1084,7 +1115,9 @@ try {
     if (outcomeFailure !== undefined) cases[0][2] = {id: 'original-text', outcome: 'failed:' + outcomeFailure, value: null};
     for (const [index, args, expected] of cases) {
       const selectedProgram = program(...args);
-      if (adoptedRegistered) await checkRegisteredProgram(client, selectedProgram);
+      if (capabilities && index === 0) {
+        registeredCapabilityCheck = await checkRegisteredCapability(client, true);
+      } else if (adoptedRegistered) await checkRegisteredProgram(client, selectedProgram);
       if (directHttp) {
         const checked: Awaited<ReturnType<Client['check']>> = await client.check(selectedProgram, {kind: 'program', scope: 'bound_input'});
         assert.equal((checked as {report: {verdict: string}}).report.verdict, 'verified');
@@ -1265,6 +1298,17 @@ finally {
       if (!failed) {failed = true;primary = cause;}
     }
   }
+  if (capabilities && phase === 'cold' && firstClose.returned && !failed) {
+    try {
+      const previousRegistrations = registrationCalls;
+      const unregistered = await open({stateDir: adoptedState, installation: {
+        authorization: capabilityCheckAuthorization,
+      }});
+      try {registeredCapabilityCheck = await checkRegisteredCapability(unregistered, false);}
+      finally {await unregistered.close();}
+      assert.equal(registrationCalls, previousRegistrations);
+    } catch (cause) {failed = true;primary = cause;}
+  }
   if (directHttp || externalDuplicate || capabilities || responsesOverLimit || registeredUnknown || httpFailure !== undefined) process.env = originalEnv;
   for (const original of routes) delete process.env[original.credentialReference];
   tls.connect = connectTls;
@@ -1417,6 +1461,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(responsesOverLimit ? {deniedSubmission, refusedWork} : {}),
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
     deniedCredentialReads, capabilityJournal,
+    ...(registeredCapabilityCheck === undefined ? {} : {registeredCapabilityCheck}),
     ...(deniedSubmission === undefined ? {} : {deniedSubmission}),
     ...(changedRoute || retainedUnbound ? {replayedSubmissionRef} : {}),
     ...(changedIssue === undefined ? {} : {changedIssue, changedReason, historicalSavedAfterChange})} : {}),

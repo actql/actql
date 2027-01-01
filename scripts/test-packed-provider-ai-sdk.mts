@@ -475,6 +475,14 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       attemptCid?: string; entrySha256?: string; settlementSha256?: string}}>;
     assert.match(journal.supported.providerBindingCid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(journal.supported.savedAttempts, 1);
+    if (phase === registeredCapabilityCase || phase === 'cold') {
+      assert.deepEqual(value.registeredCapabilityCheck, {
+        verdict: 'verified', runnable: phase === registeredCapabilityCase
+          ? {verdict: 'yes', reasons: []}
+          : {verdict: 'no', reasons: [{code: 'implementation_limit'}]},
+        addedRuns: 0, physicalStarts: 0, credentialReads: 0, tlsConnects: 0, calls: 0, registrations: 0,
+      });
+    }
     if (phase === registeredCapabilityCase) {
       assert.equal(value.tasks, 2);
       for (const field of ['calls', 'requests', 'projectTlsConnects', 'originalModelStarts']) {
