@@ -6,7 +6,9 @@ fn chain_lifetime_child_capacity(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> @execution.ExecutionCapacity {
-  let child = bounded_relation_step_provider(selected, limits, measurement, family=[]).unwrap()
+  let child = bounded_relation_step_provider(selected, limits, measurement, family=[])
+    .unwrap()
+    .unwrap()
   managed_provider_capacity(child.provider, selected).unwrap()
 }
 
@@ -374,7 +376,7 @@ test "bounded chains execute and charge an unconsumed checked branch" {
   )
   let limits = chain_lifetime_limits()
   let measure = chain_lifetime_measurement()
-  let provider = selected_relation_provider(limits, measure)
+  let provider = local_bounded_relation_provider(limits, measure, sequence).unwrap()
   assert_true(managed_provider_accepts(provider, sequence))
   let capacity = managed_provider_capacity(provider, sequence).unwrap()
   let count = @execution.generated_sequence_step_count(sequence)
@@ -434,10 +436,11 @@ test "an unconsumed checked branch still fails before the terminal step" {
   let (sequence, read, source) = chain_lifetime_fixture(
     "[{\"from\":\"source\",\"select\":[\"id\"],\"as\":\"seed\"},{\"from\":\"seed\",\"assert_rows\":{\"unique_by\":[\"id\"]},\"as\":\"unused\"},{\"from\":\"seed\",\"select\":[\"id\"]}]",
   )
-  let provider = selected_relation_provider(
+  let provider = local_bounded_relation_provider(
     chain_lifetime_limits(),
     chain_lifetime_measurement(),
-  )
+    sequence,
+  ).unwrap()
   assert_true(managed_provider_accepts(provider, sequence))
   assert_true(managed_provider_capacity(provider, sequence) is Some(_))
   let (active, state) = chain_lifetime_start(sequence, read)

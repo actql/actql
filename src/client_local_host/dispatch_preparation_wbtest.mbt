@@ -96,6 +96,7 @@ test "pre-Run Local preparation supplies the exact quote module and execution wi
     execution,
     guards,
     100,
+    coverage=RequireLocalOwners,
     inputs=Some((imports, Some(0L))),
   ).unwrap()
   // These exact checked demand facts exist before this original Ledger/Run.
@@ -216,6 +217,7 @@ test "pre-Run Local plan refuses an equal foreign graph without replacing its Le
     execution,
     guards,
     100,
+    coverage=RequireLocalOwners,
   ).unwrap()
   let foreign = single_source_free_capacity_prepared()
   let ledger = @resources.create_ledger({
@@ -256,6 +258,7 @@ test "pre-Run Local retention one short remains typed refusal without spending a
     execution,
     guards,
     100,
+    coverage=RequireLocalOwners,
     inputs=Some((imports, Some(0L))),
   ).unwrap()
   let retained = @local_driver.local_dispatch_preparation_retained_bytes(
@@ -332,7 +335,14 @@ test "pre-Run Local inventory counts both imports of one checked predecessor" {
     assets.ordered,
   ).unwrap()
   let base = @local_driver.prepare_local_dispatch_plan(
-    graph, registry, registration, sequences, execution, guards, 100,
+    graph,
+    registry,
+    registration,
+    sequences,
+    execution,
+    guards,
+    100,
+    coverage=RequireLocalOwners,
   ).unwrap()
   let original = @local_driver.prepare_local_dispatch_plan(
     graph,
@@ -342,6 +352,7 @@ test "pre-Run Local inventory counts both imports of one checked predecessor" {
     execution,
     guards,
     100,
+    coverage=RequireLocalOwners,
     inputs=Some((imports, None)),
   ).unwrap()
   // The owned materializing importer starts empty and grows before decode.
@@ -376,7 +387,14 @@ test "original Local estimate eligibility uses slot zero for a source-free first
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_captured_prefix(graph), 0)
   let original = @local_driver.prepare_local_dispatch_plan(
-    graph, registry, registration, sequences, execution, guards, 100,
+    graph,
+    registry,
+    registration,
+    sequences,
+    execution,
+    guards,
+    100,
+    coverage=RequireLocalOwners,
   ).unwrap()
   let ledger = @resources.create_ledger({
     planning_work: 10000,

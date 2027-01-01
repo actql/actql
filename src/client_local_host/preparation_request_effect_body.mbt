@@ -86,7 +86,7 @@ fn[I] request_effect_plan_quote(
         capacity,
         input,
         data,
-        tasks=@strategy.graph_task_count(graph),
+        graph=Some(graph),
         text_bound_views~,
       ) {
       Err(issue) => return Err(issue)

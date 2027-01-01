@@ -7,6 +7,9 @@ pub fn local_dispatch_rejection(
   if !local_dispatch_policy_eligible(installed, task) {
     return Some("policy_ineligible")
   }
+  if !local_dispatch_preparation_owns_task(installed.preparation, task) {
+    return Some("unsupported_compute")
+  }
   let graph = @strategy.captured_dag_graph(installed.run)
   guard @strategy.graph_task_operation_count(graph, task) is Some(count) else {
     return Some("invalid_task")
@@ -410,19 +413,12 @@ fn local_dispatch_offer_supported(
   installed : LocalDispatchModule,
   task : Int32,
 ) -> Bool {
-  if !local_dispatch_policy_eligible(installed, task) {
-    return false
-  }
-  local_dispatch_rejection(installed, task) is None ||
+  local_dispatch_preparation_owns_task(installed.preparation, task) &&
+  local_dispatch_policy_eligible(installed, task) &&
   (
-    @local.local_module_managed_sequence_supported(
-      installed.implementation,
-      local_task_slot(installed, task),
-    ) &&
-    (
-      installed.output_policy is None ||
-      local_dispatch_carrier_path(installed, task)
-    )
+    local_dispatch_rejection(installed, task) is None ||
+    installed.output_policy is None ||
+    local_dispatch_carrier_path(installed, task)
   )
 }
 

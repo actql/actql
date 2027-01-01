@@ -177,6 +177,7 @@ test "generated prepared assembly retains original modules across Local numeric 
     limits.local_execution,
     limits.guards,
     limits.candidate_work,
+    coverage=RequireLocalOwners,
   ).unwrap()
   let local_module = @local_driver.bind_local_dispatch_plan(driver, original).unwrap()
   let measurement : @execution.FixedInputGuardMeasureLimits = {

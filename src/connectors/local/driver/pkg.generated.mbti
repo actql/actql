@@ -60,6 +60,8 @@ pub fn local_dispatch_preparation_input_scan_work(LocalDispatchPreparation, Int3
 
 pub fn local_dispatch_preparation_managed_task_capacity(LocalDispatchPreparation, Int32) -> @physical_strategy_host.PhysicalEnvelope?
 
+pub fn local_dispatch_preparation_owns_task(LocalDispatchPreparation, Int32) -> Bool
+
 pub fn local_dispatch_preparation_retained_bytes(LocalDispatchPreparation) -> Int64?
 
 pub fn local_dispatch_preparation_selected_sequence(LocalDispatchPreparation, @physical_strategy.CheckedDAG, Int32) -> @execution_relation.GeneratedSequence?
@@ -114,7 +116,7 @@ pub fn prepare_local_dispatch(LocalDispatchModule, Int32, @physical_strategy_hos
 
 pub fn prepare_local_dispatch_module(@physical_host_dispatch.DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32, managed_capacity? : @connector_sdk.FixedComputeCapacity, managed_providers? : Array[@local.ManagedProvider]) -> Result[LocalDispatchModule, LocalDispatchIssue]
 
-pub fn prepare_local_dispatch_plan(@physical_strategy.CheckedDAG, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32, managed_capacity? : @connector_sdk.FixedComputeCapacity, managed_providers? : Array[@local.ManagedProvider], inputs? : (@local.LocalImportLimits, Int64?)?, metadata? : LocalManagedMetadataLimits?, output? : (@local.LocalExportLimits, Int64?)?, work_policy? : LocalWorkPolicy, meter_input_transfers? : Bool) -> Result[LocalDispatchPreparation, LocalDispatchIssue]
+pub fn prepare_local_dispatch_plan(@physical_strategy.CheckedDAG, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32, coverage~ : LocalDispatchCoverage, managed_capacity? : @connector_sdk.FixedComputeCapacity, managed_providers? : Array[@local.ManagedProvider], inputs? : (@local.LocalImportLimits, Int64?)?, metadata? : LocalManagedMetadataLimits?, output? : (@local.LocalExportLimits, Int64?)?, work_policy? : LocalWorkPolicy, meter_input_transfers? : Bool) -> Result[LocalDispatchPreparation, LocalDispatchIssue]
 
 pub fn prepare_local_estimate_module(LocalDispatchModule, Array[@physical_cost.RateSchedule], Int32, eligible? : Array[Bool]) -> Result[LocalEstimateModule, LocalEstimateIssue]
 
@@ -154,6 +156,11 @@ pub(all) struct LocalComputeConfiguration {
   execution : @execution_relation.SequenceExecutionLimits
   measurement : @execution_relation.FixedInputGuardMeasureLimits
   max_work : Int32
+}
+
+pub(all) enum LocalDispatchCoverage {
+  RequireLocalOwners
+  CombinedPrepared(@physical_strategy.CheckedDAG, ArrayView[Bool])
 }
 
 pub(all) enum LocalDispatchIssue {

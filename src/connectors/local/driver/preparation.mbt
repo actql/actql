@@ -104,6 +104,14 @@ pub fn local_dispatch_preparation_input_scan_work(
 }
 
 ///|
+/// A combined host supplies the task availability from its other prepared
+/// module. A declared capability alone gives no coverage.
+pub(all) enum LocalDispatchCoverage {
+  RequireLocalOwners
+  CombinedPrepared(@strategy.CheckedDAG, ArrayView[Bool])
+}
+
+///|
 /// Use the checked Task's original interval before opening a Run.
 /// The caller retains its existing preparation funding and admission duties.
 /// Capacity accessors quote the same module later used by the bound driver.
@@ -115,6 +123,7 @@ pub fn prepare_local_dispatch_plan(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   max_work : Int32,
+  coverage~ : LocalDispatchCoverage,
   managed_capacity? : @connector.FixedComputeCapacity,
   managed_providers~ : Array[@local.ManagedProvider] = [],
   inputs~ : (@local.LocalImportLimits, Int64?)? = None,
@@ -179,17 +188,6 @@ pub fn prepare_local_dispatch_plan(
   let carrier_paths = local_dispatch_carrier_path_table(
     graph, first, implementation,
   )
-  for task in first..<count {
-    let interval = @strategy.graph_task_interval(graph, task).unwrap()
-    if carrier_paths[task] &&
-      (interval.execution is CarrierTask || interval.execution is RelationTask) &&
-      !@local.local_module_managed_sequence_supported(
-        implementation,
-        task - first,
-      ) {
-      return Err(UnsupportedManagedTask(task, interval.first))
-    }
-  }
   let input_counts = Array::make(sequences.length(), 0)
   for index in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, index).unwrap()
@@ -245,10 +243,44 @@ pub fn prepare_local_dispatch_plan(
       (SourceFreeInstallation, true) => MeteredTransfersSourceFree
     },
   }
+  let alternate = match coverage {
+    RequireLocalOwners => None
+    CombinedPrepared(checked, tasks) => {
+      if !physical_equal(checked, graph) || tasks.length() != count - first {
+        return Err(Configuration(ForeignPreparation))
+      }
+      Some(tasks)
+    }
+  }
+  for task in first..<count {
+    // Carrier paths still need the exact Local implementation.
+    if !local_dispatch_preparation_owns_task(original, task) &&
+      (
+        carrier_paths[task] ||
+        alternate.bind(tasks => tasks.get(task - first)) != Some(true)
+      ) {
+      let interval = @strategy.graph_task_interval(graph, task).unwrap()
+      return Err(UnsupportedManagedTask(task, interval.first))
+    }
+  }
   Ok(
     local_dispatch_preparation_policies(
       original, inputs, selected_metadata, output,
     ),
+  )
+}
+
+///|
+/// A quoted slot can offer work only when its original provider was selected.
+pub fn local_dispatch_preparation_owns_task(
+  original : LocalDispatchPreparation,
+  task : Int32,
+) -> Bool {
+  let first = @strategy.graph_captured_prefix(original.graph)
+  task >= first &&
+  @local.local_module_managed_sequence_supported(
+    original.implementation,
+    task - first,
   )
 }
 

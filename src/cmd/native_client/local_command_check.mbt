@@ -1735,6 +1735,8 @@ fn local_file_driver_failure_message(
   issue : @local_driver.LocalDispatchIssue,
 ) -> String {
   match issue {
+    UnsupportedManagedTask(_, _) =>
+      local_file_fixed_compute_failure_message(ComputeUnsupported)
     Configuration(original) =>
       local_file_fixed_compute_failure_message(original)
     Preparation(Candidate(original)) =>

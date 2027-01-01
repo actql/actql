@@ -212,7 +212,7 @@ fn bounded_relation_step_provider(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   family~ : Array[ManagedProvider] = [],
-) -> LocalRelationStepProvider? {
+) -> Result[LocalRelationStepProvider?, @connector.FixedComputeIssue] {
   let placement = @execution.generated_sequence_step_index_at(selected, 0)
     .bind(step => {
       @lower.node_at(
@@ -222,32 +222,95 @@ fn bounded_relation_step_provider(
     })
     .map(node => @lower.node_managed_operation(node).placement)
   if placement is Some(FamilyRelationInterval) {
-    for provider in family {
-      if managed_provider_accepts(provider, selected) {
-        return Some({ provider, funding: PrepayFamilyOutput, })
+    return select_unique_managed_provider(family, selected).map(provider => {
+      provider.map(value => { provider: value, funding: PrepayFamilyOutput, })
+    })
+  }
+  select_unique_managed_provider(
+    builtin_relation_providers(selected, execution, measurement),
+    selected,
+  ).map(provider => {
+    provider.map(value => { provider: value, funding: MeterBeforeRow, })
+  })
+}
+
+///|
+// The checked step capability supplies the candidate set. The ordinary
+// row owner and a specialized row owner still go through the same duplicate
+// check when both could claim a generated RowStep.
+fn builtin_relation_providers(
+  sequence : @execution.GeneratedSequence,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+) -> Array[ManagedProvider] {
+  match @execution.generated_sequence_step_at(sequence, 0) {
+    None | Some(@lower.JoinStep(_)) =>
+      [selected_relation_provider(execution, measurement)]
+    Some(@lower.RowStep(kernel)) => {
+      let relation = selected_relation_provider(execution, measurement)
+      match @lower.kernel_body(kernel) {
+        @lower.CountGroups(_) =>
+          [relation, global_count_provider(execution, measurement)]
+        @lower.Groups(_) | @lower.AnalyticRows(_) | @lower.Pivot(_) =>
+          [relation, group_provider(execution, measurement)]
+        @lower.Unpivot(_, _, _, _) =>
+          [relation, unpivot_provider(execution, measurement)]
+        @lower.Unnest(_, _, _, _, _) =>
+          [relation, unnest_provider(execution, measurement)]
+        _ => [relation]
       }
     }
-    return None
+    Some(@lower.CrossJoinStep(_)) =>
+      [cross_join_provider(execution, measurement)]
+    Some(@lower.AppendStep(_)) => [append_provider(execution, measurement)]
+    Some(@lower.SetStep(_)) => [set_provider(execution, measurement)]
+    Some(@lower.NestStep(_)) => [nest_provider(execution, measurement)]
+    Some(@lower.WindowStep(_)) => [row_window_provider(execution, measurement)]
+    Some(@lower.ValuesStep(_)) => [values_provider(execution, measurement)]
+    Some(_) => []
   }
-  for
-    provider in [
-      selected_relation_provider(execution, measurement),
-      cross_join_provider(execution, measurement),
-      append_provider(execution, measurement),
-      set_provider(execution, measurement),
-      nest_provider(execution, measurement),
-      global_count_provider(execution, measurement),
-      group_provider(execution, measurement),
-      row_window_provider(execution, measurement),
-      unpivot_provider(execution, measurement),
-      unnest_provider(execution, measurement),
-      values_provider(execution, measurement),
-    ] {
-    if managed_provider_accepts(provider, selected) {
-      return Some({ provider, funding: MeterBeforeRow, })
+}
+
+///|
+fn select_unique_managed_provider(
+  providers : Array[ManagedProvider],
+  sequence : @execution.GeneratedSequence,
+) -> Result[ManagedProvider?, @connector.FixedComputeIssue] {
+  let mut selected = None
+  for provider in providers {
+    if managed_provider_accepts(provider, sequence) {
+      if selected is Some(_) {
+        return Err(ForeignPreparation)
+      }
+      selected = Some(provider)
     }
   }
-  None
+  Ok(selected)
+}
+
+///|
+fn prepare_relation_children(
+  sequence : @execution.GeneratedSequence,
+  limits : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  family : Array[ManagedProvider],
+) -> Result[Array[LocalRelationStepProvider]?, @connector.FixedComputeIssue] {
+  let children = []
+  for index in 0..<@execution.generated_sequence_step_count(sequence) {
+    guard @execution.generated_sequence_step_index_at(sequence, index).bind(step => {
+        @execution.select_generated_sequence_step(sequence, step)
+      })
+      is Some(selected) else {
+      return Err(ForeignPreparation)
+    }
+    match
+      bounded_relation_step_provider(selected, limits, measurement, family~) {
+      Ok(Some(child)) => children.push(child)
+      Ok(None) => return Ok(None)
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(Some(children))
 }
 
 ///|
@@ -255,15 +318,12 @@ fn start_bounded_relation_step(
   selected : @execution.GeneratedSequence,
   inputs : Array[ManagedProviderInput],
   execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
   max_value_bytes : Int32,
   remaining_work : Int32,
   numeric : @execution.NumericAggregateExecution?,
-  family : Array[ManagedProvider],
+  child : LocalRelationStepProvider,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
-  guard remaining_work > 0 &&
-    bounded_relation_step_provider(selected, execution, measurement, family~)
-    is Some(child) else {
+  guard remaining_work > 0 else {
     return Err(@connector.Execution(@execution.InputSet))
   }
   let limited : @execution.SequenceExecutionLimits = {
@@ -322,11 +382,11 @@ fn drain_relation_chain_inputs(
 /// of their execution scratch. Their existing cleanup preserves that output.
 /// A family joins only with its exact bounded-recipe receipt; other families
 /// retain their original conservative lifecycle and capacity.
-fn relation_chain_reclaimed_prefix(
+fn selected_relation_chain_reclaimed_prefix(
   sequence : @execution.GeneratedSequence,
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  family : Array[ManagedProvider],
+  children : Array[LocalRelationStepProvider],
 ) -> Int32 {
   for index in 0..<@execution.generated_sequence_step_count(sequence) {
     match @execution.generated_sequence_step_at(sequence, index) {
@@ -360,8 +420,7 @@ fn relation_chain_reclaimed_prefix(
           is Some(step) &&
           @execution.select_generated_sequence_step(sequence, step)
           is Some(selected) &&
-          bounded_relation_step_provider(selected, limits, measurement, family~)
-          is Some(child) &&
+          children.get(index) is Some(child) &&
           managed_provider_bounded_relation_capacity(
             child.provider,
             selected,
@@ -388,11 +447,11 @@ priv struct LocalPrepaidRelationPricing {
 /// Completed output remains held for every exact downstream edge. An eligible
 /// built-in-only chain confirms child cleanup and drops its execution before
 /// the next child starts, so only one scratch envelope can be live at a time.
-fn bounded_relation_chain_capacity(
+fn selected_relation_chain_capacity(
   sequence : @execution.GeneratedSequence,
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  family : Array[ManagedProvider],
+  children : Array[LocalRelationStepProvider],
   pricing~ : LocalPrepaidRelationPricing? = None,
 ) -> @execution.ExecutionCapacity? {
   let bounded_single = @execution.generated_sequence_step_count(sequence) == 1 &&
@@ -419,8 +478,8 @@ fn bounded_relation_chain_capacity(
     Some(proof) => (proof.original_limits, proof.original_measurement)
     None => (limits, measurement)
   }
-  let reclaimed_prefix = relation_chain_reclaimed_prefix(
-    sequence, original_limits, original_measurement, family,
+  let reclaimed_prefix = selected_relation_chain_reclaimed_prefix(
+    sequence, original_limits, original_measurement, children,
   )
   let trusted_string_chain = reclaimed_prefix == count &&
     @execution.bounded_literal_string_group_chain(sequence)
@@ -434,8 +493,7 @@ fn bounded_relation_chain_capacity(
       is Some(step) &&
       @execution.select_generated_sequence_step(sequence, step)
       is Some(selected) &&
-      bounded_relation_step_provider(selected, limits, measurement, family~)
-      is Some(receiving) else {
+      children.get(index) is Some(receiving) else {
       return None
     }
     let provider = receiving.provider
@@ -538,17 +596,17 @@ fn bounded_relation_chain_capacity(
 ///|
 /// Execute a checked Relation chain inside its original task. Every
 /// intermediate result remains private and supplies its exact later checked edges.
-fn bounded_relation_chain_execution(
+fn selected_relation_chain_execution(
   sequence : @execution.GeneratedSequence,
   inputs : Array[ManagedProviderInput],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   max_value_bytes : Int32,
   numeric : @execution.NumericAggregateExecution?,
-  family : Array[ManagedProvider],
+  selected_children : Array[LocalRelationStepProvider],
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
-  bounded_relation_chain_execution_state(
-    sequence, inputs, execution, measurement, max_value_bytes, numeric, family,
+  selected_relation_chain_execution_state(
+    sequence, inputs, execution, measurement, max_value_bytes, numeric, selected_children,
   ).map(result => result.0)
 }
 
@@ -588,20 +646,21 @@ fn reclaim_relation_chain_child(
 }
 
 ///|
-fn bounded_relation_chain_execution_state(
+fn selected_relation_chain_execution_state(
   sequence : @execution.GeneratedSequence,
   inputs : Array[ManagedProviderInput],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   max_value_bytes : Int32,
   numeric : @execution.NumericAggregateExecution?,
-  family : Array[ManagedProvider],
+  selected_children : Array[LocalRelationStepProvider],
 ) -> Result[
   (ManagedProviderExecution, RelationChainExecutionState),
   @connector.FixedComputeIssue,
 ] {
   let count = @execution.generated_sequence_step_count(sequence)
   guard count > 1 &&
+    selected_children.length() == count &&
     @execution.generated_sequence_step_index_at(sequence, 0) is Some(first_step) &&
     @execution.select_generated_sequence_step(sequence, first_step)
     is Some(first) else {
@@ -626,11 +685,10 @@ fn bounded_relation_chain_execution_state(
       first,
       first_inputs,
       execution,
-      measurement,
       max_value_bytes,
       execution.max_work,
       numeric,
-      family,
+      selected_children[0],
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -644,8 +702,8 @@ fn bounded_relation_chain_execution_state(
   let terminal = Ref(false)
   let reclaimed = Ref(false)
   let cleanup_index = Ref(-1)
-  let reclaimed_prefix = relation_chain_reclaimed_prefix(
-    sequence, execution, measurement, family,
+  let reclaimed_prefix = selected_relation_chain_reclaimed_prefix(
+    sequence, execution, measurement, selected_children,
   )
   let start_next = fn(
     next_inputs : Array[ManagedProviderInput],
@@ -667,11 +725,10 @@ fn bounded_relation_chain_execution_state(
         selected,
         next_inputs,
         execution,
-        measurement,
         max_value_bytes,
         remaining.to_int(),
         numeric,
-        family,
+        selected_children[state.position],
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -1057,126 +1114,108 @@ fn bounded_relation_chain_execution_state(
 }
 
 ///|
+fn selected_relation_ports_supported(
+  sequence : @execution.GeneratedSequence,
+) -> Bool {
+  let count = @execution.generated_sequence_step_count(sequence)
+  let owner = @execution.generated_sequence_owner(sequence)
+  let prepared = @lower.bound_preparation(owner)
+  if count < 1 {
+    return @lower.node_count(prepared) == 0 &&
+      @lower.preparation_input_count(prepared) == 1 &&
+      @lower.preparation_carrier_at(prepared, @pipeline.Input(0))
+      .map(carrier => @carrier.kind(carrier) == @carrier.RelationKind)
+      .unwrap_or(false)
+  }
+  for index in 0..<count {
+    guard @execution.generated_sequence_step_index_at(sequence, index)
+      is Some(step) &&
+      @execution.generated_sequence_step_at(sequence, index) is Some(operation) &&
+      @lower.node_at(prepared, step) is Some(node) else {
+      return false
+    }
+    let single_unsupported = if count == 1 {
+      match operation {
+        @lower.RowStep(kernel) => !selected_binding_rows_supported(kernel)
+        @lower.JoinStep(_) => false
+        _ => true
+      }
+    } else {
+      false
+    }
+    let input_count = @lower.node_input_count(node)
+    if single_unsupported {
+      return false
+    }
+    for port in 0..<input_count {
+      if !@lower.node_accepts_managed_relation_view(node, port) {
+        return false
+      }
+      guard @lower.node_input_target(node, port) is Some(target) &&
+        @lower.preparation_carrier_at(prepared, target) is Some(carrier) &&
+        @carrier.kind(carrier) == @carrier.RelationKind else {
+        return false
+      }
+      if count > 1 {
+        match @lower.node_input_target(node, port) {
+          Some(@pipeline.Input(source)) =>
+            if source < 0 || source >= @lower.preparation_input_count(prepared) {
+              return false
+            }
+          Some(@pipeline.Step(producer_step)) => {
+            let first_step = @execution.generated_sequence_step_index_at(
+              sequence, 0,
+            ).unwrap()
+            if producer_step < first_step {
+              continue
+            }
+            let mut producer_position = -1
+            for earlier in 0..<index {
+              if @execution.generated_sequence_step_index_at(sequence, earlier) ==
+                Some(producer_step) {
+                producer_position = earlier
+                break
+              }
+            }
+            if producer_position < 0 {
+              return false
+            }
+          }
+          None => return false
+        }
+      }
+    }
+  }
+  // Checked lowering may retain an unconsumed branch before the terminal
+  // operation (for example the public projection beside STORE inputs).
+  // This chain still executes every selected step: its capacity includes
+  // every child, failures stop the task, and all child cleanup is retained.
+  // Only producer edges must resolve to an earlier exact checked occurrence.
+  match
+    @execution.completion_preparation_selected_step(
+      @execution.generated_completion_preparation(sequence),
+    ) {
+    Some(step) =>
+      count == 1 &&
+      @execution.generated_sequence_step_index_at(sequence, 0) == Some(step)
+    None => true
+  }
+}
+
+///|
 fn selected_relation_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  family~ : Array[ManagedProvider] = [],
+  children~ : Array[LocalRelationStepProvider] = [],
 ) -> ManagedProvider {
-  managed_provider_with_numeric(
+  let provider = managed_provider_with_numeric(
     sequence => {
       let count = @execution.generated_sequence_step_count(sequence)
-      let owner = @execution.generated_sequence_owner(sequence)
-      let prepared = @lower.bound_preparation(owner)
-      if count < 1 {
-        return @lower.node_count(prepared) == 0 &&
-          @lower.preparation_input_count(prepared) == 1 &&
-          @lower.preparation_carrier_at(prepared, @pipeline.Input(0))
-          .map(carrier => @carrier.kind(carrier) == @carrier.RelationKind)
-          .unwrap_or(false)
-      }
-      for index in 0..<count {
-        guard @execution.generated_sequence_step_index_at(sequence, index)
-          is Some(step) &&
-          @execution.generated_sequence_step_at(sequence, index)
-          is Some(operation) &&
-          @lower.node_at(prepared, step) is Some(node) else {
-          return false
-        }
-        let selected = if count > 1 {
-          match @execution.select_generated_sequence_step(sequence, step) {
-            Some(value) => Some(value)
-            None => return false
-          }
-        } else {
-          None
-        }
-        let single_unsupported = if count == 1 {
-          match operation {
-            @lower.RowStep(kernel) => !selected_binding_rows_supported(kernel)
-            @lower.JoinStep(_) => false
-            _ => true
-          }
-        } else {
-          false
-        }
-        let chain_unsupported = if count > 1 {
-          match selected {
-            Some(value) =>
-              bounded_relation_step_provider(
-                value,
-                limits,
-                measurement,
-                family~,
-              )
-              is None
-            None => true
-          }
-        } else {
-          false
-        }
-        let input_count = @lower.node_input_count(node)
-        if single_unsupported || chain_unsupported {
-          return false
-        }
-        for port in 0..<input_count {
-          if !@lower.node_accepts_managed_relation_view(node, port) {
-            return false
-          }
-          guard @lower.node_input_target(node, port) is Some(target) &&
-            @lower.preparation_carrier_at(prepared, target) is Some(carrier) &&
-            @carrier.kind(carrier) == @carrier.RelationKind else {
-            return false
-          }
-          if count > 1 {
-            match @lower.node_input_target(node, port) {
-              Some(@pipeline.Input(source)) =>
-                if source < 0 ||
-                  source >= @lower.preparation_input_count(prepared) {
-                  return false
-                }
-              Some(@pipeline.Step(producer_step)) => {
-                let first_step = @execution.generated_sequence_step_index_at(
-                  sequence, 0,
-                ).unwrap()
-                if producer_step < first_step {
-                  continue
-                }
-                let mut producer_position = -1
-                for earlier in 0..<index {
-                  if @execution.generated_sequence_step_index_at(
-                      sequence, earlier,
-                    ) ==
-                    Some(producer_step) {
-                    producer_position = earlier
-                    break
-                  }
-                }
-                if producer_position < 0 {
-                  return false
-                }
-              }
-              None => return false
-            }
-          }
-        }
-      }
-      // Checked lowering may retain an unconsumed branch before the terminal
-      // operation (for example the public projection beside STORE inputs).
-      // This chain still executes every selected step: its capacity includes
-      // every child, failures stop the task, and all child cleanup is retained.
-      // Only producer edges must resolve to an earlier exact checked occurrence.
-      match
-        @execution.completion_preparation_selected_step(
-          @execution.generated_completion_preparation(sequence),
-        ) {
-        Some(step) =>
-          count == 1 &&
-          @execution.generated_sequence_step_index_at(sequence, 0) == Some(step)
-        None => true
-      }
+      (count < 2 || count == children.length()) &&
+      selected_relation_ports_supported(sequence)
     },
     sequence => {
-      bounded_relation_chain_capacity(sequence, limits, measurement, family)
+      selected_relation_chain_capacity(sequence, limits, measurement, children)
     },
     (sequence, inputs, _max_rows, max_value_bytes, execution, numeric) => {
       if @execution.generated_sequence_step_count(sequence) == 0 {
@@ -1188,8 +1227,8 @@ fn selected_relation_provider(
         )
       }
       if @execution.generated_sequence_step_count(sequence) > 1 {
-        return bounded_relation_chain_execution(
-          sequence, inputs, execution, measurement, max_value_bytes, numeric, family,
+        return selected_relation_chain_execution(
+          sequence, inputs, execution, measurement, max_value_bytes, numeric, children,
         )
       }
       guard @execution.generated_sequence_step_index_at(sequence, 0)
@@ -1215,4 +1254,5 @@ fn selected_relation_provider(
       )
     },
   )
+  { ..provider, relation_children: children, }
 }

@@ -264,7 +264,10 @@ pub fn prepare_strategy_dispatch(
   }
   let local_preparation = match local_prepared {
     Some(original) => original
-    None =>
+    None => {
+      let (checked, owners) = @duckdb_driver.duckdb_dispatch_prepared_task_owners(
+        native,
+      )
       match
         @local_driver.prepare_local_dispatch_plan(
           graph,
@@ -274,6 +277,7 @@ pub fn prepare_strategy_dispatch(
           limits.local_execution,
           limits.guards,
           limits.candidate_work,
+          coverage=CombinedPrepared(checked, owners),
           managed_capacity=limits.capacity,
           inputs=local_retained_output.map(value => (value.0, value.2)),
           output=local_retained_output.map(value => (value.1, value.2)),
@@ -281,6 +285,7 @@ pub fn prepare_strategy_dispatch(
         Ok(value) => value
         Err(issue) => return Err(local_dispatch_issue(issue))
       }
+    }
   }
   Ok({
     graph,

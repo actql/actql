@@ -45,6 +45,7 @@ pub fn prepare_local_compute_dispatch(
     execution,
     measurement,
     max_work,
+    coverage=RequireLocalOwners,
     managed_capacity=capacity,
     managed_providers~,
     inputs~,

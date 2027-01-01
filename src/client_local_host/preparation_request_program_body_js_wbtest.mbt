@@ -1659,8 +1659,8 @@ test "source-free adoption preserves loose Plan DATA and rejects foreign input b
 ///|
 test "Request Plan quote backs original checked node proof frames before factory" {
   let (parent, input, program) = request_program_body_fixture()
-  let providers = @local.local_module_provider_field_inventory(
-    @strategy.graph_task_count(@publication_host.prepared_client_graph(program)),
+  let providers = request_plan_provider_inventory(
+    Some(@publication_host.prepared_client_graph(program)),
   ).unwrap()
   let original = parent.program_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(original, input).unwrap()

@@ -2,8 +2,7 @@
 priv struct ManagedInferRelationPrefix {
   prefix : @execution.GeneratedSequence
   boundary : Int32
-  execution : @execution.SequenceExecutionLimits
-  measurement : @execution.FixedInputGuardMeasureLimits
+  children : Array[LocalRelationStepProvider]
 }
 
 ///|
@@ -48,6 +47,7 @@ struct ManagedProvider {
   // A trusted Model family can delegate its exact pre-boundary Relation
   // segment to the same bounded Local owner. This is not an acceptance Bool.
   infer_relation_prefix : ManagedInferRelationPrefix?
+  relation_children : Array[LocalRelationStepProvider]
 }
 
 ///|
@@ -233,6 +233,7 @@ pub fn managed_provider_with_inputs(
     start,
     start_extension: None,
     infer_relation_prefix: None,
+    relation_children: [],
   }
 }
 
@@ -261,6 +262,7 @@ pub fn managed_provider_with_numeric(
     },
     start_extension: Some(Numeric(start)),
     infer_relation_prefix: None,
+    relation_children: [],
   }
 }
 
@@ -281,10 +283,33 @@ pub fn managed_provider_with_infer_relation_prefix(
     infer_relation_prefix: Some({
       prefix,
       boundary: boundary_step,
-      execution,
-      measurement,
+      children: if original_infer_prefix_intervals(prefix, boundary_step) {
+        prepare_relation_children(prefix, execution, measurement, [])
+        .to_option()
+        .bind(value => value)
+        .unwrap_or([])
+      } else {
+        []
+      },
     }),
   }
+}
+
+///|
+fn original_infer_prefix_intervals(
+  prefix : @execution.GeneratedSequence,
+  boundary : Int32,
+) -> Bool {
+  if boundary <= 0 ||
+    @execution.generated_sequence_step_count(prefix) != boundary {
+    return false
+  }
+  for index in 0..<boundary {
+    if @execution.generated_sequence_step_index_at(prefix, index) != Some(index) {
+      return false
+    }
+  }
+  true
 }
 
 ///|

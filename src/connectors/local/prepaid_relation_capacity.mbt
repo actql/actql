@@ -81,11 +81,13 @@ pub fn[T] local_module_prepaid_capacity(
           .bind(rows => rows.input),
       )
     None =>
-      bounded_relation_chain_capacity(
+      selected_relation_chain_capacity(
         sequence,
         priced,
         priced_measurement,
-        installed.managed_providers,
+        local_module_managed_provider(installed, slot, sequence)
+        .map(value => value.relation_children)
+        .unwrap_or([]),
         pricing=Some({
           original_limits: limits,
           original_measurement: measurement,

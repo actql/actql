@@ -171,6 +171,8 @@ pub fn local_module_selected_sequence(LocalComputeModule, Int32) -> @execution_r
 
 pub fn local_module_sequence_outputs_carrier(LocalComputeModule, Int32) -> Bool
 
+pub fn local_relation_child_inventory(Int64, Int64) -> @execution_relation.ExecutionCapacity?
+
 pub fn local_sequence_outputs_carrier(@execution_relation.GeneratedSequence) -> Bool
 
 pub fn managed_provider_accepts(ManagedProvider, @execution_relation.GeneratedSequence) -> Bool

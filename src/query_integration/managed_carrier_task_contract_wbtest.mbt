@@ -71,6 +71,7 @@ test "the installed compute registry owns each checked Carrier task before a Run
       dispatch.local_execution,
       dispatch.guards,
       100000,
+      coverage=RequireLocalOwners,
       managed_providers=providers,
     )
     assert_true(selected is Ok(_))
@@ -82,10 +83,99 @@ test "the installed compute registry owns each checked Carrier task before a Run
       dispatch.local_execution,
       dispatch.guards,
       100000,
+      coverage=RequireLocalOwners,
     )
     let construction = @strategy.graph_stage_operation_task(graph, 0, 2).unwrap()
     assert_true(
       unowned is Err(UnsupportedManagedTask(task, 2)) && task == construction,
     )
   }
+}
+
+///|
+test "a declared alternate gives no owner to a checked Relation ranking" {
+  let program = query_checked_program_fixture(
+    dag=true,
+    local_supplied_ranking_chain=true,
+  )
+  let graph = @strategy.prepare_checked_dag(
+    program,
+    physical_graph_owners(program),
+    @program_check.unit_count(program) + 10,
+    10000,
+  ).unwrap()
+  let ranking = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+  let interval = @strategy.graph_task_interval(graph, ranking).unwrap()
+  assert_true(interval.execution is RelationTask)
+  let first = @strategy.graph_captured_prefix(graph)
+  let sequences = Array::makei(@strategy.graph_task_count(graph) - first, index => {
+    task_test_generated(
+      @strategy.graph_task_owner(graph, first + index).unwrap(),
+    )
+  })
+  let registry = search_registry()
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let limits = dispatch_test_limits()
+  let capacity = @execution.execution_capacity(67108864L, 134217728L).unwrap()
+  let provider = @local_veca_provider.provider(
+    carrier_vectors_storage_limits(),
+    4096L,
+    capacity,
+  )
+  let other = @local_connector.managed_provider_with_inputs(
+    _ => false,
+    _ => None,
+    (_, _, _, _, _) => Err(@connector.ComputeUnsupported),
+  )
+  assert_true(
+    @local_driver.prepare_local_dispatch_plan(
+      graph,
+      registry,
+      registration,
+      sequences,
+      limits.local_execution,
+      limits.guards,
+      100000,
+      coverage=RequireLocalOwners,
+    )
+    is Err(UnsupportedManagedTask(task, step)) &&
+    task == ranking &&
+    step == interval.first,
+  )
+  let expected : Ref[@strategy.PhysicalEnvelope?] = Ref(None)
+  for providers in [[other, provider], [provider, other]] {
+    let selected = @local_driver.prepare_local_dispatch_plan(
+      graph,
+      registry,
+      registration,
+      sequences,
+      limits.local_execution,
+      limits.guards,
+      100000,
+      coverage=RequireLocalOwners,
+      managed_providers=providers,
+    ).unwrap()
+    let quote = @local_driver.local_dispatch_preparation_task_capacity(
+      selected, ranking,
+    ).unwrap()
+    if expected.val is Some(original) {
+      assert_eq(quote.retained_bytes, original.retained_bytes)
+      assert_eq(quote.execution_bytes, original.execution_bytes)
+    }
+    expected.val = Some(quote)
+  }
+  assert_true(
+    @local_driver.prepare_local_dispatch_plan(
+      graph,
+      registry,
+      registration,
+      sequences,
+      limits.local_execution,
+      limits.guards,
+      100000,
+      coverage=RequireLocalOwners,
+      managed_providers=[provider, provider],
+    )
+    is Err(Configuration(ForeignPreparation)),
+  )
 }

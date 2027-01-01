@@ -91,6 +91,10 @@ pub fn prepare_duckdb_dispatch_plan(
       Ok(_) => ()
       Err(issue) => return Err(Run(Physical(issue)))
     }
+    if duckdb_task_obligation_refusal(graph, first + index) is Some(reason) {
+      rejections.push((Some(reason), Some(reason)))
+      continue
+    }
     // The native compiler emits the whole checked Unit. Proper intervals use
     // the installed Local candidate, including intervals with several steps.
     if !@strategy.graph_task_covers_unit(graph, first + index) {
@@ -218,7 +222,22 @@ pub fn duckdb_dispatch_rejection(
   task : Int32,
   resident~ : Bool = false,
 ) -> String? {
-  let graph = @strategy.captured_dag_graph(installed.run)
+  guard installed.rejections.get(duckdb_dispatch_task_slot(installed, task))
+    is Some(reasons) else {
+    return Some("invalid_task")
+  }
+  if resident {
+    reasons.1
+  } else {
+    reasons.0
+  }
+}
+
+///|
+fn duckdb_task_obligation_refusal(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+) -> String? {
   guard @strategy.graph_task_operation_count(graph, task) is Some(count) else {
     return Some("invalid_task")
   }
@@ -235,15 +254,14 @@ pub fn duckdb_dispatch_rejection(
       }
     }
   }
-  guard installed.rejections.get(duckdb_dispatch_task_slot(installed, task))
-    is Some(reasons) else {
-    return Some("invalid_task")
-  }
-  if resident {
-    reasons.1
-  } else {
-    reasons.0
-  }
+  None
+}
+
+///|
+pub fn duckdb_dispatch_prepared_task_owners(
+  original : DuckDBDispatchPreparation,
+) -> (@strategy.CheckedDAG, ArrayView[Bool]) {
+  (original.graph, original.rejections.map(reasons => reasons.0 is None)[:])
 }
 
 ///|

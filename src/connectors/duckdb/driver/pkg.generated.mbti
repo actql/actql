@@ -121,6 +121,8 @@ pub fn duckdb_compute_failure(@physical_strategy_host.RunIssue) -> @compute.Duck
 
 pub fn duckdb_dispatch_original_preparation(DuckDBDispatchModule) -> DuckDBDispatchPreparation
 
+pub fn duckdb_dispatch_prepared_task_owners(DuckDBDispatchPreparation) -> (@physical_strategy.CheckedDAG, ArrayView[Bool])
+
 pub fn duckdb_dispatch_registration(DuckDBDispatchModule) -> @connector_sdk.CapabilityRegistration
 
 pub fn duckdb_dispatch_rejection(DuckDBDispatchModule, Int32, resident? : Bool) -> String?

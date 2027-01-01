@@ -129,7 +129,7 @@ fn[I] request_program_plan_quote(
         capacity,
         input,
         data,
-        tasks=@strategy.graph_task_count(graph),
+        graph=Some(graph),
         text_bound_views~,
       ) {
       Err(issue) => return Err(issue)
@@ -1565,19 +1565,58 @@ pub fn[I] begin_request_program_managed_run(
 }
 
 ///|
+fn request_plan_provider_inventory(
+  graph : @strategy.CheckedDAG?,
+) -> @execution.ExecutionCapacity? {
+  guard graph is Some(graph) else {
+    return @local.local_module_provider_field_inventory(0)
+  }
+  let tasks = @strategy.graph_task_count(graph)
+  let mut chains = 0L
+  let mut steps = 0L
+  for task in @strategy.graph_captured_prefix(graph)..<tasks {
+    guard @strategy.graph_task_interval(graph, task) is Some(interval) else {
+      return None
+    }
+    let count = interval.end.to_int64() - interval.first.to_int64()
+    if count > 1L {
+      chains += 1L
+      steps += count
+    }
+  }
+  guard @local.local_module_provider_field_inventory(tasks) is Some(providers) &&
+    @local.local_relation_child_inventory(chains, steps) is Some(children) &&
+    @execution.checked_preparation_add_product(
+      providers.retained_bytes,
+      children.retained_bytes,
+      1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(
+      providers.execution_bytes,
+      children.execution_bytes,
+      1L,
+    )
+    is Some(execution) else {
+    return None
+  }
+  @execution.execution_capacity(retained, execution)
+}
+
+///|
 // One shared original sequence/Plan data envelope for both typed body choices.
 // This prices DATA only; the caller retains the same capacity and phase guard.
 fn[I, P] original_request_plan_construction_quote(
   capacity : @resources.PreparationCapacity[I, P],
   input : I,
   data : @checked.ParsedCheckDataEstimate,
-  tasks~ : Int32 = 0,
+  graph~ : @strategy.CheckedDAG? = None,
   text_bound_views~ : (Int64, Int64) = (0L, 0L),
 ) -> Result[(Int64, Int64), ClientRequestPreparationIssue] {
   guard program_check_data_extent_cost(data) is Some(bytes) &&
     client_local_value_node_proof_retained_bytes() is Some(proof_retained) &&
     client_local_value_node_proof_scratch_bytes() is Some(proof_scratch) &&
-    @local.local_module_provider_field_inventory(tasks) is Some(providers) else {
+    request_plan_provider_inventory(graph) is Some(providers) else {
     return Err(Policy)
   }
   let policy = @local_driver.local_dispatch_preparation_work_policy_capacity()
@@ -1588,7 +1627,7 @@ fn[I, P] original_request_plan_construction_quote(
   }
   guard @execution.checked_preparation_add_product(
       bytes,
-      if tasks > 0 {
+      if graph is Some(g) && @strategy.graph_task_count(g) > 0 {
         policy.retained_bytes
       } else {
         0L
@@ -1600,7 +1639,7 @@ fn[I, P] original_request_plan_construction_quote(
     is Some(retained) &&
     @execution.checked_preparation_add_product(
       bytes,
-      if tasks > 0 {
+      if graph is Some(g) && @strategy.graph_task_count(g) > 0 {
         policy.execution_bytes
       } else {
         0L

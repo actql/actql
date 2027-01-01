@@ -736,8 +736,8 @@ test "Effect Request Plan grow keeps the same compiled original and quote at bot
       capacity, input,
     ).unwrap()
     let bytes = program_check_data_extent_cost(parent.program_data.unwrap()).unwrap()
-    let providers = @local.local_module_provider_field_inventory(
-      @strategy.graph_task_count(
+    let providers = request_plan_provider_inventory(
+      Some(
         @strategy.checked_effect_computation_graph(
           @publication_host.prepared_client_effect_computation_graph(prepared),
         ),

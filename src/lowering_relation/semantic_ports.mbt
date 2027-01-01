@@ -156,7 +156,6 @@ fn checked_managed_operation(
   let placement = match payload {
     Infer(_) => ModelSend
     Serialize(_) => ContentCreation
-    _ if !relation_ports => CarrierOperation
     TimeSeriesValue(_)
     | CalendarValue(_)
     | IntervalJoinRows(_)
@@ -166,8 +165,57 @@ fn checked_managed_operation(
     | RankingValue(_)
     | NearestValue(_)
     | PoolValue(_)
-    | VectorValue(_) => FamilyRelationInterval
-    _ => RelationInterval
+    | VectorValue(_) =>
+      if relation_ports {
+        FamilyRelationInterval
+      } else {
+        CarrierOperation
+      }
+    Values(_)
+    | RowWindow(_)
+    | Derive(_)
+    | Where(_)
+    | Select(_)
+    | Limit(_)
+    | TopK(_)
+    | TopKBy(_)
+    | Pivot(_)
+    | Unnest(_)
+    | Unpivot(_)
+    | Distinct(_)
+    | Dedupe(_)
+    | Sort(_)
+    | CountGroup(_)
+    | WindowGroup(_)
+    | Lag(_)
+    | Watermark(_)
+    | Analytic(_)
+    | AssertRows(_)
+    | JsonPick(_)
+    | InnerJoin(_)
+    | CrossJoinRows(_)
+    | AppendRows(_)
+    | SetRows(_)
+    | NestRows(_)
+    | GraphMatchRows(_)
+    | GraphBoundsRows(_)
+    | GraphDegreeRows(_)
+    | GraphEqualityRows(_)
+    | GraphNormalizeValue(_)
+    | GraphDeltaValue(_)
+    | GraphUnionValue(_)
+    | GraphMeanValue(_)
+    | GraphSubtractionValue(_)
+    | GraphComponentsRows(_)
+    | GraphSubgraphValue(_)
+    | GraphTraverseRows(_)
+    | GraphConstructionValue(_)
+    | CarrierProjection(_) =>
+      if relation_ports {
+        RelationInterval
+      } else {
+        CarrierOperation
+      }
   }
   { placement, standalone: has_standalone_managed_operation(payload, inputs), }
 }
@@ -245,7 +293,12 @@ fn has_standalone_managed_operation(payload : Payload, inputs : Int32) -> Bool {
     | JsonPick(_)
     | CountGroup(_)
     | AssertRows(_) => true
-    _ => false
+    Infer(_)
+    | TimeSeriesValue(_)
+    | WindowGroup(_)
+    | Analytic(_)
+    | IntervalJoinRows(_)
+    | NestRows(_) => false
   }
 }
 

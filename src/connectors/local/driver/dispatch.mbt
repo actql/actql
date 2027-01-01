@@ -99,6 +99,7 @@ pub fn prepare_local_dispatch_module(
       execution,
       measurement,
       max_work,
+      coverage=RequireLocalOwners,
       managed_capacity?,
       managed_providers~,
     ) {

@@ -49,7 +49,7 @@ fn expected_text_bound_views_plan_quote(
     parent.program_capacity.unwrap(),
     input,
     parent.program_data.unwrap(),
-    tasks~,
+    graph=Some(graph),
   ).unwrap()
   let selectors = installed_direct_occurrences_layout(0).unwrap()
   let increment = (16L * 2L + 8L * 3L + 8L) * count

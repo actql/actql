@@ -178,11 +178,20 @@ pub fn[E] prepare_local_materializing_execution(
   @connector.PreparedExecution[LocalMaterializingAttempt, E],
   LocalMaterializingIssue,
 ] {
+  guard @connector.fixed_compute_choice_payload(choice, prepared)
+    is Some(sequence) else {
+    return Err(Candidate(NotSelected))
+  }
+  guard local_managed_provider_for(
+      family_providers, execution, measurement, sequence,
+    )
+    is Some(provider) else {
+    return Err(Candidate(ComputeUnsupported))
+  }
   prepare_local_materializing_execution_with_startup(
     choice,
     prepared,
     execution,
-    measurement,
     imports,
     issue,
     join_output_ceiling~,
@@ -195,7 +204,7 @@ pub fn[E] prepare_local_materializing_execution(
     sequence_match_ceilings~,
     aggregate_output_ceilings~,
     analytic_envelopes~,
-    family_providers~,
+    provider,
     provider_capacity~,
   )
 }
@@ -205,7 +214,6 @@ fn[E] prepare_local_materializing_execution_with_startup(
   choice : @connector.FixedComputeChoice,
   prepared : @connector.PreparedCompute[@execution.GeneratedSequence],
   execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
   imports : LocalImportLimits,
   issue : (LocalMaterializingIssue) -> E,
   join_output_ceiling~ : (Int32, Int64)? = None,
@@ -218,7 +226,7 @@ fn[E] prepare_local_materializing_execution_with_startup(
   sequence_match_ceilings~ : Array[(Int32, Int64, Int64)] = [],
   aggregate_output_ceilings~ : Array[@connector.AggregateOutputCeiling] = [],
   analytic_envelopes~ : Array[@connector.AnalyticEnvelope] = [],
-  family_providers~ : Array[ManagedProvider] = [],
+  provider : ManagedProvider,
   provider_capacity~ : @connector.FixedComputeCapacity? = None,
   startup~ : (@execution.ExecutionCapacity, Bool?)? = None,
 ) -> Result[
@@ -228,14 +236,6 @@ fn[E] prepare_local_materializing_execution_with_startup(
   guard @connector.fixed_compute_choice_payload(choice, prepared)
     is Some(sequence) else {
     return Err(Candidate(NotSelected))
-  }
-  // There is no synchronous whole-sequence lane: a sequence no bounded
-  // provider accepts is not a materializing candidate.
-  guard local_managed_provider_for(
-      family_providers, execution, measurement, sequence,
-    )
-    is Some(provider) else {
-    return Err(Candidate(ComputeUnsupported))
   }
   let base = match startup {
     Some((value, _)) => Some(value)

@@ -102,11 +102,11 @@ pub fn ClientQueryResidual::release_completed_workspace(
   // detachability proof, including the final child, before attempting cleanup.
   guard managed_provider_stopped(child) &&
     managed_provider_cumulative_work(child) is Ok(_) &&
-    relation_chain_reclaimed_prefix(
+    selected_relation_chain_reclaimed_prefix(
       state.sequence,
       state.execution,
       self.measurement_limits,
-      [],
+      state.provider.relation_children,
     ) ==
     @execution.generated_sequence_step_count(state.sequence) else {
     return Ok(false)

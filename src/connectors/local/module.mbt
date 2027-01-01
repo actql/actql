@@ -5,7 +5,6 @@ struct LocalComputeModule {
   registry : @connector.CapabilityRegistry
   registration : @connector.CapabilityRegistration
   sequences : Array[@execution.GeneratedSequence]
-  managed_providers : Array[ManagedProvider]
   task_implementations : Array[LocalTaskImplementation]
   selected_capacities : Array[@execution.ExecutionCapacity?]
   // Original constructor selection only, not permission or runtime liveness.
@@ -96,6 +95,37 @@ pub fn local_module_provider_field_inventory(
 }
 
 ///|
+/// The existing Plan owns the selected children until their Task returns.
+/// A child cap also covers the largest built-in owner it can keep: its
+/// provider record, accepts/quote/start closures and optional numeric start.
+/// Installed family recipes are borrowed. Both use the same upper bound.
+pub fn local_relation_child_inventory(
+  chains : Int64,
+  steps : Int64,
+) -> @execution.ExecutionCapacity? {
+  guard chains >= 0L &&
+    steps >= chains &&
+    @execution.checked_preparation_add_product(0L, chains, 2L) is Some(headers) &&
+    @execution.checked_preparation_add_product(headers, steps, 8L)
+    is Some(headers) &&
+    @execution.checked_preparation_add_product(0L, chains, 1L)
+    is Some(references) &&
+    @execution.checked_preparation_add_product(references, steps, 25L)
+    is Some(references) &&
+    @execution.preparation_representation_cost({
+      record_headers: headers,
+      reference_slots: references,
+      scalar_words: steps,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(retained) else {
+    return None
+  }
+  @execution.execution_capacity(retained, retained)
+}
+
+///|
 // Eleven added provider fields plus the callback/merged capacity results:
 // each result is a two-word capacity record and its Some (2H/1R/2W).
 // The Relation and Group candidates each add a Numeric start header and
@@ -160,22 +190,19 @@ pub fn prepare_local_compute_module(
     Injected,
   )
   for slot, sequence in original_sequences {
-    let mut selected : ManagedProvider? = None
-    for provider in original_providers {
-      if managed_provider_accepts(provider, sequence) {
-        if selected is Some(_) {
-          return Err(ForeignPreparation)
-        }
-        selected = Some(provider)
-      }
-    }
-    let selected = match selected {
-      Some(_) => selected
-      None => {
+    let selected = match
+      select_unique_managed_provider(original_providers, sequence) {
+      Ok(Some(provider)) => Some(provider)
+      Err(issue) => return Err(issue)
+      Ok(None) => {
         selected_default[slot] = OriginalDefault(None)
-        local_default_managed_provider(
-          original_providers, execution, measurement, sequence,
-        )
+        match
+          local_default_managed_provider(
+            original_providers, execution, measurement, sequence,
+          ) {
+          Ok(result) => result
+          Err(issue) => return Err(issue)
+        }
       }
     }
     let capacity = match selected {
@@ -198,7 +225,6 @@ pub fn prepare_local_compute_module(
     registry,
     registration,
     sequences: original_sequences,
-    managed_providers: original_providers,
     task_implementations,
     selected_capacities,
     selected_default,
@@ -338,11 +364,8 @@ pub fn local_module_managed_provider(
     installed.task_implementations.get(slot) is Some(ManagedTask(provider)) else {
     return None
   }
-  if physical_equal(original, sequence) ||
-    (
-      local_module_original_occurrence(installed, slot, sequence) &&
-      managed_provider_accepts(provider, sequence)
-    ) {
+  if @execution.retain_generated_sequence_refinement(original, sequence)
+    is Some(_) {
     Some(provider)
   } else {
     None
@@ -561,11 +584,15 @@ fn local_module_default_output_start_capacity(
   }
   // Only the receiving provider's own constructor may defer output DATA.
   // A family that has no growth attachment keeps its full receipt.
-  let reclaimed = relation_chain_reclaimed_prefix(
+  guard installed.task_implementations.get(slot) is Some(ManagedTask(provider)) else {
+    return None
+  }
+  let children = provider.relation_children
+  let reclaimed = selected_relation_chain_reclaimed_prefix(
     sequence,
     installed.execution,
     installed.measurement,
-    installed.managed_providers,
+    children,
   )
   let mut pending_scratch = 0L
   let mut fixed = 0L
@@ -576,12 +603,7 @@ fn local_module_default_output_start_capacity(
       is Some(step) &&
       @execution.select_generated_sequence_step(sequence, step)
       is Some(selected) &&
-      bounded_relation_step_provider(
-        selected,
-        installed.execution,
-        installed.measurement,
-        family=installed.managed_providers,
-      )
+      local_selected_step_provider(installed, slot, sequence, index)
       is Some(receiving) else {
       return None
     }
@@ -746,84 +768,83 @@ pub fn local_module_bounded_values_obligation(
   slot : Int32,
   step : Int32,
 ) -> Bool {
-  guard local_module_relation_obligation_segment(installed, slot, step)
-    is Some((sequence, execution, measurement, family)) &&
-    local_sequence_contains_exact_step(sequence, step) &&
-    @execution.select_generated_sequence_step(sequence, step) is Some(selected) &&
-    @execution.generated_sequence_step_at(selected, 0)
-    is Some(@lower.ValuesStep(_)) else {
+  guard local_module_obligation_step(installed, slot, step)
+    is Some((selected, bound)) else {
     return false
   }
-  let child = values_provider(execution, measurement)
-  if !managed_provider_accepts(child, selected) ||
-    managed_provider_capacity(child, selected) is None {
-    return false
-  }
-  if @execution.generated_sequence_step_count(sequence) == 1 {
-    return @execution.generated_sequence_step_index_at(sequence, 0) ==
-      Some(step)
-  }
-  let owner = selected_relation_provider(execution, measurement, family~)
-  managed_provider_accepts(owner, sequence) &&
-  managed_provider_capacity(owner, sequence) is Some(_)
+  bound.funding is MeterBeforeRow &&
+  @execution.generated_sequence_step_at(selected, 0)
+  is Some(@lower.ValuesStep(_))
 }
 
 ///|
-// Resolve only the selected execution owner's actual bounded Local segment.
-// A whole-family match without that original segment remains unsupported.
-fn local_module_relation_obligation_segment(
+/// Capacity, obligations and start borrow the provider assigned to this step.
+fn local_selected_step_provider(
+  installed : LocalComputeModule,
+  slot : Int32,
+  sequence : @execution.GeneratedSequence,
+  position : Int32,
+) -> LocalRelationStepProvider? {
+  guard installed.task_implementations.get(slot) is Some(ManagedTask(provider)) else {
+    return None
+  }
+  if @execution.generated_sequence_step_count(sequence) == 1 && position == 0 {
+    let funding = match installed.selected_default.get(slot) {
+      Some(Injected) => PrepayFamilyOutput
+      _ => MeterBeforeRow
+    }
+    Some({ provider, funding, })
+  } else {
+    provider.relation_children.get(position)
+  }
+}
+
+///|
+fn local_module_obligation_step(
   installed : LocalComputeModule,
   slot : Int32,
   step : Int32,
-) -> (
-  @execution.GeneratedSequence,
-  @execution.SequenceExecutionLimits,
-  @execution.FixedInputGuardMeasureLimits,
-  Array[ManagedProvider],
-)? {
-  guard installed.sequences.get(slot) is Some(sequence) else { return None }
-  for provider in installed.managed_providers {
-    if managed_provider_accepts(provider, sequence) {
-      guard provider.infer_relation_prefix
-        is Some(
-          {
-            prefix,
-            boundary,
-            execution: input_execution,
-            measurement: input_measurement,
-          },
-        ) &&
-        boundary > 0 &&
-        step < boundary &&
-        physical_equal(
-          @execution.generated_sequence_owner(prefix),
-          @execution.generated_sequence_owner(sequence),
-        ) &&
-        @execution.select_generated_sequence_step(sequence, boundary)
-        is Some(model) &&
-        @execution.generated_sequence_step_at(model, 0)
-        is Some(@lower.InferBoundary(actual)) &&
-        actual == boundary &&
-        @execution.generated_sequence_step_count(prefix) == boundary else {
+) -> (@execution.GeneratedSequence, LocalRelationStepProvider)? {
+  guard installed.sequences.get(slot) is Some(sequence) &&
+    installed.task_implementations.get(slot) is Some(ManagedTask(provider)) else {
+    return None
+  }
+  if provider.infer_relation_prefix is Some(original) &&
+    step < original.boundary {
+    guard original.boundary > 0 &&
+      physical_equal(
+        @execution.generated_sequence_owner(original.prefix),
+        @execution.generated_sequence_owner(sequence),
+      ) &&
+      @execution.select_generated_sequence_step(sequence, original.boundary)
+      is Some(model) &&
+      @execution.generated_sequence_step_at(model, 0)
+      is Some(@lower.InferBoundary(actual)) &&
+      actual == original.boundary &&
+      @execution.generated_sequence_step_count(original.prefix) ==
+      original.boundary &&
+      @execution.generated_sequence_step_index_at(original.prefix, step) ==
+      Some(step) &&
+      original.children.get(step) is Some(child) &&
+      @execution.select_generated_sequence_step(original.prefix, step)
+      is Some(selected) else {
+      return None
+    }
+    return Some((selected, child))
+  }
+  for position in 0..<@execution.generated_sequence_step_count(sequence) {
+    if @execution.generated_sequence_step_index_at(sequence, position) ==
+      Some(step) {
+      guard local_selected_step_provider(installed, slot, sequence, position)
+        is Some(child) &&
+        @execution.select_generated_sequence_step(sequence, step)
+        is Some(selected) else {
         return None
       }
-      for index in 0..<boundary {
-        if @execution.generated_sequence_step_index_at(prefix, index) !=
-          Some(index) {
-          return None
-        }
-      }
-      return Some((prefix, input_execution, input_measurement, []))
+      return Some((selected, child))
     }
   }
-  Some(
-    (
-      sequence,
-      installed.execution,
-      installed.measurement,
-      installed.managed_providers,
-    ),
-  )
+  None
 }
 
 ///|
@@ -834,21 +855,6 @@ pub(all) enum LocalBoundedTemporalRelationCheck {
   IntervalJoin
   AsOfJoin
   SequenceMatch
-}
-
-///|
-fn local_sequence_contains_exact_step(
-  sequence : @execution.GeneratedSequence,
-  step : Int32,
-) -> Bool {
-  let mut occurrences = 0
-  for index in 0..<@execution.generated_sequence_step_count(sequence) {
-    if @execution.generated_sequence_step_index_at(sequence, index) ==
-      Some(step) {
-      occurrences += 1
-    }
-  }
-  occurrences == 1
 }
 
 ///|
@@ -908,87 +914,44 @@ fn local_module_bounded_family_relation_obligation(
   step : Int32,
   matches : (@execution.GeneratedSequence) -> Bool,
 ) -> Bool {
-  guard installed.sequences.get(slot) is Some(sequence) &&
-    local_sequence_contains_exact_step(sequence, step) &&
-    @execution.select_generated_sequence_step(sequence, step) is Some(selected) &&
-    !local_sequence_outputs_carrier(selected) else {
+  guard local_module_obligation_step(installed, slot, step)
+    is Some((selected, child)) else {
     return false
   }
-  if !matches(selected) ||
-    !installed.managed_providers.any(provider => {
-      managed_provider_accepts(provider, selected) &&
-      managed_provider_capacity(provider, selected) is Some(_)
-    }) {
-    return false
-  }
-  if @execution.generated_sequence_step_count(sequence) == 1 {
-    return @execution.generated_sequence_step_index_at(sequence, 0) ==
-      Some(step)
-  }
-  // A different fused family provider cannot prove this child's execution.
-  if installed.managed_providers.any(provider => {
-      managed_provider_accepts(provider, sequence)
-    }) {
-    return false
-  }
-  let provider = selected_relation_provider(
-    installed.execution,
-    installed.measurement,
-    family=installed.managed_providers,
-  )
-  managed_provider_accepts(provider, sequence) &&
-  managed_provider_capacity(provider, sequence) is Some(_)
+  child.funding is PrepayFamilyOutput && matches(selected)
 }
 
 ///|
-/// Ranking checks belong to the exact finite-list occurrence owned by the
-/// registered bounded family provider, not a generic Relation fallback.
 pub fn local_module_bounded_ranking_obligation(
   installed : LocalComputeModule,
   slot : Int32,
   step : Int32,
 ) -> Bool {
-  guard installed.sequences.get(slot) is Some(sequence) &&
-    @execution.generated_sequence_step_index_at(sequence, 0) == Some(step) &&
-    @execution.generated_sequence_step_index_at(sequence, 1) is None &&
-    @execution.generated_sequence_step_at(sequence, 0)
+  local_module_bounded_family_relation_obligation(installed, slot, step, selected => {
+    @execution.generated_sequence_step_at(selected, 0)
     is Some(@lower.VectorStep(_)) &&
     @lower.node_at(
-      @lower.bound_preparation(@execution.generated_sequence_owner(sequence)),
+      @lower.bound_preparation(@execution.generated_sequence_owner(selected)),
       step,
-    )
-    is Some(node) &&
-    @lower.operation(node) == "VEC.merge_rankings" else {
-    return false
-  }
-  installed.managed_providers.any(provider => {
-    managed_provider_accepts(provider, sequence)
+    ).map(@lower.payload)
+    is Some(@lower.RankingValue(_))
   })
 }
 
 ///|
-/// Nearest checks require the registered bounded family provider for the
-/// exact selected occurrence. A generic Relation fallback is insufficient.
 pub fn local_module_bounded_nearest_obligation(
   installed : LocalComputeModule,
   slot : Int32,
   step : Int32,
 ) -> Bool {
-  guard installed.sequences.get(slot) is Some(sequence) &&
-    @execution.generated_sequence_step_index_at(sequence, 0) == Some(step) &&
-    @execution.generated_sequence_step_index_at(sequence, 1) is None &&
-    @execution.generated_sequence_step_at(sequence, 0)
+  local_module_bounded_family_relation_obligation(installed, slot, step, selected => {
+    @execution.generated_sequence_step_at(selected, 0)
     is Some(@lower.VectorStep(_)) &&
     @lower.node_at(
-      @lower.bound_preparation(@execution.generated_sequence_owner(sequence)),
+      @lower.bound_preparation(@execution.generated_sequence_owner(selected)),
       step,
-    )
-    is Some(node) &&
-    @lower.operation(node) == "VEC.knn_join" else {
-    return false
-  }
-  installed.managed_providers.any(provider => {
-    managed_provider_accepts(provider, sequence)
+    ).map(@lower.payload)
+    is Some(@lower.NearestValue(_))
   })
 }
 
@@ -1008,56 +971,17 @@ fn local_bounded_binary_relation_step(
   required_step : Int32,
   operation : LocalBinaryRelationOperation,
 ) -> Bool {
-  guard local_module_relation_obligation_segment(installed, slot, required_step)
-    is Some((sequence, execution, measurement, family)) else {
+  guard local_module_obligation_step(installed, slot, required_step)
+    is Some((selected, child)) &&
+    child.funding is MeterBeforeRow else {
     return false
   }
-  let count = @execution.generated_sequence_step_count(sequence)
-  let mut position = -1
-  for index in 0..<count {
-    if @execution.generated_sequence_step_index_at(sequence, index) ==
-      Some(required_step) {
-      if position >= 0 {
-        return false
-      }
-      position = index
-    }
-  }
-  guard position >= 0 &&
-    @execution.select_generated_sequence_step(sequence, required_step)
-    is Some(selected) else {
-    return false
-  }
-  let matches = match
-    @execution.generated_sequence_step_at(sequence, position) {
+  match @execution.generated_sequence_step_at(selected, 0) {
     Some(@lower.AppendStep(_)) => operation is Append
     Some(@lower.SetStep(_)) => operation is Set
     Some(@lower.CrossJoinStep(_)) => operation is CrossJoin
     _ => false
   }
-  if !matches {
-    return false
-  }
-  // Family registrations precede the built-in Relation providers. Do not
-  // discharge a Relation check with a different provider's acceptance.
-  for provider in family {
-    if managed_provider_accepts(provider, sequence) {
-      return false
-    }
-  }
-  if count > 1 &&
-    !managed_provider_accepts(
-      selected_relation_provider(execution, measurement, family~),
-      sequence,
-    ) {
-    return false
-  }
-  let provider = match operation {
-    Append => append_provider(execution, measurement)
-    Set => set_provider(execution, measurement)
-    CrossJoin => cross_join_provider(execution, measurement)
-  }
-  managed_provider_accepts(provider, selected)
 }
 
 ///|
@@ -1111,28 +1035,12 @@ fn local_bounded_relation_check(
   required_step : Int32,
   check : LocalBoundedRelationCheck,
 ) -> Bool {
-  guard local_module_relation_obligation_segment(installed, slot, required_step)
-    is Some((sequence, execution, measurement, family)) else {
+  guard local_module_obligation_step(installed, slot, required_step)
+    is Some((selected, child)) &&
+    child.funding is MeterBeforeRow else {
     return false
   }
-  let count = @execution.generated_sequence_step_count(sequence)
-  let mut position = -1
-  for index in 0..<count {
-    if @execution.generated_sequence_step_index_at(sequence, index) ==
-      Some(required_step) {
-      if position >= 0 {
-        return false
-      }
-      position = index
-    }
-  }
-  guard position >= 0 &&
-    @execution.select_generated_sequence_step(sequence, required_step)
-    is Some(selected) else {
-    return false
-  }
-  let matches = match
-    @execution.generated_sequence_step_at(sequence, position) {
+  match @execution.generated_sequence_step_at(selected, 0) {
     Some(@lower.RowStep(kernel)) =>
       if @lower.kernel_json_pick(kernel) is Some(_) {
         check is JsonPick
@@ -1188,17 +1096,6 @@ fn local_bounded_relation_check(
     Some(@lower.WindowStep(_)) => check is RowWindow
     _ => false
   }
-  if !matches {
-    return false
-  }
-  if count > 1 &&
-    !managed_provider_accepts(
-      selected_relation_provider(execution, measurement, family~),
-      sequence,
-    ) {
-    return false
-  }
-  bounded_relation_step_provider(selected, execution, measurement) is Some(_)
 }
 
 ///|
@@ -1219,32 +1116,12 @@ pub fn local_module_bounded_nest_obligation(
   slot : Int32,
   step : Int32,
 ) -> Bool {
-  guard installed.sequences.get(slot) is Some(sequence) &&
-    local_sequence_contains_exact_step(sequence, step) &&
-    @execution.select_generated_sequence_step(sequence, step) is Some(selected) &&
-    @execution.generated_sequence_step_at(selected, 0)
-    is Some(@lower.NestStep(_)) else {
+  guard local_module_obligation_step(installed, slot, step)
+    is Some((selected, child)) else {
     return false
   }
-  for provider in installed.managed_providers {
-    if managed_provider_accepts(provider, sequence) {
-      return false
-    }
-  }
-  if @execution.generated_sequence_step_count(sequence) > 1 &&
-    !managed_provider_accepts(
-      selected_relation_provider(
-        installed.execution,
-        installed.measurement,
-        family=installed.managed_providers,
-      ),
-      sequence,
-    ) {
-    return false
-  }
-  let provider = nest_provider(installed.execution, installed.measurement)
-  managed_provider_accepts(provider, selected) &&
-  managed_provider_capacity(provider, selected) is Some(_)
+  child.funding is MeterBeforeRow &&
+  @execution.generated_sequence_step_at(selected, 0) is Some(@lower.NestStep(_))
 }
 
 ///|
@@ -1271,12 +1148,14 @@ fn local_managed_provider_for(
   measurement : @execution.FixedInputGuardMeasureLimits,
   sequence : @execution.GeneratedSequence,
 ) -> ManagedProvider? {
-  for provider in family {
-    if managed_provider_accepts(provider, sequence) {
-      return Some(provider)
-    }
+  match select_unique_managed_provider(family, sequence) {
+    Ok(Some(provider)) => Some(provider)
+    Ok(None) =>
+      local_default_managed_provider(family, execution, measurement, sequence)
+      .to_option()
+      .bind(value => value)
+    Err(_) => None
   }
-  local_default_managed_provider(family, execution, measurement, sequence)
 }
 
 ///|
@@ -1285,52 +1164,19 @@ fn local_default_managed_provider(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   sequence : @execution.GeneratedSequence,
-) -> ManagedProvider? {
-  let relation = selected_relation_provider(execution, measurement, family~)
-  if managed_provider_accepts(relation, sequence) {
-    return Some(relation)
+) -> Result[ManagedProvider?, @connector.FixedComputeIssue] {
+  if @execution.generated_sequence_step_count(sequence) < 2 {
+    return select_unique_managed_provider(
+      builtin_relation_providers(sequence, execution, measurement),
+      sequence,
+    )
   }
-  let global_count = global_count_provider(execution, measurement)
-  if managed_provider_accepts(global_count, sequence) {
-    return Some(global_count)
-  }
-  let group = group_provider(execution, measurement)
-  if managed_provider_accepts(group, sequence) {
-    return Some(group)
-  }
-  let row_window = row_window_provider(execution, measurement)
-  if managed_provider_accepts(row_window, sequence) {
-    return Some(row_window)
-  }
-  let unpivot = unpivot_provider(execution, measurement)
-  if managed_provider_accepts(unpivot, sequence) {
-    return Some(unpivot)
-  }
-  let unnest = unnest_provider(execution, measurement)
-  if managed_provider_accepts(unnest, sequence) {
-    return Some(unnest)
-  }
-  let cross_join = cross_join_provider(execution, measurement)
-  if managed_provider_accepts(cross_join, sequence) {
-    return Some(cross_join)
-  }
-  let append = append_provider(execution, measurement)
-  if managed_provider_accepts(append, sequence) {
-    return Some(append)
-  }
-  let set = set_provider(execution, measurement)
-  if managed_provider_accepts(set, sequence) {
-    return Some(set)
-  }
-  let nest = nest_provider(execution, measurement)
-  if managed_provider_accepts(nest, sequence) {
-    return Some(nest)
-  }
-  let values = values_provider(execution, measurement)
-  if managed_provider_accepts(values, sequence) {
-    return Some(values)
-  }
-  None
+  guard selected_relation_ports_supported(sequence) else { return Ok(None) }
+  prepare_relation_children(sequence, execution, measurement, family).map(children => {
+    children.map(steps => {
+      selected_relation_provider(execution, measurement, children=steps)
+    })
+  })
 }
 
 ///|
@@ -1484,12 +1330,14 @@ pub fn[E] prepare_local_module_materializing_compute(
     Ok(value) => value
     Err(error) => return Err(error)
   }
+  guard installed.task_implementations.get(slot) is Some(ManagedTask(provider)) else {
+    return Err(NotSelected)
+  }
   let startup = local_module_materializing_start_capacity(installed, slot)
   prepare_local_materializing_execution_with_startup(
     choice,
     candidate,
     installed.execution,
-    installed.measurement,
     imports,
     issue,
     join_output_ceiling~,
@@ -1502,7 +1350,7 @@ pub fn[E] prepare_local_module_materializing_compute(
     sequence_match_ceilings~,
     aggregate_output_ceilings~,
     analytic_envelopes~,
-    family_providers=installed.managed_providers,
+    provider,
     provider_capacity=Some(installed.managed_capacity),
     startup~,
   ).map_err(error => Materializing(error))
