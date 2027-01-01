@@ -919,6 +919,12 @@ async function checkGraphProjections(client: Client, mode: 'local' | 'remote',
     rejected.stages[0].results.out.fields = selector === 'select' ? ['p'] : ['id'];
     const before = starts.length;
     const beforeSnapshots = snapshotCount();
+    const checked = await client.check(rejected, {kind: 'program', scope: 'bound_input'});
+    assert.equal(checked.outcome, 'completed');
+    assert.equal(checked.report?.verdict, 'invalid');
+    assert.equal(checked.report?.runnable.verdict, 'no');
+    assert.deepEqual(starts.slice(before), []);
+    assert.equal(snapshotCount(), beforeSnapshots);
     await assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramInvalidInput');
     assert.deepEqual(starts.slice(before), []);
     assert.equal(snapshotCount(), beforeSnapshots);
@@ -932,6 +938,14 @@ async function checkGraphProjections(client: Client, mode: 'local' | 'remote',
     const document = structuredClone(presenceFixture);
     document.id = `property-${projection}`;
     document.stages[0].steps[4] = {from:'g',[projection]:true,as:'rows'};
+    const before = starts.length;
+    const beforeSnapshots = snapshotCount();
+    const checked = await client.check(document, {kind: 'program', scope: 'bound_input'});
+    assert.equal(checked.outcome, 'completed');
+    assert.equal(checked.report?.verdict, 'verified');
+    assert.deepEqual(checked.report?.runnable, {verdict: 'yes', reasons: []});
+    assert.deepEqual(starts.slice(before), []);
+    assert.equal(snapshotCount(), beforeSnapshots);
     const projected = await client.run(canonicalText(document),
       {format:'json',submissionRef:client.newSubmission({nonce:`property-${projection}-${mode}`})});
     const projectedState = await projected.wait();
