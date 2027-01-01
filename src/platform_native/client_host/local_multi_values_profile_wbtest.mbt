@@ -21,7 +21,7 @@ test "Native source-free Values profile retains every original task" {
 }
 
 ///|
-test "Native Values shape admits checked UNION graphs beyond the old 32 tasks" {
+test "Native Values shape funds the fused checked UNION task" {
   let assets = @host.client_local_product_assets()
   guard @json.parse(assets.environment) is Object(fields) &&
     fields.get("evidence_bundle_cid") is Some(String(cid)) else {
@@ -56,10 +56,10 @@ test "Native Values shape admits checked UNION graphs beyond the old 32 tasks" {
       None,
       @host.client_standard_program_preparation_limits(),
     ).unwrap()
-    assert_eq(
-      @strategy.graph_task_count(@host.prepared_client_graph(prepared)),
-      4 * branches + 1,
-    )
+    let graph = @host.prepared_client_graph(prepared)
+    assert_eq(@strategy.graph_task_count(graph), 1)
+    let interval = @strategy.graph_task_interval(graph, 0).unwrap()
+    assert_true(interval.end - interval.first > branches)
     assert_true(native_client_local_values_profile_supported(prepared))
     let requirements = @local.prepare_source_free_runtime_requirements_result(
       prepared,
@@ -68,9 +68,73 @@ test "Native Values shape admits checked UNION graphs beyond the old 32 tasks" {
       Some(assets.fragment),
       assets.ordered,
     ).unwrap()
-    assert_eq(requirements.maximum_limits().attempts, 4 * branches + 1)
+    assert_eq(requirements.maximum_limits().attempts, 1)
     assert_true(requirements.finalization_round_limit(prepared).unwrap() > 0)
   }
+}
+
+///|
+test "Native Values shape funds every task in a checked 33-task graph" {
+  let stages : Array[String] = []
+  let results : Array[String] = []
+  for index in 0..<33 {
+    let name = "stage_" + index.to_string()
+    stages.push(
+      "{\"id\":\"" +
+      name +
+      "\",\"inputs\":{},\"steps\":[{\"as\":\"selected\",\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":" +
+      index.to_string() +
+      "}]}}],\"results\":{\"out\":{\"from\":\"selected\",\"fields\":[\"id\"]}}}",
+    )
+    results.push(
+      "\"" +
+      name +
+      "\":{\"from\":{\"stage\":\"" +
+      name +
+      "\",\"result\":\"out\"}}",
+    )
+  }
+  let document = "{\"version\":\"actql/0.1\",\"id\":\"native-many-values-tasks\",\"stages\":[" +
+    stages.join(",") +
+    "],\"results\":{" +
+    results.join(",") +
+    "}}"
+  let limits = @host.client_standard_program_preparation_limits()
+  let checking = limits.checking
+  let compilation = checking.compilation
+  let prepared = @host.prepare_effect_free_client_program(
+    document,
+    Json,
+    preparation_environment(),
+    None,
+    {
+      ..limits,
+      checking: {
+        input: {
+          source: checking.input.source,
+          tree: checking.input.tree,
+          max_stages: 33,
+        },
+        compilation: {
+          ..compilation,
+          structure: { ..compilation.structure, stages: 33, },
+        },
+      },
+    },
+  ).unwrap()
+  let graph = @host.prepared_client_graph(prepared)
+  assert_eq(@strategy.graph_task_count(graph), 33)
+  assert_eq(@host.prepared_client_result_count(prepared), 33)
+  assert_true(native_client_local_values_profile_supported(prepared))
+  let assets = @host.client_local_product_assets()
+  let requirements = @local.prepare_source_free_runtime_requirements_result(
+    prepared,
+    native_values_work_test_installed_contracts(),
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  assert_eq(requirements.maximum_limits().attempts, 33)
 }
 
 ///|

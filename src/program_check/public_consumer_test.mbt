@@ -829,56 +829,53 @@ fn public_effect_mapping_closure(
     )
     return
   }
+  let graph = @strategy.checked_effect_computation_graph(graph_owner)
+  let source_stage = if split_before { 2 } else { 1 }
+  let source_step = if split_source {
+    if split_intermediate {
+      1
+    } else {
+      2
+    }
+  } else {
+    0
+  }
   assert_eq(graph_owner.graph_value().effect_members().length(), 2)
   guard graph_owner.graph_value().effect_members().get(0)
     is Some({ input: ResultPort(first_source), .. }) else {
     fail("missing original Effect Result port")
   }
   assert_eq(@strategy.checked_effect_source_member(first_source), 0)
-  assert_eq(
-    @strategy.checked_effect_source_stage(first_source),
-    if split_before {
-      2
-    } else {
-      1
-    },
-  )
-  if split_source {
-    // One producer task, then constructor, MATCH and filter. The intermediate
-    // Result belongs to MATCH; the final Result belongs to the following filter.
-    assert_eq(
-      @strategy.checked_effect_source_task(first_source),
-      if split_intermediate {
-        2
-      } else {
-        3
-      },
-    )
-  } else if split_before {
-    assert_eq(@strategy.checked_effect_source_task(first_source), 4)
-  } else {
-    assert_eq(@strategy.checked_effect_source_task(first_source), 1)
-  }
+  assert_eq(@strategy.checked_effect_source_stage(first_source), source_stage)
   let occurrence = @strategy.checked_effect_source_occurrence(first_source)
-  assert_eq(
-    @strategy.graph_stage_target_task(
-      @strategy.checked_effect_computation_graph(graph_owner),
-      if split_before {
-        2
-      } else {
-        1
-      },
-      @publication.port_target(
-        @execution.managed_result_occurrence_port(occurrence),
-      ),
-    ),
-    Some(@strategy.checked_effect_source_task(first_source)),
+  let source_task = @strategy.checked_effect_source_task(first_source)
+  let target = @publication.port_target(
+    @execution.managed_result_occurrence_port(occurrence),
   )
+  assert_eq(target, @pipeline.Step(source_step))
+  assert_eq(
+    @strategy.graph_stage_target_task(graph, source_stage, target),
+    Some(source_task),
+  )
+  assert_eq(
+    @strategy.graph_stage_operation_task(graph, source_stage, source_step),
+    Some(source_task),
+  )
+  assert_eq(@strategy.graph_result_task(graph, 0), Some(source_task))
+  if split_source || split_before {
+    let graph_stage = 1
+    let graph_task = @strategy.graph_stage_operation_task(graph, graph_stage, 0).unwrap()
+    let filter = @strategy.graph_stage_operation_task(graph, graph_stage, 2).unwrap()
+    assert_true(graph_task < filter)
+    if split_before {
+      assert_true(filter < source_task)
+    }
+  }
   assert_eq(@execution.managed_result_occurrence_name(occurrence), "out")
   assert_true(
     physical_equal(
       @execution.managed_result_occurrence_owner(occurrence),
-      owners[if split_before { 2 } else { 1 }],
+      owners[source_stage],
     ),
   )
   assert_true(
@@ -901,12 +898,6 @@ fn public_effect_mapping_closure(
     is Some({ input: TablePort(_) | NoRelation, .. }),
   )
   if split_before {
-    assert_eq(
-      @strategy.graph_task_count(
-        @strategy.checked_effect_computation_graph(graph_owner),
-      ),
-      5,
-    )
     return
   }
   assert_true(
@@ -919,16 +910,9 @@ fn public_effect_mapping_closure(
       static_candidate,
     ),
   )
-  assert_eq(
-    @strategy.graph_task_count(
-      @strategy.checked_effect_computation_graph(graph_owner),
-    ),
-    if split_source {
-      4
-    } else {
-      2
-    },
-  )
+  if !split_source {
+    assert_eq(@strategy.graph_task_count(graph), 2)
+  }
   assert_true(
     @strategy.graph_program_has_effects(
       @strategy.checked_effect_computation_graph(graph_owner),
