@@ -1868,8 +1868,11 @@ async function checkHttpsSourceReplay() {
   assert.equal(inspectCommittedSourceRun(journal), committed);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
   assert.deepEqual(inspectSourceReceipt(journal), receipt);
-  report.push({case: 'duckdb-static-source-explanation', sourceSha,
-    explained: ['cli', 'sdk-local', 'https'], choices, run: ref, coldSourceOpens: 0});
+  const evidence = {case: 'duckdb-static-source-explanation', sourceSha,
+    explained: ['cli', 'sdk-local', 'https'], providerIo: 0, runsDuringExplain: 0, coldSourceOpens: 0};
+  report.push({...evidence, choices, run: ref});
+  console.log(JSON.stringify({...evidence, runDefinitionCid: ref.runDefinitionCid,
+    choices: choices.map(({acquisition, reason}) => ({acquisition, reason}))}));
 }
 
 function staticSourceChoices(view: {context: {items: Array<{
@@ -3734,6 +3737,11 @@ async function checkLocalSourceRegistrationVisibility() {
       assert.match(source.stderr, /ACTQL_E_PREPARATION_FAILED/u);
       assert.deepEqual((await readdir(standalone)).sort(),
         ['config.json', 'constant.sql', 'source.sql', check_environment.file].sort());
+      const evidence = {case: 'explicit-source-free-explanation', sourceSha, compiledPlanCid: compiled_plan_cid,
+        providerIo: provider_io, planVersion, plainExit: text.status, structuredWithoutRunReadExit: hidden.status,
+        inputOverflowExit: over.status, unadoptedSourceExit: source.status};
+      report.push(evidence);
+      console.log(JSON.stringify(evidence));
     }
     for (const file of sourceFiles) await rename(file, file + '.withheld');
     const args = [cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json'];
@@ -7388,8 +7396,11 @@ async function checkAdoptedCsvExplanation(root: string, origin: string, key: str
     assert.deepEqual(receipts.map(value => [value.source_contract_cid, value.completeness]),
       [[choices[0].view?.contract_cid, 'complete']]);
     assert.deepEqual([cold.ref.runId, cold.rows, cold.physicalStarts], [run.run_id, [{name: 'first'}], 0]);
-    report.push({case: 'adopted-csv-explanation', sourceSha, choices, run: cold.ref,
-      explained: ['cli', 'sdk-local', 'https'], physicalStarts: cold.physicalStarts});
+    const evidence = {case: 'adopted-csv-explanation', sourceSha, providerIo: 0, runsDuringExplain: 0,
+      explained: ['cli', 'sdk-local', 'https'], physicalStarts: cold.physicalStarts};
+    report.push({...evidence, choices, run: cold.ref});
+    console.log(JSON.stringify({...evidence, runDefinitionCid: cold.ref.runDefinitionCid,
+      choices: choices.map(({acquisition, reason}) => ({acquisition, reason}))}));
   } finally {await rename(csv + '.explain-held', csv);}
 }
 
