@@ -2556,6 +2556,13 @@ test "standard Host runs registered bounded Events provider" {
     let registry = search_registry()
     let limits = dispatch_test_limits()
     let sequences = dispatch_test_generated(run)
+    let graph = @strategy.captured_dag_graph(run)
+    let relation_input = variant == "session_relation"
+    let transform_step = if relation_input { 0 } else { 1 }
+    let event_step = if relation_input { 0 } else { 2 }
+    let event_task = @strategy.graph_stage_operation_task(graph, 2, event_step).unwrap()
+    let first_task = @strategy.graph_stage_operation_task(graph, 3, 0).unwrap()
+    let second_task = @strategy.graph_stage_operation_task(graph, 4, 0).unwrap()
     let cleanup_attempts = Ref(0)
     let provider = delayed_cleanup_provider(
       @local_tea_provider.provider(
@@ -2568,6 +2575,8 @@ test "standard Host runs registered bounded Events provider" {
         ).unwrap(),
       ),
       cleanup_attempts,
+      only_owner=@strategy.graph_task_owner(graph, event_task).unwrap(),
+      only_step=transform_step,
     )
     let modules = @builtin.configure_compute_modules(
       @host_driver.open_dispatch_driver(run),
@@ -2630,6 +2639,47 @@ test "standard Host runs registered bounded Events provider" {
       },
     )
     let values_rows = local_managed_test_rows(values_ops)
+    let carrier = if relation_input {
+      None
+    } else {
+      let bridge_task = @strategy.graph_stage_operation_task(graph, 2, 0).unwrap()
+      let transform_task = @strategy.graph_stage_operation_task(
+        graph, 2, transform_step,
+      ).unwrap()
+      let (bridge_ops, bridge, bridge_material) = run_local_managed_carrier_test_task(
+        installed,
+        run,
+        bridge_task,
+        [@local_driver.local_managed_relation_output(values)],
+        [values_rows],
+        obligations?=if publication {
+          Some(@strategy.captured_next_managed_obligations(run, 10).unwrap())
+        } else {
+          None
+        },
+      )
+      let (transform_ops, transform, material) = run_local_managed_carrier_test_task(
+        installed,
+        run,
+        transform_task,
+        [@local_driver.local_managed_carrier_output(bridge, bridge_material)],
+        [],
+        obligations?=if publication {
+          Some(@strategy.captured_next_managed_obligations(run, 10).unwrap())
+        } else {
+          None
+        },
+      )
+      Some(
+        (
+          bridge_task, bridge_ops, transform_task, transform_ops, transform, material,
+        ),
+      )
+    }
+    let carrier_inputs = match carrier {
+      Some((_, _, _, _, transform, material)) => [(transform, material)]
+      None => []
+    }
     let events_live = Ref(true)
     let event_obligations = if publication {
       Some(@strategy.captured_next_managed_obligations(run, 10).unwrap())
@@ -2639,13 +2689,22 @@ test "standard Host runs registered bounded Events provider" {
     let (events_ops, events) = run_local_managed_test_task(
       installed,
       run,
-      2,
-      [values],
-      [values_rows],
-      2,
+      event_task,
+      if relation_input {
+        [values]
+      } else {
+        []
+      },
+      if relation_input {
+        [values_rows]
+      } else {
+        []
+      },
+      event_task,
       events_live,
       obligations?=event_obligations,
-      require_provider=variant.has_prefix("session"),
+      require_provider=relation_input,
+      carrier_inputs~,
     )
     // Settlement performed one real cleanup poll, which returned false.
     // Completion preserves the scratch reservation until the explicit retry.
@@ -2732,10 +2791,10 @@ test "standard Host runs registered bounded Events provider" {
     let (first_ops, first) = run_local_managed_test_task(
       installed,
       run,
-      3,
+      first_task,
       [events],
       [event_rows],
-      3,
+      first_task,
       first_live,
       obligations?=if publication {
         Some(@strategy.captured_next_managed_obligations(run, 10).unwrap())
@@ -2747,10 +2806,10 @@ test "standard Host runs registered bounded Events provider" {
     let (second_ops, second) = run_local_managed_test_task(
       installed,
       run,
-      4,
+      second_task,
       [events],
       [event_rows],
-      4,
+      second_task,
       second_live,
       obligations?=if publication {
         Some(@strategy.captured_next_managed_obligations(run, 10).unwrap())
@@ -2762,7 +2821,7 @@ test "standard Host runs registered bounded Events provider" {
     assert_eq(local_managed_test_rows(second_ops).length(), expected_rows)
 
     first_live.val = false
-    @strategy.close_captured_task_output(run, 3)
+    @strategy.close_captured_task_output(run, first_task)
     (first_ops.close)()
     (first_ops.cleanup_refresh)() |> ignore
     assert_false(@execution.managed_completed_output_available(first))
@@ -2770,13 +2829,22 @@ test "standard Host runs registered bounded Events provider" {
     assert_true(@execution.managed_completed_output_available(events))
 
     second_live.val = false
-    @strategy.close_captured_task_output(run, 4)
+    @strategy.close_captured_task_output(run, second_task)
     (second_ops.close)()
     (second_ops.cleanup_refresh)() |> ignore
     events_live.val = false
-    @strategy.close_captured_task_output(run, 2)
+    @strategy.close_captured_task_output(run, event_task)
     (events_ops.close)()
     assert_true((events_ops.cleanup_refresh)())
+    if carrier
+      is Some((bridge_task, bridge_ops, transform_task, transform_ops, _, _)) {
+      @strategy.close_captured_task_output(run, transform_task)
+      (transform_ops.close)()
+      assert_true((transform_ops.cleanup_refresh)())
+      @strategy.close_captured_task_output(run, bridge_task)
+      (bridge_ops.close)()
+      assert_true((bridge_ops.cleanup_refresh)())
+    }
     assert_eq(cleanup_attempts.val, 2)
     values_live.val = false
     @strategy.close_captured_task_output(run, 1)

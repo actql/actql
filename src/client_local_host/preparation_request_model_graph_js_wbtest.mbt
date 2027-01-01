@@ -981,9 +981,14 @@ test "a supplied Values stage keeps its original Model and terminal Content thro
   ).unwrap()
   assert_eq(slot, 0)
   assert_true(physical_equal(original, f.graph))
+  let checked = @publication_host.prepared_client_graph(f.prepared)
+  let task = @strategy.graph_stage_operation_task(checked, 1, 2).unwrap()
   assert_eq(
     @publication_host.client_infer_occurrence_coordinates(f.occurrence),
-    (1, 1, 2),
+    (task, 1, 2),
+  )
+  assert_true(
+    @strategy.graph_task_interval(checked, task).unwrap().execution is ModelTask,
   )
   let ports : ClientTerminalModelContentPorts = {
     physical: {
@@ -2556,19 +2561,38 @@ test "Request acquired Node Model binds original provider and physical Plan on t
 }
 
 ///|
+fn model_input_fixture_accepts(
+  original : @execution.GeneratedSequence,
+  candidate : @execution.GeneratedSequence,
+) -> Bool {
+  guard @execution.generated_sequence_step_at(original, 0)
+    is Some(@lower.InferBoundary(step)) else {
+    return false
+  }
+  physical_equal(
+    @execution.generated_sequence_owner(original),
+    @execution.generated_sequence_owner(candidate),
+  ) &&
+  @execution.generated_sequence_step_count(original) == 1 &&
+  @execution.generated_sequence_step_count(candidate) == 1 &&
+  @execution.generated_sequence_step_index_at(candidate, 0) == Some(step) &&
+  @execution.generated_sequence_step_at(candidate, 0)
+  is Some(@lower.InferBoundary(actual)) &&
+  actual == step
+}
+
+///|
 fn model_input_fixture_component(
   _index : Int32,
   capacity : @execution.ExecutionCapacity,
-  _prefix : @execution.GeneratedSequence,
+  prefix : @execution.GeneratedSequence,
   _suffix : @execution.GeneratedSequence?,
 ) -> @local.ManagedProvider {
-  @local.managed_provider_with_inputs(_ => false, _ => Some(capacity), (
-    _,
-    _,
-    _,
-    _,
-    _,
-  ) => Err(@connector.ComputeUnsupported))
+  @local.managed_provider_with_inputs(
+    candidate => model_input_fixture_accepts(prefix, candidate),
+    _ => Some(capacity),
+    (_, _, _, _, _) => Err(@connector.ComputeUnsupported),
+  )
 }
 
 ///|
@@ -4798,13 +4822,7 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
       _ => [],
       (index, extent, prefix, _) => {
         recovered_prefix.val = Some((index, prefix))
-        @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
-          _,
-          _,
-          _,
-          _,
-          _,
-        ) => Err(@connector.ComputeUnsupported))
+        model_input_fixture_component(index, extent, prefix, None)
       },
       { occurrences, sources: [Whole(restored_capacity, snapshot)], },
     )
@@ -5152,11 +5170,10 @@ test "plain Model component factory receives the already backed original input b
       calls.val += 1
       captured.val = Some(prefix)
       // No physical execution can be started by this fixture component.
-      @local.managed_provider_with_inputs(
-        _ => suffix is None,
-        _ => Some(capacity),
-        (_, _, _, _, _) => Err(@connector.ComputeUnsupported),
-      )
+      if suffix is Some(_) {
+        abort("expected an isolated Model Task")
+      }
+      model_input_fixture_component(index, capacity, prefix, suffix)
     },
   )
   assert_eq(calls.val, 1)
@@ -5240,13 +5257,9 @@ test "two Source singleton Model component keeps its backed original prefix and 
         calls.val += 1
         prefix.val = Some(original_prefix)
         suffix.val = original_suffix
-        @local.managed_provider_with_inputs(_ => false, _ => Some(capacity), (
-          _,
-          _,
-          _,
-          _,
-          _,
-        ) => Err(@connector.ComputeUnsupported))
+        model_input_fixture_component(
+          index, capacity, original_prefix, original_suffix,
+        )
       },
     )
     assert_eq(calls.val, 1)
@@ -5498,7 +5511,7 @@ test "multiple Model graphs retain complete original order on one Request compil
     true,
     0,
     _ => [],
-    components_factory=(index, extent, _, _) => {
+    components_factory=(index, extent, prefix, suffix) => {
       let during = @resources.preparation_capacity_working_extents(
         capacity, input,
       ).unwrap()
@@ -5506,13 +5519,7 @@ test "multiple Model graphs retain complete original order on one Request compil
         during.0 > before_module.0 &&
         during.1 > before_module.1
       entries.push(index)
-      @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
-        _,
-        _,
-        _,
-        _,
-        _,
-      ) => Err(@connector.ComputeUnsupported))
+      model_input_fixture_component(index, extent, prefix, suffix)
     },
     terminal_content=None,
   )
@@ -5621,15 +5628,9 @@ fn request_two_model_plan_fixture(
     true,
     0,
     _ => [],
-    components_factory=(index, extent, _, _) => {
+    components_factory=(index, extent, prefix, suffix) => {
       module_entries.push(index)
-      @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
-        _,
-        _,
-        _,
-        _,
-        _,
-      ) => Err(@connector.ComputeUnsupported))
+      model_input_fixture_component(index, extent, prefix, suffix)
     },
     terminal_content~,
   )
@@ -7090,15 +7091,9 @@ fn request_captured_models_original_case(
         [Some(provider), Some(provider)]
       }),
       whole_sources~,
-      components_factory=(index, extent, _, _) => {
+      components_factory=(index, extent, prefix, suffix) => {
         entries.push(index)
-        @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
-          _,
-          _,
-          _,
-          _,
-          _,
-        ) => Err(@connector.ComputeUnsupported))
+        model_input_fixture_component(index, extent, prefix, suffix)
       },
     ),
   ) catch {
@@ -7573,15 +7568,7 @@ fn request_captured_models_original_case(
       scopes,
       0,
       _ => [],
-      (_, extent, _, _) => {
-        @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
-          _,
-          _,
-          _,
-          _,
-          _,
-        ) => Err(@connector.ComputeUnsupported))
-      },
+      model_input_fixture_component,
       {
         occurrences,
         sources: snapshots.mapi((index, snapshot) => {
@@ -7731,20 +7718,18 @@ test "captured reusable inputs retain one owner and fund only missing import cop
     false,
     0,
     _ => [],
-    components_factory=(index, capacity, _, _) => {
+    components_factory=(index, capacity, prefix, _) => {
       guard index == 0 else {
         abort("expected the first checked Model component")
       }
-      @local.managed_provider_with_inputs(_ => true, _ => Some(capacity), (
-        _,
-        _,
-        _,
-        _,
-        _,
-      ) => {
-        starts.val += 1
-        Err(@connector.ComputeUnsupported)
-      })
+      @local.managed_provider_with_inputs(
+        candidate => model_input_fixture_accepts(prefix, candidate),
+        _ => Some(capacity),
+        (_, _, _, _, _) => {
+          starts.val += 1
+          Err(@connector.ComputeUnsupported)
+        },
+      )
     },
   )
   let plan = prepare_installed_mock_model_capture_plan_binding(
@@ -7937,20 +7922,18 @@ test "captured unavailable originals receive no missing-copy credit or provider 
     false,
     0,
     _ => [],
-    components_factory=(index, capacity, _, _) => {
+    components_factory=(index, capacity, prefix, _) => {
       guard index == 0 else {
         abort("expected the first checked Model component")
       }
-      @local.managed_provider_with_inputs(_ => true, _ => Some(capacity), (
-        _,
-        _,
-        _,
-        _,
-        _,
-      ) => {
-        starts.val += 1
-        Err(@connector.ComputeUnsupported)
-      })
+      @local.managed_provider_with_inputs(
+        candidate => model_input_fixture_accepts(prefix, candidate),
+        _ => Some(capacity),
+        (_, _, _, _, _) => {
+          starts.val += 1
+          Err(@connector.ComputeUnsupported)
+        },
+      )
     },
   )
   let plan = prepare_installed_mock_model_capture_plan_binding(
