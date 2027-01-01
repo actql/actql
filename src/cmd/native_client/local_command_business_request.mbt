@@ -2,6 +2,58 @@
 let native_request_manifests : @run_host.ClientCompilationManifests = @local_host.native_local_request_compilation_manifests()
 
 ///|
+priv enum LocalCommandRequestRead {
+  CommandJournalRead(@local_host.NativeLocalJournalCapture)
+  CommandConfigurationRead(@local_filesystem.Root)
+}
+
+///|
+fn LocalCommandRequestRead::is_current(
+  self : Self,
+  command : LocalCommandPreparationOriginal,
+) -> Bool {
+  match self {
+    CommandJournalRead(capture) =>
+      command.journal is Some(original) &&
+      physical_equal(original, capture) &&
+      command.journal_read_open
+    CommandConfigurationRead(root) =>
+      command.selected_root is Some(original) &&
+      physical_equal(original, root) &&
+      command.journal is None &&
+      command.phase_open
+  }
+}
+
+///|
+fn LocalCommandRequestRead::suspend(
+  self : Self,
+  command : LocalCommandPreparationOriginal,
+) -> Result[Unit, LocalCommandPreparationIssue] {
+  match self {
+    CommandJournalRead(capture) =>
+      capture
+      .suspend_original_read_for_preparation()
+      .map_err(issue => CommandAdoption(issue))
+    CommandConfigurationRead(_) => command.leave()
+  }
+}
+
+///|
+fn LocalCommandRequestRead::resume_read(
+  self : Self,
+  command : LocalCommandPreparationOriginal,
+) -> Result[Unit, LocalCommandPreparationIssue] {
+  match self {
+    CommandJournalRead(capture) =>
+      capture
+      .resume_original_read_after_preparation()
+      .map_err(issue => CommandAdoption(issue))
+    CommandConfigurationRead(_) => command.enter()
+  }
+}
+
+///|
 // Borrow only this retained execution while the original Journal Read is
 // suspended. Keep the attempted entry before it can fail. A primary callback
 // refusal never becomes success because the original scope return succeeded.
@@ -10,59 +62,57 @@ fn[T] LocalCommandPreparationOriginal::with_business_request(
   capture : @local_host.NativeLocalJournalCapture,
   callback : () -> T raise ClientStop,
 ) -> T raise ClientStop {
+  self.with_business_request_read(CommandJournalRead(capture), callback)
+}
+
+///|
+fn[T] LocalCommandPreparationOriginal::with_business_request_read(
+  self : LocalCommandPreparationOriginal,
+  boundary : LocalCommandRequestRead,
+  callback : () -> T raise ClientStop,
+) -> T raise ClientStop {
   guard self.host is Some(host) &&
     self.business is Some(business) &&
-    self.journal is Some(original) &&
-    physical_equal(original, capture) &&
+    boundary.is_current(self) &&
     business.execution is Some(execution) &&
     !business.active &&
     !self.closing &&
     !self.closed else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let borrowed = capture.with_original_request_execution(
-    () => {
-      business.active = true
-      host.enter_domain_retained_execution(execution)
-    },
-    () => {
-      // Keep only the parent's scalar history across its callback.
-      let observation = if self.extent_diagnostics {
-        business.request_parent.map(parent => {
-          (parent, @local_values.request_preparation_work_calls(parent))
-        })
-      } else {
-        None
-      }
-      let result = Ok(callback()) catch { ClientStop(message) => Err(message) }
-      if observation is Some((parent, before)) {
-        record_request_work_delta(
-          before,
-          @local_values.request_preparation_work_calls(parent),
-        )
-      }
-      result
-    },
-    () => {
-      host
-      .leave_domain_retained_execution(execution)
-      .map(_ => business.active = false)
-    },
+  command_preparation_result(
+    boundary.suspend(self),
+    stage=Some("request-suspend"),
   )
-  let (prepared, returned) = match borrowed {
-    Ok(value) => value
-    Err(issue) => {
-      let stage = match issue {
-        SuspendPreparation(_) => "request-suspend"
-        _ => "request-enter"
-      }
-      command_preparation_result(
-        Err(local_original_request_preparation_issue(issue)),
-        stage=Some(stage),
-      )
-    }
+  business.active = true
+  command_preparation_result(
+    host
+    .enter_domain_retained_execution(execution)
+    .map_err(issue => CommandRetainedExecution(issue)),
+    stage=Some("request-enter"),
+  )
+  // Keep only the parent's scalar history across its callback.
+  let observation = if self.extent_diagnostics {
+    business.request_parent.map(parent => {
+      (parent, @local_values.request_preparation_work_calls(parent))
+    })
+  } else {
+    None
   }
-  let returned = returned.map_err(local_original_request_preparation_issue)
+  let prepared = Ok(callback()) catch { ClientStop(message) => Err(message) }
+  if observation is Some((parent, before)) {
+    record_request_work_delta(
+      before,
+      @local_values.request_preparation_work_calls(parent),
+    )
+  }
+  let returned = host
+    .leave_domain_retained_execution(execution)
+    .map_err(issue => CommandRetainedExecution(issue))
+    .bind(_ => {
+      business.active = false
+      boundary.resume_read(self)
+    })
   match prepared {
     Err(message) => {
       self.retain_primary(CommandApplication(message))
@@ -97,6 +147,14 @@ fn LocalCommandPreparationOriginal::begin_business_request(
   self : LocalCommandPreparationOriginal,
   capture : @local_host.NativeLocalJournalCapture,
 ) -> Unit raise ClientStop {
+  self.begin_business_request_read(CommandJournalRead(capture))
+}
+
+///|
+fn LocalCommandPreparationOriginal::begin_business_request_read(
+  self : LocalCommandPreparationOriginal,
+  boundary : LocalCommandRequestRead,
+) -> Unit raise ClientStop {
   guard self.business is Some(business) &&
     business.request_input is Some(input) &&
     business.request_initial is Some(initial) &&
@@ -104,8 +162,7 @@ fn LocalCommandPreparationOriginal::begin_business_request(
     business.request_parent is None &&
     business.execution is Some(_) &&
     !business.active &&
-    self.journal is Some(original) &&
-    physical_equal(original, capture) &&
+    boundary.is_current(self) &&
     !self.closing &&
     !self.closed else {
     stop("LocalBusinessOriginalUnavailable")
@@ -114,9 +171,7 @@ fn LocalCommandPreparationOriginal::begin_business_request(
   // only this fixed entrance in the existing outer initialization lifetime,
   // while the SAME original Journal Read is suspended. No payload runs here.
   command_preparation_result(
-    capture
-    .suspend_original_read_for_preparation()
-    .map_err(issue => CommandAdoption(issue)),
+    boundary.suspend(self),
     stage=Some("request-control-suspend"),
   )
   let prepared = @local_values.begin_backed_request_preparation(
@@ -130,9 +185,7 @@ fn LocalCommandPreparationOriginal::begin_business_request(
   if prepared is Ok(parent) {
     business.request_parent = Some(parent)
   }
-  let resumed = capture
-    .resume_original_read_after_preparation()
-    .map_err(issue => CommandAdoption(issue))
+  let resumed = boundary.resume_read(self)
   match prepared {
     Err(issue) => {
       self.retain_primary(CommandRequestPreparation(issue))

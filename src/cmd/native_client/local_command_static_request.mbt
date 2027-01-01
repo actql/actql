@@ -15,6 +15,55 @@ fn native_static_explanation_value(
 }
 
 ///|
+fn native_project_prepared_static_view(
+  parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
+  producer : LocalCommandBusinessInput,
+  presentation : @local_values.ClientRequestStaticPresentation,
+  infers : Array[@run_host.ClientInferPlanGraph],
+  model_content_policy_wire : String?,
+) -> String raise ClientStop {
+  let policy = @local_values.client_local_preparation_initial_limits(
+    @local_values.client_local_resource_policy(),
+  ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
+  let result = @local_values.request_prepared_static_view(
+    parent,
+    producer,
+    native_request_manifests,
+    presentation,
+    {
+      limits: (65536, 8192, 64),
+      max_work: policy.planning_work,
+      model_content_policy_wire,
+      infers,
+      debug_entry_installed: false,
+    },
+  )
+  match presentation {
+    StaticExplanation(_, _) => native_static_explanation_value(result)
+    StaticPlan(_) =>
+      match result {
+        Ok(value) => value
+        Err(issue) =>
+          local_stop_submitted_preparation(
+            @local_host.Request(issue.plan_terminal_issue()),
+          )
+      }
+  }
+}
+
+///|
+fn native_plain_explain_reply(
+  view : String,
+  arguments : @argparse.Matches,
+) -> String raise ClientStop {
+  local_explain_reply(
+    view,
+    arguments.flags.get("json").unwrap_or(false),
+    verbose=arguments.flags.get("verbose").unwrap_or(false),
+  )
+}
+
+///|
 fn LocalCommandPreparationOriginal::check_original_request(
   self : Self,
   host : @local_host.NativeLocalHostConnection,
@@ -115,6 +164,27 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
   child : @argparse.Matches,
   configuration : LocalCommandConfiguration,
 ) -> LocalCheckInput raise ClientStop {
+  self.prepare_static_request_read(
+    CommandJournalRead(capture),
+    root,
+    child,
+    configuration.run_original.map(original => {
+      match original {
+        OperatorRun(run) => run.installation
+        SdkRun(_, _, installation, _) => installation
+      }
+    }),
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::prepare_static_request_read(
+  self : LocalCommandPreparationOriginal,
+  boundary : LocalCommandRequestRead,
+  root : String,
+  child : @argparse.Matches,
+  installation : LocalRunInstallation?,
+) -> LocalCheckInput raise ClientStop {
   let producer : LocalCommandBusinessInput = {
     root,
     operation: "check",
@@ -122,19 +192,14 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
     retained_intent: None,
   }
   command_preparation_result(
-    self.prepare_business_request_capacity(
-      capture,
+    self.prepare_business_request_capacity_read(
+      boundary,
       producer,
-      installation=configuration.run_original.map(original => {
-        match original {
-          OperatorRun(run) => run.installation
-          SdkRun(_, _, installation, _) => installation
-        }
-      }),
+      installation~,
     ),
   )
-  self.begin_business_request(capture)
-  self.with_business_request(capture, () => {
+  self.begin_business_request_read(boundary)
+  self.with_business_request_read(boundary, () => {
     let source = native_program_source("check", child)
     let format = @frontend.select_format(source.format).unwrap_or_else(() => {
       stop("UnsupportedLocalSourceFormat")
@@ -158,6 +223,52 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
       declarations,
       parameters,
     }
+  })
+}
+
+///|
+fn LocalCommandPreparationOriginal::explain_from_configuration(
+  self : LocalCommandPreparationOriginal,
+  selected_root : @local_filesystem.Root,
+  root : String,
+  child : @argparse.Matches,
+  environment : @checked.CheckEnvironment,
+) -> String raise ClientStop {
+  let boundary = CommandConfigurationRead(selected_root)
+  let input = self.prepare_static_request_read(boundary, root, child, None)
+  guard self.business is Some(business) &&
+    business.request_input is Some(producer) &&
+    business.request_parent is Some(parent) else {
+    stop("LocalRequestPreparationUnavailable")
+  }
+  self.with_business_request_read(boundary, () => {
+    let (publication, _) = @local_host.native_local_request_source_publication(
+      environment,
+      None,
+    ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
+    ignore(
+      @local_values.prepare_request_static_document(
+        parent,
+        producer,
+        input.document,
+        input.format,
+        input.parameters,
+        input.declarations,
+        environment,
+        publication,
+      ) catch {
+        StaticDocumentCheck(issue) | StaticDocumentCompilation(issue) =>
+          local_stop_submitted_preparation(@local_host.Request(issue))
+      },
+    )
+    let view = native_project_prepared_static_view(
+      parent,
+      producer,
+      StaticPlan(InspectUnavailable),
+      [],
+      None,
+    )
+    native_plain_explain_reply(view, producer.arguments)
   })
 }
 
@@ -407,9 +518,9 @@ fn LocalCheckContext::project_request(
   } else {
     Some(self.observation(input, publication_wire, namespace_evidence~))
   }
-  let checked = original.with_business_request(capture, () => {
-    Ok(
-      @local_values.prepare_request_native_document_check(
+  let (checked, static_plan) = if explain {
+    let kind = original.with_business_request(capture, () => {
+      @local_values.prepare_request_static_document(
         parent,
         producer,
         input.document,
@@ -418,34 +529,37 @@ fn LocalCheckContext::project_request(
         input.declarations,
         self.environment,
         publication,
-        static_check=!explain,
-      ),
-    ) catch {
-      issue => Err(issue)
-    }
-  })
-  let static_plan = if explain {
-    match checked {
-      Err(issue) => local_stop_submitted_preparation(@local_host.Request(issue))
-      Ok(_) => ()
-    }
-    let kind = original.with_business_request(capture, () => {
-      @local_values.finish_request_checked_computation(
-        parent,
-        producer,
-        self.environment,
-        publication,
       ) catch {
-        issue => local_stop_submitted_preparation(@local_host.Request(issue))
+        StaticDocumentCheck(issue) | StaticDocumentCompilation(issue) =>
+          local_stop_submitted_preparation(@local_host.Request(issue))
       }
     })
-    Some(
-      self.prepare_static_model_graphs(
-        original, capture, configuration, kind, installed_contracts,
+    (
+      Ok(()),
+      Some(
+        self.prepare_static_model_graphs(
+          original, capture, configuration, kind, installed_contracts,
+        ),
       ),
     )
   } else {
-    None
+    let checked = original.with_business_request(capture, () => {
+      Ok(
+        @local_values.prepare_request_native_document_check(
+          parent,
+          producer,
+          input.document,
+          input.format,
+          input.parameters,
+          input.declarations,
+          self.environment,
+          publication,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
+    })
+    (checked, None)
   }
   let model_installed = !explain &&
     checked is Ok(_) &&
@@ -463,9 +577,6 @@ fn LocalCheckContext::project_request(
   let report = original.with_business_request(capture, () => {
     if static_plan is Some(infers) {
       // The original Journal Read stays suspended during compiler work.
-      let policy = @local_values.client_local_preparation_initial_limits(
-        @local_values.client_local_resource_policy(),
-      ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
       let presentation : @local_values.ClientRequestStaticPresentation = if explanation_current
         is Some(_) {
         StaticExplanation(
@@ -475,30 +586,9 @@ fn LocalCheckContext::project_request(
       } else {
         StaticPlan(InspectUnavailable)
       }
-      let result = @local_values.request_prepared_static_view(
-        parent,
-        producer,
-        native_request_manifests,
-        presentation,
-        {
-          limits: (65536, 8192, 64),
-          max_work: policy.planning_work,
-          model_content_policy_wire,
-          infers,
-          debug_entry_installed: false,
-        },
+      let view = native_project_prepared_static_view(
+        parent, producer, presentation, infers, model_content_policy_wire,
       )
-      let view = match presentation {
-        StaticExplanation(_, _) => native_static_explanation_value(result)
-        StaticPlan(_) =>
-          match result {
-            Ok(value) => value
-            Err(issue) =>
-              local_stop_submitted_preparation(
-                @local_host.Request(issue.plan_terminal_issue()),
-              )
-          }
-      }
       if business.request_body is Some(body) {
         @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {
             stop("LocalRequestBodyReturnPending")
@@ -510,11 +600,7 @@ fn LocalCheckContext::project_request(
       if explanation_current is Some(_) {
         return view
       }
-      return local_explain_reply(
-        view,
-        producer.arguments.flags.get("json").unwrap_or(false),
-        verbose=producer.arguments.flags.get("verbose").unwrap_or(false),
-      )
+      return native_plain_explain_reply(view, producer.arguments)
     }
     match
       @local_values.project_local_bound_check(

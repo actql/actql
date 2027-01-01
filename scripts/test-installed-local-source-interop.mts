@@ -3550,7 +3550,32 @@ async function checkLocalSourceRegistrationVisibility() {
     const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
     child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
       'adopt', '--json'], root, env, 'adopt-local-' + action);
-    if (canRead) await checkPublicCliDiagnostics({cli, root, sourceDirectory, journal, env}, child);
+    if (canRead) {
+      await checkPublicCliDiagnostics({cli, root, sourceDirectory, journal, env}, child);
+      const standalone = join(root, 'standalone-explain');
+      await mkdir(standalone);
+      const {version, native: {check_environment}} =
+        JSON.parse(await readFile(join(sourceDirectory, 'config.json'), 'utf8'));
+      await writeFile(join(standalone, 'config.json'), canonicalText({version, native: {check_environment}}));
+      await writeFile(join(standalone, check_environment.file), await readFile(join(sourceDirectory, check_environment.file)));
+      await writeFile(join(standalone, 'constant.sql'), 'SELECT 42 AS n');
+      const args = [cli, '--mode', 'local', '--config-root', standalone, '--config-file', 'config.json',
+        'explain', '--format', 'sql', '--program-file', 'constant.sql'];
+      const text = child(args, standalone, env, 'standalone-explain-text');
+      assert.match(text.stdout, /Run: not started by EXPLAIN\nProvider I\/O: 0/u);
+      const {version: planVersion, provider_io, compiled_plan_cid} =
+        JSON.parse(child([...args, '--json'], standalone, env, 'standalone-explain-json').stdout);
+      assert.equal(planVersion, 'actql-plan-view/0.1');
+      assert.equal(provider_io, 0);
+      assert.match(compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
+      await writeFile(join(standalone, 'source.sql'), 'SELECT id FROM fixture.records');
+      const source = child([...args.slice(0, -1), 'source.sql', '--json'],
+        standalone, env, 'standalone-explain-unadopted-source', 1);
+      assert.equal(source.stdout.trim(), '');
+      assert.match(source.stderr, /ACTQL_E_PREPARATION_FAILED/u);
+      assert.deepEqual((await readdir(standalone)).sort(),
+        ['config.json', 'constant.sql', 'source.sql', check_environment.file].sort());
+    }
     for (const file of sourceFiles) await rename(file, file + '.withheld');
     const args = [cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json'];
     const file = join(sourceDirectory, 'protected-alias.sql');

@@ -11,6 +11,14 @@ fn local_host_settings(
 ) -> LocalHostSettings raise ClientStop {
   native_timing_count(27)
   let cursor = local_host_settings_cursor(text)
+  local_host_settings_from_original(cursor, configuration_name)
+}
+
+///|
+fn local_host_settings_from_original(
+  cursor : @decode.Cursor,
+  configuration_name : String,
+) -> LocalHostSettings raise ClientStop {
   let failure = Ref(None)
   @local_host.admit_native_local_operator_settings(
     cursor,
@@ -95,7 +103,26 @@ async fn execute_native_local_adoption(
     Some(configured) => configured
     None => {
       let body = local_host_configuration_text_file(root, name)
-      (body, local_host_settings(body, configuration_name=name))
+      native_timing_count(27)
+      let cursor = local_host_settings_cursor(body)
+      if operation == "explain" && optional(child, "run") is None {
+        let selection = @local_host.native_local_check_environment_only(cursor) catch {
+          @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
+        }
+        if selection is Some((environment_file, evidence_cid)) {
+          if native_static_explanation_selected(child) {
+            stop("LocalRunStateReadAuthorizationDenied")
+          }
+          let environment = local_admitted_check_environment(
+            local_host_configuration_text_file(root, environment_file),
+            evidence_cid,
+          ).unwrap_or_else(() => stop("InvalidLocalCheckEnvironment"))
+          return original.explain_from_configuration(
+            selected_root, input_root, child, environment,
+          )
+        }
+      }
+      (body, local_host_settings_from_original(cursor, name))
     }
   }
   if local_project_explicit_operator_selected(matches) {

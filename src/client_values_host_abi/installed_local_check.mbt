@@ -549,29 +549,32 @@ fn InstalledLocalCheckWork::run(
         input.declarations,
         environment,
         publication,
-        static_check=static_read is None,
       ),
     ) catch {
       issue => Err(issue)
     }
   }
   if static_read is Some(read) {
-    match check_document() {
-      Ok(_) => ()
-      Err(issue) =>
+    let (bytes, nodes, depth) = read.limits
+    let manifests = @installed_host.native_local_request_compilation_manifests()
+    let kind = @client.prepare_request_static_document(
+      parent,
+      input,
+      input.document,
+      input.format,
+      input.parameters,
+      input.declarations,
+      environment,
+      publication,
+    ) catch {
+      StaticDocumentCheck(issue) =>
         return Err(
           installed_plan_refusal(
             issue,
             installed_static_read_request_issue(read.explanation),
           ),
         )
-    }
-    let (bytes, nodes, depth) = read.limits
-    let manifests = @installed_host.native_local_request_compilation_manifests()
-    let kind = @client.finish_request_checked_computation(
-      parent, input, environment, publication,
-    ) catch {
-      issue =>
+      StaticDocumentCompilation(issue) =>
         return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
     }
     let infers = match

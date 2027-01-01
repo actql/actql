@@ -60,6 +60,45 @@ fn[I] reserve_request_native_document_read(
 /// The ordinary static Native caller's SAME Request. Parameters are admitted
 /// first, once; JSON/YAML Program and SQL/Pipe Query retain their original
 /// parser/checker failures. No intent, compiler, Run or Plan is issued here.
+
+///|
+pub(all) suberror ClientStaticDocumentIssue {
+  StaticDocumentCheck(ClientRequestTerminalIssue)
+  StaticDocumentCompilation(ClientRequestTerminalIssue)
+}
+
+///|
+/// Static readers check and compile within the same retained Request. Keep
+/// the issue's phase for the existing CLI and SDK diagnostics.
+pub fn[I] prepare_request_static_document(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  document : String,
+  format : @frontend.Format,
+  parameters : String?,
+  declarations : String?,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+) -> ClientRequestComputationKind raise ClientStaticDocumentIssue {
+  prepare_request_native_document_check(
+    owner,
+    input,
+    document,
+    format,
+    parameters,
+    declarations,
+    environment,
+    publication,
+    static_check=false,
+  ) catch {
+    issue => raise StaticDocumentCheck(issue)
+  }
+  finish_request_checked_computation(owner, input, environment, publication) catch {
+    issue => raise StaticDocumentCompilation(issue)
+  }
+}
+
+///|
 pub fn[I] prepare_request_native_document_check(
   owner : ClientRequestPreparation[I],
   input : I,

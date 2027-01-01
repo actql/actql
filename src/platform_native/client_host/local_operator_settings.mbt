@@ -292,10 +292,43 @@ pub fn native_local_check_environment_selection(
   guard @decode.lookup(native, "check_environment") is Some(environment) else {
     operator_settings_stop("InvalidLocalConfiguration")
   }
+  local_check_environment_original(environment)
+}
+
+///|
+/// Classify the exact admitted configuration body, before choosing any
+/// installed Source or Store. A configuration-only input supplies no ports.
+pub fn native_local_check_environment_only(
+  root : @decode.Cursor,
+) -> (String, String)? raise NativeLocalOperatorSettingsIssue {
+  guard @decode.closed_object(root, ["version", "native"]) is Ok(object) &&
+    @decode.lookup(object, "native") is Some(native) &&
+    @decode.closed_object(native, ["check_environment"]) is Ok(fields) &&
+    @decode.lookup(fields, "check_environment") is Some(environment) else {
+    return None
+  }
+  let version = @decode.lookup(object, "version").bind(value => {
+    @decode.text(value).to_option()
+  })
+  guard version == Some("actql-config/0.1") else {
+    operator_settings_stop("InvalidLocalConfiguration")
+  }
+  Some(local_check_environment_original(environment))
+}
+
+///|
+fn local_check_environment_original(
+  environment : @decode.Cursor,
+) -> (String, String) raise NativeLocalOperatorSettingsIssue {
   let environment = local_check_environment_fields(environment)
-  guard text_field(environment, "file") is Some(file) &&
+  let text_field = name => {
+    @decode.lookup(environment, name).bind(value => {
+      @decode.text(value).to_option()
+    })
+  }
+  guard text_field("file") is Some(file) &&
     !file.is_empty() &&
-    text_field(environment, "evidence_bundle_cid") is Some(cid) else {
+    text_field("evidence_bundle_cid") is Some(cid) else {
     operator_settings_stop("InvalidLocalConfiguration")
   }
   (file, cid)

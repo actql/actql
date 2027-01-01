@@ -109,7 +109,9 @@ separate closed `actql-effectful-static-plan-view/0.1` for checked Effect input.
 admitted.
 
 Both the adopted Project and an explicit operator configuration use the same
-installed preparation for source-level explanations. The Effect envelope retains the
+Request preparation for source-level explanations. An explicit configuration
+with only a Check Environment supplies no adopted connections. It can return
+a plain or JSON PlanView without opening a Source or Store. The Effect envelope retains the
 original computation Plan/map and declared unit/member facts; that component is
 not a full physical Effect DAG. Mapping targets, Command Resource kinds and
 Result/Table inputs remain declarations. Actual targets/values and current

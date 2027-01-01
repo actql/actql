@@ -23,10 +23,24 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
   installation~ : LocalRunInstallation? = None,
   saved_computation~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
+  self.prepare_business_request_capacity_read(
+    CommandJournalRead(capture),
+    input,
+    installation~,
+    saved_computation~,
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::prepare_business_request_capacity_read(
+  self : LocalCommandPreparationOriginal,
+  boundary : LocalCommandRequestRead,
+  input : LocalCommandBusinessInput,
+  installation~ : LocalRunInstallation? = None,
+  saved_computation~ : Bool = false,
+) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.host is Some(host) &&
-    self.journal is Some(journal) &&
-    physical_equal(journal, capture) &&
-    self.journal_read_open &&
+    boundary.is_current(self) &&
     self.business is Some(business) &&
     business.selected_profile is None &&
     business.domain is None &&
@@ -77,8 +91,8 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
   native_timing_amount(54, maximum.execution_bytes)
   native_timing_amount(55, selected.retained_bytes)
   native_timing_amount(56, selected.execution_bytes)
-  match capture.suspend_original_read_for_preparation() {
-    Err(issue) => return Err(CommandAdoption(issue))
+  match boundary.suspend(self) {
+    Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   let acquired = try {
@@ -123,9 +137,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
       }
     (Err(issue), _) | (_, Err(issue)) => Err(issue)
   }
-  let resumed = capture
-    .resume_original_read_after_preparation()
-    .map_err(issue => CommandAdoption(issue))
+  let resumed = boundary.resume_read(self)
   match prepared {
     Err(issue) => {
       self.retain_primary(issue)

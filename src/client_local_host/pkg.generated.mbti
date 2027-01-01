@@ -1474,6 +1474,8 @@ pub fn[I] prepare_request_source_free_terminal_module(ClientRequestPreparation[I
 
 pub fn[I] prepare_request_source_input(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, String) -> Result[Unit, ClientRequestPreparationIssue]
 
+pub fn[I] prepare_request_static_document(ClientRequestPreparation[I], I, String, @source_frontend.Format, String?, String?, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment) -> ClientRequestComputationKind raise ClientStaticDocumentIssue
+
 pub fn[I, T] prepare_request_submitted_intent(ClientRequestPreparation[I], I, T, @source_value.JsonDataReader[T]) -> Result[String, ClientRequestPreparationIssue]
 
 pub fn[I] prepare_request_terminal_content_provider(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract), ClientInstalledSequenceContracts, ClientTerminalModelContentPorts) -> ClientInstalledContentProvider raise ClientRequestCapturePlanIssue
@@ -2089,6 +2091,11 @@ pub suberror ClientRequestTerminalIssue {
   QuerySyntax(ClientRequestQuerySyntaxIssue)
   QueryLowering(ClientRequestQueryLoweringIssue)
   QueryWithParameterLimit(ClientRequestTerminalIssue)
+}
+
+pub(all) suberror ClientStaticDocumentIssue {
+  StaticDocumentCheck(ClientRequestTerminalIssue)
+  StaticDocumentCompilation(ClientRequestTerminalIssue)
 }
 
 pub(all) suberror InstalledSourceSettingsIssue {
