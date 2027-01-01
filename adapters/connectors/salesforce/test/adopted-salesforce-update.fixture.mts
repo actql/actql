@@ -87,7 +87,7 @@ async function openUpdateClient(input: UpdateHost, transport: Transport, decide?
 
 type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
   'onQueryRequest' | 'onQuery' | 'onTargetRead' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords'
-  | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'
+  | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply' | 'rateLimitWriteOnce'
   | 'numberFields' | 'numberNativeType' | 'temporalFields' | 'patchFields' | 'writeReplies' | 'multiPicklistFields'
   | 'geolocationFields' | 'addressFields' | 'addressCustom'>;
 type DeclaredFile = Pick<Parameters<typeof writeDeclaredQuerySource>[0], 'connection' | 'sources'>;

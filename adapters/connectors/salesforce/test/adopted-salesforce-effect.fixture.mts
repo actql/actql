@@ -644,10 +644,8 @@ console.log(JSON.stringify({status: 0, result}));
   return {bin, trace};
 }
 
-async function submitSalesforceQueryEffectThroughCli(
-  host: UpdateHost, directory: string, profilePaths: readonly string[], staging: string, document: string,
-  {reviewDenied = true, nonce = 'duckdb-effect-native', siteAcquisition = false} = {},
-): Promise<{kind: 'submit'} & HeldLocalUpdate> {
+async function stageSalesforceLocalCli(directory: string, profilePaths: readonly string[], staging: string) {
+  await mkdir(staging, {mode: 0o700, recursive: true});
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli);
   const {bin, trace} = await stageSalesforceCliCredential(directory, profilePaths);
@@ -658,6 +656,13 @@ async function submitSalesforceQueryEffectThroughCli(
     '--input-root', staging, ...args,
   ], {cwd: staging, timeout: 30_000, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
     PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter)}});
+  return {run, trace};
+}
+
+async function submitSalesforceQueryEffectThroughCli(
+  host: UpdateHost, staging: string, document: string, {run, trace}: Awaited<ReturnType<typeof stageSalesforceLocalCli>>,
+  {reviewDenied = true, nonce = 'duckdb-effect-native', siteAcquisition = false} = {},
+): Promise<{kind: 'submit'} & HeldLocalUpdate> {
   const issued = await run('new-submission', '--request-id', nonce);
   const submissionRef: SubmissionReference = JSON.parse(issued.stdout);
   await writeFile(join(staging, 'native-submission.json'), issued.stdout);
@@ -826,8 +831,8 @@ function registerSalesforceSourceEffectTest(
     const siteQueries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
     const initialGets = org.seen.filter(item => item.method === 'GET').length;
     const original = await (nativeEntry
-      ? submitSalesforceQueryEffectThroughCli(host, directory, [org.profilePath], staging, document,
-        {siteAcquisition: mixed})
+      ? stageSalesforceLocalCli(directory, [org.profilePath], staging).then(cli =>
+        submitSalesforceQueryEffectThroughCli(host, staging, document, cli, {siteAcquisition: mixed}))
       : runLocalUpdateStep({host, kind: 'submit', document, reportTerminal: mixed})).catch(error => {
       if (mixed) t.diagnostic(JSON.stringify({
         siteGets: org.seen.filter(item => item.method === 'GET').length - initialGets,
@@ -2261,10 +2266,11 @@ async function assertRevokedSalesforceApproval(
   assert.equal(fixture.credentialRequests(), credentials + member);
 }
 
-async function holdComposedSalesforceApproval(t: TestContext, transport: Transport, nativeEntry = false) {
+async function holdComposedSalesforceApproval(t: TestContext, transport: Transport, nativeEntry = false,
+    sourceProvider?: UpdateOptions['sourceProvider']) {
   const rows = [{left: 'left-original', right: 'right-original'}];
   const installed = await installAdoptedSalesforceUpdate(t, {
-    create: 'two-sites', effectReviewReaders: [principal], distinctCliAliases: nativeEntry,
+    create: 'two-sites', effectReviewReaders: [principal], distinctCliAliases: nativeEntry, sourceProvider,
   });
   const {members, directory, open} = installed;
   assert.equal(members.length, 2);
@@ -2288,15 +2294,12 @@ async function holdComposedSalesforceApproval(t: TestContext, transport: Transpo
   assert.deepEqual(traffic(), published);
   assert.equal(installed.credentialRequests(), 0);
   const before = await capturedPayloadFiles(directory);
-  const nativeSubmit = nativeEntry ? async (document: string) => {
-    const staging = join(dirname(directory), 'composed-native-input');
-    await mkdir(staging, {mode: 0o700});
-    return submitSalesforceQueryEffectThroughCli(
-      installed.hostInput, directory,
-      members.map(member => join(installed.configurationDirectory, member.installation.site_file)),
-      staging, document, {reviewDenied: false, nonce: 'salesforce-composed-effect'},
-    );
-  } : undefined;
+  const staging = join(dirname(directory), 'composed-native-input');
+  const cli = nativeEntry ? await stageSalesforceLocalCli(directory,
+    members.map(member => join(installed.configurationDirectory, member.installation.site_file)), staging) : undefined;
+  const nativeSubmit = cli === undefined ? undefined : (document: string) =>
+    submitSalesforceQueryEffectThroughCli(installed.hostInput, staging, document, cli,
+      {reviewDenied: false, nonce: 'salesforce-composed-effect'});
   const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-composed-effect', {
     initialTransport: transport, observeRetirement: true,
     valuesProgram: () => JSON.stringify(program),
@@ -2334,10 +2337,107 @@ async function holdComposedSalesforceApproval(t: TestContext, transport: Transpo
   const approved = journal();
   assert.ok(approved.verified);
   assert.deepEqual(approved, {...original, verified: approved.verified});
-  return {fixture, rows, traffic, journal, approved, signed, projection, before};
+  return {fixture, rows, traffic, journal, approved, signed, projection, before, cli, staging};
 }
 
 export function registerSalesforceRecoveryTests() {
+  for (const entry of ['CLI', 'SDK'] as const) {
+    test(`a returned unresolved Salesforce CREATE allows only the other member to write via ${entry} reconcile`,
+      {timeout: 35_000, skip: entry === 'CLI' && !process.env.ACTQL_TEST_NATIVE_LOCAL_CLI}, async t => {
+        const {fixture, cli, staging, journal, projection} = await holdComposedSalesforceApproval(t, 'local',
+          entry === 'CLI', {rateLimitWriteOnce: true});
+        const {directory, hostInput, members, held, run, open} = fixture;
+        const posts = () => members.map(({provider}) =>
+          provider.seen.filter(({method}) => method === 'POST').map(({body}) => JSON.parse(body!)));
+        assert.deepEqual(posts(), [[], []]);
+        assert.deepEqual(journal().receipts, []);
+        const assertUnresolved = (state: RunState) => {
+          assert.equal(state.run_id, held.run_id);
+          assert.equal(state.status, 'needs_reconciliation');
+          assert.deepEqual(state.next_action, {kind: 'reconcile', effects: ['save_0']});
+          assert.equal(state.control?.physical_stop, 'confirmed');
+          assert.equal(state.result_available, false);
+        };
+        const refFile = 'reconcile-run.json';
+        if (cli) await writeFile(join(staging, refFile), JSON.stringify(run.ref), {flag: 'wx'});
+        const cliObservation = async (operation: 'reconcile' | 'status') => {
+          assert(cli);
+          const child = cli.run(operation, '--ref-file', refFile, '--json');
+          const pid = child.child.pid;
+          assert(pid !== undefined && Number.isSafeInteger(pid));
+          const {stdout} = await child;
+          return {state: JSON.parse(stdout) as RunState, pid};
+        };
+        let applicationPid = process.pid;
+        if (entry === 'CLI') {
+          const applied = await cliObservation('reconcile');
+          assertUnresolved(applied.state);
+          applicationPid = applied.pid;
+        } else {
+          const host = await open('local');
+          try {
+            const original = await host.client.attach(run.ref);
+            assert.deepEqual(original.ref, run.ref);
+            assertUnresolved(await original.reconcile({signal: AbortSignal.timeout(12_000)}));
+          } finally {await host.close();}
+        }
+        const originalPosts = [
+          [{External_Key__c: 'left-original', Name: 'left-original'}],
+          [{External_Key__c: 'right-original', Name: 'right-original'}],
+        ];
+        assert.deepEqual(posts(), originalPosts);
+        const receipts = journal().receipts;
+        assert.equal(receipts.length, 1);
+        const [receipt] = receipts;
+        assert.equal(projection.displayed_rows[1].effect_id, 'save_1');
+        assert.equal(receipt.effect_preview_cid, projection.effect_preview_cid);
+        assert.equal(receipt.row_preview_cid, projection.displayed_rows[1].row_preview_cid);
+        const effectEvidence = () => readSourceJournal(directory, db => {
+          assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'")
+            .get()?.count, 0);
+          return db.prepare(`SELECT record_key AS key,
+              json_extract(CAST(body AS TEXT), '$.self_cid') AS cid,
+              json_extract(CAST(body AS TEXT), '$.state') AS state,
+              json_extract(CAST(body AS TEXT), '$.attempt_sequence') AS attempt,
+              json_extract(CAST(body AS TEXT), '$.outcome_receipt_cid') AS receipt
+            FROM actql_records WHERE namespace = 'client_effect_ledger_entries' ORDER BY record_key`).all();
+        });
+        const originalEvidence = effectEvidence();
+        const attempted = originalEvidence.filter(row => row.state !== 'prepared');
+        assert.deepEqual(attempted.map(row => row.state).sort(), ['applied', 'dispatching', 'dispatching', 'unknown']);
+        assert(attempted.every(row => row.attempt === 1));
+        const unknown = attempted.find(row => row.state === 'unknown');
+        assert(unknown);
+        assert.equal(unknown.receipt, null);
+        assert.equal(attempted.find(row => row.state === 'applied')?.receipt, receipt.receipt_cid);
+        const secondDispatch = attempted.find(row => row.cid === receipt.dispatch_entry_cid);
+        assert.equal(secondDispatch?.state, 'dispatching');
+        // The companion key links each append to the preceding global ledger
+        // entry. The sibling dispatch must follow the first durable Unknown.
+        const byCid = new Map(originalEvidence.map(row => [row.cid, row]));
+        let previous: (typeof originalEvidence)[number] | undefined = secondDispatch;
+        for (let index = 0; previous && previous.cid !== unknown.cid && index < originalEvidence.length; index++) {
+          assert(typeof previous.key === 'string');
+          const parent = previous.key.split('/').at(-1);
+          assert(parent);
+          previous = byCid.get(parent);
+        }
+        assert.equal(previous?.cid, unknown.cid);
+        if (entry === 'CLI') {
+          const cold = await cliObservation('reconcile');
+          assert.notEqual(cold.pid, applicationPid);
+          assertUnresolved(cold.state);
+          assertUnresolved((await cliObservation('status')).state);
+        } else {
+          assert.notEqual(await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+            transport: 'local', status: 'needs_reconciliation', result: 'answer', physicalStop: 'confirmed'}), applicationPid);
+        }
+        assert.deepEqual(posts(), originalPosts);
+        assert.deepEqual(journal().receipts, receipts);
+        assert.deepEqual(effectEvidence(), originalEvidence);
+      });
+  }
+
   test("a cold Salesforce approval rejects another member's adopted Site before either CREATE", {timeout: 35_000}, async t => {
     const {fixture, traffic, journal, approved} = await holdComposedSalesforceApproval(t, 'local');
     const {members: [first, second], configurationDirectory, open, writes, credentialRequests} = fixture;
