@@ -669,10 +669,18 @@ test "Effect Content joins checked Values and shared producer ports under the or
       assert_true(
         client_serialization_plan_upstream_inputs(component, run.owner) is None,
       )
-      guard run.compilation is Effects(allowed) &&
-        client_effect_compilation_plan(allowed.compilation).plan.read_originals
-        is Some(original) &&
-        @canonical.object_field(original.graph, "nodes")
+      guard run.compilation is Effects(allowed) else {
+        fail("missing issued Effect compilation")
+      }
+      let plan = client_effect_compilation_plan(allowed.compilation)
+      guard parse_plan_identity_value(
+          client_task_executable_plan_wire(plan),
+          1000000,
+          100000,
+          100,
+        )
+        is Some(issued) &&
+        @canonical.object_field(issued, "nodes")
         is Some(@canonical.Array(nodes)) else {
         fail("missing issued Effect graph")
       }

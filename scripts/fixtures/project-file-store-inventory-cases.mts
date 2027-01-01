@@ -207,6 +207,46 @@ export function projectFileStoreThreeCsvCases() {
   });
 }
 
+export function projectFileStoreSharedResultCases() {
+  const inputs = [{path: 'events.csv', body: 'id,name\n1,row-01\n2,row-02\n3,row-03\n'}];
+  const declaredSource = {connection: 'local', tables: {
+    events: {format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'}},
+  }};
+  const body = '{"id":"1","a":"row-01","b":"row-01"}\n' +
+    '{"id":"2","a":"row-02","b":"row-02"}\n' +
+    '{"id":"3","a":"row-03","b":"row-03"}\n';
+  const expectedFiles = [{path: 'shared.jsonl', body}];
+  const result = {from: 'selected', fields: ['id', 'name']};
+  return (['aliases', 'distinct-ports'] as const).map(variant => {
+    const name = 'shared-result-serialize-' + variant;
+    const program = {id: name, version: 'actql/0.1', stages: [{
+      id: 'capture', inputs: {events: {connector: 'local', resource: 'events', view: 'records'}},
+      steps: [{from: 'events', select: ['id', 'name'], as: 'selected'}],
+      results: {rows: result, ...(variant === 'distinct-ports' ? {other_rows: result} : {})},
+    }, {
+      id: 'joined', inputs: {
+        left: {result: {stage: 'capture', result: 'rows'}},
+        right: {result: {stage: 'capture', result: variant === 'aliases' ? 'rows' : 'other_rows'}},
+      },
+      steps: [
+        {from: 'left', as: 'paired', join: {kind: 'inner', with: 'right', max_output_rows: 3,
+          on: [{left: 'id', right: 'id'}], select: {id: 'left.id', a: 'left.name', b: 'right.name'}}},
+        {from: 'paired', as: 'attachment', serialize: {format: 'jsonl', fields: ['id', 'a', 'b'],
+          name: 'shared.jsonl', order_by: [{field: 'id', dir: 'asc', nulls: 'last'}],
+          bounds: {max_rows: 3, max_bytes: 4096}}},
+      ],
+      results: {answer: {from: 'attachment', fields: ['name', 'content', 'media_type', 'size_bytes', 'row_count']}},
+      effects: {save00: {command: {contract: 'command:destination.local.files.store.v1',
+        from: {result: 'answer'}, input: {content: {field: 'content'}, path: {field: 'name'}},
+        target: {published_store: {mapping_ref: store.mapping_ref, target_ref: store.target_ref}}}}},
+    }], results: {answer: {from: {stage: 'joined', result: 'answer'}}}};
+    return {name, format: 'json' as const, source: JSON.stringify(program), declaredSource,
+      inputs, capturedContents: [], derivedContents: expectedFiles, expectedFiles, expectedWrites: 1,
+      expectedDefinitions: 1, resultName: 'answer', expectedTerminalStop: 'confirmed' as const,
+      expectedProjection: [{name: 'shared.jsonl', size_bytes: Buffer.byteLength(body), row_count: 3}]};
+  });
+}
+
 export function projectFileStoreOrdinaryCases() {
   const one = projectFileStoreMember1();
   return [one, projectFileStoreMembers2(), projectFileStoreMembers17(),

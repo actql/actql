@@ -25,7 +25,7 @@ import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fi
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
 import {projectFileStoreKeyedSource, projectFileStoreOrdinaryCases, projectFileStorePriorEmptyResult,
-  projectFileStoreThreeCsvCases, projectFileStoreWideEnvironmentCases} from './fixtures/project-file-store-inventory-cases.mjs';
+  projectFileStoreSharedResultCases, projectFileStoreThreeCsvCases, projectFileStoreWideEnvironmentCases} from './fixtures/project-file-store-inventory-cases.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
@@ -77,7 +77,7 @@ const storeCase = selection === '--project-file-store' && extra.length === 1 &&
     extra[0] === 'sdk-listing-publication-capacity' || extra[0] === 'wide-environment' ||
     extra[0] === 'keyed-1-cli' || extra[0] === 'split-51-50-cli' || extra[0] === 'split-51-50-sdk' ||
     extra[0] === 'claim-recovery' || extra[0] === 'receipt-recovery' || extra[0] === 'initial-refusal' ||
-    extra[0] === 'review-boundary' || extra[0] === 'three-csv-serialize')
+    extra[0] === 'review-boundary' || extra[0] === 'three-csv-serialize' || extra[0] === 'shared-result-serialize')
   ? extra[0] : undefined;
 const largeModelApprovalEntry = selection === '--project-model-approval-large-file' &&
   extra.length === 1 && (extra[0] === 'cli' || extra[0] === 'sdk') ? extra[0] : undefined;
@@ -9152,6 +9152,13 @@ try {
       for (const entry of entries) {
         for (const authored of projectFileStoreThreeCsvCases()) {
           await check({kind: 'ordinary', entry, authored}, 'three-csv-serialize', authored.name);
+        }
+      }
+    }
+    if (storeCase === undefined || storeCase === 'shared-result-serialize') {
+      for (const entry of entries) {
+        for (const authored of projectFileStoreSharedResultCases()) {
+          await check({kind: 'ordinary', entry, authored}, 'shared-result-serialize', authored.name);
         }
       }
     }
