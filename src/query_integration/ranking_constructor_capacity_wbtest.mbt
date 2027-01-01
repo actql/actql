@@ -250,6 +250,28 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
   ).unwrap()
   assert_eq(observed.retained_bytes, quote.retained_bytes)
   assert_eq(observed.execution_bytes, quote.execution_bytes)
+  let ledger = @resources.create_ledger({
+    planning_work: 1,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: 0L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  let execution_bytes = quote.execution_bytes + quote.retained_bytes
+  let reservation = @resources.reserve_attempt(
+    ledger,
+    0L,
+    quote.retained_bytes,
+    execution_bytes,
+  ).unwrap()
+  let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.reserved_retention_bytes, quote.retained_bytes)
+  assert_eq(usage.reserved_execution_bytes, execution_bytes)
+  @resources.settle_reservation(ledger, reservation).unwrap()
+  let returned = @resources.ledger_usage(ledger)
+  assert_eq(returned.reserved_retention_bytes, 0L)
+  assert_eq(returned.reserved_execution_bytes, 0L)
   let uncaptured = prepaid_capacity_request(
     ranking_name_owner(source, ["bucket"], "id", "rank"),
     source,
@@ -269,7 +291,23 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
   assert_eq(fallback.retained_bytes, original.retained_bytes)
   assert_eq(fallback.execution_bytes, original.execution_bytes)
   assert_eq(original.retained_bytes, full.retained_bytes)
-  assert_eq(original.execution_bytes, full.execution_bytes)
+  let standing = @execution.generated_bounded_ranking_capacity(
+    sequence,
+    execution,
+    measurement,
+    storage.max_workspace_slots,
+  ).unwrap()
+  assert_eq(original.execution_bytes, standing.execution_bytes)
+  assert_true(
+    @resources.reserve_attempt(
+      ledger,
+      0L,
+      fallback.retained_bytes,
+      fallback.execution_bytes + fallback.retained_bytes,
+    )
+    is Err(RetentionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), returned)
 }
 
 ///|
@@ -303,7 +341,9 @@ test "Local Ranking chain uses complete received rows when its default startup q
   let family_ceiling = @execution.execution_capacity(4096L, 1073741824L).unwrap()
   for has_default in [true, false] {
     let execution = if has_default {
-      execution
+      // The standing Rank+Sort+Select envelope needs only a small root
+      // inventory. Leave space to observe repricing while retaining it.
+      { ..execution, rows: { ..execution.rows, retained_entries: 64, }, }
     } else {
       let rows = execution.rows
       {
@@ -334,7 +374,7 @@ test "Local Ranking chain uses complete received rows when its default startup q
             16384L,
           )
         } else if has_default && received is None {
-          @execution.execution_capacity(4096L, 536870912L)
+          @execution.execution_capacity(4096L, 15L * 512L * 1024L)
         } else {
           None
         }
