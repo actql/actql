@@ -293,7 +293,12 @@ test "Content family advances actual generation inside the original Relation cha
         max_work=10000,
       ).unwrap()
       assert_true(
-        @execution.serialization_completed_producer_input(barrier, read) is None,
+        !@execution.producer_read_matches_operation_input(
+          read,
+          @lower.serialization_owner(barrier),
+          serialization_step,
+          0,
+        ),
         msg="the Stage input cannot substitute for the exact internal pre-SERIALIZE edge",
       )
       // Reserving capacity alone does not consume an attempt. Install the

@@ -114,6 +114,77 @@ pub fn start_completed_relation_identity_scan(
   source_input~ : SuppliedRelationRead? = None,
   producer_input~ : ProducerRead? = None,
 ) -> Result[CompletedRelationIdentityScan, CompletedExportIssue] {
+  start_completed_relation_identity_scan_owned(
+    source,
+    max_rows,
+    values,
+    payload_wire,
+    logical_wire,
+    schema_limits,
+    max_work,
+    max_workspace_slots,
+    incremental_metadata,
+    retain_body,
+    source_input,
+    producer_input,
+    None,
+  )
+}
+
+///|
+/// Hash the same receiving view that SERIALIZE measures and encodes.
+pub fn SerializationInputRead::identity_scan(
+  self : Self,
+  max_rows : Int32,
+  values : ValueLimits,
+  payload_wire : RowWireLimits,
+  logical_wire : RowWireLimits,
+  schema_limits : RelationSchemaIdentityLimits,
+  max_work : Int32,
+  max_workspace_slots : Int32,
+) -> Result[CompletedRelationIdentityScan, CompletedExportIssue] {
+  let view = match self.producer {
+    None => None
+    Some(read) => {
+      guard serialization_producer_export_rows(read) is Some(view) else {
+        return Err(NotCellRepresentation)
+      }
+      Some(view)
+    }
+  }
+  start_completed_relation_identity_scan_owned(
+    self.output,
+    max_rows,
+    values,
+    payload_wire,
+    logical_wire,
+    schema_limits,
+    max_work,
+    max_workspace_slots,
+    false,
+    false,
+    None,
+    None,
+    view,
+  )
+}
+
+///|
+fn start_completed_relation_identity_scan_owned(
+  source : CompletedOutput,
+  max_rows : Int32,
+  values : ValueLimits,
+  payload_wire : RowWireLimits,
+  logical_wire : RowWireLimits,
+  schema_limits : RelationSchemaIdentityLimits,
+  max_work : Int32,
+  max_workspace_slots : Int32,
+  incremental_metadata : Bool,
+  retain_body : Bool,
+  source_input : SuppliedRelationRead?,
+  producer_input : ProducerRead?,
+  checked_view : CompletedExportRows?,
+) -> Result[CompletedRelationIdentityScan, CompletedExportIssue] {
   if !completed_output_available(source) {
     return Err(Unavailable)
   }
@@ -137,7 +208,9 @@ pub fn start_completed_relation_identity_scan(
     !row_wire_valid_limits(logical_wire) {
     return Err(Wire(InvalidLimits))
   }
-  let width = IndexedRows::column_count(table)
+  let width = checked_view
+    .map(view => view.names.length())
+    .unwrap_or(IndexedRows::column_count(table))
   let workspace = row_workspace(max_workspace_slots)
   // Reserve metadata and a conservative envelope for the three writers'
   // open key/frame storage before creating them. Traversal frames reserve
@@ -147,7 +220,9 @@ pub fn start_completed_relation_identity_scan(
     reserve_slots(workspace, fixed_slots) else {
     return Err(Admission(CaptureLimit))
   }
-  let prepared = if source_input is Some(_) || producer_input is Some(_) {
+  let prepared = if source_input is Some(_) ||
+    producer_input is Some(_) ||
+    checked_view is Some(_) {
     guard completed_export_preparation_workspace_slots(payload_wire.max_columns)
       is Some(slots) else {
       return Err(Wire(InvalidLimits))
@@ -168,7 +243,8 @@ pub fn start_completed_relation_identity_scan(
     start_completed_export_rows_metadata(
       source,
       match producer_input {
-        None => completed_output_export_rows(source)
+        None =>
+          checked_view.unwrap_or_else(() => completed_output_export_rows(source))
         Some(read) =>
           {
             // The exact immutable receiving view, including Presence, retains
@@ -898,6 +974,28 @@ pub fn finish_completed_relation_identity_scan(
   release_slots(value.workspace, value.workspace.live)
   value.closed = true
   Ok(receipt)
+}
+
+///|
+/// Immutable identity of the exact started export, without a borrow of its
+/// continuation, writers or rows.
+struct CompletedRelationIdentityOriginal {
+  identity : Ref[Bool]
+}
+
+///|
+pub fn completed_relation_identity_scan_original(
+  value : CompletedRelationIdentityScan,
+) -> CompletedRelationIdentityOriginal? {
+  value.stream.map(stream => { identity: stream.export_identity, })
+}
+
+///|
+pub fn CompletedRelationIdentityOriginal::matches(
+  original : Self,
+  receipt : CompletedRelationExportReceipt,
+) -> Bool {
+  physical_equal(original.identity, receipt.rows.export_identity)
 }
 
 ///|

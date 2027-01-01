@@ -628,6 +628,19 @@ fn measure_client_serialization_workspace(
     is Some((usage, measured_wire_nodes)) else {
     return None
   }
+  size_measured_serialization_workspace(
+    barrier, output, limits, usage, measured_wire_nodes,
+  )
+}
+
+///|
+fn size_measured_serialization_workspace(
+  barrier : @lower.PreparedSerialization,
+  output : @execution.CompletedOutput,
+  limits : ClientSerializationWorkspaceLimits,
+  usage : @execution.ValueUsage,
+  measured_wire_nodes : Int64,
+) -> ClientSerializationWorkspaceLimits? {
   let export_limits = limits.export_limits
   let values = export_limits.values
   let rows = @execution.completed_row_count(output)
@@ -694,13 +707,20 @@ fn client_serialization_measured_charge(
   guard measure_client_serialization_workspace(
       barrier, original, profile, geometry,
     )
-    is Some(limits) &&
-    client_serialization_workspace_capacity(limits) is Some(required) else {
+    is Some(limits) else {
     return None
   }
-  Some(
-    (limits, Int64::max(0L, required.execution_bytes - startup.execution_bytes)),
-  )
+  client_serialization_workspace_growth(limits, startup)
+}
+
+///|
+fn client_serialization_workspace_growth(
+  limits : ClientSerializationWorkspaceLimits,
+  startup : @execution.ExecutionCapacity,
+) -> (ClientSerializationWorkspaceLimits, Int64)? {
+  client_serialization_workspace_capacity(limits).map(required => {
+    (limits, Int64::max(0L, required.execution_bytes - startup.execution_bytes))
+  })
 }
 
 ///|

@@ -285,6 +285,8 @@ pub fn borrow_generated_component_workspace(GeneratedSequence, GeneratedSequence
 
 pub fn borrow_generated_task_interval(GeneratedSequence, @lowering_relation.BoundPrepared, Int32, Int32) -> GeneratedSequence?
 
+pub fn borrow_serialization_input_read(@lowering_relation.PreparedSerialization, ProducerRead, GeneratedSequence) -> SerializationInputRead?
+
 pub fn bound_producer_read_demand(@lowering_relation.BoundPrepared, BoundProducerInput) -> ProducerReadDemand?
 
 pub fn bounded_analytic_borrows_input(@lowering_relation.PreparedKernel) -> Bool
@@ -680,6 +682,8 @@ pub fn completed_relation_identity_scan_body_next_construction_capacity(Complete
 pub fn completed_relation_identity_scan_body_receipt(CompletedRelationIdentityScan) -> CompletedRelationExportReceipt?
 
 pub fn completed_relation_identity_scan_next_construction_capacity(CompletedRelationIdentityScan) -> ExecutionCapacity?
+
+pub fn completed_relation_identity_scan_original(CompletedRelationIdentityScan) -> CompletedRelationIdentityOriginal?
 
 pub fn completed_relation_identity_scan_slice_capacity(CompletedRelationIdentityScan) -> (ExecutionCapacity, Int32)?
 
@@ -1511,6 +1515,8 @@ pub fn prepare_serialization_consumer_segment(CompletedOutput, Int32, @lowering_
 
 pub fn prepare_serialization_infer_input_segment(CompletedOutput, Int32, @lowering_relation.SequenceLimits, Int32, Int32) -> GeneratedSequence?
 
+pub fn prepare_serialization_input_read(@lowering_relation.PreparedSerialization, CompletedOutput) -> SerializationInputRead?
+
 pub fn prepare_streamed_fixed_relation_measurement(Array[FixedRelationRead], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
 
 pub fn prepare_supplied_relation_read(@lowering_relation.BoundPrepared, Int32, CapturedRows, () -> Bool, synchronous_join? : Bool) -> Result[SuppliedRelationRead, ProducerReadIssue]
@@ -1576,6 +1582,8 @@ pub fn producer_read_matches_original_operation(ProducerRead, ProducerRead) -> B
 pub fn producer_read_original_output(ProducerRead) -> CompletedOutput?
 
 pub fn producer_read_preparation_is_small(ProducerReadPreparation) -> Bool
+
+pub fn producer_read_presence_cell(ProducerRead, Int32, Int32) -> Result[RelationCell, RelationPresenceIssue]
 
 pub fn producer_read_receiver(ProducerRead) -> @lowering_relation.BoundPrepared
 
@@ -1774,8 +1782,6 @@ pub fn select_generated_sequence_step(GeneratedSequence, Int32) -> GeneratedSequ
 pub fn selected_managed_execution_profile() -> ManagedExecutionProfile
 
 pub fn sequence_failure_kind(SequenceRunIssue) -> SequenceFailureKind
-
-pub fn serialization_completed_producer_input(@lowering_relation.PreparedSerialization, ProducerRead) -> CompletedOutput?
 
 pub fn[T] share_managed_producer_typed_rows(ManagedProducerBridge[T], () -> Bool, (Int32, ValueUsage, Int64, Int64) -> Bool) -> Result[Bool, ManagedProducerBridgeIssue]
 
@@ -2421,6 +2427,9 @@ pub(all) struct CompletedRelationExportMeasurement {
 }
 
 type CompletedRelationExportReceipt
+
+type CompletedRelationIdentityOriginal
+pub fn CompletedRelationIdentityOriginal::matches(Self, CompletedRelationExportReceipt) -> Bool
 
 type CompletedRelationIdentityScan
 
@@ -3460,6 +3469,16 @@ pub(all) struct SequenceRunLimits {
   input_values : ValueLimits
   output_values : ValueLimits
 }
+
+type SerializationInputRead
+pub fn SerializationInputRead::available(Self) -> Bool
+pub fn SerializationInputRead::completion(Self) -> CompletionPreparation?
+pub fn SerializationInputRead::geometry_usage(Self, CompletedSerializationGeometry) -> (ValueUsage, Int64)?
+pub fn SerializationInputRead::identity_scan(Self, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32, Int32) -> Result[CompletedRelationIdentityScan, CompletedExportIssue]
+pub fn SerializationInputRead::matches(Self, @lowering_relation.PreparedSerialization) -> Bool
+pub fn SerializationInputRead::measure(Self, ValueLimits) -> Result[CompletedSerializationMeasure, CaptureIssue]
+pub fn SerializationInputRead::output(Self) -> CompletedOutput
+pub fn SerializationInputRead::producer(Self) -> ProducerRead?
 
 pub(all) enum StoreIssue {
   InvalidState

@@ -49,8 +49,8 @@ pub fn start_client_serialization_input_identity(
   @execution.CompletedRelationIdentityScan,
   @execution.CompletedExportIssue,
 ] {
-  @execution.start_completed_relation_identity_scan(
-    input.input,
+  input.read
+  .identity_scan(
     input.rows,
     values,
     payload_wire,
@@ -59,6 +59,12 @@ pub fn start_client_serialization_input_identity(
     max_work,
     max_workspace_slots,
   )
+  .map(scan => {
+    input.identity_original = @execution.completed_relation_identity_scan_original(
+      scan,
+    )
+    scan
+  })
 }
 
 ///|
@@ -198,7 +204,11 @@ fn bind_client_serialization_input_identity_owned(
     ) &&
     @lower.serialization_step(component.barrier) ==
     @lower.serialization_step(input.barrier) &&
-    @execution.completed_relation_export_matches_output(receipt, input.input) else {
+    @execution.completed_relation_export_matches_output(receipt, input.input) &&
+    (
+      input.read.producer() is None ||
+      (input.identity_original is Some(original) && original.matches(receipt))
+    ) else {
     return Err(
       @publication.RunEvidenceReferenceMismatch("content_input_artifact"),
     )

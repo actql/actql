@@ -50,8 +50,7 @@ pub fn complete_client_serialization_output(
   if !available() {
     return Err(OutputUnavailable)
   }
-  guard @execution.prepare_serialization_completion(input.input, input.barrier)
-    is Some(preparation) else {
+  guard input.read.completion() is Some(preparation) else {
     return Err(InputUnavailable)
   }
   let owner = @lower.serialization_owner(input.barrier)

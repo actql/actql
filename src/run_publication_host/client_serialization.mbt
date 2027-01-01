@@ -95,6 +95,8 @@ struct ClientSerializationInput {
   encoder : @publication.ContentByteEncoder
   rows : Int32
   producer : (@execution.CompletedOutput, @execution.CompletedOutputOccurrence)?
+  read : @execution.SerializationInputRead
+  mut identity_original : @execution.CompletedRelationIdentityOriginal?
 }
 
 ///|
@@ -104,8 +106,30 @@ pub fn bind_client_serialization_completed_input(
   encoder : @publication.ContentByteEncoder,
   producer~ : @execution.ProducerRead? = None,
 ) -> Result[ClientSerializationInput, ClientSerializationInputIssue] {
+  match validate_client_serialization_completed_input(barrier, input, encoder) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  guard @execution.prepare_serialization_input_read(barrier, input)
+    is Some(input_read) else {
+    return Err(ForeignInput)
+  }
+  bind_client_serialization_input_read(barrier, input_read, encoder, producer)
+}
+
+///|
+/// Use a checked completed input or the same ProducerRead held by the
+/// serialization provider. The encoder borrows its rows until generation.
+pub fn bind_client_serialization_input_read(
+  barrier : @lower.PreparedSerialization,
+  input_read : @execution.SerializationInputRead,
+  encoder : @publication.ContentByteEncoder,
+  producer : @execution.ProducerRead?,
+) -> Result[ClientSerializationInput, ClientSerializationInputIssue] {
+  let input = input_read.output()
+  guard input_read.matches(barrier) else { return Err(ForeignInput) }
   let rows = match
-    validate_client_serialization_completed_input(barrier, input, encoder) {
+    validate_client_serialization_layout(barrier, input, encoder) {
     Ok(rows) => rows
     Err(issue) => return Err(issue)
   }
@@ -118,11 +142,21 @@ pub fn bind_client_serialization_completed_input(
         [@execution.fixed_completed_relation_read(read)],
       )
     } else {
-      @execution.serialization_completed_producer_input(barrier, read)
-      .map(original => {
-        @execution.completed_output_same_occurrence(original, input)
-      })
-      .unwrap_or(false)
+      match input_read.producer() {
+        None =>
+          @execution.producer_read_matches_operation_input(
+            read,
+            @lower.serialization_owner(barrier),
+            @lower.serialization_step(barrier),
+            0,
+          ) &&
+          @execution.producer_read_original_output(read)
+          .map(original => {
+            @execution.completed_output_same_occurrence(original, input)
+          })
+          .unwrap_or(false)
+        Some(original) => physical_equal(original, read)
+      }
     }
     if !matches {
       return Err(ForeignInput)
@@ -137,6 +171,10 @@ pub fn bind_client_serialization_completed_input(
   }
   // The encoder observes availability while binding. Fence a producer revoked
   // during that callback before the first byte can be generated.
+  let producer = match input_read.producer() {
+    Some(read) => Some(read)
+    None => producer
+  }
   let producer = match producer {
     None => None
     Some(read) => {
@@ -147,7 +185,15 @@ pub fn bind_client_serialization_completed_input(
       Some((output, @execution.producer_read_source_occurrence(read)))
     }
   }
-  Ok({ barrier, input, encoder, rows, producer, })
+  Ok({
+    barrier,
+    input,
+    encoder,
+    rows,
+    producer,
+    read: input_read,
+    identity_original: None,
+  })
 }
 
 ///|
@@ -167,9 +213,11 @@ pub fn start_client_serialization_input_row(
   if row != @publication.content_byte_completed_rows(value.encoder) {
     return Err(InvalidRow)
   }
-  start_client_serialization_completed_row(
+  start_client_serialization_row(
     value.barrier,
     value.input,
+    value.read.producer(),
+    value.rows,
     row,
     value.encoder,
   )
@@ -384,6 +432,18 @@ pub fn start_client_serialization_completed_row(
     Ok(rows) => rows
     Err(issue) => return Err(issue)
   }
+  start_client_serialization_row(barrier, input, None, rows, row, encoder)
+}
+
+///|
+fn start_client_serialization_row(
+  barrier : @lower.PreparedSerialization,
+  input : @execution.CompletedOutput,
+  producer : @execution.ProducerRead?,
+  rows : Int32,
+  row : Int32,
+  encoder : @publication.ContentByteEncoder,
+) -> Result[Unit, ClientSerializationInputIssue] {
   if row < 0 || row >= rows {
     return Err(InvalidRow)
   }
@@ -399,7 +459,11 @@ pub fn start_client_serialization_completed_row(
         return @publication.ContentInputUnavailable
       }
       if field.presence == @schema.Required {
-        match @execution.completed_cell(input, row, column) {
+        let cell = match producer {
+          None => @execution.completed_cell(input, row, column)
+          Some(read) => @execution.producer_read_cell(read, row, column)
+        }
+        match cell {
           Some(Null) => @publication.ContentPresent(@values.null_value())
           Some(Number(number)) =>
             match @values.number_value(number) {
@@ -413,7 +477,12 @@ pub fn start_client_serialization_completed_row(
           None => @publication.ContentInputUnavailable
         }
       } else {
-        match @execution.completed_presence_cell(input, row, column) {
+        let cell = match producer {
+          None => @execution.completed_presence_cell(input, row, column)
+          Some(read) =>
+            @execution.producer_read_presence_cell(read, row, column)
+        }
+        match cell {
           Ok(Absent) => @publication.ContentAbsent
           Ok(Present(value)) => @publication.ContentPresent(value)
           Err(_) => @publication.ContentInputUnavailable
@@ -444,6 +513,18 @@ fn validate_client_serialization_completed_input(
     }
   } else if !@execution.completed_output_matches_port(input, owner, target) {
     return Err(ForeignInput)
+  }
+  validate_client_serialization_layout(barrier, input, encoder)
+}
+
+///|
+fn validate_client_serialization_layout(
+  barrier : @lower.PreparedSerialization,
+  input : @execution.CompletedOutput,
+  encoder : @publication.ContentByteEncoder,
+) -> Result[Int32, ClientSerializationInputIssue] {
+  if !@execution.completed_output_available(input) {
+    return Err(InputUnavailable)
   }
   if !@execution.completed_has_cell_access(input) {
     return Err(RepresentationUnavailable)

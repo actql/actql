@@ -358,6 +358,20 @@ pub fn producer_read_cell_present(
 }
 
 ///|
+/// Observe an optional field in the checked receiving view.
+pub fn producer_read_presence_cell(
+  read : ProducerRead,
+  row : Int32,
+  column : Int32,
+) -> Result[RelationCell, RelationPresenceIssue] {
+  guard producer_read_available(read) else { return Err(Unavailable) }
+  guard read.columns.get(column) is Some(source) else {
+    return Err(InvalidLayout)
+  }
+  completed_presence_cell(read.bound.output, row, source)
+}
+
+///|
 fn producer_read_present_runtime_cell(
   value : ProducerRead,
   row : Int32,

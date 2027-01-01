@@ -13,13 +13,13 @@ struct ClientLocalContentStep {
   barrier : @lower.PreparedSerialization
   sort : @local.ManagedProviderExecution?
   mut producer : @execution.ProducerRead?
-  mut borrowed : @execution.CompletedOutput?
+  mut borrowed : @execution.SerializationInputRead?
   encoder : @publication.ContentByteEncoder
   mut workspace : ClientSerializationWorkspaceLimits
   startup_workspace : @execution.ExecutionCapacity
   sequence : @execution.GeneratedSequence
   mut measurement : (
-    @execution.CompletedOutput,
+    @execution.SerializationInputRead,
     @execution.CompletedSerializationMeasure,
   )?
   physical : ClientLocalContentPhysicalPort
@@ -302,13 +302,13 @@ fn client_content_local_provider_owned(
               Err(issue) => return Err(issue)
             }
           None => {
-            guard @execution.serialization_completed_producer_input(
-                barrier, read,
+            guard @execution.borrow_serialization_input_read(
+                barrier, read, sequence,
               )
-              is Some(output) else {
+              is Some(input) else {
               return Err(@connector.Execution(@execution.InputSet))
             }
-            (None, Some(output))
+            (None, Some(input))
           }
         }
         opened.val = true
@@ -404,7 +404,7 @@ fn client_content_input_failure(
 ///|
 fn advance_client_content_measurement(
   active : ClientLocalContentStep,
-  output : @execution.CompletedOutput,
+  original : @execution.SerializationInputRead,
   measure : @execution.CompletedSerializationMeasure,
   quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
@@ -428,13 +428,17 @@ fn advance_client_content_measurement(
         work,
       )
   }
-  guard client_serialization_measured_charge(
+  let output = original.output()
+  guard original.geometry_usage(geometry) is Some((usage, wires)) &&
+    size_measured_serialization_workspace(
       active.barrier,
       output,
       active.workspace,
-      geometry,
-      active.startup_workspace,
+      usage,
+      wires,
     )
+    is Some(limits) &&
+    client_serialization_workspace_growth(limits, active.startup_workspace)
     is Some((workspace, additional)) &&
     @execution.fund_generated_serialization_workspace(
       active.sequence,
@@ -444,11 +448,11 @@ fn advance_client_content_measurement(
     return fail_client_content_step(active, @connector.InvalidLimits, work)
   }
   let input = match
-    @publication_host.bind_client_serialization_completed_input(
+    @publication_host.bind_client_serialization_input_read(
       active.barrier,
-      output,
+      original,
       active.encoder,
-      producer=active.producer,
+      active.producer,
     ) {
     Ok(value) => value
     Err(issue) =>
@@ -544,23 +548,24 @@ fn advance_client_content_step(
               Err(issue) => return Err(issue)
             }
           None => {
-            guard active.borrowed is Some(output) else {
+            guard active.borrowed is Some(original) else {
               return Err(@connector.Execution(@execution.InputSet))
             }
-            @local.managed_provider_complete(output, 0L, 0L)
+            @local.managed_provider_complete(original.output(), 0L, 0L)
           }
         }
         match poll {
           Complete(output, progress~, work~) => {
-            guard @execution.prepare_serialization_completion(
-                output,
-                active.barrier,
-              )
-              is Some(_) &&
-              @execution.start_completed_serialization_measure(
-                output,
-                active.workspace.export_limits.values,
-              )
+            let input = match active.borrowed {
+              Some(original) => Some(original)
+              None =>
+                @execution.prepare_serialization_input_read(
+                  active.barrier,
+                  output,
+                )
+            }
+            guard input is Some(original) &&
+              original.measure(active.workspace.export_limits.values)
               is Ok(measure) else {
               return fail_client_content_step(
                 active,
@@ -568,12 +573,12 @@ fn advance_client_content_step(
                 work,
               )
             }
-            active.measurement = Some((output, measure))
+            active.measurement = Some((original, measure))
             if work > 0L {
               return Ok(@local.managed_provider_continue(progress, work))
             }
             return advance_client_content_measurement(
-              active, output, measure, quantum,
+              active, original, measure, quantum,
             )
           }
           Failed(_, ..) | Stopped(..) => {

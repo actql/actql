@@ -5864,12 +5864,12 @@ test "first Content operation borrows the checked Result without a Compute prefi
   let contracts = request_program_module_contracts()
   let (values, fragment, ordered) = installed_sequence_bodies(contracts)
   let preceding =
-    #|{"version":"actql/0.1","id":"first-content-operand","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":
+    #|{"version":"actql/0.1","id":"first-content-operand","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"secret":{"type":"string","nullable":false}},"rows":
   let receiving =
     #|},"as":"input"}],"results":{"rows":{"from":"input","fields":["id"]}}},{"id":"main","inputs":{"previous":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"previous","serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},
   let output =
     #|},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"file"}}}}
-  for rows in ["[]", "[{\"id\":1}]"] {
+  for rows in ["[]", "[{\"id\":1,\"secret\":\"outside the Result\"}]"] {
     for
       ordering in [
         "\"preserve_order\":true", "\"order_by\":[{\"field\":\"id\",\"dir\":\"asc\",\"nulls\":\"last\"}]",
@@ -5906,6 +5906,137 @@ test "first Content operation borrows the checked Result without a Compute prefi
       let first = @execution.generated_sequence_step_at(prefix, 0)
       if ordering == "\"preserve_order\":true" {
         assert_true(first is Some(@lower.SerializationBoundary(0)))
+        let graph = @publication_host.prepared_client_graph(prepared)
+        let edge = @strategy.graph_data_at(graph, 0).unwrap()
+        assert_eq(@strategy.data_edge_consumer(edge), task)
+        assert_eq(@strategy.data_edge_input(edge), 0)
+        let producer = @strategy.data_edge_producer(edge)
+        let owner = @strategy.graph_task_owner(graph, producer).unwrap()
+        let target = @strategy.data_edge_target(edge)
+        let step_id = match target {
+          @pipeline.Step(index) =>
+            @lower.node_id(
+              @lower.node_at(@lower.bound_preparation(owner), index).unwrap(),
+            )
+          _ => fail("expected the original VALUES producer")
+        }
+        let limits = @publication_host.prepared_client_values_task_sequence_limits(
+          prepared, producer,
+        ).unwrap()
+        let sequence = @publication_host.prepare_prepared_client_full_sequence(
+          prepared, producer, limits,
+        ).unwrap()
+        let generated = @execution.prepare_generated_sequence(
+          contracts.original.value.contracts,
+          sequence,
+          [],
+          [step_id],
+          10000,
+          10000,
+        ).unwrap()
+        let (_, execution, _) = client_local_execution_limits(max_rows=1)
+        let completed = @execution.execute_generated_sequence(
+          generated,
+          [],
+          execution,
+        ).unwrap()
+        let original = @execution.completed_output(completed, target).unwrap()
+        let live = Ref(true)
+        let original_view = @execution.restrict_completed_output(original, () => {
+          live.val
+        })
+        let receiver = @lower.serialization_owner(barrier)
+        let bound = @execution.bind_completed_input(
+          receiver, 0, owner, original_view,
+        ).unwrap()
+        let read = @execution.prepare_producer_read(receiver, bound, 128, 512).unwrap()
+        assert_eq(@execution.completed_column_count(original), 2)
+        let borrowed = @execution.borrow_serialization_input_read(
+          barrier, read, prefix,
+        ).unwrap()
+        assert_true(physical_equal(borrowed.output(), original_view))
+        assert_true(
+          @execution.borrow_serialization_input_read(barrier, read, generated)
+          is None,
+        )
+        let encoder = @publication_host.start_client_serialization_encoder(
+          barrier,
+          max_rows=1,
+          max_bytes=512,
+          max_value_nodes=128,
+          max_value_depth=10,
+          max_frames=64,
+        ).unwrap()
+        let input = @publication_host.bind_client_serialization_input_read(
+          barrier,
+          borrowed,
+          encoder,
+          Some(read),
+        ).unwrap()
+        let count = if rows == "[]" { 0 } else { 1 }
+        assert_eq(
+          @publication_host.client_serialization_input_rows(input),
+          count,
+        )
+        let measurement = borrowed.measure(execution.rows.input_values).unwrap()
+        let mut geometry = None
+        for _ in 0..<100 {
+          let (result, _) = @execution.advance_completed_serialization_measure(
+            measurement, 16,
+          )
+          if result.unwrap() is Some(value) {
+            geometry = Some(value)
+            break
+          }
+        }
+        let geometry = geometry.unwrap()
+        let (usage, _) = borrowed.geometry_usage(geometry).unwrap()
+        assert_eq(usage.text_bytes, count * 2)
+        assert_true(
+          @execution.completed_serialization_geometry_usage(
+            geometry, original_view,
+          )
+          is None,
+        )
+
+        let output = StringBuilder()
+        for phase in 0..<=count {
+          if phase > 0 {
+            @publication_host.start_client_serialization_input_row(
+              input,
+              phase - 1,
+            ).unwrap()
+          }
+          for _ in 0..<100 {
+            match @publication.advance_content_bytes(encoder, 16) {
+              ContentBytesContinue(piece, ..) => output.write_string(piece)
+              ContentBytesReady(piece, ..) => {
+                output.write_string(piece)
+                break
+              }
+              ContentBytesFailed(_, ..) =>
+                fail("the original Result could not be encoded")
+            }
+          }
+        }
+        assert_eq(
+          output.to_string(),
+          if count == 0 {
+            ""
+          } else {
+            "{\"id\":1}\n"
+          },
+        )
+        assert_eq(
+          @publication.finish_content_bytes(encoder).unwrap().row_count,
+          count,
+        )
+        live.val = false
+        assert_true(borrowed.completion() is None)
+        assert_true(
+          @execution.borrow_serialization_input_read(barrier, read, prefix)
+          is None,
+        )
       } else {
         assert_true(first is Some(@lower.RowStep(_)))
       }
