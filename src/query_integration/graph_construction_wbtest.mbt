@@ -1565,7 +1565,7 @@ test "snapshot policy is installed and charged before constructor input access" 
     installed, 0, generated, request,
   ).unwrap()
   let holding = @execution.execution_capacity_retained_bytes(after)
-  let copied_input = @execution.execution_capacity_inventory_bytes([
+  let relation_workspace = @execution.execution_capacity_inventory_bytes([
     {
       unit: ValueNodeSlots,
       count: execution.rows.input_values.max_nodes.to_int64(),
@@ -1576,11 +1576,31 @@ test "snapshot policy is installed and charged before constructor input access" 
       count: execution.rows.input_values.max_text_bytes.to_int64(),
       copies: 1,
     },
+    {
+      unit: ValueNodeSlots,
+      count: execution.rows.output_values.max_nodes.to_int64(),
+      copies: 1,
+    },
+    {
+      unit: DecodedTextBytes,
+      count: execution.rows.output_values.max_text_bytes.to_int64(),
+      copies: 1,
+    },
+    {
+      unit: ValueNodeSlots,
+      count: measurement.max_nodes.to_int64(),
+      copies: 1,
+    },
+    {
+      unit: CanonicalWireBytes,
+      count: measurement.max_bytes.to_int64(),
+      copies: 1,
+    },
   ]).unwrap()
-  assert_true(copied_input > 0L)
+  assert_true(relation_workspace > 0L)
   assert_eq(output_nodes, None)
   assert_eq(quote.retained_bytes, holding)
-  assert_eq(quote.execution_bytes + copied_input, after.execution_bytes)
+  assert_eq(quote.execution_bytes + relation_workspace, after.execution_bytes)
   let missing : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
     owner,
     origins[:1],
@@ -1613,6 +1633,36 @@ test "snapshot policy is installed and charged before constructor input access" 
     )
     is Err(_),
   )
+  let limits : @resources.LedgerLimits = {
+    planning_work: 1,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: 0L,
+    retained_bytes: quote.retained_bytes,
+    execution_bytes: quote.execution_bytes,
+  }
+  let short = @resources.create_ledger({
+    ..limits,
+    execution_bytes: limits.execution_bytes - 1L,
+  }).unwrap()
+  let before_short = @resources.ledger_usage(short)
+  assert_true(
+    @resources.reserve_attempt(
+      short,
+      0L,
+      quote.retained_bytes,
+      quote.execution_bytes,
+    )
+    is Err(ExecutionLimit),
+  )
+  assert_eq(@resources.ledger_usage(short), before_short)
+  let exact = @resources.create_ledger(limits).unwrap()
+  let reservation = @resources.reserve_attempt(
+    exact,
+    0L,
+    quote.retained_bytes,
+    quote.execution_bytes,
+  ).unwrap()
   let active = @local_connector.start_managed_provider_with_inputs_and_execution(
     persistent,
     generated,
@@ -1648,6 +1698,8 @@ test "snapshot policy is installed and charged before constructor input access" 
   @carrier_runtime.reclaim_material(material) |> ignore
   assert_false(@carrier_runtime.material_cleanup_pending(material))
   assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
+  @resources.settle_reservation(exact, reservation).unwrap()
+  assert_eq(@resources.ledger_usage(exact).reserved_execution_bytes, 0L)
 }
 
 ///|

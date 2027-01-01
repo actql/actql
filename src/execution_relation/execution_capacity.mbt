@@ -110,9 +110,10 @@ pub fn record_guard_sequence_capacity(
 }
 
 ///|
-/// Price a Carrier constructor whose checked Relation readers lend the
-/// original cells. Its owning provider still quotes all material, encoder,
-/// and temporary workspace obligations.
+/// Price the common controls for a single checked Graph constructor. It
+/// borrows Relation cells and hands back a Graph, so it builds neither a
+/// Relation output nor the row executor's measurement forest and wire. The
+/// selected Graph provider separately quotes construction and snapshot.
 pub fn borrowed_graph_constructor_capacity(
   generated : GeneratedSequence,
   limits : SequenceExecutionLimits,
@@ -130,6 +131,9 @@ pub fn borrowed_graph_constructor_capacity(
     limits.rows.metadata_entries.to_int64(),
     false,
     borrowed_input_values=true,
+    bounded_measurement=true,
+    literal_output_nodes=0L,
+    literal_output_text=0L,
   )
 }
 
