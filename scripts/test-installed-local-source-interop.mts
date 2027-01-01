@@ -5374,7 +5374,10 @@ async function checkProjectMultipleLookupResultRefusal() {
   assert.deepEqual(observe(), baseline);
   const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   if (failures.length) throw new AggregateError(failures, 'Multiple Lookup Result refusal');
-  assert.deepEqual(results[0], results[1]);
+  for (const result of results) {
+    assert.deepEqual(result, {status: 'fulfilled', value: {kind: 'not_accepted',
+      problem: {code: 'ClientProgramUnsupported', classification: 'implementation_limit'}}});
+  }
   report.push({case: label, sourceSha, cli: results[0], sdk: results[1], runs: 0});
 }
 
