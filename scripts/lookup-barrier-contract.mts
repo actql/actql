@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {machineCid, documentCid, fingerprint, type FamilyManifest, type Registry} from './actql-spec-family.mjs';
-import {normalizedParagraphs} from './actql-requirement-extraction.mjs';
+import {machineCid, documentCid, type FamilyManifest} from './actql-spec-family.mjs';
 import type {ProductionProfileRegistry} from './content-serialization-contract.mjs';
 
 type LookupProperty = { [keyword: string]: unknown; enum?: string[] };
@@ -100,25 +99,6 @@ function refreshFamilyPins() {
       imported.cid = pin;
     }
     writeFileSync(owner.path, document);
-  }
-  // Exact-artifact law blocks include their machine pins. Refresh only the
-  // derived statement fingerprint under the SAME existing requirement ID and
-  // status; no old implementation or runtime evidence is promoted.
-  for (const owner of family.documents) {
-    const document = readFileSync(owner.path, 'utf8');
-    const marker = '<!-- requirement-block: machine-contracts.exact-artifacts -->';
-    const start = document.indexOf(marker);
-    if (start < 0) continue;
-    const end = document.indexOf('<!-- requirement-block:', start + marker.length);
-    const clauses = normalizedParagraphs(document.slice(start + marker.length,
-      end < 0 ? document.length : end));
-    assert.equal(clauses.length, 1);
-    const evidence = read<Registry>(owner.evidence);
-    const entry = evidence.requirements.find(entry =>
-      entry.requirement_id === owner.spec_id + '/machine-contracts.exact-artifacts');
-    assert.ok(entry);
-    entry.statement_sha256 = fingerprint(clauses[0]);
-    writeFileSync(owner.evidence, JSON.stringify(evidence, null, 2) + '\n');
   }
   const documents = new Map(family.documents.map(owner =>
     [owner.spec_id, documentCid(readFileSync(owner.path, 'utf8'))]));

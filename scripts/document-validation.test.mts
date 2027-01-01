@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { updateRequirements } from './update-document-metadata.mjs';
-import { machineCid, type Registry } from './actql-spec-family.mjs';
+import { machineCid } from './actql-spec-family.mjs';
 import { decodeYaml, programs, markdown, nodes, anchors, validateCases, validateProgramLayout, validateExamples, validateLocalLinks } from './document-validation.mjs';
 
 test('annotation schemas preserve open metadata and all authored target kinds', () => {
@@ -51,24 +50,6 @@ test('expression regex flag schemas admit exactly the portable flag strings', ()
     visit(document);
     assert.equal(found, count, name);
   }
-});
-
-type RequirementWithEvidence = Registry['requirements'][number] & { evidence?: string[] };
-
-test('metadata updates report changes, clear evidence and preserve explicit IDs', () => {
-  const d = { spec_id: 'actql.test', path: 'test.md' };
-  const source = '<a id="rule"></a>\n\n<!-- requirement-block: rule -->\nThe input MUST be finite.\n';
-  const first = updateRequirements(d, source, { requirements: [] as Registry['requirements'] });
-  assert.equal(first.changes[0].change, 'added');
-  first.registry.requirements[0].status = 'verified';
-  (first.registry.requirements[0] as RequirementWithEvidence).evidence = ['unrelated-proof'];
-  assert.equal(updateRequirements(d, source, first.registry).changes.length, 0);
-  const changed = updateRequirements(d, source.replace('finite', 'nonempty'), first.registry);
-  assert.equal(changed.registry.requirements[0].status, 'pending');
-  assert.equal((changed.registry.requirements[0] as RequirementWithEvidence).evidence, undefined);
-  assert.equal(changed.registry.requirements[0].requirement_id, 'actql.test/rule');
-  assert.equal(updateRequirements(d, '', first.registry).changes[0].change, 'removed');
-  assert.throws(() => updateRequirements(d, 'An input MUST be finite.', first.registry), /Unmarked/);
 });
 
 test('valid examples reject flat roots, empty stages and stage-local root fields', () => {

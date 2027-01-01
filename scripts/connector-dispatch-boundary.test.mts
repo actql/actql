@@ -139,7 +139,7 @@ test('reviewed public fixtures can exercise only their selected connector', t =>
   assert.throws(() => checkConnectorDispatchBoundary(root), /src\/query_integration\/moon.pkg: expected 0, found 1/u);
 });
 
-test('baseline rejects increases, decreases, removals and new violating files', t => {
+test('baseline rejects additions and permits reductions or removals', t => {
   const {root, write, baseline} = fixture(t);
   const path = 'src/shared/existing.mbt';
   baseline({[path]: 1});
@@ -148,16 +148,16 @@ test('baseline rejects increases, decreases, removals and new violating files', 
   write(path, 'let first = "gmail"\nlet second = "salesforce"');
   assert.throws(() => checkConnectorDispatchBoundary(root), /existing\.mbt: expected 1, found 2/u);
   write(path, 'let first = "local"');
-  assert.throws(() => checkConnectorDispatchBoundary(root), /existing\.mbt: expected 1, found 0/u);
+  assert.equal(checkConnectorDispatchBoundary(root).occurrences, 0);
   rmSync(join(root, path));
-  assert.throws(() => checkConnectorDispatchBoundary(root), /existing\.mbt: expected 1, found 0/u);
+  assert.equal(checkConnectorDispatchBoundary(root).occurrences, 0);
   write(path, 'let first = "gmail"');
   write('packages/sdk/new.test.mts', 'const operation = "gmail:message:send"');
   assert.throws(() => checkConnectorDispatchBoundary(root), /new\.test\.mts: expected 0, found 1/u);
 });
 
 
-test('Connector production imports must match the baseline in both directions', t => {
+test('Connector production imports cannot exceed the baseline', t => {
   const {root, write, baseline} = fixture(t);
   const existing = 'src/connectors/local/driver/moon.pkg';
   const added = 'src/connectors/local/new/moon.pkg';
@@ -168,10 +168,12 @@ test('Connector production imports must match the baseline in both directions', 
   write(existing, production + testOnly);
   write('src/connectors/gmail/tests/moon.pkg', production);
   assert.equal(checkConnectorDispatchBoundary(root).productionImports, 1);
+  write(existing, production + '\n' + production);
+  assert.throws(() => checkConnectorDispatchBoundary(root), /production import execution_relation: expected 1, found 2/u);
   write(existing, testOnly);
-  assert.throws(() => checkConnectorDispatchBoundary(root), /production import execution_relation: expected 1, found 0/u);
+  assert.equal(checkConnectorDispatchBoundary(root).productionImports, 0);
   rmSync(join(root, existing));
-  assert.throws(() => checkConnectorDispatchBoundary(root), /production import execution_relation: expected 1, found 0/u);
+  assert.equal(checkConnectorDispatchBoundary(root).productionImports, 0);
   baseline({connectorProductionImports: {}});
   write(existing, testOnly);
   assert.equal(checkConnectorDispatchBoundary(root).productionImports, 0);

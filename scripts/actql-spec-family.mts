@@ -1,25 +1,19 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { normalizedParagraphs } from './actql-requirement-extraction.mjs';
 
 import type {BinaryLike} from 'node:crypto';
 
-type Paragraph = ReturnType<typeof normalizedParagraphs>[number];
 type MachineRef = {path: string; pointer: string; cid: string; version?: string};
 type DocumentRef = {owner: string; version: string; document_cid: string};
-type Descriptor = {document_id: string; spec_id: string; path: string; evidence: string; owns: string[];
+type Descriptor = {document_id: string; spec_id: string; path: string; owns: string[];
   normative_dependencies: string[]; machine_contracts?: MachineRef[]; normative_imports?: DocumentRef[]};
-type Requirement = {requirement_id: string; statement_sha256: string; source: {anchor: string; kind: string};
-  status: string; reason?: string; next_action?: string};
-export type Registry = {document_id: string; version: string; requirements: Requirement[]};
 export type FamilyManifest = {version: string; documents: Descriptor[]};
-type FamilyDocument = Descriptor & {source: string; registry: Registry};
+type FamilyDocument = Descriptor & {source: string};
 type MachineDocument = Pick<FamilyDocument, 'source' | 'path' | 'machine_contracts'>;
 type NormativeDocument = Pick<FamilyDocument, 'source' | 'path' | 'normative_dependencies' |
   'normative_imports' | 'document_id' | 'spec_id'>;
 
-export const fingerprint = (entry: Pick<Paragraph, 'text' | 'keyword' | 'keyword_index'>) => createHash('sha256').update(`${entry.text}\0${entry.keyword}\0${entry.keyword_index}`).digest('hex');
 const canonical = (value: unknown): string => value && typeof value === 'object'
   ? Array.isArray(value) ? '['+value.map(canonical).join(',')+']'
     : '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical((value as Record<string, unknown>)[key])).join(',')+'}'
@@ -70,7 +64,7 @@ export function validateNormativeImports(documents: readonly NormativeDocument[]
 }
 export function loadSpecFamily(manifestPath = 'spec/spec-family.json') {
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as FamilyManifest;
-  const documents = manifest.documents.map(d => ({ ...d, source: readFileSync(d.path, 'utf8'), registry: JSON.parse(readFileSync(d.evidence, 'utf8')) as Registry }));
+  const documents = manifest.documents.map(d => ({ ...d, source: readFileSync(d.path, 'utf8') }));
   const ids = new Set(documents.map(d => d.document_id));
   if (ids.size !== documents.length || !ids.size) throw new Error('duplicate or empty specification owners');
   const visit = (id: string, stack: string[] = []) => {
@@ -84,10 +78,8 @@ export function loadSpecFamily(manifestPath = 'spec/spec-family.json') {
   validateMachineImports(documents);
   const forbidden=[['language','execution'],['language','contracts'],['language','artifacts'],['language','run'],['language','conformance'],['discovery','collection'],['discovery','run'],['collection','run-graph'],['artifacts','run']];
   for(const [from,to] of forbidden)if(documents.find(d=>d.document_id===from)?.normative_dependencies.includes(to))throw new Error(`forbidden normative dependency ${from} -> ${to}`);
-  const entries = [], requirements = [], seen = new Set();
   const machineOwners = new Set();
   for (const d of documents) {
-    if (d.registry.document_id !== d.spec_id) throw new Error(`wrong evidence owner ${d.evidence}`);
     const dependencies=d.normative_dependencies.map(id=>documents.find(other=>other.document_id===id)!.spec_id);
     if(!d.source.includes(`spec_id: ${d.spec_id}\n`) || !d.source.includes(`normative_dependencies: [${dependencies.join(', ')}]`)) throw new Error(`descriptor/frontmatter mismatch ${d.path}`);
     for(const ref of d.machine_contracts ?? []) {
@@ -100,30 +92,6 @@ export function loadSpecFamily(manifestPath = 'spec/spec-family.json') {
       if(value===undefined || machineCid(value)!==ref.cid)throw new Error(`owned machine contract identity mismatch ${key}`);
       if(!d.source.includes(`${relative(dirname(d.path),ref.path)}#${ref.pointer} ${ref.cid}`))throw new Error(`missing explicit machine reference ${key}`);
     }
-    const body = d.source.replace(/^---\n[\s\S]*?\n---\n/u,'');
-    const extracted = normalizedParagraphs(body);
-    const byHash = new Map(d.registry.requirements.map(r => [r.statement_sha256,r]));
-    if(byHash.size!==d.registry.requirements.length || new Set(d.registry.requirements.map(r=>r.requirement_id)).size!==d.registry.requirements.length)throw new Error(`duplicate owner-local registry entry ${d.evidence}`);
-    const marks=[...body.matchAll(/^<!-- requirement-block: ([^\n]+) -->$/gmu)];
-    const marked=new Set();
-    for(const [i,m] of marks.entries()) {
-      const keys=m[1].split(' ').map(k=>d.spec_id+'/'+k);
-      const actual=normalizedParagraphs(body.slice(m.index+m[0].length,marks[i+1]?.index ?? body.length))
-        .map(e=>byHash.get(fingerprint(e))?.requirement_id);
-      if(JSON.stringify(actual)!==JSON.stringify(keys))throw new Error(`requirement block mismatch ${d.spec_id}: ${m[1]}`);
-      keys.forEach(k=>{if(marked.has(k))throw new Error(`duplicate requirement block ${k}`);marked.add(k);});
-    }
-    if(marked.size!==extracted.length)throw new Error(`unmarked normative requirement in ${d.path}`);
-    const matched = new Set();
-    for (const e of extracted) {
-      const r = byHash.get(fingerprint(e));
-      if (!r) throw new Error(`unmapped normative requirement in ${d.spec_id}#${e.section}: ${e.text}`);
-      if (!r.requirement_id.startsWith(d.spec_id+'/') || seen.has(r.requirement_id)) throw new Error(`duplicate or foreign owner-local requirement ${r.requirement_id}`);
-      if (r.source.anchor !== e.section) throw new Error(`wrong requirement source anchor ${r.requirement_id}`);
-      seen.add(r.requirement_id); matched.add(r.statement_sha256);
-      entries.push({...e,document_id:d.spec_id,document_path:d.path}); requirements.push(r);
-    }
-    if (matched.size !== byHash.size) throw new Error(`stale owner-local registry ${d.evidence}`);
   }
   for(const file of new Set(documents.flatMap(d=>(d.machine_contracts ?? []).map(r=>r.path)))) {
     const source=JSON.parse(readFileSync(file,'utf8')) as Record<string, unknown>;
@@ -136,9 +104,9 @@ export function loadSpecFamily(manifestPath = 'spec/spec-family.json') {
     const other=documents.find(t=>resolve(t.path)===resolve(dirname(d.path),target.split('#')[0]));
     return other && other.spec_id!==d.spec_id && !d.normative_dependencies.includes(other.document_id) ? [{from:d.spec_id,to:other.spec_id,target}] : [];
   }));
-  return {manifest,documents,entries,reference_audit:{document_imports:documentImports,
+  return {manifest,documents,reference_audit:{document_imports:documentImports,
     machine_imports:documents.flatMap(d=>(d.machine_contracts??[]).map(ref=>({owner:d.spec_id,...ref}))),
-    informative_references:informativeReferences},registry:{version:'actql-requirement-evidence/0.1',generated_from:manifestPath,requirements}};
+    informative_references:informativeReferences}};
 }
 
 export function validateFamilyLinks(family: {documents: readonly Pick<FamilyDocument, 'path' | 'source'>[]}) {

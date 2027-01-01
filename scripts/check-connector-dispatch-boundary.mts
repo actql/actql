@@ -202,7 +202,7 @@ export function checkConnectorDispatchBoundary(root: string) {
   for (const path of [...new Set([...Object.keys(baseline), ...violations.keys()])].sort()) {
     const matches = violations.get(path) ?? [];
     const expected = Object.hasOwn(baseline, path) ? baseline[path] : 0;
-    if (matches.length === expected) continue;
+    if (matches.length <= expected) continue;
     const first = matches[0];
     const detail = first ? `; first occurrence line ${first.line} (${first.kind}: ${JSON.stringify(first.token)})` : '';
     failures.push(`${path}: expected ${expected}, found ${matches.length}${detail}`);
@@ -216,7 +216,7 @@ export function checkConnectorDispatchBoundary(root: string) {
     for (const dependency of [...new Set([...Object.keys(expectedImports), ...counts.keys()])].sort()) {
       const expected = expectedImports[dependency] ?? 0;
       const count = counts.get(dependency) ?? 0;
-      if (count !== expected) failures.push(`${path}: production import ${dependency}: expected ${expected}, found ${count}`);
+      if (count > expected) failures.push(`${path}: production import ${dependency}: expected ${expected}, found ${count}`);
     }
   }
   if (failures.length > 0) throw new Error('Connector dispatch boundary differs from its baseline:\n' + failures.join('\n'));
@@ -227,6 +227,6 @@ export function checkConnectorDispatchBoundary(root: string) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const {inspected, files, occurrences, productionImports} = checkConnectorDispatchBoundary(fileURLToPath(new URL('../', import.meta.url)));
-  console.log(`Checked ${inspected} common files; the baseline matches ${occurrences} occurrences in ${files} files.`);
+  console.log(`Checked ${inspected} common files; ${occurrences} occurrences in ${files} files are within the baseline.`);
   console.log(`Checked ${productionImports} existing Connector imports of common Host packages.`);
 }

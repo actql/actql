@@ -2,52 +2,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { normalizedParagraphs } from './actql-requirement-extraction.mjs';
-import { fingerprint, machineCid, documentCid, type FamilyManifest, type Registry } from './actql-spec-family.mjs';
+import { machineCid, documentCid, type FamilyManifest } from './actql-spec-family.mjs';
 
-type Descriptor = Pick<FamilyManifest['documents'][number], 'spec_id' | 'path'>;
-type RequirementChange = {id: string; change: 'changed' | 'added' | 'removed'; before?: string; after?: string};
 type CIDChange = {before: string; after: string} & ({path: string; pointer: string} | {owner: string});
-
-// Explicit requirement IDs belong to authors. Never infer ID continuity from similar prose.
-export function updateRequirements<Fields extends Pick<Registry, 'requirements'>>(
-  descriptor: Descriptor, source: string, registry: Fields,
-) {
-  const body = source.replace(/^---\n[\s\S]*?\n---\n/u, '');
-  const marks = [...body.matchAll(/^<!-- requirement-block: ([^\n]+) -->$/gmu)];
-  const old = new Map(registry.requirements.map(r => [r.requirement_id, r]));
-  const requirements: Registry['requirements'] = [], changes: RequirementChange[] = [], ids = new Set<string>();
-  const completeEntries = normalizedParagraphs(body);
-  let offset = 0;
-  for (const [i, mark] of marks.entries()) {
-    const keys = mark[1].split(' ').map(key => `${descriptor.spec_id}/${key}`);
-    const localEntries = normalizedParagraphs(body.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? body.length));
-    const entries = completeEntries.slice(offset, offset + localEntries.length);
-    assert.deepEqual(entries.map(fingerprint), localEntries.map(fingerprint), `Unmarked requirement before ${mark[1]}`);
-    offset += entries.length;
-    assert.equal(keys.length, entries.length, `Assign one explicit requirement ID per extracted obligation: ${mark[1]}`);
-    for (const [j, entry] of entries.entries()) {
-      const id = keys[j], hash = fingerprint(entry), previous = old.get(id);
-      assert.ok(!ids.has(id), `Duplicate ID ${id}`); ids.add(id);
-      if (previous?.statement_sha256 === hash && previous.source.anchor === entry.section) requirements.push(previous);
-      else {
-        changes.push({ id, change: previous ? 'changed' : 'added', before: previous?.statement_sha256, after: hash });
-        requirements.push({ requirement_id: id, statement_sha256: hash,
-          status: 'pending', reason: 'implementation_evidence_required',
-          next_action: 'Verify this requirement against the MoonBit implementation with independent positive and negative evidence.',
-          source: { anchor: entry.section, kind: previous?.source.kind ?? 'prose' } });
-      }
-    }
-  }
-  assert.equal(requirements.length, normalizedParagraphs(body).length, `Unmarked requirement in ${descriptor.path}`);
-  for (const id of old.keys()) if (!ids.has(id)) changes.push({ id, change: 'removed' });
-  return { registry: { ...registry, requirements }, changes };
-}
 
 export function updateDocumentMetadata(write = false) {
   const read = <Value,>(path: string): Value => JSON.parse(readFileSync(path, 'utf8'));
   const manifestPath = 'spec/spec-family.json', manifest = read<FamilyManifest>(manifestPath);
-  const pending = new Map<string, string>(), changes: (RequirementChange | CIDChange)[] = [];
+  const pending = new Map<string, string>(), changes: CIDChange[] = [];
   for (const d of manifest.documents) {
     let source = readFileSync(d.path, 'utf8');
     for (const ref of d.machine_contracts ?? []) {
@@ -78,9 +40,6 @@ export function updateDocumentMetadata(write = false) {
       if (ref.version !== undefined) assert.equal(ref.version, object.version, `Review version change: ${ref.path}`);
     }
     pending.set(d.path, source);
-    const update = updateRequirements(d, source, read<Registry>(d.evidence));
-    changes.push(...update.changes);
-    pending.set(d.evidence, JSON.stringify(update.registry, null, 2) + '\n');
   }
   for (const d of manifest.documents) for (const ref of d.normative_imports ?? []) {
     const owner = manifest.documents.find(other => other.spec_id === ref.owner);

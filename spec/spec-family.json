@@ -16,7 +16,6 @@
         "observable-boundaries"
       ],
       "spec_id": "actql.language",
-      "evidence": "spec/requirements/language.json",
       "machine_contracts": [
         {
           "path": "spec/contracts/actql-asof-search.json",
@@ -259,7 +258,6 @@
         "reconciliation"
       ],
       "spec_id": "actql.execution",
-      "evidence": "spec/requirements/execution.json",
       "machine_contracts": [
         {
           "path": "spec/contracts/actql-managed-retained-execution.json",
@@ -468,7 +466,6 @@
         "diagnostics"
       ],
       "spec_id": "actql.protocol.contracts",
-      "evidence": "spec/requirements/contracts.json",
       "machine_contracts": [
         {
           "path": "spec/contracts/actql-check-environment.json",
@@ -1062,7 +1059,6 @@
         "availability-leases"
       ],
       "spec_id": "actql.protocol.artifacts",
-      "evidence": "spec/requirements/artifacts.json",
       "machine_contracts": [
         {
           "path": "spec/contracts/actql-protocol-schemas.json",
@@ -1497,7 +1493,6 @@
         "reconciliation-receipt"
       ],
       "spec_id": "actql.protocol.run",
-      "evidence": "spec/requirements/run.json",
       "machine_contracts": [
         {
           "path": "spec/contracts/actql-protocol-schemas.json",
@@ -2216,7 +2211,6 @@
         "disclosure"
       ],
       "spec_id": "actql.protocol.discovery",
-      "evidence": "spec/requirements/discovery.json",
       "machine_contracts": [
         {
           "path": "spec/contracts/actql-discovery.json",
@@ -2285,7 +2279,6 @@
         "integration-binding"
       ],
       "spec_id": "actql.protocol.collection",
-      "evidence": "spec/requirements/collection.json",
       "machine_contracts": [
         {
           "path": "spec/contracts/actql-read-collection.json",
@@ -2376,7 +2369,6 @@
         "bounded-transfer"
       ],
       "spec_id": "actql.protocol.http",
-      "evidence": "spec/requirements/http.json",
       "machine_contracts": [
         {
           "path": "spec/contracts/actql-production-profile-schemas.json",
@@ -2424,7 +2416,6 @@
         "cross-run-bindings"
       ],
       "spec_id": "actql.protocol.run-graph",
-      "evidence": "spec/requirements/run-graph.json",
       "machine_contracts": [
         {
           "path": "spec/contracts/actql-production-profile-schemas.json",
@@ -2572,7 +2563,6 @@
       "claim_conditional_dependencies": true,
       "out_degree_exception": "evidence consumer only; no incoming normative dependency from evaluated documents",
       "spec_id": "actql.conformance",
-      "evidence": "spec/requirements/conformance.json",
       "machine_contracts": [
         {
           "path": "src/lowering_relation/registry-preimages.json",
