@@ -423,8 +423,17 @@ test "receiving slots retain their admitted producer from preparation to commit"
     let run = open_source_free_dag(graph, ledger).unwrap()
     let other = open_source_free_dag(graph, ledger).unwrap()
     retain_completion_receipts_for_fixture(run)
-    let seed = task_completion_fixture_output(load, graph)
+    let original = task_completion_fixture_output(load, graph)
     let live = Ref(true)
+    let availability_observations = Ref(0)
+    let seed = if fixture is OrdinaryLoan {
+      @execution.restrict_completed_output(original, () => {
+        availability_observations.val += 1
+        live.val
+      })
+    } else {
+      original
+    }
     let managed = if fixture is RelationLoan {
       let active = task_completion_fixture_register(run, 0, [], retained=64L)
       Some(
@@ -498,6 +507,7 @@ test "receiving slots retain their admitted producer from preparation to commit"
       graph, consumer, consumer, 0,
     ).unwrap()
     let edge = original.operand_edge(graph, consumer).unwrap()
+    let receiving = graph_data_at(graph, edge).unwrap()
     let state = () => {
       captured_operand_state(run, consumer, edge).map(pair => pair.1)
     }
@@ -515,6 +525,7 @@ test "receiving slots retain their admitted producer from preparation to commit"
     if !(fixture is OrdinaryLoan) {
       close_captured_task_output(run, consumer - 1)
     }
+    let observations_before_loan = availability_observations.val
     let loaned = state()
     match fixture {
       OrdinaryLoan => {
@@ -523,12 +534,27 @@ test "receiving slots retain their admitted producer from preparation to commit"
           fail("expected the original Reader loan")
         }
         assert_true(physical_equal(original, reader))
+        assert_eq(availability_observations.val, observations_before_loan)
+        assert_true(@execution.producer_read_original_output(reader) is Some(_))
+        assert_true(availability_observations.val > observations_before_loan)
+
+        live.val = false
+        let observations_before_loss = availability_observations.val
+        guard state() is Some(LoanedReader(retained)) else {
+          fail("expected the installed Reader identity after availability loss")
+        }
+        assert_true(physical_equal(reader, retained))
+        assert_eq(availability_observations.val, observations_before_loss)
+        assert_true(@execution.producer_read_original_output(retained) is None)
+        assert_true(availability_observations.val > observations_before_loss)
+        live.val = true
       }
       RelationLoan => {
         assert_true(prepared is None)
-        guard loaned is Some(LoanedRelation(occurrence)) else {
+        guard loaned is Some(LoanedRelation(occurrence, loan)) else {
           fail("expected the original managed Relation loan")
         }
+        assert_true(captured_managed_operand_loan_live(run, receiving, loan))
         assert_true(
           @execution.completed_output_occurrence_matches_original(
             occurrence, seed,
@@ -540,13 +566,27 @@ test "receiving slots retain their admitted producer from preparation to commit"
             task_completion_fixture_output(load, graph),
           ),
         )
-      }
-      CarrierLoan => {
-        assert_true(prepared is None)
-        assert_true(loaned is Some(LoanedCarrier))
+        assert_true(
+          captured_operand_completion_matches(run, original, consumer, seed),
+        )
+        live.val = false
         assert_false(
           captured_operand_completion_matches(run, original, consumer, seed),
         )
+        live.val = true
+      }
+      CarrierLoan => {
+        assert_true(prepared is None)
+        guard loaned is Some(LoanedCarrier(loan)) else {
+          fail("expected the original managed Carrier loan")
+        }
+        assert_true(captured_managed_operand_loan_live(run, receiving, loan))
+        assert_false(
+          captured_operand_completion_matches(run, original, consumer, seed),
+        )
+        live.val = false
+        assert_false(captured_managed_operand_loan_live(run, receiving, loan))
+        live.val = true
       }
     }
     if fixture is CarrierLoan {

@@ -122,7 +122,7 @@ pub fn captured_operation_input_matches_model(
       captured_recorded_occurrence_matches(run, edge.producer, producer) else {
       continue
     }
-    guard captured_live_operand_occurrence_matches(state, producer) else {
+    guard captured_live_operand_occurrence_matches(run, edge, state, producer) else {
       return false
     }
     return captured_completion_derives_from(
@@ -366,7 +366,8 @@ pub fn captured_result_input_reaches_task(
           next.producer,
           @execution.producer_read_source_occurrence(read),
         )
-      LoanedRelation(_) | LoanedCarrier => true
+      LoanedRelation(_, loan) | LoanedCarrier(loan) =>
+        captured_managed_operand_loan_live(run, next, loan)
       Committed => captured_completed_edge_matches(run, index) is Some(_)
     }
     if original_edge {
@@ -390,8 +391,11 @@ pub fn captured_result_input_reaches_task(
 priv enum CapturedOperandState {
   Prepared(@execution.ProducerRead)
   LoanedReader(@execution.ProducerRead)
-  LoanedRelation(@execution.CompletedOutputOccurrence)
-  LoanedCarrier
+  LoanedRelation(
+    @execution.CompletedOutputOccurrence,
+    @execution.ManagedInputBinding,
+  )
+  LoanedCarrier(@execution.ManagedInputBinding)
   Committed
 }
 
@@ -417,39 +421,24 @@ fn captured_operand_state(
       guard execution.admitted_managed_inputs is Some(inputs) else {
         return staged.map(read => (edge, LoanedReader(read)))
       }
-      guard inputs.get(edge.input) is Some(binding) &&
-        run.graph.owners_at(consumer) is Some(owner) &&
-        graph_task_input_origin_at(run.graph, consumer, edge.input)
-        is Some(origin) &&
-        @execution.managed_input_binding_matches_task_input(
-          binding, owner, origin,
-        ) &&
-        captured_task_execution_current(run, consumer, execution) &&
-        !execution.disposed &&
-        run.failure is None &&
-        !run.done[consumer] &&
-        run.lifetimes[consumer].live &&
-        execution.admitted_managed_inputs is Some(current) &&
-        physical_equal(current, inputs) else {
-        return None
-      }
-      // Admission checked the exact typed producer reference before registering
-      // this slot. The consumer's live loan can outlast the public output port.
+      guard inputs.get(edge.input) is Some(binding) else { return None }
+      // Registration already checked this Reader against the receiving slot.
+      // An installed retention observation cannot call its availability hook.
       match @execution.managed_input_binding_backing(binding) {
         @execution.OrdinaryProducer(read) =>
-          if run.inputs[consumer].get(edge.input) is Some(Some(current)) &&
-            physical_equal(read, current) {
+          if staged is Some(current) && physical_equal(read, current) {
             Some((edge, LoanedReader(read)))
           } else {
             None
           }
         @execution.ManagedRelationProducer(_, original) =>
           if captured_recorded_occurrence_matches(run, edge.producer, original) {
-            Some((edge, LoanedRelation(original)))
+            Some((edge, LoanedRelation(original, binding)))
           } else {
             None
           }
-        @execution.ManagedCarrierProducer(_) => Some((edge, LoanedCarrier))
+        @execution.ManagedCarrierProducer(_) =>
+          Some((edge, LoanedCarrier(binding)))
         @execution.SuppliedProducer(_) => None
       }
     }
@@ -460,17 +449,51 @@ fn captured_operand_state(
 }
 
 ///|
+// Only a proof that uses a managed operand observes the admitted loan's live
+// capability. Recheck the active registration after its availability hook.
+fn captured_managed_operand_loan_live(
+  run : CapturedDAG,
+  edge : DataEdge,
+  loan : @execution.ManagedInputBinding,
+) -> Bool {
+  let consumer = edge.consumer
+  guard run.running is Some((active, execution)) &&
+    active == consumer &&
+    execution.admitted_managed_inputs is Some(inputs) else {
+    return false
+  }
+  run.graph.owners_at(consumer) is Some(owner) &&
+  graph_task_input_origin_at(run.graph, consumer, edge.input) is Some(origin) &&
+  @execution.managed_input_binding_matches_task_input(loan, owner, origin) &&
+  captured_task_execution_current(run, consumer, execution) &&
+  !execution.disposed &&
+  run.failure is None &&
+  !run.done[consumer] &&
+  run.lifetimes[consumer].live &&
+  execution.admitted_managed_inputs is Some(current) &&
+  physical_equal(current, inputs) &&
+  current.get(edge.input) is Some(binding) &&
+  physical_equal(binding, loan)
+}
+
+///|
 fn captured_live_operand_occurrence_matches(
+  run : CapturedDAG,
+  edge : DataEdge,
   state : CapturedOperandState,
   occurrence : @execution.CompletedOutputOccurrence,
 ) -> Bool {
-  let original = match state {
+  match state {
     Prepared(read) | LoanedReader(read) =>
-      @execution.producer_read_source_occurrence(read)
-    LoanedRelation(original) => original
-    LoanedCarrier | Committed => return false
+      @execution.completed_output_occurrences_same(
+        @execution.producer_read_source_occurrence(read),
+        occurrence,
+      )
+    LoanedRelation(original, loan) =>
+      @execution.completed_output_occurrences_same(original, occurrence) &&
+      captured_managed_operand_loan_live(run, edge, loan)
+    LoanedCarrier(_) | Committed => false
   }
-  @execution.completed_output_occurrences_same(original, occurrence)
 }
 
 ///|
@@ -492,6 +515,8 @@ pub fn captured_operand_completion_matches(
       captured_recorded_output_matches(run, edge.producer, output)
     _ =>
       captured_live_operand_occurrence_matches(
+        run,
+        edge,
         state,
         @execution.completed_output_original_occurrence(output),
       )

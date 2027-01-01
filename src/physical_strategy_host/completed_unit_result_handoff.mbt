@@ -245,7 +245,7 @@ pub fn captured_completed_unit_result_input_retained(
         entry.0 == edge.input &&
         physical_equal(entry.1, @execution.producer_read_binding_identity(read))
       })
-    Some((_, LoanedRelation(_) | LoanedCarrier)) | None => false
+    Some((_, LoanedRelation(_, _) | LoanedCarrier(_))) | None => false
   }
 }
 
