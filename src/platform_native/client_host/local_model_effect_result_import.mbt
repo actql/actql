@@ -217,7 +217,7 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
         let held_output = if physical_equal(producer, work) {
           self.model_use
         } else {
-          producer.effect_model_output
+          producer.managed_task_output
         }
         guard unit.original is Some(CompletedModel(evidence, _)) &&
           held_output is Some(output) &&

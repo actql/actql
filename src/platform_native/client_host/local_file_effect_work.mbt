@@ -651,12 +651,6 @@ pub fn NativeLocalFileEffectWork::close_request(
     @infer.release_output(held) |> ignore
     self.model_use = None
   }
-  for model in models {
-    if model.effect_model_output is Some(held) {
-      @infer.release_output(held) |> ignore
-      model.effect_model_output = None
-    }
-  }
   // The final issuer still holds the preceding Models' OutputUses.
   // Return the dependent Work before its producers or their captured pins.
   match close_original_model_works(models, dependents_first=true) {

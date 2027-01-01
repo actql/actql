@@ -855,13 +855,10 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
           guard content is Some(ModelContentRun(reads, works, _, _)) else {
             return Ok(())
           }
-          guard reads.model_index_for_task(task) is Ok(selected) else {
+          guard reads.model_work_for_task(works, task) is Ok(selected) else {
             return Err(ForeignOriginal)
           }
-          guard selected is Some(index) else { return Ok(()) }
-          guard works.get(index) is Some(work) else {
-            return Err(ForeignOriginal)
-          }
+          guard selected is Some(work) else { return Ok(()) }
           if !work.requires_model_output_dependencies() {
             return Ok(())
           }
@@ -874,7 +871,6 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
             work.stage_model_output_dependencies(
               operation,
               works,
-              reads.completions(),
               _ => None,
               dag,
               original_tasks.tasks.borrow_original_predecessors(dag),

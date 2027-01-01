@@ -433,14 +433,12 @@ fn native_retained_model_dependency_capacity(
 fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   self : Self,
   works : Array[NativeClientMockModelWork],
-  completions : Array[@infer.OutputUse?],
   inputs : NativeModelDependencyInputs,
   effect_store~ : @publication_store.Store? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.pending_model_output_policy() is Some(pending) &&
     !self.advancing &&
     self.output_dependencies is None &&
-    works.length() == completions.length() &&
     self.model_dependency_boundaries_current(pending) &&
     pending.policy.declarations.length() == inputs.length() &&
     pending.policy.declarations.length() ==
@@ -469,7 +467,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   for index, declaration in pending.policy.declarations {
     let input = inputs[index]
     guard self.select_model_output_dependency_original(
-        pending, declaration, works, completions, effect_store,
+        pending, declaration, works, effect_store,
       )
       is Some((producer_index, producer, held)) else {
       return Err(Egress(ForeignOwner))
@@ -515,7 +513,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   }
   guard self.model_dependency_boundaries_current(pending) &&
     self.output_dependencies is None &&
-    native_retained_model_dependencies_match(staged, works, completions, inputs) else {
+    native_retained_model_dependencies_match(staged, works, inputs) else {
     return Err(Egress(ForeignOwner))
   }
   self.output_dependencies = Some(staged)
@@ -529,7 +527,6 @@ fn[P] NativeClientMockModelWork::stage_model_output_dependencies(
   self : Self,
   operation : NativeLocalStoreOperation,
   works : Array[NativeClientMockModelWork],
-  completions : Array[@infer.OutputUse?],
   declared : (Int32) -> NativeModelDependencyInput?,
   dag : @strategy.CapturedDAG,
   borrow : @strategy.CapturedManagedRelationRead?,
@@ -545,7 +542,6 @@ fn[P] NativeClientMockModelWork::stage_model_output_dependencies(
       () => {
         self.read_model_output_dependencies_in_original_read(
           works,
-          completions,
           originals,
           effect_store=store,
         )
@@ -554,7 +550,7 @@ fn[P] NativeClientMockModelWork::stage_model_output_dependencies(
     )
     .bind(_ => {
       self.finish_model_output_dependencies_after_original_read(
-        works, completions, originals, dag, funding,
+        works, originals, dag, funding,
       )
     })
   })
@@ -582,7 +578,6 @@ fn NativeClientMockModelWork::model_dependency_boundaries_current(
 fn[P] NativeClientMockModelWork::finish_model_output_dependencies_after_original_read(
   self : Self,
   works : Array[NativeClientMockModelWork],
-  completions : Array[@infer.OutputUse?],
   inputs : NativeModelDependencyInputs,
   dag : @strategy.CapturedDAG,
   funding : @resources.PreparationDependencyFunding[P],
@@ -592,7 +587,7 @@ fn[P] NativeClientMockModelWork::finish_model_output_dependencies_after_original
     !self.advancing &&
     !staged.finish_started &&
     self.model_dependency_boundaries_current(pending) &&
-    native_retained_model_dependencies_match(staged, works, completions, inputs) else {
+    native_retained_model_dependencies_match(staged, works, inputs) else {
     return Err(Egress(ForeignOwner))
   }
   self.advancing = true
@@ -626,7 +621,7 @@ fn[P] NativeClientMockModelWork::finish_model_output_dependencies_after_original
     self.output_dependencies is Some(current) &&
     physical_equal(current, staged) &&
     native_retained_model_dependency_readers_current(staged) &&
-    native_retained_model_dependencies_match(staged, works, completions, inputs) else {
+    native_retained_model_dependencies_match(staged, works, inputs) else {
     return Err(Egress(ForeignOwner))
   }
   staged.egress = Some(egress)
@@ -927,18 +922,16 @@ fn native_retained_model_dependency_readers_current(
 fn native_retained_model_dependencies_match(
   staged : NativeRetainedModelDependencies,
   works : Array[NativeClientMockModelWork],
-  completions : Array[@infer.OutputUse?],
   inputs : NativeModelDependencyInputs,
 ) -> Bool {
   if !physical_equal(staged.inputs, inputs) ||
-    works.length() != staged.producers.length() ||
-    works.length() != completions.length() {
+    works.length() != staged.producers.length() {
     return false
   }
   for index, port in staged.ports {
     guard works.get(port.producer_index) is Some(producer) &&
       physical_equal(producer, port.producer) &&
-      completions.get(port.producer_index) is Some(Some(held)) &&
+      producer.managed_task_output is Some(held) &&
       physical_equal(held, port.held) &&
       inputs.get(index) is Some(input) &&
       physical_equal(port.input, input) else {
@@ -1103,7 +1096,6 @@ fn NativeClientMockModelWork::model_output_dependency_scope_current(
 pub fn NativeClientMockModelWork::check_model_output_dependency_ports(
   self : Self,
   works : Array[NativeClientMockModelWork],
-  completions : Array[@infer.OutputUse?],
   inputs : NativeWholeModelResultInputs,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.requires_model_output_dependencies() else { return Ok(()) }
@@ -1114,12 +1106,7 @@ pub fn NativeClientMockModelWork::check_model_output_dependency_ports(
     self.output_dependencies is Some(staged) &&
     staged.egress is Some(_) &&
     native_retained_model_dependency_readers_current(staged) &&
-    native_retained_model_dependencies_match(
-      staged,
-      works,
-      completions,
-      staged.inputs,
-    ) &&
+    native_retained_model_dependencies_match(staged, works, staged.inputs) &&
     staged.ports.all(port => {
       match port.input {
         WholeModelInput(original) =>
@@ -1139,7 +1126,6 @@ fn NativeClientMockModelWork::select_model_output_dependency_original(
   pending : NativeModelPendingEgress,
   declaration : NativeModelOutputDeclaration,
   works : Array[NativeClientMockModelWork],
-  completions : Array[@infer.OutputUse?],
   effect_store : @publication_store.Store?,
 ) -> (Int32, NativeClientMockModelWork, @infer.OutputUse)? {
   let mut selected = None
@@ -1169,7 +1155,7 @@ fn NativeClientMockModelWork::select_model_output_dependency_original(
         producer.graph,
       ) &&
       producer.active is Some(active) &&
-      completions.get(index) is Some(Some(held)) &&
+      producer.managed_task_output is Some(held) &&
       physical_equal(held.owner, active) else {
       return None
     }

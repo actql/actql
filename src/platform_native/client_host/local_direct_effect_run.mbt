@@ -584,7 +584,7 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
       OriginalRunModel(enter, leave),
       retain_completed=active => {
         model_work.get(index) is Some(work) &&
-        work.retain_effect_model_task_output(active)
+        work.retain_managed_task_output(active)
       },
     )
   })
@@ -1507,12 +1507,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   let (plans, generations) = ports.with_request(journal, () => {
     guard self.effect_host is Some(_) &&
       self.effect_capture is Some(captured) &&
-      observation_owner.effect_model_output is Some(held) &&
+      observation_owner.managed_task_output is Some(held) &&
       self.model_use is None else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
     self.model_use = Some(held)
-    observation_owner.effect_model_output = None
+    observation_owner.managed_task_output = None
     let count = models.length().to_int64()
     let (_, observed_unit, _) = @host.client_infer_plan_graph_coordinates(
       observation_owner.graph,

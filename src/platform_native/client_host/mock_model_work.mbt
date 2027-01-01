@@ -27,7 +27,7 @@ struct NativeClientMockModelWork {
     @execution.GeneratedSequence,
     Array[@compute_local.ManagedProviderInput],
   ) -> Result[@infer.Execution, @infer.Issue])?
-  mut effect_model_output : @infer.OutputUse?
+  mut managed_task_output : @infer.OutputUse?
   _retained_provider : @model.ModelProvider
   _retained_limits : @infer.Limits
   _retained_observation_capacity : @execution.ExecutionCapacity
@@ -183,7 +183,7 @@ fn prepare_native_client_model_work(
     retained_mock_binding: None,
     output_dependencies: None,
     effect_model_input: None,
-    effect_model_output: None,
+    managed_task_output: None,
     _retained_provider: provider,
     _retained_limits: limits,
     _retained_observation_capacity: observation_capacity,
@@ -566,6 +566,30 @@ fn NativeClientMockModelWork::current_model_execution_account(
       @host.client_local_adopted_current_account(material, host.database).map_err(
         local_current_material_issue,
       )
+  }
+}
+
+///|
+/// Retain completion only for the active execution of this Model Work.
+fn NativeClientMockModelWork::retain_managed_task_output(
+  self : Self,
+  active : @infer.Execution,
+) -> Bool {
+  guard self.managed_task_output is None &&
+    self.active is Some(original) &&
+    physical_equal(original, active) &&
+    @infer.acquire_output(active) is Some(held) else {
+    return false
+  }
+  self.managed_task_output = Some(held)
+  true
+}
+
+///|
+fn NativeClientMockModelWork::release_managed_task_output(self : Self) -> Unit {
+  if self.managed_task_output is Some(held) {
+    @infer.release_output(held) |> ignore
+    self.managed_task_output = None
   }
 }
 

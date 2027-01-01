@@ -35,13 +35,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
     Ok(value) => value
   }
   let dag = @strategy.captured_effect_run_dag(captured)
-  let (inputs, completions) = ports.with_request(journal, () => {
+  let inputs = ports.with_request(journal, () => {
     let count = pending.policy.declarations.length().to_int64()
-    guard @execution.preparation_array_representation(
-        2L,
-        count + models.length().to_int64(),
-        true,
-      )
+    guard @execution.preparation_array_representation(1L, count, true)
       is Some(arrays) &&
       @execution.compose_preparation_representation([
         arrays,
@@ -79,13 +75,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
       }
       Some(EffectModelInput({ artifact, manifest, exported, evidence, }))
     }
-    (
-      require_model_effect_step(
-        work.prepare_model_dependency_inputs(
-          models, declared, dag, borrowed, funding,
-        ),
+    require_model_effect_step(
+      work.prepare_model_dependency_inputs(
+        models, declared, dag, borrowed, funding,
       ),
-      models.map(model => model.effect_model_output),
     )
   })
   // File Effects already return to the original Read after each Model turn.
@@ -93,7 +86,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
   require_model_effect_step(
     work.read_model_output_dependencies_in_original_read(
       models,
-      completions,
       inputs,
       effect_store=Some(store),
     ),
@@ -101,7 +93,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
   ports.with_request(journal, () => {
     require_model_effect_step(
       work.finish_model_output_dependencies_after_original_read(
-        models, completions, inputs, dag, funding,
+        models, inputs, dag, funding,
       ),
     )
   })

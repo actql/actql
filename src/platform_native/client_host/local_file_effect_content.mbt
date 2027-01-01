@@ -116,6 +116,7 @@ priv enum NativeFileEffectContentInput {
 priv enum NativeScheduledContentOwner[ScopeIssue] {
   ActiveRequest(
     NativeLocalModelReadOwnership,
+    Array[NativeClientMockModelWork],
     @strategy.CapturedDAG,
     (@execution.ExecutionCapacity) -> Result[Unit, NativeClientSourceWorkIssue],
     (NativeLocalValuesPublicationStage) -> Unit,
@@ -198,7 +199,7 @@ fn[T, ScopeIssue] NativeScheduledContentOwner::in_request(
   action : () -> T raise Error,
 ) -> T raise Error {
   match self {
-    ActiveRequest(_, _, _, _)
+    ActiveRequest(_, _, _, _, _)
     | CapturedRequest(_, _)
     | SourceFreeRequest(_, _) => action()
     BorrowRequest(journal, ports, _) => ports.with_request(journal, action)
@@ -214,7 +215,7 @@ fn[T, ScopeIssue] NativeScheduledContentOwner::require_content(
     Ok(value) => value
     Err(issue) =>
       match self {
-        ActiveRequest(_, _, _, _)
+        ActiveRequest(_, _, _, _, _)
         | CapturedRequest(_, _)
         | SourceFreeRequest(_, _) =>
           raise NativeScheduledContentSourceStop(
@@ -242,7 +243,7 @@ fn[ScopeIssue] NativeScheduledContentOwner::input_evidence(
     NativeTerminalContentIssue,
   ] = Err(TerminalContentOriginal)
   let evidence = match self {
-    ActiveRequest(reads, captured, _, _) => {
+    ActiveRequest(reads, works, captured, _, _) => {
       guard physical_equal(reads.compiled(), content.compiled) &&
         physical_equal(reads.definition(), publisher.definition) &&
         @host.client_compiled_run_terminal_model_content(content.compiled)
@@ -250,7 +251,9 @@ fn[ScopeIssue] NativeScheduledContentOwner::input_evidence(
         content.task == original.task &&
         reads.graphs().get(slot) is Some(original_model) &&
         physical_equal(original_model, model) &&
-        reads.completions().get(slot) is Some(Some(output)) else {
+        works.get(slot) is Some(work) &&
+        physical_equal(work.graph, original_model) &&
+        work.managed_task_output is Some(output) else {
         return self.require_content(unavailable)
       }
       if !current() {
@@ -317,7 +320,7 @@ fn[ScopeIssue] NativeScheduledContentOwner::input_evidence(
       )
     }
     BorrowRequest(_, _, Model(work, _, _, captured)) => {
-      guard work.effect_model_output is Some(output) &&
+      guard work.managed_task_output is Some(output) &&
         physical_equal(work.compiled, content.compiled) &&
         physical_equal(work.definition, publisher.definition) &&
         physical_equal(work.request, publisher.request) else {
@@ -343,7 +346,7 @@ fn[ScopeIssue] NativeScheduledContentOwner::fund(
   capacity : @execution.ExecutionCapacity,
 ) -> Unit raise Error {
   let funded = match self {
-    ActiveRequest(_, _, fund, _) => fund(capacity)
+    ActiveRequest(_, _, _, fund, _) => fund(capacity)
     CapturedRequest(work, _) =>
       work.grow_publication_identity(0L, capacity, coheld=true)
     SourceFreeRequest(work, _) => work.fund_scheduled_content(capacity)
@@ -412,7 +415,7 @@ fn[ScopeIssue] NativeLocalScheduledContent::finish_generation(
       retain=custody => {
         self.custody = Some(custody)
         if owner
-          is (ActiveRequest(_, _, _, retain)
+          is (ActiveRequest(_, _, _, _, retain)
           | CapturedRequest(_, retain)
           | SourceFreeRequest(_, retain)) {
           retain(GeneratedTerminalContent(custody))

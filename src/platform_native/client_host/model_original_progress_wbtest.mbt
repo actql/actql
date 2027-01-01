@@ -764,13 +764,12 @@ test "the first nonempty File Model owns the Source through its settlement ackno
 
 ///|
 test "File stop selects only the unresolved occurrence among retained Model outputs" {
-  let held = Some("original")
-  assert_eq(joined_unfinished_file_model(1, [held]), None)
-  assert_eq(joined_unfinished_file_model(2, [held, None]), Some(1))
-  assert_eq(joined_unfinished_file_model(2, [None, held]), Some(0))
-  assert_eq(joined_unfinished_file_model(2, [held, held]), None)
-  assert_eq(joined_unfinished_file_model(2, [held]), None)
-  assert_eq(joined_unfinished_file_model(3, [None, held, None]), None)
+  assert_eq(joined_unfinished_file_model(1, [true].iter()), None)
+  assert_eq(joined_unfinished_file_model(2, [true, false].iter()), Some(1))
+  assert_eq(joined_unfinished_file_model(2, [false, true].iter()), Some(0))
+  assert_eq(joined_unfinished_file_model(2, [true, true].iter()), None)
+  assert_eq(joined_unfinished_file_model(2, [true].iter()), None)
+  assert_eq(joined_unfinished_file_model(3, [false, true, false].iter()), None)
 }
 
 ///|

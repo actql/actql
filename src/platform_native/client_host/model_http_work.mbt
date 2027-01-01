@@ -181,6 +181,9 @@ pub fn close_original_model_works(
   works : Array[NativeClientMockModelWork],
   dependents_first~ : Bool = false,
 ) -> Result[Bool, NativeClientMockModelIssue] {
+  for work in works {
+    work.release_managed_task_output()
+  }
   let count = works.length()
   for offset in 0..<count {
     let index = if dependents_first { count - offset - 1 } else { offset }

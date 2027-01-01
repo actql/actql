@@ -1274,7 +1274,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   let results : NativeWholeModelResults = {
     works: works[:],
     scope: index => reads.scope(index),
-    completed: index => reads.completions().get(index).bind(value => value),
+    completed: index => works.get(index).bind(work => work.managed_task_output),
     retention,
     requires_dependencies: index => {
       works
@@ -1283,8 +1283,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       .unwrap_or(false)
     },
     retain: (task, inputs, dag, borrowed, funding) => {
-      guard reads.model_index_for_task(task) is Ok(Some(index)) &&
-        works.get(index) is Some(work) else {
+      guard reads.model_work_for_task(works, task) is Ok(Some(work)) else {
         return false
       }
       let prepare = () => {
@@ -1294,7 +1293,6 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
         let staged = work.stage_model_output_dependencies(
           operation,
           works,
-          reads.completions(),
           index => native_whole_model_dependency_input(inputs, index),
           dag,
           borrowed,
@@ -1317,7 +1315,9 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     None => driver
     Some(content) =>
       content.with_model_driver(driver, () => {
-        content.finish_file_model_generation(reads, publisher, retain_stage)
+        content.finish_file_model_generation(
+          reads, works, publisher, retain_stage,
+        )
       })
   }
   let opened = host.open_original_managed_relation_files_source_work(
@@ -1464,7 +1464,10 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             // Only a single remaining Model can own the unknown attempt.
             // Keep the Entry until the File owner has returned every child.
             if failure.model_start is Some(FirstValuesStart(start)) &&
-              joined_unfinished_file_model(works.length(), reads.completions())
+              joined_unfinished_file_model(
+                reads.graphs().length(),
+                works.iter().map(work => work.managed_task_output is Some(_)),
+              )
               is Some(index) &&
               operation.defer_unknown_http_stop(
                 works[index],
@@ -1514,19 +1517,26 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
 
 ///|
 /// Missing or incomplete siblings cannot prove a single stopped attempt.
-fn[T] joined_unfinished_file_model(
+fn joined_unfinished_file_model(
   count : Int32,
-  completions : Array[T?],
+  completions : Iter[Bool],
 ) -> Int32? {
-  guard count > 1 && completions.length() == count else { return None }
+  guard count > 1 else { return None }
   let mut pending = None
-  for index, output in completions {
-    if output is None {
+  let mut index = 0
+  for completed in completions {
+    guard index < count else { return None }
+    if !completed {
       guard pending is None else { return None }
       pending = Some(index)
     }
+    index += 1
   }
-  pending
+  if index == count {
+    pending
+  } else {
+    None
+  }
 }
 
 ///|

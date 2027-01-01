@@ -1130,7 +1130,7 @@ pub async fn NativeClientMockModelWork::await_cooperative_file_effect_http(Self,
 pub fn NativeClientMockModelWork::awaiting_model_approval(Self) -> Bool
 pub fn NativeClientMockModelWork::begin_evaluation_usage(Self, Int32) -> (@client_infer_host.OriginalInferUsagePublication, @model_execution.VerifiedModelCapture)?
 pub fn NativeClientMockModelWork::borrow_opened_original_model(Self) -> Result[@client_infer_host.Execution, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::check_model_output_dependency_ports(Self, Array[Self], Array[@client_infer_host.OutputUse?], Array[@run_publication_host.ClientWholeUnitResultInput]) -> Result[Unit, NativeClientMockModelIssue]
+pub fn NativeClientMockModelWork::check_model_output_dependency_ports(Self, Array[Self], Array[@run_publication_host.ClientWholeUnitResultInput]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::close(Self) -> Result[Bool, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::commit_settlement_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::completed_observation_originals(Self, Int32) -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue])?
@@ -3729,21 +3729,17 @@ pub struct NativeLocalModelReadOwnership {
   graphs : Array[@run_publication_host.ClientInferPlanGraph]
   scopes : Array[@run_publication_host.ClientModelReadScope]
   reads : Array[@run_publication_host.ClientModelReadPreparation?]
-  completions : Array[@client_infer_host.OutputUse?]
   mut returned : Bool
   // private fields
 }
 pub fn[Input] NativeLocalModelReadOwnership::begin_managed_run(Self, @client_local_host.ClientRequestPreparation[Input], @run_publication_host.ClientRequestIdentity) -> Result[@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledManagedRunIssue]
 pub fn NativeLocalModelReadOwnership::close(Self) -> Result[Bool, @run_publication_host.ClientModelReadPreparationIssue]
 pub fn NativeLocalModelReadOwnership::compiled(Self) -> @run_publication_host.ClientCompiledRun
-pub fn NativeLocalModelReadOwnership::completions(Self) -> Array[@client_infer_host.OutputUse?]
 pub fn NativeLocalModelReadOwnership::definition(Self) -> @actql/actql/run_publication.PublicationContract
 pub fn NativeLocalModelReadOwnership::file_work(Self) -> NativeClientRelationFileWork?
 pub fn NativeLocalModelReadOwnership::graphs(Self) -> Array[@run_publication_host.ClientInferPlanGraph]
 pub fn NativeLocalModelReadOwnership::original_mock_model_group_driver(Self, Array[NativeClientMockModelWork], NativeLocalStoreOperation, NativeLocalPublisherBinding, Int64, NativeClientSubmittedIntentRecord, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue) -> Result[(Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeClientMockModelIssue]
 pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(Self, Array[NativeClientMockModelWork], NativeLocalStoreOperation, NativeLocalPublisherBinding, Int64, NativeClientSubmittedIntentRecord, String, NativeLocalModelApproval, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalAdoptionIssue) -> @client_local_host.LocalValuesExecutionIssue, policy? : NativeLocalRunPolicyBinding?, retain_cancellation? : ((NativeOriginalModelCancellation) -> Unit)?) -> Result[(Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeClientMockModelIssue]
-pub fn NativeLocalModelReadOwnership::release_completions(Self) -> Unit
-pub fn NativeLocalModelReadOwnership::retain_completed(Self, Int32, @client_infer_host.Execution) -> Bool
 pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(Self, NativeLocalStoreOperation, NativeLocalPublisherBinding, NativeClientSubmissionReference, NativeClientValuesWorkFailure, Array[NativeClientMockModelWork], () -> String, (NativeLocalValuesPublicationStage) -> Unit) -> Result[NativeModelInputRefusal, NativeLocalStoreOperationIssue] noraise
 pub fn NativeLocalModelReadOwnership::retain_whole_result_inputs(Self, Int32, Array[@run_publication_host.ClientWholeUnitResultInput], () -> Bool) -> Bool
 pub fn NativeLocalModelReadOwnership::retain_whole_sources(Self, Array[@run_publication_host.ClientInferComposedSources], NativeClientRelationFileWork) -> Bool

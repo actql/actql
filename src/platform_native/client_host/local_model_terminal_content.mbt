@@ -48,6 +48,7 @@ fn NativeLocalScheduledContent::with_model_driver(
 fn NativeLocalScheduledContent::finish_file_model_generation(
   self : Self,
   reads : NativeLocalModelReadOwnership,
+  works : Array[NativeClientMockModelWork],
   publisher : NativeLocalPublisherBinding,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
@@ -63,6 +64,7 @@ fn NativeLocalScheduledContent::finish_file_model_generation(
   self
   .finish_model_generation(
     reads,
+    works,
     captured,
     publisher,
     () => work.require_publication_current() is Ok(_) && publisher.current(),
@@ -76,6 +78,7 @@ fn NativeLocalScheduledContent::finish_file_model_generation(
 fn NativeLocalScheduledContent::finish_model_generation(
   self : Self,
   reads : NativeLocalModelReadOwnership,
+  works : Array[NativeClientMockModelWork],
   captured : @strategy.CapturedDAG,
   publisher : NativeLocalPublisherBinding,
   current : () -> Bool,
@@ -86,7 +89,7 @@ fn NativeLocalScheduledContent::finish_model_generation(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   let owner : NativeScheduledContentOwner[Unit] = ActiveRequest(
-    reads, captured, fund, retain,
+    reads, works, captured, fund, retain,
   )
   try {
     self.finish_generation(publisher, owner, current)

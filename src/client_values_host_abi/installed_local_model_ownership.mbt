@@ -100,9 +100,6 @@ fn InstalledLocalModelOwnership::close_work(
   self.ready = None
   self.resume_reference = None
   self.publication = None
-  if self.reads is Some(reads) {
-    reads.release_completions()
-  }
   match @installed_host.close_original_model_works(self.work) {
     Err(issue) => Err(ModelWork(issue))
     Ok(false) => Err(PublicationUnavailable)

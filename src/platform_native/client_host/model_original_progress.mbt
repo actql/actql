@@ -137,7 +137,11 @@ pub fn native_original_managed_model_provider(
     issue => compute_issue(Model(issue)),
     OriginalRunModel(enter, leave),
     retain_completed=active => {
-      current_reads() is Some(reads) && reads.retain_completed(index, active)
+      current_work() is Some(work) &&
+      current_reads() is Some(reads) &&
+      reads.graphs.get(index) is Some(original) &&
+      physical_equal(original, graph) &&
+      work.retain_managed_task_output(active)
     },
     allow_cleanup=_ => current_work() is None,
     input_prefix=Some(prefix),
@@ -652,7 +656,9 @@ fn NativeClientMockModelWork::original_model_execution_driver(
               index + 1 < reads.graphs.length() else {
               return Ok(progress)
             }
-            guard reads.completions.get(index) is Some(Some(held)) &&
+            guard reads.graphs.get(index) is Some(graph) &&
+              physical_equal(graph, self.graph) &&
+              self.managed_task_output is Some(held) &&
               @infer.output(held) is Some(output) &&
               @execution.completed_row_count(output) == 0 &&
               initial_publication() is Some((submitted, publisher)) else {

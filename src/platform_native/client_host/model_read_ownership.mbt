@@ -7,7 +7,6 @@ pub struct NativeLocalModelReadOwnership {
   graphs : Array[@host.ClientInferPlanGraph]
   scopes : Array[@host.ClientModelReadScope]
   reads : Array[@host.ClientModelReadPreparation?]
-  completions : Array[@infer.OutputUse?]
   priv mut whole_inputs : NativeLocalWholeModelInputs?
   priv mut terminal_content : NativeLocalScheduledContent?
   mut returned : Bool
@@ -34,7 +33,6 @@ pub fn native_local_model_read_ownership(
     graphs,
     scopes,
     reads: Array::make(scopes.length(), None),
-    completions: Array::make(scopes.length(), None),
     whole_inputs: None,
     terminal_content: None,
     returned: false,
@@ -68,13 +66,6 @@ pub fn NativeLocalModelReadOwnership::scope(
   index : Int32,
 ) -> @host.ClientModelReadScope? {
   self.scopes.get(index)
-}
-
-///|
-pub fn NativeLocalModelReadOwnership::completions(
-  self : Self,
-) -> Array[@infer.OutputUse?] {
-  self.completions
 }
 
 ///|
@@ -170,11 +161,7 @@ fn NativeLocalModelReadOwnership::open(
       return Err(ForeignOriginal)
     }
     match
-      work.check_model_output_dependency_ports(
-        works.unwrap_or([]),
-        self.completions,
-        bindings,
-      ) {
+      work.check_model_output_dependency_ports(works.unwrap_or([]), bindings) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -289,30 +276,6 @@ fn NativeLocalModelReadOwnership::whole_result_inputs_current(
 }
 
 ///|
-pub fn NativeLocalModelReadOwnership::retain_completed(
-  self : Self,
-  index : Int32,
-  active : @infer.Execution,
-) -> Bool {
-  guard self.completions.get(index) is Some(None) &&
-    @infer.acquire_output(active) is Some(held) else {
-    return false
-  }
-  self.completions[index] = Some(held)
-  true
-}
-
-///|
-pub fn NativeLocalModelReadOwnership::release_completions(self : Self) -> Unit {
-  for index, held in self.completions {
-    if held is Some(held) {
-      ignore(@infer.release_output(held))
-      self.completions[index] = None
-    }
-  }
-}
-
-///|
 pub enum NativeModelInputRefusal {
   NoModelInputRefusal
   RecordedModelInputRefusal(NativeClientSavedRunState)
@@ -416,7 +379,6 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         return false
       }
     }
-    self.release_completions()
     close_original_model_works(works) is Ok(true) && failure.close()
   }
   let stopped = stop()
@@ -497,6 +459,24 @@ fn NativeLocalModelReadOwnership::model_index_for_task(
     }
   }
   Ok(selected)
+}
+
+///|
+fn NativeLocalModelReadOwnership::model_work_for_task(
+  self : Self,
+  works : Array[NativeClientMockModelWork],
+  task : Int32,
+) -> Result[NativeClientMockModelWork?, NativeClientMockModelIssue] {
+  guard self.model_index_for_task(task) is Ok(selected) else {
+    return Err(ForeignOriginal)
+  }
+  guard selected is Some(index) else { return Ok(None) }
+  guard works.length() == self.scopes.length() &&
+    works.get(index) is Some(work) &&
+    physical_equal(work.graph, self.graphs[index]) else {
+    return Err(ForeignOriginal)
+  }
+  Ok(Some(work))
 }
 
 ///|

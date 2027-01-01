@@ -19,7 +19,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
   }
   let captured = self.effect_capture.require_original_effect_model_source_input()
   let dag = @strategy.captured_effect_run_dag(captured)
-  let held = work.effect_model_output.require_original_effect_model_source_input()
+  let held = work.managed_task_output.require_original_effect_model_source_input()
   let wire = work._retained_limits.identity.wire
   let (bytes, nodes, depth) = (wire.max_bytes, wire.max_nodes, wire.max_depth)
   let report = ports.report_proposal
@@ -69,7 +69,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
       continue
     }
     guard @strategy.captured_task_completed(dag, task) &&
-      candidate.effect_model_output is Some(output) else {
+      candidate.managed_task_output is Some(output) else {
       refuse_model_effect_input("LocalOriginalEffectModelTaskUnavailable")
     }
     if candidate.local_receipt is None {

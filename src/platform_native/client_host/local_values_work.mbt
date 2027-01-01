@@ -557,13 +557,14 @@ fn prepare_native_client_local_values_work(
   let scheduled_model = match (terminal_content, content, scheduled_model) {
     (
       Some(content),
-      Some(ModelContentRun(reads, _, publisher, retain)),
+      Some(ModelContentRun(reads, works, publisher, retain)),
       Some(driver),
     ) =>
       Some(
         content.with_model_driver(driver, () => {
           content.finish_model_generation(
             reads,
+            works,
             work.run,
             publisher,
             () => {

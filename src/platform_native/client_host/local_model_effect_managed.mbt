@@ -1,19 +1,4 @@
 ///|
-fn NativeClientMockModelWork::retain_effect_model_task_output(
-  self : Self,
-  active : @infer.Execution,
-) -> Bool {
-  guard self.effect_model_output is None &&
-    self.active is Some(original) &&
-    physical_equal(original, active) &&
-    @infer.acquire_output(active) is Some(held) else {
-    return false
-  }
-  self.effect_model_output = Some(held)
-  true
-}
-
-///|
 fn NativeLocalFileEffectWork::open_effect_model_task_input(
   self : Self,
   run : @local.ClientInstalledManagedRun,
@@ -252,7 +237,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
         // Task rejection tries cleanup before the File owner can bind the
         // original attempt. Let close_request retire it after binding.
         models.all(work => {
-          work.effect_model_output is None && work.terminal_evidence() is None
+          work.managed_task_output is None && work.terminal_evidence() is None
         }) &&
         snapshots
         .map(ports => ports.1.retry_cleanup_in_original_operation(operation))
@@ -433,7 +418,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     Ok((suffix, _)) => {
       self.suffix = Some(suffix)
       guard next_model == models.length() &&
-        models.all(work => work.effect_model_output is Some(_)) else {
+        models.all(work => work.managed_task_output is Some(_)) else {
         raise NativeLocalFileEffectModelIssue::WorkUnavailable
       }
     }

@@ -323,9 +323,6 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
           }
       }
     } else {
-      if business.model_run is Some(model) {
-        model.owner.release_completions()
-      }
       match @local_host.close_original_model_works(business.model_work) {
         Err(issue) => return Err(CommandBusinessModel(issue))
         Ok(false) => return Err(CommandBusinessChildren)

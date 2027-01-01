@@ -125,7 +125,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::collect_local_effect_model_unit_observ
       let original_output = if is_owner {
         self.model_use
       } else {
-        original.effect_model_output
+        original.managed_task_output
       }
       let output = original_output.require_original_effect_model_source_input()
       if preconsumer is Some(before) {
