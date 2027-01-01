@@ -4350,19 +4350,42 @@ async fn run_csv_model_publication(
   }
   let (generated, content_custody, reference) = content_generation.val.unwrap()
   let active = original_model.val.unwrap()
+  let (source_started, source_completed) = csv_model_query_interval
+  let completed_sources = [
+    @publication_host.admit_client_run_source_receipt_observation(
+      receipt.val.unwrap(),
+      @publication_host.client_request_authority_scope_cid(f.request),
+      source_started,
+      source_completed,
+    ).unwrap(),
+  ]
   let (issuance_limits, bytes) = @infer_host.original_model_observation_requirements(
     [active],
     [f.graph],
     generations=[generated],
+    completed_sources~,
   ).unwrap()
   let publication_capacity = @infer_host.reserve_original_infer_publication_capacity(
     active, bytes, bytes,
   ).unwrap()
+  let funded_observation = @resources.ledger_usage(ledger)
+  assert_true(
+    @infer_host.start_complete_original_observation_issuance(
+      [active],
+      publication_capacity,
+      issuance_limits,
+      generations=[generated],
+      completed_sources=[],
+    )
+    is Err(Model(@model.OutputIdentity)),
+  )
+  assert_eq(@resources.ledger_usage(ledger), funded_observation)
   let issuance = @infer_host.start_complete_original_observation_issuance(
     [active],
     publication_capacity,
     issuance_limits,
     generations=[generated],
+    completed_sources~,
   ).unwrap()
   for _ in 0..<issuance_limits.max_work {
     if @infer_host.advance_observation_issuance(issuance, 1).unwrap().0 {

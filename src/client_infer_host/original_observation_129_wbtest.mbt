@@ -55,6 +55,7 @@ test "original same Model publication capacity issues all129 completed slots wit
     [active],
     small,
     limits,
+    completed_sources=[],
   )
   assert_true(refused is Err(Model(@model.Ledger(@resources.RetentionLimit))))
   assert_true(release_original_infer_publication_capacity(small).unwrap())
@@ -65,14 +66,17 @@ test "original same Model publication capacity issues all129 completed slots wit
     [active],
     capacity,
     limits,
+    completed_sources=[],
   ).unwrap()
   assert_false(cleanup(active).unwrap())
   issuance_finish(issued)
   let (observation, _) = observation_issuance_value(issued).unwrap()
   assert_eq(@publication.model_observation_slot_count(observation), Some(129))
-  let (measured, _) = original_model_observation_requirements([active], [
-    active.plan.unwrap(),
-  ]).unwrap()
+  let (measured, _) = original_model_observation_requirements(
+    [active],
+    [active.plan.unwrap()],
+    completed_sources=[],
+  ).unwrap()
   let original_bytes = @utf8.encode(
     @publication.run_evidence_value_json(observation),
   ).length()

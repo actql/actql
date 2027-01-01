@@ -91,6 +91,7 @@ test "original Model observation keeps unfiltered outcomes distinct from its Res
       [active],
       capacity,
       issuance_limits(),
+      completed_sources=[],
     ).unwrap()
     issuance_finish(issued)
     let held = acquire_output(active).unwrap()
@@ -297,6 +298,7 @@ test "original Model observation refuses a foreign Saved scope with equal input 
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   issuance_finish(issued)
   let held = acquire_output(active).unwrap()

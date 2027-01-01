@@ -81,6 +81,7 @@ test "complete observation inventory refuses empty duplicate and foreign owners 
         owners,
         capacity,
         issuance_limits(),
+        completed_sources=[],
       )
       is Err(Model(@model.OutputIdentity)),
     )
@@ -92,6 +93,7 @@ test "complete observation inventory refuses empty duplicate and foreign owners 
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   assert_true(observation_issuance_owner_slot_offset(issued, active) is None)
   issuance_finish(issued)
@@ -131,6 +133,7 @@ test "common observation issuer includes every adopted slot and retains custody"
     [active],
     capacity,
     issuance_limits(work=3),
+    completed_sources=[],
   ).unwrap()
   for work in 1..<=3 {
     assert_eq(
@@ -152,6 +155,7 @@ test "common observation issuer includes every adopted slot and retains custody"
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   assert_false(cleanup(active).unwrap())
   issuance_finish(issued)
@@ -217,6 +221,7 @@ test "observation issuer refuses unproven captures and substituted owners" {
       [structural],
       capacity,
       issuance_limits(),
+      completed_sources=[],
     )
     is Err(Model(@model.OutputIdentity)),
   )
@@ -226,6 +231,7 @@ test "observation issuer refuses unproven captures and substituted owners" {
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   assert_true(observation_issuance_value(issued) is None)
   assert_true(observation_issuance_owner_slot_offset(issued, active) is None)
@@ -264,6 +270,7 @@ test "observation issuance has exact workspace work and incremental cancellation
       [active],
       capacity,
       issuance_limits(work=if mode == "work" { 2 } else { 3 }),
+      completed_sources=[],
     )
     if mode == "workspace" {
       assert_true(
@@ -319,6 +326,7 @@ test "zero-key common issuance preserves an explicit empty inventory" {
     [active],
     capacity,
     issuance_limits(work=2),
+    completed_sources=[],
   ).unwrap()
   issuance_finish(issued)
   let (observation, _) = observation_issuance_value(issued).unwrap()
@@ -347,6 +355,7 @@ test "zero-key saved replay validates its original observation and actual input"
     [original],
     capacity,
     issuance_limits(work=2),
+    completed_sources=[],
   ).unwrap()
   issuance_finish(issued)
   let (observation, _) = observation_issuance_value(issued).unwrap()
@@ -479,6 +488,7 @@ test "completed slot projection preserves mixed outcomes without another provide
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   assert_eq(observation_issuance_slot_outcome(issued, 0), None)
   assert_true(observation_issuance_source_originals(issued) is None)

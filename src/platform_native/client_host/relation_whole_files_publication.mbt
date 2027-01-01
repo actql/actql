@@ -566,39 +566,31 @@ fn NativeClientRelationFileWork::completed_model_observation_sources(
     return Err(FileWorkSourceBinding)
   }
   let graph = @strategy.captured_dag_graph(run)
-  let required = @set.Set(graph.source_occurrence_addresses().collect())
+  let required = terminal_model_source_receipt_requirements(graph)
   match self.verify_file_source_receipts_in_original_read(leader, required) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let sources : Array[@publication.ModelSourceObservation] = Array(capacity=required.length())
-  for slot in 0..<evidence.receipts.length() {
-    guard evidence.receipts.get(slot) is Some(receipt) &&
-      @host.admit_client_run_source_receipt_observation(
-        receipt, evidence.scope, evidence.started, evidence.completed,
-      ) is Ok(original) else {
-      return Err(FileWorkSourceBinding)
-    }
-    sources.push(original)
-  }
-  if self.keyed_lookup is Some(lookup) {
-    guard @host.client_keyed_lookup_native_completion(lookup)
-      is Some(completion) &&
-      @publication.model_lookup_receipt_interval(completion.receipt)
-      is Some((_, completed)) &&
-      @host.issue_client_keyed_lookup_observation(lookup, evidence.scope, completed)
-      is Ok(observed) &&
-      @host.admit_client_keyed_source_observation(
-        observed, evidence.scope, evidence.started, completed,
-      ) is Ok(original) else {
-      return Err(FileWorkSourceBinding)
-    }
-    sources.push(original)
-  }
-  if sources.length() != required.length() {
-    return Err(FileWorkSourceBinding)
-  }
-  self.require_current().map(_ => sources)
+  complete_native_model_observation_sources(
+    graph,
+    required.length(),
+    evidence.scope,
+    evidence.started,
+    evidence.completed,
+    slot => evidence.receipts.get(slot),
+    address => {
+      guard self.access.source.managed_keyed_source() is Some(plan) &&
+        @strategy_view.checked_source_occurrence_address(
+          @host.client_keyed_acquisition_check(plan.acquisition),
+        ) ==
+        Some(address) else {
+        return None
+      }
+      self.keyed_lookup.bind(lookup => {
+        borrow_completed_native_model_lookup(lookup, evidence.scope)
+      })
+    },
+  ).bind(sources => self.require_current().map(_ => sources))
 }
 
 ///|

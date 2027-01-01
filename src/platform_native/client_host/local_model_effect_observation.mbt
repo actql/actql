@@ -1,4 +1,104 @@
 ///|
+/// Borrow the original Direct receipt already held by a Model or the
+/// completed Source inventory. Dependency emission uses this same selection.
+fn NativeLocalFileEffectWork::completed_model_source_receipt(
+  self : Self,
+  slot : Int32,
+) -> @host.ClientInferSourceReceipt? {
+  for read in self.model_reads {
+    if read.receipts.get(slot) is Some(receipt) {
+      return Some(receipt)
+    }
+  }
+  self
+  .owned_source_evidence()
+  .bind(evidence => evidence.content_source_receipt(self._retained_plan, slot))
+}
+
+///|
+fn NativeLocalFileEffectWork::completed_model_source_lookup(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  address : @strategy_view.SourceOccurrenceAddress,
+  scope : String,
+  completed : String,
+) -> (@host.ClientKeyedLookupObservation, String)? raise NativeLocalDirectFileEffectIssue {
+  for source in self.model_lookups {
+    if @strategy_view.checked_source_occurrence_address(
+        @host.client_keyed_acquisition_check(source.keyed),
+      ) ==
+      Some(address) {
+      return source.holding.val.bind(lookup => {
+        borrow_completed_native_model_lookup(lookup, scope)
+      })
+    }
+  }
+  self
+  .content_source_lookup(run, Some(address))
+  .bind(observed => {
+    @host.client_keyed_lookup_observation_originals(observed).map(_ => {
+      (observed, content_source_completed_at(completed, Some(observed)))
+    })
+  })
+}
+
+///|
+fn NativeLocalFileEffectWork::completed_effect_model_observation_sources(
+  self : Self,
+  work : NativeClientMockModelWork,
+  run : @local.ClientInstalledManagedRun,
+  graph : @strategy_view.CheckedDAG,
+  count : Int32,
+  started : String,
+  completed : String,
+) -> Result[
+  Array[@publication.ModelSourceObservation],
+  NativeClientSourceWorkIssue,
+] raise NativeLocalDirectFileEffectIssue {
+  let required = terminal_model_source_receipt_requirements(graph)
+  guard required.length() == count else { return Err(FileWorkSourceBinding) }
+  match
+    work.capture.with_original_journal_queries((host, queries) => {
+      let reads = queries.access()
+      queries.with_original_journal_snapshot(reads, () => {
+        guard host.journal.retained(work.request, reads=Some(reads))
+          is Ok(Some(record)) &&
+          !record.cancellation_requested() else {
+          return Err(Journal(CustodyLost))
+        }
+        work
+        .verify_original_source_receipts(record, required)
+        .map_err(issue => Journal(issue))
+      })
+    }) {
+    Ok(_) => ()
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
+  }
+  let scope = @host.client_request_authority_scope_cid(self.first.request)
+  let mut refusal = None
+  let sources = complete_native_model_observation_sources(
+    graph,
+    count,
+    scope,
+    started,
+    completed,
+    slot => self.completed_model_source_receipt(slot),
+    fn(address) {
+      self.completed_model_source_lookup(run, address, scope, completed) catch {
+        issue => {
+          refusal = Some(issue)
+          None
+        }
+      }
+    },
+  )
+  if refusal is Some(issue) {
+    raise issue
+  }
+  sources
+}
+
+///|
 fn[ScopeIssue] prepare_effect_model_observation(
   journal : NativeLocalJournalCapture,
   operation : NativeLocalStoreOperation,
@@ -8,6 +108,7 @@ fn[ScopeIssue] prepare_effect_model_observation(
   plans : Array[@host.ClientInferPlanGraph],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   generations~ : Array[@host.ClientSerializationGeneration],
+  completed_sources~ : Array[@publication.ModelSourceObservation],
 ) -> Unit raise Error {
   guard physical_equal(operation.receiver.capture, journal) &&
     physical_equal(work.capture, journal) &&
@@ -26,6 +127,7 @@ fn[ScopeIssue] prepare_effect_model_observation(
         effect_group=true,
         effect_store=Some(store),
         generations~,
+        completed_sources~,
       ) {
       Err(issue) =>
         raise NativeLocalFileEffectModelIssue::Step(

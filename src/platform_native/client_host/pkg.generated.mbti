@@ -1142,7 +1142,7 @@ pub fn NativeClientMockModelWork::evaluation_inventory(Self, Self) -> NativeEval
 pub fn NativeClientMockModelWork::evaluation_semantic(Self, Int32) -> String?
 pub fn NativeClientMockModelWork::evaluation_subject(Self, fresh? : Self?) -> (String, String, String)?
 pub fn NativeClientMockModelWork::evaluation_wire(Self, NativeEvaluationInventory, @model_execution.VerifiedModelCapture, Int32, String, Int32, @run_publication_host.ClientModelEvaluationAudience) -> Result[@model_execution.ModelEvaluationWires, @model_execution.ModelUsageCompletion]
-pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph], generations? : Array[@run_publication_host.ClientSerializationGeneration], completed_sources? : Array[@actql/actql/run_publication.ModelSourceObservation]?) -> Result[Unit, NativeClientMockModelIssue]
+pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph], generations? : Array[@run_publication_host.ClientSerializationGeneration], completed_sources~ : Array[@actql/actql/run_publication.ModelSourceObservation]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::finish_returned_model_dispatch(Self, @client_local_host.LocalModelDispatchRefusal?, () -> Unit, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue) -> Result[Unit, @client_local_host.LocalValuesExecutionIssue]
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::leave_managed_model_step(Self, @client_infer_host.Execution, Bool) -> Result[Unit, NativeClientMockModelIssue]
@@ -1165,7 +1165,7 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(Self, (() -> R
 pub fn NativeClientMockModelWork::persist_settlement_evidence_in_original_read(Self, @publication_store.Store) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::prepare_http_raw_in_original_read(Self, NativeClientModelHttpCall, @publication_store.Store) -> Result[NativeClientModelRawCapture, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::prepare_local_observation(Self) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::prepare_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph], effect_group? : Bool, generations? : Array[@run_publication_host.ClientSerializationGeneration], completed_sources? : Array[@actql/actql/run_publication.ModelSourceObservation]?) -> Result[Unit, NativeClientMockModelIssue]
+pub fn NativeClientMockModelWork::prepare_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph], effect_group? : Bool, generations? : Array[@run_publication_host.ClientSerializationGeneration], completed_sources~ : Array[@actql/actql/run_publication.ModelSourceObservation]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::prepare_settlement_export(Self, @model_execution.ModelCaptureExportLimits) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::require_source_in_original_read(Self, String, String, String, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Unit, NativeClientMockModelIssue]

@@ -54,6 +54,7 @@ test "original first input scan retains its body through Model and the same acce
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   issuance_finish(issued)
   let observation = issue_original_local_model_observation_from_scope(

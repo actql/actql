@@ -111,6 +111,7 @@ test "local Model semantic projection preserves non-success outcomes across dist
       [active],
       capacity,
       issuance_limits(),
+      completed_sources=[],
     ).unwrap()
     issuance_finish(issued)
     let (audit, _) = observation_issuance_value(issued).unwrap()
@@ -205,6 +206,7 @@ test "local Model observation binds original complete relations before Result su
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   assert_true(
     issue_original_local_model_observation_from_scope(

@@ -398,6 +398,7 @@ test "original issuer and output remain current after same bootstrap publication
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   issuance_finish(issued)
   let bound = active.run_binding.unwrap()
@@ -482,6 +483,7 @@ test "original observation issuance retains same completed producer output and p
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_true(@resources.reservation_pending(producer))
@@ -508,6 +510,7 @@ test "original observation issuance keeps same funding through issuer and caller
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_eq(issued.state.count, 1)
@@ -558,6 +561,7 @@ test "original observation issuance refuses one short foreign and released borro
       [active],
       short,
       issuance_limits(),
+      completed_sources=[],
     )
     is Err(Model(@model.Ledger(@resources.RetentionLimit))),
   )
@@ -569,6 +573,7 @@ test "original observation issuance refuses one short foreign and released borro
       [active],
       short,
       issuance_limits(),
+      completed_sources=[],
     )
     is Err(Model(@model.OutputIdentity)),
   )
@@ -584,6 +589,7 @@ test "original observation issuance refuses one short foreign and released borro
       [active],
       capacity,
       issuance_limits(),
+      completed_sources=[],
     )
     is Err(Model(@model.OutputIdentity)),
   )
@@ -605,6 +611,7 @@ test "original observation cancellation after positive work keeps caller capacit
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   assert_false(advance_observation_issuance(issued, 1).unwrap().0)
   assert_eq(
@@ -635,6 +642,7 @@ test "original observation handed off read stop refuses new issuance without blo
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   @publication_host.stop_client_model_read_consumer(consumer).unwrap()
   let before = @resources.ledger_usage(ledger)
@@ -647,6 +655,7 @@ test "original observation handed off read stop refuses new issuance without blo
       [active],
       capacity,
       issuance_limits(),
+      completed_sources=[],
     )
     is Err(Model(@model.OutputIdentity)),
   )
@@ -667,7 +676,7 @@ test "a singleton complete Model observation preserves the original Run evidence
   assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let owners = [active]
   let plans = [active.plan.unwrap()]
-  let (limits, bytes) = original_model_observation_requirements(owners, plans).unwrap()
+  let (limits, bytes) = original_model_observation_requirements(owners, plans, completed_sources=[]).unwrap()
   // Both the explicit bounded fixture and the actual wire quote use the
   // same issuer, and neither changes the resulting identities.
   let capacity = reserve_original_infer_publication_capacity(
@@ -679,12 +688,16 @@ test "a singleton complete Model observation preserves the original Run evidence
     owners,
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   issuance_finish(original)
   let (observation, invocation) = observation_issuance_value(original).unwrap()
   assert_true(cleanup_observation_issuance(original).unwrap())
   let complete = start_complete_original_observation_issuance(
-    owners, capacity, limits,
+    owners,
+    capacity,
+    limits,
+    completed_sources=[],
   ).unwrap()
   issuance_finish(complete)
   let (complete_observation, complete_invocation) = observation_issuance_value(
@@ -718,6 +731,7 @@ test "complete original observation refuses duplicate and foreign parent before 
         owners,
         capacity,
         issuance_limits(),
+        completed_sources=[],
       )
       is Err(Model(@model.OutputIdentity)),
     )
@@ -1115,16 +1129,21 @@ fn check_two_original_model_observations(
         [ordered[0], foreign_output],
         plans,
         generations~,
+        completed_sources=[],
       )
       is None,
     )
-    assert_true(original_model_observation_requirements(ordered, plans) is None)
+    assert_true(
+      original_model_observation_requirements(ordered, plans, completed_sources=[])
+      is None,
+    )
   }
   let before_quote = @resources.ledger_usage(ledger)
   let (publication_limits, publication_bytes) = original_model_observation_requirements(
     ordered,
     plans,
     generations~,
+    completed_sources=[],
   ).unwrap()
   assert_eq(publication_limits.max_slots, 2)
   assert_eq(@resources.ledger_usage(ledger), before_quote)
@@ -1133,6 +1152,7 @@ fn check_two_original_model_observations(
       [ordered[1], ordered[0]],
       plans,
       generations~,
+      completed_sources=[],
     )
     is None,
   )
@@ -1141,6 +1161,7 @@ fn check_two_original_model_observations(
       ordered,
       [plans[1], plans[0]],
       generations~,
+      completed_sources=[],
     )
     is None,
   )
@@ -1184,6 +1205,7 @@ fn check_two_original_model_observations(
     publication,
     publication_limits,
     generations~,
+    completed_sources=[],
   ).unwrap()
   assert_eq(@resources.ledger_usage(ledger), before)
   issuance_finish(issued)
@@ -1481,15 +1503,21 @@ test "original observation metadata quote reads the same completed row inventory
   let (active, ledger, _) = original_observation_test_start()
   let owners = [active]
   let plans = [active.plan.unwrap()]
-  assert_true(original_model_observation_requirements(owners, plans) is None)
+  assert_true(
+    original_model_observation_requirements(owners, plans, completed_sources=[])
+    is None,
+  )
   assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let before = @resources.ledger_usage(ledger)
   let uses = active.output_uses
-  let (limits, _) = original_model_observation_requirements(owners, plans).unwrap()
+  let (limits, _) = original_model_observation_requirements(owners, plans, completed_sources=[]).unwrap()
   assert_eq(limits.max_slots, 1)
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_eq(active.output_uses, uses)
   cancel(active) |> ignore
   assert_true(cleanup(active).unwrap())
-  assert_true(original_model_observation_requirements(owners, plans) is None)
+  assert_true(
+    original_model_observation_requirements(owners, plans, completed_sources=[])
+    is None,
+  )
 }

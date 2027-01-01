@@ -940,6 +940,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
       Some(generation) => [generation]
       None => []
     },
+    completed_sources=[],
   )
   let inputs = observed
     .map_err(refuse_model)

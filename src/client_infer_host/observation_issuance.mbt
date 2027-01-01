@@ -46,7 +46,7 @@ pub fn original_model_observation_requirements(
   owners : Array[Execution],
   plans : Array[@publication_host.ClientInferPlanGraph],
   generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
-  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
+  completed_sources~ : Array[@publication.ModelSourceObservation],
 ) -> (ObservationIssuanceLimits, Int64)? {
   guard owners.get(0) is Some(first) &&
     first.run_binding is Some(original) &&
@@ -78,8 +78,9 @@ pub fn original_model_observation_requirements(
     }
     count += slots
   }
-  let source_inventory = original_observation_sources(owners, completed_sources)
-  guard @publication_host.client_compiled_run_infer_observation_policy(
+  guard original_observation_sources(original.compiled, completed_sources)
+    is Some(source_inventory) &&
+    @publication_host.client_compiled_run_infer_observation_policy(
       original.compiled,
     )
     is Some(policy_cid) &&
@@ -349,7 +350,7 @@ pub fn start_complete_original_observation_issuance(
   capacity : @model.OriginalModelPublicationCapacity,
   limits : ObservationIssuanceLimits,
   generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
-  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
+  completed_sources~ : Array[@publication.ModelSourceObservation],
 ) -> Result[ObservationIssuance, Issue] {
   if !complete_original_observation_funding_current(owners, capacity) {
     return Err(Model(@model.OutputIdentity))
@@ -435,14 +436,23 @@ pub fn start_complete_original_observation_issuance(
     }
     count += calls
   }
-  if completed_sources is Some(originals) &&
-    !observation_source_candidates(owners, None).all(source => {
-      originals.iter().any(original => original_observation_source_matches(original, source))
+  if !owners.all(active => {
+      let scope = active.call_scope.unwrap()
+      let contains = source => {
+        completed_sources
+        .iter()
+        .any(original => original_observation_source_matches(original, source))
+      }
+      match scope.source {
+        Some(source) => contains(source)
+        None => scope.sources.all(contains)
+      }
     }) {
     return Err(Model(@model.OutputIdentity))
   }
-  let source_inventory = original_observation_sources(owners, completed_sources)
-  guard @publication_host.client_compiled_run_infer_observation_policy(
+  guard original_observation_sources(bound.compiled, completed_sources)
+    is Some(source_inventory) &&
+    @publication_host.client_compiled_run_infer_observation_policy(
       bound.compiled,
     )
     is Some(policy_cid) else {
@@ -529,25 +539,16 @@ pub fn start_complete_original_observation_issuance(
     capacity=source_inventory.references.to_int(),
   )
   let slots : Array[(@model.VerifiedModelCapture, Int32)] = []
-  for source in observation_source_candidates(owners, completed_sources) {
+  for source in completed_sources {
     let cid = @publication.run_evidence_value_identity(source.source)
-    let mut seen = false
-    for candidate in sources {
-      if @publication.run_evidence_value_identity(candidate.source) != cid {
-        continue
-      }
-      if completed_sources is Some(_) ||
-        !original_observation_source_matches(candidate, source) {
-        @encode.cancel_writer(writer)
-        release()
-        return Err(Model(@model.OutputIdentity))
-      }
-      seen = true
-      break
+    if sources.any(candidate => {
+        @publication.run_evidence_value_identity(candidate.source) == cid
+      }) {
+      @encode.cancel_writer(writer)
+      release()
+      return Err(Model(@model.OutputIdentity))
     }
-    if !seen {
-      sources.push(source)
-    }
+    sources.push(source)
   }
   for index in 0..<owners.length() {
     let scope = owners[index].call_scope.unwrap()

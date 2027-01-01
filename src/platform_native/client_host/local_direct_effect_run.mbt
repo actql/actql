@@ -1581,6 +1581,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       models,
       installations,
       record_bytes,
+      started,
       ports,
       registered,
       submission.reference,
@@ -1821,7 +1822,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     failure_stage = 16
     self.complete_model_effect_after_managed_in_original_read(
       journal, run, policy, operation, store, installation, models, installations,
-      record_bytes, ports, registered, reference,
+      record_bytes, started, ports, registered, reference,
     )
   } catch {
     NativeLocalDirectFileEffectIssue::Execution(ModelApprovalPending(wire)) if waiting
@@ -1885,6 +1886,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   models : Array[NativeClientMockModelWork],
   installations : Array[LocalProjectMockWriteInstallation],
   record_bytes : Int32,
+  started : String,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   registered : NativeLocalRegisteredEffectPorts?,
   reference : NativeClientSubmissionReference,
@@ -1893,7 +1895,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   guard models.last() is Some(observation_owner) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
-  let (plans, generations) = ports.with_request(journal, () => {
+  let (plans, generations, completed_sources) = ports.with_request(journal, () => {
     guard self.effect_host is Some(_) &&
       self.effect_capture is Some(captured) &&
       observation_owner.managed_task_output is Some(held) &&
@@ -1919,21 +1921,36 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
       Some({ generation: Some(value), .. }) => Some(value)
       Some(_) => raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
+    let graph = @strategy.captured_dag_graph(
+      @strategy.captured_effect_run_dag(captured),
+    )
+    let source_count = graph.source_occurrence_addresses().count()
+    let source_refs = source_count.to_int64()
     let extra = if generation is Some(_) { 1L } else { 0L }
     // The five new vectors carry the Unit observations, the retained bodies,
     // the Scope/body pairs, and the two checked observation inventories.
     // The Scope/body pairs and retained original bodies each store two refs.
+    // The terminal Source vector and the journal receipt set coexist here.
     guard @execution.preparation_array_representation(
-        7L + extra,
-        count * 2L + extra + 5L * unit_count,
+        8L + extra,
+        count * 2L + extra + 5L * unit_count + source_refs,
         true,
       )
       is Some(inventory) &&
+      @shape.map_construction_extent(1L, source_refs) is Some(receipts) &&
       @execution.preparation_representation_cost({
         ..inventory,
-        record_headers: inventory.record_headers + 4L + 3L * unit_count,
-        reference_slots: inventory.reference_slots + 13L + 6L * unit_count,
-        scalar_words: inventory.scalar_words + 1L,
+        record_headers: inventory.record_headers +
+        receipts.record_headers +
+        4L +
+        3L * unit_count +
+        source_refs,
+        reference_slots: inventory.reference_slots +
+        receipts.reference_slots +
+        13L +
+        6L * unit_count +
+        4L * source_refs,
+        scalar_words: inventory.scalar_words + receipts.scalar_words + 1L,
       })
       is Some(bytes) &&
       @execution.execution_capacity(bytes, bytes) is Some(census) &&
@@ -1958,12 +1975,29 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
         raise NativeLocalDirectFileEffectIssue::Evidence(Installed(cause))
       Err(_) => raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
+    let completed_sources = match
+      self.completed_effect_model_observation_sources(
+        observation_owner,
+        run,
+        graph,
+        source_count,
+        started,
+        (ports.clock)(),
+      ) {
+      Ok(value) => value
+      Err(issue) =>
+        raise NativeLocalFileEffectModelIssue::Step(
+          "LocalOriginalModelObservationUnavailable",
+          NativeClientMockModelIssue::Start(issue),
+        )
+    }
     (
       models.map(selected => selected.graph),
       match generation {
         Some(value) => [value]
         None => []
       },
+      completed_sources,
     )
   })
   prepare_effect_model_observation(
@@ -1975,6 +2009,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     plans,
     ports,
     generations~,
+    completed_sources~,
   )
   let model_unit = self.collect_local_effect_model_unit_observations(
     journal, observation_owner, models, ports,

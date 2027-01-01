@@ -138,39 +138,19 @@ priv struct ObservationSourceInventory {
 }
 
 ///|
-// In a File Run the terminal Source owner supplies the whole receipt order.
-// Each Model's narrower scope must still name exactly the same receipts.
+// The terminal Source owner supplies the complete receipt order.
 fn original_observation_sources(
-  owners : Array[Execution],
-  completed : Array[@publication.ModelSourceObservation]?,
-) -> ObservationSourceInventory {
-  let mut references = 0L
-  let mut interval = None
-  for source in observation_source_candidates(owners, completed) {
-    references += 1L
-    interval = Some(
-      @publication.extend_model_source_observation_interval(interval, source),
-    )
+  compiled : @publication_host.ClientCompiledRun,
+  completed : Array[@publication.ModelSourceObservation],
+) -> ObservationSourceInventory? {
+  let graph = @publication_host.prepared_client_graph(compiled.owner)
+  guard graph.source_occurrence_addresses().count() == completed.length() else {
+    return None
   }
-  { references, interval, }
-}
-
-///|
-fn observation_source_candidates(
-  owners : Array[Execution],
-  completed : Array[@publication.ModelSourceObservation]?,
-) -> Iter[@publication.ModelSourceObservation] {
-  match completed {
-    Some(sources) => sources.iter()
-    None =>
-      owners.iter().flat_map(active => {
-        let scope = active.call_scope.unwrap()
-        match scope.source {
-          Some(source) => [source].iter()
-          None => scope.sources.iter()
-        }
-      })
-  }
+  Some({
+    references: completed.length().to_int64(),
+    interval: @publication.model_source_observation_interval(completed),
+  })
 }
 
 ///|

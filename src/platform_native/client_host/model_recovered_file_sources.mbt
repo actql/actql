@@ -1164,7 +1164,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
         models,
         graphs,
         generations=content_generations,
-        completed_sources=Some(sources),
+        completed_sources=sources,
       )
     })
   let prepared = observed

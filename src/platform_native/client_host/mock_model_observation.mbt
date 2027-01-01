@@ -1,4 +1,88 @@
 ///|
+fn terminal_model_source_receipt_requirements(
+  graph : @strategy_view.CheckedDAG,
+) -> @set.Set[@strategy_view.SourceOccurrenceAddress] {
+  let required = @set.Set([])
+  for address in graph.source_occurrence_addresses() {
+    required.insert(address)
+  }
+  required
+}
+
+///|
+/// Direct receipts use installed slots. Keyed receipts use the checked Source
+/// address. Both come from the terminal Run, even when no Model read them.
+fn complete_native_model_observation_sources(
+  graph : @strategy_view.CheckedDAG,
+  count : Int32,
+  scope : String,
+  started : String,
+  completed : String,
+  direct_at : (Int32) -> @host.ClientInferSourceReceipt?,
+  lookup_at : (@strategy_view.SourceOccurrenceAddress) -> (
+    @host.ClientKeyedLookupObservation,
+    String,
+  )?,
+) -> Result[
+  Array[@publication.ModelSourceObservation],
+  NativeClientSourceWorkIssue,
+] {
+  let sources : Array[@publication.ModelSourceObservation] = Array(
+    capacity=count,
+  )
+  let mut direct_count = count
+  for address in graph.source_occurrence_addresses() {
+    if address is @strategy_view.LookupInput(..) {
+      direct_count -= 1
+    }
+  }
+  // The bound Direct index can differ from authored order after a split.
+  for slot in 0..<direct_count {
+    guard graph.direct_source_decision(slot) is Ok(original) &&
+      original.occurrence_address() is @strategy_view.DirectInput(..) &&
+      direct_at(slot) is Some(receipt) &&
+      @host.admit_client_run_source_receipt_observation(
+        receipt, scope, started, completed,
+      )
+      is Ok(observed) else {
+      return Err(FileWorkSourceBinding)
+    }
+    sources.push(observed)
+  }
+  for address in graph.source_occurrence_addresses() {
+    guard address is @strategy_view.LookupInput(..) else { continue }
+    guard lookup_at(address) is Some((observed, observed_at)) &&
+      @host.admit_client_keyed_source_observation(
+        observed, scope, started, observed_at,
+      )
+      is Ok(original) else {
+      return Err(FileWorkSourceBinding)
+    }
+    sources.push(original)
+  }
+  if sources.length() == count {
+    Ok(sources)
+  } else {
+    Err(FileWorkSourceBinding)
+  }
+}
+
+///|
+fn borrow_completed_native_model_lookup(
+  lookup : @host.ClientKeyedLookupInput,
+  scope : String,
+) -> (@host.ClientKeyedLookupObservation, String)? {
+  guard @host.client_keyed_lookup_native_completion(lookup) is Some(completion) &&
+    @publication.model_lookup_receipt_interval(completion.receipt)
+    is Some((_, observed_at)) &&
+    @host.issue_client_keyed_lookup_observation(lookup, scope, observed_at)
+    is Ok(observed) else {
+    return None
+  }
+  Some((observed, observed_at))
+}
+
+///|
 /// Form one publication issuer on the first completed configured Work. The
 /// original Request has already funded the temporary vector of executions.
 pub fn NativeClientMockModelWork::prepare_model_run_observation(
@@ -7,7 +91,7 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
   plans : Array[@host.ClientInferPlanGraph],
   effect_group~ : Bool = false,
   generations~ : Array[@host.ClientSerializationGeneration] = [],
-  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
+  completed_sources~ : Array[@publication.ModelSourceObservation],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   self.prepare_owned_model_run_observation(
     works,
@@ -26,7 +110,7 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
   effect_group~ : Bool,
   effect_store~ : @publication_store.Store?,
   generations~ : Array[@host.ClientSerializationGeneration] = [],
-  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
+  completed_sources~ : Array[@publication.ModelSourceObservation],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   let original_store = (work : NativeClientMockModelWork) => {
     match work.provider_role {
@@ -159,7 +243,7 @@ pub fn NativeClientMockModelWork::finish_model_run_observation(
   works : Array[NativeClientMockModelWork],
   plans : Array[@host.ClientInferPlanGraph],
   generations~ : Array[@host.ClientSerializationGeneration] = [],
-  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
+  completed_sources~ : Array[@publication.ModelSourceObservation],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     mock_model_require(

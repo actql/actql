@@ -47,6 +47,7 @@ test "checked Infer Result exports keep independent output custody" {
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   issuance_finish(issued)
   let limits = publication_result_limits()
@@ -136,6 +137,7 @@ test "Infer Result selection and cancellation do not invent a task or release an
     [active],
     capacity,
     issuance_limits(),
+    completed_sources=[],
   ).unwrap()
   issuance_finish(issued)
   let held = acquire_output(active).unwrap()

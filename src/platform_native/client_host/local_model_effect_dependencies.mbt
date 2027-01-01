@@ -220,18 +220,9 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
       slot in 0..<self.acquisition.bound_inputs
       .map(inputs => inputs.ordered.length())
       .unwrap_or(0) {
-      let receipt = match
-        self.model_reads
-        .iter()
-        .find_first(read => read.receipts.contains(slot))
-        .bind(read => read.receipts.get(slot)) {
-        Some(_) as receipt => receipt
-        None =>
-          direct_sources.bind(source => {
-            source.content_source_receipt(self._retained_plan, slot)
-          })
+      guard self.completed_model_source_receipt(slot) is Some(receipt) else {
+        continue
       }
-      guard receipt is Some(receipt) else { continue }
       let identity = receipt.identity
       guard @execution_query.captured_source_relation_dependency_bodies(
           identity,
