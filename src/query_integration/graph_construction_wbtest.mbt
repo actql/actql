@@ -1891,7 +1891,7 @@ test "snapshot policy is installed and charged before constructor input access" 
 }
 
 ///|
-test "fused keyed definitions reuse one exact pipeline input without duplicating handles" {
+test "checked keyed constructor borrows one pipeline input at two ports before MATCH" {
   let source = keyed_node_source()
   let checked = @pipeline.check_with_evidence(
     input_cursor(
@@ -1945,71 +1945,99 @@ test "fused keyed definitions reuse one exact pipeline input without duplicating
   assert_true(
     @execution.producer_read_matches_operation_input(input, owner, 0, 1),
   )
-  for prefix in [false, true] {
-    let generated = if prefix {
-      @execution.select_generated_sequence_prefix(task_test_generated(owner), 0).unwrap()
-    } else {
-      task_test_generated(owner)
-    }
-    let provider = @local_sga_provider.provider(
-      carrier_graph_storage_limits(),
-      4096L,
-      @execution.generated_sequence_capacity(
-        generated,
-        dispatch_test_limits().local_execution,
-        dispatch_test_limits().guards,
-      ).unwrap(),
-    )
-    let inputs = [@local_connector.managed_provider_relation_input(input)]
+  let authored = task_test_generated(owner)
+  let construction_sequence = @execution.select_generated_sequence_step(
+    authored, 0,
+  ).unwrap()
+  let construction_completion = @execution.generated_task_completion_preparation(
+    construction_sequence,
+    owner,
+    [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:],
+  ).unwrap()
+  let construction_sequence = @execution.bind_generated_task_completion_inputs(
+    construction_sequence,
+    construction_completion,
+    None,
+  ).unwrap()
+  let { local_execution: execution, guards: measurement, .. } = dispatch_test_limits()
+  let provider = @local_sga_provider.provider(
+    carrier_graph_storage_limits(),
+    4096L,
+    @execution.generated_sequence_capacity(
+      construction_sequence, execution, measurement,
+    ).unwrap(),
+  )
+  let read = @local_connector.managed_provider_relation_input(input)
+  for invalid in [[read], [read, read, read]] {
     assert_true(
       @local_connector.start_managed_provider_with_inputs_and_execution(
-        provider,
-        generated,
-        [..inputs, ..inputs],
-        10,
-        1000,
-        dispatch_test_limits().local_execution,
+        provider, construction_sequence, invalid, 10, 1000, execution,
       )
-      is Err(_),
+      is Err(@connector.Execution(@execution.InputSet)),
     )
-    let active = @local_connector.start_managed_provider_with_inputs_and_execution(
-      provider,
-      generated,
-      inputs,
-      10,
-      1000,
-      dispatch_test_limits().local_execution,
-    ).unwrap()
-    let mut completed = false
-    for _ in 0..<10000 {
-      match @local_connector.advance_managed_provider(active, 1).unwrap() {
-        @local_connector.Continue(work~, ..) => assert_true(work > 0L)
-        @local_connector.CarrierComplete(material, ..) => {
-          assert_true(prefix)
-          assert_true(@carrier_runtime.material_available(material))
-          completed = true
-          break
-        }
-        @local_connector.Complete(rows, ..) => {
-          assert_false(prefix)
-          assert_eq(@execution.completed_row_count(rows), 1)
-          assert_true(
-            @execution.completed_cell(rows, 0, 0) is Some(Text("one")),
-          )
-          completed = true
-          break
-        }
-        _ =>
-          fail(
-            "fused constructor/MATCH must finish without another input handle",
-          )
-      }
-    }
-    assert_true(completed)
-    assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
-    assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
-    assert_true(@execution.producer_read_available(input))
   }
+  let construction = @local_connector.start_managed_provider_with_inputs_and_execution(
+    provider,
+    construction_sequence,
+    [read, read],
+    10,
+    1000,
+    execution,
+  ).unwrap()
+  let mut material = None
+  for _ in 0..<10000 {
+    match @local_connector.advance_managed_provider(construction, 1).unwrap() {
+      @local_connector.Continue(work~, ..) => assert_true(work > 0L)
+      @local_connector.CarrierComplete(graph, ..) => {
+        material = Some(graph)
+        break
+      }
+      _ => fail("constructor must complete from the two checked occurrences")
+    }
+  }
+  let graph = material.unwrap()
+  let view = @carrier_runtime.material_prepare_operation_view(
+    graph, owner, 1, 0, owner,
+  ).unwrap()
+  let projection = @execution.select_generated_sequence_step(authored, 1).unwrap()
+  let projection_completion = @execution.generated_task_completion_preparation(
+    projection,
+    owner,
+    [@execution.OperationOperand(1, 0)][:],
+  ).unwrap()
+  let projection = @execution.bind_generated_task_completion_inputs(
+    projection,
+    projection_completion,
+    None,
+  ).unwrap()
+  let active = @local_connector.start_managed_provider_with_inputs_and_execution(
+    provider,
+    projection,
+    [@local_connector.managed_provider_carrier_input(view)],
+    10,
+    1000,
+    execution,
+  ).unwrap()
+  let mut output = None
+  for _ in 0..<10000 {
+    match @local_connector.advance_managed_provider(active, 1).unwrap() {
+      @local_connector.Continue(work~, ..) => assert_true(work > 0L)
+      @local_connector.Complete(rows, ..) => {
+        output = Some(rows)
+        break
+      }
+      _ => fail("MATCH must borrow the completed Graph")
+    }
+  }
+  let rows = output.unwrap()
+  assert_eq(@execution.completed_row_count(rows), 1)
+  assert_true(@execution.completed_cell(rows, 0, 0) is Some(Text("one")))
+  assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
+  assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
+  assert_true(@local_connector.cleanup_managed_provider(construction).unwrap())
+  assert_true(@local_connector.cleanup_managed_provider(construction).unwrap())
+  assert_true(@execution.producer_read_available(input))
+  assert_true(@carrier_runtime.reclaim_material(graph))
 }
 
 ///|
