@@ -3734,12 +3734,15 @@ async function checkLocalSourceRegistrationVisibility() {
       const source = child([...args.slice(0, -1), 'source.sql', '--json'],
         standalone, env, 'standalone-explain-unadopted-source', 1);
       assert.equal(source.stdout.trim(), '');
-      assert.match(source.stderr, /ACTQL_E_PREPARATION_FAILED/u);
+      const unadoptedSource = JSON.parse(source.stderr) as {code: string; message: string};
+      assert.equal(unadoptedSource.code, 'ACTQL_E_PREPARATION_FAILED');
+      assert.match(unadoptedSource.message, /\[Frontend\]$/u);
       assert.deepEqual((await readdir(standalone)).sort(),
         ['config.json', 'constant.sql', 'source.sql', check_environment.file].sort());
       const evidence = {case: 'explicit-source-free-explanation', sourceSha, compiledPlanCid: compiled_plan_cid,
         providerIo: provider_io, planVersion, plainExit: text.status, structuredWithoutRunReadExit: hidden.status,
-        inputOverflowExit: over.status, unadoptedSourceExit: source.status};
+        inputOverflowExit: over.status, unadoptedSourceExit: source.status,
+        unadoptedSourceCode: unadoptedSource.code, unadoptedSourcePhase: 'Frontend'};
       report.push(evidence);
       console.log(JSON.stringify(evidence));
     }
