@@ -194,6 +194,14 @@ function assertNoModelEntries(journal: DatabaseSync) {
   }
 }
 
+function assertNoModelRun() {
+  const database = new DatabaseSync(modelJournalPath, {readOnly: true});
+  try {
+    assert.equal(database.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(), undefined);
+    assertNoModelEntries(database);
+  } finally {database.close();}
+}
+
 function claimRecord(database: DatabaseSync, definitionCid: string) {
   const row = database.prepare(`SELECT revision, body FROM actql_records WHERE namespace = 'client_runs'
     AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(definitionCid);
@@ -392,6 +400,7 @@ try {
   const observe = (name: string) => {
     if (name === 'physical_start_reserved') physicalStarts++;
   };
+  let unregisteredCheck;
   if (checkModelAvailability) {
     const withoutRegistration = await open({stateDir: '.state', installation: {authorization: {observe}}});
     try {
@@ -399,15 +408,12 @@ try {
       assert.equal(check.outcome, 'completed');
       assert.equal(check.report.verdict, 'verified');
       assert.deepEqual(check.report.runnable, {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
+      unregisteredCheck = {verdict: check.report.verdict, runnable: check.report.runnable};
       const submissionRef = withoutRegistration.newSubmission({nonce: 'registered-model-without-sdk-runtime'});
       await assert.rejects(withoutRegistration.run(program, {submissionRef}));
     } finally {await withoutRegistration.close();}
-    assert.equal(physicalStarts, 0);
-    const database = new DatabaseSync(modelJournalPath, {readOnly: true});
-    try {
-      assert.equal(database.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(), undefined);
-      assertNoModelEntries(database);
-    } finally {database.close();}
+    assert.deepEqual([physicalStarts, tlsAttempts, posts, credentialReads], [0, 0, 0, 0]);
+    assertNoModelRun();
   }
   const openClient = async () => {
     const installation = {modelSdkRegistrations, llm: {transport: modelTransport()},
@@ -446,6 +452,12 @@ try {
       assert.deepEqual(explanation.context.items.filter(item => item.kind === 'model_task').map(item => item.task_id),
         [task]);
       assert.deepEqual([physicalStarts, tlsAttempts, posts, credentialReads], [0, 0, 0, 0]);
+      assertNoModelRun();
+      // Retain the check evidence even if the later checkpoint scenario fails.
+      assert(unregisteredCheck);
+      writeSync(2, JSON.stringify({stage: 'registered-model-availability', caseId, sourceSha,
+        withoutRegistration: unregisteredCheck, withRegistration: {verdict: check.report.verdict, runnable: check.report.runnable},
+        providerIo: explanation.plan.provider_io, physicalStarts, tlsAttempts, posts, credentialReads, runs: 0, modelEntries: 0}) + '\n');
     }
     if (park) {
       async function parkRun(nonce: string) {
