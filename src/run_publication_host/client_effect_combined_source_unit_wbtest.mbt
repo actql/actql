@@ -911,12 +911,12 @@ fn check_combined_unit_model_request(
     ),
   })
   for
-    (field, changed) in [
-      ("extra", Json::null()),
-      ("sources", Json::array([])),
-      ("result_inputs", Json::null()),
-      ("result_inputs", Json::array([])),
-      ("result_inputs", Json::array([imported])),
+    (field, changed, fault) in [
+      ("extra", Json::null(), "unknown field"),
+      ("sources", Json::array([]), "missing Source originals"),
+      ("result_inputs", Json::null(), "non-array Result imports"),
+      ("result_inputs", Json::array([]), "missing Result imports"),
+      ("result_inputs", Json::array([imported]), "foreign import alias"),
     ] {
     let malformed = snapshot.copy()
     malformed[field] = changed
@@ -926,7 +926,9 @@ fn check_combined_unit_model_request(
       100000,
       100,
     )
-    assert_true(read_saved(wire, () => true) is Err(ForeignInput))
+    if !(read_saved(wire, () => true) is Err(ForeignInput)) {
+      fail("saved Model Scope must refuse " + fault)
+    }
   }
   if originals.length() > 1 {
     let out_of_order = snapshot.copy()
@@ -2593,18 +2595,18 @@ fn combined_source_unit_completed_fixture(
         artifact,
         manifest.unwrap(),
       ).unwrap()
-      let (_, name) = client_infer_occurrence_reached_result_import_at(
-        occurrence, 0,
-      ).unwrap()
-      if !two_result_ports {
-        assert_eq(name, "rows")
-      }
+      // The producer's Result and the consumer's import alias are distinct.
+      assert_eq(
+        client_infer_occurrence_reached_result_import_at(occurrence, 0),
+        Some((0, "out")),
+      )
+      let first_alias = if two_result_ports { "other_rows" } else { "rows" }
       let binding = client_infer_result_artifact_input_binding(
         imported, occurrence, input,
       ).unwrap()
       assert_eq(
         binding,
-        (name, client_effect_local_result_artifact_cid(artifact)),
+        (first_alias, client_effect_local_result_artifact_cid(artifact)),
       )
       assert_eq(
         client_infer_result_artifact_input_binding(verified, occurrence, input).unwrap(),
@@ -2620,14 +2622,18 @@ fn combined_source_unit_completed_fixture(
       )
       let second_import = if two_result_ports {
         let second = second.unwrap()
-        let (_, other) = client_infer_occurrence_reached_result_import_at(
-          occurrence, 1,
+        assert_eq(
+          client_infer_occurrence_reached_result_import_at(occurrence, 1),
+          Some((0, "out")),
+        )
+        let other_binding = client_infer_result_artifact_input_binding(
+          second, occurrence, input,
         ).unwrap()
         assert_eq(
-          client_infer_result_artifact_input_binding(second, occurrence, input).unwrap(),
-          (other, client_effect_local_result_artifact_cid(artifact)),
+          other_binding,
+          ("rows", client_effect_local_result_artifact_cid(artifact)),
         )
-        assert_true(name != other)
+        assert_not_eq(binding.0, other_binding.0)
         Some(second)
       } else {
         assert_true(second is Err(ForeignInput))
