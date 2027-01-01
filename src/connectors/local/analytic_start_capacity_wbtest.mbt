@@ -72,9 +72,17 @@ test "Local row constructors meter output independently of their bounded quote" 
       #|[{"from":"source","analytic":{"partition_by":[],"order_by":[{"id":"asc"}],"functions":{"n":{"fn":"row_number"}}},"as":"numbered"},{"from":"numbered","select":["id","n"]},{"sort":[{"id":"asc"}]}]
     ),
   )
-  let (group, _, _) = chain_lifetime_fixture(
+  let (group_count, _, _) = chain_lifetime_fixture(
     (
       #|[{"from":"source","group":{"by":["id"],"aggregates":{"n":{"fn":"count"}}},"as":"grouped"},{"from":"grouped","sort":[{"id":"asc"}]}]
+    ),
+  )
+  let (group_sum_int64, _, _) = chain_lifetime_fixture(
+    (
+      #|[{"from":"source","group":{"by":["id"],"aggregates":{"total":{"fn":"sum","field":"amount"}}},"as":"grouped"},{"from":"grouped","sort":[{"id":"asc"}]}]
+    ),
+    source_steps=(
+      #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"amount":{"type":"int64","nullable":false}},"rows":[{"id":1,"amount":"9007199254740993"},{"id":2,"amount":"6"},{"id":3,"amount":"9"}]},"as":"seed"}]
     ),
   )
   let (distinct, _, _) = chain_lifetime_fixture(
@@ -91,9 +99,15 @@ test "Local row constructors meter output independently of their bounded quote" 
   let registration = @connector.capability_registration_at(registry, 0).unwrap()
   let limits = chain_lifetime_limits()
   let measurement = chain_lifetime_measurement()
-  let sequences = [analytic, group, distinct, join]
+  let sequences = [analytic, group_count, group_sum_int64, distinct, join]
   let installed = prepare_local_compute_module(
-    registry, registration, sequences, limits, measurement, 100000, 4,
+    registry,
+    registration,
+    sequences,
+    limits,
+    measurement,
+    100000,
+    sequences.length(),
   ).unwrap()
   let external_capacity = @execution.execution_capacity(10000L, 20000L).unwrap()
   let external = managed_provider_with_inputs(
@@ -111,7 +125,7 @@ test "Local row constructors meter output independently of their bounded quote" 
     limits,
     measurement,
     100000,
-    4,
+    sequences.length(),
     managed_providers=[external],
   ).unwrap()
   for slot, sequence in sequences {

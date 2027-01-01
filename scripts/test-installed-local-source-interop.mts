@@ -2661,12 +2661,14 @@ async function checkProjectBoundedSqlOperators(mode: 'full' | 'window-group-star
           }
         }
         const startupWindow = 'SELECT id, ROW_NUMBER() OVER(ORDER BY id) AS row_no FROM local.payments ORDER BY id';
-        const startupGroup = 'SELECT id, COUNT(*) AS n FROM local.payments GROUP BY id ORDER BY id';
+        const startupGroupSum = 'SELECT id, SUM(amount) AS total FROM local.payments GROUP BY id ORDER BY id';
+        const startupGroupCount = 'SELECT id, COUNT(*) AS n FROM local.payments GROUP BY id ORDER BY id';
         const selectedCases = mode === 'full' ? cases : [
           {...paymentsOnly, name: 'row-number', sql: startupWindow, reference: startupWindow.replace(
             'ROW_NUMBER() OVER(ORDER BY id)', 'CAST(ROW_NUMBER() OVER(ORDER BY id) AS DOUBLE)')},
-          {...paymentsOnly, name: 'group-by-id', sql: startupGroup,
-            reference: startupGroup.replace('COUNT(*)', 'CAST(COUNT(*) AS DOUBLE)')},
+          {...paymentsOnly, name: 'group-by-id-sum-int64', sql: startupGroupSum, reference: startupGroupSum},
+          {...paymentsOnly, name: 'group-by-id', sql: startupGroupCount,
+            reference: startupGroupCount.replace('COUNT(*)', 'CAST(COUNT(*) AS DOUBLE)')},
         ];
         for (const {name, sql, reference: contrast, sources, layout: chosen, inputs} of selectedCases) {
           try {
@@ -2675,7 +2677,9 @@ async function checkProjectBoundedSqlOperators(mode: 'full' | 'window-group-star
               typeof value === 'bigint' ? value.toString() : value)) as object[];
             await checkInstalledProjectQuery(`${name}-${rows}`, sql, expected, chosen, true, sources, inputs);
           } catch (cause) {
-            failures.push(new Error(`${name} (${rows} input rows)`, {cause}));
+            const failure = new Error(`${name} (${rows} input rows)`, {cause});
+            if (mode === 'window-group-startup') throw failure;
+            failures.push(failure);
           }
         }
       } finally { reference.closeSync(); }
