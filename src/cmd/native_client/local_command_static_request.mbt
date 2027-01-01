@@ -198,7 +198,6 @@ fn LocalCheckContext::static_models(
         .map(pair => pair.0)
       })
     },
-    registered=None,
     listings=original.file.model_listing_origins(
       mock.bind(project => project.file_sources),
     ),

@@ -115,7 +115,6 @@ pub struct NativeStaticModelSettings {
   priv registrations : NativeLocalModelRegistrations
   priv mock : (@environment.ModelTaskContract) -> @environment.ModelExecutionContract?
   priv listings : NativeLocalListingOrigins
-  priv registered : ((String) -> String?)?
   priv portable : (() -> Array[NativeModelHttpConfiguration]?)?
 }
 
@@ -125,10 +124,9 @@ pub fn NativeLocalModelRegistrations::static_settings(
   runtime~ : NativeLocalPackagedRuntime?,
   mock~ : (@environment.ModelTaskContract) -> @environment.ModelExecutionContract?,
   listings~ : NativeLocalListingOrigins,
-  registered~ : ((String) -> String?)?,
   portable~ : (() -> Array[NativeModelHttpConfiguration]?)?,
 ) -> NativeStaticModelSettings {
-  { registrations: self, runtime, mock, listings, registered, portable, }
+  { registrations: self, runtime, mock, listings, portable, }
 }
 
 ///|
@@ -179,7 +177,9 @@ fn StaticModelRead::select(
       self.journal.select_registered_model_execution_in_original_read(
         task,
         limits,
-        settings.registered,
+        settings.runtime.bind(runtime => {
+          runtime.registered_model_provider_original()
+        }),
       ) {
       Ok(Some(execution)) => return Ok(Some(execution))
       Ok(None) => ()

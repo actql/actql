@@ -3768,7 +3768,7 @@ pub struct NativeLocalModelRegistrations {
 pub fn NativeLocalModelRegistrations::effect_route(Self, Int32?, http_available~ : Bool) -> Result[NativeLocalModelRoute?, NativeLocalEffectCompilationIssue]
 pub fn NativeLocalModelRegistrations::pure_route(Self, http_available~ : Bool, registered_available~ : Bool) -> NativeLocalModelRoute?
 pub fn NativeLocalModelRegistrations::select(Self, @client_local_host.ClientRequestComputationKind) -> NativeLocalModelRoute
-pub fn NativeLocalModelRegistrations::static_settings(Self, runtime~ : NativeLocalPackagedRuntime?, mock~ : (@check_environment.ModelTaskContract) -> @check_environment.ModelExecutionContract?, listings~ : NativeLocalListingOrigins, registered~ : ((String) -> String?)?, portable~ : (() -> Array[NativeModelHttpConfiguration]?)?) -> NativeStaticModelSettings
+pub fn NativeLocalModelRegistrations::static_settings(Self, runtime~ : NativeLocalPackagedRuntime?, mock~ : (@check_environment.ModelTaskContract) -> @check_environment.ModelExecutionContract?, listings~ : NativeLocalListingOrigins, portable~ : (() -> Array[NativeModelHttpConfiguration]?)?) -> NativeStaticModelSettings
 
 #derive(Eq, @debug.Debug)
 pub enum NativeLocalModelRoute {

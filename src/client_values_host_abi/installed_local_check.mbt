@@ -346,9 +346,6 @@ fn InstalledLocalCheckWork::static_models(
       .to_option()
       .map(pair => pair.0)
     },
-    registered=owner.runtime.bind(runtime => {
-      runtime.registered_model_provider_original()
-    }),
     listings=self.file.model_listing_origins(
       self.file.declared_sources().bind(files => files.listings),
     ),
