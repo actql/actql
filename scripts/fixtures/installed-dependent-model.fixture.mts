@@ -9,7 +9,7 @@ import type {RunReference, SubmissionReference} from '../../packages/sdk/index.m
 import {canonicalText} from '../check-canonical-json.mjs';
 import localSqliteFormat from '../local-sqlite-format.json' with {type: 'json'};
 import {effectTargetSnapshot, observeInstalledModel} from '../native-cli-model-scenario.mjs';
-import {adoptInstalledModelClient, installedModelInputs} from './installed-file-model-effect.mjs';
+import {adoptInstalledModelClient, checkColdAllowedFileReceipt, installedModelInputs} from './installed-file-model-effect.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import {requireDeclaredModelResultPort} from './native-model-custody-observation.mjs';
 
@@ -520,9 +520,10 @@ export async function checkProjectFileModelApproval(
         }
         assert.equal(providerCalls(), 1);
         assert.deepEqual(await effectTargetSnapshot(target), applied);
+        const {receiptCid, dispatchCid} = await checkColdAllowedFileReceipt(project, runId, applied);
         assert.equal(new Set([waiting.pid, reviewed.pid, approvalPid, ...coldPids]).size, 3 + coldPids.length);
         return {entry, runId, ref, checkpointCid, calls: 1, submissionPid: waiting.pid,
-          reviewPid: reviewed.pid, approvalPid, coldPids};
+          reviewPid: reviewed.pid, approvalPid, coldPids, receiptCid, dispatchCid};
       },
     }});
   report.push({name, evidence});

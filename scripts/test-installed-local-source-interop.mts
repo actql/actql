@@ -100,6 +100,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
+    selection === '--project-file-model-approval' ||
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--pure-project-mock-infer' || selection === '--read-only-effect' ||
@@ -8912,6 +8913,16 @@ async function checkInstalledSourceInterop() {
 try {
   if (selection === '--project-source-diagnostics') {
     await checkProjectCsvResponseDiagnostics();
+  } else if (selection === '--project-file-model-approval') {
+    const failures: unknown[] = [];
+    for (const entry of ['cli', 'sdk'] as const) {
+      try {
+        await checkProjectFileModelApproval(modelContext, entry);
+      } catch (cause) {
+        failures.push(new Error(`Installed Model approval followed by direct File Effect (${entry})`, {cause}));
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Installed Model approval followed by direct File Effect');
   } else if (selection === '--ordered-file-model-effect') {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true});
   } else if (selection === '--ordered-file-model-effect-cli') {

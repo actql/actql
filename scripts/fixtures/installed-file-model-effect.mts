@@ -606,7 +606,7 @@ export async function installedModelInputs({artifact, platformPackage, sourceSha
       additionalResultNames})};
 }
 
-async function checkColdAllowedFileReceipt(project: string, runId: string,
+export async function checkColdAllowedFileReceipt(project: string, runId: string,
   target: Awaited<ReturnType<typeof effectTargetSnapshot>>) {
   const configuration = JSON.parse(await readFile(join(project, 'source/account.json'), 'utf8'));
   const accountCid = nativeFixtureContractCid(configuration);
@@ -623,8 +623,6 @@ async function checkColdAllowedFileReceipt(project: string, runId: string,
     assert.equal(JSON.parse(run.run_definition).run_id, runId);
     const observation = JSON.parse(run.run_observation_originals);
     assert.equal(JSON.parse(observation.authorization).host_policy_cid, accountCid);
-    assert.equal(run.checkpoint, null);
-    assert.equal(records.all('client_checkpoint_id_index').length, 0);
     const receipt = original('client_effect_response_meta');
     assert.equal(receipt.backend_kind, 'json_file');
     assert.equal(receipt.account_configuration_cid, accountCid);
@@ -635,6 +633,8 @@ async function checkColdAllowedFileReceipt(project: string, runId: string,
     const row = original('client_effect_row_receipt');
     assert.equal(row.local_operation_receipt_cid, receipt.receipt_cid);
     assert.equal(row.dispatch_entry_cid, receipt.dispatch_entry_cid);
+    return {checkpoint: run.checkpoint, checkpoints: records.all('client_checkpoint_id_index').length,
+      receiptCid: receipt.receipt_cid, dispatchCid: receipt.dispatch_entry_cid};
   } finally {
     database.close();
   }
@@ -743,7 +743,9 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
       if (accountAllow) {
         assert.equal(cold.replacements, 0);
         assert.notEqual(cold.pid, submitted.pid);
-        await checkColdAllowedFileReceipt(project, submitted.state.run_id, applied);
+        const receipt = await checkColdAllowedFileReceipt(project, submitted.state.run_id, applied);
+        assert.equal(receipt.checkpoint, null);
+        assert.equal(receipt.checkpoints, 0);
       } else if (ordered || withoutInfer) {
         if (entry === 'sdk') assert.equal(submitted.replacements, 0);
         assert.deepEqual([approved.replacements, cold.replacements], [1, 0]);
