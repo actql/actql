@@ -710,8 +710,7 @@ fn ClientInferSourceInput::matches_run(
           port.consumer,
           port.input,
           self.source,
-          after_completion=after_completion &&
-            @strategy.captured_task_completed(run, port.consumer),
+          after_completion~,
         )
       })
     }

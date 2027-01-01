@@ -183,11 +183,29 @@ test "Whole Model siblings bind the same ordered observations at their own recei
   assert_false(client_infer_composed_whole_sources_original(first, siblings[1]))
   assert_true(client_infer_composed_whole_sources_original(second, siblings[1]))
   assert_false(physical_equal(first, second))
-  let graph = @strategy.prepare_source_inputs_dag(prepared.graph, [
-    left.2,
-    right.2,
-  ]).unwrap()
-  fn open(captures) {
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let sequence = run_materials_limits().sequence
+  let reads = [left.2, right.2].mapi((slot, acquisition) => {
+    let (_, _, task) = client_direct_acquisition_occurrence_at(direct, slot).unwrap()
+    let assessment = @planning.assess_checked_source_pushdown(
+      WholeInputRoute(acquisition),
+      @strategy.graph_task_owner(prepared.graph, task).unwrap(),
+      None,
+      {
+        work: 1000000,
+        bindings: sequence.max_bindings,
+        name_bytes: sequence.max_name_bytes,
+        expression: sequence.expressions,
+      },
+    ).unwrap()
+    @strategy_view.OriginalRead(acquisition, assessment)
+  })
+  let graph = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
+  let decisions = graph.bound_source_decisions().unwrap()
+  fn open(captures : Array[@query.CapturedInputSource]) -> @strategy.CapturedDAG raise {
     let ledger = @resources.create_ledger({
       planning_work: 100000,
       attempts: 10,
@@ -196,7 +214,26 @@ test "Whole Model siblings bind the same ordered observations at their own recei
       retained_bytes: 1000000L,
       execution_bytes: 1000000L,
     }).unwrap()
-    @strategy.open_source_inputs_dag(graph, captures, ledger).unwrap()
+    let run = @strategy.open_pending_source_inputs_dag(graph, ledger).unwrap()
+    for slot, source in captures {
+      let (ordinal, decision) = decisions.direct_entry(slot).unwrap()
+      guard decision.delivery is @strategy_view.Supply([port]) else {
+        fail("the fixture must bind one receiving port per Whole Source")
+      }
+      @strategy.complete_planned_captured_source(
+        run,
+        port.consumer,
+        ordinal,
+        source,
+        order_residual=None,
+      ).unwrap()
+      assert_true(
+        @strategy.captured_source_input_original_matches(
+          run, port.consumer, port.input, source,
+        ),
+      )
+    }
+    run
   }
   let run = open([left.0, right.0])
   assert_true(client_infer_composed_whole_sources_match_run(first, run))
