@@ -119,6 +119,7 @@ fn open_fixed_account_test_journal(
   root_opening : NativeLocalAdoptionRootOpening,
   request_preparation? : @resources.LedgerLimits,
   configuration_files~ : Array[String] = [],
+  account_id~ : String = "operator",
   journal_open~ : NativeLocalJournalOpen = @local_journal.open_host_journal,
   signing_policy~ : @host.ClientLocalSigningBootstrapPolicy? = None,
 ) -> (NativeLocalJournalCapture, () -> Unit) {
@@ -130,7 +131,7 @@ fn open_fixed_account_test_journal(
       state_name: @host.client_local_journal_state_directory(),
       source_path: path,
       source_name: account,
-      account_id: "operator",
+      account_id,
       configuration_files,
       managed_root_path: Some(
         path + "/" + @host.client_local_publication_results_directory(),

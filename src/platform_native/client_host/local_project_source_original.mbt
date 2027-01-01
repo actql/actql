@@ -137,22 +137,17 @@ fn NativeLocalHostConnection::select_project_origin(
     None => Ok(None)
     Some(original) =>
       self
-      .adopted_project_document_cid(reads)
-      .bind(adopted => {
-        if adopted == Some(original.document.cid) {
-          Ok(None)
-        } else {
-          Err(CustodyLost)
-        }
-      })
+      .matches_adopted_project_document(original, reads)
+      .bind(matches => if matches { Ok(None) } else { Err(CustodyLost) })
   }
 }
 
 ///|
-fn NativeLocalHostConnection::adopted_project_document_cid(
+fn NativeLocalHostConnection::matches_adopted_project_document(
   self : Self,
+  original : NativeLocalProjectSourceOriginal,
   reads : NativeClientJournalReadAccess,
-) -> Result[String?, NativeLocalAdoptionIssue] {
+) -> Result[Bool, NativeLocalAdoptionIssue] {
   guard run_metadata_construction(self.database, Some(reads)) is Some(prepare) else {
     return Err(ConfigurationLimit)
   }
@@ -162,49 +157,32 @@ fn NativeLocalHostConnection::adopted_project_document_cid(
       },
     )
   }
-  let read_issue = Ref(None)
   self
-  .adopted_project_files(file => {
-    let bytes = file.body.length().to_int64() * 2L
-    match fund(bytes, bytes) {
-      Err(issue) => {
-        read_issue.val = Some(issue)
-        Err(())
+  .read_project_source_selection(original, (r, e) => fund(r, e) is Ok(_))
+  .bind(selected => {
+    let read_issue = Ref(None)
+    self
+    .adopted_project_files(file => {
+      let bytes = file.body.length().to_int64() * 2L
+      match fund(bytes, bytes) {
+        Err(issue) => {
+          read_issue.val = Some(issue)
+          Err(())
+        }
+        Ok(_) => Ok(@utf8.decode(file.body)) catch { _ => Err(()) }
       }
-      Ok(_) => Ok(@utf8.decode(file.body)) catch { _ => Err(()) }
-    }
-  })
-  .map_err(issue => read_issue.val.unwrap_or(issue))
-  .bind(original => {
-    guard original is Some((wire, files)) else { return Ok(None) }
-    guard self.owner_project_current(files) else { return Err(CustodyLost) }
-    guard @host.client_project_connections_admission_construction_inventory(
-        wire,
-      ).bind(@execution.preparation_representation_cost)
-      is Some(construction) &&
-      local_project_source_body_quote(files.directory, wire, 0L, 0L)
-      is Some(encoding) else {
-      return Err(ConfigurationLimit)
-    }
-    fund(construction, construction).bind(_ => {
-      guard @host.admit_client_project_connections(wire) is Ok(connections) else {
-        return Err(CustodyLost)
+    })
+    .map_err(issue => read_issue.val.unwrap_or(issue))
+    .bind(adopted => {
+      guard adopted is Some((wire, files)) &&
+        selected.directory == files.directory &&
+        selected.connections.original_wire() == wire else {
+        return Ok(false)
       }
-      // The adopted File view does not include newly registered HTTP sources
-      // or an automatic Account. Those documents cannot alias the File view.
-      guard native_local_project_http_connection_indices(connections).find_first(_ => {
-            true
-          },
-        )
-        is None else {
-        return Ok(None)
-      }
-      fund(encoding, encoding).bind(_ => {
-        local_adoption_digest(
-          self.epoch.crypto,
-          local_project_source_body(files.directory, wire),
-        ).map(cid => Some(cid))
-      })
+      // The copied document can add Site definitions or an Account for a
+      // new Run. The saved Run continues with its original adopted files.
+      guard self.owner_project_current(files) else { return Err(CustodyLost) }
+      Ok(true)
     })
   })
 }
@@ -533,28 +511,6 @@ fn local_project_source_body(
 }
 
 ///|
-fn local_project_source_body_quote(
-  directory : String,
-  wire : String,
-  definition_count : Int64,
-  definition_units : Int64,
-) -> Int64? {
-  let string_units = directory.length().to_int64() + wire.length().to_int64()
-  let count = definition_count
-  let definitions_shape = if count == 0L { 0L } else { 20L + 6L * count }
-  let units = operator_metadata_units(
-    5L + 3L * count,
-    8L + 6L * count,
-    2L + count,
-    6L * (string_units + definition_units) +
-    local_project_source_document_shape.length().to_int64() +
-    local_project_standard_account_max_bytes +
-    definitions_shape,
-  )
-  @execution.preparation_representation_cost(units)
-}
-
-///|
 /// Only explicit installation supplies a new original. A request reads the
 /// selected copy under its own existing adoption Read.
 pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
@@ -661,11 +617,19 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
       Err(issue) => return Err(issue.adoption_issue())
     }
   }
+  let string_units = directory.length().to_int64() + wire.length().to_int64()
   let count = definitions.length().to_int64()
-  guard local_project_source_body_quote(
-      directory, wire, count, definition_units,
-    )
-    is Some(quote) &&
+  let definitions_shape = if count == 0L { 0L } else { 20L + 6L * count }
+  let units = operator_metadata_units(
+    5L + 3L * count,
+    8L + 6L * count,
+    2L + count,
+    6L * (string_units + definition_units) +
+    local_project_source_document_shape.length().to_int64() +
+    local_project_standard_account_max_bytes +
+    definitions_shape,
+  )
+  guard @execution.preparation_representation_cost(units) is Some(quote) &&
     fund(quote, quote) else {
     return Err(ConfigurationLimit)
   }
@@ -714,15 +678,22 @@ fn NativeLocalJournalCapture::project_source_selection_for_origin_in_original_re
       let fund = (retained, execution) => {
         self.fund_saved_result_read_metadata(retained, execution)
       }
-      local_project_source_original_wire(host, original.document, bytes => {
-        fund(2L * bytes, 3L * bytes)
-      }).bind(wire => {
-        local_project_source_selection(wire, original, fund).map(selection => {
-          Some(selection)
-        })
-      })
+      host
+      .read_project_source_selection(original, fund)
+      .map(selection => Some(selection))
     })
   })
+}
+
+///|
+fn NativeLocalHostConnection::read_project_source_selection(
+  self : Self,
+  original : NativeLocalProjectSourceOriginal,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeLocalProjectSourceSelection, NativeLocalAdoptionIssue] {
+  local_project_source_original_wire(self, original.document, bytes => {
+    fund(2L * bytes, 3L * bytes)
+  }).bind(wire => local_project_source_selection(wire, original, fund))
 }
 
 ///|

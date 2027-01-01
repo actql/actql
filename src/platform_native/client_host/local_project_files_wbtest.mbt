@@ -110,6 +110,13 @@ test "a source-free Model claim retains the Project File declaration in its envi
 ///|
 #cfg(target="js")
 test "source-free resume prepares the adopted Project File before any saved selection" {
+  check_adopted_project_file_resume()
+  check_automatic_project_copy_resume()
+}
+
+///|
+#cfg(target="js")
+fn check_adopted_project_file_resume() -> Unit raise {
   let (path, opening, custody) = product_staging_test_roots(
     name="project-resume-adopted-files",
   )
@@ -404,6 +411,114 @@ test "source-free resume prepares the adopted Project File before any saved sele
     }
   })
   .unwrap()
+}
+
+///|
+#cfg(target="js")
+fn check_automatic_project_copy_resume() -> Unit raise {
+  let (path, opening, custody) = product_staging_test_roots(
+    name="project-resume-automatic-account",
+  )
+  let root = local_adoption_open_private_root(
+    path,
+    custody,
+    root_opening=opening,
+  ).unwrap()
+  let account = @host.client_local_product_finite_originals(
+      path,
+      "/fixture/sqlite.dylib",
+      "/fixture/crypto.dylib",
+      "2026-10-12T00:00:00.000Z",
+      @host.client_local_product_assets(),
+    )
+    .unwrap()
+    .iter()
+    .find_first(file => file.0 == "account.json")
+    .unwrap().1
+  let project =
+    #|{"version":"actql-config/0.1","connectors":"connectors.json"}
+  let connections =
+    #|{"version":"actql-connectors/0.1","connections":{"dock":{"connector":"harbor","definition":"./connector.json","credentials":{"token":{"env":"HARBOR_TOKEN"}}},"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64"},"key":["id"]}}}}}
+  let definition =
+    #|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"sources":{"records":{"read":{"method":"GET","path":"/v1/records","sizeParameter":"limit"},"pagination":{"kind":"cursor","items":["records"],"next":["next"],"parameter":"cursor"},"fields":[{"name":"key","type":"string","nullable":false},{"name":"id","type":"integer","nullable":false}],"uniqueKey":"key"}}}
+  for
+    (name, bytes) in [
+      ("account.json", account),
+      ("actql.config.json", @utf8.encode(project)),
+      ("connectors.json", @utf8.encode(connections)),
+      ("connector.json", @utf8.encode(definition)),
+    ] {
+    local_adoption_write(root, name, bytes).unwrap() |> ignore
+  }
+  root.create_directory("data").unwrap() |> ignore
+  let data = root.open_child("data").unwrap()
+  local_adoption_write(data, "records.csv", b"id\n7\n").unwrap() |> ignore
+  data.close().unwrap()
+  root.close().unwrap()
+  let (principal, _) = @host.client_local_product_default_control()
+  let (capture, close) = open_fixed_account_test_journal(
+    path,
+    "account.json",
+    @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap(),
+    opening,
+    configuration_files=["actql.config.json", "connectors.json"],
+    account_id=principal,
+  )
+  defer close()
+  let write_copy = exact => {
+    capture
+    .with_original_read(host => {
+      let original = capture.configuration_in_original_read().unwrap()
+      guard @host.client_local_product_has_automatic_account(original) else {
+        abort("the Project fixture must use the automatic Product Account")
+      }
+      let document = local_project_source_body(
+        host.session.source_path,
+        exact,
+        standard_account=Some(original.configuration_cid()),
+        definitions=Map([("dock", definition)]),
+      )
+      let written = Ref(false)
+      capture.with_current_adoption_material_in_original_read(
+        (host, _, operations) => {
+          host.adopt_project_source_document(document, operations)
+        },
+        installation_written=Some(written),
+      )
+    })
+    .unwrap()
+    .unwrap()
+  }
+  write_copy(connections)
+  let saved = capture
+    .with_original_read(host => {
+      let selected = capture
+        .project_source_selection_in_original_read()
+        .unwrap()
+        .unwrap()
+      guard selected.standard_account is Some(_) &&
+        selected.definitions.get("dock") == Some(definition) &&
+        selected.selection_cid != host.adoption_cid &&
+        capture.project_source_selection_for_origin_in_original_read(
+          Some(host.adoption_cid),
+        )
+        is Ok(None) else {
+        abort(
+          "the automatic Account and unused HTTP definition must preserve the saved CSV origin",
+        )
+      }
+      host.adoption_cid
+    })
+    .unwrap()
+  write_copy(connections.replace(old="./data", new="./different"))
+  assert_true(
+    capture
+    .with_original_read(_ => {
+      capture.project_source_selection_for_origin_in_original_read(Some(saved))
+      is Err(CustodyLost)
+    })
+    .unwrap(),
+  )
 }
 
 ///|
