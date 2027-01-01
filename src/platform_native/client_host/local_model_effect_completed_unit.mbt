@@ -5,17 +5,19 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
   self : Self,
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
-  work : NativeClientMockModelWork,
+  unit : Int32,
+  owners : NativeEffectModelOwners,
   models : Array[NativeClientMockModelWork],
   tasks : @local.LocalValuesTaskExecutionScope[@local.LocalValuesExecution],
   retention : @publication.PublicationContract,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
-  let (_, unit, _) = @host.client_infer_occurrence_coordinates(
-    work.graph.occurrence,
-  )
   if self.retained_model_source_unit(unit) is Some(_) {
     return
+  }
+  guard owners.first_in_unit.get(unit) is Some(first) &&
+    models.get(first) is Some(work) else {
+    raise NativeLocalFileEffectModelIssue::PlanUnavailable
   }
   let captured = self.effect_capture.require_original_effect_model_source_input()
   let dag = @strategy.captured_effect_run_dag(captured)
@@ -23,29 +25,24 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
   let wire = work._retained_limits.identity.wire
   let (bytes, nodes, depth) = (wire.max_bytes, wire.max_nodes, wire.max_depth)
   let report = ports.report_proposal
-  let count = models.fold(init=0L, (total, candidate) => {
-    let (_, actual, _) = @host.client_infer_plan_graph_coordinates(
-      candidate.graph,
-    )
-    if unit == actual {
-      total + 1L
-    } else {
-      total
-    }
-  })
+  let mut count = 0
+  for index = first; index >= 0; index = owners.next_in_unit[index] {
+    count += 1
+  }
+  let extent = count.to_int64()
   // The completed Unit loans its receipt inputs, output proofs, and two
   // Scope/body views to the shared Invocation issuer.
-  guard @execution.preparation_array_representation(4L, 4L * count, true)
+  guard @execution.preparation_array_representation(4L, 4L * extent, true)
     is Some(arrays) &&
     @execution.preparation_representation_cost({
       ..arrays,
-      record_headers: arrays.record_headers + 4L * count + 3L,
-      reference_slots: arrays.reference_slots + 12L * count + 8L,
+      record_headers: arrays.record_headers + 4L * extent + 3L,
+      reference_slots: arrays.reference_slots + 12L * extent + 8L,
       scalar_words: arrays.scalar_words + 1L,
     })
     is Some(geometry) &&
     @execution.execution_capacity(geometry, geometry) is Some(census) &&
-    @infer.original_model_unit_result_proof_capacity(dag, unit, count)
+    @infer.original_model_unit_result_proof_capacity(dag, unit, extent)
     is Some(proof) &&
     @execution.add_execution_capacity(census, proof) is Some(quote) else {
     refuse_model_effect_input("LocalOriginalEffectModelReceiptUnavailable")
@@ -60,14 +57,12 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
   })
-  let originals = []
-  for candidate in models {
-    let (task, actual, _) = @host.client_infer_plan_graph_coordinates(
+  let originals = Array(capacity=count)
+  for index = first; index >= 0; index = owners.next_in_unit[index] {
+    let candidate = models[index]
+    let (task, _, _) = @host.client_infer_plan_graph_coordinates(
       candidate.graph,
     )
-    if unit != actual {
-      continue
-    }
     guard @strategy.captured_task_completed(dag, task) &&
       candidate.managed_task_output is Some(output) else {
       refuse_model_effect_input("LocalOriginalEffectModelTaskUnavailable")

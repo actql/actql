@@ -204,8 +204,6 @@ fn native_file_effect_model_demand_fixture(
   }
   let occurrences = @host.prepared_client_effect_infer_occurrences(prepared).unwrap()
   assert_eq(occurrences.length(), count)
-  let execution =
-    #|{"backoff_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","default_publication":"outcomes","max_attempts_per_slot":2,"max_total_attempts":4,"max_total_cost_units":0,"max_total_duration_ms":1000,"max_total_token_reservation":128,"max_total_wire_bytes":2048,"media_input_contracts":{},"model_task_contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","retry_classification_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","self_cid":"sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da","version":"actql-model-execution-contract/0.1"}
   let profile = @environment.install_model_mock_profile(
     @host.client_local_model_task_limits(),
   ).unwrap()
@@ -215,21 +213,7 @@ fn native_file_effect_model_demand_fixture(
     Err(Refusal)
   }).unwrap()
   let models = occurrences.map(occurrence => {
-    let contract = @host.read_client_infer_occurrence_model_execution(
-      occurrence,
-      @utf8.encode(execution),
-      "sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da",
-      { max_bytes: 10000, max_nodes: 1000, max_depth: 30, max_members: 1000, },
-      100000,
-    ).unwrap()
-    let graph = @host.issue_installed_client_composed_infer_plan_graph(
-      occurrence,
-      contract,
-      @host.client_standard_values_sequence_limits(),
-      1000000,
-      100000,
-      100,
-    ).unwrap()
+    let graph = file_effect_model_demand_plan(occurrence)
     {
       graph,
       provider: MockModel(profile, provider),
@@ -252,6 +236,159 @@ fn native_file_effect_model_demand_fixture(
     values=Some(values),
   )
   (result.unwrap(), calls)
+}
+
+///|
+fn file_effect_model_demand_plan(
+  occurrence : @host.ClientInferOccurrence,
+) -> @host.ClientInferPlanGraph {
+  let execution =
+    #|{"backoff_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","default_publication":"outcomes","max_attempts_per_slot":2,"max_total_attempts":4,"max_total_cost_units":0,"max_total_duration_ms":1000,"max_total_token_reservation":128,"max_total_wire_bytes":2048,"media_input_contracts":{},"model_task_contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","retry_classification_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","self_cid":"sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da","version":"actql-model-execution-contract/0.1"}
+  let contract = @host.read_client_infer_occurrence_model_execution(
+    occurrence,
+    @utf8.encode(execution),
+    "sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da",
+    { max_bytes: 10000, max_nodes: 1000, max_depth: 30, max_members: 1000, },
+    100000,
+  ).unwrap()
+  @host.issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    contract,
+    @host.client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+}
+
+///|
+test "File Effect Result edges retain the checked Model owners of the whole producer Unit" {
+  let (environment, input) = file_model_program(1, @local.Effect)
+  for projected in [false, true] {
+    let envelope = @json.parse(input)
+    guard envelope is Object(intent) &&
+      intent["input"] is Object(program) &&
+      program["stages"] is Array([_, Object(model), Object(save)]) else {
+      fail("Expected the original File Effect fixture")
+    }
+    let steps = [
+      (
+        #|{"assert_rows":{"unique_by":["id"]},"as":"unique"}
+      ),
+      (
+        #|{"from":"unique","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"original"}}},"as":"first"}
+      ),
+      (
+        #|{"from":"unique","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"second"}}},"as":"second"}
+      ),
+    ]
+    if projected {
+      steps.push(
+        (
+          #|{"from":"first","select":["id","outcome","value"],"as":"first_rows"}
+        ),
+      )
+      steps.push(
+        (
+          #|{"from":"second","select":["id","outcome","value"],"as":"second_rows"}
+        ),
+      )
+    }
+    model["steps"] = @json.parse("[" + steps.join(",") + "]")
+    let first = if projected { "first_rows" } else { "first" }
+    let second = if projected { "second_rows" } else { "second" }
+    model["results"] = @json.parse(
+      (
+        $|{"rows":{"from":"\{first}","fields":["id","outcome","value"]},"other":{"from":"\{second}","fields":["id","outcome","value"]}}
+      ),
+    )
+    save["inputs"] = @json.parse(
+      (
+        #|{"rows":{"result":{"stage":"model_0","result":"rows"}},"other":{"result":{"stage":"model_0","result":"other"}}}
+      ),
+    )
+    save["steps"] = @json.parse(
+      (
+        #|[{"from":"rows","as":"selected","join":{"kind":"inner","with":"other","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}}]
+      ),
+    )
+    let submitted = @host.prepare_client_submitted_intent(
+      envelope.stringify(),
+      65536,
+      65536,
+      64,
+    ).unwrap()
+    let preparation = prepare_native_client_submitted_program(
+      submitted,
+      environment,
+      None,
+      [],
+      @host.client_standard_effect_computation_limits(),
+    ).unwrap()
+    guard preparation.preparation is EffectComputation(prepared) &&
+      @host.prepared_client_effect_infer_occurrences(prepared)
+      is Some([first, second]) else {
+      fail("Expected both original Model occurrences")
+    }
+    let graph = @strategy.checked_effect_computation_graph(
+      @host.prepared_client_effect_computation_graph(prepared),
+    )
+    let plans = [
+      file_effect_model_demand_plan(first),
+      file_effect_model_demand_plan(second),
+    ]
+    let owners = native_effect_model_owners(graph, plans).unwrap()
+    let (first_task, unit, _) = @host.client_infer_occurrence_coordinates(first)
+    let (second_task, second_unit, _) = @host.client_infer_occurrence_coordinates(
+      second,
+    )
+    assert_eq(unit, second_unit)
+    assert_not_eq(first_task, second_task)
+    assert_eq(owners.tasks[first_task], Some(0))
+    assert_eq(owners.tasks[second_task], Some(1))
+    assert_eq(owners.first_in_unit[0], -1)
+    assert_eq(owners.first_in_unit[unit], 0)
+    assert_eq(owners.next_in_unit[0], 1)
+    assert_eq(owners.next_in_unit[1], -1)
+    assert_true(native_effect_model_owners(graph, [plans[0], plans[0]]) is None)
+    let (offsets, edges) = native_task_result_input_edges(graph, _ => true).unwrap()
+    let mut imports = 0
+    let seen = @set.Set([])
+    let results = @set.Set([])
+    for index in edges {
+      if index < 0 {
+        continue
+      }
+      let edge = @strategy.graph_data_at(graph, index).unwrap()
+      let producer = @strategy.data_edge_producer(edge)
+      if @strategy.graph_task_unit_index(graph, producer) != Some(unit) {
+        continue
+      }
+      let consumer = @strategy.data_edge_consumer(edge)
+      let input = @strategy.data_edge_input(edge)
+      assert_eq(edges[offsets[consumer] + input], index)
+      assert_false(seen.contains((consumer, input)))
+      seen.insert((consumer, input))
+      let (interface, port) = @strategy_view.graph_result_input_binding(
+          graph, index,
+        )
+        .unwrap()
+        .unwrap()
+      let original = @strategy_view.checked_unit_result_port(
+        graph,
+        unit,
+        interface.result_name,
+      ).unwrap()
+      assert_true(physical_equal(port, original))
+      results.insert(interface.result_name)
+      if projected {
+        assert_true(owners.tasks[producer] is None)
+      }
+      imports += 1
+    }
+    assert_eq(imports, 2)
+    assert_true(results.contains("rows") && results.contains("other"))
+  }
 }
 
 ///|
