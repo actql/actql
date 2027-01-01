@@ -3707,6 +3707,8 @@ pub fn prepared_client_terminal_infer_step(PreparedClientProgram) -> Int32?
 
 pub fn prepared_client_terminal_serialization_ceilings(PreparedClientProgram) -> (Int32, Int32)?
 
+pub fn prepared_client_terminal_serialization_occurrence(PreparedClientProgram) -> (Int32, Int32)?
+
 pub fn prepared_client_uses_graph_carrier(PreparedClientProgram) -> Bool
 
 pub fn prepared_client_values_max_rows(PreparedClientProgram) -> Int32

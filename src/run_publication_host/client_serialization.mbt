@@ -15,6 +15,25 @@ pub fn prepared_client_serialization_occurrences(
 }
 
 ///|
+/// Select the original terminal Content component before routing its Sources.
+/// The component issuer still verifies the checked coordinates and Result roots.
+pub fn prepared_client_terminal_serialization_occurrence(
+  owner : PreparedClientProgram,
+) -> (Int32, Int32)? {
+  guard !@strategy.graph_program_has_effects(owner.graph) &&
+    prepared_client_composed_infer_occurrences(owner) is Some(infers) &&
+    infers.is_empty() else {
+    return None
+  }
+  let occurrences = prepared_client_serialization_occurrences(owner)
+  if occurrences.length() == 1 {
+    occurrences.get(0)
+  } else {
+    None
+  }
+}
+
+///|
 /// Enumerate the original checked Effect graph without exposing an Effect-free
 /// owner or manufacturing another preparation for physical task selection.
 pub fn prepared_client_effect_serialization_occurrences(

@@ -590,17 +590,14 @@ pub(all) struct ClientStaticModelSourcePlanner {
 ///|
 pub(all) struct ClientStaticSourcePlanner {
   protocols : (String, String)?
+  contracts : ClientInstalledSequenceContracts
   pure : ClientStaticPureSourcePlanner
   model : (@publication_host.PreparedClientProgram) -> ClientStaticModelSourcePlanner?
   effect : (
     @publication_host.PreparedClientEffectComputation,
     @publication_host.ClientDirectAcquisitionOccurrences,
   ) -> Result[
-    (
-      Array[ClientInstalledEffectSourceInput],
-      Array[Int64],
-      ClientInstalledSequenceContracts,
-    ),
+    (Array[ClientInstalledEffectSourceInput], Array[Int64]),
     ClientInstalledManagedRunIssue,
   ]
 }
@@ -675,12 +672,12 @@ fn[I] plan_request_static_effect_sources(
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
-    let (inputs, execution, contracts) = match
-      (planner.effect)(prepared, direct) {
+    let (inputs, execution) = match (planner.effect)(prepared, direct) {
       Ok(value) => value
       Err(InsufficientCapacity) => return Err(Preparation(Policy))
       Err(_) => return Ok(original)
     }
+    let contracts = planner.contracts
     let (values, fragment, ordered) = installed_sequence_bodies(contracts)
     let (_, _, _, bindings) = match
       prepare_installed_effect_source_inputs(

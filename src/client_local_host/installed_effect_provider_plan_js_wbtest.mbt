@@ -52,6 +52,7 @@ test "static Effect Explanation borrows the original provider Query without star
             original_row_query_contract_fixture, original_row_evidence_contract_fixture,
           ),
         ),
+        contracts: request_program_module_contracts(),
         pure: (_, _, _, _) => panic(),
         model: _ => None,
         effect: (prepared, direct) => {
@@ -61,7 +62,7 @@ test "static Effect Explanation borrows the original provider Query without star
             is Some(@publication_host.CaptureTask(0)) else {
             return Err(ForeignOriginal)
           }
-          Ok(([source], [0L], request_program_module_contracts()))
+          Ok(([source], [0L]))
         },
       }),
     },

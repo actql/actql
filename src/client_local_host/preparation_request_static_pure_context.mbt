@@ -228,7 +228,8 @@ fn[I, T] with_request_static_pure_view(
   guard (
       phase == ProgramCompiled ||
       phase == ProgramPlanReserved ||
-      phase == ModelPlanReserved
+      phase == ModelPlanReserved ||
+      phase == ContentPlanReserved
     ) &&
     owner.compiled_program is Some(prepared) &&
     owner.program_capacity is Some(capacity) &&
@@ -320,10 +321,9 @@ fn[I] plan_request_static_pure_sources(
       input,
       prepared,
       model.map(selected => selected.requirement),
-      if phase == ModelPlanReserved {
-        ModelPlanReserved
-      } else {
-        ProgramPlanReserved
+      match phase {
+        ModelPlanReserved | ContentPlanReserved => phase
+        _ => ProgramPlanReserved
       },
     )
     reserve_request_selected_whole_source_inputs(
@@ -404,6 +404,65 @@ fn[I] plan_request_static_pure_sources(
 }
 
 ///|
+/// Build the original checked Content component on the same Request capacity.
+/// The static view will borrow its Source occurrences without opening them.
+fn[I] prepare_static_acquired_content(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  prepared : @publication_host.PreparedClientProgram,
+  occurrence : (Int32, Int32),
+  manifests : @publication_host.ClientCompilationManifests,
+  contracts : ClientInstalledSequenceContracts,
+) -> Result[Unit, ClientRequestStaticContextIssue] {
+  let (task, step) = occurrence
+  guard @publication_host.prepared_client_terminal_serialization_ceilings(
+      prepared,
+    )
+    is Some((rows, bytes)) else {
+    return Err(Preparation(Policy))
+  }
+  let limits = request_program_compilation_limits(owner, input) catch {
+    Preparation(issue) => return Err(Preparation(issue))
+    _ => return Err(Preparation(Policy))
+  }
+  let borrow = match borrow_request_content_plan_input(owner, input) {
+    Err(issue) => return Err(Preparation(issue))
+    Ok(value) => value
+  }
+  match @resources.return_preparation_body_borrow(borrow) {
+    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Ok(_) => ()
+  }
+  try {
+    let component = prepare_request_acquired_serialization_graph(
+      owner,
+      input,
+      task,
+      step,
+      rows,
+      bytes,
+      true,
+      contracts,
+      manifests~,
+      compilation_limits=limits,
+    )
+    prepare_request_serialization_compilation(
+      owner,
+      input,
+      component,
+      contracts,
+      manifests~,
+      compilation_limits=limits,
+    )
+    |> ignore
+  } catch {
+    Preparation(issue) => return Err(Preparation(issue))
+    _ => return Err(Preparation(Policy))
+  }
+  Ok(())
+}
+
+///|
 fn[I] project_request_static_pure(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -416,7 +475,6 @@ fn[I] project_request_static_pure(
   let limits = (65536, nodes, depth)
   let max_work = options.max_work
   let infers = options.infers
-  let original_phase = owner.phase
   guard owner.program_data is Some(data) else {
     return Err(Preparation(WrongPhase))
   }
@@ -446,6 +504,28 @@ fn[I] project_request_static_pure(
         return Err(Preparation(ForeignOriginal))
       }
   }
+  if presentation is StaticExplanation(_, _) &&
+    options.sources is StaticInstalledSources(planner) &&
+    owner.compiled_program is Some(prepared) &&
+    @publication_host.prepared_client_has_checked_sources(prepared) &&
+    @publication_host.prepared_client_terminal_serialization_occurrence(
+      prepared,
+    )
+    is Some(occurrence) {
+    match
+      prepare_static_acquired_content(
+        owner,
+        input,
+        prepared,
+        occurrence,
+        manifests,
+        planner.contracts,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+  }
+  let original_phase = owner.phase
   with_request_static_pure_view(owner, input, limits, max_work, (
     capacity,
     prepared,

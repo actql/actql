@@ -1487,3 +1487,79 @@ async test "the original mixed VALUES and File Result retains both original inpu
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
+
+///|
+test "static Explain uses the checked Content component to select its original File input" {
+  let (owner, _, _, input) = registration_parent_fixture(
+    text=mixed_file_serialization_document,
+    environment=Some(mixed_file_serialization_environment()),
+    computation_limits=Some(
+      (
+        @publication_host.client_standard_program_preparation_limits(),
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ),
+  )
+  finish_request_computation_preparation(owner, input)
+  let original = owner.compiled_program.unwrap()
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let selected = Ref(0)
+  let explained = request_prepared_static_view(
+    owner,
+    input,
+    request_program_module_manifests(),
+    StaticExplanation(InspectUnavailable, None),
+    {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: None,
+      infers: [],
+      debug_entry_installed: false,
+      sources: StaticInstalledSources({
+        protocols: None,
+        contracts,
+        pure: (prepared, direct, routes, _) => {
+          guard physical_equal(original, prepared) &&
+            owner.program_compilation
+            is Some(@publication_host.Tasks(compilation)) &&
+            @publication_host.client_task_compilation_serialization(compilation)
+            is Some(content) &&
+            @publication_host.client_serialization_plan_direct_occurrences(
+              content, original,
+            )
+            is Some(occurrences) &&
+            physical_equal(occurrences, direct) &&
+            routes is [@sourceviews.WholeInputRoute(source)] else {
+            return Err(ForeignOriginal)
+          }
+          selected.val += 1
+          prepare_installed_catalog_whole_source_capacity(
+            prepared,
+            source,
+            contracts,
+            "local",
+            installed_row_input_policy(1, 128, 256, 4, 1),
+          ).map(capacity => { queries: [], whole: [capacity], })
+        },
+        model: _ => None,
+        effect: (_, _) => panic(),
+      }),
+    },
+  )
+  let wire = match explained {
+    Ok(value) => value
+    Err(issue) => fail(@debug.to_string(issue))
+  }
+  assert_eq(selected.val, 1)
+  assert_true(wire.contains("\"acquisition_method\":\"whole\""), msg=wire)
+  assert_false(wire.contains("\"run_ref\""))
+  assert_true(owner.submitted_intent is None)
+  assert_false(owner.program_body_attempted)
+  abort_request_preparation_after_cleanup(owner).unwrap()
+  assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+}

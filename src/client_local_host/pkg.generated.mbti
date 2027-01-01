@@ -2867,9 +2867,10 @@ pub(all) struct ClientStaticPlanProjectionLayout {
 
 pub(all) struct ClientStaticSourcePlanner {
   protocols : (String, String)?
+  contracts : ClientInstalledSequenceContracts
   pure : (@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ArrayView[@sourceview_resolution.SourceAcquisitionRoute], @query_planning.QueryEvidenceContracts?) -> Result[ClientInstalledCapturePlanSources, ClientInstalledManagedRunIssue]
   model : (@run_publication_host.PreparedClientProgram) -> ClientStaticModelSourcePlanner?
-  effect : (@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientDirectAcquisitionOccurrences) -> Result[(Array[ClientInstalledEffectSourceInput], Array[Int64], ClientInstalledSequenceContracts), ClientInstalledManagedRunIssue]
+  effect : (@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientDirectAcquisitionOccurrences) -> Result[(Array[ClientInstalledEffectSourceInput], Array[Int64]), ClientInstalledManagedRunIssue]
 }
 
 pub(all) enum ClientStaticSourcePlanning {

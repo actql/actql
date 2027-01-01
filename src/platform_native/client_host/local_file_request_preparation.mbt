@@ -543,6 +543,7 @@ pub fn NativeLocalFileRun::static_source_planning(
     })
   StaticInstalledSources({
     protocols: bodies,
+    contracts,
     pure: readers.static_pure_source_planner(bodies, contracts),
     model: prepared => {
       let model = readers.catalog.model_inputs(prepared)
@@ -567,7 +568,7 @@ pub fn NativeLocalFileRun::static_source_planning(
       .bind_readers(readers, bodies, contracts)
       .map(original => {
         let inputs = original.file_effect_plan_inputs()
-        (inputs.sources, inputs.execution_bytes, contracts)
+        (inputs.sources, inputs.execution_bytes)
       })
     },
   })

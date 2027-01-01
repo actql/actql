@@ -2162,6 +2162,7 @@ test "static JOIN Plan describes the original Sources without preparing a Run" {
       debug_entry_installed: false,
       sources: StaticInstalledSources({
         protocols: None,
+        contracts,
         pure: fn(selected, direct, routes, protocols) {
           configured.val += 1
           guard physical_equal(selected, prepared) &&
