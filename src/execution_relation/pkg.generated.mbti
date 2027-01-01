@@ -735,6 +735,8 @@ pub fn completed_table_input_export_preparation_matches_receipt(CompletedTableIn
 
 pub fn completed_table_input_export_preparation_work(CompletedTableInputRelationExportPreparation) -> Int32
 
+pub fn completion_preparation_input_count(CompletionPreparation) -> Int32
+
 pub fn completion_preparation_owner(CompletionPreparation) -> @lowering_relation.BoundPrepared
 
 pub fn completion_preparation_selected_step(CompletionPreparation) -> Int32?

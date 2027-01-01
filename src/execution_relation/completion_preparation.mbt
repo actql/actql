@@ -176,6 +176,14 @@ pub fn completion_preparation_selected_step(
 }
 
 ///|
+/// Number of receiving ports on the checked completion contract.
+pub fn completion_preparation_input_count(
+  value : CompletionPreparation,
+) -> Int32 {
+  value.input_origins.length()
+}
+
+///|
 /// Exact output step for a selected single occurrence or fused prefix.
 pub fn completion_preparation_terminal_step(
   value : CompletionPreparation,

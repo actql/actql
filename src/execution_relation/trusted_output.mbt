@@ -238,7 +238,7 @@ fn start_trusted_output_preparation(
     if inputs.length() > max_entries {
       return Err(Limit)
     }
-    if inputs.length() != generated.input_origins.length() {
+    if inputs.length() != completion_preparation_input_count(generated) {
       return Err(ForeignInputs)
     }
     for index, input in inputs {

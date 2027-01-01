@@ -1763,9 +1763,6 @@ pub fn provider(
       }
       let relations = []
       let carriers = []
-      let selected_step = @execution.completion_preparation_selected_step(
-        @execution.generated_completion_preparation(sequence),
-      )
       for input in inputs {
         match input {
           @local.RelationInput(value) => relations.push(value)
@@ -1860,28 +1857,13 @@ pub fn provider(
       } else {
         limits
       }
-      let property_inputs = match operation {
-        @lower.GraphConstructionStep(graph) =>
-          Some(
-            @lower.graph_construction_node_count(graph) +
-            @lower.graph_construction_edge_count(graph),
-          )
-        _ => None
-      }
-      if property_inputs is Some(count) {
-        // A selected task has one read per checked operation occurrence. A
-        // whole Unit has one read per declared pipeline input, which can be
-        // reused by several definitions. Construction still checks every
-        // occurrence through input_at; no producer identity is inferred.
-        let expected = if selected_step is Some(_) {
-          count
-        } else {
-          @lower.preparation_input_count(
-            @lower.bound_preparation(
-              @execution.generated_sequence_owner(sequence),
-            ),
-          )
-        }
+      let construction = operation is @lower.GraphConstructionStep(_)
+      if construction {
+        // The common completion contract supplies the receiver arity.
+        // Construction still checks every occurrence through input_at.
+        let expected = @execution.completion_preparation_input_count(
+          @execution.generated_completion_preparation(sequence),
+        )
         if relations.length() != expected || !carriers.is_empty() {
           return Err(@connector.Execution(@execution.InputSet))
         }
@@ -1945,7 +1927,7 @@ pub fn provider(
           StartNormalize
         } else if direct_delta {
           ApplyingDelta
-        } else if property_inputs is Some(_) {
+        } else if construction {
           StartConstruction
         } else if direct_subgraph {
           StartTransform

@@ -1704,11 +1704,27 @@ test "fused keyed definitions reuse one exact pipeline input without duplicating
 test "existing Graph provider retains keyed constructor material and cleanup custody" {
   let nodes = keyed_node_source()
   let edges = keyed_edge_source()
-  let owner = keyed_bridge_owner(nodes, edges)
-  let generated = @execution.select_generated_sequence_step(
-    task_test_generated(owner),
-    0,
+  let unused = keyed_edge_source()
+  let owner = keyed_bridge_owner(nodes, edges, edge_alt=Some(unused))
+  let authored = task_test_generated(owner)
+  let completion = @execution.generated_task_completion_preparation(
+    authored,
+    owner,
+    [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:],
   ).unwrap()
+  let generated = @execution.bind_generated_task_completion_inputs(
+    authored, completion,
+  ).unwrap()
+  assert_true(
+    @execution.completion_preparation_selected_step(completion) is None,
+  )
+  assert_eq(@execution.completion_preparation_input_count(completion), 2)
+  assert_eq(
+    @execution.completion_preparation_input_count(
+      @execution.generated_completion_preparation(authored),
+    ),
+    3,
+  )
   let provider = @local_sga_provider.provider(
     carrier_graph_storage_limits(),
     4096L,
@@ -1719,6 +1735,19 @@ test "existing Graph provider retains keyed constructor material and cleanup cus
     ).unwrap(),
   )
   assert_true(@local_connector.managed_provider_accepts(provider, generated))
+  assert_true(
+    @local_connector.start_managed_provider_with_inputs_and_execution(
+      provider,
+      generated,
+      keyed_bridge_inputs(owner, nodes, edges, edge_alt=Some(unused)).map(
+        @local_connector.managed_provider_relation_input,
+      ),
+      10,
+      1000,
+      dispatch_test_limits().local_execution,
+    )
+    is Err(@connector.Execution(@execution.InputSet)),
+  )
   let run = @local_connector.start_managed_provider_with_inputs_and_execution(
     provider,
     generated,
