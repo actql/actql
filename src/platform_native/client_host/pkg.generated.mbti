@@ -1677,6 +1677,7 @@ pub enum NativeInitialModelCompletion {
   ModelUnchanged
   ModelCancellationCommitted(NativeClientSavedRunState)
   ContinueModelWork(NativeOriginalModelResumeExecution)
+  ContinueEffectModelWork
 }
 
 pub(all) enum NativeInstalledRunFact {
@@ -3452,7 +3453,7 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(Self, @publication
 pub fn NativeLocalJournalCapture::prepare_sdk_mock_model_adoption(Self, NativeLocalPackagedRuntime, @json.Json?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_sdk_mock_model_occurrence(Self, @run_publication_host.ClientInferOccurrence) -> Result[(@check_environment.ModelExecutionContract, NativeLocalEffectModelProvider), NativeClientMockModelIssue]
 pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_original_read(Self, NativeLocalProjectSourceSelection, @program_check.CheckEnvironment, String, decode_page? : (String) -> ((String) -> String?)?) -> Result[NativeLocalProjectHttpSources?, NativeLocalAdoptionIssue]
-pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion_in_original_read(Self, NativeLocalPackagedRuntime, NativeClientSubmittedRunAdmission, NativeClientSubmissionReference, NativeOriginalModelResumeRequest[Input], (NativeSavedModelWorkPreparation[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection])], Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientLocalRequirements?) -> Unit, (NativeClientMockModelWork) -> Unit, (NativeOriginalModelResumeIssue) -> Issue, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, (@actql/actql/run_publication.PublicationContract) -> Result[NativeLocalPublisherBinding, Issue], settled_only? : Bool, file_admission? : ((NativeOriginalModelResumeRequest[Input], NativeWholeModelRecovery, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, Issue])?) -> Result[NativeInitialModelCompletion, Issue]
+pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion_in_original_read(Self, NativeLocalPackagedRuntime, NativeClientSubmittedRunAdmission, NativeClientSubmissionReference, NativeOriginalModelResumeRequest[Input], (NativeSavedModelWorkPreparation[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection])], Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientLocalRequirements?) -> Unit, (NativeClientMockModelWork) -> Unit, (NativeOriginalModelResumeIssue) -> Issue, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, (@actql/actql/run_publication.PublicationContract) -> Result[NativeLocalPublisherBinding, Issue], adopt_effect~ : (@run_publication_host.ClientModelResumePreparationOriginal, @run_publication_host.ClientEffectRunMaterials, NativeEffectModelResume) -> Result[Unit, Issue], settled_only? : Bool, file_admission? : ((NativeOriginalModelResumeRequest[Input], NativeWholeModelRecovery, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, Issue])?) -> Result[NativeInitialModelCompletion, Issue]
 pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(Self, NativeLocalAdoptedRequestEnvironment, NativeLocalHttpSourceEffects) -> Result[Array[NativeLocalHttpSourceOriginal], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::project_http_originals_in_original_read(Self, NativeLocalProjectSourceSelection?, String, decode_page? : (String) -> ((String) -> String?)?) -> Result[NativeLocalProjectHttpSources?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::project_source_selection_in_original_read(Self) -> Result[NativeLocalProjectSourceSelection?, NativeLocalAdoptionIssue]
@@ -5211,7 +5212,6 @@ pub(all) enum NativeObservationCharge {
 
 pub(all) enum NativeObservedModelResolution {
   ObserveSavedModel
-  OriginalModelWriterActive
   ResolveSavedModel(NativeClientSubmittedRunAdmission, @run_publication_host.ClientSubmittedIntent)
 }
 
