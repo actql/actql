@@ -6089,14 +6089,13 @@ async function runPhase() {
     return;
   }
   if (phase === 'read-explained-source-cold') {
-    const outcome = await client.lookupSubmission(JSON.parse(await readFile(acceptance.reference, 'utf8')));
-    assert.equal(outcome.kind, 'ready');
-    const run = await client.attach(outcome.admission.ref);
+    const run = await client.attach(JSON.parse(await readFile(acceptance.reference, 'utf8')));
     const status = await run.status();
     assert.equal(status.status, 'succeeded');
     assert.equal(status.control.physical_stop, 'confirmed');
+    const rows = await run.result('answer').all();
     assert.equal(physicalStarts, 0);
-    console.log(JSON.stringify({ref: run.ref, rows: await run.result('answer').all(), physicalStarts},
+    console.log(JSON.stringify({ref: run.ref, rows, physicalStarts},
       (_, value) => typeof value === 'bigint' ? String(value) : value));
     return;
   }
@@ -7357,30 +7356,34 @@ async function checkAdoptedCsvExplanation(root: string, origin: string, key: str
   const program = join(project, 'csv-explanation.sql');
   const csv = join(project, 'data/events.csv');
   const programArgs = ['--format', 'sql', '--program-file', basename(program)];
-  const reference = join(project, 'csv-explanation-ref.json');
+  const submissionRef = join(project, 'csv-explanation-submission.json');
+  const runRef = join(project, 'csv-explanation-run.json');
   await writeFile(program, "SELECT name FROM local.events WHERE id = 1 |> RESULT answer\n");
   const sdk = async (phase: string, transport: 'local' | 'https') => {
-    const result = await execFileAsync(process.execPath, ['--input-type=module', '-e', projectModelApprovalClient,
+    const command = execFileAsync(process.execPath, ['--input-type=module', '-e', projectModelApprovalClient,
       project, phase, program, journal, '0', 'csv-file-store', '', '',
-      JSON.stringify({transport, key, certificate, reference})], {cwd: consumer, env, timeout: 30000});
-    return JSON.parse(result.stdout);
+      JSON.stringify({transport, key, certificate, reference: runRef})], {cwd: consumer, env, timeout: 30000});
+    const {stdout} = await command;
+    assert(command.child.pid);
+    return {pid: command.child.pid, value: JSON.parse(stdout)};
   };
   await rename(csv, csv + '.explain-held');
   let choices: ReturnType<typeof staticSourceChoices>;
+  let compiledPlanCid: string;
   try {
     const planned = JSON.parse((await native('explain', ...programArgs, '--explanation-json')).stdout);
     const local = await sdk('explain-adopted-source', 'local');
     const https = await sdk('explain-adopted-source', 'https');
     choices = staticSourceChoices(planned);
-    for (const result of [planned, local, https]) {
+    compiledPlanCid = planned.plan.compiled_plan_cid;
+    for (const result of [planned, local.value, https.value]) {
       assert.equal(result.plan.provider_io, 0);
       assert.equal(result.plan.compiled_plan_cid, planned.plan.compiled_plan_cid);
       assert.deepEqual(result.plan.logical_map, planned.plan.logical_map);
       assert.deepEqual(staticSourceChoices(result), choices);
     }
-    assert.deepEqual(choices.map(item => [item.view?.connector, item.view?.resource, item.acquisition]),
-      [['local', 'events', 'whole']]);
-    assert.equal(typeof choices[0].reason, 'string');
+    assert.deepEqual(choices.map(item => [item.view?.connector, item.view?.resource, item.acquisition, item.reason]),
+      [['local', 'events', 'query', 'implementation_unavailable']]);
     const db = new DatabaseSync(journal, {readOnly: true});
     try {
       assert.equal(db.prepare(`SELECT 1 FROM actql_records WHERE
@@ -7388,19 +7391,27 @@ async function checkAdoptedCsvExplanation(root: string, origin: string, key: str
     } finally {db.close();}
   } finally {await rename(csv + '.explain-held', csv);}
   const submission = await native('new-submission', '--request-id', 'adopted-csv-explanation');
-  await writeFile(reference, submission.stdout, {flag: 'wx'});
-  const run = JSON.parse((await native('run', ...programArgs, '--json', '--submission-ref-file', basename(reference),
-    '--operation-attempt-id', 'adopted-csv-explanation')).stdout);
+  await writeFile(submissionRef, submission.stdout, {flag: 'wx'});
+  const submitted = native('run', ...programArgs, '--json', '--submission-ref-file', basename(submissionRef),
+    '--operation-attempt-id', 'adopted-csv-explanation');
+  const run = JSON.parse((await submitted).stdout);
+  assert(submitted.child.pid);
   assert.deepEqual([run.status, run.control.physical_stop], ['succeeded', 'confirmed']);
   await rename(csv, csv + '.explain-held');
   try {
-    const cold = await sdk('read-explained-source-cold', 'https');
+    const saved = JSON.parse((await native('explain', '--run', run.run_id, '--json')).stdout);
+    assert.equal(saved.plan_view.compiled_plan_cid, compiledPlanCid);
+    await writeFile(runRef, JSON.stringify(saved.run_ref), {flag: 'wx'});
+    const {pid: coldPid, value: cold} = await sdk('read-explained-source-cold', 'https');
+    assert.notEqual(coldPid, submitted.child.pid);
+    assert.deepEqual(cold.ref, saved.run_ref);
     const receipts = readCommittedRunSourceEvidence(project, cold.ref.runDefinitionCid, [csv]);
     assert.deepEqual(receipts.map(value => [value.source_contract_cid, value.completeness]),
       [[choices[0].view?.contract_cid, 'complete']]);
-    assert.deepEqual([cold.ref.runId, cold.rows, cold.physicalStarts], [run.run_id, [{name: 'first'}], 0]);
+    assert.deepEqual([cold.rows, cold.physicalStarts], [[{name: 'first'}], 0]);
     const evidence = {case: 'adopted-csv-explanation', sourceSha, providerIo: 0, runsDuringExplain: 0,
-      explained: ['cli', 'sdk-local', 'https'], physicalStarts: cold.physicalStarts};
+      explained: ['cli', 'sdk-local', 'https'], compiledPlanCid,
+      submitPid: submitted.child.pid, coldPid, physicalStarts: cold.physicalStarts};
     report.push({...evidence, choices, run: cold.ref});
     console.log(JSON.stringify({...evidence, runDefinitionCid: cold.ref.runDefinitionCid,
       choices: choices.map(({acquisition, reason}) => ({acquisition, reason}))}));
