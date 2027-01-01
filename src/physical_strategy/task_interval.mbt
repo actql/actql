@@ -183,7 +183,7 @@ fn stage_declared_source_ports(
   let mut step = 0
   let mut slot = 0
   let mut finished_task = -1
-  Iter::new(fn() {
+  Iter(fn() {
     while step < tasks.length() {
       let task = tasks[step]
       if task != finished_task {
