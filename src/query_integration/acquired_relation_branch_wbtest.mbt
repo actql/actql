@@ -5,38 +5,41 @@ test "captured Relation branches retain one acquisition and exact input ports" {
   let document =
     #|{"version":"actql/0.1","id":"captured-branch","stages":[{"id":"capture","inputs":{"records":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"records","filter":{"literal":true}},{"select":["id"],"as":"captured"}],"results":{"source":{"from":"captured","fields":["id"]}}},{"id":"main","inputs":{"records":{"result":{"stage":"capture","result":"source"}}},"steps":[{"from":"records","filter":{"gt":[{"field":"id"},{"literal":1}]}},{"select":["id"],"as":"selected"},{"from":"records","select":["id"],"as":"complete"},{"from":"complete","sort":[{"id":"asc"}],"as":"ordered"}],"results":{"rows":{"from":"ordered","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let checked = acquired_relation_branch_checked(document)
-  let owners = physical_graph_owners(checked)
-  let graph = @strategy.prepare_checked_dag(checked, owners, 10, 100000).unwrap()
+  let (run, issuer) = captured_graph_fixture(checked_program=Some(checked), retention={
+    received_wire_bytes: 28,
+    retained_wire_bytes: 56,
+    measurement: {
+      max_columns: 1,
+      max_order_work: 1000,
+      max_bytes: 56,
+      max_nodes: 14,
+      max_depth: 10,
+    },
+  })
+  let graph = @strategy.captured_dag_graph(run)
+  let acquisition = @strategy.graph_stage_operation_task(graph, 0, 1).unwrap()
+  let task = @strategy.graph_stage_operation_task(graph, 1, 3).unwrap()
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
-  assert_eq(@strategy.graph_task_count(graph), 5)
-  for task in 1..<5 {
-    assert_eq(
-      @strategy.graph_task_interval(graph, task).map(interval => {
-        (interval.first, interval.end)
-      }),
-      Some((task - 1, task - 1 + 1)),
-    )
-    assert_eq(@strategy.graph_task_input_count(graph, task), Some(1))
-    assert_true(
-      physical_equal(
-        @strategy.graph_task_owner(graph, task).unwrap(),
-        owners[1],
-      ),
-    )
-  }
-  let expected = [(0, 1), (1, 2), (0, 3), (3, 4)]
-  assert_eq(@strategy.graph_data_count(graph), expected.length())
-  for index, (producer, consumer) in expected {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    assert_eq(
-      (edge.producer, edge.consumer, edge.input),
-      (producer, consumer, 0),
-    )
-  }
-  assert_true(@strategy.graph_ordered_inputs_complete(graph))
-  assert_true(
-    @strategy.prepare_checked_dag(checked, owners, 4, 100000) is Err(TaskLimit),
+  assert_eq(@strategy.graph_task_input_count(graph, task), Some(1))
+  let input = @strategy.graph_data_at(graph, 0).unwrap()
+  assert_eq(
+    (input.producer, input.consumer, input.input),
+    (acquisition, task, 0),
   )
+  assert_true(@strategy.graph_ordered_inputs_complete(graph))
+  captured_graph_local(run, task).unwrap()
+  let output = @strategy.captured_task_output(run, task, Step(3)).unwrap()
+  assert_eq(@execution.completed_row_count(output), 3)
+  for index, expected in [1.0, 2.0, 3.0] {
+    assert_true(
+      @execution.completed_cell(output, index, 0) is Some(Number(value)) &&
+      value == expected,
+    )
+  }
+  @strategy.stop_captured_dag(run)
+  @strategy.close_captured_task_output(run, task)
+  @strategy.close_captured_task_output(run, acquisition)
+  @mock.close_mock_query_issuer(issuer)
 }
 
 ///|
@@ -226,97 +229,24 @@ test "shared captured producer feeds both append ports and cleans up eight rows"
   )
   let graph = @strategy.captured_dag_graph(run)
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
-  assert_eq(@strategy.graph_task_count(graph), 6)
-  let expected_edges = [
-    (0, 1, 0),
-    (1, 2, 0),
-    (1, 3, 0),
-    (2, 4, 0),
-    (3, 4, 1),
-    (4, 5, 0),
-  ]
-  assert_eq(@strategy.graph_data_count(graph), expected_edges.length())
-  for index, expected in expected_edges {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    assert_eq((edge.producer, edge.consumer, edge.input), expected)
-  }
-  let registry = search_registry()
-  let limits = dispatch_test_limits()
-  let installed = @local_driver.prepare_local_dispatch_module(
-    @host_driver.open_dispatch_driver(run),
-    registry,
-    @connector.capability_registration_at(registry, 0).unwrap(),
-    dispatch_test_generated(run),
-    limits.local_execution,
-    limits.guards,
-    limits.candidate_work,
-  ).unwrap()
-  @local_driver.configure_local_retained_inputs(
-    installed,
-    {
-      max_rows: 100,
-      values: limits.local_execution.rows.input_values,
-      wire: retained_attempt_wire_limits(),
-      row: { max_bytes: 100, max_nodes: 20, max_depth: 4, max_text_bytes: 100, },
-      max_batch_bytes: 64,
-    },
-    None,
-  ).unwrap()
-  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
-  let outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
-  let lives : Array[Ref[Bool]] = []
-  for task in 1..<6 {
-    let live = Ref(true)
-    let (inputs, input_rows) = match task {
-      1 => ([], [])
-      2 | 3 => ([outputs[0]], [local_managed_test_rows(operations[0])])
-      4 =>
-        (
-          [outputs[1], outputs[2]],
-          [
-            local_managed_test_rows(operations[1]),
-            local_managed_test_rows(operations[2]),
-          ],
-        )
-      _ => ([outputs[3]], [local_managed_test_rows(operations[3])])
-    }
-    let ordered_outputs = if task == 1 {
-      Some([@local_driver.local_managed_captured_relation_input()])
-    } else {
-      None
-    }
-    let (ops, output) = run_local_managed_test_task(
-      installed,
-      run,
-      task,
-      inputs,
-      input_rows,
-      task,
-      live,
-      ordered_outputs~,
-      require_provider=true,
-      execution_quantum=1,
+  let source = @strategy.graph_stage_operation_task(graph, 0, 1).unwrap()
+  let task = @strategy.graph_stage_operation_task(graph, 1, 4).unwrap()
+  assert_eq(@strategy.graph_stage_operation_task(graph, 1, 3), Some(task))
+  assert_eq(@strategy.graph_task_input_count(graph, task), Some(1))
+  let edge = @strategy.graph_data_at(graph, 0).unwrap()
+  assert_eq((edge.producer, edge.consumer, edge.input), (source, task, 0))
+  captured_graph_local(run, task).unwrap()
+  let output = @strategy.captured_task_output(run, task, Step(4)).unwrap()
+  assert_eq(@execution.completed_row_count(output), 8)
+  for index, value in [1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 3.0, 3.0] {
+    assert_true(
+      @execution.completed_cell(output, index, 0) is Some(Number(actual)) &&
+      actual == value,
     )
-    operations.push(ops)
-    outputs.push(output)
-    lives.push(live)
-    assert_true(@execution.managed_completed_output_available(outputs[0]))
-  }
-  assert_eq(local_managed_test_rows(operations[1]), rows)
-  assert_eq(local_managed_test_rows(operations[2]), rows)
-  assert_eq(local_managed_test_rows(operations[4]), [
-    "{\"id\":1}", "{\"id\":1}", "{\"id\":2}", "{\"id\":2}", "{\"id\":3}", "{\"id\":3}",
-    "{\"id\":3}", "{\"id\":3}",
-  ])
-  for offset in 0..<5 {
-    let index = 4 - offset
-    lives[index].val = false
-    @strategy.close_captured_task_output(run, index + 1)
-    (operations[index].close)()
-    (operations[index].cleanup_refresh)() |> ignore
   }
   @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
+  @strategy.close_captured_task_output(run, task)
+  @strategy.close_captured_task_output(run, source)
   @strategy.refresh_captured_retention(run)
   let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   assert_eq(usage.reserved_execution_bytes, 0L)
@@ -333,7 +263,7 @@ fn acquired_shared_producer_document() -> String {
 }
 
 ///|
-test "split JOIN retains checked step ceiling and both shared producer ports" {
+test "fused JOIN retains its checked step ceiling and refuses invalid reservations" {
   let document = acquired_shared_producer_document().replace(
     old="\"append\":{\"with\":\"right_rows\"}",
     new="\"join\":{\"with\":\"right_rows\",\"kind\":\"inner\",\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"id\":\"left.id\"}}",
@@ -351,41 +281,24 @@ test "split JOIN retains checked step ceiling and both shared producer ports" {
     },
   })
   let graph = @strategy.captured_dag_graph(run)
-  assert_eq(@strategy.graph_task_count(graph), 6)
+  let task = @strategy.graph_stage_operation_task(graph, 1, 3).unwrap()
+  assert_eq(@strategy.graph_stage_operation_task(graph, 1, 4), Some(task))
+  assert_eq(@strategy.graph_task_input_count(graph, task), Some(1))
+  assert_eq(@strategy.captured_task_join_output_count(run, task), Some(1))
   assert_eq(
-    @strategy.graph_task_interval(graph, 4).map(interval => {
-      (interval.first, interval.end)
-    }),
-    Some((3, 4)),
-  )
-  assert_eq(@strategy.graph_task_input_count(graph, 4), Some(2))
-  assert_eq(@strategy.captured_task_join_output_count(run, 4), Some(1))
-  assert_eq(
-    @strategy.captured_task_join_output_at(run, 4, 0),
+    @strategy.captured_task_join_output_at(run, task, 0),
     Some((3, 10000L)),
   )
-  for (index, producer, port) in [(3, 2, 0), (4, 3, 1)] {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    assert_eq((edge.producer, edge.consumer, edge.input), (producer, 4, port))
-  }
-  for task in 1..<4 {
-    captured_graph_local(run, task).unwrap()
-  }
-  let inputs = [0, 1].map(port => {
-    @strategy.captured_task_input(run, 4, 100, 10000, input_index=port).unwrap()
-  })
-  let owner = @strategy.graph_task_owner(graph, 4).unwrap()
+  let inputs = [@strategy.captured_task_input(run, task, 100, 10000).unwrap()]
+  let owner = @strategy.graph_task_owner(graph, task).unwrap()
   let request = @connector.prepare_bound_fixed_compute_request(
     owner,
-    @strategy.graph_task_input_origins(graph, 4).unwrap(),
+    @strategy.graph_task_input_origins(graph, task).unwrap(),
     inputs.map(@execution.fixed_completed_relation_read),
     dispatch_test_limits().capacity,
   ).unwrap()
   let registry = search_registry()
-  let generated = @execution.select_generated_sequence_step(
-    task_test_generated(owner),
-    3,
-  ).unwrap()
+  let generated = task_test_generated(owner)
   let prepared = @local_connector.local_fixed_compute_candidate(
     @connector.capability_registration_at(registry, 0).unwrap(),
     request,
@@ -423,7 +336,7 @@ test "split JOIN retains checked step ceiling and both shared producer ports" {
       },
     ).unwrap()
     assert_true(
-      @strategy.start_captured_materializing_execution(run, 4, compute)
+      @strategy.start_captured_materializing_execution(run, task, compute)
       is Err(ForeignCandidate),
     )
     assert_eq(calls.val, 0)
@@ -433,37 +346,8 @@ test "split JOIN retains checked step ceiling and both shared producer ports" {
     )
   }
   @strategy.stop_captured_dag(run)
-  for task in 0..<6 {
+  for task in 0..<@strategy.graph_task_count(graph) {
     @strategy.close_captured_task_output(run, task)
   }
   @mock.close_mock_query_issuer(issuer)
-}
-
-///|
-test "binary JOIN of one internal CTE producer selects both occurrence ports" {
-  let document = acquired_shared_producer_document().replace(
-    old="{\"from\":\"chosen\",\"select\":[\"id\"],\"as\":\"left_rows\"},{\"from\":\"chosen\",\"select\":[\"id\"],\"as\":\"right_rows\"},{\"from\":\"left_rows\",\"append\":{\"with\":\"right_rows\"},\"as\":\"appended\"}",
-    new="{\"from\":\"chosen\",\"join\":{\"with\":\"chosen\",\"kind\":\"inner\",\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"id\":\"left.id\"}},\"as\":\"appended\"}",
-  )
-  let checked = acquired_relation_branch_checked(document, join_steps=[1])
-  let graph = @strategy.prepare_checked_dag(
-    checked,
-    physical_graph_owners(checked),
-    10,
-    100000,
-  ).unwrap()
-  assert_eq(@strategy.graph_task_count(graph), 4)
-  assert_eq(
-    @strategy.graph_task_interval(graph, 2).map(interval => {
-      (interval.first, interval.end)
-    }),
-    Some((1, 2)),
-  )
-  assert_eq(@strategy.graph_task_input_count(graph, 2), Some(2))
-  for index in [1, 2] {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    assert_eq((edge.producer, edge.consumer, edge.input), (1, 2, index - 1))
-  }
-  let obligation = @strategy.graph_task_operation_at(graph, 2, 0).unwrap()
-  assert_eq((obligation.site.stage, obligation.site.step), (1, 1))
 }

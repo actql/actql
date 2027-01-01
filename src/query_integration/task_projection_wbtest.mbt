@@ -241,21 +241,7 @@ test "captured tasks retain selected aggregate output ceilings" {
     local_values_group_variant="collections",
   )
   let graph = @strategy.captured_dag_graph(run)
-  let aggregate_task = @strategy.graph_stage_target_task(
-    graph,
-    2,
-    @pipeline.Step(1),
-  ).unwrap()
-  let assertion_task = @strategy.graph_stage_target_task(
-    graph,
-    2,
-    @pipeline.Step(0),
-  ).unwrap()
-  assert_true(aggregate_task != assertion_task)
-  assert_eq(
-    @strategy.captured_task_aggregate_output_count(run, assertion_task),
-    Some(0),
-  )
+  let aggregate_task = @strategy.graph_stage_operation_task(graph, 2, 1).unwrap()
   assert_eq(
     @strategy.captured_task_aggregate_output_count(run, aggregate_task),
     Some(2),
@@ -287,6 +273,16 @@ test "captured tasks retain selected aggregate output ceilings" {
       1,
       "items",
       @connector.string_bytes_output_unit(),
+    ),
+    None,
+  )
+  assert_eq(
+    @strategy.captured_task_aggregate_output_limit(
+      run,
+      aggregate_task,
+      0,
+      "items",
+      @connector.array_items_output_unit(),
     ),
     None,
   )
