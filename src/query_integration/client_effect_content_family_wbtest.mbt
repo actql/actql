@@ -532,40 +532,52 @@ test "Content family advances actual generation inside the original Relation cha
         @resources.reservation_capacity_amounts(ledger, reservation).unwrap(),
         (retained, funded_execution.val),
       )
-      if !preserve && quantum == 1 {
-        // Reuse the actual funded writer's request against a ledger one byte
-        // short. A refused resize must leave the original attempt intact.
-        let one_short = @resources.create_ledger({
-          planning_work: 0,
-          attempts: 1,
-          holdings: 0,
-          transfer_bytes: 0L,
-          retained_bytes: retained,
-          execution_bytes: funded_execution.val - 1L,
-        }).unwrap()
-        let short_reservation = @resources.reserve_attempt(
-          one_short, 0L, retained, executing,
-        ).unwrap()
-        @resources.consume_reserved_attempt(one_short, short_reservation).unwrap()
-        assert_true(
-          @resources.grow_execution_reservation_capacity(
-            one_short,
-            short_reservation,
+      if !preserve && quantum == 1 && input_rows == 2 {
+        // Use the actual Content writer's measured growth on its original
+        // attempt. A byte short preserves the startup reservation.
+        for limit in [funded_execution.val - 1L, funded_execution.val] {
+          let exact = @resources.create_ledger({
+            planning_work: 0,
+            attempts: 1,
+            holdings: 0,
+            transfer_bytes: 0L,
+            retained_bytes: retained,
+            execution_bytes: limit,
+          }).unwrap()
+          let reservation = @resources.reserve_attempt(
+            exact, 0L, retained, executing,
+          ).unwrap()
+          @resources.consume_reserved_attempt(exact, reservation).unwrap()
+          let growth = @resources.grow_execution_reservation_capacity(
+            exact,
+            reservation,
             retained,
             funded_execution.val,
           )
-          is Err(ExecutionLimit),
-        )
-        assert_eq(
-          @resources.reservation_capacity_amounts(one_short, short_reservation).unwrap(),
-          (retained, executing),
-        )
-        @resources.settle_reservation(one_short, short_reservation).unwrap()
-        |> ignore
-        assert_eq(
-          @resources.ledger_usage(one_short).reserved_execution_bytes,
-          0L,
-        )
+          let before_return = @resources.ledger_usage(exact)
+          if limit < funded_execution.val {
+            assert_true(growth is Err(ExecutionLimit))
+            assert_eq(before_return.reserved_execution_bytes, executing)
+          } else {
+            growth.unwrap()
+            assert_eq(before_return.reserved_execution_bytes, limit)
+            @resources.grow_execution_reservation_capacity(
+              exact,
+              reservation,
+              retained,
+              funded_execution.val,
+            ).unwrap()
+            assert_eq(@resources.ledger_usage(exact), before_return)
+          }
+          assert_eq(before_return.attempts, 1)
+          assert_eq(before_return.live_reservations, 1)
+          assert_eq(before_return.reserved_retention_bytes, retained)
+          @resources.settle_reservation(exact, reservation).unwrap() |> ignore
+          let returned = @resources.ledger_usage(exact)
+          assert_eq(returned.live_reservations, 0)
+          assert_eq(returned.reserved_retention_bytes, 0L)
+          assert_eq(returned.reserved_execution_bytes, 0L)
+        }
       }
       physically_stopped.val = false
       physical_clean.val = false

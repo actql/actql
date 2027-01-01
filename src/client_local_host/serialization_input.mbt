@@ -11,7 +11,6 @@ struct ClientSerializationPrefix {
   mut cleanup_busy : Bool
   ledger : @resources.Ledger
   reservation : @resources.Reservation
-  mut upstream_capacity : @execution.ExecutionCapacity?
   mut workspace_failure : (() -> @local_driver.LocalDispatchIssue?)?
   mut child_cleaned : Bool
   mut released : Bool
@@ -1126,7 +1125,6 @@ fn serialization_prefix_reservation(
     child_cleaned: false,
     released: false,
     pending_start: false,
-    upstream_capacity: None,
     workspace_failure: None,
   }
 }

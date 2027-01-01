@@ -352,8 +352,6 @@ pub fn cleanup_installed_managed_keyed_serialization_prefix(ClientInstalledManag
 
 pub fn cleanup_installed_managed_serialization_prefix(ClientInstalledManagedRun, ClientInstalledManagedSerializationPreparation) -> Result[Bool, ClientInstalledManagedRunIssue]
 
-pub fn cleanup_installed_managed_terminal_serialization(ClientInstalledManagedRun) -> Result[Bool, ClientInstalledManagedRunIssue]
-
 pub fn[I, P] clear_program_check_preparation(ClientProgramCheckPreparation[I, P]) -> Unit raise ClientProgramCheckPreparationIssue
 
 pub fn[I, P] clear_program_json_preparation(ClientProgramJsonPreparation[I, P]) -> Result[Unit, ClientProgramJsonPreparationIssue]
@@ -642,10 +640,6 @@ pub fn[I] finish_request_native_intake_wire(ClientRequestPreparation[I], I, @run
 
 pub fn[I] finish_request_submitted_intent(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn fund_terminal_serialization_input(ClientInstalledManagedRun, ClientInstalledManagedSerializationPreparation, @execution_relation.CompletedOutput, @execution_relation.CompletedSerializationGeometry) -> Result[ClientSerializationWorkspaceLimits, ClientInstalledManagedRunIssue]
-
-pub fn fund_terminal_serialization_store(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_relation.ExecutionCapacity) -> Result[Unit, ClientInstalledManagedRunIssue]
-
 pub fn grow_installed_effect_operation_input(ClientInstalledEffectOperationBorrow, ClientInstalledEffectOperationExtent, reuse_execution_peak? : Bool) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn grow_installed_effect_operation_ledger_history(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32, Int64) -> Result[Unit, ClientInstalledManagedRunIssue]
@@ -875,8 +869,6 @@ pub fn installed_managed_serialization_run_matches(ClientInstalledManagedRun, @r
 pub fn installed_managed_source_input_kind(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[String, ClientInstalledManagedRunIssue]
 
 pub fn installed_managed_source_occurrence(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(Int32, Int32, Int32), ClientInstalledManagedRunIssue]
-
-pub fn installed_managed_whole_serialization_capture_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, ClientInstalledManagedSerializationPreparation, Array[@client_row_source_host.RowSourceCapture]) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
 pub fn installed_managed_whole_source_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledWholeSourceCapacity, Int64, Int64) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
@@ -1922,8 +1914,6 @@ pub fn start_installed_managed_keyed_serialization_prefix(ClientInstalledManaged
 
 pub fn start_installed_managed_serialization_prefix(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, ClientInstalledManagedSerializationPreparation) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue]
 
-pub fn start_installed_managed_terminal_serialization(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, captures? : Array[@client_row_source_host.RowSourceCapture]?) -> Result[(ClientInstalledManagedSerializationPreparation, ClientSerializationPrefix, ClientSerializationOutputDemand), ClientInstalledManagedRunIssue]
-
 pub fn start_installed_managed_whole_serialization_prefix(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, ClientInstalledManagedSerializationPreparation, Array[@client_row_source_host.RowSourceCapture]) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue]
 
 pub fn start_installed_original_source_rows(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, (@client_row_source_host.RowAttempt) -> Bool, Int64, Int64, listing? : Bool, response_capacity? : Bool) -> Result[@client_row_source_host.RowRun, ClientInstalledSourceReadIssue]
@@ -1959,10 +1949,6 @@ pub fn[I, P] take_program_compilation_preparation(ClientProgramCheckPreparation[
 pub fn[I, P] take_program_json_preparation_input(ClientProgramJsonPreparation[I, P]) -> Result[@stage_syntax.ParsedProgramInput, ClientProgramJsonPreparationIssue]
 
 pub fn[I, P] take_program_json_preparation_program(ClientProgramJsonPreparation[I, P]) -> Result[@stage_syntax.Program, ClientProgramJsonPreparationIssue]
-
-pub fn terminal_serialization_evidence_entries(ClientInstalledManagedRun) -> Int32?
-
-pub fn terminal_serialization_execution_work(ClientInstalledManagedSerializationPreparation) -> Int32
 
 pub fn terminal_serialization_run_matches(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Bool
 

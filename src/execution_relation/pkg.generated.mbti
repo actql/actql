@@ -725,8 +725,6 @@ pub fn completed_segment_inputs_has_exact_pipeline_reader(CompletedSegmentInputs
 
 pub fn completed_segment_inputs_has_original_pipeline_input(CompletedSegmentInputs, @lowering_relation.BoundPrepared, Int32, CompletedOutput) -> Bool
 
-pub fn completed_serialization_geometry_usage(CompletedSerializationGeometry, CompletedOutput) -> (ValueUsage, Int64)?
-
 pub fn completed_source_input_matches_read(CompletedOutput, SuppliedRelationRead) -> Bool
 
 pub fn completed_table_input_export_preparation_matches_owner(CompletedTableInputRelationExportPreparation, ManagedTableInputOccurrence, CompletedOutput) -> Bool

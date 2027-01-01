@@ -286,18 +286,6 @@ struct CompletedSerializationGeometry {
 }
 
 ///|
-pub fn completed_serialization_geometry_usage(
-  geometry : CompletedSerializationGeometry,
-  original : CompletedOutput,
-) -> (ValueUsage, Int64)? {
-  let input = geometry.input
-  guard input.producer is None && physical_equal(input.output, original) else {
-    return None
-  }
-  input.geometry_usage(geometry)
-}
-
-///|
 pub fn SerializationInputRead::geometry_usage(
   self : Self,
   geometry : CompletedSerializationGeometry,

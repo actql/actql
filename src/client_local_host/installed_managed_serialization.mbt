@@ -331,49 +331,6 @@ pub fn start_installed_managed_serialization_prefix(
 }
 
 ///|
-/// Start the selected terminal prefix with the exact output demand previously
-/// funded on this Run's Request. The Host receives the original limits and
-/// cleanup handle together; it cannot replace the compiled plan or resize it.
-pub fn start_installed_managed_terminal_serialization(
-  owner : ClientInstalledManagedRun,
-  request : @publication_host.ClientRequestIdentity,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  captures~ : Array[@row_source_host.RowSourceCapture]? = None,
-) -> Result[
-  (
-    ClientInstalledManagedSerializationPreparation,
-    ClientSerializationPrefix,
-    ClientSerializationOutputDemand,
-  ),
-  ClientInstalledManagedRunIssue,
-] {
-  guard owner.content is SerializationContent(selected) &&
-    selected.terminal_output is Some(demand) &&
-    physical_equal(selected.request, request) &&
-    physical_equal(selected._observed_compiled, compiled) &&
-    physical_equal(selected._observed_definition, definition) else {
-    return Err(ForeignOriginal)
-  }
-  let prefix = match captures {
-    None =>
-      start_installed_managed_serialization_prefix(
-        owner,
-        selected.prepared,
-        selected,
-      )
-    Some(originals) =>
-      start_installed_managed_whole_serialization_prefix(
-        owner,
-        selected.prepared,
-        selected,
-        originals,
-      )
-  }
-  prefix.map(prefix => (selected, prefix, demand))
-}
-
-///|
 fn installed_managed_serialization_whole_batch_matches(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -404,35 +361,6 @@ fn installed_managed_serialization_whole_batch_matches(
 }
 
 ///|
-/// The trusted Content evidence bridge borrows only this current owned Run's
-/// ledger. The ordered captures must be this Plan's exact settled RowRuns.
-pub fn installed_managed_whole_serialization_capture_ledger(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  selected : ClientInstalledManagedSerializationPreparation,
-  captures : Array[@row_source_host.RowSourceCapture],
-) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
-  guard installed_managed_serialization_whole_batch_matches(
-      owner, prepared, selected, captures,
-    )
-    is Some(plan) else {
-    return Err(ForeignOriginal)
-  }
-  let ledger = match require_installed_managed_run(owner) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard installed_managed_serialization_whole_batch_matches(
-      owner, prepared, selected, captures,
-    )
-    is Some(current) &&
-    physical_equal(current, plan) else {
-    return Err(ForeignOriginal)
-  }
-  Ok(ledger)
-}
-
-///|
 /// The installed Node Content owner has already priced its exact output
 /// demand; the prefix borrows only the original ordered Whole captures.
 pub fn start_installed_managed_whole_serialization_prefix(
@@ -452,26 +380,6 @@ pub fn start_installed_managed_whole_serialization_prefix(
     None,
     whole=Some(captures),
   )
-}
-
-///|
-/// Borrow the selected execution allowance from the existing prefix Plan.
-pub fn terminal_serialization_execution_work(
-  selected : ClientInstalledManagedSerializationPreparation,
-) -> Int32 {
-  selected.execution.max_work
-}
-
-///|
-/// The Run retained this plan even if prefix start failed before returning.
-pub fn cleanup_installed_managed_terminal_serialization(
-  owner : ClientInstalledManagedRun,
-) -> Result[Bool, ClientInstalledManagedRunIssue] {
-  guard owner.content is SerializationContent(selected) &&
-    selected.terminal_output is Some(_) else {
-    return Err(ForeignOriginal)
-  }
-  cleanup_installed_managed_serialization_prefix(owner, selected)
 }
 
 ///|
@@ -979,7 +887,7 @@ fn start_installed_managed_serialization_prefix_owned(
                 @execution.execution_capacity_execution_bytes(peak),
               ) {
               Err(issue) => return Err(SerializationPrefix(Physical(issue)))
-              Ok(_) => prefix.upstream_capacity = Some(peak)
+              Ok(_) => ()
             }
           }
           let current_ledger = match (original_capture, whole_originals) {
@@ -1170,130 +1078,4 @@ pub fn terminal_serialization_run_matches(
   ) &&
   plan.terminal_output is Some(demand) &&
   demand.result_limits is Some(_)
-}
-
-///|
-/// Extend the still-live original prefix with its completed Serialization
-/// input. Return the measured workspace limits while keeping the original
-/// publication demand and its result-frame reservation on this prefix.
-pub fn fund_terminal_serialization_input(
-  owner : ClientInstalledManagedRun,
-  selected : ClientInstalledManagedSerializationPreparation,
-  output : @execution.CompletedOutput,
-  geometry : @execution.CompletedSerializationGeometry,
-) -> Result[ClientSerializationWorkspaceLimits, ClientInstalledManagedRunIssue] {
-  guard owner.content is SerializationContent(plan) &&
-    physical_equal(plan, selected) &&
-    owner.serialization_prefix is Some(prefix) &&
-    !prefix.released &&
-    plan.terminal_output is Some(demand) &&
-    @publication_host.client_compiled_run_serialization(
-      selected._observed_compiled,
-    )
-    is Some(component) &&
-    @execution.prepare_serialization_completion(output, component.barrier)
-    is Some(_) else {
-    return Err(ForeignOriginal)
-  }
-  let original = prefix.upstream_capacity.unwrap_or(plan.capacity)
-  guard client_serialization_start_capacity(demand.limits) is Some(start) &&
-    client_serialization_measured_charge(
-      component.barrier,
-      output,
-      demand.limits,
-      geometry,
-      start,
-    )
-    is Some((limits, additional)) &&
-    @execution.checked_preparation_add_product(
-      original.execution_bytes,
-      additional,
-      1L,
-    )
-    is Some(execution) &&
-    @execution.execution_capacity(original.retained_bytes, execution)
-    is Some(funded) else {
-    return Err(InsufficientCapacity)
-  }
-  match
-    @resources.grow_execution_reservation_capacity(
-      prefix.ledger,
-      prefix.reservation,
-      funded.retained_bytes,
-      funded.execution_bytes,
-    ) {
-    Err(issue) => return Err(Ledger(issue))
-    Ok(_) => prefix.upstream_capacity = Some(funded)
-  }
-  guard @execution.completed_output_available(output) &&
-    owner.serialization_prefix is Some(original) &&
-    physical_equal(original, prefix) &&
-    !prefix.released else {
-    return Err(ForeignOriginal)
-  }
-  Ok(limits)
-}
-
-///|
-/// The existing prefix reservation backs the coheld Content Store
-/// construction before the trusted Native caller receives the child.
-pub fn fund_terminal_serialization_store(
-  owner : ClientInstalledManagedRun,
-  request : @publication_host.ClientRequestIdentity,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  store_capacity : @execution.ExecutionCapacity,
-) -> Result[Unit, ClientInstalledManagedRunIssue] {
-  guard owner.content is SerializationContent(plan) &&
-    terminal_serialization_run_matches(
-      owner,
-      request,
-      plan.prepared,
-      compiled,
-      definition,
-    ) &&
-    owner.serialization_prefix is Some(prefix) &&
-    !prefix.released else {
-    return Err(ForeignOriginal)
-  }
-  let ledger = match require_installed_managed_run(owner) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // The same absolute Store quote is idempotent. An upstream may have
-  // grown the original prefix before either the Content or Store exists.
-  let capacity = prefix.upstream_capacity.unwrap_or(plan.capacity)
-  guard physical_equal(ledger, prefix.ledger) &&
-    @execution.checked_preparation_add_product(
-      @execution.execution_capacity_retained_bytes(capacity),
-      @execution.execution_capacity_retained_bytes(store_capacity),
-      1L,
-    )
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(
-      @execution.execution_capacity_execution_bytes(capacity),
-      @execution.execution_capacity_execution_bytes(store_capacity),
-      1L,
-    )
-    is Some(execution) else {
-    return Err(InsufficientCapacity)
-  }
-  @resources.grow_execution_reservation_capacity(
-    ledger,
-    prefix.reservation,
-    retained,
-    execution,
-  ).map_err(issue => Ledger(issue))
-}
-
-///|
-/// Receipt readback uses the selected prefix's existing evidence limit.
-pub fn terminal_serialization_evidence_entries(
-  owner : ClientInstalledManagedRun,
-) -> Int32? {
-  guard owner.content is SerializationContent(plan) &&
-    plan.terminal_output is Some(_) else {
-    return None
-  }
-  Some(plan.execution.rows.retained_entries)
 }

@@ -615,29 +615,6 @@ fn client_serialization_start_capacity(
 }
 
 ///|
-/// The checked format uses the full input for identity even when only selected
-/// fields enter the artifact. Quotes from the completed input cover both
-/// writers. Preserve the installed depth, work and authored output ceilings.
-fn measure_client_serialization_workspace(
-  barrier : @lower.PreparedSerialization,
-  output : @execution.CompletedOutput,
-  limits : ClientSerializationWorkspaceLimits,
-  geometry : @execution.CompletedSerializationGeometry,
-) -> ClientSerializationWorkspaceLimits? {
-  guard @execution.completed_serialization_geometry_usage(geometry, output)
-    is Some((usage, measured_wire_nodes)) else {
-    return None
-  }
-  size_measured_serialization_workspace(
-    barrier,
-    @execution.completed_row_count(output),
-    limits,
-    usage,
-    measured_wire_nodes,
-  )
-}
-
-///|
 fn size_measured_serialization_workspace(
   barrier : @lower.PreparedSerialization,
   rows : Int32,
@@ -696,24 +673,6 @@ fn size_measured_serialization_workspace(
       },
     },
   })
-}
-
-///|
-/// Reserve only the measured construction beyond the already-paid startup.
-fn client_serialization_measured_charge(
-  barrier : @lower.PreparedSerialization,
-  original : @execution.CompletedOutput,
-  profile : ClientSerializationWorkspaceLimits,
-  geometry : @execution.CompletedSerializationGeometry,
-  startup : @execution.ExecutionCapacity,
-) -> (ClientSerializationWorkspaceLimits, Int64)? {
-  guard measure_client_serialization_workspace(
-      barrier, original, profile, geometry,
-    )
-    is Some(limits) else {
-    return None
-  }
-  client_serialization_workspace_growth(limits, startup)
 }
 
 ///|

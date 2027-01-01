@@ -16,40 +16,25 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
   let foreign = request_serialization_plan_fixture(text~, max_bytes=64)
   let before = @resources.ledger_usage(f.parent.ledger)
   assert_true(
-    start_installed_managed_terminal_serialization(
-      run,
-      f.request,
-      foreign.compiled,
-      f.definition,
-    )
-    is Err(ForeignOriginal),
+    !terminal_serialization_run_matches(
+      run, f.request, f.prepared, foreign.compiled, f.definition,
+    ),
   )
   assert_true(
-    start_installed_managed_terminal_serialization(
-      run,
-      foreign.request,
-      f.compiled,
-      f.definition,
-    )
-    is Err(ForeignOriginal),
+    !terminal_serialization_run_matches(
+      run, foreign.request, f.prepared, f.compiled, f.definition,
+    ),
   )
   assert_eq(@resources.ledger_usage(f.parent.ledger), before)
   terminal_output_fixture_cleanup(foreign)
-  let (original, prefix, demand) = start_installed_managed_terminal_serialization(
-    run,
-    f.request,
-    f.compiled,
-    f.definition,
+  let demand = selected.terminal_output.unwrap()
+  let prefix = start_installed_managed_serialization_prefix(
+    run, f.prepared, selected,
   ).unwrap()
-  assert_true(physical_equal(original, selected))
-  assert_true(physical_equal(demand, selected.terminal_output.unwrap()))
   let entered = @resources.ledger_usage(f.parent.ledger)
   assert_true(
-    start_installed_managed_terminal_serialization(
-      run,
-      f.request,
-      f.compiled,
-      f.definition,
+    start_installed_managed_serialization_prefix(
+      run, f.prepared, selected,
     )
     is Err(AlreadyBound),
   )
@@ -68,10 +53,7 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
   let output = completed.unwrap()
   let graph = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
   let read = @execution.prepare_serialization_input_read(graph.barrier, output).unwrap()
-  let geometry = terminal_test_geometry(read, demand.limits)
-  let limits = fund_terminal_serialization_input(
-    run, selected, output, geometry,
-  ).unwrap()
+  let limits = terminal_test_measured_limits(graph.barrier, read, demand.limits)
   assert_eq(limits.export_limits.max_rows, 2)
   let encoder = @publication_host.start_client_serialization_encoder(
     graph.barrier,
@@ -313,7 +295,7 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
   result_export.finish().unwrap() |> ignore
   assert_eq(result_export.row_count().unwrap(), 1)
   result_export.cancel()
-  assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
+  assert_true(cleanup_installed_managed_serialization_prefix(run, selected).unwrap())
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
@@ -399,11 +381,8 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
         available - selected.limits.execution_bytes + 1L,
       ).unwrap()
       assert_true(
-        start_installed_managed_terminal_serialization(
-          run,
-          f.request,
-          f.compiled,
-          f.definition,
+        start_installed_managed_serialization_prefix(
+          run, f.prepared, selected,
         )
         is Err(SerializationPrefix(Physical(ExecutionLimit))),
       )
@@ -413,11 +392,9 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
       assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
       continue
     }
-    let (_, prefix, demand) = start_installed_managed_terminal_serialization(
-      run,
-      f.request,
-      f.compiled,
-      f.definition,
+    let demand = selected.terminal_output.unwrap()
+    let prefix = start_installed_managed_serialization_prefix(
+      run, f.prepared, selected,
     ).unwrap()
     let mut completed = None
     for _ in 0..<1000 {
@@ -447,10 +424,7 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
       graph.barrier,
       output,
     ).unwrap()
-    let geometry = terminal_test_geometry(read, demand.limits)
-    let limits = fund_terminal_serialization_input(
-      run, selected, output, geometry,
-    ).unwrap()
+    let limits = terminal_test_measured_limits(graph.barrier, read, demand.limits)
     assert_eq(limits.export_limits.max_rows, count)
     let encoder = @publication_host.start_client_serialization_encoder(
       graph.barrier,
@@ -523,24 +497,37 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
       assert_true(terminal_test_bytes(encoder, input, count).1)
       @publication.cancel_content_byte_encoder(encoder)
     }
-    assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
+    assert_true(cleanup_installed_managed_serialization_prefix(run, selected).unwrap())
     retire_installed_managed_run(run).unwrap()
     assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
   }
 }
 
 ///|
-fn terminal_test_geometry(
+fn terminal_test_measured_limits(
+  barrier : @lower.PreparedSerialization,
   input : @execution.SerializationInputRead,
   limits : ClientSerializationWorkspaceLimits,
-) -> @execution.CompletedSerializationGeometry raise {
+) -> ClientSerializationWorkspaceLimits raise {
   let cursor = input.measure(limits.export_limits.values).unwrap()
   for _ in 0..<1000 {
-    let (result, _) = @execution.advance_completed_serialization_measure(
+    let (result, work) = @execution.advance_completed_serialization_measure(
       cursor, 1024,
     )
+    assert_true(work >= 0 && work <= 1024)
     if result.unwrap() is Some(geometry) {
-      break geometry
+      let (usage, nodes) = input.geometry_usage(geometry).unwrap()
+      let other = @execution.prepare_serialization_input_read(
+        barrier, input.output(),
+      ).unwrap()
+      assert_true(other.geometry_usage(geometry) is None)
+      let measured = size_measured_serialization_workspace(
+        barrier, input.row_count().unwrap(), limits, usage, nodes,
+      ).unwrap()
+      assert_eq(measured.generation_bytes, limits.generation_bytes)
+      assert_true(measured.export_limits.payload_wire.max_bytes <= limits.export_limits.payload_wire.max_bytes)
+      assert_true(measured.export_limits.payload_wire.max_nodes <= limits.export_limits.payload_wire.max_nodes)
+      break measured
     }
   } nobreak {
     fail("the completed Relation must supply its original dimensions")
@@ -575,131 +562,6 @@ fn terminal_test_bytes(
     assert_true(ready)
   }
   (result.to_string(), false)
-}
-
-///|
-test "terminal Content Store funds only the original prefix at its exact remaining byte limit" {
-  let f = request_serialization_plan_fixture()
-  let selected = prepare_request_terminal_serialization_plan(
-    f.parent,
-    f.input,
-    f.request,
-    f.compiled,
-    f.definition,
-  ).unwrap()
-  complete_request_serialization_preparation(f.parent, f.input, selected).unwrap()
-  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
-  let run = begin_request_content_managed_run(f.parent, f.request).unwrap()
-  let store_capacity = @execution.execution_capacity(64L, 64L).unwrap()
-  let ledger = f.parent.ledger
-  let unentered = @resources.ledger_usage(ledger)
-  assert_true(
-    fund_terminal_serialization_store(
-      run,
-      f.request,
-      f.compiled,
-      f.definition,
-      store_capacity,
-    )
-    is Err(ForeignOriginal),
-  )
-  assert_eq(@resources.ledger_usage(ledger), unentered)
-  let (_, prefix, _) = start_installed_managed_terminal_serialization(
-    run,
-    f.request,
-    f.compiled,
-    f.definition,
-  ).unwrap()
-  // Native asks for Store backing after the prefix really completed. An
-  // unadvanced child can still owe its original physical stop.
-  let mut complete = false
-  for _ in 0..<1000 {
-    match advance_client_serialization_prefix(prefix, 1).unwrap() {
-      @local.Complete(_, ..) => {
-        complete = true
-        break
-      }
-      @local.Continue(..) | @local.Settling(_, ..) => ()
-      _ => fail("terminal Content prefix did not complete")
-    }
-  }
-  assert_true(complete)
-  let original = @resources.ledger_usage(ledger)
-  let foreign = request_serialization_plan_fixture()
-  assert_true(
-    fund_terminal_serialization_store(
-      run,
-      f.request,
-      foreign.compiled,
-      f.definition,
-      store_capacity,
-    )
-    is Err(ForeignOriginal),
-  )
-  assert_eq(@resources.ledger_usage(ledger), original)
-  terminal_output_fixture_cleanup(foreign)
-  let ceiling = @resources.ledger_limits(ledger)
-  let retained = ceiling.retained_bytes -
-    original.held_bytes -
-    original.reserved_retention_bytes
-  let execution = ceiling.execution_bytes - original.reserved_execution_bytes
-  let blocker = @resources.reserve_capacity(
-    ledger,
-    retained - 64L,
-    execution - 63L,
-  ).unwrap()
-  let short = @resources.ledger_usage(ledger)
-  assert_true(
-    fund_terminal_serialization_store(
-      run,
-      f.request,
-      f.compiled,
-      f.definition,
-      store_capacity,
-    )
-    is Err(Ledger(ExecutionLimit)),
-  )
-  assert_eq(@resources.ledger_usage(ledger), short)
-  @resources.settle_capacity(ledger, blocker).unwrap()
-  let blocker = @resources.reserve_capacity(
-    ledger,
-    retained - 64L,
-    execution - 64L,
-  ).unwrap()
-  let before = @resources.ledger_usage(ledger)
-  fund_terminal_serialization_store(
-    run,
-    f.request,
-    f.compiled,
-    f.definition,
-    store_capacity,
-  ).unwrap()
-  let after = @resources.ledger_usage(ledger)
-  assert_eq(
-    after.reserved_retention_bytes,
-    before.reserved_retention_bytes + 64L,
-  )
-  assert_eq(
-    after.reserved_execution_bytes,
-    before.reserved_execution_bytes + 64L,
-  )
-  assert_eq(after.live_reservations, before.live_reservations)
-  assert_eq(after.attempts, before.attempts)
-  fund_terminal_serialization_store(
-    run,
-    f.request,
-    f.compiled,
-    f.definition,
-    store_capacity,
-  ).unwrap()
-  assert_eq(@resources.ledger_usage(ledger), after)
-  @resources.settle_capacity(ledger, blocker).unwrap()
-  assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
-  retire_installed_managed_run(run).unwrap()
-  let closed = @resources.ledger_usage(ledger)
-  assert_eq(closed.live_reservations, 0)
-  assert_eq(closed.reserved_retention_bytes, 0L)
-  assert_eq(closed.reserved_execution_bytes, 0L)
 }
 
 ///|
@@ -1032,109 +894,4 @@ test "Content output demand preserves a lower generation row ceiling and refuses
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
   assert_true(bound is Err(Encoding(ContentRowLimit)))
-}
-
-///|
-test "terminal serialization extends its original reservation by completed input and refuses a byte short" {
-  let f = request_serialization_plan_fixture()
-  let selected = prepare_request_terminal_serialization_plan(
-    f.parent,
-    f.input,
-    f.request,
-    f.compiled,
-    f.definition,
-  ).unwrap()
-  complete_request_serialization_preparation(f.parent, f.input, selected).unwrap()
-  let run = begin_request_content_managed_run(f.parent, f.request).unwrap()
-  let (_, prefix, demand) = start_installed_managed_terminal_serialization(
-    run,
-    f.request,
-    f.compiled,
-    f.definition,
-  ).unwrap()
-  let output = for _ in 0..<1000 {
-    match advance_client_serialization_prefix(prefix, 4).unwrap() {
-      @local.Complete(output, ..) => break output
-      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-      _ => fail("the original prefix must complete")
-    }
-  } nobreak {
-    fail("the original prefix did not complete")
-  }
-  let barrier = @publication_host.client_compiled_run_serialization(f.compiled).unwrap().barrier
-  let read = @execution.prepare_serialization_input_read(barrier, output).unwrap()
-  let measure = read.measure(demand.limits.export_limits.values).unwrap()
-  let geometry = for _ in 0..<1000 {
-    let (value, work) = @execution.advance_completed_serialization_measure(
-      measure, 1,
-    )
-    assert_true(work <= 1)
-    if value.unwrap() is Some(geometry) {
-      break geometry
-    }
-  } nobreak {
-    fail("the original measurement did not complete")
-  }
-  let actual = measure_client_serialization_workspace(
-    barrier,
-    output,
-    demand.limits,
-    geometry,
-  ).unwrap()
-  assert_eq(actual.export_limits.max_rows, 2)
-  assert_true(
-    actual.export_limits.payload_wire.max_bytes <
-    demand.limits.export_limits.payload_wire.max_bytes,
-  )
-  assert_true(
-    actual.export_limits.payload_wire.max_nodes <
-    demand.limits.export_limits.payload_wire.max_nodes,
-  )
-  assert_eq(actual.generation_bytes, demand.limits.generation_bytes)
-  let foreign = @execution.restrict_completed_output(output, () => true)
-  assert_true(
-    measure_client_serialization_workspace(
-      barrier,
-      foreign,
-      demand.limits,
-      geometry,
-    )
-    is None,
-  )
-  let startup = client_serialization_start_capacity(demand.limits).unwrap()
-  let actual_bytes = client_serialization_workspace_capacity(actual).unwrap().execution_bytes -
-    startup.execution_bytes
-  assert_true(actual_bytes > 0L)
-  let before = @resources.ledger_usage(prefix.ledger)
-  let limit = @resources.ledger_admission_limits(prefix.ledger).execution_bytes
-  let blocker = @resources.reserve_capacity(
-    prefix.ledger,
-    0L,
-    limit - before.reserved_execution_bytes - actual_bytes + 1L,
-  ).unwrap()
-  assert_true(
-    fund_terminal_serialization_input(run, selected, output, geometry)
-    is Err(Ledger(ExecutionLimit)),
-  )
-  @resources.settle_capacity(prefix.ledger, blocker).unwrap()
-  let blocker = @resources.reserve_capacity(
-    prefix.ledger,
-    0L,
-    limit - before.reserved_execution_bytes - actual_bytes,
-  ).unwrap()
-  let measured = fund_terminal_serialization_input(
-    run, selected, output, geometry,
-  ).unwrap()
-  assert_eq(measured.export_limits.max_rows, 2)
-  assert_eq(
-    @resources.ledger_usage(prefix.ledger).reserved_execution_bytes,
-    limit,
-  )
-  @resources.settle_capacity(prefix.ledger, blocker).unwrap()
-  assert_true(
-    cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
-  )
-  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
-  retire_installed_managed_run(run).unwrap()
-  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }

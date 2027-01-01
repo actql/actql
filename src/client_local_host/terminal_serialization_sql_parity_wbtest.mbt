@@ -209,8 +209,9 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
                 settlements.val += 1
                 try {
                   let (step, demand) = content.val.unwrap()
-                  settle_terminal_sql_parity_content(
-                    step, demand, compiled, definition, foreign_definition, authority,
+                  settle_terminal_content_for_test(
+                    step, demand, compiled, definition, foreign_definition,
+                    authority, "rows.jsonl", 2, b"{\"id\":1}\n{\"id\":2}\n",
                   )
                   Ok(())
                 } catch {
@@ -266,26 +267,26 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
 }
 
 ///|
-fn settle_terminal_sql_parity_content(
+fn settle_terminal_content_for_test(
   step : ClientLocalContentStep,
   demand : ClientSerializationOutputDemand,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   foreign_definition : @publication.PublicationContract,
   authority : String,
+  name : String,
+  row_count : Int32,
+  expected : Bytes,
 ) -> Unit raise {
   let (input, receipt, encoder) = client_local_content_generation_input(step).unwrap()
-  assert_eq(@publication_host.client_serialization_input_rows(input), 2)
+  assert_eq(@publication_host.client_serialization_input_rows(input), row_count)
   assert_eq(
     @execution.completed_relation_export_measurement(receipt).row_count,
-    2,
+    row_count,
   )
   let completion = client_local_content_byte_completion(step).unwrap()
-  assert_eq((completion.row_count, completion.size_bytes), (2, 18))
-  assert_eq(
-    completion.content_cid,
-    "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
-  )
+  assert_eq((completion.row_count, completion.size_bytes), (row_count, expected.length()))
+  assert_eq(completion.content_cid, "sha256:" + @sha.hex(expected))
   let limits = demand.limits
   let evidence = @publication_host.bind_client_serialization_input_identity(
     compiled,
@@ -323,12 +324,11 @@ fn settle_terminal_sql_parity_content(
     },
     reference_limits,
   ).unwrap()
-  let expected = b"{\"id\":1}\n{\"id\":2}\n"
   let backing = client_local_content_generated_backing(step).unwrap()
   let actual = backing
     .with_generated_bytes(candidate, (bytes, count) => bytes[:count].to_owned())
     .unwrap()
-  @memory_test.assert_original_body("content", "rows.jsonl", actual, expected)
+  @memory_test.assert_original_body("content", name, actual, expected)
   let wire = @publication.generated_content_reference_wire(candidate)
   let issuer = @admitted.bind_reference_issuer(
     (_, selected) => selected == wire,

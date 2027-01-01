@@ -5995,12 +5995,10 @@ test "first Content operation borrows the checked Result without a Compute prefi
         let geometry = geometry.unwrap()
         let (usage, _) = borrowed.geometry_usage(geometry).unwrap()
         assert_eq(usage.text_bytes, count * 2)
-        assert_true(
-          @execution.completed_serialization_geometry_usage(
-            geometry, original_view,
-          )
-          is None,
-        )
+        let another_read = @execution.borrow_serialization_input_read(
+          barrier, read, prefix,
+        ).unwrap()
+        assert_true(another_read.geometry_usage(geometry) is None)
 
         let output = StringBuilder()
         for phase in 0..<=count {
@@ -6043,6 +6041,7 @@ test "first Content operation borrows the checked Result without a Compute prefi
         assert_true(borrowed.completion() is None)
         assert_false(borrowed.available())
         assert_true(borrowed.cell(0, 0) is Err(Unavailable))
+        assert_true(borrowed.geometry_usage(geometry) is None)
         assert_true(@execution.completed_output_available(original))
         assert_true(
           @execution.borrow_serialization_input_read(barrier, read, prefix)

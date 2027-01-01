@@ -478,7 +478,6 @@ test "source-free Content refuses changed originals and retains an unreturned or
     child_cleaned: false,
     released: false,
     pending_start: false,
-    upstream_capacity: None,
     workspace_failure: None,
   }
   run.serialization_prefix = Some(prefix)
@@ -1316,6 +1315,32 @@ async test "the original mixed VALUES and File Result retains both original inpu
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared, authority, "mixed-terminal-content",
   ).unwrap()
+  let content : Ref[(ClientLocalContentStep, ClientSerializationOutputDemand)?] = Ref(None)
+  let returns = Ref(0)
+  let terminal = prepare_request_terminal_content_provider(
+    parent,
+    input,
+    prepared,
+    (request, compiled, definition),
+    contracts,
+    {
+      physical: {
+        cancel: () => true,
+        stopped: () => true,
+        cleanup: () => {
+          returns.val += 1
+          Ok(true)
+        },
+      },
+      retain: (step, demand) => {
+        if content.val is Some(_) {
+          return false
+        }
+        content.val = Some((step, demand))
+        true
+      },
+    },
+  )
   guard reserve_request_file_source_inputs(parent, input, request).unwrap()
     is (selected, [@sourceviews.WholeInputRoute(whole)]) else {
     fail("the terminal Result must borrow its File input on its original route")
@@ -1327,68 +1352,45 @@ async test "the original mixed VALUES and File Result retains both original inpu
     contracts,
     "local",
     installed_row_input_policy(1, 128, 256, 4, 1),
-    serialization=Some(graph),
   ).unwrap()
-  let whole_plan = prepare_installed_managed_whole_serialization_sources_plan(
-    prepared,
-    request,
-    graph,
-    [source],
-    [4096L],
-    [4096L],
-    contracts,
-  ).unwrap()
-  assert_true(physical_equal(whole_plan.graph, checked_graph))
-  let selected = prepare_request_terminal_serialization_plan(
+  let (values, fragment, ordered) = installed_sequence_bodies(contracts)
+  prepare_request_installed_capture_inventory(
     parent,
     input,
+    prepared,
     request,
-    compiled,
-    definition,
-    whole_plan=Some(whole_plan),
-  ).unwrap()
-  let copied = { ..selected, }
-  assert_false(physical_equal(copied, selected))
-  let before_adoption = request_preparation_accounting(parent)
-  assert_true(
-    complete_request_serialization_preparation(parent, input, copied)
-    is Err(ForeignOriginal),
+    contracts,
+    values,
+    fragment,
+    ordered,
+    () => Ok(({ queries: [], whole: [source], }, [4096L], [4096L])),
+    manifests~,
+    retained_output=false,
+    provider_factory=_ => [],
+    original_run=Some((request, compiled, definition)),
+    terminal_content=Some(terminal),
   )
-  assert_eq(request_preparation_accounting(parent), before_adoption)
-  complete_request_serialization_preparation(parent, input, selected).unwrap()
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
-  let run = begin_request_content_managed_run(parent, request).unwrap()
+  let run = begin_request_program_managed_run(parent, request).unwrap()
   let foreign_request = @publication_host.prepare_source_free_client_request_identity(
     prepared, authority, "foreign-mixed-terminal-content",
   ).unwrap()
   let before_foreign = @resources.ledger_usage(parent.ledger)
-  assert_true(
-    terminal_serialization_run_matches(
-      run, request, prepared, compiled, definition,
-    ),
-  )
-  assert_false(
-    terminal_serialization_run_matches(
-      run, foreign_request, prepared, compiled, definition,
-    ),
-  )
   assert_true(
     begin_installed_managed_catalog_whole_source_read(
       run, prepared, foreign_request, source,
     )
     is Err(ForeignOriginal),
   )
+  try {
+    open_installed_managed_capture_host(run, prepared, request, []) |> ignore
+    fail("missing original File capture must refuse before opening Content")
+  } catch {
+    Managed(ForeignOriginal) => ()
+    issue => raise issue
+  }
+  assert_true(content.val is None)
   assert_eq(@resources.ledger_usage(parent.ledger), before_foreign)
-  assert_true(
-    start_installed_managed_terminal_serialization(
-      run,
-      request,
-      compiled,
-      definition,
-      captures=Some([]),
-    )
-    is Err(ForeignOriginal),
-  )
   let (read, authorized, acquisition, _) = begin_installed_managed_catalog_whole_source_read(
     run, prepared, request, source,
   ).unwrap()
@@ -1435,55 +1437,81 @@ async test "the original mixed VALUES and File Result retains both original inpu
   }
   assert_true(ready)
   let captured = capture_installed_whole_source_read(read).unwrap()
-  let (_, prefix, demand) = start_installed_managed_terminal_serialization(
-    run,
-    request,
-    compiled,
-    definition,
-    captures=Some([captured]),
+  let captured_source = @row_source_host.row_capture_source(captured).unwrap()
+  let (setup, _, _) = open_installed_managed_capture_host(
+    run, prepared, request, [captured_source],
+  )
+  let foreign_compiled = @publication_host.issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    "sha256:" + "c".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let completed = finish_whole_serialization_prefix_for_test(prefix)
-  let encoder = @publication_host.start_client_serialization_encoder(
-    graph.barrier,
-    max_rows=demand.generation_rows,
-    max_bytes=demand.limits.generation_bytes,
-    max_value_nodes=demand.limits.generation_nodes,
-    max_value_depth=demand.limits.generation_depth,
-    max_frames=demand.limits.generation_frames,
+  let foreign_definition = @publication_host.issue_client_compiled_run_definition(
+    foreign_compiled, "mixed-terminal-content", "original", "2026-11-27T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let bound = @publication_host.bind_client_serialization_input_read(
-    graph.barrier,
-    @execution.prepare_serialization_input_read(graph.barrier, completed).unwrap(),
-    encoder,
-    None,
-  ).unwrap()
-  let body : Array[Byte] = []
-  let (written, _) : (
-    Result[
-      @publication.ContentByteCompletion,
-      @publication_host.ClientSerializationWriteIssue[Unit],
-    ],
-    Int32,
-  ) = @publication_host.write_client_serialization_input(
-    bound,
-    100000,
-    () => false,
-    piece => {
-      for byte in piece {
-        body.push(byte)
+  let observed : Ref[Error?] = Ref(None)
+  let settlements = Ref(0)
+  let scope = prepare_installed_whole_source_values_scope(
+    run, prepared, request, setup, 256, 100000, () => true,
+    scheduled_model=Some((selected, operations) => {
+      if selected != task {
+        return None
       }
-      Ok(())
-    },
+      Some(quantum => {
+        let progress = match (operations.advance)(quantum) {
+          Ok(value) => value
+          Err(issue) => return Err(Driver(issue))
+        }
+        if progress.complete {
+          return Ok(ModelComplete)
+        }
+        if progress.settlement is Some(1) {
+          return Ok(ModelAwaitPhysical(() => {
+            settlements.val += 1
+            try {
+              let (step, demand) = content.val.unwrap()
+              settle_terminal_content_for_test(
+                step, demand, compiled, definition, foreign_definition,
+                authority, "one.jsonl", 1,
+                b"{\"outcome\":\"from-values\",\"source_name\":\"first\"}\n",
+              )
+              Ok(())
+            } catch {
+              issue => {
+                observed.val = Some(issue)
+                Err(Fenced)
+              }
+            }
+          }))
+        }
+        if progress.waiting || progress.await_io || progress.settlement is Some(_) {
+          return Err(UnsupportedGraph)
+        }
+        Ok(ModelYield)
+      })
+    }),
+  ).unwrap()
+  let completed : Result[
+    (LocalValuesExecution, Array[(Int32, Double)]),
+    (LocalValuesExecutionFailure, Unit?),
+  ] = drive_scheduled_local_tasks(
+    scope, _ => Ok(()), () => 0.0, () => true,
   )
-  let expected = @utf8.encode(
-    (
-      #|{"outcome":"from-values","source_name":"first"}
-    ) +
-    "\n",
+  if observed.val is Some(issue) {
+    raise issue
+  }
+  let (execution, _) = completed.unwrap()
+  assert_eq(settlements.val, 1)
+  assert_true(
+    @strategy.source_inputs_dag_matches_original(
+      @strategy.captured_dag_graph(execution.run), checked_graph,
+    ),
   )
-  assert_eq(Bytes::from_array(body), expected)
-  assert_eq(written.unwrap().content_cid, "sha256:" + @sha.hex(expected))
-  assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
+  assert_true(@strategy.captured_task_completed(execution.run, task))
+  assert_true(execution.close())
+  assert_eq(returns.val, 1)
   retire_installed_source_read(read).unwrap()
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)

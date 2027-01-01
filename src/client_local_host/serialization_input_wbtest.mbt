@@ -13,7 +13,6 @@ fn bind_serialization_prefix_reservation(
     child_cleaned: false,
     released: false,
     pending_start: false,
-    upstream_capacity: None,
     workspace_failure: None,
   }
 }
