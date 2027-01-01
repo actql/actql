@@ -316,7 +316,7 @@
       "expectedPosts": [],
       "expectedRows": [],
       "store": true,
-      "expectedStoreBody": "{\"id\":1,\"name\":\"a\"}\n{\"id\":2,\"name\":\"b\"}\n{\"id\":3,\"name\":\"c\"}\n{\"id\":4,\"name\":\"d\"}\n{\"id\":5,\"name\":\"e\"}\n{\"id\":6,\"name\":\"f\"}\n",
+      "expectedStoreBody": "{\"id\":\"1\",\"name\":\"a\"}\n{\"id\":\"2\",\"name\":\"b\"}\n{\"id\":\"3\",\"name\":\"c\"}\n{\"id\":\"4\",\"name\":\"d\"}\n{\"id\":\"5\",\"name\":\"e\"}\n{\"id\":\"6\",\"name\":\"f\"}\n",
       "attachmentRows": 6,
       "csvInputs": {
         "events": "id,name\n1,a\n2,b\n",
