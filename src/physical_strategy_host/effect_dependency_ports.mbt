@@ -405,39 +405,102 @@ pub fn captured_effect_local_result_export_retained(
 }
 
 ///|
-/// Original computed Result correspondence in the graph actually opened by
-/// this capture. Source-input graphs preserve checked Program/Unit/target
-/// ownership while their task coordinates differ from captured-prefix graphs.
-/// This reads retained fields only; receipt/current checks stay with exports.
+pub(all) enum CapturedEffectLocalResultOrigin {
+  OriginalSourceResult
+  OriginalComputedResult
+}
+
+///|
+/// Match the checked producer in the graph actually opened by this
+/// capture. A Source task also needs the exact admitted Query receipt.
+pub fn captured_effect_local_result_export_origin(
+  value : CapturedEffectLocalResultExport,
+  computation : CheckedEffectComputationDAG,
+  unit : Int32,
+  receipts : Iter[@query.CapturedSourceRelationIdentity],
+) -> CapturedEffectLocalResultOrigin? {
+  let run = match value.owner {
+    EffectInputs(inputs) if inputs.live => inputs.run
+    LocalUnit(inputs) if inputs.live && inputs.unit == unit => inputs.run
+    _ => return None
+  }
+  let checked = run.checked
+  let run = run.captured
+  let result = value.result
+  let graph = run.graph
+  guard !run.stopped &&
+    physical_equal(checked.computation, computation) &&
+    result.stage == unit &&
+    captured_any_result_borrow_retained(result.borrow) &&
+    graph_stage_target_task(
+      graph,
+      unit,
+      @ports.port_target(
+        @execution.managed_result_occurrence_port(
+          captured_any_result_borrow_occurrence(result.borrow),
+        ),
+      ),
+    ) ==
+    Some(result.task) else {
+    return None
+  }
+  match result.borrow.kind {
+    Source(source) => {
+      guard source.task == result.task &&
+        physical_equal(source.run, run) &&
+        captured_effect_result_source_view_current(source) &&
+        receipts.any(identity => {
+          @query.captured_source_relation_identity_matches_source(
+            identity,
+            source.source,
+          )
+        }) &&
+        captured_effect_result_source_view_current(source) &&
+        (match value.owner {
+          EffectInputs(inputs) => inputs.live
+          LocalUnit(inputs) => inputs.live
+        }) else {
+        return None
+      }
+      Some(OriginalSourceResult)
+    }
+    Cells(_) | Resident(_) =>
+      if graph.is_capture_task(result.task) {
+        None
+      } else {
+        Some(OriginalComputedResult)
+      }
+  }
+}
+
+///|
+/// The Result borrows the task's restricted view of the original capture.
+/// The receipt matches its underlying completion, while this fence keeps
+/// the same restricted view and pin current before and after the callback.
+fn captured_effect_result_source_view_current(
+  source : CapturedSourceResultBorrow,
+) -> Bool {
+  let run = source.run
+  !run.stopped &&
+  source.live &&
+  run.graph.is_capture_task(source.task) &&
+  run.sources.get(source.task) is Some(Some(view)) &&
+  physical_equal(view, source.source)
+}
+
+///|
 pub fn captured_effect_local_result_export_matches_computed_unit(
   value : CapturedEffectLocalResultExport,
   computation : CheckedEffectComputationDAG,
   unit : Int32,
 ) -> Bool {
-  let run = match value.owner {
-    EffectInputs(inputs) if inputs.live => inputs.run
-    LocalUnit(inputs) if inputs.live && inputs.unit == unit => inputs.run
-    _ => return false
-  }
-  let result = value.result
-  if run.captured.stopped ||
-    !physical_equal(run.checked.computation, computation) ||
-    result.stage != unit ||
-    !captured_any_result_borrow_retained(result.borrow) {
-    return false
-  }
-  let graph = run.captured.graph
-  !graph.is_capture_task(result.task) &&
-  graph_stage_target_task(
-    graph,
+  captured_effect_local_result_export_origin(
+    value,
+    computation,
     unit,
-    @ports.port_target(
-      @execution.managed_result_occurrence_port(
-        captured_any_result_borrow_occurrence(result.borrow),
-      ),
-    ),
-  ) ==
-  Some(result.task)
+    Iter::empty(),
+  )
+  is Some(OriginalComputedResult)
 }
 
 ///|

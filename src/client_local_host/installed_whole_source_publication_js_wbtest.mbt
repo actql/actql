@@ -1198,6 +1198,7 @@ async fn check_whole_source_publication_fixture(
       capture_received=(_, _) => Ok(()),
       keyed=None,
       scheduled_model=None,
+      prepare_source_predecessors=None,
       prepare_task=None,
     ).unwrap()
     let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())

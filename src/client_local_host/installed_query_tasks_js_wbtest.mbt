@@ -2939,6 +2939,7 @@ async fn check_pending_query_source_cancellation(
     }),
     keyed=None,
     scheduled_model=None,
+    prepare_source_predecessors=None,
     prepare_task=None,
   ).unwrap()
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
@@ -3103,6 +3104,7 @@ async fn check_retry_query_cleanup(refuse_right : Bool) -> Unit {
     capture_received=(_, _) => Ok(()),
     keyed=None,
     scheduled_model=None,
+    prepare_source_predecessors=None,
     prepare_task=None,
   ).unwrap()
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
@@ -3309,6 +3311,7 @@ async test "the pending DAG refuses a capture outside its selected Read on the s
     capture_received=(_, _) => Ok(()),
     keyed=None,
     scheduled_model=None,
+    prepare_source_predecessors=None,
     prepare_task=None,
   ).unwrap()
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
@@ -3366,6 +3369,7 @@ async test "Query receipt recording refusal stops before completion notification
     capture_received=(_, _) => Ok(()),
     keyed=None,
     scheduled_model=None,
+    prepare_source_predecessors=None,
     prepare_task=None,
   ).unwrap()
   let selected : Array[Int32] = []
@@ -3764,6 +3768,7 @@ async fn check_pending_query_sources(
     capture_received=(_, _) => Ok(()),
     keyed=None,
     scheduled_model=None,
+    prepare_source_predecessors=None,
     prepare_task=None,
   ).unwrap()
   assert_true(value.captures.is_empty())

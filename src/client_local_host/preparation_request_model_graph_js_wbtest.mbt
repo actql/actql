@@ -4284,6 +4284,7 @@ async fn run_csv_model_publication(
         })
       })
     }),
+    prepare_source_predecessors=None,
     prepare_task=Some((task, selected) => {
       if task != receiving.receiver.consumer {
         return Ok(())

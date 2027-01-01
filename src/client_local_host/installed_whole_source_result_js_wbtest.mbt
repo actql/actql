@@ -1614,6 +1614,7 @@ fn prepare_retained_file_fixture_scope(
       capture_received=(_, _entry : Unit) => Err(UnsupportedGraph),
       keyed=None,
       scheduled_model~,
+      prepare_source_predecessors=None,
       prepare_task~,
     )
   }

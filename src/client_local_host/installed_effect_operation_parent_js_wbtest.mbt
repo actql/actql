@@ -1206,6 +1206,19 @@ test "acquired provenance refuses another capture of the SAME Prepared with equa
 }
 
 ///|
+test "captured Effect Result accepts its original Query receipt and refuses equal rows from another capture" {
+  let plan = effect_operation_source_plan_fixture()
+  let previous = Ref(None)
+  for _ in 0..<2 {
+    unknown_effect_capture_controls(
+      plan,
+      check_acquired_evidence=true,
+      source_identity_history=Some(previous),
+    )
+  }
+}
+
+///|
 test "Ledger codec uses the same grown original unknown-row controls instead of the initial zero-row quote" {
   let original = effect_operation_source_plan_fixture()
   let before = original.operations[0]
@@ -1552,6 +1565,96 @@ fn unknown_effect_capture_controls(
             unit_inputs, foreign_identity,
           ),
         )
+        if !same_unit_results {
+          let limits = original_keyed_content_workspace().export_limits
+          let view : @execution.CompletedResultViewLimits = {
+            max_fields: limits.max_result_fields,
+            max_mapping_work: limits.max_result_mapping_work,
+            max_order_work: limits.max_result_order_work,
+            max_workspace_entries: limits.max_result_workspace_entries,
+          }
+          let unit_export = @strategy.start_captured_effect_local_unit_result_export(
+            unit_inputs,
+            0,
+            view,
+            limits.max_rows,
+            limits.values,
+            limits.payload_wire,
+            limits.logical_wire,
+            limits.schema,
+            limits.max_batch_bytes,
+          ).unwrap()
+          let effect_export = @strategy.start_captured_effect_local_result_export(
+            inputs,
+            0,
+            view,
+            limits.max_rows,
+            limits.values,
+            limits.payload_wire,
+            limits.logical_wire,
+            limits.schema,
+            limits.max_batch_bytes,
+          ).unwrap()
+          let computation = @publication_host.prepared_client_effect_computation_graph(
+            plan.prepared,
+          )
+          for exported in [unit_export, effect_export] {
+            let preparation = @strategy.captured_effect_local_result_export_preparation(
+              exported,
+            )
+            let mut finished = false
+            for _ in 0..<100 {
+              if @execution.advance_completed_result_relation_export(
+                  preparation, 64,
+                ).unwrap().0 {
+                finished = true
+                break
+              }
+            }
+            assert_true(finished)
+            let stream = @execution.finish_completed_result_relation_export_preparation(
+              preparation,
+            ).unwrap()
+            while @execution.next_completed_output_export(stream).unwrap()
+                  is Some(_) {
+              ()
+            }
+            let (receipt, _) = @execution.finish_completed_relation_export(
+              stream,
+            ).unwrap()
+            assert_eq(
+              @strategy.captured_effect_local_unit_result_export_matches_receipt(
+                unit_inputs, exported, receipt,
+              ),
+              physical_equal(exported, unit_export),
+            )
+            assert_eq(
+              @strategy.captured_effect_local_result_export_matches_receipt(
+                inputs, exported, receipt,
+              ),
+              physical_equal(exported, effect_export),
+            )
+            assert_true(
+              @strategy.captured_effect_local_result_export_origin(
+                exported,
+                computation,
+                0,
+                [identity].iter(),
+              )
+              is Some(OriginalSourceResult),
+            )
+            assert_true(
+              @strategy.captured_effect_local_result_export_origin(
+                exported,
+                computation,
+                0,
+                [foreign_identity].iter(),
+              )
+              is None,
+            )
+            @execution.cancel_completed_relation_export_receipt(receipt)
+          }
+        }
       }
       history.val = Some(identity)
     }

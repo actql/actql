@@ -798,8 +798,20 @@ fn NativeModelContentOrigin::matches_listing(
 }
 
 ///|
-fn NativeModelContentOrigin::physical_source(self : Self) -> (String, String)? {
-  match self.declared {
+// The checked plan may have decoded a fresh profile after reopening. Use
+// its complete body to match the current installation, then lend the actual
+// installed contract and physical View together.
+fn NativeModelContentOrigin::resolve_read_profile(
+  self : Self,
+  checked : @publication.PublicationContract,
+) -> (@publication.PublicationContract, (String, String))? {
+  guard @publication.publication_contract_name(self.profile) ==
+    @publication.publication_contract_name(checked) &&
+    @publication.publication_contract_json(self.profile) ==
+    @publication.publication_contract_json(checked) else {
+    return None
+  }
+  let physical = match self.declared {
     None =>
       @rows.row_declaration_file_read_physical_source(
         self.declaration,
@@ -807,6 +819,22 @@ fn NativeModelContentOrigin::physical_source(self : Self) -> (String, String)? {
       )
     Some((_, binding)) => binding._retained_read_profile.physical_source_body()
   }
+  physical.map(source => (self.profile, source))
+}
+
+///|
+fn registered_native_model_content_origin(
+  declaration : @rows.RowDeclaration,
+  reference : String,
+  cid : String,
+) -> (NativeModelContentOrigin, @rows.RowDeclaredView)? {
+  guard @rows.row_declaration_view(declaration, reference) is Some(view) &&
+    view.view_cid == cid &&
+    @rows.row_declaration_file_read_profile(declaration, reference)
+    is Some(profile) else {
+    return None
+  }
+  Some(({ declaration, profile, declared: None, }, view))
 }
 
 ///|
@@ -818,13 +846,14 @@ fn NativeLocalListingOrigins::content_origin(
   let mut selected = None
   if self.project is Some(project) {
     for binding in project.catalogs {
-      let declaration = binding.catalog.declaration
-      if @rows.row_declaration_view(declaration, reference) is Some(view) &&
-        view.view_cid == cid &&
-        @rows.row_declaration_file_read_profile(declaration, reference)
-        is Some(profile) {
+      if registered_native_model_content_origin(
+          binding.catalog.declaration,
+          reference,
+          cid,
+        )
+        is Some((origin, _)) {
         guard selected is None else { return None }
-        selected = Some({ declaration, profile, declared: None, })
+        selected = Some(origin)
       }
     }
   }

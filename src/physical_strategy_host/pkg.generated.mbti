@@ -260,6 +260,8 @@ pub fn captured_effect_local_result_export_matches_model_suffix(CapturedEffectLo
 
 pub fn captured_effect_local_result_export_matches_receipt(CapturedEffectInputs, CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Bool
 
+pub fn captured_effect_local_result_export_origin(CapturedEffectLocalResultExport, @physical_strategy.CheckedEffectComputationDAG, Int32, Iter[@execution_query.CapturedSourceRelationIdentity]) -> CapturedEffectLocalResultOrigin?
+
 pub fn captured_effect_local_result_export_preparation(CapturedEffectLocalResultExport) -> @execution_relation.CompletedResultRelationExportPreparation
 
 pub fn captured_effect_local_result_export_result(CapturedEffectLocalResultExport) -> CapturedEffectLocalResult
@@ -1424,6 +1426,11 @@ pub(all) enum CapturedEffectLocalResultExportIssue {
   MissingResult
   ForeignOutput
   Export(@execution_relation.CompletedExportIssue)
+}
+
+pub(all) enum CapturedEffectLocalResultOrigin {
+  OriginalSourceResult
+  OriginalComputedResult
 }
 
 type CapturedEffectLocalUnitInputs

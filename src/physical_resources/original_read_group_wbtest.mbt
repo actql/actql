@@ -659,6 +659,12 @@ test "first grouped Model child keeps its Read through adopted predecessor publi
   assert_true(funded_read_consumer_origin(children[0]) is None)
   enter_funded_read_consumer(children[1], origins[1], 7L, 5L).unwrap()
   settle_funded_read_consumer(children[1], true).unwrap()
+  assert_true(funded_read_consumer_origin(children[1]) is None)
+  assert_eq(ledger_usage(ledger).reserved_retention_bytes, 120L)
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 55L)
+  assert_true(finish_funded_read_inventory(claim, origins[0], true).unwrap())
   assert_false(retire_preparation_capacity(owner).unwrap())
   assert_true(return_preparation_body_borrow(holder).unwrap())
+  assert_eq(ledger_usage(ledger).reserved_retention_bytes, 0L)
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 0L)
 }

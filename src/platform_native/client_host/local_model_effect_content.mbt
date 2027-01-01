@@ -70,7 +70,7 @@ priv enum NativeEffectModelLookupReader {
 priv struct NativeEffectModelLookupSource {
   item : NativeModelLookupOccurrence
   origin : NativeModelContentOrigin
-  profile : @publication.PublicationContract
+  checked_profile : @publication.PublicationContract
   physical : (String, String)
   reader : NativeEffectModelLookupReader
   access : NativeLocalRelationOriginalAccess
@@ -97,7 +97,7 @@ fn NativeLocalFileEffectWork::model_lookup_source(
     )
     is Some((content_ref, cid)) &&
     @host.client_infer_plan_native_keyed_read_profile(item.graph)
-    is Some(profile) else {
+    is Some(checked_profile) else {
     refuse_model_effect_content(unavailable)
   }
   let origins : NativeLocalListingOrigins = self.acquisition.recovery.map_or(
@@ -114,34 +114,27 @@ fn NativeLocalFileEffectWork::model_lookup_source(
       }
     None => None
   }
-  let (origin, physical, reader, source) = match (selected, site_view) {
-    (Some({ declared: Some((file, binding)), .. } as origin), None) => {
-      guard @publication.publication_contract_json(origin.profile) ==
-        @publication.publication_contract_json(profile) &&
-        origin.physical_source() is Some(physical) else {
-        refuse_model_effect_content(unavailable)
-      }
+  let (origin, reader, source) = match (selected, site_view) {
+    (Some({ declared: Some((file, binding)), .. } as origin), None) =>
       (
         origin,
-        physical,
         DeclaredLookup(file, binding),
         DeclaredEffectLookupSource(
           file._retained_original._retained_connection,
           binding.content.resource,
         ),
       )
-    }
     (selected, Some({ profile: site, port, .. })) => {
       guard selected.map_or(true, original => {
           original.declared is None &&
           physical_equal(original.declaration, site.declaration)
         }) &&
-        @rows.row_declaration_view(site.declaration, content_ref) is Some(view) &&
-        @rows.row_declaration_file_read_physical_source(
+        registered_native_model_content_origin(
           site.declaration,
-          profile,
+          content_ref,
+          cid,
         )
-        is Some(physical) else {
+        is Some((origin, view)) else {
         refuse_model_effect_content(unavailable)
       }
       let plan = match port {
@@ -157,8 +150,7 @@ fn NativeLocalFileEffectWork::model_lookup_source(
         }
       }
       (
-        { declaration: site.declaration, profile, declared: None, },
-        physical,
+        origin,
         SiteLookup(plan),
         RegisteredEffectKeyedSource({
           resource: view.resource,
@@ -168,7 +160,13 @@ fn NativeLocalFileEffectWork::model_lookup_source(
     }
     _ => refuse_model_effect_content(unavailable)
   }
-  { item, origin, profile, physical, reader, access: { base, source, }, }
+  guard origin.resolve_read_profile(checked_profile)
+    is Some((_, physical)) else {
+    refuse_model_effect_content(unavailable)
+  }
+  // The Request still carries the compiled component's exact profile. The
+  // installed origin owns the physical View lent after the body comparison.
+  { item, origin, checked_profile, physical, reader, access: { base, source, }, }
 }
 
 ///|
@@ -277,7 +275,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   borrow_managed : @strategy.CapturedManagedRelationRead,
 ) -> Unit raise Error {
-  let { item, origin, profile, physical, reader, access, } = source
+  let { item, origin, checked_profile, physical, reader, access, } = source
   let (operation, policy, live) = read
   let keyed = item.keyed
   let first = self.first
@@ -509,7 +507,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     None => ObserveLookup(ports.clock)
     Some(_) => ReconstructLookup
   }
-  preparation.prepare_requests(profile, schedule, rows, step => {
+  preparation.prepare_requests(checked_profile, schedule, rows, step => {
     ports.with_request(journal, () => {
       step() catch {
         NativeLookupPlanRefusal::RequestPlan(code, _) =>

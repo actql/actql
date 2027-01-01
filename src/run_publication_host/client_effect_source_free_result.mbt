@@ -551,11 +551,24 @@ pub fn issue_preconsumer_computed_effect_results(
       @strategy.captured_effect_local_unit_result_export_matches_receipt(
         inputs, exported, receipt,
       ) &&
-      @strategy.captured_effect_local_result_export_matches_computed_unit(
+      @strategy.captured_effect_local_result_export_origin(
         exported,
         owner.graph,
         unit,
-      ) else {
+        match imported {
+          Some(value) =>
+            value.direct_sources
+            .iter()
+            .filter_map(part => {
+              let custody = part.custody
+              custody.original.source.receipts
+              .get(custody.slot)
+              .bind(ClientInferSourceReceipt::effect_query_result_identity)
+            })
+          None => Iter::empty()
+        },
+      )
+      is Some(_) else {
       return Err(ForeignExport)
     }
     let borrow = @strategy.captured_effect_local_result_borrow(result)

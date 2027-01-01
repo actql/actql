@@ -544,6 +544,33 @@ test "Project contents lends the admitted listing and response profile only to i
   let origin = origins
     .content_origin(content.source_ref, content.view_cid)
     .unwrap()
+  let wire = @publication.publication_contract_json(profile)
+  let restored = @publication.admit_file_read_profile_contract(
+    wire, 16384, 1024, 20,
+  ).unwrap()
+  assert_false(physical_equal(profile, restored))
+  let (current, physical) = origin.resolve_read_profile(restored).unwrap()
+  assert_true(physical_equal(current, profile))
+  assert_eq(
+    physical,
+    @rows.row_declaration_file_read_physical_source(declaration, profile).unwrap(),
+  )
+  assert_true(
+    registered_native_model_content_origin(
+      declaration, content.source_ref, listing.view_cid,
+    ) is None,
+  )
+  guard @json.parse(wire) is Object(body) else { fail("adopted read profile") }
+  body.remove(@publication.publication_contract_identity_field(profile)) |> ignore
+  body["request_schema_cid"] = Json::string("sha256:" + "b".repeat(64))
+  let foreign = @publication.seal_publication_contract(
+    @publication.publication_contract_name(profile),
+    Json::object(body).stringify(),
+    16384,
+    1024,
+    20,
+  ).unwrap()
+  assert_true(origin.resolve_read_profile(foreign) is None)
   let original_listing : NativeRecoveredSourceView = {
     reference: listing.source_ref,
     cid: listing.view_cid,
@@ -658,10 +685,13 @@ test "declared listing lends its rebound Model profile and physical evidence wit
   assert_true(
     physical_equal(original.profile, binding._retained_read_profile.contract()),
   )
-  assert_eq(
-    original.physical_source().unwrap(),
-    binding._retained_read_profile.physical_source_body().unwrap(),
-  )
+  let restored = @publication.admit_file_read_profile_contract(
+    @publication.publication_contract_json(original.profile), 16384, 1024, 20,
+  ).unwrap()
+  assert_false(physical_equal(original.profile, restored))
+  let (current, physical) = original.resolve_read_profile(restored).unwrap()
+  assert_true(physical_equal(current, binding._retained_read_profile.contract()))
+  assert_eq(physical, binding._retained_read_profile.physical_source_body().unwrap())
   let duplicate = { ..origins, declared: Some([file, file]), }
   assert_false(
     effect_lookup_selection(duplicate).unwrap()(

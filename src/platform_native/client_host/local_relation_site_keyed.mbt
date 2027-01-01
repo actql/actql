@@ -602,13 +602,20 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
   let capture = match journal {
     None => None
     Some(original) => {
-      let physical_source = @host.client_infer_plan_native_keyed_read_profile(
-        original.work.graph,
-      ).bind(profile => {
-        @rows.row_declaration_file_read_physical_source(
-          plan.declaration,
-          profile,
-        )
+      let physical_source = @host.client_keyed_acquisition_source_evidence_facts(
+        plan.acquisition,
+      ).bind(facts => {
+        guard registered_native_model_content_origin(
+            plan.declaration,
+            plan.source,
+            facts.source_contract_cid,
+          )
+          is Some((origin, _)) &&
+          @host.client_infer_plan_native_keyed_read_profile(original.work.graph)
+          is Some(profile) else {
+          return None
+        }
+        origin.resolve_read_profile(profile).map(value => value.1)
       })
       if finish_native_model_lookup_publication(
           lookup,

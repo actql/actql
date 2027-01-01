@@ -4,6 +4,7 @@
 fn keyed_capture_parent_fixture(
   current~ : () -> Bool = () => true,
   computed_left~ : Bool = false,
+  named_left~ : Bool = false,
 ) -> (
   ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
@@ -26,7 +27,11 @@ fn keyed_capture_parent_fixture(
   ).unwrap()
   let document =
     #|{"version":"actql/0.1","id":"keyed-parent","stages":[{"id":"read","inputs":{"contents":{"connector":"content-fixture","resource":"contents"},"files":{"connector":"content-fixture","resource":"files"}},"steps":[{"from":"files","filter":"name IS NOT NULL","as":"matched"},{"from":"matched","select":["name","resource","version"],"as":"selected"},{"join":{"left":"selected","with":"contents","kind":"inner","on":[{"left":"resource","right":"resource"},{"left":"version","right":"version"}],"select":{"name":"left.name","content":"right.content"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["name","content"]}}}],"results":{"rows":{"from":{"stage":"read","result":"rows"}}}}
-  let document = if computed_left {
+  let document = if named_left {
+    (
+      #|{"version":"actql/0.1","id":"keyed-parent-named-left","stages":[{"id":"listing","inputs":{"files":{"connector":"content-fixture","resource":"files"}},"steps":[{"from":"files","filter":"name IS NOT NULL","as":"matched"},{"from":"matched","select":["name","resource","version"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["name","resource","version"]}}},{"id":"read","inputs":{"selected":{"result":{"stage":"listing","result":"rows"}},"contents":{"connector":"content-fixture","resource":"contents"}},"steps":[{"join":{"left":"selected","with":"contents","kind":"inner","on":[{"left":"resource","right":"resource"},{"left":"version","right":"version"}],"select":{"name":"left.name","content":"right.content"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["name","content"]}}}],"results":{"rows":{"from":{"stage":"read","result":"rows"}}}}
+    )
+  } else if computed_left {
     document.replace(
       old="{\"join\":{\"left\":\"selected\"",
       new="{\"from\":\"selected\",\"derive\":{\"resource_key\":{\"field\":\"resource\"}},\"as\":\"derived\"},{\"join\":{\"left\":\"derived\"",
@@ -484,9 +489,18 @@ async test "installed Pure Lookup borrows its completed Compute left without ano
 }
 
 ///|
-async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
+async test "installed Pure Lookup and the consumer share the named Result handoff Reader" {
+  drive_keyed_capture_parent(computed_left=false, named_left=true)
+}
+
+///|
+async fn drive_keyed_capture_parent(
+  computed_left~ : Bool,
+  named_left~ : Bool = false,
+) -> Unit {
   let (parent, owner, plan, declaration, keyed) = keyed_capture_parent_fixture(
     computed_left~,
+    named_left~,
   )
   let (setup, run, _) = open_installed_managed_pending_capture_host(
     owner,
@@ -524,8 +538,36 @@ async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
   let predecessor = @strategy.data_edge_producer(left_edge)
   if computed_left {
     assert_true(source.task < predecessor)
-  } else {
+  } else if !named_left {
     assert_eq(predecessor, source.task)
+  }
+  let incoming = @publication_host.client_whole_unit_result_import_edge(
+    run, task, 0,
+  )
+  assert_eq(incoming is Some(_), named_left)
+  let ledger = parent.ledger
+  let reservation = @resources.reserve_capacity(ledger, 0L, 0L).unwrap()
+  let reserved = Ref((0L, 0L))
+  let loan : Ref[
+    (
+      @strategy.CapturedCompletedUnitResults,
+      LocalWholeUnitResultExport,
+      @strategy.CapturedCompletedUnitResultHandoff,
+      Int32,
+      @execution.ProducerRead,
+    )?,
+  ] = Ref(None)
+  let check_reader = fn(edge : Int32) -> Result[Unit, LocalValuesExecutionIssue] {
+    guard loan.val is Some((_, _, handoff, input, registered)) &&
+      @strategy.captured_task_input(run, task, 128, 4096, input_index=input)
+      is Ok(read) &&
+      physical_equal(read, registered) &&
+      @strategy.captured_completed_unit_result_input_matches(
+        handoff, edge, read,
+      ) else {
+      return Err(MissingOutput)
+    }
+    Ok(())
   }
   let (compiled, definition) = keyed_capture_parent_compiled(plan.prepared)
   let receive : async (
@@ -549,6 +591,9 @@ async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
       physical_equal(capture, expected) &&
       @row_source_host.row_capture_source(capture) is Ok(_) else {
       return Err(Fenced)
+    }
+    if incoming is Some(edge) && check_reader(edge) is Err(_) {
+      return Err(MissingOutput)
     }
     let assembled = @publication_host.start_client_keyed_lookup_input(
       left, ledger, 4096, 100000,
@@ -596,7 +641,47 @@ async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
       refuse: _ => Fenced,
     }),
     scheduled_model=None,
-    prepare_task=None,
+    prepare_source_predecessors=incoming.map(edge => {
+      (next, selected) => {
+        if next != task {
+          return Ok(())
+        }
+        guard loan.val is None &&
+          @strategy.pin_captured_completed_unit_results(run, 0, 1, 128)
+          is Ok(pins) else {
+          return Err(MissingOutput)
+        }
+        let exported = prepare_local_unit_result_export(
+          selected,
+          owner,
+          plan.request,
+          0,
+          pins,
+          0,
+          64,
+          1000,
+          quote => {
+            grow_unit_export_fixture_capacity(
+              ledger, reservation, reserved, quote,
+            )
+            is Ok(_)
+          },
+        )
+        guard exported is Ok(view) &&
+          view.handoff() is Some(handoff) &&
+          @strategy.retain_captured_completed_unit_result_input(
+            handoff, edge, 128, 4096,
+          )
+          is Ok((input, read)) else {
+          return Err(MissingOutput)
+        }
+        loan.val = Some((pins, view, handoff, input, read))
+        Ok(())
+      }
+    }),
+    prepare_task=incoming.map(edge => {
+      (next, _) => if next == task { check_reader(edge) } else { Ok(()) }
+    }),
   ).unwrap()
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
   let (executed, _) = drive_scheduled_local_task_execution(
@@ -618,6 +703,18 @@ async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
     is Err(_),
   )
   assert_true(executed.close())
+  if loan.val is Some((pins, view, handoff, _, read)) {
+    view.close()
+    assert_true(@strategy.release_captured_completed_unit_results(pins))
+    assert_false(
+      @strategy.captured_completed_unit_result_input_retained(
+        handoff,
+        incoming.unwrap(),
+        read,
+      ),
+    )
+  }
+  @resources.settle_capacity(ledger, reservation).unwrap()
   @publication_host.stop_client_keyed_lookup_input(lookup.val.unwrap())
   while !@publication_host.cleanup_client_keyed_lookup_input(
           lookup.val.unwrap(),

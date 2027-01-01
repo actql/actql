@@ -634,6 +634,10 @@ pub fn[Entry] prepare_installed_pending_source_scope(
   on_first_compute_yield~ : (() -> Unit)? = None,
   keyed~ : ClientInstalledPendingKeyedInput?,
   scheduled_model~ : LocalScheduledModelDriver?,
+  prepare_source_predecessors~ : ((Int32, LocalTaskPreparation) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ])?,
   prepare_task~ : ((Int32, LocalTaskPreparation) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -806,6 +810,7 @@ pub fn[Entry] prepare_installed_pending_source_scope(
     on_first_compute_yield~,
     prepare_source_receipt~,
     scheduled_model~,
+    prepare_source_predecessors~,
     prepare_task~,
     carrier_storage~,
     select_placed~,

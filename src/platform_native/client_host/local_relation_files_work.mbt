@@ -720,14 +720,21 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         ))
       }
       stage_model_dependencies = Some((task, selection) => {
-        original.stage_model_result_dependencies(task, selection, quantum, max_rounds)
+        original
+        .stage_model_result_dependencies(task, selection, quantum, max_rounds)
+        .map_err(issue => {
+          if model_failure_holder.val is None {
+            model_failure_holder.val = Some(issue)
+          }
+          @local.Fenced
+        })
       })
       retire_producer = Some(() => {
         retire_native_whole_model_producers(original.producers)
       })
     }
   }
-  let prepare_model_task = (task, selection) => {
+  let bind_model_receipts = (task, _) => {
     if model_reads is Some(reads) && model_results is Some(configuration) {
       let index = match reads.model_index_for_task(task) {
         Ok(value) => value
@@ -748,16 +755,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         }
       }
     }
-    match stage_model_dependencies {
-      Some(prepare) =>
-        prepare(task, selection).map_err(issue => {
-          if model_failure_holder.val is None {
-            model_failure_holder.val = Some(issue)
-          }
-          @local.Fenced
-        })
-      None => Ok(())
-    }
+    Ok(())
   }
   let snapshots = native_local_carrier_snapshot_ports(
     Some(store),
@@ -1029,7 +1027,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       on_first_compute_yield~,
       keyed=keyed_input,
       scheduled_model=driver,
-      prepare_task=scheduled_model.map(_ => prepare_model_task),
+      prepare_source_predecessors=scheduled_model.bind(_ => stage_model_dependencies),
+      prepare_task=scheduled_model.map(_ => bind_model_receipts),
       carrier_storage~,
       select_placed=selected_site,
       observe_placed=observed_site,

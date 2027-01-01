@@ -662,6 +662,17 @@ pub fn issue_combined_source_client_effect_unit_result_artifact(
 }
 
 ///|
+fn ClientInferSourceReceipt::effect_query_result_identity(
+  self : Self,
+) -> @query.CapturedSourceRelationIdentity? {
+  if self.original is Query(_) {
+    Some(self.identity)
+  } else {
+    None
+  }
+}
+
+///|
 fn build_combined_source_client_effect_result_artifact(
   owner : PreparedClientEffectComputation,
   custody : ClientEffectLocalArtifactCustody,
@@ -724,32 +735,26 @@ fn build_combined_source_client_effect_result_artifact(
     }) {
     return Err(ForeignExport)
   }
-  let captured_query_result = combined.contributions is [part] &&
-    @strategy.captured_effect_local_result_stage(result) ==
-    combined.invocation.unit &&
-    source.receipts[part.slot].original is Query(_) &&
-    (match custody {
-      EffectInputs(inputs) if combined.final_context is Some(_) =>
-        @strategy.captured_effect_local_result_matches_source(
-          inputs,
-          result,
-          source.receipts[part.slot].identity,
-        )
-      AcquiredUnit(inputs) if combined.final_context is None &&
-        final_context is None =>
-        @strategy.captured_effect_local_unit_result_matches_source(
-          inputs,
-          result,
-          source.receipts[part.slot].identity,
-        )
-      _ => false
+  let query_result_allowed = match custody {
+    EffectInputs(_) => combined.final_context is Some(_)
+    AcquiredUnit(_) => combined.final_context is None && final_context is None
+  }
+  let receipts = if query_result_allowed {
+    combined.contributions
+    .iter()
+    .filter_map(part => {
+      source.receipts[part.slot].effect_query_result_identity()
     })
-  if !captured_query_result &&
-    !@strategy.captured_effect_local_result_export_matches_computed_unit(
+  } else {
+    Iter::empty()
+  }
+  if @strategy.captured_effect_local_result_export_origin(
       exported,
       owner.graph,
       combined.invocation.unit,
-    ) {
+      receipts,
+    )
+    is None {
     return Err(ForeignOwner)
   }
   let borrow = @strategy.captured_effect_local_result_borrow(result)
