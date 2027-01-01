@@ -1641,6 +1641,7 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
       '--project-listing-source-receipts',
       '--project-lookup-occurrence-authority',
       '--confirmed-submission-refusal-parity',
+      '--project-multiple-lookup-result-refusal',
     ].map(selection => [...interopArgv, selection]),
     ['scripts/test-installed-run-shapes.mjs', engineConsumer, enginePlatform, revision, '--checkpointless-effect-recovery'],
   ];

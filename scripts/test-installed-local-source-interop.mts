@@ -165,6 +165,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--saved-result-read-geometry' || selection === '--ordered-result-dependencies-sdk' ||
     selection === '--local-file-predicates' ||
     selection === '--project-listing-union-content' || selection === '--project-listing-source-receipts' ||
+    selection === '--project-multiple-lookup-result-refusal' ||
     selection === '--pure-lookup-consumers' ||
     selection === '--pure-lookup-model-resume'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
@@ -5136,12 +5137,12 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
 const [project, program, selector, phase, expectedJson] = process.argv.slice(1);
+const {problem, runnable, format = 'aql', parameters, profile = 'mock'} = JSON.parse(expectedJson);
 process.chdir(project);
 let starts = 0;
-globalThis.fetch = () => assert.fail('Refused mock Effect tried to use the network');
-const client = await connect({mode: 'local', profile: 'mock', installation: {directory: join(project, '.actql'),
+globalThis.fetch = () => assert.fail('Refused submission tried to use the network');
+const client = await connect({mode: 'local', ...(profile === null ? {} : {profile}), installation: {directory: join(project, '.actql'),
   authorization: {observe(event) { if (event === 'physical_start_reserved') starts++; }}}});
-const {problem, runnable, format = 'aql', parameters} = JSON.parse(expectedJson);
 let original;
 try {
   const ref = phase === 'submit' ? client.newSubmission({nonce: 'effect-mapping-sdk'}) :
@@ -5313,6 +5314,68 @@ async function checkConfirmedSubmissionRefusalParity() {
     }
   }
   if (failures.length > 0) throw new AggregateError(failures, 'Confirmed submission refusal parity');
+}
+
+async function checkProjectMultipleLookupResultRefusal() {
+  const label = 'project-multiple-lookup-result-refusal';
+  const {project, directory, configuration, env} = await prepareLocalProjectListing(label);
+  const listing = (side: 'left' | 'right') => `SELECT c.path AS path FROM LIST_FILES(local, glob => '${side}-*') AS f ` +
+    'JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version';
+  const source = `WITH first_lookup AS (${listing('left')}), second_lookup AS (${listing('right')}) ` +
+    'FROM first_lookup |> UNION ALL (FROM second_lookup)';
+  const program = 'multiple-lookups.sql';
+  await writeFile(join(project, program), source, {flag: 'wx'});
+  await writeFile(join(project, 'data/left-source.txt'), 'left', {flag: 'wx'});
+  await writeFile(join(project, 'data/right-source.txt'), 'right', {flag: 'wx'});
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const observe = () => {
+    const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      return db.prepare(`SELECT namespace, count(*) AS count FROM actql_records
+        WHERE namespace IN ('client_runs', 'client_run_execution_decisions', 'physical_objects',
+          'client_lookup_activation_originals', 'client_lookup_page_originals',
+          'client_model_call_originals', 'client_model_call_settlements', 'public_index')
+        GROUP BY namespace ORDER BY namespace`).all();
+    } finally { db.close(); }
+  };
+  const baseline = observe();
+  assert(!baseline.some(row => row.namespace === 'client_runs'));
+  const cliRun = async () => {
+    const native = (step: string, args: string[], exit = 0) =>
+      child([cli, '--config', configuration, ...args], project, env, label + '-cli-' + step, exit);
+    const file = 'cli-submission.json';
+    const ref = native('ref', ['new-submission', '--request-id', label]);
+    await writeFile(join(project, file), ref.stdout, {flag: 'wx'});
+    const attempt = native('submit', ['run', '--format', 'sql', '--json', '--program-file', program,
+      '--submission-ref-file', file, '--operation-attempt-id', label], 1);
+    assert.equal(attempt.stdout, '');
+    const lookup = native('lookup', ['lookup-submission', '--submission-ref-file', file]);
+    const saved = JSON.parse(lookup.stdout);
+    assert.notEqual(lookup.pid, attempt.pid);
+    assert.equal(saved.phase, 'not_accepted');
+    assert.equal(saved.admission, undefined);
+    assert.deepEqual(saved.submissionRef, JSON.parse(ref.stdout));
+    assert.equal(JSON.parse(attempt.stderr).code, saved.problem.code);
+    return {kind: saved.phase, problem: saved.problem};
+  };
+  const sdkRun = async () => {
+    const result = (phase: 'submit' | 'cold') => child(['--input-type=module', '-e', installedPrePlanRefusalSdk,
+      project, program, 'sdk-submission.json', phase, JSON.stringify({format: 'sql', profile: null})],
+      consumer, env, label + '-sdk-' + phase);
+    const first = result('submit');
+    const cold = result('cold');
+    assert.notEqual(first.pid, cold.pid);
+    assert.deepEqual(JSON.parse(first.stdout), JSON.parse(cold.stdout));
+    const {saved: {kind, problem}} = JSON.parse(cold.stdout);
+    return {kind, problem};
+  };
+  // Run both even if one public entry returns a different rejection.
+  const results = await Promise.allSettled([cliRun(), sdkRun()]);
+  assert.deepEqual(observe(), baseline);
+  const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+  if (failures.length) throw new AggregateError(failures, 'Multiple Lookup Result refusal');
+  assert.deepEqual(results[0], results[1]);
+  report.push({case: label, sourceSha, cli: results[0], sdk: results[1], runs: 0});
 }
 
 async function checkCliPrePlanRefusal() {
@@ -11838,6 +11901,8 @@ try {
     if (failures.length) throw new AggregateError(failures, 'Installed Project listing Content checks failed');
   } else if (selection === '--project-listing-source-receipts') {
     await checkProjectListingUnionContent('source-receipts');
+  } else if (selection === '--project-multiple-lookup-result-refusal') {
+    await checkProjectMultipleLookupResultRefusal();
   } else if (selection === '--pure-lookup-consumers') {
     const cases = [
       ['Lookup INFER CLI', () => checkProjectModelApproval('lookup-result-cli')],

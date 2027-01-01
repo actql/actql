@@ -359,6 +359,40 @@ test "a Model-free Effect rejects two checked Lookup occurrences before selectin
 }
 
 ///|
+test "a Pure Result with two checked Lookups refuses installed acquisition before starting" {
+  let (document, environment, _) = generic_file_keyed_fixture_source(
+    whole=true,
+    lookup_decoded_bytes=None,
+  )
+  guard @json.parse(document) is Object(program) &&
+    program["stages"] is Array([Object(original)]) &&
+    program["results"] is Object(published) else {
+    fail("expected the installed file fixture with a named Result")
+  }
+  original.remove("effects")
+  let prepare = () => {
+    prepare_effect_free_client_program(
+      Json::object(program).stringify(),
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap()
+  }
+  assert_true(select_client_installed_keyed_source(prepare()) is Ok(Some(_)))
+  let earlier = Map::from_iter(original.iter())
+  earlier["id"] = "earlier"
+  published["previous"] = { "from": { "stage": "earlier", "result": "out" } }
+  program["stages"] = Json::array([Json::object(earlier), Json::object(original)])
+  let prepared = prepare()
+  let graph = prepared_client_graph(prepared)
+  assert_eq(@strategy.graph_result_count(graph), 2)
+  assert_true(
+    select_client_installed_keyed_source(prepared) is Err(AmbiguousKeyedJoin),
+  )
+}
+
+///|
 fn keyed_listing_read_fixture() -> (
   Map[String, Json],
   Map[String, Json],

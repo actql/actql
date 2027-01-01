@@ -1834,7 +1834,8 @@ jobs:
           for selection in empty-result-consumers project-shared-lookup-two-direct-inputs \
             model-send-cancellation model-http-check-parity serialized-csv-model-refusal static-source-explanation \
             project-file-model-approval effect-mapping-refusal engine-later-source project-model-source-retirement \
-            project-listing-source-receipts project-lookup-occurrence-authority confirmed-submission-refusal-parity; do
+            project-listing-source-receipts project-lookup-occurrence-authority confirmed-submission-refusal-parity \
+            project-multiple-lookup-result-refusal; do
             case_root="$scratch/$selection"
             mkdir -p "$case_root"
             if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \
