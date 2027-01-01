@@ -56,6 +56,7 @@ fn request_observation_project(
     0,
     "corr:" + "c".repeat(32),
     None,
+    installed_keyed_sources=_ => true,
   )
 }
 
@@ -249,6 +250,7 @@ test "completed Request check projects original success before compiler and keep
       0,
       "corr:" + "c".repeat(32),
       None,
+      installed_keyed_sources=_ => true,
     )
     .unwrap()
     .unwrap()
@@ -283,6 +285,7 @@ test "completed Request check projects original success before compiler and keep
       0,
       "corr:" + "c".repeat(32),
       None,
+      installed_keyed_sources=_ => true,
     )
     is Err(ForeignOriginal),
   )
@@ -303,6 +306,7 @@ test "completed Request check projects original success before compiler and keep
       0,
       "corr:" + "c".repeat(32),
       None,
+      installed_keyed_sources=_ => true,
     )
     is Ok(None),
   )
@@ -357,6 +361,7 @@ test "bound Model Check reports the installed Content input refusal from the ori
         "corr:" + "c".repeat(32),
         None,
         model_installed=available,
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()
@@ -446,6 +451,7 @@ test "structural Request projection keeps the current fence and rejects callback
       0,
       "corr:" + "c".repeat(32),
       None,
+      installed_keyed_sources=_ => true,
     )
   }
   let flags = Ref(0)
@@ -533,6 +539,7 @@ test "structural Request report workspace excludes unrelated Program string valu
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()
@@ -599,6 +606,7 @@ test "original selector absence uses the same prepared publication Catalog witho
       0,
       "corr:" + "c".repeat(32),
       proof,
+      installed_keyed_sources=_ => true,
     )
   }
   let original = project(Some(proof), input).unwrap().unwrap()

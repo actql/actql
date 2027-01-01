@@ -222,6 +222,10 @@ pub struct NativeRegisteredEffectInputs {
   priv installed_environment : @checked.CheckEnvironment?
   priv project_selection : String?
   priv sites : NativeLocalSiteInventory?
+  priv store_lookup : Result[
+    NativeLocalSiteKeyedPlan?,
+    @local.ClientInstalledManagedRunIssue,
+  ]
   priv prepared : @host.PreparedClientEffectComputation
   priv protocols : (String, String)?
   priv direct : @host.ClientDirectAcquisitionOccurrences?
@@ -276,6 +280,10 @@ pub(all) enum NativeRegisteredEffectSelection {
 pub struct NativeRegisteredEffectAcquisitions {
   priv prepared : @host.PreparedClientEffectComputation
   priv direct : @host.ClientDirectAcquisitionOccurrences
+  priv store_lookup : Result[
+    @host.ClientKeyedAcquisition?,
+    @host.ClientKeyedAcquisitionIssue,
+  ]
 }
 
 ///|
@@ -305,7 +313,9 @@ pub fn select_native_local_registered_effect_inputs(
     Ok(value) => value
     Err(issue) => return Err(SourceOccurrence(issue))
   }
-  if @host.client_direct_acquisition_occurrence_count(direct) == 0 {
+  let selected = NativeRegisteredEffectAcquisitions::new(prepared, direct)
+  if @host.client_direct_acquisition_occurrence_count(direct) == 0 &&
+    selected.store_lookup is Ok(None) {
     return Ok(
       NoAcquisitions({
         prepared,
@@ -315,19 +325,39 @@ pub fn select_native_local_registered_effect_inputs(
         installed_environment: None,
         project_selection: None,
         sites: None,
+        store_lookup: Ok(None),
       }),
     )
   }
-  Ok(Acquisitions({ prepared, direct, }))
+  Ok(Acquisitions(selected))
+}
+
+///|
+fn NativeRegisteredEffectAcquisitions::new(
+  prepared : @host.PreparedClientEffectComputation,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+) -> Self {
+  let store_lookup = if @host.prepared_client_effect_infer_count(prepared)
+    is Some(0) &&
+    @host.prepared_client_effect_published_store_selected(prepared) {
+    @host.select_client_effect_single_keyed_acquisition(prepared)
+  } else {
+    Ok(None)
+  }
+  { prepared, direct, store_lookup, }
 }
 
 ///|
 /// Borrow Runtime protocols before yielding the original Read to the Request.
 pub fn NativeRegisteredEffectAcquisitions::query_protocols_in_original_read(
-  _ : Self,
+  self : Self,
   runtime : NativeLocalPackagedRuntime,
 ) -> Result[(String, String)?, NativeLocalRegisteredEffectSelectionIssue] {
-  runtime.query_contract_assets().map_err(_ => OriginalProtocols)
+  if @host.client_direct_acquisition_occurrence_count(self.direct) == 0 {
+    Ok(None)
+  } else {
+    runtime.query_contract_assets().map_err(_ => OriginalProtocols)
+  }
 }
 
 ///|
@@ -343,10 +373,31 @@ pub fn NativeRegisteredEffectAcquisitions::bind_readers(
   .registered_effect_rows(direct, bodies, contracts)
   .map(ordered => {
     let (project_selection, sites) = readers.catalog.effect_sites(ordered)
+    // The right Source is independent of how the Direct inputs were adopted.
+    // Retain only its selected plan, not the inventory from the original Read.
+    let store_lookup : Result[
+      NativeLocalSiteKeyedPlan?,
+      @local.ClientInstalledManagedRunIssue,
+    ] = match self.store_lookup {
+      Ok(Some(acquisition)) =>
+        readers.catalog
+        .keyed_plan(acquisition)
+        .map(pair => Some(pair.0))
+        .map_err(issue => {
+          match issue {
+            InstalledRun(Unsupported) => Unsupported
+            _ => ForeignOriginal
+          }
+        })
+      Ok(None) => Ok(None)
+      Err(InvalidLimits | WorkLimit) => Err(Unsupported)
+      Err(_) => Err(ForeignOriginal)
+    }
     {
       installed_environment: readers.catalog.installed_environment,
       project_selection,
       sites,
+      store_lookup,
       prepared,
       protocols: bodies,
       direct: Some(direct),
@@ -577,6 +628,15 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     Managed(issue) => return Err(Plan(issue))
     _ => return Err(Plan(ForeignOriginal))
   }
+  let keyed = if model.demand is None &&
+    self.members.all(selected => selected is Store(_)) {
+    match inputs.store_lookup {
+      Ok(keyed) => keyed
+      Err(issue) => return Err(Plan(issue))
+    }
+  } else {
+    None
+  }
   let plan_inputs = inputs.file_effect_plan_inputs()
   let bodies = first.file_effect_plan_bodies(contracts, values, plan_inputs) catch {
     Managed(issue) => return Err(Plan(issue))
@@ -585,27 +645,6 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
   let catalog = inputs.catalog()
   let selected_site = site.bind(pair => inputs.site_ports(pair.0, pair.1))
   let prepared = first.materials.prepared
-  let keyed = if model.demand is None &&
-    selected_site is Some(physical) &&
-    self.members.all(selected => selected is Store(_)) {
-    match @host.select_client_effect_single_keyed_acquisition(prepared) {
-      Ok(None) => None
-      Ok(Some(acquisition)) => {
-        guard physical.site is Some(sites) &&
-          @host.client_keyed_acquisition_source_evidence_facts(acquisition)
-          is Some(facts) &&
-          sites.checked_view(facts.source_ref, facts.source_contract_cid)
-          is Ok(Some({ port: Some(port), .. })) &&
-          select_native_local_site_keyed_plan(port, acquisition) is Ok(site) else {
-          return Err(Plan(ForeignOriginal))
-        }
-        Some(site)
-      }
-      Err(_) => return Err(Plan(Unsupported))
-    }
-  } else {
-    None
-  }
   let (content, content_work) = if self.members.any(selected => {
       selected is Store(_)
     }) &&

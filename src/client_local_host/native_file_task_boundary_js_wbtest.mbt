@@ -77,6 +77,7 @@ test "normal File boundary fixture retains thirty checked Task intervals" {
       "corr:" + "c".repeat(32),
       None,
       original_document=Some(document),
+      installed_keyed_sources=_ => true,
     )
     .unwrap()
     .unwrap()
@@ -221,6 +222,7 @@ test "a late direct Source differs from the same acquisition staged before the J
         "corr:" + "c".repeat(32),
         None,
         original_document=Some(document),
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()

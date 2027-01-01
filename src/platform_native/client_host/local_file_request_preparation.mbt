@@ -23,6 +23,8 @@ fn NativeLocalRequestSourceReaders::keyed_source(
   }
   match native_local_site_keyed_selection(prepared, self.catalog) {
     Ok(value) => value.map(pair => pair.0)
+    Err(InstalledRun(Unsupported)) =>
+      raise FilePreparationStop(AcquisitionUnsupported)
     Err(_) => raise FilePreparationStop(Selection)
   }
 }
@@ -563,8 +565,7 @@ pub fn NativeLocalFileRun::static_source_planning(
       })
     },
     effect: fn(prepared, direct) {
-      let selected : NativeRegisteredEffectAcquisitions = { prepared, direct, }
-      selected
+      NativeRegisteredEffectAcquisitions::new(prepared, direct)
       .bind_readers(readers, bodies, contracts)
       .map(original => {
         let inputs = original.file_effect_plan_inputs()

@@ -59,7 +59,7 @@ pub fn client_program_check_source_selector_range(@program_check.CheckEnvironmen
 
 pub fn client_program_check_unavailable(String) -> String
 
-pub fn client_program_project_original_check_outcome(@stage_syntax.Program, @stage_parameters.Source, @decode_core.Cursor?, @sourceview_input.Inputs?, @program_check.CheckOutcome, @program_check.CheckEnvironment, String, String, String, String, Int32, String?, Int32, String?, Int32, String, ClientCheckSourceSelectorNamespace?, resolution? : @sourceview_resolution.Resolved?, original_parameters? : String?, original_document? : String?, document_format? : @stage_syntax.Format, model_installed? : Bool) -> String
+pub fn client_program_project_original_check_outcome(@stage_syntax.Program, @stage_parameters.Source, @decode_core.Cursor?, @sourceview_input.Inputs?, @program_check.CheckOutcome, @program_check.CheckEnvironment, String, String, String, String, Int32, String?, Int32, String?, Int32, String, ClientCheckSourceSelectorNamespace?, resolution? : @sourceview_resolution.Resolved?, original_parameters? : String?, original_document? : String?, document_format? : @stage_syntax.Format, model_installed? : Bool, source_runtime_available~ : Bool) -> String
 
 pub fn client_program_project_original_input_issue(ClientCheckOriginalInputIssue, String, @stage_syntax.Format, String, String, Int32, String?, Int32, String?, Int32, String, structured_program? : Bool, original_body? : @decode_core.Cursor?) -> String
 

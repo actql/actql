@@ -510,6 +510,7 @@ test "bound Source refusal projects the original qualifier issue with declared a
       selector_namespace: None,
       registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
     },
+    installed_keyed_sources=_ => true,
   ).unwrap()
   assert_true(wire.contains("unknown_reference"))
   assert_true(
@@ -610,6 +611,7 @@ fn check_structured_source_refusal(
         selector_namespace: None,
         registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
       },
+      installed_keyed_sources=_ => true,
     ).unwrap()
   }
   let hidden = "{\"environmentCid\":\"" +
@@ -689,6 +691,7 @@ test "completed checks disclose an omitted view only through the same selected C
           "corr:" + "c".repeat(32),
           None,
           original_document=Some(text),
+          installed_keyed_sources=_ => true,
         )
         .unwrap()
         .unwrap()

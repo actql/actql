@@ -20,17 +20,87 @@ fn native_local_site_keyed_selection(
   match @host.select_client_installed_keyed_source(prepared) {
     Ok(None) => Ok(None)
     Err(issue) => Err(KeyedSource(Acquisition(issue)))
-    Ok(Some(acquisition)) => {
-      guard @host.client_keyed_acquisition_source_evidence_facts(acquisition)
-        is Some(facts) &&
-        catalog.resolve(facts.source_ref, facts.source_contract_cid)
-        is Some({ view: Some({ port: Some(site), .. }), .. } as selected) else {
-        return Err(FileWorkSourceBinding)
-      }
+    Ok(Some(acquisition)) =>
+      catalog.keyed_plan(acquisition).map(value => Some(value))
+  }
+}
+
+///|
+fn NativeLocalInputCatalog::keyed_plan(
+  self : Self,
+  acquisition : @host.ClientKeyedAcquisition,
+) -> Result[
+  (NativeLocalSiteKeyedPlan, NativeLocalInputSelection),
+  NativeClientSourceWorkIssue,
+] {
+  match self.keyed_site(@host.client_keyed_acquisition_check(acquisition)) {
+    KeyedSiteOpenable({ port: Some(site), .. }, selected) =>
       select_native_local_site_keyed_plan(site, acquisition).map(value => {
-        Some((value, selected))
+        (value, selected)
       })
+    KeyedSiteUnsupported => Err(InstalledRun(Unsupported))
+    KeyedSiteOpenable(_, _) | KeyedSiteUnresolved => Err(FileWorkSourceBinding)
+  }
+}
+
+///|
+priv enum NativeLocalKeyedSiteSelection[Owner] {
+  KeyedSiteOpenable(InstalledView, Owner)
+  KeyedSiteUnsupported
+  KeyedSiteUnresolved
+}
+
+///|
+// A description of an exact installed View can be used by Check. Starting
+// the plan still needs the live port and its original Read.
+fn[Owner] native_local_keyed_site(
+  checked : @checked.SourceExecution,
+  resolve : (String, String) -> Result[(InstalledView?, Owner), Unit],
+) -> NativeLocalKeyedSiteSelection[Owner] {
+  let subject = @checked.source_execution_subject(checked)
+  guard @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+    return KeyedSiteUnresolved
+  }
+  match resolve(facts.source_ref, facts.source_contract_cid) {
+    Ok((Some(view), owner)) => KeyedSiteOpenable(view, owner)
+    Ok((None, _)) => KeyedSiteUnsupported
+    Err(_) => KeyedSiteUnresolved
+  }
+}
+
+///|
+fn NativeLocalInputCatalog::keyed_site(
+  self : Self,
+  checked : @checked.SourceExecution,
+) -> NativeLocalKeyedSiteSelection[NativeLocalInputSelection] {
+  native_local_keyed_site(checked, (reference, cid) => {
+    match self.resolve(reference, cid) {
+      Some(selected) => Ok((selected.view, selected))
+      None => Err(())
     }
+  })
+}
+
+///|
+/// The same adopted capability used to prepare the physical Source is
+/// available to a semantic Check without opening a reader or creating a Run.
+pub fn NativeLocalFileRun::checked_keyed_source_availability(
+  self : Self,
+  adopted : NativeLocalInstalledSources?,
+  site : NativeLocalSiteInventory?,
+) -> (@checked.CheckedProgram) -> Bool {
+  program => {
+    let catalog = self.input_catalog(self.declared_sources(), site, adopted)
+    for index in 0..<@checked.source_execution_count(program) {
+      guard @checked.source_execution_at(program, index) is Some(original) &&
+        @checked.source_execution_kind(original) is @checked.KeyedRequest(_) else {
+        continue
+      }
+      if !(catalog.keyed_site(original) is KeyedSiteOpenable(_, _)) {
+        return false
+      }
+    }
+    true
   }
 }
 

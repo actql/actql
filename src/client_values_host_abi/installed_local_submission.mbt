@@ -2612,7 +2612,11 @@ async fn run_installed_local_submission(
           }
         }
         let confirmed = match prepared {
-          Err(Preparation(issue)) =>
+          Err(Preparation(issue)) => {
+            let installed_keyed_sources = submission.file.checked_keyed_source_availability(
+              context.source,
+              physical.site,
+            )
             issue.confirmed_problem(context, {
               checked_input_visible: structured => {
                 guard submission.parent is Some(parent) else { return false }
@@ -2624,7 +2628,13 @@ async fn run_installed_local_submission(
               },
               structural_report: structure => {
                 original.structural_submit_refusal_report(
-                  submission, input, scope, environment, publication_wire, structure,
+                  submission,
+                  input,
+                  scope,
+                  environment,
+                  publication_wire,
+                  structure,
+                  installed_keyed_sources~,
                 )
               },
               authored_report: (terminal, code, for_reply) => {
@@ -2636,6 +2646,7 @@ async fn run_installed_local_submission(
                   publication_wire,
                   terminal,
                   code,
+                  installed_keyed_sources~,
                   for_reply~,
                 )
               },
@@ -2651,8 +2662,14 @@ async fn run_installed_local_submission(
                 )
                 is Some(visible_wire) &&
                 original.authored_submit_refusal_report(
-                  submission, input, scope, environment, visible_wire, terminal,
+                  submission,
+                  input,
+                  scope,
+                  environment,
+                  visible_wire,
+                  terminal,
                   code,
+                  installed_keyed_sources~,
                 )
                 is Some(_)
               },
@@ -2667,6 +2684,7 @@ async fn run_installed_local_submission(
                 })
               },
             })
+          }
           _ => None
         }
         if prepared is Err(_) ||

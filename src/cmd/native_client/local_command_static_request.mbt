@@ -677,6 +677,15 @@ fn LocalCheckContext::project_request(
         input.declarations,
         observation,
         model_installed~,
+        installed_keyed_sources=original.file.checked_keyed_source_availability(
+          Some(configuration.sources),
+          @local_host.join_native_local_site_sources(
+            authored_http.map(source => {
+              @local_host.described_sites(source.originals)
+            }),
+            namespace_site,
+          ),
+        ),
       ) {
       Ok(wire) => wire
       Err(Capacity(_)) => stop("LocalCheckReportCapacityUnavailable")

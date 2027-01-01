@@ -37,6 +37,7 @@ test "static native Request checks raw large JSON once and compiles only for exp
       "corr:" + "d".repeat(32),
       None,
       original_parameters=Some(parameters),
+      installed_keyed_sources=_ => true,
     )
     .unwrap()
     .unwrap()
@@ -103,6 +104,7 @@ test "completed static native Check discloses an omitted Source View only for th
       "corr:" + "c".repeat(32),
       None,
       original_document=Some(document),
+      installed_keyed_sources=_ => true,
     )
     .unwrap()
     .unwrap()
@@ -199,6 +201,7 @@ test "static Native query preserves independent findings at the supplied-value a
         selector_namespace: None,
         registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
       },
+      installed_keyed_sources=_ => true,
     ).unwrap()
     guard @json.parse(report) is Object(response) &&
       response.get("report") is Some(Object(view)) &&
@@ -442,6 +445,7 @@ test "static native Request preserves original private Source and authored Effec
           correlation,
           None,
           original_document=Some(document),
+          installed_keyed_sources=_ => true,
         )
         .unwrap()
         .unwrap()
@@ -462,6 +466,7 @@ test "static native Request preserves original private Source and authored Effec
           correlation,
           None,
           original_document=Some(document),
+          installed_keyed_sources=_ => true,
         )
         .unwrap()
         .unwrap()
@@ -557,6 +562,7 @@ test "static Native DELETE verifies only the visible original scalar Mapping" {
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
     }
     let foreign_wire = wire.replace(
@@ -679,6 +685,7 @@ test "static Native UPDATE keeps one original semantic check and never compiles 
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()
@@ -705,6 +712,7 @@ test "static Native UPDATE keeps one original semantic check and never compiles 
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()
@@ -783,6 +791,7 @@ test "static Native unresolved UPDATE preserves independent prefix type failure 
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()
@@ -863,6 +872,7 @@ test "static write Check rejects projection and order completion on the original
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()
@@ -1028,6 +1038,7 @@ test "static Effect report admits both findings per header before its exact orig
           0,
           "corr:" + "c".repeat(32),
           None,
+          installed_keyed_sources=_ => true,
         )
       }
       let projected = project()
@@ -1125,6 +1136,7 @@ test "bound Check needs the selected Model runtime even with an original task de
         registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
       },
       model_installed~,
+      installed_keyed_sources=_ => true,
     ).unwrap()
     guard @json.parse(outcome) is Object(reply) &&
       reply.get("report") is Some(Object(report)) else {

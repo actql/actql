@@ -764,6 +764,7 @@ test "original standalone expression failure ignores unrelated publication filte
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()
@@ -801,6 +802,7 @@ test "original standalone expression failure ignores unrelated publication filte
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       is Err(ForeignOriginal),
     )
@@ -880,6 +882,7 @@ test "original scalar implementation refusal uses only its same Source-independe
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()
@@ -916,6 +919,7 @@ test "original scalar implementation refusal uses only its same Source-independe
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       is Err(ForeignOriginal),
     )

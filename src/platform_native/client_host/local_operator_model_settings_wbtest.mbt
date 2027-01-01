@@ -329,6 +329,7 @@ test "no approval loan cannot bypass conflicting HTTP and Mock Effect registrati
     project_selection: None,
     installed_environment: None,
     sites: None,
+    store_lookup: Ok(None),
     protocols: None,
     direct: None,
     ordered: [],

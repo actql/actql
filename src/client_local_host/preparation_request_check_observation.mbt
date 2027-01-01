@@ -175,6 +175,7 @@ pub fn[I] project_request_check_outcome(
   original_document~ : String? = None,
   document_format~ : @syntax.Format = Json,
   registered_mappings~ : @local_preparation.RegisteredEffectCheckMappings = @local_preparation.RegisteredEffectCheckMappings::empty(),
+  installed_keyed_sources~ : (@checked.CheckedProgram) -> Bool,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   if terminal is Preparation(ProgramCheck(EffectCompilation(issue))) &&
     owner.program_check is Some(child) &&
@@ -240,6 +241,7 @@ pub fn[I] project_request_check_outcome(
     original_parameters~,
     original_document~,
     document_format~,
+    installed_keyed_sources~,
   )
 }
 
@@ -465,6 +467,7 @@ pub fn[I] project_request_completed_check_outcome(
   document_format~ : @syntax.Format = Json,
   model_installed~ : Bool = true,
   registered_mappings~ : @local_preparation.RegisteredEffectCheckMappings = @local_preparation.RegisteredEffectCheckMappings::empty(),
+  installed_keyed_sources~ : (@checked.CheckedProgram) -> Bool,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   if owner.program_check is Some(child) &&
     child.static_effect_check is Some(selected) &&
@@ -512,6 +515,7 @@ pub fn[I] project_request_completed_check_outcome(
     original_document~,
     document_format~,
     model_installed~,
+    installed_keyed_sources~,
   )
 }
 
@@ -535,6 +539,7 @@ fn[I] project_request_semantic_check_observation(
   original_document~ : String? = None,
   document_format~ : @syntax.Format = Json,
   model_installed~ : Bool = true,
+  installed_keyed_sources~ : (@checked.CheckedProgram) -> Bool,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   if owner.phase != ProgramCheck {
     return if owner.phase == Selecting { Err(WrongPhase) } else { Ok(None) }
@@ -759,6 +764,10 @@ fn[I] project_request_semantic_check_observation(
             original_document~,
             document_format~,
             model_installed~,
+            source_runtime_available=match outcome {
+              @checked.Checked(program) => installed_keyed_sources(program)
+              _ => true
+            },
           ),
         ),
       )

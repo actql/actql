@@ -62,6 +62,7 @@ fn retained_original_binding_report(
     supplied_body.length(),
     "corr:original-binding",
     None,
+    source_runtime_available=true,
   )
   (outcome, report)
 }

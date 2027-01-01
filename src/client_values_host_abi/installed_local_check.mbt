@@ -194,6 +194,7 @@ fn InstalledLocalRuntime::authored_submit_refusal_report(
   publication_wire : String,
   issue : @client.ClientRequestTerminalIssue,
   code : String,
+  installed_keyed_sources~ : (@checked.CheckedProgram) -> Bool,
   for_reply~ : Bool = false,
 ) -> Json? {
   // JSON and YAML source text has a structured checker report. The SDK can
@@ -219,6 +220,7 @@ fn InstalledLocalRuntime::authored_submit_refusal_report(
       parameters,
       declarations,
       observation,
+      installed_keyed_sources~,
     )
     is Ok(wire) else {
     return None
@@ -235,6 +237,7 @@ fn InstalledLocalRuntime::structural_submit_refusal_report(
   environment : @checked.CheckEnvironment,
   publication_wire : String,
   refusal : @client.ClientRequestStructuralRefusal,
+  installed_keyed_sources~ : (@checked.CheckedProgram) -> Bool,
 ) -> Json? {
   let { issue, document, parameters, } = refusal
   let parameter_bytes = parameters.map(body => body.length()).unwrap_or(0)
@@ -282,6 +285,7 @@ fn InstalledLocalRuntime::structural_submit_refusal_report(
       parameter_bytes,
       observation.correlation,
       None,
+      installed_keyed_sources~,
     )
     is Ok(Some(wire)) else {
     return None
@@ -489,6 +493,7 @@ fn InstalledLocalCheckWork::run(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   publication_wire : String,
   sources : @client.ClientStaticSourcePlanning,
+  installed_keyed_sources : (@checked.CheckedProgram) -> Bool,
   namespace_evidence~ : @installed_host.NativeLocalCheckNamespaceEvidence? = None,
   debug_entry_installed~ : Bool = false,
   static_read~ : InstalledLocalStaticRead? = None,
@@ -673,6 +678,7 @@ fn InstalledLocalCheckWork::run(
     input.declarations,
     observation,
     model_installed~,
+    installed_keyed_sources~,
   ).map_err(_ => "ClientHostFailure")
 }
 
@@ -941,6 +947,7 @@ fn InstalledLocalRuntime::check_installed_request(
       entered: false,
     }
     original.static_check = Some(check)
+    let site = original.site_source_ports()
     let registered_mappings = Ref(@local.RegisteredEffectCheckMappings::empty())
     let visible = https_visibility.unwrap_or(
       policy.source_diagnostic_visibility(journal),
@@ -968,7 +975,7 @@ fn InstalledLocalRuntime::check_installed_request(
           original.project_files,
           checking=true,
           https_visibility~,
-          describe_site=original.site_source_ports(),
+          describe_site=site,
           project_http=original.project_http,
           https_subject~,
         )
@@ -1030,18 +1037,13 @@ fn InstalledLocalRuntime::check_installed_request(
         scope,
         input.format,
         https_subject~,
-        describe_site=original.site_source_ports(),
+        describe_site=site,
       )
     } else {
       None
     }
     let sources = if explaining {
-      check.file.static_source_planning(
-        journal,
-        runtime,
-        context.source,
-        original.site_source_ports(),
-      )
+      check.file.static_source_planning(journal, runtime, context.source, site)
     } else {
       @client.StaticSourcesUnavailable
     }
@@ -1060,6 +1062,7 @@ fn InstalledLocalRuntime::check_installed_request(
       publication,
       publication_wire,
       sources,
+      check.file.checked_keyed_source_availability(context.source, site),
       namespace_evidence~,
       static_read~,
       debug_entry_installed~,

@@ -182,6 +182,40 @@ async fn check_registered_rest_pages(
     is Err(ModelAuthorizationSourceBindingRequired),
   )
   request.retain_project_source_selection(project)
+  let checked_program = @strategy.graph_program(
+    @host.prepared_client_graph(owner),
+  )
+  let checked_source = @checked.source_execution_at(checked_program, 0).unwrap()
+  // A static description resolves the exact View without opening its reader.
+  assert_true(
+    request.input_catalog(None, sites, None).keyed_site(checked_source)
+    is KeyedSiteOpenable({ port: None, profile, .. }, _) &&
+    physical_equal(profile.declaration, original.describe.declaration),
+  )
+  let live : NativeLocalSiteSources = {
+    collections: [],
+    describe: reference => original.describe_source(reference),
+    read: _ => abort("Checking must not read the Source"),
+    read_keyed: _ => abort("Checking must not fetch keyed Content"),
+  }
+  assert_true(
+    request
+    .input_catalog(None, combine_native_local_site_sources([live]), None)
+    .keyed_site(checked_source)
+    is KeyedSiteOpenable({ port: Some(_), .. }, _),
+  )
+  assert_true(
+    NativeLocalFileRun::new()
+    .input_catalog(None, None, None)
+    .keyed_site(checked_source)
+    is KeyedSiteUnsupported,
+  )
+  assert_true(
+    request
+    .input_catalog(None, Some(described_sites([original, original])), None)
+    .keyed_site(checked_source)
+    is KeyedSiteUnresolved,
+  )
   let restored = request.recovered_request_sites(None)
   let unused = source_policy_declaration().views[0]
   let engine = model_conformance_original(unused.source_ref, unused.view_cid)

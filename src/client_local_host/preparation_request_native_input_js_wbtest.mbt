@@ -261,6 +261,7 @@ test "native submission preparation refusals have no original semantic observati
           0,
           "corr:" + "c".repeat(32),
           None,
+          installed_keyed_sources=_ => true,
         )
         .unwrap()
         .unwrap()
@@ -750,6 +751,7 @@ test "refused original Query keeps an independent supplied type violation withou
       parameters.length(),
       "corr:" + "c".repeat(32),
       None,
+      installed_keyed_sources=_ => true,
     )
     .unwrap()
     .unwrap()
@@ -788,6 +790,7 @@ test "refused original Query keeps an independent supplied type violation withou
       parameters.length(),
       "corr:" + "c".repeat(32),
       None,
+      installed_keyed_sources=_ => true,
     )
     is Err(ForeignOriginal),
   )
@@ -1042,6 +1045,7 @@ fn query_pointer_original_report(
     "corr:" + "c".repeat(32),
     None,
     original_parameters=body,
+    installed_keyed_sources=_ => true,
   )
 }
 

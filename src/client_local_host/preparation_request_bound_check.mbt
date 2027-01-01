@@ -185,6 +185,7 @@ pub fn[I] project_local_bound_check(
   declarations : String?,
   observation : LocalBoundCheckObservation,
   model_installed~ : Bool = true,
+  installed_keyed_sources~ : (@checked.CheckedProgram) -> Bool,
 ) -> Result[String, LocalBoundCheckIssue] {
   let {
     publication_wire,
@@ -227,6 +228,7 @@ pub fn[I] project_local_bound_check(
         original_parameters=parameters,
         original_document=if kind == "program" { Some(document) } else { None },
         model_installed~,
+        installed_keyed_sources~,
         document_format=if format == @frontend.Yaml {
           @syntax.Yaml
         } else {
@@ -308,6 +310,7 @@ pub fn[I] project_local_bound_check(
             selector_namespace,
             source_namespace~,
             registered_mappings~,
+            installed_keyed_sources~,
             original_parameters=parameters,
             original_document=if kind == "program" {
               Some(document)

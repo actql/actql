@@ -90,6 +90,7 @@ test "Request original protected Source report retains independent supplied type
       supplied_text.length(),
       "corr:" + "c".repeat(32),
       None,
+      installed_keyed_sources=_ => true,
     )
     assert_true(physical_equal(child.check_outcome.unwrap(), original))
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -172,6 +173,7 @@ test "Request missing values keeps original Source inputs while fresh disclosure
         0,
         "corr:" + "c".repeat(32),
         None,
+        installed_keyed_sources=_ => true,
       )
       .unwrap()
       .unwrap()
@@ -206,6 +208,7 @@ test "Request missing values keeps original Source inputs while fresh disclosure
       0,
       "corr:" + "c".repeat(32),
       None,
+      installed_keyed_sources=_ => true,
     ).unwrap()
     is None,
   )
@@ -256,6 +259,7 @@ test "Request original supplied locations use the matching representation withou
         "corr:" + "c".repeat(32),
         None,
         original_parameters=body,
+        installed_keyed_sources=_ => true,
       )
     }
     let absent = project(None).unwrap().unwrap()
