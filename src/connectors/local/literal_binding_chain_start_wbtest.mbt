@@ -266,10 +266,13 @@ test "literal StringAgg chain peak coholds prior output and active full construc
     sequence, limits, measurement,
   ).unwrap()
   let quote = bounded_relation_chain_capacity(sequence, limits, measurement, []).unwrap()
-  let task = @execution.bind_generated_task_completion_inputs(
+  let completion = @execution.generated_task_completion_preparation(
     sequence,
     @execution.generated_sequence_owner(sequence),
     [],
+  ).unwrap()
+  let task = @execution.bind_generated_task_completion_inputs(
+    sequence, completion,
   ).unwrap()
   assert_true(@execution.bounded_literal_string_group_chain(task))
   let task_quote = bounded_relation_chain_capacity(task, limits, measurement, []).unwrap()

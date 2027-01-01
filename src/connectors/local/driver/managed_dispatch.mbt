@@ -926,13 +926,12 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     is Some(sequence) else {
     return Err(Configuration(InvalidLimits))
   }
-  guard @execution.bind_generated_task_completion_inputs(
+  guard @execution.generated_task_completion_preparation(
       sequence, owner, origins,
     )
-    is Some(sequence) else {
+    is Some(completion) else {
     return Err(Execution(ForeignCandidate))
   }
-  let completion = @execution.generated_completion_preparation(sequence)
   let provider = @local.local_module_managed_provider(
     installed.implementation,
     local_task_slot(installed, task),
@@ -2513,6 +2512,14 @@ pub fn[T] start_local_managed_dispatch(
               is Some(constrained) else {
               execution_finished.val = true
               return Err(Configuration(InputUnavailable))
+            }
+            guard @execution.bind_generated_task_completion_inputs(
+                constrained,
+                setup.completion,
+              )
+              is Some(constrained) else {
+              execution_finished.val = true
+              return Err(Execution(ForeignCandidate))
             }
             match @strategy.begin_task_execution_use(setup.run, execution) {
               Err(issue) => return Err(Execution(Physical(issue)))

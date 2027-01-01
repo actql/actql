@@ -136,17 +136,21 @@ fn completion_interval_input_origins(
 }
 
 ///|
-/// Retain the DAG's checked receiving slots for the selected Task and its
-/// physical provider. This does not narrow the authored sequence or its price.
+/// Lend the prepared Task's checked receiving slots to its physical
+/// provider after selection and pricing have used the original sequence.
 pub fn bind_generated_task_completion_inputs(
   generated : GeneratedSequence,
-  owner : @lower.BoundPrepared,
-  origins : ArrayView[TaskInputOrigin],
+  completion : CompletionPreparation,
 ) -> GeneratedSequence? {
-  guard physical_equal(generated_sequence_owner(generated), owner) else {
+  guard physical_equal(generated.sequence, completion.sequence) &&
+    physical_equal(generated.contracts, completion.contracts) &&
+    generated.retained_ids == completion.retained_ids else {
     return None
   }
-  Some({ ..generated, completion_scope: CheckedTaskInputs(origins), })
+  Some({
+    ..generated,
+    completion_scope: CheckedTaskInputs(completion.input_origins),
+  })
 }
 
 ///|
