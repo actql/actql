@@ -68,12 +68,7 @@ pub fn installed_unit_result_entry_limit(
     is Some(plan) else {
     return None
   }
-  let entries = plan.execution.rows.metadata_entries
-  if entries > 0 {
-    Some(entries)
-  } else {
-    None
-  }
+  plan.publication_entry_limits().map(limits => limits.0)
 }
 
 ///|

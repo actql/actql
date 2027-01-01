@@ -221,7 +221,14 @@ pub fn ClientLocalRequirements::publication_entry_limits(
   if !physical_equal(self.prepared, prepared) {
     return None
   }
-  let rows = self.capacity_plan.execution.rows
+  self.capacity_plan.publication_entry_limits()
+}
+
+///|
+fn ClientLocalCapacityPlan::publication_entry_limits(
+  self : Self,
+) -> (Int32, Int32)? {
+  let rows = self.execution.rows
   if rows.metadata_entries < 1 || rows.retained_entries < 1 {
     return None
   }

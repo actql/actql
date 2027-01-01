@@ -164,7 +164,7 @@ pub fn bind_client_serialization_input_read(
   }
   match
     @publication.bind_content_byte_input(encoder, rows, () => {
-      @execution.completed_output_available(input)
+      input_read.available()
     }) {
     Ok(_) => ()
     Err(issue) => return Err(Encoding(issue))

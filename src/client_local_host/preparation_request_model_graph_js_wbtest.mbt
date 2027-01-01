@@ -6035,7 +6035,11 @@ test "first Content operation borrows the checked Result without a Compute prefi
           count,
         )
         assert_true(borrowed.completion() is Some(_))
+        assert_true(borrowed.available())
         retire_during_observation.val = true
+        if count > 0 {
+          assert_false(borrowed.available())
+        }
         assert_true(borrowed.completion() is None)
         assert_false(borrowed.available())
         assert_true(@execution.completed_output_available(original))
