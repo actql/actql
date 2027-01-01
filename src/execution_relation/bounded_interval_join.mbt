@@ -863,15 +863,8 @@ pub fn start_bounded_interval_join(
   let live = Ref(true)
   let accepted = Ref(false)
   let port_preparation = match
-    start_trusted_output_preparation(
-      generated_completion_preparation(generated),
-      @pipeline.Step(step),
-      max_entries,
-      max_name_bytes,
-      Some([
-        trusted_output_fixed_relation_input(left),
-        trusted_output_fixed_relation_input(right),
-      ]),
+    start_binary_relation_output_preparation(
+      generated, step, left, right, max_entries, max_name_bytes,
     ) {
     Ok(value) => value
     Err(issue) => {

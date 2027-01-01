@@ -185,6 +185,33 @@ priv struct TrustedOutputPreparation {
 }
 
 ///|
+/// Bound binary operators supply the checked operands of one operation.
+/// Other declared inputs of the enclosing Unit are not part of this proof.
+fn start_binary_relation_output_preparation(
+  generated : GeneratedSequence,
+  step : Int32,
+  left : FixedRelationRead,
+  right : FixedRelationRead,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[TrustedOutputPreparation, TrustedOutputIssue] {
+  let owner = generated_sequence_owner(generated)
+  start_trusted_output_preparation(
+    completion_preparation_with_origins(
+      generated,
+      operation_completion_input_origins(owner, step),
+    ),
+    @pipeline.Step(step),
+    max_entries,
+    max_name_bytes,
+    Some([
+      trusted_output_fixed_relation_input(left),
+      trusted_output_fixed_relation_input(right),
+    ]),
+  )
+}
+
+///|
 fn start_trusted_output_preparation(
   generated : CompletionPreparation,
   target : @pipeline.Target,

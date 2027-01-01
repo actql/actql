@@ -831,22 +831,9 @@ pub fn start_bounded_join(
   let rows : Ref[AdmittedOutputRows?] = Ref(None)
   let live = Ref(true)
   let accepted = Ref(false)
-  // The bounded Join binds its original operation ports above. A fused
-  // prefix can leave other inputs in the enclosing Stage.
-  let completion = completion_preparation_with_origins(
-    generated,
-    operation_completion_input_origins(owner, step),
-  )
   let port_preparation = match
-    start_trusted_output_preparation(
-      completion,
-      @pipeline.Step(step),
-      max_entries,
-      max_name_bytes,
-      Some([
-        trusted_output_fixed_relation_input(left),
-        trusted_output_fixed_relation_input(right),
-      ]),
+    start_binary_relation_output_preparation(
+      generated, step, left, right, max_entries, max_name_bytes,
     ) {
     Ok(value) => value
     Err(issue) => {
