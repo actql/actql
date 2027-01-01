@@ -5862,7 +5862,7 @@ async function runPhase() {
     const checked = await client.check(original, {kind: 'program', scope: 'bound_input'});
     requireAdoptedModelCheck(checked, journal, phase === 'check-http-selected');
     assert.equal(physicalStarts, 0);
-    console.log(JSON.stringify({runnable: checked.report.runnable, physicalStarts}));
+    console.log(JSON.stringify({verdict: checked.report.verdict, runnable: checked.report.runnable, physicalStarts}));
     return;
   }
   if (phase === 'check-unselected-execution') {
@@ -7046,7 +7046,11 @@ async function checkProjectModelHttpParity() {
       assert.deepEqual(sdk.runnable, checked.report.runnable);
       assert.deepEqual({physicalStarts: sdk.physicalStarts, requests, modelSends, restGets},
         {physicalStarts: 0, requests: 0, modelSends: 0, restGets: 0});
-      report.push({case: phase, sourceSha, cli: checked.report.runnable, sdk, modelSends, restGets});
+      const evidence = {case: phase, sourceSha,
+        cli: {verdict: checked.report.verdict, runnable: checked.report.runnable},
+        sdk, modelSends, restGets, requests, runs: 0};
+      report.push(evidence);
+      console.log(JSON.stringify(evidence));
     }
   } finally {
     provider.closeAllConnections();
