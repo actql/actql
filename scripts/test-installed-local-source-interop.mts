@@ -20,7 +20,7 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {nativeCapacityRunRecords} from './fixtures/native-capacity-failed-run.mjs';
 import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
-import {readCommittedRunSourceEvidence} from './fixtures/two-source-public-query.mjs';
+import {assertUnobservedSourcePlan, readCommittedRunSourceEvidence} from './fixtures/two-source-public-query.mjs';
 import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
@@ -1811,7 +1811,7 @@ async function checkHttpsSourceReplay() {
     const local = child(['--input-type=module', '-e', sdkOperation, root, 'explain-source', program],
       consumer, env, 'sdk-explain-source');
     assert.deepEqual(JSON.parse(local.stdout), planned.explanation);
-    assert.equal(planned.explanation.plan.provider_io, 0);
+    assertUnobservedSourcePlan(planned.explanation.plan);
     const native = child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
       'explain', '--format', 'aql-json', '--program-file', basename(program), '--explanation-json'],
     root, env, 'cli-explain-source');
@@ -1821,7 +1821,7 @@ async function checkHttpsSourceReplay() {
     assert.equal(nativeExplanation.plan.compiled_plan_cid, compiledPlanCid);
     const operators = (steps: readonly {operator: string | null}[]) => steps.map(step => step.operator);
     const logicalOperators = operators(planned.explanation.plan.logical_map.steps);
-    assert.equal(nativeExplanation.plan.provider_io, 0);
+    assertUnobservedSourcePlan(nativeExplanation.plan);
     assert.deepEqual(operators(nativeExplanation.plan.logical_map.steps), logicalOperators);
     assert(logicalOperators.includes('join'));
     choices = staticSourceChoices(planned.explanation);
@@ -2878,7 +2878,7 @@ async function checkInstalledProjectQuery(
       assert(choices.every(item => typeof item.reason === 'string'));
       assert.deepEqual(choices.map(item => item.view?.resource).sort(), ['orders', 'payments']);
       explainedSources = choices;
-      for (const result of [cliExplanation, sdkExplanation]) assert.equal(result.plan.provider_io, 0);
+      for (const result of [cliExplanation, sdkExplanation]) assertUnobservedSourcePlan(result.plan);
       const journal = new DatabaseSync(join(directory, localSqliteFormat.storeLocation.stateDirectory,
         localSqliteFormat.storeLocation.journalDatabaseFile), {readOnly: true});
       try {
@@ -3726,10 +3726,10 @@ async function checkLocalSourceRegistrationVisibility() {
         'explain', '--format', 'sql', '--program-file', 'constant.sql'];
       const text = child(args, standalone, env, 'standalone-explain-text');
       assert.match(text.stdout, /Run: not started by EXPLAIN\nProvider I\/O: 0/u);
-      const {version: planVersion, provider_io, compiled_plan_cid, logical_map} =
-        JSON.parse(child([...args, '--json'], standalone, env, 'standalone-explain-json').stdout);
+      const plan = JSON.parse(child([...args, '--json'], standalone, env, 'standalone-explain-json').stdout);
+      const {version: planVersion, provider_io, compiled_plan_cid, logical_map} = plan;
       assert.equal(planVersion, 'actql-plan-view/0.1');
-      assert.equal(provider_io, 0);
+      assertUnobservedSourcePlan(plan);
       assert.match(compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
       assert.deepEqual(logical_map.steps.map((step: {operator: string}) => step.operator),
         ['values', 'derive', 'select']);
@@ -7469,7 +7469,7 @@ async function checkAdoptedCsvExplanation(root: string, origin: string, key: str
     choices = staticSourceChoices(planned);
     compiledPlanCid = planned.plan.compiled_plan_cid;
     for (const result of [planned, local.value, https.value]) {
-      assert.equal(result.plan.provider_io, 0);
+      assertUnobservedSourcePlan(result.plan);
       assert.equal(result.plan.compiled_plan_cid, planned.plan.compiled_plan_cid);
       assert.deepEqual(result.plan.logical_map, planned.plan.logical_map);
       assert.deepEqual(staticSourceChoices(result), choices);

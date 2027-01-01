@@ -33,7 +33,7 @@ import {nativeFiniteGraphConstructionCapacity, nativeFixtureContractCid}
 import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, selectFixtureCompute, writeFiniteValuesOperatorFixture} from
   '../../../../scripts/test-native-local-source-result.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
-import {readCommittedRunSourceEvidence} from '../../../../scripts/fixtures/two-source-public-query.mjs';
+import {assertUnobservedSourcePlan, readCommittedRunSourceEvidence} from '../../../../scripts/fixtures/two-source-public-query.mjs';
 import {fileRowsReachedJoin, observeDuckDbCompute} from './duckdb-compute-observation.fixture.mjs';
 import {calendarModelContentFilename, calendarModelDataPolicy, calendarModelSerialization, calendarSourceSite,
   connectorId, internalCalendarDeclaration, listPath, resource, type CalendarModelSnapshot}
@@ -1541,14 +1541,14 @@ if (process.argv[2] === modelColdMode) {
         const explained: Awaited<ReturnType<Client['explain']>> =
           await client.explain(document, {kind: 'program', format: 'json'});
         assert(explained.plan.version === 'actql-plan-view/0.1');
-        assert.equal(explained.plan.provider_io, 0);
+        assertUnobservedSourcePlan(explained.plan);
         assert.equal(explained.plan.compiled_plan_cid, cliExplanation.plan.compiled_plan_cid);
         assert.deepEqual(explained.plan.logical_map, cliExplanation.plan.logical_map);
         assert.deepEqual(explained.context.items.filter(item => item.kind === 'source'),
           cliExplanation.context.items.filter(item => item.kind === 'source'));
       } finally { await host.close(); }
     }
-    assert.equal(cliExplanation.plan.provider_io, 0);
+    assertUnobservedSourcePlan(cliExplanation.plan);
     const [source, extra] = cliExplanation.context.items.filter(item => item.kind === 'source');
     assert(source && extra === undefined);
     // The adopted paginated reader supplies all rows. It does not implement

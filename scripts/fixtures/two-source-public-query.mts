@@ -14,6 +14,7 @@ import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import type {FixtureConnection, PublicQuerySuccess} from './public-query-input.mjs';
 import type {ServerOptions} from 'node:https';
 import type {Client, NodeConnectionOptions, RunReference} from '@actql/node';
+import type {WirePlanView} from '../../packages/client-wire/interactive-control.generated.js';
 import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {AdoptedDuckDbSources} from './native-duckdb-query-adoption.mjs';
 
@@ -182,6 +183,13 @@ type CommittedSourceEvidence = {
   source_ref: string; source_contract_cid: string; source_evidence_cid: string; snapshot_ref: string;
   input_logical_cid: string; schema_evidence_cid: string; completeness: string;
 };
+
+export function assertUnobservedSourcePlan(plan: Pick<WirePlanView, 'observation' | 'provider_io' | 'quantities'>) {
+  assert.equal(plan.observation, 'static');
+  assert.equal(plan.provider_io, 0);
+  assert.deepEqual(plan.quantities.filter(quantity => quantity.unit === 'work'),
+    [{kind: 'unknown', reason: 'not_observed', unit: 'work'}]);
+}
 
 export function readCommittedRunSourceEvidence(directory: string, definitionCid: string,
     databasePaths: readonly string[]): CommittedSourceEvidence[] {
