@@ -579,7 +579,14 @@ fn NativeClientMockModelWork::original_model_execution_driver(
               },
               operation_issue,
             )
-            driven.bind(refusal => {
+            driven
+            .map_err(issue => {
+              self.finish_cancelled_native_model_turn(
+                operation, observe_terminal, model_issue, operation_issue,
+              )
+              issue
+            })
+            .bind(refusal => {
               self.finish_returned_model_dispatch(
                 refusal, observe_terminal, model_issue,
               )
@@ -604,7 +611,14 @@ fn NativeClientMockModelWork::original_model_execution_driver(
   (task, ports) => {
     driver(task, ports).map(advance => {
       quantum => {
-        advance(quantum).bind(progress => {
+        advance(quantum)
+        .map_err(issue => {
+          self.finish_cancelled_native_model_turn(
+            operation, observe_terminal, model_issue, operation_issue,
+          )
+          issue
+        })
+        .bind(progress => {
           if progress is @local.ModelComplete &&
             (
               self.resumption is None ||
@@ -650,20 +664,125 @@ fn NativeClientMockModelWork::original_model_execution_driver(
 }
 
 ///|
-/// Retire the original Core attempt after the port has returned an unsent
-/// call. The scheduler's terminal writer still checks the Run and its Store.
 fn NativeClientMockModelWork::stop_unsent_model_execution(
+  self : Self,
+  observe_terminal : () -> Unit,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  if self.active is Some(active) && @infer.execution_stopped(active) {
+    return Ok(())
+  }
+  self.observe_returned_model_stop(observe_terminal)
+}
+
+///|
+/// Let Core observe the stop after its original transport returns. The
+/// terminal writer still checks the same Run, evidence and Store.
+fn NativeClientMockModelWork::observe_returned_model_stop(
   self : Self,
   observe_terminal : () -> Unit,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.active is Some(active) else { return Err(ForeignOriginal) }
   if @infer.execution_stopped(active) {
+    observe_terminal()
     return Ok(())
   }
   @infer.cancel(active) |> ignore
   @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS)
   .map(_ => if @infer.execution_stopped(active) { observe_terminal() })
   .map_err(issue => Model(issue))
+}
+
+///|
+/// A cancellation may fence the next Native poll before the Client reports
+/// a response. Return that entered Client while its Work still owns the
+/// evidence, then use the same Model stop as the cooperative transport.
+fn NativeClientMockModelWork::finish_cancelled_native_model_turn(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  observe_terminal : () -> Unit,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+) -> Unit {
+  guard self.provider_role is PortableHttp(http) &&
+    http.installation.cooperative is None &&
+    self.resumption
+    is Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), connection, }) else {
+    return
+  }
+  let returned = self.with_scheduled_model_original_read(
+    operation,
+    () => {
+      let at = (self.current_time)()
+      guard !(self.host_decision_current is Some(current) && !current()) &&
+        self.active is Some(active) &&
+        !@infer.execution_stopped(active) &&
+        self.original_model_http_call(Some(http.installation.runtime))
+        is Ok(call) &&
+        call.started &&
+        !call.advancing &&
+        !call.stop_scope_pending &&
+        call.response is None &&
+        call.raw is None &&
+        call.raw_store is None &&
+        call.outcome is (None | Some(@model.PhysicalUnknown(_))) else {
+        return Ok(false)
+      }
+      let original = self.capture.with_current_adoption_material_in_original_read((
+          host,
+          material,
+          operations,
+        ) => {
+          let journal = host.journal
+          guard self.capture.operation_scope(
+              host,
+              material,
+              self.principal,
+              connection,
+            )
+            is Ok(scope) &&
+            scope == @host.client_request_authority_scope_cid(self.request) &&
+            self.current_model_execution_account(host, material) is Ok(_) else {
+            return Err(Journal(AuthorizationDenied))
+          }
+          match journal.retained(self.request, reads=Some(operations.reads)) {
+            Ok(Some(run)) if run.cancellation_requested() &&
+              self.matches_model_call_journal_run(run) &&
+              claim.owns_recorded_model_response(run, at) =>
+              journal
+              .confirmed_save_cancellation(
+                run,
+                self.namespace_id,
+                operations.reads,
+              )
+              .map(_ => true)
+              .map_err(issue => Journal(issue))
+            Ok(_) => Ok(false)
+            Err(issue) => Err(Journal(issue))
+          }
+        },
+      )
+      original
+      .map_err(issue => model_issue(Original(issue)))
+      .bind(cancelled => {
+        if !cancelled {
+          return Ok(false)
+        }
+        call.cancelled = true
+        if call.outcome is None {
+          call.observe_unknown()
+        }
+        call
+        .retire_client_in_original_cleanup_read()
+        .map(_ => true)
+        .map_err(issue => model_issue(Transport(issue)))
+      })
+    },
+    operation_issue,
+  )
+  if returned is Ok(true) {
+    self.observe_returned_model_stop(observe_terminal).map_err(model_issue)
+    |> ignore
+  }
 }
 
 ///|
