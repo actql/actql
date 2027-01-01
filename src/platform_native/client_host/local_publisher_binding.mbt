@@ -323,10 +323,7 @@ fn NativeLocalPublisherBinding::current_in_mode(
     !(selected() is Ok(body) && body == self.file.body) {
     return false
   }
-  guard self.store.custody_location() is Ok((target, device, inode)) &&
-    installed_publication_binding(self.namespace_id, target, device, inode)
-    is Ok(binding) &&
-    binding == self.store_binding else {
+  if !self.store_custody_matches() {
     return false
   }
   // Read only this original Run. The transaction/target reader retain their
@@ -350,6 +347,14 @@ fn NativeLocalPublisherBinding::current_in_mode(
     return false
   }
   @host.client_local_adopted_current_account(material, host.database) is Ok(_)
+}
+
+///|
+fn NativeLocalPublisherBinding::store_custody_matches(self : Self) -> Bool {
+  self.store.custody_location() is Ok((target, device, inode)) &&
+  installed_publication_binding(self.namespace_id, target, device, inode)
+  is Ok(binding) &&
+  binding == self.store_binding
 }
 
 ///|

@@ -358,7 +358,12 @@ async fn installed_acquisition_rows(
           Err(
             (
               failure.issue(),
-              failure.failed_acquisition.bind(original => original.failure),
+              failure.failed_acquisition.bind(original => {
+                match original.exit {
+                  ReturnedSourceFailure(_, diagnostic, _) => diagnostic
+                  ObserveSourceCancellation => None
+                }
+              }),
             ),
           )
         }

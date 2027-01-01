@@ -200,7 +200,7 @@ test "definitive scalar value refusals retain the started Values Run" {
         ),
       ),
     )
-    guard failure.failed_start is Some(start) else {
+    guard failure.failed_start is Some(FirstValuesStart(start)) else {
       fail("The scalar value refusal must retain the original Start")
     }
     assert_eq(
@@ -696,7 +696,7 @@ test "Native Local Values returns the original failed start at the scalar work b
   assert_true(
     failure.issue is Execution(Driver(Configuration(Execution(InputLimit)))),
   )
-  guard failure.failed_start is Some(start) else {
+  guard failure.failed_start is Some(FirstValuesStart(start)) else {
     fail("the input limit must retain the original Start")
   }
   assert_eq(

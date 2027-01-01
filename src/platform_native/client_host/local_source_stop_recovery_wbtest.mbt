@@ -79,7 +79,7 @@ test "cancellation while failed Source cleanup is pending retains the original f
   )
 
   acknowledged.val = true
-  return_work().unwrap()
+  assert_true(return_work().unwrap() is None)
   assert_true(file.failure is None)
   assert_false(
     @remote_output.native_remote_standard_input_failure_cleanup_pending(cleanup),
@@ -101,6 +101,6 @@ test "cancellation while failed Source cleanup is pending retains the original f
   )
   .unwrap()
   |> ignore
-  return_work().unwrap()
+  assert_true(return_work().unwrap() is None)
   assert_true(observe() is Ok(Cancelled))
 }

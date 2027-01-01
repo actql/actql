@@ -513,12 +513,29 @@ pub fn admit_native_local_source_read_failure(
 }
 
 ///|
+// Classify the original execution separately from its public diagnostic.
+// An unresolved external result can outlive the return of the local Work.
+priv enum NativeReturnedWorkOutcome {
+  ConfirmedWorkFailure
+  ExternalOutcomeUnconfirmed
+}
+
+///|
+priv enum NativeSourceWorkExit {
+  ReturnedSourceFailure(
+    NativeReturnedWorkOutcome,
+    NativeLocalSourceReadFailure?,
+    NativeLocalValuesTerminalFailure?,
+  )
+  ObserveSourceCancellation
+}
+
+///|
 priv struct NativeLocalFailedSourceWork {
   start : NativeValuesWorkStart
   managed : @local.ClientInstalledManagedRun
-  failure : NativeLocalSourceReadFailure?
+  exit : NativeSourceWorkExit
   placed : Bool
-  cancel_only : Bool
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ]
@@ -543,7 +560,7 @@ struct NativeLocalSourceAcquisitionFailure {
   finish : (
     Result[Unit, @local.ClientInstalledManagedRunIssue],
     NativeReturnedSourceTerminal,
-  ) -> Bool
+  ) -> Result[NativeStoppedRun?, NativeLocalAdoptionIssue]
 }
 
 ///|
@@ -561,7 +578,7 @@ fn NativeLocalFileRun::defer_acknowledged_file_model_cancellation(
   guard self.acquisition_failure is Some(failure) else {
     return operation.defer_file_model_terminal(Ok(terminal))
   }
-  guard failure.source.cancel_only &&
+  guard failure.source.exit is ObserveSourceCancellation &&
     failure.managed_return is None &&
     failure.terminal is ObserveSourceStop &&
     operation.receiver.run_stop_after_return is None &&
@@ -596,24 +613,16 @@ fn retire_late_source_acquisition(
 }
 
 ///|
-fn finish_late_source_acquisition(
-  pending : NativeLocalSourceAcquisitionFailure?,
-  clear : () -> Unit,
-) -> Bool {
-  guard pending is Some(failure) else { return true }
-  guard failure.managed_return is Some(returned) &&
-    (failure.finish)(returned, failure.terminal) else {
-    return false
+fn finish_original_local_source_failure(
+  file : NativeLocalFileRun,
+) -> Result[NativeStoppedRun?, NativeLocalAdoptionIssue] {
+  guard file.acquisition_failure is Some(failure) else { return Ok(None) }
+  guard failure.managed_return is Some(returned) else {
+    return Err(OriginalResourceScopePending)
   }
-  clear()
-  true
-}
-
-///|
-/// The caller has returned the execution scope and still holds the Store.
-fn finish_original_local_source_failure(file : NativeLocalFileRun) -> Bool {
-  finish_late_source_acquisition(file.acquisition_failure, () => {
+  (failure.finish)(returned, failure.terminal).map(observed => {
     file.acquisition_failure = None
+    observed
   })
 }
 
@@ -658,14 +667,13 @@ fn NativeLocalStoreOperation::defer_late_source_failure(
   now : () -> String,
   model_reads~ : NativeLocalModelReadOwnership?,
   returned_models~ : NativeReturnedWorkModelScopes?,
-  values_failure~ : NativeLocalValuesTerminalFailure? = None,
   observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> NativeLocalSourceAcquisitionFailure {
   let capture = operation.receiver.capture
-  let mut transaction_unconfirmed = false
+  let mut transaction_unconfirmed = None
   let finish = (returned, terminal) => {
-    if transaction_unconfirmed {
-      return false
+    if transaction_unconfirmed is Some(issue) {
+      return Err(issue)
     }
     let recorded = operation.with_returned_business_stop_read(() => {
       capture
@@ -680,35 +688,37 @@ fn NativeLocalStoreOperation::defer_late_source_failure(
         if terminal is AcknowledgedModelStop(terminal) {
           return terminal
             .retain_in_original_read(source.returned_source_credentials)
-            .map(_ => ())
+            .map(_ => None)
         }
-        if source.cancel_only {
-          capture
-          .finish_returned_source_cancellation(
-            source, publisher, reference, compiled,
-          )
-          .map(_ => ())
-        } else {
-          capture.finish_returned_run_in_original_read(
-            source.start,
-            publisher,
-            reference,
-            compiled,
-            now(),
-            source_failure=source.failure,
-            values_failure~,
-            returned_models~,
-            observe_capacity_failure~,
-            returned_source_credentials=source.returned_source_credentials,
-          )
+        match source.exit {
+          ObserveSourceCancellation =>
+            capture
+            .finish_returned_source_cancellation(
+              source, publisher, reference, compiled,
+            )
+            .map(_ => None)
+          ReturnedSourceFailure(outcome, diagnostic, values_failure) =>
+            capture.finish_returned_run_in_original_read(
+              source.start,
+              publisher,
+              reference,
+              compiled,
+              now(),
+              outcome~,
+              source_failure=diagnostic,
+              values_failure~,
+              returned_models~,
+              observe_capacity_failure~,
+              returned_source_credentials=source.returned_source_credentials,
+            )
         }
       })
       .bind(result => result)
     })
     if recorded is Err(issue) && issue.requires_transaction_reconciliation() {
-      transaction_unconfirmed = true
+      transaction_unconfirmed = Some(issue)
     }
-    recorded is Ok(_)
+    recorded
   }
   {
     source,
@@ -740,20 +750,13 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
   NativeLocalValuesExecutionPublicationIssue,
 ] {
   let capacity = original_publication_capacity_failure(primary)
-  let (
-    start,
-    execution_unknown,
-    park,
-    source_failure,
-    values_failure,
-    credentials,
-  ) = match stopped {
+  let (start, outcome, park, source_failure, values_failure, credentials) = match
+    stopped {
     StoppedSource(source, returned, requested) => {
       guard finish_stopped_source_execution(operation, source.managed, returned) else {
         return Err(primary)
       }
-      let unknown = source_provider_outcome_unresolved(source.failure)
-      if source.cancel_only && !unknown {
+      guard source.exit is ReturnedSourceFailure(outcome, diagnostic, values) else {
         return match
           self.finish_returned_source_cancellation(
             source, publisher, reference, compiled,
@@ -764,7 +767,7 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
           Err(_) | Ok(None) => Err(primary)
         }
       }
-      if requested && !unknown {
+      if requested && outcome is ConfirmedWorkFailure {
         return self
           .finish_original_pure_cancelled(
             publisher,
@@ -777,18 +780,33 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
       guard source.start is FirstValuesStart(first) else { return Err(primary) }
       (
         first,
-        unknown,
+        outcome,
         None,
-        source.failure,
-        capacity,
+        diagnostic,
+        match capacity {
+          Some(_) => capacity
+          None => values
+        },
         source.returned_source_credentials,
       )
     }
     StoppedExecution(start, failure, _) =>
-      (start, false, None, None, Some(failure), [])
-    PendingCarrier(start, _) => (start, true, None, None, None, [])
+      (start, ConfirmedWorkFailure, None, None, Some(failure), [])
+    PendingCarrier(start, _) =>
+      (start, ExternalOutcomeUnconfirmed, None, None, None, [])
     DebugStop(start, park, interrupted) =>
-      (start, interrupted, Some(park), None, None, [])
+      (
+        start,
+        if interrupted {
+          ExternalOutcomeUnconfirmed
+        } else {
+          ConfirmedWorkFailure
+        },
+        Some(park),
+        None,
+        None,
+        [],
+      )
   }
   match
     self
@@ -798,7 +816,7 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
       reference,
       @host.client_compiled_run_result_names(compiled),
       now(),
-      execution_unknown~,
+      outcome~,
       source_failure~,
       values_failure~,
       stopped_debug_park=park,
@@ -828,7 +846,7 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
     }
     // Only a confirmed return permits reconciliation against a peer's
     // accepted cancellation. Preserve pending Carrier and debug ownership.
-    Err(Journal(CustodyLost)) if !execution_unknown && park is None =>
+    Err(Journal(CustodyLost)) if outcome is ConfirmedWorkFailure && park is None =>
       match
         self.finish_original_pure_cancelled(
           publisher,
@@ -864,22 +882,28 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
   compiled : @host.ClientCompiledRun,
   now : String,
   returned_models~ : NativeReturnedWorkModelScopes?,
+  outcome~ : NativeReturnedWorkOutcome,
   source_failure~ : NativeLocalSourceReadFailure? = None,
   values_failure~ : NativeLocalValuesTerminalFailure? = None,
   observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[NativeStoppedRun?, NativeLocalAdoptionIssue] {
   let observation = match start {
     FirstValuesStart(first) =>
-      self.observe_returned_run_in_original_read(first, publisher, reference)
+      self.observe_returned_run_in_original_read(
+        first,
+        publisher,
+        reference,
+        outcome~,
+      )
     ResumedModelValuesStart(_) => Ok(Failed)
     ResumedTargetReadValuesStart(_) => Err(Journal(CustodyLost))
   }
-  let execution_unknown = source_provider_outcome_unresolved(source_failure)
+  let execution_unknown = outcome is ExternalOutcomeUnconfirmed
   match observation {
-    Ok(AlreadyTerminal) => Ok(())
+    Ok(AlreadyTerminal) => Ok(None)
     Ok(Cancelled) if !execution_unknown =>
       self
       .finish_cancelled_local_values_in_original_read(
@@ -888,7 +912,7 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
         compiled,
         returned_source_credentials~,
       )
-      .map(_ => ())
+      .map(_ => None)
     Ok(Failed | Cancelled) =>
       self
       .retain_original_work_failure_in_original_read(
@@ -897,16 +921,21 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
         reference,
         @host.client_compiled_run_result_names(compiled),
         now,
-        execution_unknown~,
+        outcome~,
         source_failure~,
         values_failure~,
         returned_models=if execution_unknown { None } else { returned_models },
         returned_source_credentials~,
       )
       .map(observation => {
-        if observation is RecordedWorkFailure(saved) &&
-          observe_capacity_failure is Some(observe) {
-          observe(saved)
+        match observation {
+          RecordedWorkFailure(saved) => {
+            if observe_capacity_failure is Some(observe) {
+              observe(saved)
+            }
+            Some(ReturnedUnpublished(saved))
+          }
+          RecordedWorkFailureWithoutRead | PreservedModelUnknown => None
         }
       })
     Err(issue) => Err(issue)
@@ -924,7 +953,7 @@ fn NativeLocalJournalCapture::finish_returned_source_cancellation(
   compiled : @host.ClientCompiledRun,
 ) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
   guard source.start is FirstValuesStart(first) &&
-    !source_provider_outcome_unresolved(source.failure) else {
+    source.exit is ObserveSourceCancellation else {
     return Err(Journal(CustodyLost))
   }
   self
@@ -951,6 +980,7 @@ fn NativeLocalJournalCapture::observe_returned_run_in_original_read(
   start : NativeClientWorkFirstStart,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
+  outcome~ : NativeReturnedWorkOutcome = ExternalOutcomeUnconfirmed,
 ) -> Result[NativeReturnedRun, NativeLocalAdoptionIssue] {
   self.with_original_journal_queries((host, queries) => {
     let journal = host.journal
@@ -958,11 +988,15 @@ fn NativeLocalJournalCapture::observe_returned_run_in_original_read(
     self
     .current_original_adoption_material(host, queries)
     .bind(material => {
-      guard publisher.authority.current_with_material_for(
-        journal,
-        start.request,
-        material,
-      ) else {
+      guard (
+          outcome is ConfirmedWorkFailure &&
+          self.owns_returned_work_record(publisher, FirstValuesStart(start))
+        ) ||
+        publisher.authority.current_with_material_for(
+          journal,
+          start.request,
+          material,
+        ) else {
         return Err(Journal(AuthorizationDenied))
       }
       queries.with_original_journal_snapshot(reads, () => {
@@ -1009,7 +1043,7 @@ fn NativeClientRunJournal::observe_returned_run(
 }
 
 ///|
-priv enum NativeReturnedModelFailure {
+priv enum NativeReturnedWorkFailure {
   ValuesRefusal(NativeLocalValuesTerminalFailure)
   SourceRefusal(NativeLocalSourceReadFailure)
   EffectRefusal(
@@ -1026,15 +1060,15 @@ priv enum NativeReturnedModelFailure {
 ///|
 /// Record after the original cleanup returns the Work, Request and Read.
 /// The same original Store Write decides eligibility for every diagnostic.
-fn NativeLocalJournalCapture::defer_returned_model_work_failure(
+fn NativeLocalJournalCapture::defer_returned_work_failure(
   self : Self,
   operation : NativeLocalStoreOperation,
   start : NativeValuesWorkStart,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   names : Array[String],
-  returned : NativeReturnedWorkModelScopes,
-  reason : NativeReturnedModelFailure,
+  returned : NativeReturnedWorkModelScopes?,
+  reason : NativeReturnedWorkFailure,
   clock : () -> String,
   observe : ((NativeClientSavedRunState) -> Unit)?,
   credentials : Array[@credential_resource.NativeReturnedSourceReadGrant],
@@ -1061,6 +1095,7 @@ fn NativeLocalJournalCapture::defer_returned_model_work_failure(
           reference,
           names,
           clock(),
+          outcome=ConfirmedWorkFailure,
           values_failure=values,
           source_failure=source,
           effect_failure=effect,
@@ -1071,7 +1106,7 @@ fn NativeLocalJournalCapture::defer_returned_model_work_failure(
             native_local_effect_dependency_inventory_detail(issue) +
             "]"
           }),
-          returned_models=Some(returned),
+          returned_models=returned,
           returned_source_credentials=credentials,
         )
       })
@@ -1081,7 +1116,7 @@ fn NativeLocalJournalCapture::defer_returned_model_work_failure(
     }
     saved.map(observation => {
       match observation {
-        PreservedModelUnknown => None
+        RecordedWorkFailureWithoutRead | PreservedModelUnknown => None
         RecordedWorkFailure(state) => {
           if observe is Some(present) {
             present(state)
@@ -1097,7 +1132,31 @@ fn NativeLocalJournalCapture::defer_returned_model_work_failure(
 ///|
 priv enum NativeWorkFailureObservation {
   RecordedWorkFailure(NativeClientSavedRunState)
+  RecordedWorkFailureWithoutRead
   PreservedModelUnknown
+}
+
+///|
+// Use the already admitted Work and Store authority only for its own stop
+// record. Observing a Model terminal from history is not a returned loan.
+fn NativeLocalJournalCapture::owns_returned_work_record(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  start : NativeValuesWorkStart,
+) -> Bool {
+  guard !(start is FirstValuesStart({ origin: ObservedModelTerminal, .. })) &&
+    self.opening is JournalAcquired(host) &&
+    physical_equal(publisher.authority.host, host) &&
+    physical_equal(start.journal(), host.journal) &&
+    publisher.authority.capture is Some(capture) &&
+    physical_equal(capture, self) &&
+    @host.client_request_identity_relation(start.request(), publisher.request)
+    is SameRequest &&
+    publisher.original_publisher_journal_operation() is Ok(_) else {
+    return false
+  }
+  self.check_original_read_lifetime() is Ok(_) &&
+  publisher.store_custody_matches()
 }
 
 ///|
@@ -1111,7 +1170,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   result_names : Array[String],
   observed_at : String,
   returned_models~ : NativeReturnedWorkModelScopes?,
-  execution_unknown~ : Bool = false,
+  outcome~ : NativeReturnedWorkOutcome,
   stopped_debug_park~ : @host.ClientDebugPark? = None,
   failure_message~ : String? = None,
   values_failure~ : NativeLocalValuesTerminalFailure? = None,
@@ -1125,6 +1184,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
 ) -> Result[NativeWorkFailureObservation, NativeLocalAdoptionIssue] {
+  let execution_unknown = outcome is ExternalOutcomeUnconfirmed
   let max_wire = 65536
   let max_nodes = 8192
   let max_depth = 64
@@ -1148,11 +1208,17 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
         ..publisher,
         authority: { ..publisher.authority, material: Some(material), },
       }
+      let returned_work = outcome is ConfirmedWorkFailure &&
+        stopped_debug_park is None &&
+        self.owns_returned_work_record(publisher, start)
       journal
       .transaction_with_reads(
         () => {
           journal.invalidate_operation_record()
           let current = () => {
+            if returned_work {
+              return self.owns_returned_work_record(publisher, start)
+            }
             publisher.current_in_owned_transaction() &&
             self.operation_account(host, material, {
               principal: publisher.authority.principal,
@@ -1590,7 +1656,17 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
         .map_err(issue => PublicationObservation(issue))
         .map(_ => saved)
       })
-      .map_err(issue => Journal(issue))
+      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+      .map(observation => {
+        if observation is RecordedWorkFailure(_) && returned_work {
+          // This decision is for the reply after the terminal CAS.
+          let read = { ..publisher.authority, purpose: ReadRunMaterials, }
+          if !read.current_with_material_for(journal, start.request(), material) {
+            return RecordedWorkFailureWithoutRead
+          }
+        }
+        observation
+      })
     }
     if stopped_http_entry is Some({ receipt: Some(_), .. }) {
       self.with_borrowed_journal_queries(() => Err(Journal(CustodyLost)), (
@@ -1613,10 +1689,11 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
 fn require_retained_work_failure(
   observation : NativeWorkFailureObservation,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
-  guard observation is RecordedWorkFailure(state) else {
-    return Err(Journal(CustodyLost))
+  match observation {
+    RecordedWorkFailure(state) => Ok(state)
+    RecordedWorkFailureWithoutRead => Err(Journal(AuthorizationDenied))
+    PreservedModelUnknown => Err(Journal(CustodyLost))
   }
-  Ok(state)
 }
 
 ///|
@@ -2166,13 +2243,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       (None, Some(refusal)) => EffectModelDispatchRefusal(self.first, refusal)
       _ => EffectRefusal(self.first, effect_failure, inventory_failure)
     }
-    if journal.defer_returned_model_work_failure(
+    if journal.defer_returned_work_failure(
         operation,
         start,
         publisher,
         reference,
         names,
-        scopes,
+        Some(scopes),
         reason,
         ports.clock,
         None,
@@ -2206,7 +2283,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     reference,
     names,
     at,
-    execution_unknown~,
+    outcome=if execution_unknown {
+      ExternalOutcomeUnconfirmed
+    } else {
+      ConfirmedWorkFailure
+    },
     effect_failure~,
     failure_message=if execution_unknown {
       None

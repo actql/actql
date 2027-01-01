@@ -295,7 +295,7 @@ fn InstalledLocalSubmission::close_publication(
 ///|
 fn InstalledLocalSubmission::close_work(
   self : Self,
-) -> Result[Unit, InstalledLocalSubmissionIssue] {
+) -> Result[@installed_host.NativeStoppedRun?, InstalledLocalSubmissionIssue] {
   try {
     if self.publication_store.operation is Some(operation) {
       require_installed_local_submission(
@@ -362,7 +362,10 @@ fn InstalledLocalSubmission::close_work(
         }
       },
       PublicationUnavailable,
-    ).map(_ => self.file.retire_declarations())
+    ).map(stopped => {
+      self.file.retire_declarations()
+      stopped
+    })
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }

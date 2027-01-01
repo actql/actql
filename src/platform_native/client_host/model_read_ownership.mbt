@@ -368,7 +368,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
   }
   let start = match (failure.model_start, failure.failed_start) {
     (Some(start), _) => start
-    (None, Some(start)) if refused is None => FirstValuesStart(start)
+    (None, Some(start)) if refused is None => start
     _ => return Ok(NoModelInputRefusal)
   }
   if refused is None {
@@ -376,20 +376,9 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     // not a terminal failure. A scheduled Content refusal additionally
     // needs the original unpublished holding returned before saving.
     let terminal = match failure.issue {
-      Execution(
-        ModelApprovalPending(_)
-        | Fenced
-        | Driver(
-          Execution(
-            Stopped
-            | ForeignCapture
-            | ForeignCandidate
-            | ActivationNotAuthorized,
-          ),
-        ),
-      ) => return Ok(NoModelInputRefusal)
-      Execution(_) | Export(_) =>
-        original_values_terminal_failure(failure.issue)
+      Execution(_) if failure.failed_start is Some(_) =>
+        confirmed_values_work_diagnostic(failure.issue)
+      Export(_) => original_values_terminal_failure(failure.issue)
       Start(ModelContent(_) as issue) => {
         guard self.terminal_content is Some(content) &&
           original_publication_capacity_failure(SourceWork(issue))
@@ -405,10 +394,6 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         reason
       }
       _ => return Ok(NoModelInputRefusal)
-    }
-    if terminal is UnclassifiedValuesFailure &&
-      failure.issue is Execution(Driver(_)) {
-      return Ok(NoModelInputRefusal)
     }
     if operation.receiver.capture.defer_returned_model_result_failure(
         operation,
@@ -459,7 +444,11 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         reference,
         @host.client_compiled_run_result_names(self.compiled),
         observed_at(),
-        execution_unknown=!stopped,
+        outcome=if stopped {
+          ConfirmedWorkFailure
+        } else {
+          ExternalOutcomeUnconfirmed
+        },
         model_settlement_refusal=Some(original),
         values_failure=original.values_failure(),
         returned_models=None,

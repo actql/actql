@@ -960,7 +960,11 @@ fn NativeLocalJournalCapture::retain_initial_model_terminal(
     names,
     observed_at,
     model_failure=failure,
-    execution_unknown=failure is None,
+    outcome=if failure is Some(_) {
+      ConfirmedWorkFailure
+    } else {
+      ExternalOutcomeUnconfirmed
+    },
     returned_models=None,
     returned_source_credentials=[],
   )

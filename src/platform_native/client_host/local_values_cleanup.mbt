@@ -115,7 +115,7 @@ pub fn return_terminal_content_generation(
 /// Store is last because those children may still own its original scope.
 pub fn[E] close_original_local_values_children(
   publication : () -> Result[Unit, E],
-  work : () -> Result[Unit, E],
+  work : () -> Result[NativeStoppedRun?, E],
   request : () -> Result[Unit, E],
   store : () -> Result[Unit, E],
   operation~ : NativeLocalStoreOperation?,
@@ -125,7 +125,13 @@ pub fn[E] close_original_local_values_children(
 ) -> Result[Unit, E] {
   publication()
   .bind(_ => work())
-  .bind(_ => request())
+  .bind(stopped => {
+    request().map(_ => {
+      if stopped is Some(original) && observe_published_stop is Some(observe) {
+        observe(original)
+      }
+    })
+  })
   .bind(_ => {
     match operation {
       None => Ok(())
@@ -215,7 +221,7 @@ pub fn[E] close_original_local_run_work(
   enter_cleanup : () -> Result[Unit, E],
   return_execution : (Bool) -> Result[Unit, E],
   pending : E,
-) -> Result[Unit, E] {
+) -> Result[NativeStoppedRun?, E] {
   let live = file.has_work() || work is Some(_) || failure is Some(_)
   if live && enter_cleanup() is Err(issue) {
     return Err(issue)
@@ -230,11 +236,7 @@ pub fn[E] close_original_local_run_work(
   if return_execution(source_failure) is Err(issue) {
     return Err(issue)
   }
-  if finish_original_local_source_failure(file) {
-    Ok(())
-  } else {
-    Err(pending)
-  }
+  finish_original_local_source_failure(file).map_err(_ => pending)
 }
 
 ///|

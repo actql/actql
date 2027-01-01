@@ -1030,6 +1030,27 @@ test "original Source response refusal gives the command the saved diagnostic" {
 }
 
 ///|
+test "the saved Run supplies the original selected Local Compute reason" {
+  let issue : NativeClientSourceWorkIssue = LocalExecution(
+    Driver(Configuration(ComputeUnsupported)),
+  )
+  // The bounded Source diagnostic catalogue does not give this cause
+  // terminal eligibility. Its original Local driver already owns the reason.
+  assert_true(original_source_compute_refusal(issue) is None)
+  let (code, detail) = confirmed_values_work_diagnostic(
+    Execution(Driver(Configuration(ComputeUnsupported))),
+  ).diagnostic()
+  assert_true(code is None)
+  assert_eq(detail, Some("compute.unsupported"))
+  let saved = check_saved_work_diagnostic(
+    "selected-local-compute-refused",
+    Some((@publication.unpublished_run_diagnostic().0, detail.unwrap())),
+  )
+  let stopped = NativeStoppedRun::ReturnedUnpublished(saved)
+  assert_eq(stopped.returned_unpublished().unwrap().wire(), saved.wire())
+}
+
+///|
 test "the returned Model dispatch refusal supplies the original failed Run reply" {
   for
     (reason, name) in [

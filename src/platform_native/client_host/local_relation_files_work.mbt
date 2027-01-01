@@ -290,52 +290,47 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     })
   let failed_start = (
     issue : NativeClientSourceWorkIssue,
-    failure : NativeLocalSourceReadFailure?,
+    observed : NativeSourceWorkExit?,
     placed : Bool,
-    retain_failure : Bool,
   ) => {
-    // A failed current read proves neither cancellation nor a failed Run.
-    // Keep only the original start for a cancellation check after return.
-    let source_pending = source_provider_outcome_unresolved(failure)
-    let cancel_only = !source_pending &&
-      (match issue {
-        OriginalOperation(Start(NeedsOriginalReconciliation)) => true
-        OriginalOperation(Start(Journal(cause))) if local_file => {
-          guard cause is Physical(Busy | Collision) else { return None }
-          true
-        }
-        _ =>
-          !retain_failure &&
-          operation.receiver.source_control
-          is Some({ stop_requested: true, .. })
-      })
-    guard cancel_only || retain_failure else { return None }
-    // A resumed owner can attest only the determined failure of the work
-    // it received. Cancellation and unknown provider outcomes have their
-    // own original proof and remain outside this terminal path.
-    if !(start is FirstValuesStart(_)) &&
-      (cancel_only || failure is None || source_pending) {
+    let exit = match (issue, observed) {
+      (
+        _,
+        Some(ReturnedSourceFailure(ExternalOutcomeUnconfirmed, _, _) as unknown),
+      ) => unknown
+      (OriginalOperation(Start(NeedsOriginalReconciliation)), _) =>
+        ObserveSourceCancellation
+      (OriginalOperation(Start(Journal(cause))), _) if local_file => {
+        guard cause is Physical(Busy | Collision) else { return None }
+        ObserveSourceCancellation
+      }
+      (_, Some(exit)) => exit
+      (_, None) if operation.receiver.source_control
+        is Some({ stop_requested: true, .. }) => ObserveSourceCancellation
+      _ => return None
+    }
+    // Recovered Work must still prove its current claim and settled/unsent
+    // census in the original Write. Unknown and cancel have their own proof.
+    guard start is FirstValuesStart(_) ||
+      exit is ReturnedSourceFailure(ConfirmedWorkFailure, _, _) else {
       return None
     }
     Some(NativeLocalFailedSourceWork::{
       start,
       managed,
-      failure,
+      exit,
       placed,
-      cancel_only,
       returned_source_credentials,
     })
   }
-  let refuse_after_start = (issue, diagnostic, retain_failure) => {
+  let refuse_after_start = (issue, observed) => {
     Err(
       relation_file_work_failure(
         issue,
         access=Some(access.base),
         entry=Some(entry),
         cleanup=Some(cleanup),
-        failed_acquisition=failed_start(
-          issue, diagnostic, false, retain_failure,
-        ),
+        failed_acquisition=failed_start(issue, observed, false),
       ),
     )
   }
@@ -351,7 +346,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     Some((recovery, _)) => recovery.snapshots[0].wires().2
   }
   if current(false) is Err(issue) {
-    return refuse_after_start(OriginalOperation(issue), None, false)
+    return refuse_after_start(OriginalOperation(issue), None)
   }
   let capture_finished = fn() -> Result[
     (@resources.LedgerUsage, String),
@@ -492,7 +487,16 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           let cause = RestoredSourceCapture(issue)
           match restored_capture_refusal(issue) {
             Some(refusal) =>
-              return refuse_after_start(cause, Some(refusal), true)
+              return refuse_after_start(
+                cause,
+                Some(
+                  ReturnedSourceFailure(
+                    ConfirmedWorkFailure,
+                    Some(refusal),
+                    None,
+                  ),
+                ),
+              )
             None => return refuse(cause)
           }
         }
@@ -771,12 +775,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         issue,
         access=Some(access.base),
         entry=Some(entry),
-        failed_acquisition=failed_start(
-          issue,
-          None,
-          owner.placed_execution,
-          true,
-        ),
+        failed_acquisition=failed_start(issue, None, owner.placed_execution),
         cleanup=Some(() => owner.close_children()),
       ),
     )
@@ -993,20 +992,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let cancellation_requested = () => {
     operation.receiver.source_control is Some({ stop_requested: true, .. })
   }
-  let failed_source = (
-    issue : NativeClientSourceWorkIssue,
-    failure : NativeLocalSourceReadFailure?,
-    deterministic_compute : Bool,
-  ) => {
-    failed_start(
-      issue,
-      failure,
-      owner.placed_execution,
-      acquisition_failure is Some(_) ||
-      owner.placed_execution ||
-      deterministic_compute,
-    )
-  }
   let selected_compute = owner.compute.map(compute => {
     compute.tasks(() => current(true) is Ok(_))
   })
@@ -1110,23 +1095,53 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             None,
           )
       }
-      let compute_refusal = original_source_compute_refusal(issue)
+      let observed = if source_provider_outcome_unresolved(diagnostic) {
+        Some(
+          ReturnedSourceFailure(ExternalOutcomeUnconfirmed, diagnostic, None),
+        )
+      } else if issue is LocalExecution(local_issue) &&
+        selected_local_task_failed(failure) {
+        let source = original_source_compute_refusal(issue)
+        Some(
+          ReturnedSourceFailure(
+            ConfirmedWorkFailure,
+            source,
+            if source is None {
+              Some(confirmed_values_work_diagnostic(Execution(local_issue)))
+            } else {
+              None
+            },
+          ),
+        )
+      } else if acquisition_failure is Some(_) ||
+        issue is SiteReadFailure(_) ||
+        (owner.placed_execution && start is FirstValuesStart(_)) ||
+        original_source_compute_failed(
+          issue,
+          @strategy.captured_dag_failure(run),
+        ) {
+        Some(
+          ReturnedSourceFailure(
+            ConfirmedWorkFailure,
+            match diagnostic {
+              Some(_) => diagnostic
+              None => original_source_compute_refusal(issue)
+            },
+            None,
+          ),
+        )
+      } else {
+        None
+      }
       return Err(
         relation_file_work_failure(
           issue,
           access=Some(access.base),
           entry=Some(entry),
-          failed_acquisition=failed_source(
+          failed_acquisition=failed_start(
             issue,
-            match diagnostic {
-              Some(_) => diagnostic
-              None => compute_refusal
-            },
-            compute_refusal is Some(_) ||
-            original_source_compute_failed(
-              issue,
-              @strategy.captured_dag_failure(run),
-            ),
+            observed,
+            owner.placed_execution,
           ),
           model_start=model_results.map(_ => start),
           cleanup=Some(() => {
@@ -1146,7 +1161,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           issue,
           access=Some(access.base),
           entry=Some(entry),
-          failed_acquisition=failed_source(issue, None, false),
+          failed_acquisition=failed_start(issue, None, owner.placed_execution),
           cleanup=Some(() => owner.close_children()),
         ),
       )

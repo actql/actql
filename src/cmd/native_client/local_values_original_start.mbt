@@ -634,11 +634,14 @@ async fn local_publish_original_model_execution(
             selection.original.retain_primary(CommandBusinessModel(issue))
           },
         ) {
-        Ok(DeferredOriginalFileSourceRefusal(issue)) => {
-          // Return the original Read before command unwind. Work cleanup
-          // still owns the Source and must confirm its stop before saving.
-          return_business() |> ignore
-          stop(local_file_open_failure_message(issue))
+        Ok(DeferredOriginalFileSourceRefusal(_)) => {
+          command_preparation_result(
+            return_business().map_err(issue => CommandStoreOperation(issue)),
+          )
+          selection.original.run_reply = Some(
+            AwaitingFailure("LocalOriginalModelWorkUnavailable"),
+          )
+          return ""
         }
         Ok(work) => work
         Err(issue) => stop(local_file_open_failure_message(issue))

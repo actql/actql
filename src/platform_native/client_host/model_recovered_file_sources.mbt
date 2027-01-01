@@ -637,13 +637,13 @@ fn[Input] defer_recovered_source_reservation_refusal(
     SettledOwner(original) => original.submitted.reference
   }
   if capture_returned_work_model_scopes(start, [], publisher) is Some(scopes) {
-    journal.defer_returned_model_work_failure(
+    journal.defer_returned_work_failure(
       operation,
       start,
       publisher,
       reference,
       @host.client_compiled_run_result_names(recovery.plan.compiled),
-      scopes,
+      Some(scopes),
       SourceRefusal(refusal),
       request.clock,
       None,
@@ -1359,7 +1359,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           },
           returned_models=Some(scopes),
         )
-        return if stopped.cancel_only {
+        return if stopped.exit is ObserveSourceCancellation {
           Err(failure.issue())
         } else {
           Ok(DeferredOriginalFileSourceRefusal(failure.issue()))

@@ -277,7 +277,7 @@ fn LocalCommandPreparationOriginal::close_business_children(
 fn LocalCommandPreparationOriginal::close_business_compute_children(
   self : Self,
   business : LocalCommandBusinessOriginal,
-) -> Result[Unit, LocalCommandPreparationIssue] {
+) -> Result[@local_host.NativeStoppedRun?, LocalCommandPreparationIssue] {
   // Store/file operations above can still own a pending Read return. Retire
   // those scopes before borrowing cleanup Read for the HTTP calls, then enter
   // the retained execution to observe the same physical ACKs in Core.

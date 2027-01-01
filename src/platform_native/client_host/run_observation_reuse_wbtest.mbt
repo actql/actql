@@ -221,7 +221,7 @@ fn verify_original_cancelled_return(fail_values : Bool) -> Unit raise {
       is None,
     )
     ready.val = true
-    close().unwrap()
+    assert_true(close().unwrap() is None)
     assert_true(returned.val)
     assert_false(
       @local.local_values_execution_failure_cleanup_pending(original),

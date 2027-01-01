@@ -366,6 +366,7 @@ fn NativeLocalStoreOperation::defer_model_settlement_refusal(
         reference,
         @host.client_compiled_run_result_names(compiled),
         clock(),
+        outcome=ConfirmedWorkFailure,
         model_settlement_refusal=Some(refusal),
         values_failure=refusal.values_failure(),
         stopped_effect=effect,

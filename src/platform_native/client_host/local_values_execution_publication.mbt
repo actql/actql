@@ -412,27 +412,41 @@ async fn[E] NativePurePublication::stage_values(
         }
         return Ok(PureRefused(ValuesWork(Some(issue.issue))))
       }
-      let first = match issue.failed_start {
-        Some(_) as original => original
-        None => issue.carrier_start
-      }
-      if first is Some(start) && issue.close() {
-        self.stopped = Some(
-          StoppedExecution(
-            start,
-            original_values_terminal_failure(issue.issue),
-            if diagnostics {
-              original_values_budget_event(issue, publisher, start)
-            } else {
-              None
-            },
-          ),
-        )
+      if issue.carrier_start is Some(start) {
+        (input.retain_work)(opened)
+        self.stopped = Some(PendingCarrier(start, issue))
+      } else if issue.failed_start is Some(FirstValuesStart(start)) {
+        let reason = confirmed_values_work_diagnostic(issue.issue)
+        if issue.close() {
+          self.stopped = Some(
+            StoppedExecution(
+              start,
+              reason,
+              if diagnostics {
+                original_values_budget_event(issue, publisher, start)
+              } else {
+                None
+              },
+            ),
+          )
+        } else {
+          (input.retain_work)(opened)
+          self.journal.defer_returned_work_failure(
+            operation,
+            FirstValuesStart(start),
+            publisher,
+            reference,
+            @host.client_compiled_run_result_names(compiled),
+            None,
+            ValuesRefusal(reason),
+            now,
+            Some(state => retain(ObservedCapacityFailure(state))),
+            [],
+          )
+          |> ignore
+        }
       } else {
         (input.retain_work)(opened)
-        if issue.carrier_start is Some(start) {
-          self.stopped = Some(PendingCarrier(start, issue))
-        }
       }
       return Ok(
         PureRefused(
@@ -472,12 +486,12 @@ async fn[E] NativePurePublication::stage_values(
               reference,
               compiled,
               now(),
+              outcome=ConfirmedWorkFailure,
               returned_models=None,
               returned_source_credentials=[],
             )
           })
           .bind(result => result)
-          .map(_ => None)
         })
       } else if original_publication_capacity_failure(primary) is Some(failure) &&
         work.start is FirstValuesStart(start) &&
@@ -619,9 +633,12 @@ async fn[E] NativePurePublication::stage_acquired(
           let source : NativeLocalFailedSourceWork = {
             start: FirstValuesStart(start),
             managed,
-            failure: None,
+            exit: ReturnedSourceFailure(
+              ConfirmedWorkFailure,
+              None,
+              capacity_failure,
+            ),
             placed: work.placed_execution,
-            cancel_only: false,
             returned_source_credentials: work.returned_source_credentials,
           }
           if (start_fenced || capacity_failure is Some(_)) &&
@@ -640,7 +657,6 @@ async fn[E] NativePurePublication::stage_acquired(
                 now,
                 model_reads=None,
                 returned_models=None,
-                values_failure=capacity_failure,
                 observe_capacity_failure=capacity_failure.map(_ => {
                   state => retain(ObservedCapacityFailure(state))
                 }),
@@ -1550,13 +1566,13 @@ fn NativeLocalJournalCapture::defer_returned_model_result_failure(
     is Some(returned) else {
     return false
   }
-  self.defer_returned_model_work_failure(
+  self.defer_returned_work_failure(
     operation,
     start,
     publisher,
     reference,
     @host.client_compiled_run_result_names(compiled),
-    returned,
+    Some(returned),
     ValuesRefusal(failure),
     start.publication_clock(),
     retain.map(observe => saved => observe(ObservedCapacityFailure(saved))),

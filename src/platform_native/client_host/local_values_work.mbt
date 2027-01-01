@@ -85,7 +85,7 @@ struct NativeClientValuesWorkFailure {
   mut cleaned : Bool
   mut original_access : NativeLocalValuesOriginalAccess?
   requires_execution_scope : Bool
-  failed_start : NativeClientWorkFirstStart?
+  failed_start : NativeValuesWorkStart?
   model_start : NativeValuesWorkStart?
   carrier_start : NativeClientWorkFirstStart?
   mut carrier_reconciliation_retained : Bool
@@ -127,7 +127,7 @@ fn local_values_work_failure(
   cleanup~ : () -> Bool = () => true,
   original_access~ : NativeLocalValuesOriginalAccess? = None,
   requires_execution_scope~ : Bool = false,
-  failed_start~ : NativeClientWorkFirstStart? = None,
+  failed_start~ : NativeValuesWorkStart? = None,
   model_start~ : NativeValuesWorkStart? = None,
   carrier_start~ : NativeClientWorkFirstStart? = None,
 ) -> NativeClientValuesWorkFailure {
@@ -223,12 +223,13 @@ fn NativeClientValuesWork::execution_failure(
       None => Execution(execution_issue)
     },
   )
-  // Only an entered kernel rejection or a confirmed quota refusal can
-  // terminalize this Run after the publication owner acknowledges cleanup.
-  let failed_start = match self.start {
-    FirstValuesStart(start) if !(original_values_terminal_failure(issue)
-      is UnclassifiedValuesFailure) => Some(start)
-    _ => None
+  // The selected local Task can refuse its preparation before dispatch.
+  // Its cleanup and the original Run still have to prove a terminal stop.
+  let failed_start = if issue is Execution(_) &&
+    selected_local_task_failed(failure) {
+    Some(self.start)
+  } else {
+    None
   }
   local_values_work_failure(
     issue,
@@ -865,6 +866,29 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 }
 
 ///|
+// The original local task reports its own failure. Scheduler fences and
+// carrier/Model waits do not attest a completed external outcome. The
+// caller still needs an acknowledged return and the original Run census.
+fn selected_local_task_failed(
+  failure : @local.LocalValuesExecutionFailure,
+) -> Bool {
+  match @local.local_values_execution_failure_issue(failure) {
+    ModelApprovalPending(_) | Fenced | Driver(CarrierSnapshot(_)) => false
+    Driver(
+      Execution(
+        NotReady
+        | Stopped
+        | ForeignCapture
+        | ForeignCandidate
+        | ActivationNotAuthorized,
+      ),
+    ) => false
+    ModelActivationRefused | ModelDispatchRefused(_) | FinalizationLimit => true
+    _ => @local.local_values_execution_failure_task(failure) is Some(_)
+  }
+}
+
+///|
 priv enum NativeLocalValuesTerminalFailure {
   UnclassifiedValuesFailure
   UnpublishedValues(String?)
@@ -996,6 +1020,17 @@ fn original_values_terminal_failure(
       )
     Some(CaptureWork(Unspecified, ..)) => UnpublishedValues(None)
     _ => UnclassifiedValuesFailure
+  }
+}
+
+///|
+fn confirmed_values_work_diagnostic(
+  issue : NativeClientValuesWorkIssue,
+) -> NativeLocalValuesTerminalFailure {
+  match original_values_terminal_failure(issue) {
+    UnclassifiedValuesFailure if issue is Execution(Driver(driver)) =>
+      UnpublishedValues(@local_driver.local_managed_failure_cause(driver))
+    original => original
   }
 }
 
