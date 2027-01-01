@@ -336,6 +336,61 @@ test "source-free resume prepares the adopted Project File before any saved sele
     @checked.checking_environment_cid(resumed),
     @checked.checking_environment_cid(submitted),
   )
+  capture
+  .with_original_read(host => {
+    let cid = host.adoption_cid
+    let installed = @host.admit_client_project_connections(connections).unwrap()
+    // An earlier SDK could sign a copy of the same installed Project files.
+    capture
+    .adopt_project_sources_in_original_read(
+      host.session.source_path,
+      installed,
+      "operator",
+    )
+    .unwrap()
+    let copied = capture.project_source_selection_in_original_read().unwrap()
+    guard copied is Some(selection) && selection.selection_cid != cid else {
+      abort("the old SDK encoded the same files under a distinct selection CID")
+    }
+    guard capture.project_source_selection_for_origin_in_original_read(
+        Some(cid),
+      )
+      is Ok(None) &&
+      capture.project_source_selection_for_origin_in_original_read(
+        Some(selection.selection_cid),
+      )
+      is Ok(Some(_)) else {
+      abort(
+        "recovery must resolve each saved origin without changing its identity",
+      )
+    }
+    let retained = capture
+      .prepare_project_files(None, base, "operator", None)
+      .unwrap()
+      .unwrap()
+    guard retained.origin.current_in_original_read(capture) is Ok(true) &&
+      @checked.checking_environment_cid(retained.check.environment) ==
+      @checked.checking_environment_cid(submitted) else {
+      abort(
+        "the duplicate must preserve the original authority and Check Environment",
+      )
+    }
+    capture
+    .adopt_project_sources_in_original_read(
+      host.session.source_path + "/different",
+      installed,
+      "operator",
+    )
+    .unwrap()
+    guard capture.project_source_selection_for_origin_in_original_read(
+        Some(cid),
+      )
+      is Err(CustodyLost) &&
+      retained.origin.current_in_original_read(capture) is Ok(false) else {
+      abort("an actual change of directory must fence the earlier origin")
+    }
+  })
+  .unwrap()
 }
 
 ///|

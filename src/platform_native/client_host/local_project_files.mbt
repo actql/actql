@@ -152,24 +152,18 @@ fn project_file_lookup_policy() -> Json {
 }
 
 ///|
-fn NativeLocalJournalCapture::read_project_connections_in_original_read(
+fn NativeLocalHostConnection::adopted_project_files(
   self : Self,
-) -> Result[
-  (@host.ClientProjectConnections, NativeLocalAdoptedProjectFiles)?,
-  NativeLocalAdoptionIssue,
-] {
-  guard self.check_original_read_lifetime() is Ok(_) &&
-    self.opening is JournalAcquired(host) else {
-    return Err(CustodyLost)
-  }
-  let installation = host.session.settings.files
+  read_text : (NativeLocalSelectedFile) -> Result[String, Unit],
+) -> Result[(String, NativeLocalAdoptedProjectFiles)?, NativeLocalAdoptionIssue] {
+  let installation = self.session.settings.files
   guard installation
     .iter()
     .find_first(file => file.name == NATIVE_REGISTERED_MODEL_PROJECT_FILE)
     is Some(project_original) else {
     return Ok(None)
   }
-  guard self.owner_project_text(project_original) is Ok(project_text) &&
+  guard read_text(project_original) is Ok(project_text) &&
     native_local_select_project_metadata(project_text, None)
     is Ok((project, profile, named_profile)) else {
     return Err(CustodyLost)
@@ -186,30 +180,50 @@ fn NativeLocalJournalCapture::read_project_connections_in_original_read(
   guard registered_project_installation_file(path) is Some(name) &&
     installation.iter().find_first(file => file.name == name)
     is Some(connector_original) &&
-    self.owner_project_text(connector_original) is Ok(connections) else {
+    read_text(connector_original) is Ok(connections) else {
     return Err(CustodyLost)
   }
   let selected : NativeLocalAdoptedProjectFiles = {
-    directory: host.session.source_path,
+    directory: self.session.source_path,
     project: project_original,
     connectors: connector_original,
   }
-  guard @host.client_project_connections_admission_construction_inventory(
-      connections,
-    )
-    is Some(inventory) else {
+  Ok(Some((connections, selected)))
+}
+
+///|
+fn NativeLocalJournalCapture::read_project_connections_in_original_read(
+  self : Self,
+) -> Result[
+  (@host.ClientProjectConnections, NativeLocalAdoptedProjectFiles)?,
+  NativeLocalAdoptionIssue,
+] {
+  guard self.check_original_read_lifetime() is Ok(_) &&
+    self.opening is JournalAcquired(host) else {
     return Err(CustodyLost)
   }
-  self
-  .fund_project_read_construction(inventory, false)
-  .bind(_ => {
-    guard @host.admit_client_project_connections(connections) is Ok(connections) &&
-      connections.retained_inventory() is Some(retained) else {
+  host
+  .adopted_project_files(file => self.owner_project_text(file))
+  .bind(original => {
+    guard original is Some((connections, selected)) else { return Ok(None) }
+    guard @host.client_project_connections_admission_construction_inventory(
+        connections,
+      )
+      is Some(inventory) else {
       return Err(CustodyLost)
     }
     self
-    .fund_project_read_construction(retained, true)
-    .map(_ => Some((connections, selected)))
+    .fund_project_read_construction(inventory, false)
+    .bind(_ => {
+      guard @host.admit_client_project_connections(connections)
+        is Ok(connections) &&
+        connections.retained_inventory() is Some(retained) else {
+        return Err(CustodyLost)
+      }
+      self
+      .fund_project_read_construction(retained, true)
+      .map(_ => Some((connections, selected)))
+    })
   })
 }
 

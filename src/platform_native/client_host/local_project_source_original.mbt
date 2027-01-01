@@ -120,21 +120,93 @@ fn NativeLocalHostConnection::project_source_original(
 }
 
 ///|
-/// The original adoption Read already binds the selected installation files.
-/// A journal selection supersedes those files even when its record is invalid.
-fn NativeLocalHostConnection::project_origin_matches(
+/// Resolve the saved Project against the current signed selection. A second
+/// encoding of the same installed files keeps the adopted origin.
+fn NativeLocalHostConnection::select_project_origin(
   self : Self,
   cid : String,
   selected : NativeLocalProjectSourceOriginal?,
-) -> Bool {
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeLocalProjectSourceOriginal?, NativeLocalAdoptionIssue] {
   match selected {
-    Some(original) => original.document.cid == cid
-    None =>
-      self.adoption_cid == cid &&
-      self.session.settings.files.any(file => {
+    Some(original) if original.document.cid == cid => Ok(selected)
+    _ if self.adoption_cid != cid ||
+      !self.session.settings.files.any(file => {
         file.name == NATIVE_REGISTERED_MODEL_PROJECT_FILE
+      }) => Err(CustodyLost)
+    None => Ok(None)
+    Some(original) =>
+      self
+      .adopted_project_document_cid(reads)
+      .bind(adopted => {
+        if adopted == Some(original.document.cid) {
+          Ok(None)
+        } else {
+          Err(CustodyLost)
+        }
       })
   }
+}
+
+///|
+fn NativeLocalHostConnection::adopted_project_document_cid(
+  self : Self,
+  reads : NativeClientJournalReadAccess,
+) -> Result[String?, NativeLocalAdoptionIssue] {
+  guard run_metadata_construction(self.database, Some(reads)) is Some(prepare) else {
+    return Err(ConfigurationLimit)
+  }
+  let fund = (retained, working) => {
+    prepare(retained, working, native_read_metadata_working_placement(working)).map_err(issue => {
+        NativeLocalAdoptionIssue::Journal(issue)
+      },
+    )
+  }
+  let read_issue = Ref(None)
+  self
+  .adopted_project_files(file => {
+    let bytes = file.body.length().to_int64() * 2L
+    match fund(bytes, bytes) {
+      Err(issue) => {
+        read_issue.val = Some(issue)
+        Err(())
+      }
+      Ok(_) => Ok(@utf8.decode(file.body)) catch { _ => Err(()) }
+    }
+  })
+  .map_err(issue => read_issue.val.unwrap_or(issue))
+  .bind(original => {
+    guard original is Some((wire, files)) else { return Ok(None) }
+    guard self.owner_project_current(files) else { return Err(CustodyLost) }
+    guard @host.client_project_connections_admission_construction_inventory(
+        wire,
+      ).bind(@execution.preparation_representation_cost)
+      is Some(construction) &&
+      local_project_source_body_quote(files.directory, wire, 0L, 0L)
+      is Some(encoding) else {
+      return Err(ConfigurationLimit)
+    }
+    fund(construction, construction).bind(_ => {
+      guard @host.admit_client_project_connections(wire) is Ok(connections) else {
+        return Err(CustodyLost)
+      }
+      // The adopted File view does not include newly registered HTTP sources
+      // or an automatic Account. Those documents cannot alias the File view.
+      guard native_local_project_http_connection_indices(connections).find_first(_ => {
+            true
+          },
+        )
+        is None else {
+        return Ok(None)
+      }
+      fund(encoding, encoding).bind(_ => {
+        local_adoption_digest(
+          self.epoch.crypto,
+          local_project_source_body(files.directory, wire),
+        ).map(cid => Some(cid))
+      })
+    })
+  })
 }
 
 ///|
@@ -144,7 +216,7 @@ fn NativeLocalHostConnection::project_origin_is_current(
   reads : NativeClientJournalReadAccess,
 ) -> Bool {
   self.project_source_original(reads) is Ok(selected) &&
-  self.project_origin_matches(cid, selected)
+  self.select_project_origin(cid, selected, reads) is Ok(_)
 }
 
 ///|
@@ -461,6 +533,28 @@ fn local_project_source_body(
 }
 
 ///|
+fn local_project_source_body_quote(
+  directory : String,
+  wire : String,
+  definition_count : Int64,
+  definition_units : Int64,
+) -> Int64? {
+  let string_units = directory.length().to_int64() + wire.length().to_int64()
+  let count = definition_count
+  let definitions_shape = if count == 0L { 0L } else { 20L + 6L * count }
+  let units = operator_metadata_units(
+    5L + 3L * count,
+    8L + 6L * count,
+    2L + count,
+    6L * (string_units + definition_units) +
+    local_project_source_document_shape.length().to_int64() +
+    local_project_standard_account_max_bytes +
+    definitions_shape,
+  )
+  @execution.preparation_representation_cost(units)
+}
+
+///|
 /// Only explicit installation supplies a new original. A request reads the
 /// selected copy under its own existing adoption Read.
 pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
@@ -567,19 +661,11 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
       Err(issue) => return Err(issue.adoption_issue())
     }
   }
-  let string_units = directory.length().to_int64() + wire.length().to_int64()
   let count = definitions.length().to_int64()
-  let definitions_shape = if count == 0L { 0L } else { 20L + 6L * count }
-  let units = operator_metadata_units(
-    5L + 3L * count,
-    8L + 6L * count,
-    2L + count,
-    6L * (string_units + definition_units) +
-    local_project_source_document_shape.length().to_int64() +
-    local_project_standard_account_max_bytes +
-    definitions_shape,
-  )
-  guard @execution.preparation_representation_cost(units) is Some(quote) &&
+  guard local_project_source_body_quote(
+      directory, wire, count, definition_units,
+    )
+    is Some(quote) &&
     fund(quote, quote) else {
     return Err(ConfigurationLimit)
   }
@@ -618,9 +704,12 @@ fn NativeLocalJournalCapture::project_source_selection_for_origin_in_original_re
     host
     .project_source_original(operations.reads)
     .bind(selected => {
-      if expected is Some(cid) && !host.project_origin_matches(cid, selected) {
-        return Err(CustodyLost)
+      match expected {
+        None => Ok(selected)
+        Some(cid) => host.select_project_origin(cid, selected, operations.reads)
       }
+    })
+    .bind(selected => {
       guard selected is Some(original) else { return Ok(None) }
       let fund = (retained, execution) => {
         self.fund_saved_result_read_metadata(retained, execution)
