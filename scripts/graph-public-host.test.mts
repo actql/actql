@@ -170,8 +170,10 @@ function presenceFilterScenario(empty: boolean, selection = false, companyKey = 
   ];
   const sorted = empty ? [] : [before[3],before[0],before[2],before[1]];
   const retained = selection ? sorted.slice(1) : before.slice(0,3);
-  const snapshots = selection ? [before,before,sorted,retained] : [before,retained];
-  return {document,before,retained,snapshots,expected:retained.map(({id,labels,person_key})=>({id,labels,person_key}))};
+  const expected = retained.map(({id,labels,person_key})=>({id,labels,person_key}));
+  // The physical boundary is the Graph projection followed by one checked
+  // Relation interval. Its saved body is the independent projected oracle.
+  return {document,before,retained,snapshots:[before,expected],expected};
 }
 
 // Authored heterogeneous declarations and expected streams. The second edge
@@ -848,7 +850,7 @@ async function checkPresenceAggregation(client: Client, mode: 'local' | 'remote'
   assert.deepEqual((await run.result('answer').describe()).columns,
     [{name:'person_key',contract:number},...(group
       ? [{name:'m',contract:{type:'number',nullable:true}},{name:'n',contract:number}] : [])]);
-  await assertSnapshots(run, [graphIdentityRowWire(before), whole ? graphIdentityRowWire(before) : rows]);
+  await assertSnapshots(run, [graphIdentityRowWire(before), rows]);
 
   async function reject(rejected: typeof document, nonce: string) {
     const submissionRef = client.newSubmission({nonce});
@@ -988,7 +990,16 @@ async function checkAdoptedGraphProjections(t: TestContext, mode: 'local' | 'rem
     for (const {ref, state, rows} of retained) {
       const original = await client.attach(ref);
       assert.deepEqual(original.ref, ref);
-      assert.deepEqual(await original.status(), state);
+      const reopened = await original.status();
+      // A cold status observes the same saved Run and Store under the current
+      // read clock. Compare the complete state independently of that sample.
+      const observation = reopened.result_availability.answer.observed_at;
+      assert.equal(reopened.updated_at, observation);
+      assert.ok(Date.parse(observation!) >= Date.parse(state.updated_at));
+      assert.deepEqual(reopened, {...state, updated_at:observation,
+        result_availability:{...state.result_availability, answer:{
+          ...state.result_availability.answer, observed_at:observation,
+        }}});
       assert.deepEqual(await original.result('answer').all(), rows);
     }
     assert.deepEqual(starts, []);
@@ -1136,7 +1147,7 @@ async function checkAdoptedSelectorDerive(t: TestContext, mode: 'local' | 'remot
       ['label','node_rows',true], ['label','node_rows',false], ['label','edge_rows',false],
       ['fixture','node_rows',false],
     ] as const) {
-      const {document,retained,derived,expected,snapshot} = selector === 'fixture'
+      const {document,retained,expected,snapshot} = selector === 'fixture'
         ? minimalSelectorDeriveScenario() : selectorDeriveScenario(selector,projection,empty);
       const run = await client.run(canonicalText(document),
         {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
@@ -1147,9 +1158,9 @@ async function checkAdoptedSelectorDerive(t: TestContext, mode: 'local' | 'remot
       const columns = (await run.result('answer').describe()).columns;
       assert.deepEqual(columns.map(column=>column.name),['id','z']);
       assert.equal(columns[1].contract.nullable,projection === 'node_rows');
-      const stages: [number, readonly GraphRow[]][] = selector === 'label' ? [[4,retained],[5,retained],[6,derived]]
-        : selector === 'fixture' ? [[3,retained],[4,retained],[5,derived]]
-        : [[4,retained],[6,derived]];
+      const projectionTask = selector === 'fixture' ? 3 : 4;
+      const stages: [number, readonly GraphRow[]][] =
+        [[projectionTask,retained],[projectionTask+1,expected]];
       const runId = run.ref.runDefinitionCid;
       const observed = snapshots().filter(item => item.original?.run === runId);
       assert.equal(observed.length, stages.length + 1, document.id);
@@ -1594,7 +1605,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
         ['keyed-distinct',false],['whole-distinct',false],['group',false],['edge-group',false],
         ['group',true],['edge-group',true],
       ] as const) {
-        const {document,target,retained,derived,output,expected,fields,columns} =
+        const {document,target,retained,expected,fields,columns} =
           deltaRelationCompositionScenario(presenceFixture,operation,{emptyTarget});
         if (emptyTarget) {
           // An ignored fixture option must not turn this into a duplicate
@@ -1621,7 +1632,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
         // The real Store revokes each saved output before verified reload.
         const observed = forRun(run);
         const expectedStores: [number, readonly GraphRow[]][] = operation === 'edge-group' ? [[6,retained!]]
-          : [[6,retained!],[7,derived!],[8,output!]];
+          : [[6,retained!],[7,expected!]];
         for (const [task,rows] of expectedStores) {
           assertFixedGraphSnapshot(observed, run, task, canonicalText(graphIdentityRowWire(rows)), rows.length, `${operation} retained task ${task}`);
         }
@@ -1652,12 +1663,13 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
         // Relation Store. Missing, NULL and value must not be reconstructed
         // from the final result, nor from a Graph-only snapshot roundtrip.
         const observed = forRun(run);
-        // Sparse node filtering retains a separate selected-operation output.
-        // The dense edge suffix stays fused; its bridge output is still saved
-        // and revoked before that suffix, without inventing another checkpoint.
-        for (const task of projection === 'node_rows' ? [6,7] : [6]) {
-          assertFixedGraphSnapshot(observed, run, task, canonicalText(graphIdentityRowWire(retained)), retained.length);
-        }
+        // The bridge retains all sparse cells before the final Relation
+        // interval. On the node case the next saved task is that interval's
+        // projected result, with its own canonical bytes and original owner.
+        assertFixedGraphSnapshot(observed, run, 6,
+          canonicalText(graphIdentityRowWire(retained)), retained.length);
+        if (projection === 'node_rows') assertFixedGraphSnapshot(observed, run, 7,
+          canonicalText(graphIdentityRowWire(expected)), expected.length);
         assertGraphSnapshotStagingEmpty(directory);
       }
       for (const failure of ['malformed','wrong-base','wrong-target'] as const) {

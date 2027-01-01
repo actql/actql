@@ -76,13 +76,12 @@ export function unionGraphScenario(fixture: GraphPresenceProgram, projection: Gr
   const fields = steps.at(-1)?.select;
   assert(fields);
   document.stages[0].results.out.fields = fields;
-  // Both bridges cross the retained Relation boundary before publication.
-  // Sparse node rows also retain filter's unprojected output. Dense edge
-  // filter/select uses the existing fused final task, not another Store lease.
-  const relationSnapshots: [number, typeof rows][] = [[rowsTask,rows]];
-  if (projection === 'node_rows') relationSnapshots.push([rowsTask+1,rows]);
-  return {document,graphSnapshots,relationSnapshots,fields,
-    expected:rows.map(row=>Object.fromEntries(fields.map(field=>[field,row[field]])))};
+  const expected = rows.map(row=>Object.fromEntries(fields.map(field=>[field,row[field]])));
+  // The bridge holds all original optional cells. The following Relation
+  // interval owns the filtered and projected rows under the next Task.
+  const relationSnapshots: [number, Record<string, unknown>[]][] = [[rowsTask,rows]];
+  if (projection === 'node_rows') relationSnapshots.push([rowsTask+1,expected]);
+  return {document,graphSnapshots,relationSnapshots,fields,expected};
 }
 
 // The existing Delta owner makes an individually valid peer in the original
