@@ -346,6 +346,14 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       )
     }
     let restored_effect = restore_effect_run(effect_wire).unwrap()
+
+    let restored_compiled = client_effect_allowed_serialization_run(
+      restored_effect.allowed,
+    ).unwrap()
+    assert_eq(
+      client_compiled_run_publication_policy_cid(restored_compiled),
+      Some(@publication.captured_effect_dependency_body_cid(policy)),
+    )
     assert_eq(
       @publication.publication_contract_identity(
         client_effect_compilation_compiled_plan(restored_effect.compilation),

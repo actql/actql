@@ -744,6 +744,8 @@ pub fn client_compiled_run_prepared(ClientCompiledRun) -> @run_publication.RunEv
 
 pub fn client_compiled_run_publication_policy_bodies(ClientCompiledRun, Int32, Int32, Int32) -> Result[Array[(String, String, String)], @program_check.LocalDependencyBodyIssue]
 
+pub fn client_compiled_run_publication_policy_cid(ClientCompiledRun) -> String?
+
 pub fn client_compiled_run_result_names(ClientCompiledRun) -> Array[String]
 
 pub fn client_compiled_run_result_transformation(ClientCompiledRun, PreparedClientProgram, Int32) -> Result[ClientResultTransformation?, ClientCompiledRunIssue]
@@ -1096,7 +1098,7 @@ pub fn client_effect_model_egress_original_classification(ClientEffectModelEgres
 
 pub fn client_effect_model_public_result_evidence_refs(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, ClientEffectModelAcquiredEvidence, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, @run_publication.PublicationContract, @run_publication.RunEvidenceValue) -> Result[(String, Array[String], String, String, String), ClientEffectLocalResultArtifactIssue]
 
-pub fn client_effect_model_unit_artifact_construction_geometry(PreparedClientEffectComputation, ClientEffectModelUnitEvidence, String, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], ClientEffectLocalResultArtifactIssue]
+pub fn client_effect_model_unit_artifact_construction_geometry(ClientEffectModelUnitResultEvidence, String, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], ClientEffectLocalResultArtifactIssue]
 
 pub fn client_effect_normalization_catalog_cid(ClientEffectNormalization) -> String
 
@@ -5406,7 +5408,6 @@ type ClientEffectModelUnitObservations
 pub fn ClientEffectModelUnitObservations::input_count(Self) -> Int64?
 
 type ClientEffectModelUnitResultEvidence
-pub fn ClientEffectModelUnitResultEvidence::acquisition(Self) -> ClientEffectModelUnitEvidence
 pub fn ClientEffectModelUnitResultEvidence::current(Self) -> Bool
 
 type ClientEffectNormalization

@@ -87,16 +87,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
     })
   }
   ports.with_request(journal, () => {
-    let policy = match
-      @host.prepared_client_effect_publication_data_policy_cid(
-        self._retained_prepared,
-      ) {
-      Some(cid) => cid
-      None =>
-        @host.client_compiled_run_source_free_result_policy_body(work.compiled)
-        .map(@publication.captured_effect_dependency_body_cid)
-        .require_original_effect_model_source_input()
-    }
+    let policy = @host.client_compiled_run_publication_policy_cid(work.compiled).require_original_effect_model_source_input()
     let retention = @publication.issue_result_retention_for_data_policy(
         retention, policy, bytes, nodes, depth,
       )

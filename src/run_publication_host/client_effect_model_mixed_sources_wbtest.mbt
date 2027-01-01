@@ -245,18 +245,40 @@ fn assert_mixed_model_acquisition_relations(
         10000,
         100,
       ).unwrap()
-      let direct = build_model_effect_direct_sources(
-        invocation,
-        selected
-        .iter()
-        .map(input => ClientEffectModelDirectInput::{ sources, input, }),
-        imported.unit.retention,
-        100000,
-        10000,
-        100,
+      let build_direct = before_body => {
+        build_model_effect_direct_sources(
+          invocation,
+          selected
+          .iter()
+          .map(input => ClientEffectModelDirectInput::{ sources, input, }),
+          imported.unit.retention,
+          100000,
+          10000,
+          100,
+          before_body~,
+        )
+      }
+      let backed_kinds : Array[String] = []
+      let direct = build_direct(
+        Some((kind, shape, _) => {
+          backed_kinds.push(kind)
+          shape.bytes > 0 && shape.nodes > 0
+        }),
       ).unwrap()
       assert_eq(direct.length(), 1)
       assert_true(physical_equal(direct[0].identity, inline.identity))
+      for kind in ["request_values", "ordering_evidence"] {
+        let position = backed_kinds.search(kind).unwrap()
+        let entered : Array[String] = []
+        let refused = build_direct(
+          Some((actual, _, _) => {
+            entered.push(actual)
+            actual != kind
+          }),
+        )
+        assert_true(refused is Err(Invocation(Encoding)))
+        assert_eq(entered, backed_kinds[:position + 1].to_owned())
+      }
       let direct_cid = @publication.publication_contract_identity(
         direct[0].relation,
       )

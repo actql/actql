@@ -470,7 +470,13 @@ fn issue_original_scope_result_import_observations(
     max_nodes,
     max_depth,
     before_body,
-  )
+  ).map_err(issue => {
+    // This entry borrows the Result inventory rather than the owning Unit.
+    match issue {
+      ForeignCapturedInput => ForeignResultImport
+      _ => issue
+    }
+  })
 }
 
 ///|
@@ -514,7 +520,7 @@ fn encode_scope_result_import_observations(
         before_body,
       ) {
       Ok(body) => body
-      Err(ForeignInput) => return Err(ForeignResultImport)
+      Err(ForeignInput) => return Err(ForeignCapturedInput)
       Err(_) => return Err(Encoding)
     }
     observations.push({ input: original, cid, wire, })

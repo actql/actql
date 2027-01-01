@@ -48,23 +48,6 @@ pub fn source_free_effect_result_scope_for_run(
 }
 
 ///|
-priv enum PreconsumerEffectPublicationPolicy {
-  CapturedPolicy(@publication.CapturedEffectDependencyBody)
-  AdoptedPolicy(String)
-}
-
-///|
-fn PreconsumerEffectPublicationPolicy::cid(
-  self : PreconsumerEffectPublicationPolicy,
-) -> String {
-  match self {
-    CapturedPolicy(original) =>
-      @publication.captured_effect_dependency_body_cid(original)
-    AdoptedPolicy(cid) => cid
-  }
-}
-
-///|
 fn checked_preconsumer_source_free_effect_result_policy(
   compiled : ClientCompiledRun,
   receiver : ClientInferPlanGraph,
@@ -76,10 +59,7 @@ fn checked_preconsumer_source_free_effect_result_policy(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Result[
-  PreconsumerEffectPublicationPolicy,
-  ClientEffectLocalResultArtifactIssue,
-] {
+) -> Result[ClientRunPublicationPolicy, ClientEffectLocalResultArtifactIssue] {
   guard compiled.compilation is Effects(allowed) &&
     client_compiled_run_has_infer(compiled, receiver) &&
     physical_equal(receiver.occurrence.owner, compiled.owner) &&
@@ -124,20 +104,8 @@ fn checked_preconsumer_source_free_effect_result_policy(
   if !reachable[unit] {
     return Err(ForeignDefinition)
   }
-  let policy = match compiled.source_free_result_policy {
-    Some(original) => CapturedPolicy(original)
-    None => {
-      guard prepared_client_effect_has_checked_sources(
-          allowed.compilation.owner,
-        ) &&
-        prepared_client_effect_publication_data_policy_cid(
-          allowed.compilation.owner,
-        )
-        is Some(cid) else {
-        return Err(ForeignRun)
-      }
-      AdoptedPolicy(cid)
-    }
+  guard client_compiled_run_publication_policy(compiled) is Some(policy) else {
+    return Err(ForeignRun)
   }
   guard @publication.result_retention_policy_construction_geometry(
       retention,
@@ -607,14 +575,10 @@ pub fn issue_preconsumer_computed_effect_results(
         client_effect_imported_evidence_current(original, owner, custody) else {
         return Err(ForeignRun)
       }
-      let declared = match compiled.source_free_result_policy {
-        Some(policy) =>
-          Some(@publication.captured_effect_dependency_body_cid(policy))
-        None => prepared_client_effect_publication_data_policy_cid(owner)
-      }
-      guard declared is Some(policy) else {
+      guard client_compiled_run_publication_policy(compiled) is Some(original) else {
         return Err(Context(@publication.ForeignRetention))
       }
+      let policy = original.cid()
       let geometry = match
         @publication.result_retention_policy_construction_geometry(
           retention, policy, max_bytes, max_nodes, max_depth,

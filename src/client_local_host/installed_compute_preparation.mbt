@@ -25,18 +25,6 @@ let installed_compute_tail_inventory_bytes : Int64 = @execution.preparation_repr
 ).unwrap()
 
 ///|
-fn installed_whole_source_input_rows(
-  sources : Array[ClientInstalledWholeSourceCapacity],
-) -> Int32 {
-  sources.fold(init=0, (rows, source) => {
-    Int32::max(
-      rows,
-      @row_source_host.row_input_acquisition_max_rows(source.acquisition),
-    )
-  })
-}
-
-///|
 fn installed_complete_input_rows_for_task(
   graph : @strategy.CheckedDAG,
   task : Int32,

@@ -182,9 +182,9 @@ fn LocalCommandPreparationOriginal::return_refused_business_preparation(
   let closed = self
     .close_business_request_children(business)
     .bind(_ => {
-      self.close_business_operation(operation => {
-        operation.close_captured_journal_database()
-      })
+      // Preparation has only allocated the routing metadata. Return it while
+      // the original Read is suspended, keeping its Journal for the refusal.
+      self.close_business_operation(operation => operation.close_checked())
     })
     .bind(_ => self.close_business_execution())
   let resumed = capture

@@ -66,6 +66,64 @@ fn whole_serialization_settled_input(
 }
 
 ///|
+fn settled_whole_serialization_row_bound(
+  sequence : @execution.GeneratedSequence,
+  upstream : Array[ClientSerializationUpstream],
+  inputs : Array[Array[@local.ManagedProviderInput]],
+) -> (Int32, Bool)? {
+  let prepared = @lower.bound_preparation(
+    @execution.generated_sequence_owner(sequence),
+  )
+  let count = @lower.preparation_input_count(prepared)
+  let ports : Array[Int32?] = Array::make(count, None)
+  let bound_ports = Array::make(count, false)
+  let mut peak = 0
+  let mut complete = true
+  if upstream.is_empty() {
+    guard inputs is [direct] else { return None }
+    for input in direct {
+      guard input is @local.SuppliedRelationInput(read) else { return None }
+      let rows = @execution.supplied_relation_read_row_count(read)
+      let port = @execution.supplied_relation_read_input_index(read)
+      guard bound_ports.get(port) == Some(false) else { return None }
+      bound_ports[port] = true
+      ports[port] = Some(rows)
+      peak = Int32::max(peak, rows)
+    }
+  } else {
+    guard inputs.length() == upstream.length() else { return None }
+    for index, producer in upstream {
+      let (input_peak, row_at) = match inputs[index] {
+        [@local.SuppliedRelationInput(read)] => {
+          let port = @execution.supplied_relation_read_input_index(read)
+          let rows = @execution.supplied_relation_read_row_count(read)
+          (rows, input => if input == port { Some(rows) } else { None })
+        }
+        [] => (0, _ => None)
+        _ => return None
+      }
+      let (source_peak, source_complete, bound) = terminal_serialization_prefix_row_bound(
+        producer.sequence,
+        row_at,
+        input_peak,
+        output=Some(producer.target),
+      )
+      complete = complete && source_complete && bound is Some(_)
+      peak = Int32::max(peak, source_peak)
+      guard bound_ports.get(producer.input) == Some(false) else { return None }
+      bound_ports[producer.input] = true
+      ports[producer.input] = bound
+    }
+  }
+  let (peak, terminal_complete, _) = terminal_serialization_prefix_row_bound(
+    sequence,
+    port => ports.get(port).bind(value => value),
+    peak,
+  )
+  Some((peak, complete && terminal_complete))
+}
+
+///|
 let whole_unpivot_serialization_document : String =
   #|{"version":"actql/0.1","id":"whole-unpivot","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","derive":{"first":{"field":"id"},"second":{"field":"id"}},"as":"selected"},{"unpivot":{"columns":["first","second"],"keep":["id"],"name_column":"metric","value_column":"value"},"as":"reshaped"},{"assert_rows":{"unique_by":["id","metric"]}},{"serialize":{"format":"jsonl","fields":["id","metric","value"],"name":"rows.jsonl","order_by":[{"id":"asc"},{"metric":"asc"}],"bounds":{"max_rows":100,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
 
@@ -110,8 +168,17 @@ async fn assert_whole_unpivot_jsonl(
       Ok(())
     },
   )
+  let original = whole_unpivot_expected_jsonl(source_rows)
+  assert_eq(Bytes::from_array(bytes), original)
+  let generated = written.unwrap()
+  assert_eq(generated.row_count, source_rows * 2)
+  assert_eq(generated.content_cid, "sha256:" + @sha.hex(original))
+}
+
+///|
+fn whole_unpivot_expected_jsonl(rows : Int32) -> Bytes {
   let expected = StringBuilder()
-  for row in 1..<=source_rows {
+  for row in 1..<=rows {
     expected.write_string(
       "{\"id\":\{row},\"metric\":\"first\",\"value\":\{row}}\n",
     )
@@ -119,11 +186,7 @@ async fn assert_whole_unpivot_jsonl(
       "{\"id\":\{row},\"metric\":\"second\",\"value\":\{row}}\n",
     )
   }
-  let original = @utf8.encode(expected.to_string())
-  assert_eq(Bytes::from_array(bytes), original)
-  let generated = written.unwrap()
-  assert_eq(generated.row_count, source_rows * 2)
-  assert_eq(generated.content_cid, "sha256:" + @sha.hex(original))
+  @utf8.encode(expected.to_string())
 }
 
 ///|
@@ -231,16 +294,16 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
 }
 
 ///|
-fn whole_serialization_pricing_fixture(
+async fn assert_scheduled_whole_content(
   text : String,
-  source_rows : Int32,
+  expected : Bytes,
+  adopted_rows~ : Int32,
+  source_rows~ : Int32,
+  expected_rows~ : Int32,
+  name~ : String,
   environment_wire~ : String = source_query_original_environment,
-) -> (
-  ClientRequestPreparation[Array[Int32]],
-  @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
-  ClientInstalledManagedSerializationPreparation,
-  @publication_host.ClientSerializationPlanGraph,
-) raise {
+  one_short~ : Bool = false,
+) -> Unit {
   let text = text.replace(
     old="\"resource\":\"records\"",
     new="\"resource\":\"records\",\"request\":{\"dataset\":\"bounds\"}",
@@ -324,36 +387,6 @@ fn whole_serialization_pricing_fixture(
     100000,
     100,
   ).unwrap()
-  guard @publication_host.client_serialization_plan_direct_occurrences(
-      component, prepared,
-    )
-    is Some(direct) else {
-    fail("the original scoped Whole Source must be admitted")
-  }
-  let (stage, slot, _) = @publication_host.client_direct_acquisition_occurrence_at(
-    direct, 0,
-  ).unwrap()
-  let original = @publication_host.prepare_client_source_acquisition(
-    prepared, stage, slot,
-  ).unwrap()
-  let source = prepare_installed_whole_source_capacity(
-    prepared,
-    original,
-    declaration,
-    contracts,
-    installed_row_input_policy(source_rows, 8192, 8192, 2, 5000),
-    None,
-    serialization=Some(component),
-  ).unwrap()
-  let whole = prepare_installed_managed_whole_serialization_sources_plan(
-    prepared,
-    request,
-    component,
-    [source],
-    [4096L],
-    [4096L],
-    contracts,
-  ).unwrap()
   let holder = borrow_request_content_plan_input(parent, input).unwrap()
   let compilation = prepare_request_serialization_compilation(
     parent,
@@ -374,148 +407,256 @@ fn whole_serialization_pricing_fixture(
     compiled, "whole-serialization", "same-original", "2026-10-31T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let selected = prepare_request_terminal_serialization_plan(
+  let content : Ref[(ClientLocalContentStep, ClientSerializationOutputDemand)?] = Ref(
+    None,
+  )
+  let returns = Ref(0)
+  let ports : ClientTerminalModelContentPorts = {
+    physical: {
+      cancel: () => true,
+      stopped: () => true,
+      cleanup: () => {
+        returns.val += 1
+        Ok(true)
+      },
+    },
+    retain: (step, demand) => {
+      guard content.val is None else { return false }
+      content.val = Some((step, demand))
+      true
+    },
+  }
+  let ledger = parent.ledger
+  let capacity = parent.program_capacity.unwrap()
+  let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
+  // Fund only the scheduled demand construction here. The original Run
+  // owns the later Source and Task reservations once this blocker is returned.
+  let demand_execution = request_serialization_output_execution_controls +
+    terminal_result_construction
+  let execution_limit = @resources.ledger_limits(ledger).execution_bytes
+  let available = demand_execution - (if one_short { 1L } else { 0L })
+  let reservation = @resources.reserve_capacity(
+    ledger,
+    0L,
+    execution_limit - before.1 - available,
+  ).unwrap()
+  let funded = @resources.ledger_usage(ledger)
+  assert_eq(execution_limit - funded.reserved_execution_bytes, available)
+  let selected : Result[
+    ClientInstalledContentProvider,
+    ClientRequestCapturePlanIssue,
+  ] = Ok(
+    prepare_request_terminal_content_provider(
+      parent,
+      input,
+      prepared,
+      (request, compiled, definition),
+      contracts,
+      ports,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_eq(@resources.ledger_usage(ledger).attempts, funded.attempts)
+  assert_true(content.val is None)
+  assert_eq(returns.val, 0)
+  @resources.settle_capacity(ledger, reservation).unwrap()
+  let extents = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
+  if one_short {
+    assert_true(
+      selected is Err(Module(Preparation(Capacity(Resource(ExecutionLimit))))),
+    )
+    assert_eq(extents, before)
+    assert_true(parent.phase == ContentPlanReserved)
+    assert_true(parent.program_captured is None)
+    assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+    return
+  }
+  let terminal = selected.unwrap()
+  assert_eq(extents.1, before.1 + demand_execution)
+  guard reserve_request_file_source_inputs(parent, input, request).unwrap()
+    is (_, [@sourceviews.WholeInputRoute(whole)]) else {
+    fail("the scheduled Content must use the original Whole Read")
+  }
+  let source = prepare_installed_whole_source_capacity(
+    prepared,
+    whole,
+    declaration,
+    contracts,
+    installed_row_input_policy(adopted_rows, 8192, 8192, 2, 5000),
+    None,
+  ).unwrap()
+  let (values, fragment, ordered) = installed_sequence_bodies(contracts)
+  prepare_request_installed_capture_inventory(
     parent,
     input,
+    prepared,
     request,
-    compiled,
-    definition,
-    whole_plan=Some(whole),
+    contracts,
+    values,
+    fragment,
+    ordered,
+    () => Ok(({ queries: [], whole: [source], }, [8192L], [8192L])),
+    manifests=request_program_module_manifests(),
+    retained_output=false,
+    provider_factory=_ => [],
+    original_run=Some((request, compiled, definition)),
+    terminal_content=Some(terminal),
+  )
+  assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+  let run = begin_request_program_managed_run(parent, request).unwrap()
+  let (read, original, acquisition, selected_source) = begin_installed_managed_whole_source_read(
+    run, prepared, request, declaration,
   ).unwrap()
-  (parent, holder, selected, component)
-}
-
-///|
-fn start_settled_whole_serialization_for_test(
-  selected : ClientInstalledManagedSerializationPreparation,
-  captured : @local.ManagedProviderInput,
-  expected_rows : Int32,
-  check_growth~ : Bool = false,
-) -> (ClientSerializationPrefix, @resources.Ledger) raise {
-  let (provider, execution, measurement, capacity) = price_settled_whole_serialization_prefix(
-    selected,
-    [[captured]],
+  assert_true(physical_equal(original, whole))
+  assert_true(physical_equal(selected_source, source))
+  let rows = start_installed_whole_source_read_rows(
+    read,
+    acquisition,
+    "scheduled-whole-content",
+    _ => true,
+    8192L,
+    8192L,
   ).unwrap()
-  assert_eq(execution.rows.max_rows, expected_rows)
-  assert_true(
-    capacity.retained_bytes > selected.capacity.retained_bytes ||
-    capacity.execution_bytes > selected.capacity.execution_bytes,
-  )
-  let retained = Int64::max(
-    capacity.retained_bytes,
-    selected.capacity.retained_bytes,
-  )
-  let working = Int64::max(
-    capacity.execution_bytes,
-    selected.capacity.execution_bytes,
-  )
-  let budget = 536870912L
-  assert_true(retained <= budget && working <= budget)
-  let reserve = fn(limit : Int64) {
-    let ledger = @resources.create_ledger({
-      planning_work: 10000,
-      attempts: 1,
-      holdings: 0,
-      transfer_bytes: 0L,
-      retained_bytes: budget,
-      execution_bytes: limit,
-    }).unwrap()
-    let reservation = @resources.reserve_attempt(
-      ledger,
-      0L,
-      selected.capacity.retained_bytes,
-      selected.capacity.execution_bytes,
-      quantities=@resources.quantity_neutral_amounts(ledger),
-    ).unwrap()
-    (ledger, reservation)
-  }
-  if check_growth {
-    assert_true(working > selected.capacity.execution_bytes)
-    let (short, original) = reserve(working - 1L)
-    let refusal = Ref(None)
-    assert_true(
-      @resources.grow_execution_reservation_capacity(
-        short,
-        original,
-        retained,
-        working,
-        refusal~,
-      )
-      is Err(ExecutionLimit),
-    )
-    let rejected = refusal.val.unwrap()
-    assert_eq(rejected.requested, rejected.available + 1L)
-    assert_eq(
-      @resources.reservation_capacity_amounts(short, original).unwrap(),
-      (selected.capacity.retained_bytes, selected.capacity.execution_bytes),
-    )
-    @resources.settle_reservation(short, original).unwrap()
-    assert_eq(@resources.ledger_usage(short).live_reservations, 0)
-  }
-  let (ledger, reservation) = reserve(
-    if check_growth {
-      working
-    } else {
-      budget
-    },
-  )
-  @resources.grow_execution_reservation_capacity(
-    ledger, reservation, retained, working,
+  let limits = @row_source_host.row_input_acquisition_limits(acquisition)
+  @row_source_host.begin_row_run_with_page_limits(
+    rows,
+    limits.page,
+    limits.max_rows,
   ).unwrap()
+  let payload = @utf8.encode(
+    "[" +
+    Array::makei(source_rows, index => {
+      "{\"id\":" + (index + 1).to_string() + "}"
+    }).join(",") +
+    "]",
+  )
+  let charge = @row_source_host.charge_row_run_page(rows, payload).unwrap()
   assert_eq(
-    @resources.reservation_capacity_amounts(ledger, reservation).unwrap(),
-    (retained, working),
+    @row_source_host.accept_charged_row_run_page(rows, charge, payload).unwrap(),
+    source_rows,
   )
-  let prefix = serialization_prefix_reservation(ledger, reservation)
-  start_retained_serialization_prefix_provider(
-    prefix,
-    selected.sequence,
-    provider,
-    [captured],
-    execution,
-    measurement,
+  @row_source_host.finish_row_run(rows).unwrap()
+  @row_source_host.begin_row_capture(rows).unwrap()
+  let mut ready = false
+  for _ in 0..<1000 {
+    if @row_source_host.advance_row_capture(rows, 256).unwrap().0 {
+      ready = true
+      break
+    }
+  }
+  assert_true(ready)
+  let receipt = capture_installed_whole_source_read(read).unwrap()
+  let original_source = @row_source_host.row_capture_source(receipt).unwrap()
+  let (setup, _, _) = open_installed_managed_capture_host(
+    run,
+    prepared,
+    request,
+    [original_source],
+  )
+  let foreign_compiled = @publication_host.issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    "sha256:" + "c".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  |> ignore
-  (prefix, ledger)
+  let foreign_definition = @publication_host.issue_client_compiled_run_definition(
+    foreign_compiled, "whole-serialization", "same-original", "2026-10-31T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let observed : Ref[Error?] = Ref(None)
+  let settlements = Ref(0)
+  let scope = prepare_retained_file_fixture_scope(
+    run,
+    prepared,
+    request,
+    setup,
+    256,
+    100000,
+    () => true,
+    scheduled_model=Some((selected, operations) => {
+      if selected != task {
+        return None
+      }
+      Some(quantum => {
+        let progress = match (operations.advance)(quantum) {
+          Ok(value) => value
+          Err(issue) => return Err(Driver(issue))
+        }
+        if progress.complete {
+          return Ok(ModelComplete)
+        }
+        if progress.settlement is Some(1) {
+          return Ok(
+            ModelAwaitPhysical(() => {
+              settlements.val += 1
+              try {
+                let (step, demand) = content.val.unwrap()
+                assert_eq(demand.generation_rows, 102)
+                settle_terminal_content_for_test(
+                  step,
+                  demand,
+                  compiled,
+                  definition,
+                  foreign_definition,
+                  @publication_host.client_request_authority_scope_cid(request),
+                  name,
+                  expected_rows,
+                  expected,
+                )
+                Ok(())
+              } catch {
+                issue => {
+                  observed.val = Some(issue)
+                  Err(Fenced)
+                }
+              }
+            }),
+          )
+        }
+        if progress.waiting ||
+          progress.await_io ||
+          progress.settlement is Some(_) {
+          return Err(UnsupportedGraph)
+        }
+        Ok(ModelYield)
+      })
+    }),
+  ).unwrap()
+  let completed : Result[
+    (LocalValuesExecution, Array[(Int32, Double)]),
+    (LocalValuesExecutionFailure, Unit?),
+  ] = drive_scheduled_local_tasks(scope, _ => Ok(()), () => 0.0, () => true)
+  if observed.val is Some(issue) {
+    raise issue
+  }
+  let (execution, _) = completed.unwrap()
+  assert_eq(settlements.val, 1)
+  assert_true(@strategy.captured_task_completed(execution.run, task))
+  assert_true(execution.close())
+  assert_eq(returns.val, 1)
+  retire_installed_source_read(read).unwrap()
+  retire_installed_managed_run(run).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
 
 ///|
-async test "settled Whole Serialization grows its original 100-row quote and writes all 102 admitted rows" {
+async test "scheduled Whole Content writes all 102 admitted rows from 51 Source rows" {
   let text = whole_unpivot_serialization_document.replace(
     old="\"max_rows\":100",
     new="\"max_rows\":102",
   )
-
-  let (parent, holder, selected, component) = whole_serialization_pricing_fixture(
-    text, 100,
+  assert_scheduled_whole_content(
+    text,
+    whole_unpivot_expected_jsonl(51),
+    adopted_rows=100,
+    source_rows=51,
+    expected_rows=102,
+    name="rows.jsonl",
   )
-  let demand = selected.terminal_output.unwrap()
-  assert_eq(selected.execution.rows.max_rows, 100)
-  assert_eq(demand.generation_rows, 102)
-  let captured = whole_serialization_settled_input(selected.sequence, 0, 51)
-  let (prefix, ledger) = start_settled_whole_serialization_for_test(
-    selected, captured, 102,
-  )
-  let completed = finish_whole_serialization_prefix_for_test(prefix)
-  let encoder = @publication_host.start_client_serialization_encoder(
-    component.barrier,
-    max_rows=demand.generation_rows,
-    max_bytes=demand.limits.generation_bytes,
-    max_value_nodes=demand.limits.generation_nodes,
-    max_value_depth=demand.limits.generation_depth,
-    max_frames=demand.limits.generation_frames,
-  ).unwrap()
-  let output = @publication_host.bind_client_serialization_input_read(
-    component.barrier,
-    @execution.prepare_serialization_input_read(component.barrier, completed).unwrap(),
-    encoder,
-    None,
-  ).unwrap()
-  assert_whole_unpivot_jsonl(output, 51)
-  assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
-  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
-  assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
-  abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
 ///|
@@ -525,6 +666,7 @@ async fn assert_whole_lag_serialization(
   adopted_rows~ : Int32,
   captured_rows~ : Int32,
   proven_peak~ : Int32,
+  name~ : String,
 ) -> Unit {
   let original = @json.parse(source_query_original_environment)
   let window = @json.parse(before_limit_standard_environment)
@@ -543,73 +685,22 @@ async fn assert_whole_lag_serialization(
     ] {
     capacity[name] = window_capacity[name]
   }
-  let (parent, holder, selected, component) = whole_serialization_pricing_fixture(
-    text,
-    adopted_rows,
-    environment_wire=original.stringify(),
-  )
-  let captured = whole_serialization_settled_input(
-    selected.sequence,
-    0,
-    captured_rows,
-  )
-  assert_eq(selected.execution.rows.max_rows, 100)
-  assert_eq(
-    settled_whole_serialization_row_bound(selected.sequence, [], [[captured]]),
-    Some((proven_peak, true)),
-  )
-  let (prefix, ledger) = start_settled_whole_serialization_for_test(
-    selected,
-    captured,
-    proven_peak,
-    check_growth=true,
-  )
-  let completed = finish_whole_serialization_prefix_for_test(prefix)
-  assert_eq(@execution.completed_row_count(completed), proven_peak)
-  let demand = selected.terminal_output.unwrap()
-  let encoder = @publication_host.start_client_serialization_encoder(
-    component.barrier,
-    max_rows=demand.generation_rows,
-    max_bytes=demand.limits.generation_bytes,
-    max_value_nodes=demand.limits.generation_nodes,
-    max_value_depth=demand.limits.generation_depth,
-    max_frames=demand.limits.generation_frames,
-  ).unwrap()
-  let output = @publication_host.bind_client_serialization_input_read(
-    component.barrier,
-    @execution.prepare_serialization_input_read(component.barrier, completed).unwrap(),
-    encoder,
-    None,
-  ).unwrap()
-  let wire : Array[Byte] = []
-  let (written, _) : (
-    Result[
-      @publication.ContentByteCompletion,
-      @publication_host.ClientSerializationWriteIssue[Unit],
-    ],
-    Int32,
-  ) = @publication_host.write_client_serialization_input(
-    output,
-    100000,
-    () => false,
-    chunk => {
-      for byte in chunk {
-        wire.push(byte)
-      }
-      Ok(())
-    },
-  )
-  let body = @utf8.encode(expected_body)
-  assert_eq(Bytes::from_array(wire), body)
-  assert_eq(written.unwrap().content_cid, "sha256:" + @sha.hex(body))
-  assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
-  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
-  assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
-  abort_request_preparation_after_cleanup(parent).unwrap()
+  for one_short in [false, true] {
+    assert_scheduled_whole_content(
+      text,
+      @utf8.encode(expected_body),
+      adopted_rows~,
+      source_rows=captured_rows,
+      expected_rows=proven_peak,
+      name~,
+      environment_wire=original.stringify(),
+      one_short~,
+    )
+  }
 }
 
 ///|
-async test "Whole Serialization prices the proven Lag peak and refuses one byte less" {
+async test "scheduled Whole Content writes the Lag results and refuses a byte-short demand" {
   let text =
     #|{"version":"actql/0.1","id":"whole-window","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"last"}],"functions":{"previous":{"fn":"lag","expr":{"field":"id"}}}},"as":"shifted"},{"serialize":{"format":"jsonl","fields":["id","previous"],"name":"lag.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":102,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
   let expected = StringBuilder()
@@ -623,6 +714,7 @@ async test "Whole Serialization prices the proven Lag peak and refuses one byte 
     adopted_rows=128,
     captured_rows=101,
     proven_peak=101,
+    name="lag.jsonl",
   )
   let lag =
     #|{"analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"last"},{"field":"metric","dir":"asc","nulls":"last"}],"functions":{"previous":{"fn":"lag","expr":{"field":"value"}}}}}
@@ -649,6 +741,7 @@ async test "Whole Serialization prices the proven Lag peak and refuses one byte 
     adopted_rows=100,
     captured_rows=51,
     proven_peak=102,
+    name="rows.jsonl",
   )
 }
 
@@ -1021,22 +1114,12 @@ async test "Whole Serialization keeps three checked upstream results on their or
     )
     is None,
   )
-  let (foreign_parent, _, foreign, _) = request_whole_source_fixture(
-    text~,
-    reserve_plan=false,
-  )
-  assert_true(
-    @publication_host.client_serialization_plan_upstream_inputs(
-      component, foreign,
-    )
-    is None,
-  )
-  abort_request_preparation_after_cleanup(foreign_parent).unwrap()
   let declaration = pure_provider_declaration()
-  let sources = []
+  let limits = installed_row_input_policy(100, 4096, 4096, 2, 5000)
   let demand = installed_serialization_source_requirement(
     prepared, component, direct,
   )
+  let sources = []
   for index in 0..<3 {
     guard select_request_source_input_at(
         prepared,
@@ -1055,46 +1138,82 @@ async test "Whole Serialization keeps three checked upstream results on their or
         original,
         declaration,
         contracts,
-        installed_row_input_policy(100, 4096, 4096, 2, 5000),
+        limits,
         None,
-        serialization=Some(component),
       ).unwrap(),
     )
   }
-  let request = @publication_host.prepare_source_free_client_request_identity(
-    prepared,
-    "sha256:" + "a".repeat(64),
-    "whole-append-outputs",
-  ).unwrap()
-  let allowance = [4096L, 4096L, 4096L]
-  let selected = prepare_installed_managed_whole_serialization_sources_plan(
-    prepared, request, component, sources, allowance, allowance, contracts,
-  ).unwrap()
-  assert_eq(selected.whole_sources.length(), 3)
+  let bind = sources => {
+    plan_installed_pure_source_inventory(prepared, direct, [], sources, None)
+  }
+  let physical = bind(sources).unwrap().bind().unwrap()
+  let decisions = physical.bound_source_decisions().unwrap()
+  for index, source in sources {
+    let (stage, input, _) = @publication_host.client_direct_acquisition_occurrence_at(
+      direct, index,
+    ).unwrap()
+    let decision = decisions.direct(index).unwrap()
+    assert_eq(decision.direct_read_index(), Some(index))
+    let ports = decision.whole_read_ports(source.original).unwrap()
+    assert_false(ports.is_empty())
+    for port in ports {
+      assert_eq(
+        @strategy.graph_task_unit_index(physical, port.consumer),
+        Some(stage),
+      )
+      assert_eq(port.source_input, input)
+      let origin : @execution.TaskInputOrigin = match port.operation_input {
+        None => DeclaredInput(input)
+        Some((step, operand)) => OperationOperand(step, operand)
+      }
+      assert_eq(
+        @strategy.graph_task_input_origin_at(
+          physical,
+          port.consumer,
+          port.input,
+        ),
+        Some(origin),
+      )
+    }
+    let different_read = @publication_host.prepare_client_source_acquisition(
+      prepared, stage, input,
+    ).unwrap()
+    assert_true(decision.whole_read_ports(different_read) is None)
+  }
+  let before_refusal = @resources.ledger_usage(parent.ledger)
   assert_true(
-    prepare_installed_managed_whole_serialization_sources_plan(
-      prepared,
-      request,
-      component,
-      [sources[0], sources[0], sources[2]],
-      allowance,
-      allowance,
-      contracts,
-    )
-    is Err(ForeignOriginal),
+    bind([sources[0], sources[0], sources[2]]) is Err(ForeignOriginal),
+  )
+  assert_true(bind([sources[0], sources[2]]) is Err(ForeignOriginal))
+  let (foreign_parent, _, foreign, _) = request_whole_source_fixture(
+    text~,
+    reserve_plan=false,
   )
   assert_true(
-    prepare_installed_managed_whole_serialization_sources_plan(
-      prepared,
-      request,
-      component,
-      [sources[0], sources[2]],
-      [4096L, 4096L],
-      [4096L, 4096L],
-      contracts,
+    @publication_host.client_serialization_plan_upstream_inputs(
+      component, foreign,
     )
-    is Err(ForeignOriginal),
+    is None,
   )
+  let (stage, input, _) = @publication_host.client_direct_acquisition_occurrence_at(
+    direct, 1,
+  ).unwrap()
+  let foreign_original = @publication_host.prepare_client_source_acquisition(
+    foreign, stage, input,
+  ).unwrap()
+  let foreign_source = prepare_installed_whole_source_capacity(
+    foreign,
+    foreign_original,
+    declaration,
+    contracts,
+    limits,
+    None,
+  ).unwrap()
+  assert_true(
+    bind([sources[0], foreign_source, sources[2]]) is Err(ForeignOriginal),
+  )
+  assert_eq(@resources.ledger_usage(parent.ledger), before_refusal)
+  abort_request_preparation_after_cleanup(foreign_parent).unwrap()
   let upstream = Array::makei(3, index => {
     let (_, _, producer) = @publication_host.client_direct_acquisition_occurrence_at(
       direct, index,

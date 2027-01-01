@@ -9534,12 +9534,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           const {ino, mtimeNs} = await stat(output, {bigint: true});
           return {ino, mtimeNs};
         };
-        const invoke = async (args: string[], cwd: string, timeout: number) => {
+        const invoke = async (args: string[], cwd: string, timeout: number,
+          parseOutput = JSON.parse) => {
           const startedAt = performance.now();
           const operation = execFileAsync(process.execPath, args, {cwd, env, timeout});
           const {stdout} = await operation;
           assert(operation.child.pid);
-          return {pid: operation.child.pid, value: JSON.parse(stdout), elapsedMs: Math.round(performance.now() - startedAt)};
+          return {pid: operation.child.pid, value: parseOutput(stdout), elapsedMs: Math.round(performance.now() - startedAt)};
         };
         const nativeArguments = (...args: string[]) => ['--mode', 'local', '--config-root', join(project, 'source'),
           '--config-file', 'config.json', '--input-root', project, ...args];
@@ -10777,7 +10778,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert.equal(status.value.result_available, true);
             if (filteredCsv) assert.equal(status.value.control?.revision, approved.value.control?.revision);
             if (independentLookup?.output === 'result') {
-              const result = await native('result', runId, '--result', 'answer', '--format', 'json');
+              const result = await invoke([cli, ...nativeArguments('result', runId, '--result', 'answer', '--format', 'jsonl')],
+                project, 90000, stdout => stdout.trimEnd().split('\n').map(line => JSON.parse(line)));
               return {pid: result.pid, value: {rows: result.value}};
             }
             const result = await native('result', runId, '--result', 'answer', '--format', 'jsonl');

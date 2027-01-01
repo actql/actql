@@ -965,6 +965,7 @@ fn effect_local_export_context(
     @publication.PublicationContract,
     @publication.RunEvidenceValue,
   )?,
+  compiled : ClientCompiledRun,
 ) -> Result[
   (@publication.PublicationContract?, String, String),
   ClientEffectLocalResultArtifactIssue,
@@ -1005,13 +1006,12 @@ fn effect_local_export_context(
       }
       None => {
         guard custody is AcquiredUnit(_) &&
-          prepared_client_effect_publication_data_policy_cid(owner)
-          is Some(policy) else {
+          client_compiled_run_publication_policy(compiled) is Some(policy) else {
           return Err(ForeignOwner)
         }
         (
           None,
-          policy,
+          policy.cid(),
           @publication.run_publication_execution_context(admission),
         )
       }
@@ -1148,6 +1148,7 @@ fn[T] effect_public_result_evidence_refs(
 ///|
 fn[T] effect_unit_result_geometry(
   owner : PreparedClientEffectComputation,
+  compiled : ClientCompiledRun,
   acquired : T,
   resolve : (T) -> Result[Array[String], ClientEffectLocalResultArtifactIssue],
   invocation : ClientEffectLocalInvocation,
@@ -1164,9 +1165,10 @@ fn[T] effect_unit_result_geometry(
   ClientEffectLocalResultArtifactIssue,
 ] {
   guard physical_equal(invocation.owner, owner) &&
-    prepared_client_effect_publication_data_policy_cid(owner) is Some(policy) else {
+    client_compiled_run_publication_policy(compiled) is Some(original) else {
     return Err(ForeignOwner)
   }
+  let policy = original.cid()
   let definition = match
     client_effect_local_result_definition_construction_geometry(
       owner,

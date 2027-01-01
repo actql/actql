@@ -6097,7 +6097,11 @@ test "two Model Request adopts one module and all original scopes with one aggre
   assert_eq(history, tasks)
   let drive = local_tasks_drive_capacity(graph, host_drive=true).unwrap()
   let control = local_tasks_control_capacity(graph).unwrap()
-  let history_bytes = history.to_int64() * (5L * 16L + 7L * 8L + 4L * 8L)
+  let read_history = @strategy.captured_result_read_history_units(graph).unwrap()
+  let read_bytes = @execution.preparation_representation_cost(read_history).unwrap()
+  assert_true(read_bytes > 0L)
+  let history_bytes = history.to_int64() * (5L * 16L + 7L * 8L + 4L * 8L) +
+    read_bytes
   assert_eq(
     @execution.execution_capacity_retained_bytes(control),
     @execution.execution_capacity_retained_bytes(drive) + history_bytes,
@@ -6581,12 +6585,16 @@ fn request_captured_models_original_case(
         assert_true(sources[index] is @sourceviews.QueryRoute(_))
         assert_true(physical.is_capture_task(task))
         let residual = @strategy.graph_stage_target_task(
-          physical, stage, @pipeline.Step(2),
+          physical,
+          stage,
+          @pipeline.Step(2),
         ).unwrap()
         assert_true(residual != task)
         assert_false(physical.is_capture_task(residual))
         assert_true(
-          physical.data_iter().any(edge => {
+          physical
+          .data_iter()
+          .any(edge => {
             @strategy.data_edge_producer(edge) == task &&
             @strategy.data_edge_consumer(edge) == residual &&
             @graph.graph_data_producer_target_matches(physical, edge)

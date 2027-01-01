@@ -732,7 +732,8 @@ pub fn bind_whole_result_artifact_input(
 }
 
 ///|
-// Ordinals are unique at bind time. Producers may arrive in either order.
+// The Effect and Whole input owners register checked ports in ordinal order.
+// Snapshot and restoration retain that original order.
 fn Execution::bound_result_at(
   self : Self,
   index : Int32,

@@ -314,93 +314,6 @@ fn prepare_installed_managed_serialization(
 }
 
 ///|
-/// Start this original retained prefix once. The managed Run holds the child
-/// before a post-callback refusal can escape; cleanup can retrieve that same
-/// original without acquiring another prefix or creating a Ledger.
-pub fn start_installed_managed_serialization_prefix(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  selected : ClientInstalledManagedSerializationPreparation,
-) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue] {
-  start_installed_managed_serialization_prefix_owned(
-    owner,
-    prepared,
-    selected,
-    None,
-  )
-}
-
-///|
-fn installed_managed_serialization_whole_batch_matches(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  selected : ClientInstalledManagedSerializationPreparation,
-  captures : Array[@row_source_host.RowSourceCapture],
-) -> ClientInstalledManagedCapturePlan? {
-  guard owner.original is Some(original) &&
-    physical_equal(original, owner) &&
-    owner.content is SerializationContent(current) &&
-    physical_equal(current, selected) &&
-    physical_equal(selected.prepared, prepared) &&
-    physical_equal(selected.request, owner.request) &&
-    owner.captured_preparation is Some(plan) &&
-    selected.whole_plan is Some(expected) &&
-    physical_equal(plan, expected) &&
-    physical_equal(plan.prepared, prepared) &&
-    physical_equal(plan.request, selected.request) &&
-    plan.captures.is_empty() &&
-    captures.length() == plan.whole_sources.length() else {
-    return None
-  }
-  for index, capture in captures {
-    if !whole_source_publication_capture_matches(owner, plan, capture, index~) {
-      return None
-    }
-  }
-  Some(plan)
-}
-
-///|
-/// The installed Node Content owner has already priced its exact output
-/// demand; the prefix borrows only the original ordered Whole captures.
-pub fn start_installed_managed_whole_serialization_prefix(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  selected : ClientInstalledManagedSerializationPreparation,
-  captures : Array[@row_source_host.RowSourceCapture],
-) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue] {
-  guard selected.whole_plan is Some(plan) &&
-    plan.whole_sources.length() == captures.length() else {
-    return Err(ForeignOriginal)
-  }
-  start_installed_managed_serialization_prefix_owned(
-    owner,
-    prepared,
-    selected,
-    None,
-    whole=Some(captures),
-  )
-}
-
-///|
-/// Borrow this SAME adopted Model Run's original accounted capture. Its
-/// retained Query is the only input-binding source; no query/provider/Source
-/// or Ledger is reconstructed. The capture remains alive until prefix cleanup.
-pub fn start_installed_managed_acquired_serialization_prefix(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  selected : ClientInstalledManagedSerializationPreparation,
-  capture : @row_source_host.RowSourceCapture,
-) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue] {
-  start_installed_managed_serialization_prefix_owned(
-    owner,
-    prepared,
-    selected,
-    Some(capture),
-  )
-}
-
-///|
 fn terminal_serialization_prefix_row_bound(
   sequence : @execution.GeneratedSequence,
   input_rows : (Int32) -> Int32?,
@@ -445,147 +358,13 @@ fn terminal_serialization_prefix_row_bound(
 }
 
 ///|
-fn settled_whole_serialization_row_bound(
-  sequence : @execution.GeneratedSequence,
-  upstream : Array[ClientSerializationUpstream],
-  inputs : Array[Array[@local.ManagedProviderInput]],
-) -> (Int32, Bool)? {
-  let prepared = @lower.bound_preparation(
-    @execution.generated_sequence_owner(sequence),
-  )
-  let count = @lower.preparation_input_count(prepared)
-  let ports : Array[Int32?] = Array::make(count, None)
-  let bound_ports = Array::make(count, false)
-  let mut peak = 0
-  let mut complete = true
-  if upstream.is_empty() {
-    guard inputs is [direct] else { return None }
-    for input in direct {
-      guard input is @local.SuppliedRelationInput(read) else { return None }
-      let rows = @execution.supplied_relation_read_row_count(read)
-      let port = @execution.supplied_relation_read_input_index(read)
-      guard bound_ports.get(port) == Some(false) else { return None }
-      bound_ports[port] = true
-      ports[port] = Some(rows)
-      peak = Int32::max(peak, rows)
-    }
-  } else {
-    guard inputs.length() == upstream.length() else { return None }
-    for index, producer in upstream {
-      let (input_peak, row_at) = match inputs[index] {
-        [@local.SuppliedRelationInput(read)] => {
-          let port = @execution.supplied_relation_read_input_index(read)
-          let rows = @execution.supplied_relation_read_row_count(read)
-          (rows, input => if input == port { Some(rows) } else { None })
-        }
-        [] => (0, _ => None)
-        _ => return None
-      }
-      let (source_peak, source_complete, bound) = terminal_serialization_prefix_row_bound(
-        producer.sequence,
-        row_at,
-        input_peak,
-        output=Some(producer.target),
-      )
-      complete = complete && source_complete && bound is Some(_)
-      peak = Int32::max(peak, source_peak)
-      guard bound_ports.get(producer.input) == Some(false) else { return None }
-      bound_ports[producer.input] = true
-      ports[producer.input] = bound
-    }
-  }
-  let (peak, terminal_complete, _) = terminal_serialization_prefix_row_bound(
-    sequence,
-    port => ports.get(port).bind(value => value),
-    peak,
-  )
-  Some((peak, complete && terminal_complete))
-}
-
-///|
-fn price_settled_whole_serialization_prefix(
-  selected : ClientInstalledManagedSerializationPreparation,
-  inputs : Array[Array[@local.ManagedProviderInput]],
-) -> (
-  @local.ManagedProvider,
-  @execution.SequenceExecutionLimits,
-  @execution.FixedInputGuardMeasureLimits,
-  @execution.ExecutionCapacity,
-)? {
-  guard settled_whole_serialization_row_bound(
-      selected.sequence,
-      selected.upstream,
-      inputs,
-    )
-    is Some((peak, complete)) else {
-    return None
-  }
-  let rows = if complete {
-    peak
-  } else {
-    guard selected.whole_plan is Some(original) &&
-      original.whole_sources.length() ==
-      inputs.fold(init=0, (total, group) => total + group.length()) else {
-      return None
-    }
-    // Preserve all supplied inputs and intermediate proofs while leaving the
-    // unproved extent to the original Whole Source admission envelope.
-    Int32::max(peak, installed_whole_source_input_rows(original.whole_sources))
-  }
-  if rows <= selected.execution.rows.max_rows {
-    return Some(
-      (
-        selected.provider,
-        selected.execution,
-        selected.measurement,
-        selected.capacity,
-      ),
-    )
-  }
-  guard @publication_host.client_compiled_run_serialization(
-      selected._observed_compiled,
-    )
-    is Some(component) else {
-    return None
-  }
-  let plan = client_local_capacity_plan(
-    [selected.sequence],
-    rows,
-    scalar_values=true,
-    metered_rows=Some(rows),
-    serialization_prefix=Some(component.barrier),
-    meter_unbounded_inner_join=@publication_host.prepared_client_meters_inner_join(
-      selected.prepared,
-    ),
-  )
-  guard @local.local_bounded_relation_provider(
-      plan.execution,
-      plan.measurement,
-      selected.sequence,
-    )
-    is Some(provider) &&
-    @local.managed_provider_capacity(provider, selected.sequence)
-    is Some(actual) &&
-    @local.managed_provider_capacity(selected.provider, selected.sequence)
-    is Some(initial) &&
-    @execution.execution_capacity(
-      selected.capacity.retained_bytes - initial.retained_bytes,
-      selected.capacity.execution_bytes - initial.execution_bytes,
-    )
-    is Some(other) &&
-    @execution.add_execution_capacity(other, actual) is Some(capacity) else {
-    return None
-  }
-  Some((provider, plan.execution, plan.measurement, capacity))
-}
-
-///|
-fn start_installed_managed_serialization_prefix_owned(
+/// Start this original retained prefix once. The managed Run holds the child
+/// before a post-callback refusal can escape; cleanup can retrieve that same
+/// original without acquiring another prefix or creating a Ledger.
+pub fn start_installed_managed_serialization_prefix(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   selected : ClientInstalledManagedSerializationPreparation,
-  capture : @row_source_host.RowSourceCapture?,
-  whole~ : Array[@row_source_host.RowSourceCapture]? = None,
 ) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
@@ -619,66 +398,9 @@ fn start_installed_managed_serialization_prefix_owned(
         }
         _ => return Err(ForeignOriginal)
       }
-      let whole_plan = match whole {
-        None => None
-        Some(captures) => {
-          guard capture is None &&
-            installed_managed_serialization_whole_batch_matches(
-              owner, prepared, selected, captures,
-            )
-            is Some(plan) else {
-            return Err(ForeignOriginal)
-          }
-          Some(plan)
-        }
-      }
-      let original_capture = match capture {
-        None => {
-          guard (
-              selected.whole_plan is None &&
-              !@publication_host.prepared_client_has_checked_sources(prepared)
-            ) ||
-            (selected.whole_plan is Some(_) && whole_plan is Some(_)) else {
-            return Err(ForeignOriginal)
-          }
-          None
-        }
-        Some(capture) => {
-          guard selected.whole_plan is None &&
-            owner.captured_preparation is Some(plan) &&
-            physical_equal(plan.prepared, prepared) &&
-            physical_equal(plan.request, selected.request) &&
-            plan.captures.length() == 1 else {
-            return Err(ForeignOriginal)
-          }
-          let capacity = plan.captures[0]
-          let requirement = @row_source_host.row_capture_original_prefix_requirement(
-            capture, ledger,
-          )
-          guard requirement is Some(requirement) &&
-            physical_equal(requirement, capacity.requirement) else {
-            return Err(ForeignOriginal)
-          }
-          let source = match @row_source_host.row_capture_source(capture) {
-            Ok(value) => value
-            Err(issue) => return Err(SerializationPrefix(Capture(issue)))
-          }
-          // Capture liveness invokes the transport verifier. Keep and check
-          // the same original Plan/capacity after those callbacks, before the
-          // prefix reservation or any producer-read/input allocation.
-          match
-            check_installed_managed_run_original(owner, ledger, preparation) {
-            Err(issue) => return Err(issue)
-            Ok(_) => ()
-          }
-          guard owner.captured_preparation is Some(current) &&
-            physical_equal(current, plan) &&
-            plan.captures.length() == 1 &&
-            physical_equal(plan.captures[0], capacity) else {
-            return Err(ForeignOriginal)
-          }
-          Some((capture, plan, capacity, source))
-        }
+      guard selected.whole_plan is None &&
+        !@publication_host.prepared_client_has_checked_sources(prepared) else {
+        return Err(ForeignOriginal)
       }
       let reservation = match
         @resources.reserve_prepared_run_attempt(
@@ -707,158 +429,16 @@ fn start_installed_managed_serialization_prefix_owned(
             Err(issue) => return Err(issue)
             Ok(_) => ()
           }
-          let mut whole_originals = None
-          let inputs = match original_capture {
-            None =>
-              match (whole_plan, whole) {
-                (Some(plan), Some(captures)) => {
-                  guard borrow_serialization_whole_captures(
-                      captures,
-                      ledger,
-                      selected.execution.max_work,
-                    )
-                    is Some(originals) else {
-                    return Err(ForeignOriginal)
-                  }
-                  for index, capacity in plan.whole_sources {
-                    guard @row_source_host.row_captured_inputs_source_original_at(
-                        originals, index,
-                      )
-                      is Some(actual) &&
-                      physical_equal(actual, capacity.original) else {
-                      return Err(ForeignOriginal)
-                    }
-                  }
-                  whole_originals = Some(originals)
-                  if selected.upstream.is_empty() {
-                    match
-                      prepare_whole_serialization_prefix_inputs(
-                        prepared,
-                        selected.sequence,
-                        originals,
-                        ledger,
-                      ) {
-                      Err(issue) => return Err(SerializationPrefix(issue))
-                      Ok(value) => [value]
-                    }
-                  } else {
-                    let inputs = []
-                    let source_count = @row_source_host.row_captured_inputs_count(
-                      originals,
-                    )
-                    guard @publication_host.client_compiled_run_serialization(
-                        selected._observed_compiled,
-                      )
-                      is Some(component) else {
-                      return Err(ForeignOriginal)
-                    }
-                    for upstream in selected.upstream {
-                      guard @publication_host.client_serialization_plan_upstream_input(
-                          component,
-                          prepared,
-                          upstream.task,
-                        )
-                        is Some((_, _, occurrence)) else {
-                        return Err(ForeignOriginal)
-                      }
-                      match occurrence {
-                        None => inputs.push([])
-                        Some(index) if index < 0 || index >= source_count =>
-                          return Err(ForeignOriginal)
-                        Some(index) =>
-                          match
-                            prepare_whole_serialization_prefix_inputs(
-                              prepared,
-                              upstream.sequence,
-                              originals,
-                              ledger,
-                              occurrence=Some(index),
-                            ) {
-                            Ok([input]) => inputs.push([input])
-                            Ok(_) => return Err(ForeignOriginal)
-                            Err(issue) => return Err(SerializationPrefix(issue))
-                          }
-                      }
-                    }
-                    inputs
-                  }
-                }
-                _ => [[]]
-              }
-            Some((capture, plan, capacity, source)) => {
-              let requirement = capacity.requirement
-              let query = @query.query_sequence_requirement(
-                @planning.query_material_owner(
-                  @planning.query_requirement_material(requirement),
-                ),
-              )
-              guard @publication_host.client_compiled_run_serialization(
-                  selected._observed_compiled,
-                )
-                is Some(_) else {
-                return Err(ForeignOriginal)
-              }
-              let inputs = match
-                prepare_acquired_serialization_prefix_inputs(
-                  prepared,
-                  source,
-                  selected.sequence,
-                  query,
-                  selected.execution,
-                  selected.measurement,
-                  ledger,
-                  None,
-                ) {
-                Err(issue) => return Err(SerializationPrefix(issue))
-                Ok(value) => value
-              }
-              // Bindings can reenter the original capture verifier. This
-              // reservation-specific check keeps Source and prefix on the
-              // same Ledger; a failed callback never permits a replacement.
-              let current_requirement = @row_source_host.row_capture_original_prefix_requirement(
-                capture,
-                ledger,
-                prefix=Some(reservation),
-              )
-              guard current_requirement is Some(current_requirement) &&
-                physical_equal(current_requirement, requirement) &&
-                owner.captured_preparation is Some(current) &&
-                physical_equal(current, plan) &&
-                plan.captures.length() == 1 &&
-                physical_equal(plan.captures[0], capacity) else {
-                return Err(ForeignOriginal)
-              }
-              [inputs]
-            }
-          }
-          // Acquired input/liveness callbacks crossed a new boundary. Observe
-          // the SAME physical Run current once after them, then fence every
-          // retained original without another callback. Empty-input startup
-          // keeps its existing callback-free post-construction fence.
-          let (provider, execution, measurement, capacity) = if whole_originals
-            is Some(_) {
-            guard price_settled_whole_serialization_prefix(selected, inputs)
-              is Some(quote) else {
-              return Err(InsufficientCapacity)
-            }
-            quote
-          } else {
-            (
-              selected.provider,
-              selected.execution,
-              selected.measurement,
-              selected.capacity,
-            )
-          }
+          let inputs : Array[Array[@local.ManagedProviderInput]] = [[]]
           let (priced, peak) = if selected.upstream.is_empty() {
-            ([], capacity)
+            ([], selected.capacity)
           } else {
             guard price_terminal_serialization_upstreams(
                 selected.upstream,
                 inputs,
-                capacity,
-                execution,
-                measurement,
+                selected.capacity,
+                selected.execution,
+                selected.measurement,
               )
               is Some(quote) else {
               return Err(InsufficientCapacity)
@@ -890,12 +470,8 @@ fn start_installed_managed_serialization_prefix_owned(
               Ok(_) => ()
             }
           }
-          let current_ledger = match (original_capture, whole_originals) {
-            (None, None) =>
-              check_installed_managed_run_original(owner, ledger, preparation)
-            _ => require_installed_managed_run(owner)
-          }
-          match current_ledger {
+          match
+            check_installed_managed_run_original(owner, ledger, preparation) {
             Err(issue) => return Err(issue)
             Ok(current) if physical_equal(current, ledger) => ()
             Ok(_) => return Err(ForeignOriginal)
@@ -906,64 +482,26 @@ fn start_installed_managed_serialization_prefix_owned(
             physical_equal(original_prefix, prefix) else {
             return Err(ForeignOriginal)
           }
-          if original_capture is Some((_, plan, capacity, _)) {
-            guard owner.captured_preparation is Some(current) &&
-              physical_equal(current, plan) &&
-              plan.captures.length() == 1 &&
-              physical_equal(plan.captures[0], capacity) else {
-              return Err(ForeignOriginal)
-            }
-          }
-          if whole_plan is Some(plan) {
-            guard whole_originals is Some(originals) &&
-              @row_source_host.row_captured_inputs_borrowed_available(
-                originals, ledger,
-              ) &&
-              check_installed_managed_run_original(owner, ledger, preparation)
-              is Ok(_) &&
-              owner.content is SerializationContent(current_selected) &&
-              physical_equal(current_selected, selected) &&
-              owner.serialization_prefix is Some(current_prefix) &&
-              physical_equal(current_prefix, prefix) &&
-              owner.captured_preparation is Some(current_plan) &&
-              physical_equal(current_plan, plan) &&
-              @resources.reservation_open(reservation) &&
-              !@resources.reservation_pending(reservation) else {
-              return Err(ForeignOriginal)
-            }
-            for index in 0..<plan.whole_sources.length() {
-              guard @row_source_host.row_captured_input_at(originals, index)
-                is Some(capture) &&
-                whole_source_publication_capture_matches(
-                  owner,
-                  plan,
-                  capture,
-                  index~,
-                ) else {
-                return Err(ForeignOriginal)
-              }
-            }
-          }
           provider_entered.val = true
           let started = if selected.upstream.is_empty() {
             guard inputs is [direct] else { return Err(ForeignOriginal) }
             start_retained_serialization_prefix_provider(
               prefix,
               selected.sequence,
-              provider,
+              selected.provider,
               direct,
-              execution,
-              measurement,
+              selected.execution,
+              selected.measurement,
             ).map(_ => ())
           } else {
             start_retained_serialization_upstream(
               prefix,
               priced,
               selected.sequence,
-              provider,
+              selected.provider,
               inputs,
-              execution,
-              measurement,
+              selected.execution,
+              selected.measurement,
             )
           }
           match started {

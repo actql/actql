@@ -250,7 +250,7 @@ pub fn issue_effect_model_unit_acquisition(
       max_bytes,
       max_nodes,
       max_depth,
-      funded,
+      before_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
@@ -736,13 +736,6 @@ struct ClientEffectModelUnitResultEvidence {
 }
 
 ///|
-pub fn ClientEffectModelUnitResultEvidence::acquisition(
-  self : Self,
-) -> ClientEffectModelUnitEvidence {
-  self.unit.evidence
-}
-
-///|
 pub fn ClientEffectModelUnitResultEvidence::current(self : Self) -> Bool {
   let unit = self.unit
   let invocation = unit.evidence.invocation
@@ -853,7 +846,7 @@ pub fn issue_client_effect_model_unit_result_artifact(
   let owner = original.owner
   let custody = original.custody
   let exported = original.exported
-  let acquired = original.acquisition()
+  let acquired = original.unit.evidence
   let receipt = original.receipt
   let invocation = acquired.invocation
   let borrow = @strategy.captured_effect_local_result_borrow(
@@ -861,8 +854,15 @@ pub fn issue_client_effect_model_unit_result_artifact(
   )
   let context = match
     effect_local_export_context(
-      owner, custody, borrow, invocation, definition, admission, run_definition,
+      owner,
+      custody,
+      borrow,
+      invocation,
+      definition,
+      admission,
+      run_definition,
       final_context,
+      original.unit.observations.compiled,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -1123,10 +1123,8 @@ pub fn ClientEffectModelUnitEvidence::scope_import_bodies(
 /// this actual completed Model's original Scope/import relations and receipt.
 /// Future CID positions contribute only their fixed canonical width.
 pub fn client_effect_model_unit_artifact_construction_geometry(
-  owner : PreparedClientEffectComputation,
-  acquired : ClientEffectModelUnitEvidence,
+  original : ClientEffectModelUnitResultEvidence,
   result_name : String,
-  receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -1135,15 +1133,17 @@ pub fn client_effect_model_unit_artifact_construction_geometry(
   Array[(String, @encode.EncodingConstructionGeometry)],
   ClientEffectLocalResultArtifactIssue,
 ] {
+  let acquired = original.unit.evidence
   effect_unit_result_geometry(
-    owner,
+    original.owner,
+    original.unit.observations.compiled,
     acquired,
     effect_model_acquired_relation_cids,
     acquired.invocation,
     acquired.scope,
     acquired.retention,
     result_name,
-    receipt,
+    original.receipt,
     admission,
     max_bytes,
     max_nodes,

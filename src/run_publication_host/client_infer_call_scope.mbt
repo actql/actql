@@ -1447,9 +1447,8 @@ pub fn restore_client_infer_call_scope(
     return Err(ForeignInput)
   }
   let result_inputs = result_inputs.copy()
-  let restored_names = Set([])
   let provenance = occurrence.input.provenance
-  for port in result_inputs {
+  for index, port in result_inputs {
     guard physical_equal(port.input, input) &&
       physical_equal(port.occurrence, occurrence) &&
       port.restored_from is Some(original) &&
@@ -1458,18 +1457,17 @@ pub fn restore_client_infer_call_scope(
       provenance
       .result_imports()
       .iter()
-      .any(original => physical_equal(original.interface, port.interface)) &&
-      !restored_names.contains(port.interface.input_name) else {
+      .any(original => physical_equal(original.interface, port.interface)) else {
       return Err(ForeignInput)
     }
     guard port.matches_producer_sources(sources) else {
       return Err(ForeignInput)
     }
     let (cid, manifest) = client_infer_result_artifact_original_cids(port)
-    if !value.result_inputs.contains((port.interface.input_name, cid, manifest)) {
+    if value.result_inputs.get(index) !=
+      Some((port.interface.input_name, cid, manifest)) {
       return Err(ForeignInput)
     }
-    restored_names.insert(port.interface.input_name)
   }
   guard client_infer_input_custody(occurrence, sources) is Ok(custody) else {
     return Err(ForeignInput)

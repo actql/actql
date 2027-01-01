@@ -4777,11 +4777,14 @@ fn original_keyed_fixture_model_provider(
 ) -> @local.ManagedProvider {
   let graphs = @publication_host.client_compiled_run_infers(model.compiled)
   @local.managed_provider_with_inputs(
-    sequence => graphs.any(graph => {
-      @publication_host.client_infer_boundary_sequence_matches(
-        graph.occurrence, sequence,
-      )
-    }),
+    sequence => {
+      graphs.any(graph => {
+        @publication_host.client_infer_boundary_sequence_matches(
+          graph.occurrence,
+          sequence,
+        )
+      })
+    },
     _ => Some(capacity),
     (_, _, _, _, _) => Err(@connector.ComputeUnsupported),
   )
@@ -4818,7 +4821,8 @@ fn original_keyed_fixture_compute_host(
     max_batch_bytes: input.max_batch_bytes,
   }
   let model_capacity = @execution.execution_capacity(
-    model.model_limits.retained_bytes, model.model_limits.execution_bytes,
+    model.model_limits.retained_bytes,
+    model.model_limits.execution_bytes,
   ).unwrap()
   let (registry, dispatch) = prepare_local_compute_dispatch(
     graph,
@@ -4930,9 +4934,9 @@ fn original_composed_keyed_installed_plan(
     None,
     [operation],
     model=Some(model),
-    provider_factory=capacity => [
-      original_keyed_fixture_model_provider(model, capacity),
-    ],
+    provider_factory=capacity => {
+      [original_keyed_fixture_model_provider(model, capacity)]
+    },
   ).unwrap()
 }
 

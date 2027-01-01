@@ -61,8 +61,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_file_effect_review_outputs_in_
 }
 
 ///|
+// Final Results use the original installed row and value admission for this
+// Run. Model item counts still govern only the Model observation evidence.
 fn model_effect_publication_limits(
   limits : @infer.Limits,
+  bridge : @execution.ManagedPublicationBridgeLimits,
 ) -> @host.PublicationOutputExportLimits {
   let wire = limits.identity.wire
   {
@@ -70,8 +73,8 @@ fn model_effect_publication_limits(
     max_result_mapping_work: wire.max_order_work,
     max_result_order_work: wire.max_order_work,
     max_result_workspace_entries: limits.output_workspace,
-    max_rows: limits.output_rows,
-    values: limits.output_values,
+    max_rows: bridge.max_rows,
+    values: bridge.values,
     payload_wire: wire,
     logical_wire: limits.identity.logical_wire,
     schema: limits.identity.schema,
@@ -162,7 +165,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
       proposals,
       materials,
       execution: self.suffix,
-      limits: model_effect_publication_limits(limits),
+      limits: model_effect_publication_limits(limits, proposals.bridge_limits),
     },
     installations,
     installation.store_authority_cid,

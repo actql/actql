@@ -156,6 +156,11 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     20,
   ).unwrap()
   let original = compiled.source_free_result_policy.unwrap()
+  assert_true(
+    client_compiled_run_publication_policy(compiled)
+    is Some(CapturedPolicy(policy)) &&
+    physical_equal(policy, original),
+  )
   let available = Some(@publication.publication_contract_identity(definition))
   let retention = @publication.issue_result_retention_for_data_policy(
     product_expiry_original_retention(product_test_originals()),

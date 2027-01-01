@@ -491,6 +491,12 @@ fn check_combined_unit_receiving_ports(
 }
 
 ///|
+priv struct CombinedModelPredecessor {
+  operations : @local_driver.LocalManagedDispatchOperations[Int32]
+  payload_live : Ref[Bool]
+}
+
+///|
 // Complete each checked predecessor in the original DAG. This records the
 // import's receiving edge before the Model borrows the last Compute output.
 fn open_combined_unit_model_input(
@@ -499,6 +505,7 @@ fn open_combined_unit_model_input(
   sequences : Array[@execution.GeneratedSequence],
   execution : @execution.SequenceExecutionLimits,
   measure : @execution.FixedInputGuardMeasureLimits,
+  predecessors : Array[CombinedModelPredecessor],
 ) -> (@local_query_time.ClientInferInputExecution, @execution.PreparedInferRows) raise {
   let graph = @strategy.captured_dag_graph(dag)
   let registry = @connector.prepare_capability_registry(
@@ -629,10 +636,12 @@ fn open_combined_unit_model_input(
           "the original Local predecessor could not prepare managed dispatch",
         )
     }
+    let payload_live = Ref(true)
+    predecessors.push({ operations, payload_live, })
     assert_eq(operations.inputs.length(), 0)
     assert_eq(operations.retained_inputs.length(), 0)
     (operations.execute)().unwrap()
-    let current = () => true
+    let current = () => payload_live.val
     (operations.prepare_finalization)(task, operations.storage_bytes, current).unwrap()
     for _ in 0..<10000 {
       if (operations.advance_finalization)(31).unwrap().complete {
@@ -751,10 +760,11 @@ fn check_combined_unit_model_request(
   expected_text : String,
   execution : @execution.SequenceExecutionLimits,
   measure : @execution.FixedInputGuardMeasureLimits,
+  predecessors : Array[CombinedModelPredecessor],
 ) -> Unit raise {
   let occurrence = plan.occurrence
   let (mapped_input, mapped) = open_combined_unit_model_input(
-    dag, occurrence, sequences, execution, measure,
+    dag, occurrence, sequences, execution, measure, predecessors,
   )
   defer close_combined_unit_model_input(mapped_input) |> ignore
   let completed = @local_query_time.client_infer_completed_input(mapped_input).unwrap()
@@ -2040,9 +2050,24 @@ fn combined_source_unit_completed_fixture(
     }
     let exported = start_export(unit)
     let (stream, receipt) = combined_unit_finish_export(exported)
+    let model_predecessors : Array[CombinedModelPredecessor] = []
     let retire_model_producer = () => {
       @execution.cancel_completed_output_export(stream)
       @execution.cancel_completed_relation_export_receipt(receipt)
+      for index = model_predecessors.length() - 1; index >= 0; index = index - 1 {
+        let original = model_predecessors[index]
+        (original.operations.close)()
+        // The Int32 fixture payload has no separate physical storage owner.
+        original.payload_live.val = false
+        let mut cursor = (original.operations.cleanup_local_continuation)()
+        while !(original.operations.cleanup_refresh)() {
+          let next = (original.operations.cleanup_local_continuation)()
+          if next < 0L || next <= cursor {
+            return false
+          }
+          cursor = next
+        }
+      }
       @strategy.retire_captured_task_outputs(dag)
     }
     if finished_result_loan {
@@ -2623,6 +2648,7 @@ fn combined_source_unit_completed_fixture(
           },
           execution,
           measure,
+          model_predecessors,
         )
       }
     }
@@ -2632,7 +2658,7 @@ fn combined_source_unit_completed_fixture(
       )
       let occurrence = infers[0].occurrence
       let (model_input, _) = open_combined_unit_model_input(
-        dag, occurrence, sequences, execution, measure,
+        dag, occurrence, sequences, execution, measure, model_predecessors,
       )
       defer close_combined_unit_model_input(model_input) |> ignore
       let input = @local_query_time.client_infer_completed_input(model_input).unwrap()
@@ -3262,6 +3288,9 @@ fn combined_source_unit_completed_fixture(
           offered_manifest.val = foreign_manifest
           assert_true(acquire(1, None) is Err(Invocation(ForeignResultImport)))
           offered_manifest.val = producer
+          assert_true(
+            acquire(1, Some((_, _, _) => false)) is Err(Invocation(Encoding)),
+          )
           let live = acquire(1, None).unwrap()
           let restored = live.for_scope(rebound).unwrap()
           let expired_during_construction = Ref(false)
@@ -3374,18 +3403,11 @@ fn combined_source_unit_completed_fixture(
             @publication.publication_contract_identity(backed.unit.scope),
             @publication.publication_contract_identity(acquired.unit.scope),
           )
-          for
-            kind in [
-              "result_import_observation", "local_computation", "request_values",
-              "acquisition_scope", "ordering_evidence", "acquisition_relation",
-            ] {
-            let mut found : Int32? = None
-            for index, candidate in kinds {
-              if candidate == kind && found is None {
-                found = Some(index)
-              }
-            }
-            let position = found.unwrap()
+          assert_eq(kinds, [
+            "result_import_observation", "acquisition_relation", "local_computation",
+            "acquisition_scope",
+          ])
+          for position in 0..<kinds.length() {
             let entered = Ref(0)
             assert_true(
               issue_single_model_client_effect_acquired_evidence(

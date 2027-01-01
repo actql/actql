@@ -45,29 +45,111 @@ fn test_select_checked_installed_source_input(
 }
 
 ///|
-fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
-  let environment = @publication_host.admit_client_check_environment(
-    source_query_original_environment,
-    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-  ).unwrap()
-  let document =
-    #|{"version":"actql/0.1","id":"whole-content","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"remote","select":["id"],"as":"selected"},{"assert_rows":{"unique_by":["id"]}},{"serialize":{"format":"jsonl","fields":["id"],"name":"ids.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":10,"max_bytes":1024}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
-  let prepared = if split {
-    set_output_expression_prepared(
-      text="FROM records |> SELECT id |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'ids.jsonl', max_rows = 10, max_bytes = 1024) |> RESULT file",
-      format=@frontend.Text,
-    )
-  } else {
-    @publication_host.prepare_effect_free_client_program(
-      document,
-      Json,
-      environment,
-      None,
-      @publication_host.client_standard_program_preparation_limits(),
-    ).unwrap()
+// Capture order is the original shared Ledger's acquisition order. The
+// checked receiving slots, not these array positions, select each input.
+fn borrow_serialization_whole_captures(
+  captures : Array[@row_source_host.RowSourceCapture],
+  ledger : @resources.Ledger,
+  max_work : Int32,
+) -> @row_source_host.RowCapturedInputs? {
+  if max_work < 0 || captures.is_empty() || captures.length() > max_work / 2 {
+    return None
   }
+  let originals = []
+  for capture in captures {
+    guard @row_source_host.row_capture_input(capture) is Some(original) &&
+      @row_source_host.row_captured_input_source_original(original) is Some(_) else {
+      return None
+    }
+    originals.push(original)
+  }
+  @row_source_host.borrow_row_captured_input_originals(
+    originals, ledger, max_work,
+  )
+}
+
+///|
+// Use the original supplied reads of Whole Source captures. Neither a
+// Query/Keyed capture nor an earlier external Compute Step can stand in for
+// a checked pipeline input. Internal edges continue through the same provider.
+fn prepare_whole_serialization_prefix_inputs(
+  prepared : @publication_host.PreparedClientProgram,
+  sequence : @execution.GeneratedSequence,
+  captures : @row_source_host.RowCapturedInputs,
+  ledger : @resources.Ledger,
+  occurrence~ : Int32? = None,
+) -> Result[Array[@local.ManagedProviderInput], ClientSerializationPrefixIssue] {
+  let owner = @execution.generated_sequence_owner(sequence)
+  let lower = @lower.bound_preparation(owner)
+  let program = @checked.source_identity(
+    @strategy.graph_program(@publication_host.prepared_client_graph(prepared)),
+  )
+  let slots : Array[Int32] = []
+  let inputs : Array[@local.ManagedProviderInput] = []
+  let count = @row_source_host.row_captured_inputs_count(captures)
+  if occurrence is Some(index) && (index < 0 || index >= count) {
+    return Err(Unavailable)
+  }
+  for index in 0..<count {
+    if occurrence is Some(selected) && index != selected {
+      continue
+    }
+    guard @row_source_host.row_captured_inputs_source_original_at(
+        captures, index,
+      )
+      is Some(original) &&
+      @sourceviews.source_acquisition_input(original) is @pipeline.Input(slot) &&
+      !slots.contains(slot) &&
+      @row_source_host.row_captured_inputs_source_at(captures, index)
+      is Some(source) &&
+      @query.captured_source_matches(source, program, owner) &&
+      @query.captured_source_original_input_read(source) is Some(read) &&
+      @execution.supplied_relation_read_matches_input(read, owner, slot) else {
+      return Err(Unavailable)
+    }
+    slots.push(slot)
+    inputs.push(@local.managed_provider_supplied_relation_input(read))
+  }
+  let mut used = 0
+  let observed = Array::make(slots.length(), false)
+  for index in 0..<@execution.generated_sequence_step_count(sequence) {
+    guard @execution.generated_sequence_step_index_at(sequence, index)
+      is Some(step) &&
+      @lower.node_at(lower, step) is Some(node) else {
+      return Err(Unavailable)
+    }
+    for port in 0..<@lower.node_input_count(node) {
+      match @lower.node_input_target(node, port) {
+        Some(@pipeline.Input(slot)) => {
+          guard slots.search(slot) is Some(position) else {
+            return Err(Unavailable)
+          }
+          if !observed[position] {
+            observed[position] = true
+            used += 1
+          }
+        }
+        Some(target) if serialization_prefix_internal_input(
+            sequence, step, target,
+          ) => ()
+        _ => return Err(Unavailable)
+      }
+    }
+  }
+  guard used == slots.length() &&
+    used > 0 &&
+    @row_source_host.row_captured_inputs_borrowed_available(captures, ledger) else {
+    return Err(Unavailable)
+  }
+  Ok(inputs)
+}
+
+///|
+test "terminal Content uses the actual completed Whole producer across checked stages" {
+  let prepared = set_output_expression_prepared(
+    text="FROM records |> SELECT id |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'ids.jsonl', max_rows = 10, max_bytes = 1024) |> RESULT file",
+    format=@frontend.Text,
+  )
   guard @publication_host.prepared_client_serialization_occurrences(prepared)
     is [(task, step)] else {
     fail("one checked terminal serialization")
@@ -84,15 +166,9 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
     100000,
     100,
   ).unwrap()
-  let direct = if split {
-    @publication_host.select_client_direct_acquisition_occurrences(
-      prepared, 1000000,
-    ).unwrap()
-  } else {
-    @publication_host.client_serialization_plan_direct_occurrences(
-      component, prepared,
-    ).unwrap()
-  }
+  let direct = @publication_host.select_client_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
   let (stage, ordinal, _) = @publication_host.client_direct_acquisition_occurrence_at(
     direct, 0,
   ).unwrap()
@@ -111,66 +187,7 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
     contracts,
     "duckdb",
     installed_row_input_policy(100, 4096, 4096, 2, 5000),
-    serialization=if split { None } else { Some(component) },
   ).unwrap()
-  let request = @publication_host.prepare_source_free_client_request_identity(
-    prepared,
-    "sha256:" + "a".repeat(64),
-    "whole-content-capture",
-  ).unwrap()
-  if !split {
-    assert_true(
-      select_request_source_input_at(
-        prepared,
-        direct,
-        0,
-        installed_serialization_source_requirement(prepared, component, direct),
-        None,
-        _ => (),
-      )
-      is @sourceviews.WholeInputRoute(_),
-    )
-    let plan = prepare_installed_managed_whole_serialization_sources_plan(
-      prepared,
-      request,
-      component,
-      [source],
-      [4096L],
-      [4096L],
-      contracts,
-    ).unwrap()
-    assert_true(physical_equal(plan.whole_sources[0], source))
-    assert_true(physical_equal(source.original, original))
-    assert_true(plan.configuration is None)
-    assert_true(plan.sequences.is_empty())
-    assert_eq(plan.limits.attempts, 1)
-    assert_eq(plan.limits.holdings, 1)
-    assert_eq(plan.limits.transfer_bytes, 4096L)
-    let foreign = @publication_host.issue_prepared_client_acquired_serialization_plan_graph(
-      prepared,
-      task,
-      step,
-      10,
-      1024,
-      10000,
-      @publication_host.client_standard_values_sequence_limits(),
-      1000000,
-      100000,
-      100,
-    ).unwrap()
-    assert_true(
-      prepare_installed_managed_whole_serialization_sources_plan(
-        prepared,
-        request,
-        foreign,
-        [source],
-        [4096L],
-        [4096L],
-        contracts,
-      )
-      is Err(ForeignOriginal),
-    )
-  }
   // Actual Row and prefix children share the same live original census.
   let ledger = @resources.create_ledger({
     planning_work: 10000,
@@ -233,85 +250,67 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
     measurement,
     whole=true,
   ).unwrap()
-  let prefix = if split {
-    let bindings = @publication_host.prepared_client_serialization_upstream_inputs(
-      prepared, task, step, 1, 100000,
-    ).unwrap()
-    guard bindings is [input] else { fail("the original Whole input") }
-    let edge = input.receiver
-    let upstream = prepare_terminal_serialization_upstream(
-      prepared,
-      task,
-      0,
-      (edge.source_input.unwrap(), edge.target),
-      contracts,
-    ).unwrap()
-    let inputs = prepare_whole_serialization_prefix_inputs(
-      prepared,
-      upstream.sequence,
-      originals,
-      ledger,
-      occurrence=Some(0),
-    ).unwrap()
-    let (priced, capacity) = price_terminal_serialization_upstreams(
-      [upstream],
-      [inputs],
-      capacity,
-      execution,
-      measurement,
-    ).unwrap()
-    let bounded = priced[0].execution
-    assert_eq(bounded.rows.max_rows, 2)
-    assert_true(
-      bounded.rows.input_values.max_nodes <
-      execution.rows.input_values.max_nodes,
-    )
-    assert_true(
-      bounded.rows.output_values.max_nodes <
-      execution.rows.output_values.max_nodes,
-    )
-    assert_eq(
-      bounded.rows.input_values.max_text_bytes,
-      execution.rows.input_values.max_text_bytes,
-    )
-    assert_eq(
-      bounded.rows.output_values.max_text_bytes,
-      execution.rows.output_values.max_text_bytes,
-    )
-    assert_eq(bounded.max_work, execution.max_work)
-    let reservation = @resources.reserve_attempt(
-      ledger,
-      0L,
-      @execution.execution_capacity_retained_bytes(capacity),
-      @execution.execution_capacity_execution_bytes(capacity),
-      quantities=@resources.quantity_neutral_amounts(ledger),
-    ).unwrap()
-    let prefix = serialization_prefix_reservation(ledger, reservation)
-    start_retained_serialization_upstream(
-      prefix,
-      priced,
-      sequence,
-      provider,
-      [inputs],
-      execution,
-      measurement,
-    ).unwrap()
-    prefix
-  } else {
-    let inputs = prepare_whole_serialization_prefix_inputs(
-      prepared, sequence, originals, ledger,
-    ).unwrap()
-    start_serialization_prefix_provider(
-      sequence,
-      provider,
-      capacity,
-      inputs,
-      execution,
-      measurement,
-      ledger,
-      None,
-    ).unwrap()
-  }
+  let bindings = @publication_host.prepared_client_serialization_upstream_inputs(
+    prepared, task, step, 1, 100000,
+  ).unwrap()
+  guard bindings is [input] else { fail("the original Whole input") }
+  let edge = input.receiver
+  let upstream = prepare_terminal_serialization_upstream(
+    prepared,
+    task,
+    edge.producer,
+    (edge.source_input.unwrap(), edge.target),
+    contracts,
+  ).unwrap()
+  let inputs = prepare_whole_serialization_prefix_inputs(
+    prepared,
+    upstream.sequence,
+    originals,
+    ledger,
+    occurrence=Some(0),
+  ).unwrap()
+  let (priced, capacity) = price_terminal_serialization_upstreams(
+    [upstream],
+    [inputs],
+    capacity,
+    execution,
+    measurement,
+  ).unwrap()
+  let bounded = priced[0].execution
+  assert_eq(bounded.rows.max_rows, 2)
+  assert_true(
+    bounded.rows.input_values.max_nodes < execution.rows.input_values.max_nodes,
+  )
+  assert_true(
+    bounded.rows.output_values.max_nodes <
+    execution.rows.output_values.max_nodes,
+  )
+  assert_eq(
+    bounded.rows.input_values.max_text_bytes,
+    execution.rows.input_values.max_text_bytes,
+  )
+  assert_eq(
+    bounded.rows.output_values.max_text_bytes,
+    execution.rows.output_values.max_text_bytes,
+  )
+  assert_eq(bounded.max_work, execution.max_work)
+  let reservation = @resources.reserve_attempt(
+    ledger,
+    0L,
+    @execution.execution_capacity_retained_bytes(capacity),
+    @execution.execution_capacity_execution_bytes(capacity),
+    quantities=@resources.quantity_neutral_amounts(ledger),
+  ).unwrap()
+  let prefix = serialization_prefix_reservation(ledger, reservation)
+  start_retained_serialization_upstream(
+    prefix,
+    priced,
+    sequence,
+    provider,
+    [inputs],
+    execution,
+    measurement,
+  ).unwrap()
   let mut completed = None
   for _ in 0..<10000 {
     match advance_client_serialization_prefix(prefix, 256).unwrap() {
@@ -346,16 +345,12 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
   assert_true(
     borrow_serialization_whole_captures([capture], ledger, 1000) is None,
   )
-}
-
-///|
-test "terminal Content keeps the exact Whole input acquisition without opening generic Compute" {
-  terminal_serialization_whole_capture_fixture(false)
-}
-
-///|
-test "terminal Content uses the actual completed Whole producer across checked stages" {
-  terminal_serialization_whole_capture_fixture(true)
+  assert_true(
+    @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
+  )
+  let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.live_reservations, 0)
+  assert_eq(usage.holdings, 0)
 }
 
 ///|

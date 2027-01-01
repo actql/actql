@@ -164,39 +164,69 @@ pub fn client_compiled_run_matches_effect(
 }
 
 ///|
-/// Model egress and the enclosing Run's Result policy are different owners.
-/// Source-backed Results retain their checked policy; source-free Effect
-/// Results use the Host's explicit unknown-provenance policy original.
+priv enum ClientRunPublicationPolicy {
+  CapturedPolicy(@publication.CapturedEffectDependencyBody)
+  AdoptedPolicy(String)
+}
+
+///|
+fn ClientRunPublicationPolicy::cid(self : ClientRunPublicationPolicy) -> String {
+  match self {
+    CapturedPolicy(original) =>
+      @publication.captured_effect_dependency_body_cid(original)
+    AdoptedPolicy(cid) => cid
+  }
+}
+
+///|
+/// The Run's checked publication policy or its original installed policy
+/// when the graph proves the absence of external Sources.
+fn client_compiled_run_publication_policy(
+  value : ClientCompiledRun,
+) -> ClientRunPublicationPolicy? {
+  match value.compilation {
+    Effects(allowed) => {
+      let owner = allowed.compilation.owner
+      if prepared_client_effect_has_checked_sources(owner) {
+        return prepared_client_effect_publication_data_policy_cid(owner).map(cid => {
+          AdoptedPolicy(cid)
+        })
+      }
+      guard @strategy.graph_source_free_inputs_complete(
+        @strategy.checked_effect_computation_graph(owner.graph),
+      ) else {
+        return None
+      }
+    }
+    Tasks(_) =>
+      if prepared_client_has_checked_sources(value.owner) {
+        return prepared_client_publication_data_policy_cid(value.owner).map(cid => {
+          AdoptedPolicy(cid)
+        })
+      }
+  }
+  value.source_free_result_policy.map(body => CapturedPolicy(body))
+}
+
+///|
+/// Return the existing publication policy identity for the original Run.
+pub fn client_compiled_run_publication_policy_cid(
+  value : ClientCompiledRun,
+) -> String? {
+  client_compiled_run_publication_policy(value).map(
+    ClientRunPublicationPolicy::cid,
+  )
+}
+
+///|
+/// Model egress observes the enclosing Run's Result policy.
 pub fn client_compiled_run_infer_observation_policy(
   value : ClientCompiledRun,
 ) -> String? {
   if client_compiled_run_infers(value).is_empty() {
     return None
   }
-  match value.compilation {
-    Effects(allowed) =>
-      if @strategy.graph_source_free_inputs_complete(
-          @strategy.checked_effect_computation_graph(
-            allowed.compilation.owner.graph,
-          ),
-        ) {
-        value.source_free_result_policy.map(
-          @publication.captured_effect_dependency_body_cid,
-        )
-      } else {
-        prepared_client_effect_publication_data_policy_cid(
-          allowed.compilation.owner,
-        )
-      }
-    Tasks(_) =>
-      if !prepared_client_has_checked_sources(value.owner) {
-        value.source_free_result_policy.map(
-          @publication.captured_effect_dependency_body_cid,
-        )
-      } else {
-        prepared_client_publication_data_policy_cid(value.owner)
-      }
-  }
+  client_compiled_run_publication_policy_cid(value)
 }
 
 ///|

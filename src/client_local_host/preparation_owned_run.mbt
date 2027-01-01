@@ -771,26 +771,3 @@ pub fn[I] begin_preparation_owned_installed_content_run(
     selected,
   )
 }
-
-///|
-// Original Node entry; no backing or purpose is replaced.
-pub fn[I] begin_preparation_owned_installed_serialization_run(
-  initial : @resources.NodePreparationAdmission[I],
-  input : I,
-  capacity : @resources.PreparationCapacity[
-    I,
-    @publication_host.PreparedClientProgram,
-  ],
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  selected : ClientInstalledManagedSerializationPreparation,
-) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue] {
-  begin_preparation_owned_installed_serialization_run_original(
-    NodeRequestInitial(initial),
-    input,
-    capacity,
-    prepared,
-    request,
-    selected,
-  )
-}

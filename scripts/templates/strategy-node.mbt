@@ -1205,87 +1205,6 @@ pub fn strategy_captured_run_fixture_phase(
 }
 
 ///|
-pub type StrategyHostStartEffectfulFinalReceipt = (
-  @publication.PublicationContract,
-  @publication.PublicationContract,
-  Array[@publication.PublicationContract],
-  Array[@publication.PublicationContract],
-  @publication.PublicationContract,
-  @publication.PublicationContract,
-  @publication.PublicationContract,
-  @publication.EffectPreviewIdentity,
-  String,
-  FixedArray[String],
-  Int,
-  Int,
-  Int,
-) -> @publication.PublicationContract?
-
-///|
-/// Issue the final Effectful Receipt only from an admitted computation chain
-/// and the exact private Preview and Effect Set receipts. This is not apply
-/// authority or a durable publication commit.
-
-pub fn strategy_issue_effectful_final_run_receipt(
-  prepare : (
-    StrategyHostStartEffectfulFinalReceipt,
-    StrategyHostPublicationInputArray,
-  ) -> @publication.PublicationContract?,
-) -> @publication.PublicationContract raise NodeHostFailure {
-  match prepare(issue_strategy_effectful_final_receipt, Array::makei) {
-    Some(value) => value
-    None => raise InvalidCommand
-  }
-}
-
-///|
-fn issue_strategy_effectful_final_receipt(
-  run_definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  manifest : @publication.PublicationContract,
-  computation_receipt : @publication.PublicationContract,
-  captured_run : @publication.PublicationContract,
-  preview : @publication.EffectPreviewIdentity,
-  set_receipt_wire : String,
-  member_receipt_wires : FixedArray[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> @publication.PublicationContract? {
-  let member_receipt_wires = member_receipt_wires[:]
-  let final_receipt = match
-    @publication.issue_effectful_final_run_receipt_view(
-      run_definition, computation_receipt, captured_run, preview, set_receipt_wire,
-      member_receipt_wires, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(_) => return None
-  }
-  match
-    @publication.admit_effectful_final_run_evidence_with_outcomes_view(
-      run_definition,
-      invocation,
-      definitions,
-      artifacts,
-      manifest,
-      computation_receipt,
-      captured_run,
-      preview,
-      set_receipt_wire,
-      member_receipt_wires,
-      @publication.publication_contract_json(final_receipt),
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(_) => Some(final_receipt)
-    Err(_) => None
-  }
-}
-
-///|
 #export_name("strategyIssueEffectSetApplyReceiptFromMembers")
 pub fn strategy_issue_effect_set_apply_receipt_from_members(
   preview : @publication.EffectPreviewIdentity,
@@ -9708,34 +9627,6 @@ pub fn strategy_begin_effect_free_captured_run__js(js_arg_0 : @publication.Publi
 #export_name("strategyBeginEffectfulCapturedRun")
 pub fn strategy_begin_effectful_captured_run__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : FixedArray[@publication.PublicationContract], js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : @publication.PublicationContract, js_arg_5 : @publication.PublicationContract, js_arg_6 : FixedArray[@publication.CapturedResultSnapshot], js_arg_7 : FixedArray[@publication.CapturedEffectSourceArtifact], js_arg_8 : FixedArray[@publication.CapturedLocalEffectSourceEvidence], js_arg_9 : FixedArray[@publication.PendingSourceStateAdvance], js_arg_10 : @publication.RunEvidenceValue, js_arg_11 : FixedArray[@publication.RunEvidenceValue], js_arg_12 : @publication.EffectPreviewIdentity, js_arg_13 : FixedArray[String], js_arg_14 : FixedArray[String], js_arg_15 : Int, js_arg_16 : Int, js_arg_17 : Int, js_arg_18 : String?, js_arg_19 : Int, js_arg_20 : FixedArray[@publication.BoundContentGeneration]) -> @publication.CapturedRunIssuancePreparation raise NodeHostFailure {
   let js_boundary_export_result = strategy_begin_effectful_captured_run(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), Array::from_fixed_array(js_arg_8), Array::from_fixed_array(js_arg_9), js_arg_10, Array::from_fixed_array(js_arg_11), js_arg_12, Array::from_fixed_array(js_arg_13), Array::from_fixed_array(js_arg_14), js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, Array::from_fixed_array(js_arg_20))
-  js_boundary_export_result
-}
-
-///|
-#export_name("strategyIssueEffectfulFinalRunReceipt")
-pub fn strategy_issue_effectful_final_run_receipt__js(js_arg_0 : ((@publication.PublicationContract, @publication.PublicationContract, FixedArray[@publication.PublicationContract], FixedArray[@publication.PublicationContract], @publication.PublicationContract, @publication.PublicationContract, @publication.PublicationContract, @publication.EffectPreviewIdentity, String, FixedArray[String], Int, Int, Int) -> @publication.PublicationContract?, (Int, (Int) -> @publication.PublicationContract) -> FixedArray[@publication.PublicationContract]) -> @publication.PublicationContract?) -> @publication.PublicationContract raise NodeHostFailure {
-  let js_boundary_export_result = strategy_issue_effectful_final_run_receipt({
-    let js_boundary_callback_0 = js_arg_0
-    let js_boundary_callback_wrapper_1 = fn (js_boundary_argument_2 : (@publication.PublicationContract, @publication.PublicationContract, Array[@publication.PublicationContract], Array[@publication.PublicationContract], @publication.PublicationContract, @publication.PublicationContract, @publication.PublicationContract, @publication.EffectPreviewIdentity, String, FixedArray[String], Int, Int, Int) -> @publication.PublicationContract?, js_boundary_argument_3 : (Int, (Int) -> @publication.PublicationContract) -> Array[@publication.PublicationContract]) -> @publication.PublicationContract? {
-      let js_boundary_returned_4 = js_boundary_callback_0({
-        let js_boundary_callback_5 = js_boundary_argument_2
-        let js_boundary_callback_wrapper_6 = fn (js_boundary_argument_7 : @publication.PublicationContract, js_boundary_argument_8 : @publication.PublicationContract, js_boundary_argument_9 : FixedArray[@publication.PublicationContract], js_boundary_argument_10 : FixedArray[@publication.PublicationContract], js_boundary_argument_11 : @publication.PublicationContract, js_boundary_argument_12 : @publication.PublicationContract, js_boundary_argument_13 : @publication.PublicationContract, js_boundary_argument_14 : @publication.EffectPreviewIdentity, js_boundary_argument_15 : String, js_boundary_argument_16 : FixedArray[String], js_boundary_argument_17 : Int, js_boundary_argument_18 : Int, js_boundary_argument_19 : Int) -> @publication.PublicationContract? {
-          let js_boundary_returned_20 = js_boundary_callback_5(js_boundary_argument_7, js_boundary_argument_8, Array::from_fixed_array(js_boundary_argument_9), Array::from_fixed_array(js_boundary_argument_10), js_boundary_argument_11, js_boundary_argument_12, js_boundary_argument_13, js_boundary_argument_14, js_boundary_argument_15, js_boundary_argument_16, js_boundary_argument_17, js_boundary_argument_18, js_boundary_argument_19)
-          js_boundary_returned_20
-        }
-        js_boundary_callback_wrapper_6
-      }, {
-        let js_boundary_callback_21 = js_boundary_argument_3
-        let js_boundary_callback_wrapper_22 = fn (js_boundary_argument_23 : Int, js_boundary_argument_24 : (Int) -> @publication.PublicationContract) -> FixedArray[@publication.PublicationContract] {
-          let js_boundary_returned_25 = js_boundary_callback_21(js_boundary_argument_23, js_boundary_argument_24)
-          FixedArray::from_array(js_boundary_returned_25[:])
-        }
-        js_boundary_callback_wrapper_22
-      })
-      js_boundary_returned_4
-    }
-    js_boundary_callback_wrapper_1
-  })
   js_boundary_export_result
 }
 

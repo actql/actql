@@ -878,38 +878,13 @@ pub fn issue_effectful_final_run_receipt(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
-  issue_effectful_final_run_receipt_view(
-    run_definition,
-    computation_receipt,
-    captured_run,
-    preview,
-    set_receipt_wire,
-    member_receipt_wires[:],
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
-pub fn issue_effectful_final_run_receipt_view(
-  run_definition : PublicationContract,
-  computation_receipt : PublicationContract,
-  captured_run : PublicationContract,
-  preview : EffectPreviewIdentity,
-  set_receipt_wire : String,
-  member_receipt_wires : ArrayView[String],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
   issue_effectful_final_run_receipt_with_capture(
     run_definition,
     computation_receipt,
     captured_run,
     preview,
     set_receipt_wire,
-    member_receipt_wires,
+    member_receipt_wires[:],
     max_wire_bytes,
     max_nodes,
     max_depth,

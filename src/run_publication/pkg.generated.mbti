@@ -888,8 +888,6 @@ pub fn issue_effectful_captured_run(PublicationContract, PublicationContract, Ar
 
 pub fn issue_effectful_final_run_receipt(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue]
 
-pub fn issue_effectful_final_run_receipt_view(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, ArrayView[String], Int32, Int32, Int32) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue]
-
 pub fn issue_empty_acquisition_scope(Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry, Int32, Int32) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int32, Int32, Int32, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[PublicationContract, PublicationContractIssue]

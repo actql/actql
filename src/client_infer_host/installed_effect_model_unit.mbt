@@ -109,7 +109,6 @@ pub fn prepare_installed_effect_model_unit_artifact(
     Ok(value) => value
     Err(issue) => return Err(Artifact(issue))
   }
-  let acquired = proof.acquisition()
   let result = @strategy.captured_effect_local_result_export_result(exported)
   let unit = @strategy.captured_effect_local_result_stage(result)
   let name = @relation.managed_result_occurrence_name(
@@ -119,7 +118,7 @@ pub fn prepare_installed_effect_model_unit_artifact(
   )
   let shapes = match
     @publication_host.client_effect_model_unit_artifact_construction_geometry(
-      owner, acquired, name, receipt, admission, max_bytes, max_nodes, max_depth,
+      proof, name, admission, max_bytes, max_nodes, max_depth,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Artifact(issue))

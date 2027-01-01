@@ -23,7 +23,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_local_result_export(
     row,
     bridge.entries,
     bridge.name_bytes,
-    model_effect_publication_limits(limits),
+    model_effect_publication_limits(limits, bridge),
     reserve_row_copy=Some((bytes, decoder) => {
       report_native_local_effect_proposal_issue(
         construction.reserve_row_copy(bytes, decoder),
@@ -53,23 +53,25 @@ fn NativeLocalFileEffectWork::prepare_model_effect_direct_result_export(
     held.construction is Some(_) else {
     refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
   }
-  let limits = self.first._retained_models[0]._retained_limits
-  let wire = limits.identity.wire
+  let limits = model_effect_publication_limits(
+    self.first._retained_models[0]._retained_limits,
+    held.bridge_limits,
+  )
   @strategy.start_captured_effect_local_result_export(
     held.inputs,
     index,
     {
-      max_fields: wire.max_columns,
-      max_mapping_work: wire.max_order_work,
-      max_order_work: wire.max_order_work,
-      max_workspace_entries: limits.output_workspace,
+      max_fields: limits.max_result_fields,
+      max_mapping_work: limits.max_result_mapping_work,
+      max_order_work: limits.max_result_order_work,
+      max_workspace_entries: limits.max_result_workspace_entries,
     },
-    limits.output_rows,
-    limits.output_values,
-    wire,
-    limits.identity.logical_wire,
-    limits.identity.schema,
-    Int32::min(wire.max_bytes, 16384),
+    limits.max_rows,
+    limits.values,
+    limits.payload_wire,
+    limits.logical_wire,
+    limits.schema,
+    limits.max_batch_bytes,
   )
   .map_err(issue => {
     NativeLocalEffectProposalIssue::ManagedExport(Binding(issue))
