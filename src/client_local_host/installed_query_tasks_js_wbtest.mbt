@@ -4287,6 +4287,7 @@ async test "a checked Result loan precedes a waiting Source and returns once on 
     let authorized = Ref(false)
     let current = Ref(true)
     let boundary = Ref(false)
+    let task_entries = Ref(0)
     let staged = Ref(0)
     let waiting = Ref(0)
     let returned = Ref(0)
@@ -4310,7 +4311,8 @@ async test "a checked Result loan precedes a waiting Source and returns once on 
       prepare_source_predecessors=Some((selected_task, selected) => {
         guard selected_task == task &&
           authorized.val &&
-          boundary.val &&
+          !boundary.val &&
+          local_task_preparation_matches(selected, run, task) &&
           staged.val == 0 else {
           return Err(Fenced)
         }
@@ -4408,6 +4410,7 @@ async test "a checked Result loan precedes a waiting Source and returns once on 
       () => true,
       with_task_boundary_turn=Some((selected, action) => {
         guard selected == task && !boundary.val else { return false }
+        task_entries.val += 1
         boundary.val = true
         action()
         boundary.val = false
@@ -4420,6 +4423,7 @@ async test "a checked Result loan precedes a waiting Source and returns once on 
       fail("the original loan must survive a waiting Source refusal")
     }
     assert_eq((staged.val, waiting.val, returned.val), (1, 1, 0))
+    assert_eq(task_entries.val, 0)
     assert_true(local_values_execution_failure_cleanup_pending(failure))
     assert_eq(@resources.ledger_usage(fixture.ledger).attempts, before.attempts)
     assert_false(@strategy.captured_task_completed(run, task))
