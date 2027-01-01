@@ -205,6 +205,79 @@ fn file_effect_model_demand_values() -> @local.ClientLocalValuesInstallationData
 }
 
 ///|
+test "Whole Model predecessor quote follows checked Tasks across mixed Unit partitions" {
+  let (environment, first) = file_model_program(1, @local.Pure)
+  for projected in [false, true] {
+    let envelope = @json.parse(first)
+    guard envelope is Object(intent) &&
+      intent["input"] is Object(program) &&
+      program["stages"] is Array(stages) else {
+      fail("Expected the original checked Model fixture")
+    }
+    let projection = if projected {
+      (
+        #|{"from":"original","select":["id","outcome","value"],"as":"selected"},
+      )
+    } else {
+      ""
+    }
+    let source = if projected { "selected" } else { "original" }
+    let second =
+      $|{"id":"model_second","inputs":{"original":{"result":{"stage":"model_0","result":"rows"}}},"steps":[\{projection}{"from":"\{source}","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"second"}}},"as":"next"}],"results":{"rows":{"from":"next","fields":["id","outcome","value"]}}}
+    stages.push(@json.parse(second))
+    program["results"] = @json.parse(
+      (
+        #|{"published":{"from":{"stage":"model_second","result":"rows"}}}
+      ),
+    )
+    let submitted = @host.prepare_client_submitted_intent(
+      envelope.stringify(),
+      65536,
+      65536,
+      64,
+    ).unwrap()
+    let prepared = prepare_native_client_submitted_program(
+      submitted,
+      environment,
+      None,
+      [],
+      @host.client_standard_effect_computation_limits(),
+    ).unwrap()
+    guard prepared.preparation is Computation(original) &&
+      @host.prepared_client_composed_infer_occurrences(original)
+      is Some([first, second]) else {
+      fail("Expected the two checked Model occurrences")
+    }
+    let graph = @host.prepared_client_graph(original)
+    let (first_task, _, _) = @host.client_infer_occurrence_coordinates(first)
+    let (second_task, _, _) = @host.client_infer_occurrence_coordinates(second)
+    assert_false(@strategy_view.graph_task_covers_unit(graph, first_task))
+    assert_eq(
+      @strategy_view.graph_task_covers_unit(graph, second_task),
+      !projected,
+    )
+    let receivers = FixedArray::make(@strategy.graph_task_count(graph), None)
+    receivers[first_task] = Some(0)
+    receivers[second_task] = Some(1)
+    let mut previous = -1
+    let mut ordered = true
+    for index in 0..<@strategy.graph_data_count(graph) {
+      let consumer = @strategy.data_edge_consumer(
+        @strategy.graph_data_at(graph, index).unwrap(),
+      )
+      ordered = ordered && previous <= consumer
+      previous = consumer
+    }
+    if !projected {
+      assert_false(ordered)
+    }
+    assert_eq(retain_native_model_predecessor_units(graph, receivers), Some(2L))
+    assert_eq(receivers[first_task], Some(0))
+    assert_eq(receivers[second_task], Some(1))
+  }
+}
+
+///|
 #cfg(target="js")
 test "File Effect planning uses admitted capabilities and only the original Model and Graph providers" {
   let (parent, _, _) = product_staging_test_roots()

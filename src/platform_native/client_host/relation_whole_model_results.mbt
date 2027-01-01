@@ -84,8 +84,8 @@ priv struct NativeModelPredecessorUnits {
 }
 
 ///|
-// Follow checked edges in reverse physical order. Each original Model owns
-// its own Task even if another Model shares its authored Unit.
+// Each original Model owns its own Task even if another Model shares its
+// authored Unit.
 fn native_model_predecessor_units(
   graph : @strategy.CheckedDAG,
   plans : Array[@host.ClientInferPlanGraph],
@@ -104,32 +104,60 @@ fn native_model_predecessor_units(
     }
     receivers[task] = Some(index)
   }
+  retain_native_model_predecessor_units(graph, receivers).map(count => {
+    receivers,
+    count,
+  })
+}
+
+///|
+// The checked edge array retains its original ordinals. Unsplit consumer
+// edges can precede later-added edges for earlier split Tasks. Walk the
+// existing producer index in reverse Task order, keeping the same downstream
+// receiver priority as a reverse traversal of a consumer-ordered graph.
+fn retain_native_model_predecessor_units(
+  graph : @strategy.CheckedDAG,
+  receivers : FixedArray[Int32?],
+) -> Int64? {
+  let tasks = receivers.length()
+  for producer = tasks - 1; producer >= 0; producer = producer - 1 {
+    if receivers[producer] is Some(_) {
+      continue
+    }
+    guard @strategy.graph_task_output_ports(graph, producer) is Some(outputs) else {
+      return None
+    }
+    let mut latest_consumer = producer
+    for output in outputs {
+      guard output is @strategy_view.TaskDataOutput(edge) else { continue }
+      let consumer = @strategy.data_edge_consumer(edge)
+      guard @strategy.data_edge_producer(edge) == producer &&
+        consumer > producer &&
+        consumer < tasks else {
+        return None
+      }
+      if consumer > latest_consumer && receivers[consumer] is Some(receiver) {
+        latest_consumer = consumer
+        receivers[producer] = Some(receiver)
+      }
+    }
+  }
+  // Quote one import only for each original Result edge that reaches the
+  // selected Model frontier. Resolve it by the original edge ordinal.
   let mut count = 0L
-  let mut next_consumer = tasks
-  for index = @strategy.graph_data_count(graph) - 1
-      index >= 0
-      index = index - 1 {
+  for index in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, index).unwrap()
     let task = @strategy.data_edge_consumer(edge)
     let producer = @strategy.data_edge_producer(edge)
-    guard task <= next_consumer &&
-      task < tasks &&
-      producer >= 0 &&
-      producer < task else {
-      return None
-    }
-    next_consumer = task
-    guard receivers[task] is Some(receiver) else { continue }
+    guard task < tasks && producer >= 0 && producer < task else { return None }
+    guard receivers[task] is Some(_) else { continue }
     match @strategy_view.graph_result_input_port(graph, index) {
       Ok(Some(_)) => count += 1L
       Ok(None) => ()
       Err(_) => return None
     }
-    if receivers[producer] is None {
-      receivers[producer] = Some(receiver)
-    }
   }
-  Some({ receivers, count, })
+  Some(count)
 }
 
 ///|
