@@ -50,14 +50,10 @@ fn captured_completed_edge_matches(
   index : Int32,
 ) -> DataEdge? {
   guard captured_original_dependency_edge(run, index) is Some(edge) &&
-    (if run.running is Some((active, _)) && active == edge.consumer {
-      edge.input < run.inputs[edge.consumer].length()
-    } else {
-      run.done[edge.consumer] &&
-      run.lifetimes[edge.consumer].completion is Some(completion) &&
-      completion.committed_inputs is Some(count) &&
-      edge.input < count
-    }) else {
+    run.done[edge.consumer] &&
+    run.lifetimes[edge.consumer].completion is Some(completion) &&
+    completion.committed_inputs is Some(count) &&
+    edge.input < count else {
     return None
   }
   Some(edge)
@@ -115,30 +111,19 @@ pub fn captured_operation_input_matches_model(
     operation_input.0 < interval.end else {
     return false
   }
-  let active = match run.running {
-    Some((task, _)) if task == consumer => true
-    None if next_captured_task(run) == Some(consumer) => false
-    _ => return false
-  }
   let last = @graph.graph_data_count(run.graph) - 1
   let mut work = max_work
   for index = last; index >= 0 && work > 0; index = index - 1 {
     work -= 1
-    guard captured_original_dependency_edge(run, index) is Some(edge) &&
-      edge.consumer == consumer &&
-      edge.operation_input == Some(operation_input) &&
-      run.inputs[consumer].get(edge.input) is Some(lent) &&
+    guard @graph.graph_data_at(run.graph, index) is Some(checked) &&
+      checked.consumer == consumer &&
+      checked.operation_input == Some(operation_input) &&
+      captured_operand_state(run, consumer, index) is Some((edge, state)) &&
       captured_recorded_occurrence_matches(run, edge.producer, producer) else {
       continue
     }
-    if !active {
-      guard lent is Some(read) &&
-        @execution.completed_output_occurrences_same(
-          @execution.producer_read_source_occurrence(read),
-          producer,
-        ) else {
-        return false
-      }
+    guard captured_live_operand_occurrence_matches(state, producer) else {
+      return false
     }
     return captured_completion_derives_from(
       run,
@@ -370,24 +355,21 @@ pub fn captured_result_input_reaches_task(
     guard work.val > 0 else { return false }
     work.val -= 1
     examined.insert(index)
-    let original_edge = match captured_operand_state(run, consumer, index) {
-      Some((edge, Prepared(read) | Loaned(read))) =>
-        if captured_recorded_occurrence_matches(
-            run,
-            edge.producer,
-            @execution.producer_read_source_occurrence(read),
-          ) {
-          Some(edge)
-        } else {
-          None
-        }
-      Some((edge, Committed)) =>
-        captured_completed_edge_matches(run, index).filter(original => {
-          original.consumer == edge.consumer
-        })
-      None => None
+    guard captured_operand_state(run, consumer, index) is Some((next, state)) &&
+      next.producer >= edge.consumer else {
+      continue
     }
-    if original_edge is Some(next) && next.producer >= edge.consumer {
+    let original_edge = match state {
+      Prepared(read) | LoanedReader(read) =>
+        captured_recorded_occurrence_matches(
+          run,
+          next.producer,
+          @execution.producer_read_source_occurrence(read),
+        )
+      LoanedRelation(_) | LoanedCarrier => true
+      Committed => captured_completed_edge_matches(run, index) is Some(_)
+    }
+    if original_edge {
       reached[next.producer] = max_depth - 1
       last = Int32::max(last, index - 1)
     }
@@ -407,7 +389,9 @@ pub fn captured_result_input_reaches_task(
 // A committed branch is historical evidence only and never revives a Read.
 priv enum CapturedOperandState {
   Prepared(@execution.ProducerRead)
-  Loaned(@execution.ProducerRead)
+  LoanedReader(@execution.ProducerRead)
+  LoanedRelation(@execution.CompletedOutputOccurrence)
+  LoanedCarrier
   Committed
 }
 
@@ -426,24 +410,67 @@ fn captured_operand_state(
   if run.done[consumer] {
     return Some((edge, Committed))
   }
-  guard run.lifetimes[consumer].live &&
-    run.inputs[consumer].get(edge.input) is Some(Some(read)) else {
-    return None
-  }
+  guard run.lifetimes[consumer].live else { return None }
+  let staged = run.inputs[consumer].get(edge.input).bind(read => read)
   match run.running {
     Some((active, execution)) if active == consumer && !execution.disposed => {
-      if execution.admitted_managed_inputs is Some(inputs) {
-        guard inputs.get(edge.input) is Some(binding) &&
-          @execution.managed_input_binding_has_original_reader(binding, read) else {
-          return None
-        }
+      guard execution.admitted_managed_inputs is Some(inputs) else {
+        return staged.map(read => (edge, LoanedReader(read)))
       }
-      Some((edge, Loaned(read)))
+      guard inputs.get(edge.input) is Some(binding) &&
+        run.graph.owners_at(consumer) is Some(owner) &&
+        graph_task_input_origin_at(run.graph, consumer, edge.input)
+        is Some(origin) &&
+        @execution.managed_input_binding_matches_task_input(
+          binding, owner, origin,
+        ) &&
+        captured_task_execution_current(run, consumer, execution) &&
+        !execution.disposed &&
+        run.failure is None &&
+        !run.done[consumer] &&
+        run.lifetimes[consumer].live &&
+        execution.admitted_managed_inputs is Some(current) &&
+        physical_equal(current, inputs) else {
+        return None
+      }
+      // Admission checked the exact typed producer reference before registering
+      // this slot. The consumer's live loan can outlast the public output port.
+      match @execution.managed_input_binding_backing(binding) {
+        @execution.OrdinaryProducer(read) =>
+          if run.inputs[consumer].get(edge.input) is Some(Some(current)) &&
+            physical_equal(read, current) {
+            Some((edge, LoanedReader(read)))
+          } else {
+            None
+          }
+        @execution.ManagedRelationProducer(_, original) =>
+          if captured_recorded_occurrence_matches(run, edge.producer, original) {
+            Some((edge, LoanedRelation(original)))
+          } else {
+            None
+          }
+        @execution.ManagedCarrierProducer(_) => Some((edge, LoanedCarrier))
+        @execution.SuppliedProducer(_) => None
+      }
     }
     None if next_captured_task(run) == Some(consumer) =>
-      Some((edge, Prepared(read)))
+      staged.map(read => (edge, Prepared(read)))
     _ => None
   }
+}
+
+///|
+fn captured_live_operand_occurrence_matches(
+  state : CapturedOperandState,
+  occurrence : @execution.CompletedOutputOccurrence,
+) -> Bool {
+  let original = match state {
+    Prepared(read) | LoanedReader(read) =>
+      @execution.producer_read_source_occurrence(read)
+    LoanedRelation(original) => original
+    LoanedCarrier | Committed => return false
+  }
+  @execution.completed_output_occurrences_same(original, occurrence)
 }
 
 ///|
@@ -460,14 +487,14 @@ pub fn captured_operand_completion_matches(
     return false
   }
   match state {
-    Prepared(read) | Loaned(read) =>
-      @execution.completed_output_occurrences_same(
-        @execution.completed_output_original_occurrence(output),
-        @execution.producer_read_source_occurrence(read),
-      )
     Committed =>
       captured_completed_edge_matches(run, index) is Some(_) &&
       captured_recorded_output_matches(run, edge.producer, output)
+    _ =>
+      captured_live_operand_occurrence_matches(
+        state,
+        @execution.completed_output_original_occurrence(output),
+      )
   }
 }
 

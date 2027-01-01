@@ -1099,6 +1099,8 @@ pub fn managed_identity_issuance_capability_same(ManagedIdentityIssuanceCapabili
 
 pub fn managed_input_binding_available(ManagedInputBinding) -> Bool
 
+pub fn managed_input_binding_backing(ManagedInputBinding) -> ManagedInputBacking
+
 pub fn managed_input_binding_captured_rows(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32, Int32) -> Int32?
 
 pub fn managed_input_binding_for_operation(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32, Int32) -> ManagedInputBinding?
@@ -2826,6 +2828,13 @@ pub(all) enum ManagedIndependentOutputIssue {
   UnsupportedRepresentation
   Limit
   Control(@bounded_execution.Issue)
+}
+
+pub(all) enum ManagedInputBacking {
+  OrdinaryProducer(ProducerRead)
+  SuppliedProducer(SuppliedRelationRead)
+  ManagedRelationProducer(ManagedCompletionReference, CompletedOutputOccurrence)
+  ManagedCarrierProducer(CarrierManagedCompletionReference)
 }
 
 type ManagedInputBinding

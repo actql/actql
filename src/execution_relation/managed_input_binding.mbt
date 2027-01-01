@@ -10,10 +10,24 @@ struct ManagedInputBinding {
   kind : @carrier.Kind
   profile_cid : String
   available : () -> Bool
-  ordinary : ProducerRead?
-  supplied : SuppliedRelationRead?
-  relation : ManagedCompletionReference?
-  carrier : CarrierManagedCompletionReference?
+  backing : ManagedInputBacking
+}
+
+///|
+/// The admitted producer of one physical input slot. A managed Relation
+/// keeps its original occurrence even after its producer's public port closes.
+pub(all) enum ManagedInputBacking {
+  OrdinaryProducer(ProducerRead)
+  SuppliedProducer(SuppliedRelationRead)
+  ManagedRelationProducer(ManagedCompletionReference, CompletedOutputOccurrence)
+  ManagedCarrierProducer(CarrierManagedCompletionReference)
+}
+
+///|
+pub fn managed_input_binding_backing(
+  value : ManagedInputBinding,
+) -> ManagedInputBacking {
+  value.backing
 }
 
 ///|
@@ -33,10 +47,7 @@ pub fn ordinary_relation_input_binding(
       selected_managed_execution_profile(),
     ),
     available: fn() { producer_read_available(value) },
-    ordinary: Some(value),
-    supplied: None,
-    relation: None,
-    carrier: None,
+    backing: OrdinaryProducer(value),
   }
 }
 
@@ -52,10 +63,10 @@ pub fn[T] managed_relation_input_binding(
     kind: @carrier.RelationKind,
     profile_cid: managed_execution_profile_cid(value.output.profile),
     available: fn() { managed_producer_read_available(value) },
-    ordinary: None,
-    supplied: None,
-    relation: Some(managed_completed_reference(value.output)),
-    carrier: None,
+    backing: ManagedRelationProducer(
+      managed_completed_reference(value.output),
+      managed_completed_output_relation_occurrence(value.output),
+    ),
   }
 }
 
@@ -71,10 +82,9 @@ pub fn managed_carrier_input_binding(
     kind: carrier_managed_completed_output_kind(value.output),
     profile_cid: managed_execution_profile_cid(value.output.profile),
     available: fn() { carrier_managed_producer_read_available(value) },
-    ordinary: None,
-    supplied: None,
-    relation: None,
-    carrier: Some(carrier_managed_completed_reference(value.output)),
+    backing: ManagedCarrierProducer(
+      carrier_managed_completed_reference(value.output),
+    ),
   }
 }
 
@@ -92,10 +102,7 @@ pub fn supplied_relation_input_binding(
       selected_managed_execution_profile(),
     ),
     available: fn() { supplied_relation_read_available(value) },
-    ordinary: None,
-    supplied: Some(value),
-    relation: None,
-    carrier: None,
+    backing: SuppliedProducer(value),
   }
 }
 
@@ -197,12 +204,9 @@ pub fn managed_input_binding_matches_relation_reference(
   value : ManagedInputBinding,
   reference : ManagedCompletionReference,
 ) -> Bool {
-  value.relation
-  .map(actual => {
-    managed_completed_reference_same(actual, reference) &&
-    managed_input_binding_available(value)
-  })
-  .unwrap_or(false)
+  value.backing is ManagedRelationProducer(actual, _) &&
+  managed_completed_reference_same(actual, reference) &&
+  managed_input_binding_available(value)
 }
 
 ///|
@@ -227,8 +231,8 @@ pub fn managed_input_binding_captured_rows(
     managed_input_binding_matches_operation_input(value, receiver, step, port)
   }
   guard matches else { return None }
-  match value.ordinary {
-    Some(read) =>
+  match value.backing {
+    OrdinaryProducer(read) =>
       if producer_read_binding_matches_operation_input(
           read, receiver, step, port,
         ) {
@@ -236,17 +240,15 @@ pub fn managed_input_binding_captured_rows(
       } else {
         None
       }
-    None =>
-      match value.supplied {
-        Some(read) =>
-          if target is @pipeline.Input(index) &&
-            supplied_relation_read_input_index(read) == index {
-            Some(supplied_relation_read_row_count(read))
-          } else {
-            None
-          }
-        None => value.relation.map(reference => reference.rows)
+    SuppliedProducer(read) =>
+      if target is @pipeline.Input(index) &&
+        supplied_relation_read_input_index(read) == index {
+        Some(supplied_relation_read_row_count(read))
+      } else {
+        None
       }
+    ManagedRelationProducer(reference, _) => Some(reference.rows)
+    ManagedCarrierProducer(_) => None
   }
 }
 
@@ -256,7 +258,7 @@ pub fn managed_input_binding_has_original_reader(
   value : ManagedInputBinding,
   original : ProducerRead,
 ) -> Bool {
-  value.ordinary is Some(read) && physical_equal(read, original)
+  value.backing is OrdinaryProducer(read) && physical_equal(read, original)
 }
 
 ///|
@@ -265,12 +267,9 @@ pub fn managed_input_binding_matches_ordinary_read(
   value : ManagedInputBinding,
   read : ProducerRead,
 ) -> Bool {
-  value.ordinary
-  .map(actual => {
-    producer_read_same_binding(actual, read) &&
-    managed_input_binding_available(value)
-  })
-  .unwrap_or(false)
+  value.backing is OrdinaryProducer(actual) &&
+  producer_read_same_binding(actual, read) &&
+  managed_input_binding_available(value)
 }
 
 ///|
@@ -278,12 +277,9 @@ pub fn managed_input_binding_matches_supplied_read(
   value : ManagedInputBinding,
   read : SuppliedRelationRead,
 ) -> Bool {
-  value.supplied
-  .map(actual => {
-    supplied_relation_read_same_binding(actual, read) &&
-    managed_input_binding_available(value)
-  })
-  .unwrap_or(false)
+  value.backing is SuppliedProducer(actual) &&
+  supplied_relation_read_same_binding(actual, read) &&
+  managed_input_binding_available(value)
 }
 
 ///|
@@ -291,10 +287,7 @@ pub fn managed_input_binding_matches_carrier_reference(
   value : ManagedInputBinding,
   reference : CarrierManagedCompletionReference,
 ) -> Bool {
-  value.carrier
-  .map(actual => {
-    carrier_managed_completed_reference_same(actual, reference) &&
-    managed_input_binding_available(value)
-  })
-  .unwrap_or(false)
+  value.backing is ManagedCarrierProducer(actual) &&
+  carrier_managed_completed_reference_same(actual, reference) &&
+  managed_input_binding_available(value)
 }

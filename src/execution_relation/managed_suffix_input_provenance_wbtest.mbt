@@ -71,8 +71,7 @@ fn suffix_original_managed_input_fixture() -> (
 ///|
 test "managed suffix completion keeps original occurrence DATA without input custody" {
   let (original, output, input, _) = suffix_original_managed_input_fixture()
-  assert_true(input.ordinary is None)
-  assert_true(input.relation is Some(_))
+  assert_true(input.backing is ManagedRelationProducer(_, _))
   assert_true(managed_input_binding_available(input))
   let occurrence = managed_completed_output_original_occurrence(output).unwrap()
   assert_true(

@@ -236,7 +236,8 @@ pub fn captured_completed_unit_result_input_retained(
     return false
   }
   match captured_operand_state(run, edge.consumer, edge_index) {
-    Some((_, Prepared(staged) | Loaned(staged))) => physical_equal(read, staged)
+    Some((_, Prepared(staged) | LoanedReader(staged))) =>
+      physical_equal(read, staged)
     Some((_, Committed)) =>
       run.lifetimes[edge.consumer].result_reads is Some(committed) &&
       @execution.producer_read_has_exact_output(read, value.source) &&
@@ -244,7 +245,7 @@ pub fn captured_completed_unit_result_input_retained(
         entry.0 == edge.input &&
         physical_equal(entry.1, @execution.producer_read_binding_identity(read))
       })
-    None => false
+    Some((_, LoanedRelation(_) | LoanedCarrier)) | None => false
   }
 }
 

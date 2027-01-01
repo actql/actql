@@ -46,6 +46,7 @@ fn task_completion_fixture_graph(
   program~ : String = task_completion_fixture_program,
   stages~ : Int32 = 1,
   tasks~ : Int32? = None,
+  tea~ : Bool = false,
 ) -> @graph.CheckedDAG raise {
   let wire =
     #|{"command_contracts":[],"connector_capabilities":[],"connector_catalogs":[],"contract_registry":[],"evidence_bundle_cid":"sha256:aa727ea3fb169143aa8b774d7ee16679166cdae133c990a128921eaad0c3d904","host_policy_profile":{"capacity":{"max_aggregate_array_items":1000,"max_artifact_bytes":1000,"max_artifact_rows":1000,"max_effect_items":1000,"max_graph_input_edges":1000,"max_graph_input_nodes":1000,"max_graph_output_rows":1000,"max_graph_paths":1000,"max_infer_items":1000,"max_model_input_tokens_per_item":1000,"max_model_request_bytes_per_item":1000,"max_model_total_duration_ms":1000,"max_nested_value_bytes":1000,"max_nested_value_depth":1000,"max_relation_output_rows":1000,"max_temporal_matches_per_key":1000,"max_temporal_output_rows":1000,"version":"actql-capacity-host-policy/0.1"}},"mapping_contracts":[],"model_task_contracts":[],"schema_snapshots":[],"source_views":[],"version":"actql-check-environment/0.1"}
@@ -57,7 +58,7 @@ fn task_completion_fixture_graph(
   let environment = @checked.checking_environment(
     admitted,
     { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+    { rela: true, sga: false, tea, calendar: false, text_rank: false, },
   )
   let outcome = @checked.check_document(
     program,
@@ -156,13 +157,12 @@ fn task_completion_fixture_output(
 }
 
 ///|
-fn task_completion_fixture_sequence(
+fn task_completion_fixture_generated(
   load : TaskCompletionFixtureRequire,
   graph : @graph.CheckedDAG,
   task : Int32,
-  inputs : Array[@execution.ProducerRead],
   targets : Array[@pipeline.Target],
-) -> @execution.CompletedSequence raise {
+) -> @execution.GeneratedSequence raise {
   let contract = fn(values) raise {
     let original = @source.parse_json_bytes_preserving(
       @utf8.encode(task_completion_fixture_contract(load, values)),
@@ -198,7 +198,7 @@ fn task_completion_fixture_sequence(
         @lower.node_id(@lower.node_at(prepared_owner, index).unwrap())
     }
   })
-  let sequence = match
+  match
     @execution.prepare_generated_sequence(
       contracts,
       prepared,
@@ -213,6 +213,17 @@ fn task_completion_fixture_sequence(
     Err(Wiring(_)) => fail("Fixture sequence refused its retained wiring")
     Err(_) => fail("Fixture sequence preparation refused")
   }
+}
+
+///|
+fn task_completion_fixture_sequence(
+  load : TaskCompletionFixtureRequire,
+  graph : @graph.CheckedDAG,
+  task : Int32,
+  inputs : Array[@execution.ProducerRead],
+  targets : Array[@pipeline.Target],
+) -> @execution.CompletedSequence raise {
+  let sequence = task_completion_fixture_generated(load, graph, task, targets)
   let limits : @execution.ValueLimits = {
     max_nodes: 10000,
     max_text_bytes: 10000,
@@ -231,6 +242,344 @@ fn task_completion_fixture_sequence(
     max_work: 100000,
     max_frames: 100,
   }).unwrap()
+}
+
+///|
+fn task_completion_fixture_register(
+  run : CapturedDAG,
+  task : Int32,
+  bindings : Array[@execution.ManagedInputBinding],
+  retained~ : Int64 = 0L,
+) -> TaskExecution {
+  let reservation = @resources.reserve_attempt(run.ledger, 0L, retained, 0L).unwrap()
+  let active = register_captured_managed_execution(
+    run,
+    task,
+    "lineage-fixture",
+    reservation,
+    0L,
+    bindings,
+    [],
+    {
+      cancel: () => (),
+      dispose: () => (),
+      settled: () => (),
+      retention_released: () => true,
+      scratch_released: () => true,
+      released: () => (),
+      ready: () => Ok(()),
+    },
+    () => Ok(0L),
+  )
+  begin_task_execution_use(run, active).unwrap()
+  active
+}
+
+///|
+fn task_completion_fixture_preparation(
+  load : TaskCompletionFixtureRequire,
+  run : CapturedDAG,
+  task : Int32,
+) -> @execution.CompletionPreparation raise {
+  let target = @pipeline.Step(task)
+  let generated = task_completion_fixture_generated(load, run.graph, task, [
+    target,
+  ])
+  let selected = @execution.select_generated_sequence_step(generated, task).unwrap()
+  @execution.generated_task_completion_preparation(
+    selected,
+    graph_task_owner(run.graph, task).unwrap(),
+    graph_task_input_origins(run.graph, task).unwrap(),
+  ).unwrap()
+}
+
+///|
+fn task_completion_fixture_managed_relation(
+  load : TaskCompletionFixtureRequire,
+  run : CapturedDAG,
+  active : TaskExecution,
+  inputs : Array[@execution.ManagedInputBinding],
+  live : Ref[Bool],
+  original : @execution.CompletedOutput?,
+) -> @execution.ManagedCompletedOutput[Unit] raise {
+  let owner = graph_task_owner(run.graph, active.task).unwrap()
+  let target = @pipeline.Step(active.task)
+  let rows = original.map(@execution.completed_row_count).unwrap_or(0)
+  let values = @execution.prepare_managed_output_values(
+    owner,
+    target,
+    rows,
+    { max_nodes: 100, max_text_bytes: 1024, max_depth: 10, max_work: 1000, },
+    1024,
+    { max_work: 1000, max_bytes: 1024, max_nodes: 100, max_depth: 10, },
+    completed_projection=original,
+  ).unwrap()
+  if original is Some(output) {
+    for row in 0..<rows {
+      @execution.append_completed_projection_managed_values(values, output, row).unwrap()
+    }
+  }
+  let retention = @execution.prepare_managed_output_retention_port(values, receipt => {
+    Some((receipt, (), 64L, () => live.val))
+  }).unwrap()
+  let material = @execution.retain_managed_output(
+    retention,
+    @execution.finish_managed_output_values(values).unwrap(),
+  ).unwrap()
+  let port = @execution.prepare_managed_completion_port(
+    @execution.selected_managed_execution_profile(),
+    task_completion_fixture_preparation(load, run, active.task),
+    target,
+    16,
+    4096,
+    (_ : Unit) => Some(material),
+    common_inputs=inputs,
+    attempt=active.attempt,
+  ).unwrap()
+  let output = @execution.complete_managed_output(port, ()).unwrap()
+  let allocation = retain_task_execution_allocation(run, active, 64L).unwrap()
+  settle_task_execution(run, active, true).unwrap()
+  complete_managed_task_execution_with_inputs(
+    run,
+    active,
+    output,
+    allocation~,
+    managed_inputs=inputs,
+  ).unwrap()
+  output
+}
+
+///|
+fn task_completion_fixture_managed_events(
+  load : TaskCompletionFixtureRequire,
+  run : CapturedDAG,
+  active : TaskExecution,
+  inputs : Array[@execution.ManagedInputBinding],
+  live : Ref[Bool],
+) -> (
+  @execution.CarrierManagedCompletedOutput,
+  @managed_carrier.Completed[Unit, Unit],
+) raise {
+  let owner = graph_task_owner(run.graph, active.task).unwrap()
+  let target = @pipeline.Step(active.task)
+  let binding = @managed_carrier.prepare_binding(owner, target).unwrap()
+  let receipt = @managed_carrier.complete_receipt(
+    binding,
+    @managed_carrier.EventsMeasure(records=1),
+  ).unwrap()
+  let retained = @managed_carrier.retain(
+    @managed_carrier.prepare_retention_port(binding, (_ : Unit) => {
+      Some((receipt, (), (), 64L, () => live.val))
+    }),
+    (),
+  ).unwrap()
+  let raw = @managed_carrier.complete(retained).unwrap()
+  let reference = @managed_carrier.completion_reference(raw)
+  let port = @execution.prepare_carrier_managed_completion_port_with_inputs(
+    @execution.selected_managed_execution_profile(),
+    task_completion_fixture_preparation(load, run, active.task),
+    target,
+    16,
+    4096,
+    (_ : Unit) => Some(reference),
+    inputs~,
+    attempt=active.attempt,
+  ).unwrap()
+  let output = @execution.complete_carrier_managed_output(port, ()).unwrap()
+  let allocation = retain_task_execution_allocation(run, active, 64L).unwrap()
+  settle_task_execution(run, active, true).unwrap()
+  complete_carrier_managed_task_execution_with_inputs(
+    run,
+    active,
+    output,
+    allocation~,
+    managed_inputs=inputs,
+  ).unwrap()
+  (output, raw)
+}
+
+///|
+priv enum TaskCompletionLoanFixture {
+  OrdinaryLoan
+  RelationLoan
+  CarrierLoan
+}
+
+///|
+test "receiving slots retain their admitted producer from preparation to commit" {
+  let program =
+    #|{"version":"actql/0.1","id":"boundary.admitted-operand","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"event_id":{"type":"number","nullable":false},"occurred_at":{"type":"number","nullable":false}},"rows":[{"event_id":1,"occurred_at":1}]},"as":"rows"},{"from":"rows","to_events":{"id":"event_id","time":"occurred_at"},"as":"stream"},{"from":"stream","events":true,"as":"result_rows"}],"results":{"rows":{"from":"result_rows"}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let load = task_completion_fixture_require(task_completion_fixture_url())
+  let graph = task_completion_fixture_graph(program~, tasks=Some(3), tea=true)
+  for fixture in [OrdinaryLoan, RelationLoan, CarrierLoan] {
+    let ledger = @resources.create_ledger({
+      planning_work: 10000,
+      attempts: 3,
+      holdings: 4,
+      transfer_bytes: 4096L,
+      retained_bytes: 262144L,
+      execution_bytes: 262144L,
+    }).unwrap()
+    let run = open_source_free_dag(graph, ledger).unwrap()
+    let other = open_source_free_dag(graph, ledger).unwrap()
+    retain_completion_receipts_for_fixture(run)
+    let seed = task_completion_fixture_output(load, graph)
+    let live = Ref(true)
+    let managed = if fixture is RelationLoan {
+      let active = task_completion_fixture_register(run, 0, [], retained=64L)
+      Some(
+        task_completion_fixture_managed_relation(
+          load,
+          run,
+          active,
+          [],
+          live,
+          Some(seed),
+        ),
+      )
+    } else {
+      let reservation = @resources.reserve_attempt(ledger, 0L, 64L, 0L).unwrap()
+      let holding = @resources.retain_allocation(ledger, reservation, 64L).unwrap()
+      @resources.consume_reserved_attempt(ledger, reservation).unwrap()
+      commit_materialized_task_output(
+        run,
+        0,
+        seed,
+        holding,
+        ForeignCandidate,
+        reservation,
+        64L,
+        0L,
+      ).unwrap()
+      None
+    }
+    let (consumer, input) = match fixture {
+      OrdinaryLoan =>
+        (
+          1,
+          @execution.ordinary_relation_input_binding(
+            captured_task_input(run, 1, 16, 4096).unwrap(),
+          ),
+        )
+      RelationLoan =>
+        (
+          1,
+          @execution.managed_relation_input_binding(
+            captured_managed_task_input(run, 1, managed.unwrap()).unwrap(),
+          ),
+        )
+      CarrierLoan => {
+        let inputs = [
+          @execution.ordinary_relation_input_binding(
+            captured_task_input(run, 1, 16, 4096).unwrap(),
+          ),
+        ]
+        let active = task_completion_fixture_register(
+          run,
+          1,
+          inputs,
+          retained=64L,
+        )
+        let (events, raw) = task_completion_fixture_managed_events(
+          load, run, active, inputs, live,
+        )
+        let owner = graph_task_owner(graph, 2).unwrap()
+        let read = @managed_carrier.prepare_step_producer_read(owner, 2, 0, raw).unwrap()
+        let input = captured_carrier_managed_task_input(
+          run,
+          2,
+          events,
+          @managed_carrier.producer_read_reference(read),
+        ).unwrap()
+        (2, @execution.managed_carrier_input_binding(input))
+      }
+    }
+    let original = @graph.checked_operand_provenance(
+      graph, consumer, consumer, 0,
+    ).unwrap()
+    let edge = original.operand_edge(graph, consumer).unwrap()
+    let state = () => {
+      captured_operand_state(run, consumer, edge).map(pair => pair.1)
+    }
+    let prepared = state()
+    assert_true(captured_operand_state(other, consumer, edge) is None)
+    assert_true(captured_operand_state(run, consumer - 1, edge) is None)
+    assert_true(captured_mixed_managed_inputs_match(run, consumer, [input]))
+
+    let active = task_completion_fixture_register(
+      run,
+      consumer,
+      [input],
+      retained=64L,
+    )
+    if !(fixture is OrdinaryLoan) {
+      close_captured_task_output(run, consumer - 1)
+    }
+    let loaned = state()
+    match fixture {
+      OrdinaryLoan => {
+        guard prepared is Some(Prepared(original)) &&
+          loaned is Some(LoanedReader(reader)) else {
+          fail("expected the original Reader loan")
+        }
+        assert_true(physical_equal(original, reader))
+      }
+      RelationLoan => {
+        assert_true(prepared is None)
+        guard loaned is Some(LoanedRelation(occurrence)) else {
+          fail("expected the original managed Relation loan")
+        }
+        assert_true(
+          @execution.completed_output_occurrence_matches_original(
+            occurrence, seed,
+          ),
+        )
+        assert_false(
+          @execution.completed_output_occurrence_matches_original(
+            occurrence,
+            task_completion_fixture_output(load, graph),
+          ),
+        )
+      }
+      CarrierLoan => {
+        assert_true(prepared is None)
+        assert_true(loaned is Some(LoanedCarrier))
+        assert_false(
+          captured_operand_completion_matches(run, original, consumer, seed),
+        )
+      }
+    }
+    if fixture is CarrierLoan {
+      ignore(
+        task_completion_fixture_managed_relation(
+          load,
+          run,
+          active,
+          [input],
+          Ref(true),
+          None,
+        ),
+      )
+    } else {
+      ignore(
+        task_completion_fixture_managed_events(
+          load,
+          run,
+          active,
+          [input],
+          Ref(true),
+        ),
+      )
+    }
+    assert_true(state() is Some(Committed))
+    assert_true(captured_completed_edge_matches(run, edge) is Some(_))
+    stop_captured_dag(run)
+    assert_true(state() is None)
+    assert_true(retire_captured_task_outputs(run))
+    assert_true(retire_captured_task_outputs(other))
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+    assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
+  }
 }
 
 ///|
@@ -656,32 +1005,12 @@ test "a pending operand proves its original Result import despite a staged sibli
   )
 
   run.lifetimes[1].completion = committed_import
-  let reservation = @resources.reserve_attempt(ledger, 0L, 0L, 0L).unwrap()
-  @resources.consume_reserved_attempt(ledger, reservation).unwrap()
   let bindings = [staged_left, staged_right].map(
     @execution.ordinary_relation_input_binding,
   )
-  let active = register_captured_managed_execution(
-    run,
-    3,
-    "lineage-fixture",
-    reservation,
-    0L,
-    bindings,
-    [],
-    {
-      cancel: () => (),
-      dispose: () => (),
-      settled: () => (),
-      retention_released: () => true,
-      scratch_released: () => true,
-      released: () => (),
-      ready: () => Ok(()),
-    },
-    () => Ok(0L),
-  )
+  let active = task_completion_fixture_register(run, 3, bindings)
   assert_true(captured_completed_edge_matches(run, edge) is Some(_))
-  guard captured_operand_state(run, 3, left) is Some((_, Loaned(loan))) else {
+  guard captured_operand_state(run, 3, left) is Some((_, LoanedReader(loan))) else {
     fail("missing active operand in the original slot")
   }
   assert_true(physical_equal(loan, staged_left))
