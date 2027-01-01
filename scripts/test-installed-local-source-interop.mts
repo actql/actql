@@ -2038,21 +2038,22 @@ try {
 } finally {await client.close();}
 `;
 
-async function prepareLocalProjectListing(name: string) {
+async function prepareLocalProjectListing(name: string, source: 'events' | 'versioned-files' = 'events') {
   const project = join(scratch.path, name);
   const directory = join(project, '.actql');
   const configuration = join(project, 'actql.config.json');
   const home = join(project, 'home');
   await mkdir(join(project, 'data'), {recursive: true, mode: 0o700});
   await mkdir(home, {mode: 0o700});
+  const local = source === 'versioned-files'
+    ? {connector: 'local', root: './data', version: 'content'}
+    : {connector: 'local', root: './data', tables: {events: {
+      format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
+    }}};
   const documents = {
     'actql.config.json': {version: 'actql-config/0.1', connectors: './connectors.json',
       model_tasks: './model-tasks.json', state_dir: './.actql'},
-    'connectors.json': {version: 'actql-connectors/0.1', connections: {
-      local: {connector: 'local', root: './data', tables: {events: {
-        format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
-      }}},
-    }},
+    'connectors.json': {version: 'actql-connectors/0.1', connections: {local}},
     'model-tasks.json': {version: 'actql-model-tasks/0.1', tasks: {}, providers: {}},
   };
   for (const [name, body] of Object.entries(documents)) await writeFile(join(project, name), canonicalText(body));
@@ -2169,8 +2170,9 @@ try {
 } finally {await client.close();}
 `;
 
-async function checkProjectListingUnionContent(serialization = false) {
-  const dirName = serialization ? 'pure-lookup-serialize' : 'project-listing-union-content';
+async function checkProjectListingUnionContent(mode: 'listing' | 'serialization' | 'versioned-files' = 'listing') {
+  const dirName = mode === 'serialization' ? 'pure-lookup-serialize'
+    : mode === 'versioned-files' ? 'project-listing-versioned-files' : 'project-listing-union-content';
   const listing = (glob: string) => `FROM LIST_FILES(local, glob => '${glob}') |> SELECT path, size_bytes, resource, version`;
   const select = 'SELECT f.path AS path, f.size_bytes AS size_bytes, c.content AS content';
   const joinKeys = ', f.resource, f.version, c.resource AS content_resource, c.version AS content_version';
@@ -2189,16 +2191,21 @@ async function checkProjectListingUnionContent(serialization = false) {
     path: string; resource?: string; version?: string; size: number; kind: string; cid: string; contentSize: number;
   };
   type ProjectResultRow = ProjectContentRow | {name: string; rowCount: number; kind: string; cid: string; sizeBytes: number};
-  const cases = serialization
+  const versionedFiles = [{path: 'left-000.jsonl', body: '{"id":1}\n'}, {path: 'right-001.jsonl', body: '{"id":2}\n'}];
+  const cases = mode === 'serialization'
     ? [['lookup-serialize', serialized, files, 'serialization']] as const
-    : [
+    : mode === 'versioned-files' ? [
+      ['direct-join', single, versionedFiles, 'content'],
+      ['union-join', union + ' FROM input_files' + keyedJoin, versionedFiles, 'content'],
+    ] as const : [
       ['single-listing', single, files.slice(0, 1), 'content'],
       ['union-one-row', union + ' FROM input_files' + keyedJoin, files.slice(0, 1), 'content'],
       ['union-two-rows', union + joinKeys + ' FROM input_files' + keyedJoin, files, 'keys'],
     ] as const;
   const check = async (entry: 'cli' | 'sdk') => {
     const label = dirName + '-' + entry;
-    const {project, directory, configuration, env} = await prepareLocalProjectListing(label);
+    const {project, directory, configuration, env} = await prepareLocalProjectListing(label,
+      mode === 'versioned-files' ? 'versioned-files' : 'events');
     const data = join(project, 'data');
     const native = (phase: string, args: string[]) =>
       child([cli, '--config', configuration, ...args], project, env, label + '-' + phase);
@@ -2225,6 +2232,16 @@ async function checkProjectListingUnionContent(serialization = false) {
         assert.equal(state.control?.physical_stop, 'confirmed');
         ({run_id: runId} = state);
         submitted = run;
+        if (mode === 'versioned-files') {
+          const result = native(name + '-result', ['result', runId, '--result', 'main', '--format', 'json']);
+          const rows: {path: string; size_bytes: number | string; content: {
+            $actql_ref: string; metadata: {content_cid: string; size_bytes: number | string};
+          }}[] = JSON.parse(result.stdout);
+          original = rows.map(({path, size_bytes, content}) => ({
+            path, size: Number(size_bytes), kind: content.$actql_ref, cid: content.metadata.content_cid,
+            contentSize: Number(content.metadata.size_bytes),
+          }));
+        }
       } else {
         const run = sdk('submit', join(project, program), reference, expectation);
         ({runId, rows: original} = JSON.parse(run.stdout));
@@ -2253,8 +2270,10 @@ async function checkProjectListingUnionContent(serialization = false) {
           return row;
         }).toSorted(order);
         const rows = listingRows(saved.rows);
+        const contents = (values: ProjectContentRow[]) => values.map(({path, size, kind, cid, contentSize}) =>
+          ({path, size, kind, cid, contentSize}));
         if (original) assert.deepEqual(rows, listingRows(original));
-        assert.deepEqual(rows.map(({path, size, kind, cid, contentSize}) => ({path, size, kind, cid, contentSize})),
+        assert.deepEqual(contents(rows),
           inputs.map(({path, body}) => ({path, size: Buffer.byteLength(body), kind: 'content',
             cid: 'sha256:' + createHash('sha256').update(body).digest('hex'), contentSize: Buffer.byteLength(body)})));
         if (expectation === 'keys') {
@@ -9889,12 +9908,17 @@ try {
   } else if (selection === '--project-check-environment') {
     await checkProjectCheckEnvironment();
   } else if (selection === '--project-listing-union-content') {
-    await checkProjectListingUnionContent();
+    const results = await Promise.allSettled([
+      checkProjectListingUnionContent(),
+      checkProjectListingUnionContent('versioned-files'),
+    ]);
+    const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+    if (failures.length) throw new AggregateError(failures, 'Installed Project listing Content checks failed');
   } else if (selection === '--pure-lookup-consumers') {
     const cases = [
       ['Lookup INFER CLI', () => checkProjectModelApproval('lookup-result-cli')],
       ['Lookup INFER SDK', () => checkProjectModelApproval('lookup-result-sdk')],
-      ['Lookup SERIALIZE CLI and SDK', () => checkProjectListingUnionContent(true)],
+      ['Lookup SERIALIZE CLI and SDK', () => checkProjectListingUnionContent('serialization')],
     ] as const;
     const results = await Promise.allSettled(cases.map(([, check]) => check()));
     const failures = results.flatMap((result, index) => result.status === 'rejected'
