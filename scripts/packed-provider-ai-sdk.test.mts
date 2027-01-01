@@ -1077,10 +1077,24 @@ test('unsupported registered model has one saved refusal and no second admission
     registeredEvidence: [{attemptCid: cid('3'), state: 'SavedSuccess', accountingCid: cid('4')}], deniedCredentialReads: 0, deniedSubmission};
   for (const phase of [caseId, 'cold']) {
     const count = phase === caseId ? 1 : 0;
+    const registeredCapabilityCheck = {
+      verdict: 'verified',
+      runnable: phase === caseId ? {verdict: 'yes', reasons: []}
+        : {verdict: 'no', reasons: [{code: 'implementation_limit'}]},
+      addedRuns: 0, physicalStarts: 0, credentialReads: 0, tlsConnects: 0, calls: 0, registrations: 0,
+    };
     const check = (change: Observation) => checkPackedProviderObservation({caseId, phase, pid: phase === caseId ? 21 : 22,
       originalPid: 21, observation: {...common, phase, calls: count, projectTlsConnects: count, originalModelStarts: count,
-        capabilityCredentialReads: count, tasks: 2, requests: 1, originalSavedFirst: true, ...change}});
+        capabilityCredentialReads: count, tasks: 2, requests: 1, originalSavedFirst: true, registeredCapabilityCheck, ...change}});
     check({});
+    assert.throws(() => check({registeredCapabilityCheck: undefined}), {code: 'ERR_ASSERTION'});
+    for (const counter of ['addedRuns', 'physicalStarts', 'credentialReads', 'tlsConnects', 'calls', 'registrations']) {
+      assert.throws(() => check({registeredCapabilityCheck: {...registeredCapabilityCheck, [counter]: 1}}),
+        {code: 'ERR_ASSERTION'});
+    }
+    assert.throws(() => check({registeredCapabilityCheck: {...registeredCapabilityCheck,
+      runnable: {...registeredCapabilityCheck.runnable, verdict: phase === caseId ? 'no' : 'yes'}}}),
+    {code: 'ERR_ASSERTION'});
     for (const change of [{calls: count + 1}, {deniedCredentialReads: 1}, {originalModelStarts: count + 1},
       {deniedSubmission: {...deniedSubmission, admission: {}}}, {deniedSubmission: {...deniedSubmission, kind: 'preparing'}},
       {deniedSubmission: {...deniedSubmission, problem: {code: 'InvalidProvider'}}}]) {
