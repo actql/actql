@@ -11,7 +11,9 @@ Use the same source SHA for ordinary CI and the
 [release-candidate workflow](../.github/workflows/release-candidate.yml).
 The candidate workflow installs the Native CLI and Node SDK on Linux x64 and
 macOS arm64 and exercises the Python SDK against an existing HTTPS Host.
-Retain the manifests, archive digests, and installed acceptance receipts with
+Start CI and the candidate workflow from a ref that points to the same SHA.
+Check both workflow source SHAs against that revision. Retain the manifests,
+archive digests, and installed acceptance receipts from that revision with
 the [v0.0.3 release notes](notes/v0.0.3.md) for owner review.
 
 ## v0.0.2 Initial Developer Preview release
