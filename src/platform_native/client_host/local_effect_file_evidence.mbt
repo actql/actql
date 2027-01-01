@@ -328,8 +328,8 @@ fn file_effect_source_evidence_bytes(count : Int32) -> Int64? {
 }
 
 ///|
-/// Borrow these checked Direct receipts from the acquisition's original owner.
-fn NativeLocalFileEffectWork::retain_effect_unit_source_receipts(
+/// Merge the selected Unit's Direct slots with any slots already retained.
+fn NativeLocalFileEffectWork::retain_selected_effect_unit_source_receipts(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   captured : @strategy.CapturedEffectRunDAG,
@@ -337,24 +337,41 @@ fn NativeLocalFileEffectWork::retain_effect_unit_source_receipts(
   slots : ArrayView[Int32],
   completed : String,
 ) -> NativeLocalFileEffectEvidence raise NativeLocalDirectFileEffectIssue {
+  let count = match self.owned_source_evidence() {
+    Some(held) =>
+      held.slots.length() +
+      slots.iter().filter(slot => !held.slots.contains(slot)).count()
+    None => slots.length()
+  }
+  self.retain_effect_unit_source_receipts(
+    run,
+    captured,
+    occurrences,
+    slots.iter(),
+    count,
+    completed,
+  )
+}
+
+///|
+/// Borrow checked Direct receipts from the acquisition's original owner.
+fn NativeLocalFileEffectWork::retain_effect_unit_source_receipts(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  occurrences : @host.ClientDirectAcquisitionOccurrences,
+  slots : Iter[Int32],
+  count : Int32,
+  completed : String,
+) -> NativeLocalFileEffectEvidence raise NativeLocalDirectFileEffectIssue {
   let result = match self.owned_source_evidence() {
     Some(held) => {
-      let missing = slots
-        .iter()
-        .filter(slot => !held.slots.contains(slot))
-        .count()
-      if missing == 0 {
+      if held.slots.length() == count {
         return held
       }
       self
       .extend_file_source_evidence(
-        run,
-        captured,
-        held,
-        occurrences,
-        slots.iter(),
-        held.slots.length() + missing,
-        completed,
+        run, captured, held, occurrences, slots, count, completed,
       )
       .map(_ => held)
     }
@@ -368,8 +385,8 @@ fn NativeLocalFileEffectWork::retain_effect_unit_source_receipts(
         self.acquisition,
         completed,
         evidence => self.acquisition.source_evidence_prefix = Some(evidence),
-        slots.iter(),
-        slots.length(),
+        slots,
+        count,
         restored_limits=self.restored_effect_source_limits(),
       )
   }

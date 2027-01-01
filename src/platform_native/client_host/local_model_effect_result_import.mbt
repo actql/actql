@@ -306,7 +306,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_consumer_direct_inputs(
   if slots.is_empty() {
     return None
   }
-  let held = self.retain_effect_unit_source_receipts(
+  let held = self.retain_selected_effect_unit_source_receipts(
     run,
     captured,
     occurrences,

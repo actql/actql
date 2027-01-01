@@ -590,7 +590,7 @@ fn NativeLocalFileEffectWork::require_direct_content_input(
   }
   let slots = selection.direct_slots()
   let keyed = self.content_source_lookup(run, selection.lookup_address())
-  let held = self.retain_effect_unit_source_receipts(
+  let held = self.retain_selected_effect_unit_source_receipts(
     run, captured, occurrences, slots, completed,
   )
   let scope = @host.client_request_authority_scope_cid(first.request)

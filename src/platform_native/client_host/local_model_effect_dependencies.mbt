@@ -209,39 +209,32 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
     retain(model)
     append_originals(dependencies)
   }
-  // Each original Model Read retains its source aliases until publication.
-  // An already observed receipt can feed several Models with one body.
-  let captured_source = self.model_reads.any(read => !read.receipts.is_empty())
-  let direct_sources = self.owned_source_evidence()
-  if captured_source ||
-    direct_sources is Some(_) ||
-    !self.model_source_units.is_empty() {
-    for
-      slot in 0..<self.acquisition.bound_inputs
-      .map(inputs => inputs.ordered.length())
-      .unwrap_or(0) {
-      guard self.completed_model_source_receipt(slot) is Some(receipt) else {
-        continue
-      }
-      let identity = receipt.identity
-      guard @execution_query.captured_source_relation_dependency_bodies(
-          identity,
-          receipt.source,
-        )
-        is Some((relation, schema)) else {
-        raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
-      }
-      append(
-        "relation_value",
-        Some(@execution_query.captured_source_relation_logical_cid(identity)),
-        relation,
-      )
-      append(
-        "relation_schema",
-        Some(@execution_query.captured_source_relation_schema_cid(identity)),
-        schema,
-      )
+  // Every Direct slot was retained before the terminal observation. One
+  // original body can still feed several Models.
+  for slot in 0..<self.acquisition.direct_receipts.length() {
+    guard self.completed_model_source_receipt(slot) is Some(receipt) else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
+    let identity = receipt.identity
+    guard @execution_query.captured_source_relation_dependency_bodies(
+        identity,
+        receipt.source,
+      )
+      is Some((relation, schema)) else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    }
+    append(
+      "relation_value",
+      Some(@execution_query.captured_source_relation_logical_cid(identity)),
+      relation,
+    )
+    append(
+      "relation_schema",
+      Some(@execution_query.captured_source_relation_schema_cid(identity)),
+      schema,
+    )
+  }
+  if !self.model_source_units.is_empty() {
     let limits = self.first._retained_models[0]._retained_limits
     for unit in self.model_source_units {
       guard unit.manifest is Some(manifest) && unit.original is Some(original) else {

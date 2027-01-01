@@ -142,13 +142,42 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_observation(
     work, graph, source_count,
   )
   ports.with_request(journal, () => {
+    let completed = (ports.clock)()
+    let occurrences = match
+      @local.prepared_installed_effect_source_occurrences(
+        self._retained_plan,
+        self._retained_prepared,
+        self.first.request,
+      ) {
+      Ok(value) => value
+      Err(issue) =>
+        raise NativeLocalDirectFileEffectIssue::Evidence(Installed(issue))
+    }
+    if occurrences is Some(occurrences) {
+      let direct_count = @host.client_direct_acquisition_occurrence_count(
+        occurrences,
+      )
+      guard self.acquisition.direct_receipts.length() == direct_count else {
+        raise NativeLocalDirectFileEffectIssue::Evidence(Coverage)
+      }
+      if direct_count > 0 {
+        guard self.effect_capture is Some(captured) else {
+          raise NativeLocalFileEffectModelIssue::WorkUnavailable
+        }
+        self.retain_effect_unit_source_receipts(
+          run,
+          captured,
+          occurrences,
+          @strategy.host_task_steps(0, direct_count),
+          direct_count,
+          completed,
+        )
+        |> ignore
+      }
+    }
     let completed_sources = match
       self.completed_effect_model_observation_sources(
-        run,
-        graph,
-        source_count,
-        started,
-        (ports.clock)(),
+        run, graph, source_count, started, completed,
       ) {
       Ok(value) => value
       Err(issue) =>
