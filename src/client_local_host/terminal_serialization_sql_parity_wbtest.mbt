@@ -94,95 +94,154 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
     let request = @publication_host.prepare_source_free_client_request_identity(
       prepared, authority, "original-parity-terminal-sql",
     ).unwrap()
-    let selected = prepare_request_terminal_serialization_plan(
-      parent, input, request, compiled, definition,
-    ).unwrap()
-    complete_request_serialization_preparation(parent, input, selected).unwrap()
-    assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
-    let run = begin_request_content_managed_run(parent, request).unwrap()
-    let (_, prefix, demand) = start_installed_managed_terminal_serialization(
-      run, request, compiled, definition,
-    ).unwrap()
-    let mut completed = None
-    for _ in 0..<1000 {
-      match advance_client_serialization_prefix(prefix, 1).unwrap() {
-        @local.Complete(output, ..) => {
-          completed = Some(output)
-          break
+    let content : Ref[
+      (ClientLocalContentStep, ClientSerializationOutputDemand)?,
+    ] = Ref(None)
+    let returns = Ref(0)
+    let unavailable_rejected = Ref(false)
+    let ports : ClientTerminalModelContentPorts = {
+      physical: {
+        cancel: () => true,
+        stopped: () => true,
+        cleanup: () => {
+          returns.val += 1
+          Ok(true)
+        },
+      },
+      retain: (step, demand) => {
+        guard content.val is None &&
+          step.producer.bind(@execution.producer_read_original_output)
+          is Some(output) &&
+          @execution.completed_row_count(output) == 2 else {
+          return false
         }
-        @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-        _ =>
-          fail(
-            "the original terminal prefix refused before binding Content input",
+        let unavailable = @execution.restrict_completed_output(output, () => {
+          false
+        })
+        unavailable_rejected.val = @publication_host.bind_client_serialization_completed_input(
+            step.barrier,
+            unavailable,
+            step.encoder,
           )
-      }
+          is Err(InputUnavailable)
+        content.val = Some((step, demand))
+        true
+      },
     }
-    let output = completed.unwrap()
-    assert_eq(@execution.completed_row_count(output), 2)
-    let encoder = @publication_host.start_client_serialization_encoder(
-      graph.barrier,
-      max_rows=demand.generation_rows,
-      max_bytes=demand.limits.generation_bytes,
-      max_value_nodes=demand.limits.generation_nodes,
-      max_value_depth=demand.limits.generation_depth,
-      max_frames=demand.limits.generation_frames,
+    prepare_request_source_free_terminal_module(
+      parent,
+      input,
+      (request, compiled, definition),
+      contracts,
+      ports,
+      _ => [],
+    )
+    assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+    let run = begin_request_program_managed_run(parent, request).unwrap()
+    let foreign_request = @publication_host.prepare_source_free_client_request_identity(
+      prepared, authority, "another-parity-terminal-sql",
     ).unwrap()
-    let unavailable = @execution.restrict_completed_output(output, () => false)
     assert_true(
-      @publication_host.bind_client_serialization_completed_input(
-        graph.barrier,
-        unavailable,
-        encoder,
+      open_installed_managed_source_free_host(
+        run,
+        prepared,
+        foreign_request,
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+        false,
       )
-      is Err(InputUnavailable),
+      is Err(ForeignOriginal),
     )
-    let bound = @publication_host.bind_client_serialization_completed_input(
-      graph.barrier,
-      output,
-      encoder,
-    )
-    if row_guard {
-      assert_eq(demand.generation_rows, 1)
-      assert_true(bound is Err(RowLimit))
-      @publication.cancel_content_byte_encoder(encoder)
-    } else {
-      let selected = bound.unwrap()
-      assert_eq(@publication_host.client_serialization_input_rows(selected), 2)
-      let body = StringBuilder()
-      for row in -1..<2 {
-        if row >= 0 {
-          @publication_host.start_client_serialization_input_row(selected, row).unwrap()
+    assert_true(content.val is None)
+    let setup = open_installed_managed_source_free_host(
+        run,
+        prepared,
+        request,
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+        false,
+      )
+      .unwrap()
+      .unwrap()
+    let foreign_definition = @publication_host.issue_client_compiled_run_definition(
+      compiled, "foreign-terminal-sql", "original", "2026-11-27T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+    ).unwrap()
+    let observed : Ref[Error?] = Ref(None)
+    let settlements = Ref(0)
+    let execution = execute_source_free_local_tasks_guarded(
+      setup,
+      16,
+      100000,
+      () => true,
+      scheduled_model=Some((selected, operations) => {
+        if selected != task {
+          return None
         }
-        let mut ready = false
-        for _ in 0..<1000 {
-          match @publication.advance_content_bytes(encoder, 7) {
-            ContentBytesContinue(piece, ..) => body.write_string(piece)
-            ContentBytesReady(piece, ..) => {
-              body.write_string(piece)
-              ready = true
-              break
-            }
-            ContentBytesFailed(_, ..) =>
-              fail("the original ordered JSONL must encode")
+        Some(quantum => {
+          let progress = match (operations.advance)(quantum) {
+            Ok(value) => value
+            Err(issue) => return Err(Driver(issue))
           }
-        }
-        assert_true(ready)
-      }
-      let generated = @publication.finish_content_bytes(encoder).unwrap()
-      assert_eq(body.to_string(), "{\"id\":1}\n{\"id\":2}\n")
-      assert_eq((generated.row_count, generated.size_bytes), (2, 18))
-      @memory_test.assert_original_body(
-        "content",
-        "rows.jsonl",
-        @utf8.encode(body.to_string()),
-        b"{\"id\":1}\n{\"id\":2}\n",
-      )
-      assert_eq(
-        generated.content_cid,
-        "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
-      )
+          if progress.complete {
+            return Ok(ModelComplete)
+          }
+          if progress.settlement is Some(1) {
+            return Ok(
+              ModelAwaitPhysical(() => {
+                settlements.val += 1
+                try {
+                  let (step, demand) = content.val.unwrap()
+                  settle_terminal_sql_parity_content(
+                    step, demand, compiled, definition, foreign_definition, authority,
+                  )
+                  Ok(())
+                } catch {
+                  issue => {
+                    observed.val = Some(issue)
+                    Err(Fenced)
+                  }
+                }
+              }),
+            )
+          }
+          if progress.waiting ||
+            progress.await_io ||
+            progress.settlement is Some(_) {
+            return Err(UnsupportedGraph)
+          }
+          Ok(ModelYield)
+        })
+      }),
+    )
+    if observed.val is Some(issue) {
+      raise issue
     }
-    assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
+    assert_true(unavailable_rejected.val)
+    if row_guard {
+      guard execution is Err(failure) else {
+        fail("the original 1-row Content guard accepted two input rows")
+      }
+      assert_true(
+        local_values_execution_failure_issue(failure)
+        is Driver(Configuration(SerializationRowLimit)),
+      )
+      let (step, demand) = content.val.unwrap()
+      assert_eq(demand.generation_rows, 1)
+      assert_eq(settlements.val, 0)
+      assert_true(client_local_content_byte_completion(step) is None)
+      assert_true(client_local_content_step_generation(step) is None)
+      assert_true(retry_local_values_execution_failure_cleanup(failure))
+    } else {
+      let original = execution.unwrap()
+      assert_eq(settlements.val, 1)
+      assert_true(@strategy.captured_task_completed(original.run, task))
+      assert_true(original.close())
+    }
+    assert_eq(returns.val, 1)
     assert_true(retire_installed_managed_run(run) is Err(Resource(Unavailable)))
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
     assert_eq(@resources.ledger_usage(root), root_before)
@@ -190,4 +249,107 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
     @resources.retire_backed_execution_live_child_after_owner_ack(access, input).unwrap()
     retire_installed_managed_run(run).unwrap()
   }
+}
+
+///|
+fn settle_terminal_sql_parity_content(
+  step : ClientLocalContentStep,
+  demand : ClientSerializationOutputDemand,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  foreign_definition : @publication.PublicationContract,
+  authority : String,
+) -> Unit raise {
+  let (input, receipt, encoder) = client_local_content_generation_input(step).unwrap()
+  assert_eq(@publication_host.client_serialization_input_rows(input), 2)
+  assert_eq(
+    @execution.completed_relation_export_measurement(receipt).row_count,
+    2,
+  )
+  let completion = client_local_content_byte_completion(step).unwrap()
+  assert_eq((completion.row_count, completion.size_bytes), (2, 18))
+  assert_eq(
+    completion.content_cid,
+    "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
+  )
+  let limits = demand.limits
+  let evidence = @publication_host.bind_client_serialization_input_identity(
+    compiled,
+    input,
+    receipt,
+    limits.contract_bytes,
+    limits.contract_nodes,
+    limits.contract_depth,
+  ).unwrap()
+  let policy = @publication_host.client_compiled_run_serialization_policy_body(
+    compiled,
+  ).unwrap()
+  let reference_limits : @admitted.ReferenceLimits = {
+    max_bytes: limits.reference_bytes,
+    max_nodes: limits.reference_nodes,
+    max_depth: limits.reference_depth,
+    max_text_units: limits.reference_bytes,
+  }
+  let candidate = @publication.prepare_generated_content_reference(
+    encoder,
+    {
+      content_store_id: "terminal-sql-parity",
+      content_store_cid: "sha256:" + "1".repeat(64),
+      workspace_scope_cid: authority,
+      storage_scope: "workspace",
+      retention_class: "fixture",
+      expires_at: None,
+      availability_evidence_cid: "sha256:" + "3".repeat(64),
+      effective_data_policy_cid: @publication.captured_effect_dependency_body_cid(
+        policy,
+      ),
+      data_classification: "unknown",
+      issuer_contract_cid: "sha256:" + "5".repeat(64),
+      capture_authority_cid: authority,
+    },
+    reference_limits,
+  ).unwrap()
+  let expected = b"{\"id\":1}\n{\"id\":2}\n"
+  let backing = client_local_content_generated_backing(step).unwrap()
+  let actual = backing
+    .with_generated_bytes(candidate, (bytes, count) => bytes[:count].to_owned())
+    .unwrap()
+  @memory_test.assert_original_body("content", "rows.jsonl", actual, expected)
+  let wire = @publication.generated_content_reference_wire(candidate)
+  let issuer = @admitted.bind_reference_issuer(
+    (_, selected) => selected == wire,
+    _ => true,
+  )
+  let reference = @publication.issue_generated_content_reference(
+    candidate, issuer, reference_limits,
+  ).unwrap()
+  assert_true(
+    complete_client_local_content_step(
+      step,
+      compiled,
+      foreign_definition,
+      evidence,
+      candidate,
+      reference,
+      () => true,
+      limits.export_limits.values,
+      256,
+    )
+    is Err(ForeignRun),
+  )
+  assert_true(client_local_content_step_generation(step) is None)
+  assert_true(
+    complete_client_local_content_step(
+      step,
+      compiled,
+      definition,
+      evidence,
+      candidate,
+      reference,
+      () => true,
+      limits.export_limits.values,
+      256,
+    )
+    is Ok(_),
+  )
 }
