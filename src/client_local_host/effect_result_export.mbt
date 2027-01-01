@@ -80,8 +80,8 @@ pub fn LocalValuesExecution::prepare_effect_result_export(
 /// Borrow the completed producer retained by the same scheduled Effect Task
 /// table. The preconsumer pin selects its Result, and the installed Plan
 /// funds the original bridge and export together.
-pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export(
-  self : Self[Output],
+pub fn LocalTaskPreparation::prepare_effect_model_result_export(
+  self : Self,
   run : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
@@ -89,11 +89,11 @@ pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   index : Int32,
 ) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue] {
-  guard self.retained_results is Some((available, lookup)) else {
-    return Err(MissingOutput)
-  }
-  guard available.val &&
-    physical_equal(@strategy.captured_effect_run_dag(captured), self.run) &&
+  guard local_task_preparation_matches(
+      self,
+      @strategy.captured_effect_run_dag(captured),
+      self.task,
+    ) &&
     @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured) else {
     return Err(ForeignInput)
   }
@@ -102,7 +102,8 @@ pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export
     return Err(MissingResult)
   }
   let task = @strategy.captured_effect_local_result_task(result)
-  guard lookup(task) is Some(producer) &&
+  guard self.tasks.get(task) is Some(Some(task)) &&
+    task.result_read() is Some(producer) &&
     (producer.material)() is Some(material) else {
     return Err(MissingOutput)
   }
@@ -122,7 +123,7 @@ pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export
   }
   let (bridge, output) = match
     prepare_publication_bridge_for_original(
-      available,
+      self.available,
       producer,
       geometry.row,
       geometry.entries,
@@ -134,7 +135,7 @@ pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export
     Err(Bridge(issue)) => return Err(Bridge(issue))
   }
   bind_effect_result_export(
-    available,
+    self.available,
     captured,
     Preconsumer(inputs),
     index,

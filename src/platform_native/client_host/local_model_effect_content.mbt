@@ -180,7 +180,7 @@ fn NativeLocalFileEffectWork::prepare_model_lookup_sources(
   if items.is_empty() {
     return []
   }
-  guard operation.registered_effect_original_access(
+  guard operation.effect_original_access(
       start,
       policy,
       self.first.definition,

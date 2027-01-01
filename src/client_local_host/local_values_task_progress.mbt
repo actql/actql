@@ -4,7 +4,6 @@ const LOCAL_TASK_COMPUTE_QUANTUM : Int32 = 8192
 ///|
 priv enum LocalValuesTaskContinuation {
   NextTask
-  StartTask(LocalComputeTaskPlan)
   StartAfterInputs(LocalComputeTaskPlan)
   ComputeTask(Int32, LocalValuesPreparedTask)
   ConfirmTaskCommit(
@@ -73,10 +72,6 @@ fn local_values_model_compute_turn(
 priv enum LocalValuesTaskTurn[Output] {
   AwaitAuthorization(LocalComputeTaskPlan)
   AwaitSchedule(Int32, LocalValuesPreparedTask)
-  AwaitSourceInputs(
-    LocalComputeTaskPlan,
-    async () -> Result[LocalValuesInputReceipt, LocalValuesExecutionIssue] noraise,
-  )
   AwaitIo(
     Int32,
     LocalValuesPreparedTask,
@@ -130,26 +125,6 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           Err(issue) => return Err(issue)
         }
         return Ok(AwaitAuthorization(plan))
-      }
-      StartTask(plan) => {
-        // Authorization has passed. Stage the original predecessor exports
-        // under the same task Read before a physical receiver borrows them.
-        if plan.prepare_predecessors is Some(prepare) {
-          match
-            with_local_values_task_boundary(
-              with_task_boundary_turn,
-              plan.index,
-              prepare,
-            ) {
-            Some(Ok(_)) => ()
-            Some(Err(issue)) => return Err(issue)
-            None => return Err((self.refuse_original)(Fenced))
-          }
-        }
-        match plan.await_inputs {
-          Some(wait) => return Ok(AwaitSourceInputs(plan, wait))
-          None => continue StartAfterInputs(plan)
-        }
       }
       StartAfterInputs(plan) => {
         guard with_local_values_task_boundary(
@@ -211,6 +186,18 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
 }
 
 ///|
+/// Stage the checked predecessors after authorization, before entering the
+/// Task turn. A preparer can finish its own Read and Request borrows here.
+fn LocalComputeTaskPlan::prepare_authorized(
+  self : Self,
+) -> Result[Unit, LocalValuesExecutionFailure] {
+  match self.prepare_predecessors {
+    None => Ok(())
+    Some(prepare) => prepare()
+  }
+}
+
+///|
 pub fn[Output] drive_local_task_execution_scope(
   scope : LocalValuesTaskExecutionScope[Output],
 ) -> Result[Output, LocalValuesExecutionFailure] {
@@ -222,28 +209,25 @@ pub fn[Output] drive_local_task_execution_scope(
         ()
       }) {
       Ok(AfterTaskCommit(_)) => continue NextTask
-      Ok(AwaitAuthorization(plan)) => continue StartTask(plan)
+      Ok(AwaitAuthorization(plan)) =>
+        match plan.prepare_authorized() {
+          Err(issue) => return Err(issue)
+          Ok(_) => {
+            if plan.await_inputs is Some(_) {
+              return Err(
+                (scope.refuse_original)(Driver(Configuration(InputUnavailable))),
+              )
+            }
+            continue StartAfterInputs(plan)
+          }
+        }
       Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
-      Ok(AwaitSourceInputs(_, _)) =>
-        return Err(
-          (scope.refuse_original)(Driver(Configuration(InputUnavailable))),
-        )
       Ok(AwaitIo(_, task, _)) =>
         return Err((task.refuse)(Driver(Configuration(InputUnavailable))))
       Ok(AllTasksComplete(output)) => return Ok(output)
       Err(issue) => return Err(issue)
     }
   }
-}
-
-///|
-/// Lend only the task table of this captured Effect. The input receiver still
-/// checks the producer's completed occurrence, checked edge and live output.
-pub fn[Output] LocalValuesTaskExecutionScope::borrow_effect_predecessors(
-  self : Self[Output],
-  captured : @strategy.CapturedEffectRunDAG,
-) -> @strategy.CapturedManagedRelationRead? {
-  self.borrow_original_predecessors(@strategy.captured_effect_run_dag(captured))
 }
 
 ///|
@@ -368,7 +352,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   for step = NextTask {
     let task = match step {
       NextTask => None
-      StartTask(plan) | StartAfterInputs(plan) => Some(plan.index)
+      StartAfterInputs(plan) => Some(plan.index)
       ComputeTask(index, _) | ConfirmTaskCommit(index, _, _) => Some(index)
     }
     let advance = () => {
@@ -396,20 +380,23 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
         }
         continue NextTask
       }
-      Ok(AwaitAuthorization(plan)) => {
-        if authorize(plan.index) is Err(cause) {
-          return Err(((scope.refuse_original)(Fenced), Some(cause)))
-        }
-        entered.val = now()
-        continue StartTask(plan)
-      }
       Ok(AwaitSchedule(index, task)) => {
         if !yield_turn() {
           return Err(((scope.refuse_original)(Fenced), None))
         }
         continue ComputeTask(index, task)
       }
-      Ok(AwaitSourceInputs(plan, wait)) => {
+      Ok(AwaitAuthorization(plan)) => {
+        if authorize(plan.index) is Err(cause) {
+          return Err(((scope.refuse_original)(Fenced), Some(cause)))
+        }
+        entered.val = now()
+        if plan.prepare_authorized() is Err(issue) {
+          return Err((issue, None))
+        }
+        guard plan.await_inputs is Some(wait) else {
+          continue StartAfterInputs(plan)
+        }
         let receiving_at = now()
         match wait() {
           Ok(InputsSupplied) => continue StartAfterInputs(plan)

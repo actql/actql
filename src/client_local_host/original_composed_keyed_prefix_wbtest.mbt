@@ -1540,7 +1540,7 @@ async fn original_composed_keyed_consumer(
     ).unwrap()
     let slots = @strategy.host_task_steps(task_scope.first, task_scope.count)
     guard advance_original_keyed_fixture(task_scope, slots, NextTask, task)
-      is AwaitSourceInputs(_, receive) else {
+      is AwaitAuthorization({ await_inputs: Some(receive), .. }) else {
       fail("the joined producer must reach its checked Lookup receiver")
     }
     let keyed_observation = @publication_host.issue_client_keyed_lookup_observation(
@@ -2221,7 +2221,8 @@ async fn original_composed_keyed_consumer(
     NextTask,
     lookup_task,
   )
-  guard receiving is AwaitSourceInputs(lookup_plan, receive_lookup) else {
+  guard receiving is AwaitAuthorization(lookup_plan) &&
+    lookup_plan.await_inputs is Some(receive_lookup) else {
     fail("the checked Lookup task must request its original input")
   }
   let rows = if whole {
@@ -4835,11 +4836,12 @@ fn advance_original_keyed_fixture(
         if plan.index == boundary && plan.await_inputs is None {
           return turn
         }
-        continue StartTask(plan)
-      }
-      Ok(AwaitSourceInputs(plan, _) as turn) => {
-        assert_eq(plan.index, boundary)
-        return turn
+        assert_true(plan.prepare_authorized() is Ok(_))
+        if plan.await_inputs is Some(_) {
+          assert_eq(plan.index, boundary)
+          return turn
+        }
+        continue StartAfterInputs(plan)
       }
       Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
       Ok(AfterTaskCommit(_)) => continue NextTask

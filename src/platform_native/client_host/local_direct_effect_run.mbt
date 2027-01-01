@@ -1097,11 +1097,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_source_reception(
     guard store.uses_combined_publication() || decisions is None else {
       raise NativeLocalDirectFileEffectIssue::Host(ForeignOriginal)
     }
-    guard operation.registered_effect_original_access(
-        start,
-        policy,
-        self.first.definition,
-      )
+    guard operation.effect_original_access(start, policy, self.first.definition)
       is Some(base) else {
       raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
     }
@@ -1553,6 +1549,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     operation,
     store,
     policy,
+    FirstValuesStart(original_start),
+    current,
     models,
     scope,
     started,
@@ -1807,6 +1805,8 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       operation,
       store,
       policy,
+      start,
+      ports.owner_current,
       models,
       scope,
       started,
@@ -2099,7 +2099,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       ),
     )
   }
-  let source = self.acquisition.registered_site
   guard self.prepare_first_effect_source_reception(
       run,
       operation,
@@ -2121,9 +2120,20 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     raise NativeLocalDirectFileEffectIssue::Unavailable
   }
   progress()
-  let (host, captured) = self.open_direct_effect_in_original_read(
-    journal, run, ports,
-  )
+  let (host, captured) = ports.with_request(journal, () => {
+    guard self.open_file_effect_task_driver(
+        run,
+        operation,
+        store,
+        policy,
+        FirstValuesStart(start),
+        current,
+      )
+      is Some(opened) else {
+      raise NativeLocalDirectFileEffectIssue::Host(Unsupported)
+    }
+    opened
+  })
   let require_evidence = fn() raise Error {
     self.require_direct_effect_evidence(
       run,
@@ -2143,27 +2153,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       self.acquisition.latest_receipt().unwrap_or(completed),
     )
   }
-  ports.with_request(journal, () => {
-    if registered is Some(_) &&
-      (
-        source is Some(_) ||
-        !@strategy.graph_has_checked_sources(
-          @strategy.captured_dag_graph(
-            @strategy.captured_effect_run_dag(captured),
-          ),
-        )
-      ) {
-      guard operation.install_registered_effect_execution_decision_recorder(
-        start,
-        policy,
-        @strategy.captured_effect_run_dag(captured),
-        self.first.definition,
-        current,
-      ) else {
-        raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
-      }
-    }
-  })
   let sources_current = () => {
     current() &&
     source_access
@@ -2744,34 +2733,6 @@ async fn[ScopeIssue] seal_effect_connector_recovery_in_original_read(
     raise NativeLocalDirectFileEffectIssue::Target(CleanupPending)
   }
   recoveries
-}
-
-///|
-/// Open the admitted Effect with its checked ports initially waiting on the
-/// original scheduler. The caller still owns the managed Host and cleanup.
-fn[ScopeIssue] NativeLocalFileEffectWork::open_direct_effect_in_original_read(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  run : @local.ClientInstalledManagedRun,
-  ports : NativeLocalFileEffectPorts[ScopeIssue],
-) -> (
-  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  @strategy.CapturedEffectRunDAG,
-) raise Error {
-  ports.with_request(journal, () => {
-    guard self.effect_host is None && self.effect_capture is None else {
-      raise NativeLocalDirectFileEffectIssue::Unavailable
-    }
-    let (host, captured, _) = match
-      @local.open_installed_effect_managed_host(run, self.first.bound, []) {
-      Ok(Some(value)) => value
-      Ok(None) => raise NativeLocalDirectFileEffectIssue::Host(Unsupported)
-      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
-    }
-    self.effect_host = Some(host)
-    self.effect_capture = Some(captured)
-    (host, captured)
-  })
 }
 
 ///|

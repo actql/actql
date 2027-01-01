@@ -84,6 +84,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
   policy : NativeLocalRunPolicyBinding,
+  start : NativeValuesWorkStart,
+  owner_current : () -> Bool,
   models : Array[NativeClientMockModelWork],
   scope : @host.ClientModelReadScope,
   started_at : String,
@@ -109,12 +111,21 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   require_model_effect_step(
     journal.select_mock_model_output_policy_in_original_read(models),
   )
-  let captured = ports.with_request(journal, () => {
+  let (host, captured) = ports.with_request(journal, () => {
     self.require_model_effect_proposal_route(
       first._retained_limits,
       ports.report_proposal,
     )
-    self.open_effect_model_source_unit_host(run, ports.report_proposal)
+    let opened = self.open_file_effect_task_driver(
+      run, operation, store, policy, start, owner_current,
+    ) catch {
+      NativeLocalDirectFileEffectIssue::Host(issue) =>
+        Err(NativeLocalEffectProposalIssue::Managed(issue)).require_native_local_effect_proposal(
+          ports.report_proposal,
+        )
+      issue => raise issue
+    }
+    opened.require_original_effect_model_source_input()
   })
   let captured_graph = @strategy.captured_dag_graph(
     @strategy.captured_effect_run_dag(captured),
@@ -163,7 +174,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     raise NativeLocalFileEffectModelIssue::PlanUnavailable
   }
   self.model_producers = Some(FixedArray::make(units, None))
-  let host = self.effect_host.require_original_effect_model_source_input()
   let mut failure : Error? = None
   let report = issue => if failure is None { failure = Some(issue) }
   let drivers = models.map(work => {
@@ -245,6 +255,99 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     false,
     @set.Set([]),
   )
+  let mut next_model = 0
+  let retain_unit = fn(
+    unit : Int32,
+    preparation : @local.LocalTaskPreparation,
+  ) -> Unit raise Error {
+    guard model_owners.first_in_unit.get(unit) is Some(first) else {
+      raise NativeLocalFileEffectModelIssue::PlanUnavailable
+    }
+    if first >= 0 {
+      self.retain_completed_effect_model_unit(
+        journal, run, unit, model_owners, models, preparation, retention, ports,
+      )
+    } else {
+      ports.with_request(journal, () => {
+        self.retain_effect_model_unit_exports(
+          run,
+          captured,
+          unit,
+          ports.report_proposal,
+          preparation_task=Some(preparation),
+        )
+        |> ignore
+      })
+    }
+  }
+  let prepare_task = fn(
+    next : Int32,
+    preparation : @local.LocalTaskPreparation,
+  ) -> Result[Unit, @local.LocalValuesExecutionIssue] {
+    try {
+      if content_producer is Some((content, producer)) &&
+        content.task == next &&
+        !physical_equal(producer, observation_owner) {
+        // Reuse the original pre-consumer publisher before the serializer
+        // borrows this output. The grouped observation still belongs to
+        // observation_owner and issues only after all Works complete.
+        let (_, unit, _) = @host.client_infer_plan_graph_coordinates(
+          producer.graph,
+        )
+        retain_unit(unit, preparation)
+      }
+      for slot in input_offsets[next]..<input_offsets[next + 1] {
+        let import_edge = result_edges[slot]
+        if import_edge < 0 {
+          continue
+        }
+        let edge = @strategy.graph_data_at(captured_graph, import_edge).unwrap()
+        let producer_task = @strategy.data_edge_producer(edge)
+        let unit = @strategy.graph_task_unit_index(
+          captured_graph, producer_task,
+        ).require_original_effect_model_source_input()
+        retain_unit(unit, preparation)
+        ports.with_request(journal, () => {
+          self.stage_effect_model_result_input(
+            run,
+            captured,
+            unit,
+            import_edge,
+            ports.report_proposal,
+          )
+        })
+      }
+      if model_owners.tasks[next] is Some(index) {
+        if index != next_model {
+          raise NativeLocalFileEffectModelIssue::PlanUnavailable
+        }
+        let work = models[index]
+        if index != 0 && work.requires_model_output_dependencies() {
+          self.prepare_effect_model_dependencies(
+            journal,
+            run,
+            operation,
+            store,
+            captured,
+            preparation.borrow_predecessors(
+              @strategy.captured_effect_run_dag(captured),
+              next,
+            ),
+            models,
+            work,
+            ports,
+          )
+        }
+        next_model += 1
+      }
+      Ok(())
+    } catch {
+      issue => {
+        report(issue)
+        Err(@local.Compute(issue))
+      }
+    }
+  }
   let tasks = match
     @local.open_retained_effect_local_tasks_guarded(
       host,
@@ -292,6 +395,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
         Err(@local.UnsupportedGraph)
       },
       scheduled_model=Some(driver),
+      prepare_task=Some(prepare_task),
       carrier_storage=snapshots.map(ports => ports.0),
       cleanup_ready=Some(() => {
         // Task rejection tries cleanup before the File owner can bind the
@@ -346,7 +450,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       }
     })
   }
-  let mut next_model = 0
   let uses_original_read = task => {
     model_owners.tasks.get(task) is Some(Some(_)) ||
     self.store_content.map(content => content.task == task).unwrap_or(false)
@@ -365,100 +468,21 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   let (task_turn, boundary_turn) = file_effect_task_request_turns(
     uses_original_read, request_turn,
   )
-  let retain_unit = fn(unit : Int32) -> Unit raise Error {
-    guard model_owners.first_in_unit.get(unit) is Some(first) else {
-      raise NativeLocalFileEffectModelIssue::PlanUnavailable
-    }
-    if first >= 0 {
-      self.retain_completed_effect_model_unit(
-        journal, run, unit, model_owners, models, tasks, retention, ports,
-      )
-    } else {
-      ports.with_request(journal, () => {
-        self.retain_effect_model_unit_exports(
-          run,
-          captured,
-          unit,
-          ports.report_proposal,
-          managed_tasks=Some(tasks),
-        )
-        |> ignore
-      })
-    }
-  }
-  let outcome = @local.drive_scheduled_local_tasks(
+  let outcome : Result[
+    (@local.LocalValuesExecution, Array[(Int32, Double)]),
+    (@local.LocalValuesExecutionFailure, Unit?),
+  ] = @local.drive_scheduled_local_tasks(
     tasks,
-    next => {
-      try {
-        if content_producer is Some((content, producer)) &&
-          content.task == next &&
-          !physical_equal(producer, observation_owner) {
-          // Reuse the original pre-consumer publisher before the serializer
-          // borrows this output. The grouped observation still belongs to
-          // observation_owner and issues only after all Works complete.
-          let (_, unit, _) = @host.client_infer_plan_graph_coordinates(
-            producer.graph,
-          )
-          retain_unit(unit)
-        }
-        for slot in input_offsets[next]..<input_offsets[next + 1] {
-          let import_edge = result_edges[slot]
-          if import_edge < 0 {
-            continue
-          }
-          let edge = @strategy.graph_data_at(captured_graph, import_edge).unwrap()
-          let producer_task = @strategy.data_edge_producer(edge)
-          let unit = @strategy.graph_task_unit_index(
-            captured_graph, producer_task,
-          ).require_original_effect_model_source_input()
-          retain_unit(unit)
-          ports.with_request(journal, () => {
-            self.stage_effect_model_result_input(
-              run,
-              captured,
-              unit,
-              import_edge,
-              ports.report_proposal,
-            )
-          })
-        }
-        if model_owners.tasks[next] is Some(index) {
-          if index != next_model {
-            raise NativeLocalFileEffectModelIssue::PlanUnavailable
-          }
-          let work = models[index]
-          if index != 0 && work.requires_model_output_dependencies() {
-            self.prepare_effect_model_dependencies(
-              journal,
-              run,
-              operation,
-              store,
-              captured,
-              tasks.borrow_effect_predecessors(captured),
-              models,
-              work,
-              ports,
-            )
-          }
-          next_model += 1
-        }
-        Ok(())
-      } catch {
-        issue => Err(issue)
-      }
-    },
+    _ => if current() { Ok(()) } else { Err(()) },
     () => 0.0,
     () => current(),
     with_task_turn=Some(task_turn),
     with_task_boundary_turn=Some(boundary_turn),
   )
   match outcome {
-    Err((issue, cause)) => {
+    Err((issue, _)) => {
       self.suffix_failure = Some(issue)
       if failure is Some(original) {
-        raise original
-      }
-      if cause is Some(original) {
         raise original
       }
       raise native_managed_effect_model_failure(issue)

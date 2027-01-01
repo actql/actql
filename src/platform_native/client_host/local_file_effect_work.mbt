@@ -70,6 +70,54 @@ fn file_effect_task_request_turns(
 }
 
 ///|
+/// Open the admitted Effect once and equip its checked DAG before any Task
+/// starts. Cleanup owns the same Host even if journal setup is refused.
+fn NativeLocalFileEffectWork::open_file_effect_task_driver(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  policy : NativeLocalRunPolicyBinding,
+  start : NativeValuesWorkStart,
+  owner_current : () -> Bool,
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedEffectRunDAG,
+)? raise NativeLocalDirectFileEffectIssue {
+  guard self.effect_host is None && self.effect_capture is None else {
+    raise Unavailable
+  }
+  let (host, captured, _) = match
+    @local.open_installed_effect_managed_host(run, self.first.bound, []) {
+    Ok(Some(value)) => value
+    Ok(None) => return None
+    Err(issue) => raise Host(issue)
+  }
+  self.effect_host = Some(host)
+  self.effect_capture = Some(captured)
+  if store.uses_combined_publication() {
+    guard operation.effect_original_access(start, policy, self.first.definition)
+      is Some(access) else {
+      raise Execution(Fenced)
+    }
+    let (first_start, resumption) = match start {
+      FirstValuesStart(original) => (Some((original, owner_current)), None)
+      ResumedModelValuesStart(original) => (None, Some(original))
+      ResumedTargetReadValuesStart(_) => raise Execution(Fenced)
+    }
+    guard access.install_execution_decision_recorder(
+      @strategy.captured_effect_run_dag(captured),
+      self.first.definition,
+      first_start~,
+      resumption~,
+    ) else {
+      raise Execution(Fenced)
+    }
+  }
+  Some((host, captured))
+}
+
+///|
 pub fn NativeLocalFileEffectWork::new(
   first : NativeLocalEffectCompilation,
   prepared : @host.PreparedClientEffectComputation,

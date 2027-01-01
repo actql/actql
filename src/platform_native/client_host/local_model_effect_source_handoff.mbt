@@ -308,25 +308,6 @@ fn retained_effect_model_unit_result(
 }
 
 ///|
-fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
-  self : Self,
-  run : @local.ClientInstalledManagedRun,
-  report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> @strategy.CapturedEffectRunDAG raise Error {
-  let (host, captured, _) = @local.open_installed_effect_managed_host(
-      run,
-      self.first.bound,
-      [],
-    )
-    .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
-    .require_native_local_effect_proposal(report)
-    .require_original_effect_model_source_input()
-  self.effect_host = Some(host)
-  self.effect_capture = Some(captured)
-  captured
-}
-
-///|
 pub enum NativeEffectModelUnitOriginal {
   ComputedResult(
     @publication.PublicationContract,
@@ -360,9 +341,7 @@ fn NativeLocalFileEffectWork::retain_effect_model_unit_exports(
   captured : @strategy.CapturedEffectRunDAG,
   unit : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  managed_tasks~ : @local.LocalValuesTaskExecutionScope[
-    @local.LocalValuesExecution,
-  ]? = None,
+  preparation_task~ : @local.LocalTaskPreparation? = None,
 ) -> NativeLocalEffectModelSourceUnit raise Error {
   if self.retained_model_source_unit(unit) is Some(original) {
     return original
@@ -417,13 +396,13 @@ fn NativeLocalFileEffectWork::retain_effect_model_unit_exports(
   for index in 0..<@strategy.captured_effect_local_unit_result_count(inputs) {
     let entry = native_local_effect_unit_result(index)
     selected.results.push(entry)
-    let exported = if managed_tasks is Some(tasks) &&
+    let exported = if preparation_task is Some(task) &&
       @strategy.captured_effect_local_unit_result_at(inputs, index)
       is Some(result) &&
       @strategy.captured_any_result_borrow_requires_managed_export(
         @strategy.captured_effect_local_result_borrow(result),
       ) {
-      let managed = tasks
+      let managed = task
         .prepare_effect_model_result_export(
           run, plan, request, captured, inputs, index,
         )
@@ -556,9 +535,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
   unit : Int32,
   preparation : NativeEffectModelUnitPreparation,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  managed_tasks~ : @local.LocalValuesTaskExecutionScope[
-    @local.LocalValuesExecution,
-  ]? = None,
+  preparation_task~ : @local.LocalTaskPreparation? = None,
 ) -> NativeLocalEffectModelSourceUnit raise Error {
   let plan = self._retained_plan
   let request = self.first.request
@@ -574,7 +551,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
     captured,
     unit,
     report,
-    managed_tasks~,
+    preparation_task~,
   )
   if preparation is ComputedUnit(_, _, _) {
     guard selected.original is None &&

@@ -1,5 +1,5 @@
 ///|
-fn NativeLocalStoreOperation::registered_effect_original_access(
+fn NativeLocalStoreOperation::effect_original_access(
   self : Self,
   start : NativeValuesWorkStart,
   policy : NativeLocalRunPolicyBinding,
@@ -29,30 +29,6 @@ fn NativeLocalStoreOperation::registered_effect_original_access(
     source_read_grant: NoSourceReadGrant,
     primary: None,
   })
-}
-
-///|
-fn NativeLocalStoreOperation::install_registered_effect_execution_decision_recorder(
-  self : Self,
-  start : NativeClientWorkFirstStart,
-  policy : NativeLocalRunPolicyBinding,
-  run : @strategy.CapturedDAG,
-  definition : @publication.PublicationContract,
-  owner_current : () -> Bool,
-) -> Bool {
-  guard self.registered_effect_original_access(
-      FirstValuesStart(start),
-      policy,
-      definition,
-    )
-    is Some(access) else {
-    return false
-  }
-  access.install_execution_decision_recorder(
-    run,
-    definition,
-    first_start=Some((start, owner_current)),
-  )
 }
 
 ///|

@@ -3814,6 +3814,7 @@ pub(all) enum LocalScheduledModelStep {
 
 type LocalTaskPreparation
 pub fn LocalTaskPreparation::borrow_predecessors(Self, @physical_strategy_host.CapturedDAG, Int32) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
+pub fn LocalTaskPreparation::prepare_effect_model_result_export(Self, ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
 
 pub(all) enum LocalValuesComputeTurn {
   ComputeFinished
@@ -3894,9 +3895,7 @@ pub(all) enum LocalValuesResultExportIssue {
 }
 
 type LocalValuesTaskExecutionScope[Output]
-pub fn[Output] LocalValuesTaskExecutionScope::borrow_effect_predecessors(Self[Output], @physical_strategy_host.CapturedEffectRunDAG) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
 pub fn[Output] LocalValuesTaskExecutionScope::borrow_original_predecessors(Self[Output], @physical_strategy_host.CapturedDAG) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
-pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export(Self[Output], ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
 
 type LocalWholeNamedResultPreparation
 pub fn LocalWholeNamedResultPreparation::advance(Self, Int32) -> Result[(Bool, Int32), LocalValuesResultExportIssue]

@@ -2853,7 +2853,11 @@ fn request_plain_captured_model_case(
     let slots = @strategy.host_task_steps(first, 1)
     for turn = NextTask {
       match work.drive_until_wait(slots, 7, turn, _ => (), _ => ()) {
-        Ok(AwaitAuthorization(plan)) => continue StartTask(plan)
+        Ok(AwaitAuthorization(plan)) => {
+          assert_true(plan.prepare_authorized() is Ok(_))
+          assert_true(plan.await_inputs is None)
+          continue StartAfterInputs(plan)
+        }
         Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
         Ok(AfterTaskCommit(task)) => {
           assert_eq(task, 1)

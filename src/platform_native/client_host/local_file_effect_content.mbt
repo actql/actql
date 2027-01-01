@@ -857,6 +857,21 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
   let prepare_task = self.retain_task_result_inputs(run, captured, () => {
     execution_current() && sources_current()
   })
+  let prepare_task = prepare_task.map(prepare => {
+    (task, selected) => {
+      let mut result = Err(@local.Fenced)
+      let returned = in_request(() => {
+        if sources_current() {
+          result = prepare(task, selected)
+        }
+      })
+      if returned {
+        result
+      } else {
+        Err(@local.Fenced)
+      }
+    }
+  })
   let tasks = match
     @local.open_retained_effect_local_tasks_guarded(
       host,

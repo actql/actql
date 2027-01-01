@@ -1,7 +1,9 @@
 ///|
 async test "a selected Model wait resumes the same admitted task and currentness fence" {
   for
-    mode in ["resume", "lost-current", "failed-io", "physical", "physical-lost"] {
+    mode in [
+      "resume", "lost-current", "lost-before-task", "failed-io", "physical", "physical-lost",
+    ] {
     let prepared = source_free_tasks_original_union()
     let assets = @publication_host.client_local_product_assets()
     let contracts = prepare_installed_sequence_contracts(
@@ -27,7 +29,27 @@ async test "a selected Model wait resumes the same admitted task and currentness
       assets.ordered,
       requirements=Some(requirements),
     ).unwrap()
+    let run = @host_driver.dispatch_driver_run(
+      @builtin.configured_host_driver(setup),
+    )
+    let prepared_predecessors : Array[Int32] = []
     let admitted = Ref(true)
+    let recorded_tasks : Array[Int32] = []
+    @strategy.install_managed_strategy_recorder(run, (selected, task, _) => {
+      guard admitted.val &&
+        physical_equal(selected, run) &&
+        @strategy.next_captured_task(run) == Some(task) else {
+        return Err(ForeignCapture)
+      }
+      recorded_tasks.push(task)
+      Ok(())
+    }).unwrap()
+    assert_true(
+      @strategy.install_managed_strategy_recorder(run, (_, _, _) => {
+        Err(ForeignCapture)
+      })
+      is Err(NotReady),
+    )
     let returned = Ref(true)
     let authorized : Array[Int32] = []
     let selected = Ref(0)
@@ -47,9 +69,31 @@ async test "a selected Model wait resumes the same admitted task and currentness
         admitted.val && (!completion_needs_request.val || inside_boundary.val)
       },
       cleanup_ready=Some(() => returned.val),
+      prepare_task=Some((task, original) => {
+        guard !inside_boundary.val &&
+          local_task_preparation_matches(original, run, task) &&
+          !local_task_preparation_matches(original, run, task + 1) &&
+          original.borrow_predecessors(run, task) is Some(_) &&
+          original.borrow_predecessors(run, task + 1) is None else {
+          return Err(Fenced)
+        }
+        if mode != "physical" &&
+          mode != "physical-lost" &&
+          authorized.last() != Some(task) {
+          return Err(Fenced)
+        }
+        prepared_predecessors.push(task)
+        if mode == "lost-before-task" {
+          admitted.val = false
+        }
+        Ok(())
+      }),
       scheduled_model=Some((index, operations) => {
         if index != 0 {
           return None
+        }
+        if prepared_predecessors.last() != Some(index) {
+          return Some(_ => Err(Fenced))
         }
         selected.val += 1
         selected_in_boundary.val = inside_boundary.val
@@ -142,6 +186,21 @@ async test "a selected Model wait resumes the same admitted task and currentness
         true
       }),
     )
+    assert_eq(prepared_predecessors, authorized)
+    if mode == "lost-before-task" {
+      guard outcome is Err((failure, None)) else {
+        fail("loss of the original authority must stop before the Task turn")
+      }
+      assert_true(local_values_execution_failure_issue(failure) is Fenced)
+      assert_eq(authorized, [0])
+      assert_eq(selected.val, 0)
+      assert_eq(recorded_tasks, [])
+      assert_eq(boundaries, [])
+      assert_true(retry_local_values_execution_failure_cleanup(failure))
+      assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+      assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+      continue
+    }
     assert_true(selected_in_boundary.val)
     assert_false(advanced_in_boundary.val)
     assert_eq(selected.val, 1)
@@ -155,6 +214,7 @@ async test "a selected Model wait resumes the same admitted task and currentness
         }
         assert_eq(boundaries, expected)
         assert_eq(completions, [0])
+        assert_eq(recorded_tasks, authorized)
         assert_true(resumed.val > 0)
         assert_eq(execution.rows().unwrap(), ["{\"n\":1}", "{\"n\":2}"])
         assert_true(execution.close())

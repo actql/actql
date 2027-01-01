@@ -35,6 +35,24 @@ function effectInputCustody(ref, checkpointCid, before) {
   } finally {db.close();}
 }
 
+async function originalModelExecutionDecisions(execution) {
+  const {run_ref, plan_view: plan, execution_attempts: attempts} = await execution.explain();
+  assert.deepEqual(run_ref, execution.ref);
+  const inferences = plan.logical_map.steps.filter(step => step.operator === 'infer');
+  assert.equal(inferences.length, 2);
+  const modelTasks = new Set();
+  for (const {step_id} of inferences) {
+    const decisions = attempts.filter(({logical_step_ids}) => logical_step_ids.includes(step_id));
+    assert.equal(decisions.length, 1, 'Record each original Model Task once');
+    const [decision] = decisions;
+    assert.equal(decision.attempt, 1);
+    assert.equal(decision.candidates.filter(({state}) => state === 'selected').length, 1);
+    modelTasks.add(decision.task);
+  }
+  assert.equal(modelTasks.size, inferences.length);
+  return attempts;
+}
+
 async function effectHistory(execution) {
   const {owners} = await execution.observeOwners({maxEntries: 10});
   const effects = owners.filter(owner => owner.owner === 'effect');
@@ -337,11 +355,13 @@ try {
       return review;
     });
     await step('no write before approval', async () => assert.deepEqual(await targetState(), before));
-    await step('retain original recovery reference', () => save(handoffPath,
+    await step('retain original recovery reference', async () => save(handoffPath,
       {ref: execution.ref, runId: state.run_id,
       checkpointId: state.checkpoint.id, summary,
       reviewBase64: Buffer.from(review.bytes).toString('base64'), before,
-      expectedBytes: expectedBytes(before.bytes), ...(dealReview ? {template} : {}), ...(twoModels || variant === 'multiple-targets' ? {variant} : {})}));
+      expectedBytes: expectedBytes(before.bytes), ...(dealReview ? {template} : {}),
+      ...(twoModels || variant === 'multiple-targets' ? {variant} : {}),
+      ...(verifyPublishedInput ? {executionDecisions: await originalModelExecutionDecisions(execution)} : {})}));
   } else {
     const captured = await step('read original public recovery reference', async () => {
       const captured = JSON.parse(await readFile(handoffPath, 'utf8'));
@@ -446,6 +466,7 @@ try {
           const before = JSON.parse(await readFile(handoffPath + '.owner.json', 'utf8'));
           assert.deepEqual(effectInputCustody(execution.ref, captured.summary.checkpointCid, before), approved.publicationInputAfter);
           assert.deepEqual(await effectHistory(execution), approved.retainedEffectHistory);
+          assert.deepEqual(await originalModelExecutionDecisions(execution), captured.executionDecisions);
         }
         if (wholeProducer) assert.deepEqual(await (joinedWholeProducer ? readJoinedWholeResults : readWholeResults)(execution, rows), approved.allResults);
       });

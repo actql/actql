@@ -8,7 +8,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
   unit : Int32,
   owners : NativeEffectModelOwners,
   models : Array[NativeClientMockModelWork],
-  tasks : @local.LocalValuesTaskExecutionScope[@local.LocalValuesExecution],
+  preparation : @local.LocalTaskPreparation,
   retention : @publication.PublicationContract,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
@@ -126,7 +126,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
         unit,
         CompletedUnit(original, acquired),
         report,
-        managed_tasks=Some(tasks),
+        preparation_task=Some(preparation),
       ),
     )
   })
