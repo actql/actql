@@ -780,7 +780,11 @@ test "keyed Model construction retains original imported Result as its direct le
   // completion with the Source request ordinal would pick that Result.
   let pipeline = @lower.pipeline(@lower.bound_preparation(keyed.owner))
   assert_eq(@acquisition.keyed_join_input(keyed.binding.join), 0)
-  assert_eq(keyed.composed_model_input_slot(), Some(1))
+  let slot = @strategy_view.graph_checked_source_lookup_port(
+    occurrence.owner.graph,
+    keyed.check,
+  ).unwrap()
+  assert_eq(slot.source_input, 1)
   assert_true(@pipeline.input_at(pipeline, 0) is Some(("left_rows", _)))
   assert_true(@pipeline.input_at(pipeline, 1) is Some(("remote", _)))
   assert_true(
@@ -804,7 +808,7 @@ test "keyed Model construction retains original imported Result as its direct le
         input, 1000000, 100000, 100,
       ).unwrap()
       assert_eq(left.output_port, input.left.output)
-      assert_true(input.left_input != input.right_input)
+      assert_true(input.left_input != input.right.input)
       guard parse_plan_identity_value(left.wire, 1000000, 100000, 100)
         is Some(left_node) &&
         @canonical.object_field(left_node, "input_contracts") is Some(contracts) else {
@@ -1220,8 +1224,7 @@ test "Lookup evidence follows the reached Result alias through direct and projec
       client_infer_keyed_receiving_input(occurrence, keyed, ports),
       Some(name),
     )
-    guard occurrence.provenance is Ok(provenance) &&
-      provenance.result_imports() is [observed] &&
+    guard occurrence.input.provenance.result_imports() is [observed] &&
       client_infer_checked_source_receiver(occurrence, keyed.check)
       is Some(ImportedResult(selected)) else {
       fail("expected the actual checked Result edge for this Model")

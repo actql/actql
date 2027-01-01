@@ -133,6 +133,8 @@ pub struct CheckedOperandProvenance {
   priv ordinals : Array[Int32]
   priv non_result_input_count : Int32
   priv receiving_edges : Array[Int32]
+  priv operand_target : @pipeline.Target
+  priv operand_slot : Int32?
   priv operand_edge : Int32?
 }
 
@@ -176,6 +178,19 @@ pub fn CheckedOperandProvenance::receiving_edges(
   } else {
     None
   }
+}
+
+///|
+pub fn CheckedOperandProvenance::operand_target(
+  self : Self,
+) -> @pipeline.Target {
+  self.operand_target
+}
+
+///|
+/// The physical input slot, including a slot supplied directly by the Host.
+pub fn CheckedOperandProvenance::operand_slot(self : Self) -> Int32? {
+  self.operand_slot
 }
 
 ///|
@@ -290,6 +305,8 @@ pub fn checked_operand_provenance(
     ordinals,
     non_result_input_count,
     receiving_edges,
+    operand_target: target,
+    operand_slot: slot,
     operand_edge,
   })
 }

@@ -171,9 +171,9 @@ fn issue_saved_model_acquisition(
   let program = @checked.effect_program_static_checked_computation(
     owner.candidate,
   )
+  let provenance = occurrence.input.provenance
   guard effect_model_invocation_unit(owner, program, unit)
     is Some(invocation_unit) &&
-    occurrence.provenance is Ok(provenance) &&
     !provenance.result_import_ordinals().is_empty() &&
     effect_model_observation_matches_scope(invocation_unit, scope, model) else {
     return Err(Invocation(ForeignCapturedInput))

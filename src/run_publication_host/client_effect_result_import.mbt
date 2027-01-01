@@ -419,8 +419,8 @@ fn issue_original_scope_result_import_observations(
   ClientEffectLocalInvocationIssue,
 ] {
   let occurrence = scope.plan.occurrence
+  let provenance = occurrence.input.provenance
   guard client_infer_call_scope_matches(scope, occurrence.owner, scope.input) &&
-    occurrence.provenance is Ok(provenance) &&
     @checked.unit_definition_cid(program, occurrence.stage) is Some(consumer) else {
     return Err(IncompleteResultImports)
   }

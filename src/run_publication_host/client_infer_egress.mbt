@@ -67,14 +67,11 @@ pub fn admit_prepared_client_infer_egress(
   execution : @environment.ModelExecutionContract,
   observe : () -> ClientInferEgressObservation?,
 ) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue] {
-  guard client_infer_metadata_owner(owner, 0, step) is Some(prefix) else {
+  guard prepared_client_infer_execution_occurrence(owner, step)
+    is Some(occurrence) else {
     return Err(ForeignOwner)
   }
-  admit_client_infer_egress_for_occurrence(
-    checked_client_infer_occurrence(owner, 0, 0, step, prefix),
-    execution,
-    observe,
-  )
+  admit_client_infer_egress_for_occurrence(occurrence, execution, observe)
 }
 
 ///|

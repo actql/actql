@@ -633,36 +633,39 @@ fn checked_client_content_producer(
   }
   let mut slot = 0
   guard visit_checked_client_infer_occurrences(graph, (
-    model_task,
-    stage,
-    infer_step,
-    preparation,
-  ) => {
-    if model_task != task &&
-      expected == Some((stage, infer_step)) &&
-      client_task_output_step(
-        graph,
-        model_task,
-        @lower.node_count(@lower.bound_preparation(preparation)),
-      )
-      is Some(output) &&
-      output >= infer_step &&
-      @strategy.graph_stage_target_task(graph, stage, @pipeline.Step(output)) ==
-      Some(model_task) {
-      selected = ModelContentOutput({
-        slot,
-        model: (model_task, stage, infer_step),
-        content: (task, step),
-      })
-    } else if selected is RelationContent &&
-      @strategy_view.graph_model_content_input(graph, model_task, infer_step)
-      is Some(input) &&
-      @strategy.data_edge_producer(input.content) == task &&
-      @strategy.data_edge_target(input.content) == @pipeline.Step(step) {
-      selected = ModelContentInput
-    }
-    slot += 1
-  }) else {
+      model_task,
+      stage,
+      _,
+      infer_step,
+      preparation,
+    ) => {
+      if model_task != task &&
+        expected == Some((stage, infer_step)) &&
+        client_task_output_step(
+          graph,
+          model_task,
+          @lower.node_count(@lower.bound_preparation(preparation)),
+        )
+        is Some(output) &&
+        output >= infer_step &&
+        @strategy.graph_stage_target_task(graph, stage, @pipeline.Step(output)) ==
+        Some(model_task) {
+        selected = ModelContentOutput({
+          slot,
+          model: (model_task, stage, infer_step),
+          content: (task, step),
+        })
+      } else if selected is RelationContent &&
+        @strategy_view.graph_model_content_input(graph, model_task, infer_step)
+        is Some(input) &&
+        @strategy.data_edge_producer(input.content) == task &&
+        @strategy.data_edge_target(input.content) == @pipeline.Step(step) {
+        selected = ModelContentInput
+      }
+      slot += 1
+      Ok(())
+    })
+    is Ok(_) else {
     return UnsupportedContent
   }
   selected
@@ -788,16 +791,20 @@ pub fn client_infer_relation_producer(
     @strategy.data_edge_target(input.receiver) is @pipeline.Step(step) {
     return Some((@strategy.data_edge_producer(input.receiver), step))
   }
-  guard client_infer_original_input_target(occurrence) is Some(target) else {
+  let graph = occurrence.owner.graph
+  let target = occurrence.input.provenance.operand_target()
+  guard target is @pipeline.Step(step) &&
+    client_infer_occurrence_operand_edge(occurrence, graph) is Some((_, edge)) &&
+    @strategy.data_edge_operation_input(edge) == Some((occurrence.step, 0)) &&
+    @strategy.data_edge_target(edge) == target &&
+    @strategy.graph_task_target(graph, @strategy.data_edge_producer(edge)) ==
+    Some(target) &&
+    @strategy.graph_task_owner(graph, @strategy.data_edge_producer(edge))
+    is Some(producer) &&
+    physical_equal(producer, occurrence.preparation) else {
     return None
   }
-  client_selected_relation_producer(
-    occurrence.owner.graph,
-    occurrence.task,
-    occurrence.preparation,
-    occurrence.step,
-    target,
-  )
+  Some((@strategy.data_edge_producer(edge), step))
 }
 
 ///|
@@ -830,23 +837,15 @@ fn client_infer_content_input(
 ///|
 fn checked_client_infer_occurrence(
   owner : PreparedClientProgram,
-  task : Int32,
-  stage : Int32,
-  step : Int32,
-  preparation : @lower.BoundPrepared,
+  input : CheckedInferInput,
 ) -> ClientInferOccurrence {
   {
     owner,
-    task,
-    stage,
-    step,
-    preparation,
-    provenance: @strategy_view.checked_operand_provenance(
-      owner.graph,
-      task,
-      step,
-      0,
-    ),
+    task: input.task,
+    stage: input.stage,
+    step: input.step,
+    preparation: input.preparation,
+    input,
   }
 }
 

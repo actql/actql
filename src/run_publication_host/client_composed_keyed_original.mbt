@@ -1079,23 +1079,6 @@ pub fn client_composed_keyed_lookup_source_supplied_read_matches(
 }
 
 ///|
-// Source request ordinals omit imported Results. Both the active lookup and
-// its completed provenance use the declared port on the same original owner.
-// This projection alone conveys neither a read nor evidence of completion.
-fn ClientKeyedAcquisition::composed_model_input_slot(self : Self) -> Int32? {
-  let subject = @checked.source_execution_subject(self.check)
-  let pipeline = @lower.pipeline(@lower.bound_preparation(self.owner))
-  match
-    @pipeline.lookup(
-      pipeline,
-      @acquisition.declaration(subject.source).input_name,
-    ) {
-    Some(@pipeline.Input(index)) => Some(index)
-    _ => None
-  }
-}
-
-///|
 /// Match only the actual predecessor reads of this original Effect DAG. The
 /// complete direct Source inventory remains independently retained; one joined
 /// Result input is not recast as one of those raw Source observations.

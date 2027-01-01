@@ -649,10 +649,13 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_r
     ) {
     return Err(UnsupportedProgram)
   }
-  let (input_sequence, completion) = if @publication_host.client_infer_occurrence_is_selected(
+  let (input_sequence, completion) = if @publication_host.client_infer_occurrence_operand_slot(
       occurrence,
-    ) {
-    guard client_selected_model_sequence_matches(occurrence, sequence) &&
+    )
+    is Some(_) {
+    guard @publication_host.client_infer_boundary_sequence_matches(
+        occurrence, sequence,
+      ) &&
       @publication_host.prepare_client_infer_retained_producer_completion(
         occurrence, sequence,
       )

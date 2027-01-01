@@ -1229,6 +1229,8 @@ pub fn client_fresh_effect_ledger_fits(Int64) -> Bool
 
 pub fn client_graph_unit_result_import_edge(@physical_strategy.CheckedDAG, Int32, Int32) -> Int32?
 
+pub fn client_infer_boundary_sequence_matches(ClientInferOccurrence, @execution_relation.GeneratedSequence) -> Bool
+
 pub fn client_infer_call_scope_artifact(ClientInferCallScope) -> @run_publication.RunEvidenceValue
 
 pub fn client_infer_call_scope_input(ClientInferCallScope) -> @execution_relation.CompletedOutput?
@@ -1303,8 +1305,6 @@ pub fn client_infer_occurrence_has_result_operand(ClientInferOccurrence) -> Bool
 
 pub fn client_infer_occurrence_host_ceilings(ClientInferOccurrence) -> Result[(Int64, Int64), ClientInferHostCapacityIssue]
 
-pub fn client_infer_occurrence_is_selected(ClientInferOccurrence) -> Bool
-
 pub fn client_infer_occurrence_keyed_source_identity(ClientInferOccurrence) -> (String, String)?
 
 pub fn client_infer_occurrence_matches(ClientInferOccurrence, PreparedClientProgram) -> Bool
@@ -1320,6 +1320,10 @@ pub fn client_infer_occurrence_matches_keyed_source(ClientInferOccurrence, Clien
 pub fn client_infer_occurrence_matches_plan(ClientInferOccurrence, ClientInferPlanGraph) -> Bool
 
 pub fn client_infer_occurrence_model_task_cid(ClientInferOccurrence) -> String?
+
+pub fn client_infer_occurrence_operand_edge(ClientInferOccurrence, @physical_strategy.CheckedDAG) -> (Int32, @physical_strategy.DataEdge)?
+
+pub fn client_infer_occurrence_operand_slot(ClientInferOccurrence) -> Int32?
 
 pub fn client_infer_occurrence_original_task(ClientInferOccurrence) -> @check_environment.ModelTaskContract?
 
@@ -3572,8 +3576,6 @@ pub fn prepared_client_composed_infer_count(PreparedClientProgram) -> Int32?
 pub fn prepared_client_composed_infer_occurrence(PreparedClientProgram) -> ClientInferOccurrence?
 
 pub fn prepared_client_composed_infer_occurrences(PreparedClientProgram) -> Array[ClientInferOccurrence]?
-
-pub fn[T] prepared_client_composed_infer_occurrences_into(PreparedClientProgram, () -> T, (T, ClientInferOccurrence) -> Unit) -> T?
 
 pub fn prepared_client_effect_command_target_publication(PreparedClientEffectComputation) -> @query_program.CommandTargetPublication?
 

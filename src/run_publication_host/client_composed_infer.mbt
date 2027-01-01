@@ -8,10 +8,19 @@ pub struct ClientInferOccurrence {
   stage : Int32
   step : Int32
   preparation : @lower.BoundPrepared
-  priv provenance : Result[
-    @strategy_view.CheckedOperandProvenance,
-    @strategy_view.GraphIssue,
-  ]
+  priv input : CheckedInferInput
+}
+
+///|
+/// The checked prefix is [first, step), including an empty prefix at the
+/// actual Task boundary. The existing operand evidence owns imports and edges.
+priv struct CheckedInferInput {
+  task : Int32
+  stage : Int32
+  first : Int32
+  step : Int32
+  preparation : @lower.BoundPrepared
+  provenance : @strategy_view.CheckedOperandProvenance
 }
 
 ///|
@@ -104,6 +113,10 @@ pub fn client_infer_occurrence_matches(
   owner : PreparedClientProgram,
 ) -> Bool {
   physical_equal(value.owner, owner) &&
+  value.input.task == value.task &&
+  value.input.stage == value.stage &&
+  value.input.step == value.step &&
+  physical_equal(value.input.preparation, value.preparation) &&
   @strategy.graph_stage_operation_task(owner.graph, value.stage, value.step) ==
   Some(value.task) &&
   client_infer_occurrence_output_step(value)
@@ -130,96 +143,92 @@ pub fn prepared_client_composed_infer_occurrence(
 }
 
 ///|
-/// Enumerate exact checked occurrences in graph order. Each component retains
-/// the checked physical task that owns it, including selected boundaries. A
-/// single physical task must have one provider. This grants no dispatch.
+/// Borrow the planned inputs in graph order. A different prepared view does
+/// not gain a new input selection or dispatch authority.
 pub fn prepared_client_composed_infer_occurrences(
   owner : PreparedClientProgram,
 ) -> Array[ClientInferOccurrence]? {
-  prepared_client_composed_infer_occurrences_into(owner, () => [], (rows, row) => {
-    rows.push(row)
+  let occurrences = owner.infer_inputs.map(input => {
+    checked_client_infer_occurrence(owner, input)
   })
-}
-
-///|
-/// Read the checked Model capability without materializing its occurrences.
-pub fn prepared_client_has_infer_tasks(owner : PreparedClientProgram) -> Bool {
-  let mut found = false
-  let valid = visit_checked_client_infer_occurrences(owner.graph, (_, _, _, _) => {
-    found = true
-  })
-  valid && found
-}
-
-///|
-/// Collect the same checked occurrences directly into the caller's carrier.
-pub fn[T] prepared_client_composed_infer_occurrences_into(
-  owner : PreparedClientProgram,
-  make : () -> T,
-  append : (T, ClientInferOccurrence) -> Unit,
-) -> T? {
-  let selected = make()
-  if visit_checked_client_infer_occurrences(owner.graph, (
-      task,
-      stage,
-      step,
-      preparation,
-    ) => {
-      append(
-        selected,
-        checked_client_infer_occurrence(owner, task, stage, step, preparation),
-      )
+  if occurrences.all(occurrence => {
+      client_infer_occurrence_matches(occurrence, owner)
     }) {
-    Some(selected)
+    Some(occurrences)
   } else {
     None
   }
 }
 
 ///|
+pub fn prepared_client_has_infer_tasks(owner : PreparedClientProgram) -> Bool {
+  !owner.infer_inputs.is_empty()
+}
+
+///|
+/// Resolve the input while admitting the original checked graph, so a closed
+/// GraphIssue cannot become a missing Reader during execution or recovery.
+fn prepare_checked_infer_inputs(
+  graph : @strategy.CheckedDAG,
+) -> Result[Array[CheckedInferInput], @strategy_view.GraphIssue] {
+  let inputs = []
+  visit_checked_client_infer_occurrences(graph, (
+    task,
+    stage,
+    first,
+    step,
+    preparation,
+  ) => {
+    @strategy_view.checked_operand_provenance(graph, task, step, 0).map(provenance => {
+      inputs.push({ task, stage, first, step, preparation, provenance, })
+    })
+  }).map(_ => inputs)
+}
+
+///|
 fn visit_checked_client_infer_occurrences(
   graph : @strategy.CheckedDAG,
-  visit : (Int32, Int32, Int32, @lower.BoundPrepared) -> Unit,
-) -> Bool {
+  visit : (Int32, Int32, Int32, Int32, @lower.BoundPrepared) -> Result[
+    Unit,
+    @strategy_view.GraphIssue,
+  ],
+) -> Result[Unit, @strategy_view.GraphIssue] {
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @strategy.graph_task_owner(graph, task) is Some(preparation) &&
       @strategy.graph_task_interval(graph, task) is Some(interval) else {
-      return false
+      return Err(ForeignPipeline(task))
     }
-    let count = @pipeline.step_count(
-      @lower.pipeline(@lower.bound_preparation(preparation)),
-    )
+    let prepared = @lower.bound_preparation(preparation)
+    let count = @lower.node_count(prepared)
     if count == 0 {
-      // A checked input-only task has a real receiving Carrier, not a
-      // fabricated output operation. Keep the same owner/target validation.
       guard client_task_output_target(graph, task) is Some(@pipeline.Input(_)) else {
-        return false
+        return Err(ForeignPipeline(task))
       }
       continue
     }
-    if interval.first < 0 ||
-      interval.first >= interval.end ||
-      interval.end > count {
-      return false
+    guard interval.first >= 0 &&
+      interval.first < interval.end &&
+      interval.end <= count else {
+      return Err(ForeignPipeline(task))
     }
     let mut model_found = false
     for step in interval.first..<interval.end {
-      guard @lower.node_at(@lower.bound_preparation(preparation), step)
-        is Some(node) else {
-        return false
+      guard @lower.node_at(prepared, step) is Some(node) else {
+        return Err(ForeignPipeline(task))
       }
       if @lower.payload(node) is @lower.Infer(_) {
-        // A physical task cannot supply two Model providers. Consecutive
-        // checked boundaries use distinct tasks from the same DAG.
-        if model_found {
-          return false
+        guard !model_found && @lower.node_input_count(node) == 1 else {
+          return Err(ForeignPort(task, step))
         }
-        visit(task, interval.unit, step, preparation)
+        match visit(task, interval.unit, interval.first, step, preparation) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
         model_found = true
       }
     }
   }
-  true
+  Ok(())
 }
 
 ///|
@@ -248,9 +257,14 @@ pub fn prepared_client_infer_execution_occurrence(
   owner : PreparedClientProgram,
   step : Int32,
 ) -> ClientInferOccurrence? {
-  client_infer_metadata_owner(owner, 0, step).map(preparation => {
-    checked_client_infer_occurrence(owner, 0, 0, step, preparation)
-  })
+  let mut selected = None
+  for input in owner.infer_inputs {
+    if input.step == step {
+      guard selected is None else { return None }
+      selected = Some(input)
+    }
+  }
+  selected.map(input => checked_client_infer_occurrence(owner, input))
 }
 
 ///|
@@ -263,11 +277,29 @@ pub fn client_infer_occurrence_preparation(
 }
 
 ///|
-/// The checked DAG owns a selected Model's receiving operation port directly.
-pub fn client_infer_occurrence_is_selected(
+/// The checked slot is absent when the Model consumes an in-task prefix.
+pub fn client_infer_occurrence_operand_slot(
   occurrence : ClientInferOccurrence,
+) -> Int32? {
+  client_infer_checked_receiver(occurrence).map(receiver => receiver.0)
+}
+
+///|
+/// Check a sequence carrying just this occurrence's original boundary.
+pub fn client_infer_boundary_sequence_matches(
+  occurrence : ClientInferOccurrence,
+  sequence : @execution.GeneratedSequence,
 ) -> Bool {
-  client_infer_checked_receiver(occurrence) is Some(_)
+  let step = occurrence.input.step
+  physical_equal(
+    occurrence.preparation,
+    @execution.generated_sequence_owner(sequence),
+  ) &&
+  @execution.generated_sequence_step_count(sequence) == 1 &&
+  @execution.generated_sequence_step_index_at(sequence, 0) == Some(step) &&
+  @execution.generated_sequence_step_at(sequence, 0)
+  is Some(@lower.InferBoundary(actual)) &&
+  actual == step
 }
 
 ///|
@@ -279,22 +311,14 @@ fn client_infer_checked_receiver(
 ) -> (Int32, @execution.TaskInputOrigin, Int32?)? {
   let graph = occurrence.owner.graph
   let task = occurrence.task
+  let plan = occurrence.input
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-    @strategy_view.graph_task_interval(graph, task) is Some(interval) &&
-    interval.first == occurrence.step &&
-    @strategy.graph_task_input_count(graph, task) == Some(1) &&
-    @strategy_view.graph_task_operation_receiving_slot(
-      graph,
-      task,
-      occurrence.preparation,
-      occurrence.step,
-      0,
-    )
-    is Some(slot) &&
-    @strategy.graph_task_input_origin_at(graph, task, slot) is Some(origin) &&
-    occurrence.provenance is Ok(provenance) else {
+    plan.first == plan.step &&
+    plan.provenance.operand_slot() is Some(slot) &&
+    @strategy.graph_task_input_origin_at(graph, task, slot) is Some(origin) else {
     return None
   }
+  let provenance = plan.provenance
   let edge = provenance.operand_edge(graph, task)
   guard origin is @execution.OperationOperand(_, _) || edge is Some(_) else {
     return None
@@ -307,6 +331,22 @@ fn client_infer_checked_receiving_edge(
   occurrence : ClientInferOccurrence,
 ) -> Int32? {
   client_infer_checked_receiver(occurrence).bind(receiver => receiver.2)
+}
+
+///|
+/// The original physical operand planned for this occurrence, independent of
+/// whether the consumer has prepared, accepted or committed its Reader.
+pub fn client_infer_occurrence_operand_edge(
+  occurrence : ClientInferOccurrence,
+  graph : @strategy_view.CheckedDAG,
+) -> (Int32, @strategy_view.DataEdge)? {
+  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+    occurrence.input.provenance.operand_edge(graph, occurrence.task)
+    is Some(index) &&
+    @strategy.graph_data_at(graph, index) is Some(edge) else {
+    return None
+  }
+  Some((index, edge))
 }
 
 ///|
@@ -415,20 +455,10 @@ pub fn prepared_client_effect_infer_occurrences(
 }
 
 ///|
-// Count the SAME checked task/step selection without allocating its occurrence
-// vector. Used only to quote actual Host wrappers before exposing that vector;
-// this performs no parser, normalizer, admission, Task policy or authorization.
 pub fn prepared_client_composed_infer_count(
   owner : PreparedClientProgram,
 ) -> Int32? {
-  let mut count = 0
-  if visit_checked_client_infer_occurrences(owner.graph, (_, _, _, _) => {
-      count += 1
-    }) {
-    Some(count)
-  } else {
-    None
-  }
+  Some(owner.infer_inputs.length())
 }
 
 ///|

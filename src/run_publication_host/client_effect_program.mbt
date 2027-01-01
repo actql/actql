@@ -58,6 +58,7 @@ struct PreparedClientEffectComputation {
   supplied : @decode.Cursor?
   candidate : @checked.EffectProgramStaticCandidate
   graph : @strategy.CheckedEffectComputationDAG
+  infer_inputs : Array[CheckedInferInput]
   compiler : @checked.CompileLimits
   sequence_preparation_demand : @lower.SequencePreparationDemand
   check_environment_cid : String
@@ -86,6 +87,7 @@ fn client_effect_program_view(
 ) -> PreparedClientProgram {
   {
     graph: @strategy.checked_effect_computation_graph(value.graph),
+    infer_inputs: value.infer_inputs,
     source: value.source,
     sequence_preparation_demand: value.sequence_preparation_demand,
     local_values_max_rows: Int32::max(
@@ -429,7 +431,15 @@ fn compile_static_client_effect_computation(
     BorrowedSubmission(intent) => (Some(intent), None)
     RetainedSubmission(intent) => (Some(intent), Some(intent))
   }
+  let infer_inputs = match
+    prepare_checked_infer_inputs(
+      @strategy.checked_effect_computation_graph(graph),
+    ) {
+    Ok(inputs) => inputs
+    Err(issue) => return Err(Graph(issue))
+  }
   let prepared : PreparedClientEffectComputation = {
+    infer_inputs,
     target_selections,
     command_targets,
     normalization: None,

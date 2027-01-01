@@ -235,16 +235,17 @@ pub fn captured_completed_unit_result_input_retained(
     physical_equal(port, value.port) else {
     return false
   }
-  if !run.done[edge.consumer] {
-    return run.inputs[edge.consumer][edge.input] is Some(staged) &&
-      physical_equal(read, staged)
+  match captured_operand_state(run, edge.consumer, edge_index) {
+    Some((_, Prepared(staged) | Loaned(staged))) => physical_equal(read, staged)
+    Some((_, Committed)) =>
+      run.lifetimes[edge.consumer].result_reads is Some(committed) &&
+      @execution.producer_read_has_exact_output(read, value.source) &&
+      committed.any(entry => {
+        entry.0 == edge.input &&
+        physical_equal(entry.1, @execution.producer_read_binding_identity(read))
+      })
+    None => false
   }
-  run.lifetimes[edge.consumer].result_reads is Some(committed) &&
-  @execution.producer_read_has_exact_output(read, value.source) &&
-  committed.any(entry => {
-    entry.0 == edge.input &&
-    physical_equal(entry.1, @execution.producer_read_binding_identity(read))
-  })
 }
 
 ///|

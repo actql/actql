@@ -835,7 +835,14 @@ test "split Source-only Effect defers only its original keyed port" {
     fail("checked split keyed port")
   }
   assert_eq(slot.consumer, task)
-  assert_eq(keyed.composed_model_input_slot(), Some(slot.source_input))
+  let original = @strategy_view.graph_checked_source_lookup_port(
+    graph,
+    keyed.check,
+  ).unwrap()
+  assert_eq(
+    (original.consumer, original.input, original.source_input),
+    (slot.consumer, slot.input, slot.source_input),
+  )
   assert_eq(
     @strategy.graph_task_input_origin_at(graph, task, slot.input),
     Some(@execution.OperationOperand(step, 1)),

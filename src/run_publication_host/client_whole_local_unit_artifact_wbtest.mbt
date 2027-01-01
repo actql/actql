@@ -415,9 +415,9 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   let occurrence = occurrences[0]
   let sibling = occurrences[1]
   let plan = plans[0]
-  let original = occurrence.provenance.unwrap()
+  let original = occurrence.input.provenance
   let imported_edge = original.result_imports()[0]
-  let sibling_edge = sibling.provenance.unwrap().result_imports()[0]
+  let sibling_edge = sibling.input.provenance.result_imports()[0]
   assert_eq(original.result_imports().length(), 1)
   assert_eq(imported_edge.ordinal, 0)
   assert_true(physical_equal(imported_edge.port, checked_port))

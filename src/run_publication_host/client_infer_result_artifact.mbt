@@ -231,6 +231,7 @@ pub fn prepare_client_infer_retained_effect_result_artifact_input(
   manifest : ClientEffectLocalManifest,
 ) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
   let graph = occurrence.owner.graph
+  let original = occurrence.input.provenance
   guard client_infer_occurrence_matches_plan(occurrence, plan) &&
     client_infer_original_input_matches_output(occurrence, input) &&
     physical_equal(
@@ -239,7 +240,6 @@ pub fn prepare_client_infer_retained_effect_result_artifact_input(
         artifact.invocation.owner.graph,
       ),
     ) &&
-    occurrence.provenance is Ok(original) &&
     effect_result_import(occurrence, import_index, artifact, manifest)
     is Some((interface, borrow)) &&
     artifact.custody is AcquiredUnit(pin) &&
@@ -468,7 +468,7 @@ fn client_infer_reached_result_interface(
   occurrence : ClientInferOccurrence,
   ordinal : Int32,
 ) -> @checked.BuiltResultInterface? {
-  guard occurrence.provenance is Ok(original) else { return None }
+  let original = occurrence.input.provenance
   for entry in original.result_imports() {
     if entry.ordinal == ordinal {
       return Some(entry.interface)
@@ -516,8 +516,8 @@ pub fn client_infer_occurrence_result_import_count(
 pub fn client_infer_occurrence_has_result_operand(
   occurrence : ClientInferOccurrence,
 ) -> Bool {
-  guard client_infer_checked_receiving_edge(occurrence) is Some(edge) &&
-    occurrence.provenance is Ok(provenance) else {
+  let provenance = occurrence.input.provenance
+  guard client_infer_checked_receiving_edge(occurrence) is Some(edge) else {
     return false
   }
   provenance.result_imports().iter().any(port => port.edge_index == edge)
@@ -555,8 +555,7 @@ pub fn client_infer_occurrence_uses_result_input(
   occurrence : ClientInferOccurrence,
   input : ClientWholeUnitResultInput,
 ) -> Bool {
-  occurrence.provenance is Ok(original) &&
-  original
+  occurrence.input.provenance
   .result_imports()
   .iter()
   .any(port => {
@@ -695,12 +694,12 @@ pub fn client_infer_whole_result_reader_retained(
 ) -> Bool {
   let owner = original.artifact.invocation.owner
   let occurrence = original.occurrence
+  let provenance = occurrence.input.provenance
   @strategy.captured_completed_unit_result_input_retained(
     original.artifact.custody,
     original.edge,
     original.read,
   ) &&
-  occurrence.provenance is Ok(provenance) &&
   provenance
   .result_imports()
   .iter()
@@ -729,9 +728,9 @@ pub fn client_infer_whole_result_matches_mapped_input(
   occurrence : ClientInferOccurrence,
   rows : @execution.PreparedInferRows,
 ) -> Bool {
+  let provenance = occurrence.input.provenance
   guard physical_equal(original.occurrence, occurrence) &&
-    client_infer_checked_receiving_edge(occurrence) is Some(edge) &&
-    occurrence.provenance is Ok(provenance) else {
+    client_infer_checked_receiving_edge(occurrence) is Some(edge) else {
     return false
   }
   if original.edge == edge {
@@ -797,12 +796,12 @@ pub fn prepare_client_infer_retained_whole_result_artifact_input(
   manifest : ClientWholeLocalResultManifest,
   original : ClientInferWholeResultReaderOriginal,
 ) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
+  let provenance = occurrence.input.provenance
   guard physical_equal(original.occurrence, occurrence) &&
     original.import_index == import_index &&
     physical_equal(original.artifact, artifact) &&
     physical_equal(original.manifest, manifest) &&
-    client_infer_occurrence_is_selected(occurrence) &&
-    occurrence.provenance is Ok(provenance) &&
+    client_infer_occurrence_operand_slot(occurrence) is Some(_) &&
     @strategy.captured_operand_completion_matches(
       artifact.invocation.owner.run,
       provenance,

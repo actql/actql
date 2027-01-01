@@ -41,6 +41,7 @@ struct PreparedClientProgram {
   local_meters_inner_join : Bool
   local_metered_result_names : Set[String]?
   sequence_preparation_demand : @lower.SequencePreparationDemand
+  infer_inputs : Array[CheckedInferInput]
   mut local_normalization : ClientLocalNormalizationState
   full_sequences : Array[ClientFullSequence]
   task_pipeline_inputs : Array[ClientTaskPipelineRetained]
@@ -2535,8 +2536,13 @@ fn compile_effect_free_checked_client_program(
   } else {
     None
   }
+  let infer_inputs = match prepare_checked_infer_inputs(graph) {
+    Ok(inputs) => inputs
+    Err(issue) => return Err(Graph(issue))
+  }
   Ok({
     graph,
+    infer_inputs,
     sequence_preparation_demand,
     check_environment_cid: @environment.cid(
       @checked.checked_environment(checked),

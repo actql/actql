@@ -388,10 +388,9 @@ fn build_client_effect_keyed_generic_dependency_bodies(
       component.barrier.logical_cid,
       @encode.document_text(component.barrier_body),
     )
-    guard parent.keyed.composed_model_input_slot() is Some(right_input) &&
-      @pipeline.input_at(
+    guard @pipeline.input_at(
         @lower.pipeline(@lower.bound_preparation(parent.keyed.owner)),
-        right_input,
+        component.original.fragments.right.source_input,
       )
       is Some((_, right_carrier)) else {
       return Err(ForeignInput)

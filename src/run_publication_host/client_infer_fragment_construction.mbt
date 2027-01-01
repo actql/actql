@@ -15,8 +15,8 @@ fn client_infer_selected_input(
     return Some((@strategy.data_edge_target(edge), port))
   }
   let owner = occurrence.preparation
+  let target = occurrence.input.provenance.operand_target()
   guard client_infer_checked_receiver(occurrence) is Some((slot, origin, _)) &&
-    client_infer_original_input_target(occurrence) is Some(target) &&
     client_task_fragment_input(@lower.bound_preparation(owner), slot, origin)
     is Some((port, _)) else {
     return None
@@ -25,32 +25,11 @@ fn client_infer_selected_input(
 }
 
 ///|
-fn client_infer_original_input_target(
-  occurrence : ClientInferOccurrence,
-) -> @pipeline.Target? {
-  client_infer_checked_input_target(occurrence.preparation, occurrence.step)
-}
-
-///|
-fn client_infer_checked_input_target(
-  preparation : @lower.BoundPrepared,
-  step : Int32,
-) -> @pipeline.Target? {
-  guard @lower.node_at(@lower.bound_preparation(preparation), step)
-    is Some(node) &&
-    @lower.payload(node) is @lower.Infer(_) &&
-    @lower.node_input_count(node) == 1 else {
-    return None
-  }
-  @lower.node_input_target(node, 0)
-}
-
-///|
 fn client_infer_original_input_matches_output(
   occurrence : ClientInferOccurrence,
   output : @execution.CompletedOutput,
 ) -> Bool {
-  client_infer_original_input_target(occurrence) is Some(target) &&
+  let target = occurrence.input.provenance.operand_target()
   target is @pipeline.Step(_) &&
   @execution.completed_output_matches_port(
     output,

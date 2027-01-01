@@ -452,8 +452,6 @@ pub fn[I] client_request_whole_file_source(ClientRequestWholeFileInput[I]) -> @s
 
 pub fn client_saved_query_source_export_limits(@execution_query.CapturedInputSource, @query_planning.QueryRequirement) -> Result[@run_publication_host.PublicationOutputExportLimits, ClientSourceCaptureIssue]
 
-pub fn client_selected_model_sequence_matches(@run_publication_host.ClientInferOccurrence, @execution_relation.GeneratedSequence) -> Bool
-
 pub fn client_serialization_prefix_capacity(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_serialization_prefix_work(ClientSerializationPrefix) -> Result[Int64, @local.ManagedProviderWorkIssue]

@@ -161,7 +161,10 @@ test "a checked Source supply selects the Model operand without a producer edge"
     .data_iter()
     .any(edge => edge.consumer == task && edge.input == slot),
   )
-  assert_true(@publication_host.client_infer_occurrence_is_selected(occurrence))
+  assert_true(
+    @publication_host.client_infer_occurrence_operand_slot(occurrence)
+    is Some(_),
+  )
   assert_false(
     @publication_host.client_infer_occurrence_has_result_operand(occurrence),
   )

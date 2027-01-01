@@ -157,28 +157,6 @@ fn start_client_infer_input_sequence(
 }
 
 ///|
-/// The selected Model's sequence carries exactly its original operation.
-/// The actual input is still provided by the existing task driver.
-pub fn client_selected_model_sequence_matches(
-  occurrence : @publication_host.ClientInferOccurrence,
-  sequence : @execution.GeneratedSequence,
-) -> Bool {
-  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
-    occurrence,
-  )
-  @publication_host.client_infer_occurrence_is_selected(occurrence) &&
-  physical_equal(
-    @publication_host.client_infer_occurrence_preparation(occurrence),
-    @execution.generated_sequence_owner(sequence),
-  ) &&
-  @execution.generated_sequence_step_count(sequence) == 1 &&
-  @execution.generated_sequence_step_index_at(sequence, 0) == Some(step) &&
-  @execution.generated_sequence_step_at(sequence, 0)
-  is Some(@lower.InferBoundary(actual)) &&
-  actual == step
-}
-
-///|
 /// The common task driver supplies exact producer reads for a composed Unit.
 /// Reuse the component's Local-prefix and Infer-row mapping owners; finished
 /// caller-authored rows are not an accepted input to this operation.
@@ -194,10 +172,13 @@ pub fn start_client_composed_infer_input(
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
-  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
+  if @publication_host.client_infer_occurrence_operand_slot(occurrence)
+    is Some(slot) {
     guard keyed is None &&
-      client_selected_model_sequence_matches(occurrence, sequence) &&
-      inputs is [@local.RelationInput(read)] &&
+      @publication_host.client_infer_boundary_sequence_matches(
+        occurrence, sequence,
+      ) &&
+      inputs.get(slot) is Some(@local.RelationInput(read)) &&
       @execution.producer_read_original_output(read) is Some(output) else {
       return Err(UnsupportedProgram)
     }
@@ -571,7 +552,8 @@ pub fn client_infer_completed_result_artifact_input(
   @publication_host.ClientInferResultArtifactInput,
   @publication_host.ClientInferCallScopeIssue,
 ] {
-  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
+  if @publication_host.client_infer_occurrence_operand_slot(occurrence)
+    is Some(_) {
     guard client_infer_completed_input(active) is Some(output) else {
       return Err(@publication_host.ForeignInput)
     }

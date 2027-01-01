@@ -51,9 +51,7 @@ pub fn issue_effect_model_unit_acquisition(
   })
   let compiled = observations.compiled
   let models = observations.models()
-  guard root.plan.occurrence.provenance is Ok(provenance) else {
-    return Err(Invocation(ForeignCapturedInput))
-  }
+  let provenance = root.plan.occurrence.input.provenance
   let imports = match inputs {
     Captured(original) => original
     Bound(_, _) => None
@@ -297,8 +295,7 @@ fn issue_original_model_acquisition(
       !sources.inputs.is_empty() &&
       saved.result_inputs.is_empty() &&
       call_scope.original_result_inputs.is_empty() &&
-      occurrence.provenance is Ok(provenance) &&
-      provenance.result_import_ordinals().is_empty() &&
+      occurrence.input.provenance.result_import_ordinals().is_empty() &&
       sources.inputs.all(input => {
         model_effect_inline_source(program, occurrence.stage, input.original)
       }) &&

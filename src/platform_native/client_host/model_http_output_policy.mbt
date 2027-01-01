@@ -224,18 +224,28 @@ fn[P] NativeClientMockModelWork::prepare_model_dependency_inputs(
         declaration.input,
         producer.graph,
       ) {
-      Some(ResultImport) => declared(declaration.input)
+      Some(ResultImport) => {
+        let input = declared(declaration.input)
+        if input is Some(WholeModelInput(_)) {
+          // The import proves ancestry. Lend the actual receiving operand
+          // before the same retention check reads its prepared slot.
+          guard @host.client_infer_occurrence_operand_edge(
+              self.graph.occurrence,
+              @strategy.captured_dag_graph(dag),
+            )
+            is Some((index, edge)) &&
+            self.borrow_model_dependency_operand(
+              dag, index, edge, borrow_managed,
+            )
+            is Some(_) else {
+            return Err(Egress(ForeignOwner))
+          }
+        }
+        input
+      }
       Some(InternalOperation(index, edge)) =>
-        @strategy.captured_task_input(
-          dag,
-          @strategy.data_edge_consumer(edge),
-          self._retained_limits.identity.wire.max_columns,
-          self._retained_limits.identity.wire.max_bytes,
-          input_index=@strategy.data_edge_input(edge),
-          data_index=index,
-          borrow_managed~,
-        )
-        .to_option()
+        self
+        .borrow_model_dependency_operand(dag, index, edge, borrow_managed)
         .map(read => InternalModelInput(index, edge, read))
       None => None
     }
@@ -243,6 +253,25 @@ fn[P] NativeClientMockModelWork::prepare_model_dependency_inputs(
     inputs.push(original)
   }
   Ok(inputs)
+}
+
+///|
+fn NativeClientMockModelWork::borrow_model_dependency_operand(
+  self : Self,
+  dag : @strategy.CapturedDAG,
+  index : Int32,
+  edge : @strategy_view.DataEdge,
+  borrow_managed : @strategy.CapturedManagedRelationRead?,
+) -> @execution.ProducerRead? {
+  @strategy.captured_task_input(
+    dag,
+    @strategy.data_edge_consumer(edge),
+    self._retained_limits.identity.wire.max_columns,
+    self._retained_limits.identity.wire.max_bytes,
+    input_index=@strategy.data_edge_input(edge),
+    data_index=index,
+    borrow_managed~,
+  ).to_option()
 }
 
 ///|

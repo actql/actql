@@ -635,6 +635,20 @@ test "a pending operand proves its original Result import despite a staged sibli
   assert_false(
     captured_result_input_reaches_task(run, foreign, edge, 3, 4, work),
   )
+  // A live Reader proves the direct operand without requiring history for a
+  // consumer that has not yet committed. An ancestry query still needs it.
+  run.lifetimes[1].completion = None
+  assert_true(captured_operand_completion_matches(run, original, 3, receive))
+  assert_false(
+    captured_operand_completion_matches(run, original, 3, equal_values),
+  )
+  assert_false(
+    captured_operand_completion_matches(other_run, original, 3, receive),
+  )
+  assert_false(
+    captured_result_input_reaches_task(run, original, edge, 3, 4, work),
+  )
+
   assert_true(retire_captured_task_outputs(run))
   assert_true(retire_captured_task_outputs(other_run))
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)

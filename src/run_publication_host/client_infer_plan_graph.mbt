@@ -312,20 +312,13 @@ pub fn issue_prepared_client_infer_plan_graph(
   max_depth : Int32,
   capacity_work~ : Int32 = 1000000,
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
-  guard client_infer_metadata_owner(value, 0, step) is Some(owner) else {
+  guard prepared_client_infer_execution_occurrence(value, step)
+    is Some(occurrence) else {
     return Err(UnsupportedProgram)
   }
   issue_client_infer_plan_graph_for_occurrence(
-    checked_client_infer_occurrence(value, 0, 0, step, owner),
-    execution,
-    limits_cid,
-    egress_requirements_cid,
-    sequence_limits,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    capacity_work,
-    true,
+    occurrence, execution, limits_cid, egress_requirements_cid, sequence_limits,
+    max_wire_bytes, max_nodes, max_depth, capacity_work, true,
   )
 }
 

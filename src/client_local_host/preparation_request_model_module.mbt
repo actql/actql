@@ -355,8 +355,11 @@ pub fn select_installed_model_component(
   ) else {
     return None
   }
-  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
-    return if client_selected_model_sequence_matches(occurrence, sequence) {
+  if @publication_host.client_infer_occurrence_operand_slot(occurrence)
+    is Some(_) {
+    return if @publication_host.client_infer_boundary_sequence_matches(
+        occurrence, sequence,
+      ) {
       Some((sequence, None))
     } else {
       None

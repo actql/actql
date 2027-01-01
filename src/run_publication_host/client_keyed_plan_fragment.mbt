@@ -9,7 +9,7 @@ priv struct ClientKeyedPlanFragmentInputs {
   left : ClientTaskPipelineInput
   joined : ClientTaskPipelineInput
   left_input : Int32
-  right_input : Int32
+  right : @strategy_view.LocalInputSlot
   left_port : String
   right_port : String
   left_target : @pipeline.Target
@@ -177,7 +177,7 @@ fn prepare_client_keyed_plan_fragment_inputs_original(
     left,
     joined,
     left_input: left_slot,
-    right_input: right.input,
+    right,
     left_port,
     right_port,
     left_target,

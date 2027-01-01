@@ -386,8 +386,8 @@ fn prepare_client_task_model_bindings(
             previous
             .iter()
             .find_first(item => {
-              item.component.original.fragments.right_input ==
-              original.right_input
+              item.component.original.fragments.right.input ==
+              original.right.input
             }) {
             None => previous.push(lookup)
             Some(item) => {

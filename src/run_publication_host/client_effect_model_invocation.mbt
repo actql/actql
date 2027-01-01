@@ -132,11 +132,11 @@ fn model_effect_captured_imports_match(
 ) -> Bool {
   let occurrence = scope.plan.occurrence
   let program = @strategy.graph_program(occurrence.owner.graph)
+  let provenance = occurrence.input.provenance
   guard @checked.unit_result_import_count(program, occurrence.stage)
     is Some(count) &&
     @checked.unit_import_cid_count(program, occurrence.stage) == Some(count) &&
     original.observations.length() == count &&
-    occurrence.provenance is Ok(provenance) &&
     physical_equal(original.owner, owner) &&
     client_effect_local_invocation_matches(
       original.invocation,
@@ -550,10 +550,10 @@ fn model_effect_imports_match(
   let program = @checked.effect_program_static_checked_computation(
     owner.candidate,
   )
+  let provenance = occurrence.input.provenance
   guard @checked.unit_result_import_count(program, occurrence.stage)
     is Some(count) &&
-    @checked.unit_import_cid_count(program, occurrence.stage) == Some(count) &&
-    occurrence.provenance is Ok(provenance) else {
+    @checked.unit_import_cid_count(program, occurrence.stage) == Some(count) else {
     return false
   }
   if count == 0 {

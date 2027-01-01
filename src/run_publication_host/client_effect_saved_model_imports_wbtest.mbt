@@ -266,7 +266,7 @@ test "saved Model Scope reads only the direct Result name from two Unit imports"
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   assert_eq(client_infer_occurrence_result_import_bound(occurrence), 2)
   assert_eq(client_infer_occurrence_result_import_count(occurrence), 1)
-  let provenance = occurrence.provenance.unwrap()
+  let provenance = occurrence.input.provenance
   assert_true(
     effect_model_result_receiver(provenance, occurrence.task, 0)
     is OtherUnitInput,
@@ -321,7 +321,7 @@ test "saved Model Scope keeps the checked Result through an intervening Compute 
   let prepared = client_composed_infer_test_program(authored=Some(document))
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   assert_eq(client_infer_occurrence_result_import_count(occurrence), 0)
-  let provenance = occurrence.provenance.unwrap()
+  let provenance = occurrence.input.provenance
   assert_eq(provenance.result_import_ordinals().to_owned(), [0])
   assert_true(
     effect_model_result_receiver(provenance, occurrence.task, 0)
@@ -367,8 +367,8 @@ test "one Model Unit selects direct and predecessor Result imports by their orig
   }
   assert_eq(direct.stage, inherited.stage)
   assert_true(direct.task < inherited.task)
-  let direct_ports = direct.provenance.unwrap()
-  let inherited_ports = inherited.provenance.unwrap()
+  let direct_ports = direct.input.provenance
+  let inherited_ports = inherited.input.provenance
   assert_true(
     effect_model_result_receiver(direct_ports, direct.task, 1) is ModelPort,
   )

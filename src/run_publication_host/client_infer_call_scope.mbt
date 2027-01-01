@@ -871,10 +871,11 @@ fn infer_scope_expected_sources(
       )
       is Ok(Some(keyed)) &&
       @planning.keyed_source_evidence_facts(keyed.facts) is Some(right) &&
-      keyed.composed_model_input_slot() is Some(right_input) &&
+      @strategy_view.graph_checked_source_lookup_port(graph, keyed.check)
+      is Some(port) &&
       @pipeline.input_at(
         @lower.pipeline(@lower.bound_preparation(keyed.owner)),
-        right_input,
+        port.source_input,
       )
       is Some((right_name, _)) &&
       right_name != name else {
@@ -989,7 +990,7 @@ fn read_saved_infer_scope_result_inputs(
   let result_names : Set[String] = Set([])
   let ports : Set[String] = Set([])
   let direct : Set[String] = Set([])
-  guard occurrence.provenance is Ok(original) else { return Err(ForeignInput) }
+  let original = occurrence.input.provenance
   for port in original.result_imports() {
     ports.insert(port.interface.input_name)
     if port.receiver.consumer == occurrence.task {
@@ -1435,9 +1436,7 @@ pub fn restore_client_infer_call_scope(
   }
   let result_inputs = result_inputs.copy()
   let restored_names = Set([])
-  guard occurrence.provenance is Ok(provenance) else {
-    return Err(ForeignInput)
-  }
+  let provenance = occurrence.input.provenance
   for port in result_inputs {
     guard physical_equal(port.input, input) &&
       physical_equal(port.occurrence, occurrence) &&
@@ -1528,7 +1527,6 @@ fn infer_all_result_ports(
   count : Int32,
 ) -> Bool {
   count > 0 &&
-  occurrence.provenance is Ok(original) &&
-  original.result_import_ordinals().length() == count &&
-  original.non_result_inputs() == 0
+  occurrence.input.provenance.result_import_ordinals().length() == count &&
+  occurrence.input.provenance.non_result_inputs() == 0
 }

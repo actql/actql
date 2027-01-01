@@ -13,16 +13,12 @@ fn composed_local_sequence_matches(
     return false
   }
   let count = last + 1
-  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
-    return @input.client_selected_model_sequence_matches(occurrence, sequence)
-  }
-  if boundary_only {
-    return physical_equal(owner, @relation.generated_sequence_owner(sequence)) &&
-      @relation.generated_sequence_step_count(sequence) == 1 &&
-      @relation.generated_sequence_step_index_at(sequence, 0) == Some(step) &&
-      @relation.generated_sequence_step_at(sequence, 0)
-      is Some(@lower.InferBoundary(actual)) &&
-      actual == step
+  if @publication_host.client_infer_occurrence_operand_slot(occurrence)
+    is Some(_) ||
+    boundary_only {
+    return @publication_host.client_infer_boundary_sequence_matches(
+      occurrence, sequence,
+    )
   }
   if !physical_equal(owner, @relation.generated_sequence_owner(sequence)) ||
     @relation.generated_sequence_step_count(sequence) != count {

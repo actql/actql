@@ -59,6 +59,7 @@ pub fn issue_client_whole_model_unit_invocation(
   let unit = plan.occurrence.stage
   let program = @strategy.graph_program(compiled.owner.graph)
   let identity = prepared_client_identity(compiled.owner)
+  let provenance = plan.occurrence.input.provenance
   guard compiled.compilation is Tasks(_) &&
     physical_equal(call.owner, compiled.owner) &&
     physical_equal(call.plan, plan) &&
@@ -67,8 +68,7 @@ pub fn issue_client_whole_model_unit_invocation(
     identity.parameter_values_cid == request.parameter_values_cid &&
     @checked.unit_definition_cid(program, unit) is Some(unit_definition) &&
     @checked.unit_used_values_cid(program, unit) is Some(used_values) &&
-    @checked.unit_contracts_cid(program, unit) is Some(contracts) &&
-    plan.occurrence.provenance is Ok(provenance) else {
+    @checked.unit_contracts_cid(program, unit) is Some(contracts) else {
     return Err(ForeignCapturedInput)
   }
   let import_count = provenance.result_import_ordinals().length()

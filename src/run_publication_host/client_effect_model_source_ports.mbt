@@ -124,7 +124,7 @@ fn client_infer_checked_source_receiver(
     }
     return Some(DeclaredSource(name))
   }
-  guard occurrence.provenance is Ok(provenance) else { return None }
+  let provenance = occurrence.input.provenance
   let mut receiver = None
   for port in provenance.result_imports() {
     let interface = port.interface
