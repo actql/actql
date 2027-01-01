@@ -59,8 +59,9 @@ function projectFileStoreRows(count: 82 | 101 | 135 | 136 | 256, split: boolean,
     expectedFiles:Object.freeze(expected.map(file=>Object.freeze(file)))});
 }
 
-function projectFileStoreMembers(count: 1 | 2 | 17, input: 'rows' | 'empty' | 'prior-empty' = 'rows') {
-  const empty = input !== 'rows';
+function projectFileStoreMembers(count: 1 | 2 | 17, input: 'rows' | 'empty' | 'prior-empty' | 'prior-one' = 'rows') {
+  const empty = input === 'empty' || input === 'prior-empty';
+  const prior = input === 'prior-empty' || input === 'prior-one';
   const rows = empty ? [] : [{id: 1}];
   const body = empty ? '' : '{"id":1}\n';
   const files=Array.from({length:count},(_,index)=>({path:`member-${String(index).padStart(2,'0')}.jsonl`,body}));
@@ -73,9 +74,9 @@ function projectFileStoreMembers(count: 1 | 2 | 17, input: 'rows' | 'empty' | 'p
     bounds:{max_rows:1,max_bytes:32}},as:'attachment'};
   const source = {id:'source',inputs:{},steps:[seed,serialize],
     results:{content:{from:'attachment',fields:['name','content','media_type','size_bytes','row_count']}},effects};
-  const program={version:'actql/0.1',id:input === 'prior-empty' ? 'project-file-store-prior-empty-result'
+  const program={version:'actql/0.1',id:prior ? `project-file-store-${input}-result`
     : `project-file-store-${count}definitions-${empty ? 'empty-content' : 'one-row'}`,
-    stages:input === 'prior-empty' ? [
+    stages:prior ? [
       {id:'seed',inputs:{},steps:[seed],results:{rows:{from:'seed',fields:['id']}}},
       {...source,inputs:{prior:{result:{stage:'seed',result:'rows'}}},steps:[{...serialize,from:'prior'}]},
     ] : [source],
@@ -94,8 +95,9 @@ export function projectFileStoreEmptyContent() {
   return projectFileStoreMembers(1, 'empty');
 }
 
-export function projectFileStorePriorEmptyResult() {
-  return Object.freeze({...projectFileStoreMembers(1, 'prior-empty'), expectedPhysicalStop: 'confirmed' as const});
+export function projectFileStorePriorResult(rows: 0 | 1) {
+  return Object.freeze({...projectFileStoreMembers(1, rows === 0 ? 'prior-empty' : 'prior-one'),
+    expectedPhysicalStop: 'confirmed' as const});
 }
 
 export function projectFileStoreMembers2() {

@@ -406,24 +406,16 @@ fn prepare_bound_client_serialization_prefix(
 ) -> @execution.GeneratedSequence? {
   let graph = installed_managed_owner_graph(prepared)
   let step = @lower.serialization_step(barrier)
-  guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
-    physical_equal(owner, @lower.serialization_owner(barrier)) &&
-    @strategy.graph_task_interval(graph, task) is Some(interval) &&
-    interval.first <= step &&
-    step < interval.end &&
-    @pipeline.serialization_order_input(@lower.serialization_order(barrier))
-    is @pipeline.Step(source) &&
-    source >= 0 &&
-    source < step else {
+  guard @publication_host.client_serialization_original_input(
+      graph, task, barrier,
+    )
+    is Some((target, _)) else {
     return None
   }
-  let terminal = if @pipeline.serialization_sort(
-      @lower.serialization_checked(barrier),
-    )
-    is Some(_) {
-    step
-  } else {
-    source
+  let terminal = match target {
+    @pipeline.Step(source) if !@lower.serialization_requires_sort(barrier) =>
+      source
+    _ => step
   }
   let producer = match input {
     CheckedRelationPredecessor(step) => Some(step)

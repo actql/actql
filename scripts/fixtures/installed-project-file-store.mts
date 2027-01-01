@@ -14,7 +14,7 @@ import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSource
   from './native-local-adoption.mjs';
 import {
   projectCsvStoreInitialRefusal, projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2,
-  projectFileStoreOrdinaryCases, projectFileStorePriorEmptyResult, projectFileStoreReviewBoundary, projectFileStoreRows101,
+  projectFileStoreOrdinaryCases, projectFileStorePriorResult, projectFileStoreReviewBoundary, projectFileStoreRows101,
   projectFileStoreThreeCsvCases,
   projectFileStoreWideEnvironmentCases,
 } from './project-file-store-inventory-cases.mjs';
@@ -373,7 +373,7 @@ export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'initial-refusal'; boundary: 'rows' | 'bytes'} |
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases | typeof projectFileStoreWideEnvironmentCases>[number] |
-    ReturnType<typeof projectFileStorePriorEmptyResult> | ReturnType<typeof projectFileStoreThreeCsvCases>[number]} |
+    ReturnType<typeof projectFileStorePriorResult> | ReturnType<typeof projectFileStoreThreeCsvCases>[number]} |
   {kind: 'split-listing'; observeFirstFailure?: boolean} |
   {kind: 'review-boundary'; count: 135 | 136} |
   {kind: 'single-listing'; count: 82 | 101 | 256; publicationLimit?: '64-kib'} |

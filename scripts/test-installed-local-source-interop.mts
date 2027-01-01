@@ -25,7 +25,8 @@ import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fi
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
 import {projectFileStoreKeyedSource, projectFileStoreOrdinaryCases, projectFileStorePriorEmptyResult,
-  projectFileStoreSharedResultCases, projectFileStoreThreeCsvCases, projectFileStoreWideEnvironmentCases} from './fixtures/project-file-store-inventory-cases.mjs';
+  projectFileStorePriorResult, projectFileStoreSharedResultCases, projectFileStoreThreeCsvCases,
+  projectFileStoreWideEnvironmentCases} from './fixtures/project-file-store-inventory-cases.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
@@ -9314,19 +9315,22 @@ try {
       const cases = [
         ['INFER', () => checkProjectModelApproval('all', [], undefined,
           {entry, input: 'values', intermediates: 1, store: false, emptySeed: true})],
-        ['STORE', () => checkInstalledProjectFileStore({
-          artifact, consumer, platformPackage, cli, report, root: join(scratch.path, 'empty-result-store'),
-        }, {kind: 'ordinary', entry, authored: projectFileStorePriorEmptyResult()})],
+        ...([0, 1] as const).map(rows => [
+          `STORE (${rows} rows)`,
+          () => checkInstalledProjectFileStore({
+            artifact, consumer, platformPackage, cli, report, root: join(scratch.path, 'prior-result-store'),
+          }, {kind: 'ordinary', entry, authored: projectFileStorePriorResult(rows)}),
+        ] as const),
       ] as const;
       for (const [operation, check] of cases) {
         try {
           await check();
         } catch (cause) {
-          failures.push(new Error(`Empty Result to ${operation} (${entry})`, {cause}));
+          failures.push(new Error(`Prior Result to ${operation} (${entry})`, {cause}));
         }
       }
     }
-    if (failures.length) throw new AggregateError(failures, 'Installed empty Result consumer checks failed');
+    if (failures.length) throw new AggregateError(failures, 'Installed prior Result consumer checks failed');
   } else if (selection === '--project-file-store') {
     const root = join(scratch.path, 'project-file-store');
     const installed = {artifact, consumer, platformPackage, cli, report};

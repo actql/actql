@@ -5859,6 +5859,51 @@ test "Pure and Effect Content borrow the same checked Model relation port" {
 }
 
 ///|
+test "first Content operation borrows the checked Result without a Compute prefix" {
+  let (environment, _) = effect_model_plan_source()
+  let contracts = request_program_module_contracts()
+  let (values, fragment, ordered) = installed_sequence_bodies(contracts)
+  let preceding =
+    #|{"version":"actql/0.1","id":"first-content-operand","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":
+  let receiving =
+    #|},"as":"input"}],"results":{"rows":{"from":"input","fields":["id"]}}},{"id":"main","inputs":{"previous":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"previous","serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},
+  let output =
+    #|},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"file"},"id":"row_count","set":{"Name":{"field":"row_count"}}}}}}],"results":{"answer":{"from":{"stage":"main","result":"file"}}}}
+  for rows in ["[]", "[{\"id\":\"first\"}]"] {
+    for
+      ordering in [
+        "\"preserve_order\":true", "\"order_by\":[{\"id\":\"asc\",\"nulls\":\"last\"}]",
+      ] {
+      let prepared = @publication_host.prepare_client_effect_computation(
+        Unsubmitted,
+        preceding + rows + receiving + ordering + output,
+        Json,
+        environment,
+        None,
+        [],
+        @publication_host.client_standard_effect_computation_limits(),
+      ).unwrap()
+      let occurrences = @publication_host.prepared_client_effect_serialization_occurrences(
+        prepared,
+      )
+      assert_eq(occurrences.length(), 1)
+      let (task, step) = occurrences[0]
+      assert_eq(step, 0)
+      let prefix = prepare_client_effect_serialization_prefix(
+        prepared, task, step, contracts, values, fragment, ordered,
+      ).unwrap()
+      assert_eq(@execution.generated_sequence_step_count(prefix), 1)
+      let first = @execution.generated_sequence_step_at(prefix, 0)
+      if ordering == "\"preserve_order\":true" {
+        assert_true(first is Some(@lower.SerializationBoundary(0)))
+      } else {
+        assert_true(first is Some(@lower.RowStep(_)))
+      }
+    }
+  }
+}
+
+///|
 test "terminal Content follows the original Model selected from the complete Request" {
   let document =
     #|{"version":"actql/0.1","id":"terminal-dependent-model-content","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}},{"id":"main","inputs":{"items":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"items","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"original"}}},"as":"first"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"outcome"}}},"as":"second"},{"select":["outcome","value"],"as":"projected"},{"serialize":{"format":"jsonl","fields":["outcome","value"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}

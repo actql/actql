@@ -223,17 +223,26 @@ pub fn prepare_serialization_input_sequence(
         completed_producer=Some(index),
       )
     }
-    guard input is Step(terminal) else {
-      return Err(KernelFailure(barrier.step, InvalidKernelWiring))
+    return match input {
+      Step(terminal) => prepare_sequence_prefix(barrier.owner, terminal, limits)
+      Input(_) =>
+        prepare_sequence_for_task_interval(
+          barrier.owner,
+          barrier.step,
+          barrier.step + 1,
+          limits,
+        )
     }
-    return prepare_sequence_prefix(barrier.owner, terminal, limits)
   }
   prepare_sequence_count(
     barrier.owner,
     barrier.step + 1,
     limits,
     serialization_input=Some(barrier.step),
-    completed_producer=producer,
+    completed_producer=match input {
+      Input(_) if barrier.step > 0 => Some(barrier.step - 1)
+      _ => producer
+    },
   )
 }
 
