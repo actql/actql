@@ -66,9 +66,10 @@ fn saved_effect_result_import(
     client_effect_local_artifact_run_definition_cid(artifact) ==
     Some(@publication.publication_contract_identity(saved.definition)) &&
     effect_result_import(occurrence, import_index, artifact, manifest)
-    is Some((interface, _)) else {
+    is Some(port) else {
     return None
   }
+  let interface = port.interface
   let artifact_cid = client_effect_local_result_artifact_cid(artifact)
   guard saved.result_inputs.any(original => {
       original == (interface.input_name, artifact_cid, manifest.cid)
@@ -119,19 +120,22 @@ fn checked_result_import(
   producer_unit : Int32,
   unit_definition_cid : String,
   result_name : String,
-) -> @checked.BuiltResultInterface? {
+) -> @strategy_view.CheckedOperandResultImport? {
   let program = @strategy.graph_program(occurrence.owner.graph)
   guard producer_unit < occurrence.stage &&
-    client_infer_reached_result_interface(occurrence, import_index)
-    is Some(interface) &&
+    occurrence.input.provenance
+    .result_imports()
+    .iter()
+    .find_first(port => port.ordinal == import_index)
+    is Some(port) &&
     client_unit_result_import_at(program, occurrence.stage, import_index)
     is Some((original_unit, _)) &&
     original_unit == producer_unit &&
-    interface.producer_unit_definition_cid == unit_definition_cid &&
-    interface.result_name == result_name else {
+    port.interface.producer_unit_definition_cid == unit_definition_cid &&
+    port.interface.result_name == result_name else {
     return None
   }
-  Some(interface)
+  Some(port)
 }
 
 ///|
@@ -140,9 +144,9 @@ fn effect_result_import(
   import_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
   manifest : ClientEffectLocalManifest,
-) -> (@checked.BuiltResultInterface, @strategy.CapturedAnyResultBorrow)? {
+) -> @strategy_view.CheckedOperandResultImport? {
   let owner = artifact.invocation.owner
-  guard artifact.source is ResultSource(borrow, definition) &&
+  guard artifact.source is ResultSource(_, definition) &&
     checked_result_import(
       occurrence,
       import_index,
@@ -150,7 +154,7 @@ fn effect_result_import(
       definition.unit_definition_cid,
       definition.result_name,
     )
-    is Some(interface) &&
+    is Some(port) &&
     client_effect_local_artifact_matches_computation(artifact, owner) &&
     client_effect_local_manifest_matches(
       manifest,
@@ -161,7 +165,86 @@ fn effect_result_import(
     manifest.artifacts.any(original => physical_equal(original, artifact)) else {
     return None
   }
-  Some((interface, borrow))
+  Some(port)
+}
+
+///|
+priv enum ClientInferEffectResultLoan {
+  CheckedTask
+  FixedPrefix(
+    @execution.GeneratedSequence,
+    Array[(Int32, Int32, @execution.FixedRelationRead)],
+    @execution.CompletedSegmentInputs,
+  )
+}
+
+///|
+// The checked import identifies the producer Result port. The live Task
+// loan or the completed fixed prefix proves which view the Model received.
+fn client_infer_effect_result_input_lent(
+  occurrence : ClientInferOccurrence,
+  input : @execution.CompletedOutput,
+  port : @strategy_view.CheckedOperandResultImport,
+  artifact : ClientEffectLocalResultArtifact,
+  loan : ClientInferEffectResultLoan,
+) -> Bool {
+  let graph = occurrence.owner.graph
+  let provenance = occurrence.input.provenance
+  guard artifact.source is ResultSource(borrow, _) &&
+    @execution.completed_output_available(input) &&
+    physical_equal(
+      graph,
+      @strategy.checked_effect_computation_graph(
+        artifact.invocation.owner.graph,
+      ),
+    ) else {
+    return false
+  }
+  guard physical_equal(
+    port.port,
+    @execution.managed_result_occurrence_port(
+      @strategy.captured_any_result_borrow_occurrence(borrow),
+    ),
+  ) else {
+    return false
+  }
+  match loan {
+    CheckedTask =>
+      artifact.custody is AcquiredUnit(pin) &&
+      @strategy.captured_effect_local_unit_result_reaches_task(
+        pin,
+        borrow,
+        provenance,
+        port.edge_index,
+        occurrence.task,
+        input,
+        64,
+        @strategy.graph_data_count(graph),
+      )
+    FixedPrefix(sequence, bindings, completed) =>
+      physical_equal(
+        @execution.generated_sequence_owner(sequence),
+        occurrence.preparation,
+      ) &&
+      @execution.completed_output_matches_port(
+        input,
+        occurrence.preparation,
+        provenance.operand_target(),
+      ) &&
+      @strategy.captured_any_result_borrow_export_original_output(
+        borrow,
+        artifact.export_receipt,
+      )
+      is Some(original) &&
+      client_infer_result_input_slot(occurrence, port.interface) is Some(slot) &&
+      completed_result_import_matches(input, sequence, bindings, completed) &&
+      @execution.completed_segment_inputs_has_original_pipeline_input(
+        completed,
+        occurrence.preparation,
+        slot,
+        original,
+      )
+  }
 }
 
 ///|
@@ -181,40 +264,23 @@ pub fn prepare_client_infer_fixed_result_artifact_input(
   artifact : ClientEffectLocalResultArtifact,
   manifest : ClientEffectLocalManifest,
 ) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
-  let owner = artifact.invocation.owner
   guard client_infer_occurrence_matches_plan(occurrence, plan) &&
-    physical_equal(
-      occurrence.owner.graph,
-      @strategy.checked_effect_computation_graph(owner.graph),
-    ) &&
-    physical_equal(
-      @execution.generated_sequence_owner(sequence),
-      occurrence.preparation,
-    ) &&
-    client_infer_original_input_matches_output(occurrence, input) &&
     effect_result_import(occurrence, import_index, artifact, manifest)
-    is Some((interface, borrow)) &&
-    @strategy.captured_any_result_borrow_export_original_output(
-      borrow,
-      artifact.export_receipt,
-    )
-    is Some(original) &&
-    client_infer_result_input_slot(occurrence, interface) is Some(slot) &&
-    completed_result_import_matches(input, sequence, bindings, completed) &&
-    @execution.completed_segment_inputs_has_original_pipeline_input(
-      completed,
-      occurrence.preparation,
-      slot,
-      original,
-    ) &&
-    client_effect_local_artifact_matches_computation(artifact, owner) else {
+    is Some(port) &&
+    client_infer_effect_result_input_lent(
+      occurrence,
+      input,
+      port,
+      artifact,
+      FixedPrefix(sequence, bindings, completed),
+    ) else {
     return Err(ForeignInput)
   }
   Ok({
     occurrence,
     input,
     original: Effect(artifact, manifest),
-    interface,
+    interface: port.interface,
     restored_from: None,
   })
 }
@@ -230,42 +296,23 @@ pub fn prepare_client_infer_retained_effect_result_artifact_input(
   artifact : ClientEffectLocalResultArtifact,
   manifest : ClientEffectLocalManifest,
 ) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
-  let graph = occurrence.owner.graph
-  let original = occurrence.input.provenance
   guard client_infer_occurrence_matches_plan(occurrence, plan) &&
-    client_infer_original_input_matches_output(occurrence, input) &&
-    physical_equal(
-      graph,
-      @strategy.checked_effect_computation_graph(
-        artifact.invocation.owner.graph,
-      ),
-    ) &&
     effect_result_import(occurrence, import_index, artifact, manifest)
-    is Some((interface, borrow)) &&
-    artifact.custody is AcquiredUnit(pin) &&
-    original
-    .result_imports()
-    .iter()
-    .any(port => {
-      port.ordinal == import_index &&
-      @strategy.captured_effect_local_unit_result_reaches_task(
-        pin,
-        borrow,
-        original,
-        port.edge_index,
-        occurrence.task,
-        input,
-        64,
-        @strategy.graph_data_count(graph),
-      )
-    }) else {
+    is Some(port) &&
+    client_infer_effect_result_input_lent(
+      occurrence,
+      input,
+      port,
+      artifact,
+      CheckedTask,
+    ) else {
     return Err(ForeignInput)
   }
   Ok({
     occurrence,
     input,
     original: Effect(artifact, manifest),
-    interface,
+    interface: port.interface,
     restored_from: None,
   })
 }
@@ -288,11 +335,11 @@ fn whole_result_import_interface(
       artifact.source.unit_definition_cid,
       artifact.source.result_name,
     )
-    is Some(interface) &&
+    is Some(port) &&
     client_whole_local_result_manifest_matches(manifest, artifact) else {
     return None
   }
-  Some(interface)
+  Some(port.interface)
 }
 
 ///|
@@ -833,26 +880,44 @@ fn client_infer_input_receipt_matches(
   receipt : @execution.CompletedRelationExportReceipt,
   bindings : Array[ClientInferResultArtifactInput],
 ) -> Bool {
-  if client_infer_original_input_matches_output(occurrence, input) {
-    return @execution.completed_relation_export_matches_output(receipt, input)
-  }
-  guard client_infer_checked_receiving_edge(occurrence) is Some(edge) else {
+  guard @execution.completed_relation_export_matches_output(receipt, input) else {
     return false
   }
+  let provenance = occurrence.input.provenance
+  guard client_infer_checked_receiving_edge(occurrence) is Some(edge) &&
+    provenance
+    .result_imports()
+    .iter()
+    .find_first(port => port.edge_index == edge)
+    is Some(port) else {
+    return client_infer_original_input_matches_output(occurrence, input)
+  }
   bindings.any(binding => {
-    guard binding.original is Whole(_, _, original) &&
-      original.edge == edge &&
-      physical_equal(original.occurrence, occurrence) &&
-      @execution.producer_read_has_exact_output(original.read, input) &&
-      @execution.producer_read_matches_operation_input(
-        original.read,
-        occurrence.preparation,
-        occurrence.step,
-        0,
-      ) else {
+    if !physical_equal(binding.occurrence, occurrence) ||
+      !physical_equal(binding.input, input) ||
+      !physical_equal(binding.interface, port.interface) {
       return false
     }
-    client_infer_whole_result_reader_retained(original)
-  }) &&
-  @execution.completed_relation_export_matches_output(receipt, input)
+    match binding.original {
+      Effect(artifact, _) =>
+        client_infer_effect_result_input_lent(
+          occurrence,
+          input,
+          port,
+          artifact,
+          CheckedTask,
+        )
+      Whole(_, _, original) =>
+        original.edge == edge &&
+        physical_equal(original.occurrence, occurrence) &&
+        @execution.producer_read_has_exact_output(original.read, input) &&
+        @execution.producer_read_matches_operation_input(
+          original.read,
+          occurrence.preparation,
+          occurrence.step,
+          0,
+        ) &&
+        client_infer_whole_result_reader_retained(original)
+    }
+  })
 }
