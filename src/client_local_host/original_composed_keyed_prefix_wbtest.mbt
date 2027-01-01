@@ -3043,7 +3043,10 @@ async fn original_composed_keyed_consumer(
     let read = @query.captured_source_original_input_read(source).unwrap()
     let before = @resources.ledger_usage(ledger)
     let locator = @publication_host.start_client_keyed_file_locator(
-      lookup, request, source, read,
+      lookup,
+      request,
+      [source],
+      [Some(read)],
     ).unwrap()
     defer @publication_host.cancel_client_keyed_file_locator(locator)
     let mut found = None

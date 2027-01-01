@@ -387,7 +387,7 @@ async fn check_split_keyed_effect(
             -1,
           )
           let locator = match
-            start_client_composed_keyed_file_locator(
+            start_client_keyed_file_locator(
               lookup,
               selected,
               [first.2, second.2],

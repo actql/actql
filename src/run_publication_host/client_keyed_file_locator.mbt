@@ -6,12 +6,42 @@ struct ClientKeyedFileLocator {
   lookup : ClientKeyedLookupInput
   request : ClientKeyedRequest
   mut cursor : @query.CapturedFileLocator
-  listings : (
-    Array[@query.CapturedInputSource],
-    Array[@execution.SuppliedRelationRead?],
-  )?
+  listings : ClientKeyedFileListings?
   mut position : Int32
   mut located : String?
+}
+
+///|
+priv struct ClientKeyedFileListings {
+  original : ClientComposedKeyedOriginal
+  run : @strategy.CapturedDAG
+  decisions : @strategy_view.BoundSourceDecisions
+  left : ArrayView[Int32]
+  reads : Array[@execution.SuppliedRelationRead?]
+}
+
+///|
+fn ClientKeyedFileListings::at(
+  self : Self,
+  position : Int32,
+) -> (@query.CapturedInputSource, @execution.SuppliedRelationRead)? {
+  guard self.left.get(position).bind(index => self.decisions.at(index))
+    is Some(decision) &&
+    decision.direct_read_index() is Some(direct) else {
+    return None
+  }
+  // The Pure owner holds a compact left inventory. Effect owners retain the
+  // entire Direct inventory, so the bound Direct index identifies their slot.
+  let index = match self.original.origin {
+    SourceReadOrigin(_, _, _, _) => position
+    _ => direct
+  }
+  guard self.original.sources.get(index) is Some(source) &&
+    self.reads.get(index) is Some(Some(read)) &&
+    client_bound_direct_source_matches(self.run, decision, source) else {
+    return None
+  }
+  Some((source, read))
 }
 
 ///|
@@ -31,23 +61,6 @@ fn client_keyed_file_locator_available(
   !request.io_complete &&
   lookup.left.lookup_issue is None &&
   client_keyed_request_matches_acquisition(request, lookup.left.acquisition)
-}
-
-///|
-pub fn start_client_keyed_file_locator(
-  lookup : ClientKeyedLookupInput,
-  request : ClientKeyedRequest,
-  source : @query.CapturedInputSource,
-  read : @execution.SuppliedRelationRead,
-) -> Result[ClientKeyedFileLocator, ClientKeyedRequestIssue] {
-  prepare_client_keyed_file_locator(lookup, request, source, read).map(cursor => {
-    lookup,
-    request,
-    cursor,
-    listings: None,
-    position: 0,
-    located: None,
-  })
 }
 
 ///|
@@ -84,32 +97,69 @@ fn prepare_client_keyed_file_locator(
 }
 
 ///|
-pub fn start_client_composed_keyed_file_locator(
+pub fn start_client_keyed_file_locator(
   lookup : ClientKeyedLookupInput,
   request : ClientKeyedRequest,
   sources : Array[@query.CapturedInputSource],
   reads : Array[@execution.SuppliedRelationRead?],
 ) -> Result[ClientKeyedFileLocator, ClientKeyedRequestIssue] {
-  guard lookup.left.composed is Some(original) &&
-    client_keyed_file_locator_available(lookup, request) &&
-    sources.length() == original.sources.length() &&
+  guard client_keyed_file_locator_available(lookup, request) else {
+    return Err(Assembly("invalid_file_locator_request"))
+  }
+  guard lookup.left.composed is Some(original) else {
+    guard sources is [source] && reads is [Some(read)] else {
+      return Err(ForeignLeft)
+    }
+    return prepare_client_keyed_file_locator(lookup, request, source, read).map(cursor => {
+        lookup,
+        request,
+        cursor,
+        listings: None,
+        position: 0,
+        located: None,
+      },
+    )
+  }
+  guard sources.length() == original.sources.length() &&
     reads.length() == sources.length() &&
     client_composed_keyed_original_current(original) else {
     return Err(Assembly("invalid_file_locator_request"))
   }
   for index, source in sources {
-    if !physical_equal(source, original.sources[index]) || reads[index] is None {
+    if !physical_equal(source, original.sources[index]) {
       return Err(ForeignLeft)
     }
   }
-  guard sources.get(0) is Some(source) && reads[0] is Some(read) else {
+  let run = match original.origin {
+    SourceReadOrigin(_, run, _, _) => run
+    _ => {
+      guard original.host is Some(host) else { return Err(ForeignLeft) }
+      @strategy.captured_effect_run_dag(host)
+    }
+  }
+  // The bound key's left lineage, not the surrounding Unit, selects the
+  // original Reads. A split listing retains every member of that lineage.
+  guard bound_client_keyed_source_port(
+      original.keyed,
+      @strategy.captured_dag_graph(run),
+    )
+    is Some((acquisition, _, decisions)) &&
+    decisions.lookup_left_acquisitions(acquisition) is Some(left) else {
     return Err(ForeignLeft)
   }
+  let listings = ClientKeyedFileListings::{
+    original,
+    run,
+    decisions,
+    left,
+    reads,
+  }
+  guard listings.at(0) is Some((source, read)) else { return Err(ForeignLeft) }
   prepare_client_keyed_file_locator(lookup, request, source, read).map(cursor => {
     lookup,
     request,
     cursor,
-    listings: Some((sources, reads)),
+    listings: Some(listings),
     position: 0,
     located: None,
   })
@@ -165,16 +215,16 @@ pub fn advance_client_keyed_file_locator(
         Assembly("file_locator_unavailable"),
       )
   }
-  if cursor.listings is Some((sources, reads)) {
+  if cursor.listings is Some(listings) {
     cursor.position += 1
-    if cursor.position < sources.length() {
-      guard reads[cursor.position] is Some(read) else {
+    if cursor.position < listings.left.length() {
+      guard listings.at(cursor.position) is Some((source, read)) else {
         return Err(ForeignLeft)
       }
       return prepare_client_keyed_file_locator(
         cursor.lookup,
         cursor.request,
-        sources[cursor.position],
+        source,
         read,
       ).map(next => {
         cursor.cursor = next

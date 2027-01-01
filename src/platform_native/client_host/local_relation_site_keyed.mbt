@@ -1143,14 +1143,9 @@ async fn read_site_keyed_response(
     ledger,
     current,
     locate: async fn() noraise {
-      let selected = match (reads, sources) {
-        ([Some(read)], [source]) =>
-          @host.start_client_keyed_file_locator(lookup, request, source, read)
-        _ =>
-          @host.start_client_composed_keyed_file_locator(
-            lookup, request, sources, reads,
-          )
-      }
+      let selected = @host.start_client_keyed_file_locator(
+        lookup, request, sources, reads,
+      )
       guard selected is Ok(locator) else {
         return Err("OriginalKeyedLocatorUnavailable")
       }

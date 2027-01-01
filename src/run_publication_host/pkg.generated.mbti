@@ -4031,13 +4031,11 @@ pub fn[T] start_captured_original_managed_result_publication_export(@physical_st
 
 pub fn start_captured_result_publication_export(@physical_strategy_host.CapturedDAG, Int32, PublicationOutputExportLimits, converted_output? : @execution_relation.CompletedOutput, max_pins? : Int32) -> Result[CapturedClientResultTransformation, CapturedClientResultTransformationIssue]
 
-pub fn start_client_composed_keyed_file_locator(ClientKeyedLookupInput, ClientKeyedRequest, Array[@execution_query.CapturedInputSource], Array[@execution_relation.SuppliedRelationRead?]) -> Result[ClientKeyedFileLocator, ClientKeyedRequestIssue]
-
 pub fn start_client_effect_keyed_prefix_lookup_input(ClientEffectKeyedOriginal, ClientKeyedLeftRead, Int32, Int32, Int32) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue]
 
 pub fn start_client_keyed_declared_file_request_plan(ClientKeyedLookupInput, String, Int64, String) -> Result[Unit, ClientKeyedRequestIssue]
 
-pub fn start_client_keyed_file_locator(ClientKeyedLookupInput, ClientKeyedRequest, @execution_query.CapturedInputSource, @execution_relation.SuppliedRelationRead) -> Result[ClientKeyedFileLocator, ClientKeyedRequestIssue]
+pub fn start_client_keyed_file_locator(ClientKeyedLookupInput, ClientKeyedRequest, Array[@execution_query.CapturedInputSource], Array[@execution_relation.SuppliedRelationRead?]) -> Result[ClientKeyedFileLocator, ClientKeyedRequestIssue]
 
 pub fn start_client_keyed_lookup_input(ClientKeyedLeftRead, @physical_resources.Ledger, Int32, Int32) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue]
 

@@ -740,13 +740,15 @@ test "keyed file locator borrows exact original metadata under bounded lookup wo
   assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
   let before = client_keyed_lookup_input_work(lookup)
   assert_true(
-    start_client_keyed_file_locator(
-      lookup, request, foreign_source, foreign_read,
-    )
+    start_client_keyed_file_locator(lookup, request, [foreign_source], [
+      Some(foreign_read),
+    ])
     is Err(Assembly("invalid_file_locator_request")),
   )
   assert_eq(client_keyed_lookup_input_work(lookup), before)
-  let locator = start_client_keyed_file_locator(lookup, request, source, read).unwrap()
+  let locator = start_client_keyed_file_locator(lookup, request, [source], [
+    Some(read),
+  ]).unwrap()
   // Start, three columns, one resource row, two version units, version
   // completion, path borrow, and final completion each cost one unit.
   for _ in 0..<8 {
@@ -755,7 +757,9 @@ test "keyed file locator borrows exact original metadata under bounded lookup wo
   assert_eq(advance_client_keyed_file_locator(locator).unwrap(), Some(path))
   assert_eq(client_keyed_lookup_input_work(lookup), before + 10L)
   assert_eq(client_keyed_lookup_usage(lookup.left), (0L, 0L, 0L, 0L, 0L, 0L))
-  let pending = start_client_keyed_file_locator(lookup, request, source, read).unwrap()
+  let pending = start_client_keyed_file_locator(lookup, request, [source], [
+    Some(read),
+  ]).unwrap()
   assert_eq(advance_client_keyed_file_locator(pending).unwrap(), None)
   let before_close = client_keyed_lookup_input_work(lookup)
   @row_host.close_row_run(source_run.val.unwrap())
@@ -785,7 +789,9 @@ test "keyed file locator refuses missing path before send and releases its capac
   let (source, read) = keyed_work_original_listing(lookup)
   let request = keyed_work_request(lookup, 0)
   assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
-  let locator = start_client_keyed_file_locator(lookup, request, source, read).unwrap()
+  let locator = start_client_keyed_file_locator(lookup, request, [source], [
+    Some(read),
+  ]).unwrap()
   for _ in 0..<6 {
     assert_eq(advance_client_keyed_file_locator(locator).unwrap(), None)
   }
