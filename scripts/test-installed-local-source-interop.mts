@@ -284,13 +284,13 @@ const client = await open();
 async function observeFailedAcquisition(execution) {
   const state = await execution.status();
   assert.equal(state.status, 'failed');
-  const original = {ref: execution.ref, runId: state.run_id};
-  if (sourceProvider === undefined) return original;
   assert.equal(state.control?.physical_stop, 'confirmed');
   assert.equal(state.result_available, false);
+  assert.equal(typeof state.terminal_error?.code, 'string');
   await assert.rejects(execution.result('answer').all(), {code: 'ResultUnavailable'});
-  return {...original, physicalStop: state.control.physical_stop, resultAvailable: state.result_available,
-    terminalError: state.terminal_error?.code};
+  return {ref: execution.ref, runId: state.run_id, revision: state.revision,
+    physicalStop: state.control.physical_stop, resultAvailable: state.result_available,
+    terminalError: state.terminal_error};
 }
 let expectedPhysicalStarts = [];
 try {
@@ -1115,9 +1115,14 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
   for (const path of available) await rename(path, path + '.withheld');
   const observed = sdkCall('failed-run-status');
   assert.notEqual(observed.pid, submitPid);
-  const originalStatus: {ref: RunReference; runId: string} = JSON.parse(observed.stdout);
+  const originalStatus: {ref: RunReference; runId: string; revision: RunState['revision'];
+    physicalStop: 'confirmed'; resultAvailable: false; terminalError: RunState['terminal_error']} = JSON.parse(observed.stdout);
   if (failedReply !== undefined) assert.deepEqual(failedReply, originalStatus);
-  if (cliState) assert.equal(cliState.run_id, originalStatus.runId);
+  if (cliState) {
+    assert.equal(cliState.run_id, originalStatus.runId);
+    assert.equal(cliState.revision, originalStatus.revision);
+    assert.deepEqual(cliState.terminal_error, originalStatus.terminalError);
+  }
   assert.match(originalStatus.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
   assert.equal(typeof originalStatus.runId, 'string');
   const original = inspectFailedOriginal(journal);
@@ -1134,14 +1139,10 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
   const recovered = JSON.parse(cliReplay.stdout);
   assert.equal(recovered.run_id, originalStatus.runId);
   assert.equal(recovered.status, 'failed');
-  if (cliState) {
-    assert.equal(recovered.revision, cliState.revision);
-    assert.deepEqual(recovered.terminal_error, cliState.terminal_error);
-  }
-  if (delayedClose) {
-    assert.equal(recovered.control?.physical_stop, 'confirmed');
-    assert.equal(recovered.result_available, false);
-  }
+  assert.equal(recovered.revision, originalStatus.revision);
+  assert.deepEqual(recovered.terminal_error, originalStatus.terminalError);
+  assert.equal(recovered.control?.physical_stop, originalStatus.physicalStop);
+  assert.equal(recovered.result_available, originalStatus.resultAvailable);
   assert.deepEqual(inspectFailedOriginal(journal), original);
 }
 
