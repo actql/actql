@@ -10266,6 +10266,17 @@
       }
     },
     {
+      "requirement_id": "actql.language/normalization-journal.case-else-catalog-law",
+      "statement_sha256": "96e3f3e41c1f7a5e294c6a9abb579a0411ab365fc70f49909562f02d48f3bd4c",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "normalization-journal",
+        "kind": "prose"
+      }
+    },
+    {
       "requirement_id": "actql.language/normalization-journal.two-implementations-claiming-the-same-normalization-rule-catalog-and-check-evidence",
       "statement_sha256": "56bd0e40997dbe8d45c673dba7a69f3f9d3533e454e518802ffd169c20b49332",
       "status": "pending",

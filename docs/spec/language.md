@@ -10027,6 +10027,7 @@ bytes rather than switching to a current default.
 ../../spec/contracts/actql-effect-free-local-source-normalization-catalog.json# sha256:6ce13b0a83618ec8ccadb33c3ee5bf4ae12214a0ac16c1e0394b75e1eea78153
 ```
 
+<!-- requirement-block: normalization-journal.case-else-catalog-law -->
 An omitted CASE ELSE selects the following successor catalogue, which retains
 the original Source, Sort, Rename, and Drop rules. Its `expression.case_implicit_else`
 entry records the checked nullable result contract and NULL value. For a
