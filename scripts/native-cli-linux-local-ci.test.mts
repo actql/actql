@@ -73,8 +73,8 @@ test('manual shared Remote qualification selects only the existing Linux produce
   const installed = workflow.jobs['native-cli-installed'].steps.find(step => step.run?.includes('ci-native-cli-installed.mjs'))!;
   assert(backendSelection);
   for (const [event, backend] of [['pull_request', 'moonc-object'], ['push', 'moonc-object'],
-    ['schedule', 'c'], ['workflow_dispatch', 'c']]) {
-    assert.equal(evaluate(backendSelection, {event}), backend);
+    ['schedule', 'c'], ['workflow_dispatch', 'moonc-object']]) {
+    assert.equal(evaluate(backendSelection, {event, inputs: {}}), backend);
     assert.equal(evaluate(installed.env.NATIVE_CLI_COMPILER_BACKEND!, {event}), backend);
   }
   const diagnostic = {event: 'workflow_dispatch', inputs: {diagnostic_job: 'client-distribution'},
@@ -82,6 +82,7 @@ test('manual shared Remote qualification selects only the existing Linux produce
   assert.equal(evaluate(job.if, diagnostic), true);
   assert.equal(evaluate(workflow.jobs['native-cli-installed'].if, diagnostic), false);
   assert.equal(evaluate(backendSelection, diagnostic), 'moonc-object');
+  assert.equal(evaluate(backendSelection), 'c');
   const pack = job.steps.find(step => step.id === 'local_cohort')!;
   const consumer = job.steps.find(step => step.run?.includes('test-native-cli-release-install.mjs'))!;
   assert.equal(evaluate(consumer.if), true);

@@ -3301,7 +3301,7 @@ jobs:
       - name: Build normal CLI packages and exercise fresh installed consumers
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-          NATIVE_CLI_COMPILER_BACKEND: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'moonc-object' || 'c' }}
+          NATIVE_CLI_COMPILER_BACKEND: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'moonc-object' || 'c' }}
         run: >-
           node scripts/ci-native-cli-installed.mjs "${{ runner.temp }}/native-cli-installed"
           --compiler-backend "$NATIVE_CLI_COMPILER_BACKEND"
@@ -3493,7 +3493,7 @@ jobs:
         id: native-cli-production
         env:
           SHARED_REMOTE_LINUX: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux }}
-          NATIVE_CLI_COMPILER_BACKEND: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || inputs.diagnostic_job) && 'moonc-object' || 'c' }}
+          NATIVE_CLI_COMPILER_BACKEND: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || inputs.diagnostic_job || (github.event_name == 'workflow_dispatch' && !inputs.native_shared_remote_linux)) && 'moonc-object' || 'c' }}
         run: |
           output="$RUNNER_TEMP/native-cli-linux-local"
           http_member=(--model-http-preparation "$output/model-http/preparation.json")

@@ -55,14 +55,20 @@ Open that file directly if the client does not discover repository skills.
   packages, and targeted Node tests for SDK, adapters and scripts. Native-only
   or FFI changes need an explicitly selected matching-target diagnostic.
 - Do not default to full Core, all-target, proof, packed acceptance or performance
-  suites. Public-repository PRs run applicable hosted checks. Main integration
-  runs every six hours and can be started manually. Local and PR
-  review establish only the checks actually executed. Draft checks are
-  preparation only and never establish merge
-  or release evidence.
-- Use the existing bounded/nonzero-test wrappers. Preserve incremental `_build`;
-  do not edit, merge or switch a worktree while its gate runs, or run competing
-  gates there. `--allow-heavy` is not human approval.
+  suites. Once fixes are collected in the integration worktree, link the JS SDK
+  once and run the selected public SDK cases and JS tests together. Collect
+  every failure, then rerun the failed and affected cases after fixing them.
+  Rerun the complete selection before ordinary CI and the release rehearsal.
+  Start both at the same SHA and let both finish before starting a replacement.
+- Use the existing bounded/nonzero-test wrappers. Reuse a fixed worktree for
+  each contributor and one for integration. Preserve incremental `_build`
+  across candidates. Identify evidence by source SHA and artifact digest.
+  Do not edit, merge or switch a worktree while its build or tests run, or run
+  competing gates there. `--allow-heavy` is not human approval.
+- Ordinary CI uses `moonc-object` for the Linux CLI on pull requests, pushes
+  and ordinary manual runs. Scheduled CI and release rehearsals use the C
+  backend. Use the official distribution to judge release acceptance and
+  performance.
 - Report executed checks and unverified coverage separately. Read the CI result
   for the exact submitted SHA when publication is part of the requested task.
 

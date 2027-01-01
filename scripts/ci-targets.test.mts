@@ -1421,7 +1421,8 @@ test('targeted diagnostic dispatch schedules only the selected job and its produ
   for (const [event_name, diagnostic_job, expected] of [
     ['push', '', 'moonc-object'],
     ['pull_request', '', 'moonc-object'],
-    ['workflow_dispatch', '', 'c'],
+    ['schedule', '', 'c'],
+    ['workflow_dispatch', '', 'moonc-object'],
     ['workflow_dispatch', 'client-distribution', 'moonc-object'],
   ]) {
     assert.equal(runInNewContext(nativeBackend, {github: {event_name}, inputs: {diagnostic_job}}), expected);
