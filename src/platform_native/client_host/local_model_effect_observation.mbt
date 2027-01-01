@@ -43,26 +43,28 @@ fn NativeLocalFileEffectWork::completed_model_source_lookup(
 }
 
 ///|
-fn NativeLocalFileEffectWork::completed_effect_model_observation_sources(
-  self : Self,
+/// Read the full committed inventory only while the original HostRead is
+/// entered. The Request borrows the retained receipts after the snapshot returns.
+fn verify_effect_model_source_receipts_in_original_read(
   work : NativeClientMockModelWork,
-  run : @local.ClientInstalledManagedRun,
   graph : @strategy_view.CheckedDAG,
   count : Int32,
-  started : String,
-  completed : String,
-) -> Result[
-  Array[@publication.ModelSourceObservation],
-  NativeClientSourceWorkIssue,
-] raise NativeLocalDirectFileEffectIssue {
+) -> Unit raise Error {
   let required = terminal_model_source_receipt_requirements(graph)
-  guard required.length() == count else { return Err(FileWorkSourceBinding) }
+  guard required.length() == count else {
+    raise NativeLocalFileEffectModelIssue::Step(
+      "LocalOriginalModelObservationUnavailable",
+      NativeClientMockModelIssue::Start(FileWorkSourceBinding),
+    )
+  }
   match
     work.capture.with_original_journal_queries((host, queries) => {
       let reads = queries.access()
       queries.with_original_journal_snapshot(reads, () => {
         guard host.journal.retained(work.request, reads=Some(reads))
           is Ok(Some(record)) &&
+          @publication.publication_contract_identity(record.definition) ==
+          @publication.publication_contract_identity(work.definition) &&
           !record.cancellation_requested() else {
           return Err(Journal(CustodyLost))
         }
@@ -74,6 +76,20 @@ fn NativeLocalFileEffectWork::completed_effect_model_observation_sources(
     Ok(_) => ()
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
   }
+}
+
+///|
+fn NativeLocalFileEffectWork::completed_effect_model_observation_sources(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  graph : @strategy_view.CheckedDAG,
+  count : Int32,
+  started : String,
+  completed : String,
+) -> Result[
+  Array[@publication.ModelSourceObservation],
+  NativeClientSourceWorkIssue,
+] raise NativeLocalDirectFileEffectIssue {
   let scope = @host.client_request_authority_scope_cid(self.first.request)
   let mut refusal = None
   let sources = complete_native_model_observation_sources(
@@ -99,16 +115,18 @@ fn NativeLocalFileEffectWork::completed_effect_model_observation_sources(
 }
 
 ///|
-fn[ScopeIssue] prepare_effect_model_observation(
+fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_observation(
+  self : Self,
   journal : NativeLocalJournalCapture,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
+  run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
   works : Array[NativeClientMockModelWork],
   plans : Array[@host.ClientInferPlanGraph],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   generations~ : Array[@host.ClientSerializationGeneration],
-  completed_sources~ : Array[@publication.ModelSourceObservation],
+  sources : (@strategy_view.CheckedDAG, Int32, String),
 ) -> Unit raise Error {
   guard physical_equal(operation.receiver.capture, journal) &&
     physical_equal(work.capture, journal) &&
@@ -119,7 +137,26 @@ fn[ScopeIssue] prepare_effect_model_observation(
       ForeignOriginal,
     )
   }
+  let (graph, source_count, started) = sources
+  verify_effect_model_source_receipts_in_original_read(
+    work, graph, source_count,
+  )
   ports.with_request(journal, () => {
+    let completed_sources = match
+      self.completed_effect_model_observation_sources(
+        run,
+        graph,
+        source_count,
+        started,
+        (ports.clock)(),
+      ) {
+      Ok(value) => value
+      Err(issue) =>
+        raise NativeLocalFileEffectModelIssue::Step(
+          "LocalOriginalModelObservationUnavailable",
+          NativeClientMockModelIssue::Start(issue),
+        )
+    }
     match
       work.prepare_owned_model_run_observation(
         works,

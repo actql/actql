@@ -1895,7 +1895,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   guard models.last() is Some(observation_owner) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
-  let (plans, generations, completed_sources) = ports.with_request(journal, () => {
+  let (plans, generations, sources) = ports.with_request(journal, () => {
     guard self.effect_host is Some(_) &&
       self.effect_capture is Some(captured) &&
       observation_owner.managed_task_output is Some(held) &&
@@ -1975,41 +1975,26 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
         raise NativeLocalDirectFileEffectIssue::Evidence(Installed(cause))
       Err(_) => raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
-    let completed_sources = match
-      self.completed_effect_model_observation_sources(
-        observation_owner,
-        run,
-        graph,
-        source_count,
-        started,
-        (ports.clock)(),
-      ) {
-      Ok(value) => value
-      Err(issue) =>
-        raise NativeLocalFileEffectModelIssue::Step(
-          "LocalOriginalModelObservationUnavailable",
-          NativeClientMockModelIssue::Start(issue),
-        )
-    }
     (
       models.map(selected => selected.graph),
       match generation {
         Some(value) => [value]
         None => []
       },
-      completed_sources,
+      (graph, source_count, started),
     )
   })
-  prepare_effect_model_observation(
+  self.prepare_effect_model_observation(
     journal,
     operation,
     store,
+    run,
     observation_owner,
     models,
     plans,
     ports,
     generations~,
-    completed_sources~,
+    sources,
   )
   let model_unit = self.collect_local_effect_model_unit_observations(
     journal, observation_owner, models, ports,
