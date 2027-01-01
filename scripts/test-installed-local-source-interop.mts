@@ -7444,9 +7444,11 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               return {pids: [result.pid], rows: result.value.rows, revision: result.value.revision};
             }
             const original = savedRunState(journal, started.runId);
+            const startedAt = Date.now();
             const status = await native('status', started.runId, '--json');
+            const finishedAt = Date.now();
             const state: RunState = status.value;
-            assertSavedRunReread(journal, original, state, ['answer']);
+            assertSavedRunReread(journal, original, state, ['answer'], {startedAt, finishedAt});
             assert.deepEqual([state.run_id, state.status, state.control?.physical_stop,
               state.result_available, state.checkpoint], [started.runId, 'succeeded', 'confirmed', true, undefined]);
             const result = await native('result', started.runId, '--result', 'answer', '--format', 'jsonl');

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import type {RunState} from '../../packages/sdk/index.mjs';
+import {withoutObservationClock} from './run-revision-assertions.mjs';
 
 export function savedRunState(journal: string, runId: string): RunState {
   const database = new DatabaseSync(journal, {readOnly: true});
@@ -41,8 +42,18 @@ export function assertSourceAvailability(before: RunState, after: RunState, name
   }
 }
 
-export function assertSavedRunReread(journal: string, original: RunState, observed: RunState, names: readonly string[]) {
+export function assertSavedRunReread(journal: string, original: RunState, observed: RunState, names: readonly string[],
+  {startedAt, finishedAt}: {startedAt: number; finishedAt: number}) {
   const saved = savedRunState(journal, original.run_id);
-  assert.deepEqual(observed, saved, 'Cold status returns the stored original Run');
   assertSourceAvailability(original, saved, names, true);
+  const current = withoutObservationClock(observed, startedAt, finishedAt, names);
+  if (!original.result_available) {
+    assert.deepEqual(observed, saved, 'The first confirmed availability is the stored Run observation');
+    return;
+  }
+  assert.deepEqual(saved, original, 'A cold reread leaves the stored Run observation intact');
+  const savedAt = Date.parse(saved.updated_at);
+  assert(current.timestamp >= savedAt, 'The current observation is at least as recent as the saved original');
+  const durable = withoutObservationClock(saved, savedAt, savedAt, names);
+  assert.deepEqual(current.facts, durable.facts, 'Cold status keeps every published fact of the original Run');
 }

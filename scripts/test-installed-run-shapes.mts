@@ -19,6 +19,7 @@ import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest} from './fixtures/direct-model-physical.fixture.mjs';
 import {installedCaseNormalizationCases} from './fixtures/installed-case-normalization.fixture.mjs';
+import {readCommittedEffectReceipts} from './fixtures/committed-effect-approval.fixture.mjs';
 import {readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
 import {readJoinedModelLease} from './fixtures/installed-dependent-model.fixture.mjs';
 import {modelObservationPolicy} from './fixtures/native-file-model-effect-policy.mjs';
@@ -369,6 +370,7 @@ type Check = {outcome: string; report: {verdict: string; runnable: {verdict: str
 type Report = {name: string; phase: string; pids: Record<string, number>; requests: number; runId?: string;
   programSha256?: string; resultName?: string; normalizationJournalCid?: string;
   check?: Check['report']; failure?: unknown; lastState?: ReturnType<typeof terminal>; coldFailure?: unknown;
+  coldObservation?: {startedAt: number; finishedAt: number; storedAt: string; observedAt: string};
   storage?: ReturnType<typeof journalCounts>;
   failedModelApproval?: {before: ReturnType<typeof observeModelApproval>; after: ReturnType<typeof observeModelApproval>};
   namingControls?: {stopped: {ref: Ref; state: State}[]; revoked?: string};
@@ -646,16 +648,18 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     report.phase = 'complete';
   }
 
-  async function verifyStore() {
+  async function verifyStore(runDefinitionCid: string) {
     assert.equal(journalCounts(journal).client_effect_row_receipt, testCase.store ? 1 : 0);
     if (!testCase.store) return undefined;
+    const receipts = readCommittedEffectReceipts(project, runDefinitionCid);
+    assert.equal(receipts.length, 1);
     assert.deepEqual(await readdir(destination), ['one.jsonl']);
     const output = join(destination, 'one.jsonl');
     const contents = testCase.expectedStoreBody;
     assert(contents !== null);
     assert.equal(await readFile(output, 'utf8'), contents);
     const {ino, mtimeNs} = await stat(output, {bigint: true});
-    return {contents, ino, mtimeNs};
+    return {contents, ino, mtimeNs, receipts};
   }
 
   let pendingApproval: {ref: Ref; checkpointId: string; before: ReturnType<typeof observeModelApproval>} | undefined;
@@ -1067,7 +1071,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     assert.equal(beforeCold.client_model_call_settlements, testCase.expectedPosts.length);
     if ('resultName' in testCase) assert.equal(beforeCold.public_index, 1);
     const requestsBeforeCold = report.requests;
-    const originalStore = await verifyStore();
+    const originalStore = await verifyStore(ref.runDefinitionCid);
     const normalization = caseNormalizationSelected ? savedNormalizationReceipt(journal) : undefined;
     if (entry === 'cli') {
       rows = await nativeRows('first-published-result', state.run_id);
@@ -1075,8 +1079,13 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     }
     const cold = entry === 'cli' ? await (async () => {
       const original = 'resultName' in testCase ? savedRunState(journal, state.run_id) : undefined;
+      const startedAt = Date.now();
       const observed = await native('cold', 'status', state.run_id, '--json');
-      if (original) assertSavedRunReread(journal, original, observed, [resultName, ...additionalResultNames]);
+      const finishedAt = Date.now();
+      if (original) {
+        report.coldObservation = {startedAt, finishedAt, storedAt: original.updated_at, observedAt: observed.updated_at};
+        assertSavedRunReread(journal, original, observed, [resultName, ...additionalResultNames], {startedAt, finishedAt});
+      }
       return {state: observed, rows: await nativeRows('cold-result', state.run_id),
         namedRows: await nativeNamedRows('cold-result', state.run_id)};
     })() : await sdk(naming ? 'named-cold' : 'cold', 'cold');
@@ -1131,7 +1140,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.deepEqual(savedNormalizationReceipt(journal), normalization);
       report.normalizationJournalCid = normalization.cid;
     }
-    assert.deepEqual(await verifyStore(), originalStore);
+    assert.deepEqual(await verifyStore(ref.runDefinitionCid), originalStore);
     assert.equal(report.requests, testCase.expectedPosts.length);
     assert.ifError(peerError);
     report.storage = beforeCold;
