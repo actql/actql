@@ -56,6 +56,28 @@ fn LocalExplainDisclosure::require_current(
 }
 
 ///|
+fn LocalExplanationRead::require_current(
+  self : Self,
+  disclosure : LocalExplainDisclosure,
+) -> Unit raise ClientStop {
+  if self is ExplanationInstallation(original) && !original.context.current() {
+    stop("LocalCheckContextUnavailable")
+  }
+  disclosure.require_current()
+}
+
+///|
+fn[T] local_stop_static_source_plan_refusal() -> T raise ClientStop {
+  let issue = @local_host.NativeClientSubmittedPreparationIssue::RequestPreparation(
+    CheckedSourcePlanUnsupported,
+  )
+  guard issue.checked_plan_refusal() is Some((code, classification)) else {
+    local_stop_submitted_preparation(issue)
+  }
+  local_stop_recorded_preparation_refusal(code, classification)
+}
+
+///|
 fn LocalCommandPreparationOriginal::check_original_request(
   self : Self,
   host : @local_host.NativeLocalHostConnection,
@@ -263,7 +285,7 @@ fn LocalCommandPreparationOriginal::explain_static_request(
     ExplanationInstallation(original) =>
       (CommandJournalRead(original.capture), original.disclosure)
   }
-  let (kind, selected) = self.with_business_request_read(boundary, () => {
+  let borrowed = self.with_business_request_read(boundary, () => {
     let (environment, publication) = match read {
       ExplanationEnvironment(_, environment) => {
         let (publication, _) = @local_host.native_local_request_source_publication(
@@ -288,15 +310,20 @@ fn LocalCommandPreparationOriginal::explain_static_request(
       StaticDocumentCheck(issue) | StaticDocumentCompilation(issue) =>
         local_stop_submitted_preparation(@local_host.Request(issue))
     }
-    let selected = match
+    match
       @local_host.borrow_static_model_occurrences(parent, producer, kind, body => {
         business.request_body = body
       }) {
-      Ok(value) => value
+      Ok(value) => Some((kind, value))
+      Err(StaticRequest(RequestPreparation(CheckedSourcePlanUnsupported))) =>
+        None
       Err(issue) => stop(self.static_model_failure(issue))
     }
-    (kind, selected)
   })
+  guard borrowed is Some((kind, selected)) else {
+    read.require_current(disclosure)
+    local_stop_static_source_plan_refusal()
+  }
   let infers = if selected.0.is_empty() {
     []
   } else {
@@ -375,19 +402,8 @@ fn LocalCommandPreparationOriginal::explain_static_request(
       }
     })
   })
-  if read is ExplanationInstallation(original) && !original.context.current() {
-    stop("LocalCheckContextUnavailable")
-  }
-  disclosure.require_current()
-  guard report is Some(report) else {
-    let issue = @local_host.NativeClientSubmittedPreparationIssue::RequestPreparation(
-      CheckedSourcePlanUnsupported,
-    )
-    guard issue.checked_plan_refusal() is Some((code, classification)) else {
-      local_stop_submitted_preparation(issue)
-    }
-    local_stop_recorded_preparation_refusal(code, classification)
-  }
+  read.require_current(disclosure)
+  guard report is Some(report) else { local_stop_static_source_plan_refusal() }
   report
 }
 

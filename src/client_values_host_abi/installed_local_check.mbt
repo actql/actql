@@ -208,6 +208,17 @@ fn installed_plan_refusal(
 }
 
 ///|
+fn installed_static_source_plan_refusal_code() -> String {
+  let issue = @installed_host.NativeClientSubmittedPreparationIssue::RequestPreparation(
+    CheckedSourcePlanUnsupported,
+  )
+  issue
+  .checked_plan_refusal()
+  .map(problem => problem.0)
+  .unwrap_or("InvalidClientHostStaticExplanationView")
+}
+
+///|
 fn installed_static_read_request_issue(explanation : Bool) -> String {
   if explanation {
     "InvalidClientStaticExplanationRequest"
@@ -283,6 +294,7 @@ fn InstalledLocalCheckWork::prepare_static_model_graphs(
   parent : @client.ClientRequestPreparation[InstalledLocalCheckInput],
   input : InstalledLocalCheckInput,
   kind : @client.ClientRequestComputationKind,
+  explanation : Bool,
 ) -> Result[Array[@host.ClientInferPlanGraph], String] {
   let refused = "InvalidClientHostPlanView"
   let pending = "ClientDispatchCleanupPending"
@@ -292,6 +304,8 @@ fn InstalledLocalCheckWork::prepare_static_model_graphs(
     }) {
     Ok(value) => value
     Err(StaticReturn) => return Err(pending)
+    Err(StaticRequest(RequestPreparation(CheckedSourcePlanUnsupported))) if explanation =>
+      return Err(installed_static_source_plan_refusal_code())
     Err(_) => return Err(refused)
   }
   if selected.0.is_empty() {
@@ -479,7 +493,13 @@ fn InstalledLocalCheckWork::run(
     }
     let infers = match
       self.prepare_static_model_graphs(
-        original, journal, runtime, parent, input, kind,
+        original,
+        journal,
+        runtime,
+        parent,
+        input,
+        kind,
+        read.explanation,
       ) {
       Ok(graphs) => graphs
       Err("InvalidClientHostPlanView") if read.explanation =>
@@ -520,16 +540,8 @@ fn InstalledLocalCheckWork::run(
     ).map_err(issue => {
       match (presentation, issue) {
         (StaticPlan(_), _) => "InvalidClientHostPlanView"
-        (
-          StaticExplanation(_, _),
-          Preparation(CheckedSourcePlanUnsupported as cause),
-        ) =>
-          @installed_host.NativeClientSubmittedPreparationIssue::RequestPreparation(
-            cause,
-          )
-          .checked_plan_refusal()
-          .map(problem => problem.0)
-          .unwrap_or("InvalidClientHostStaticExplanationView")
+        (StaticExplanation(_, _), Preparation(CheckedSourcePlanUnsupported)) =>
+          installed_static_source_plan_refusal_code()
         (
           StaticExplanation(_, _),
           Encoding(_)
