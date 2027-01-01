@@ -1818,7 +1818,7 @@ jobs:
             "$consumer" "$platform" "$revision" "$duckdb" --project-csv-sets; then
             status=1
           fi
-          for shape in approval imports; do
+          for shape in approval imports settlement-cuts; do
             case_root="$scratch/shared-lookup-$shape"
             mkdir -p "$case_root"
             if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \
@@ -1826,6 +1826,19 @@ jobs:
               status=1
             fi
           done
+          for selection in empty-result-consumers project-shared-lookup-two-direct-inputs model-send-cancellation model-http-check-parity static-source-explanation project-file-model-approval; do
+            case_root="$scratch/$selection"
+            mkdir -p "$case_root"
+            if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \
+              "$consumer" "$platform" "$revision" "$duckdb" "--$selection"; then
+              status=1
+            fi
+          done
+          mkdir -p "$scratch/checkpointless-effect-recovery"
+          if ! TMPDIR="$scratch/checkpointless-effect-recovery" node scripts/test-installed-run-shapes.mjs \
+            "$consumer" "$platform" "$revision" --checkpointless-effect-recovery; then
+            status=1
+          fi
           exit "$status"
       - name: Retain installed Results and CSV operator receipts
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance-engine-results' }}
@@ -1836,6 +1849,7 @@ jobs:
             ${{ runner.temp }}/installed-engine-results/store-defaults.json
             ${{ runner.temp }}/installed-engine-results/*/actql-installed-source-interop-*/report.json
             ${{ runner.temp }}/installed-engine-results/csv-providers/actql-installed-run-shapes-*/report.json
+            ${{ runner.temp }}/installed-engine-results/checkpointless-effect-recovery/actql-installed-run-shapes-*/report.json
           if-no-files-found: error
           retention-days: 7
 
