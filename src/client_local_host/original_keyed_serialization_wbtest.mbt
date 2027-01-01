@@ -33,8 +33,11 @@ fn original_keyed_encode_whole(
     max_value_depth=32,
     max_frames=100,
   ).unwrap()
-  let input = @publication_host.bind_client_serialization_completed_input(
-    barrier, output, encoder,
+  let input = @publication_host.bind_client_serialization_input_read(
+    barrier,
+    @execution.prepare_serialization_input_read(barrier, output).unwrap(),
+    encoder,
+    None,
   ).unwrap()
   assert_eq(@publication_host.client_serialization_input_rows(input), 3)
   let bytes = StringBuilder()

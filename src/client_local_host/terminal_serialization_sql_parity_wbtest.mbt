@@ -118,10 +118,8 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
         let unavailable = @execution.restrict_completed_output(output, () => {
           false
         })
-        unavailable_rejected.val = @publication_host.bind_client_serialization_completed_input(
-            step.barrier,
-            unavailable,
-            step.encoder,
+        unavailable_rejected.val = @execution.prepare_serialization_input_read(
+            step.barrier, unavailable,
           )
           is Err(InputUnavailable)
         content.val = Some((step, demand))

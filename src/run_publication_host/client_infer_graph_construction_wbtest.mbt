@@ -338,11 +338,11 @@ fn assert_terminal_model_content_input_evidence(
     max_frames=20,
   ).unwrap()
   defer @publication.cancel_content_byte_encoder(encoder)
-  guard bind_client_serialization_completed_input(
+  guard bind_client_serialization_input_read(
       barrier,
-      sorted.unwrap(),
+      @execution.prepare_serialization_input_read(barrier, sorted.unwrap()).unwrap(),
       encoder,
-      producer=Some(producer),
+      Some(producer),
     )
     is Ok(input) else {
     fail("admit the sorted Model output for serialization")

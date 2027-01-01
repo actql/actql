@@ -629,21 +629,24 @@ fn measure_client_serialization_workspace(
     return None
   }
   size_measured_serialization_workspace(
-    barrier, output, limits, usage, measured_wire_nodes,
+    barrier,
+    @execution.completed_row_count(output),
+    limits,
+    usage,
+    measured_wire_nodes,
   )
 }
 
 ///|
 fn size_measured_serialization_workspace(
   barrier : @lower.PreparedSerialization,
-  output : @execution.CompletedOutput,
+  rows : Int32,
   limits : ClientSerializationWorkspaceLimits,
   usage : @execution.ValueUsage,
   measured_wire_nodes : Int64,
 ) -> ClientSerializationWorkspaceLimits? {
   let export_limits = limits.export_limits
   let values = export_limits.values
-  let rows = @execution.completed_row_count(output)
   let fields = @schema.field_count(
     @pipeline.serialization_input_schema(@lower.serialization_checked(barrier)),
   )

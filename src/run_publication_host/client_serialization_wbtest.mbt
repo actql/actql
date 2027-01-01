@@ -131,8 +131,11 @@ async test "Serialize the same way into one reused bounded byte buffer" {
       max_value_depth=10,
       max_frames=20,
     ).unwrap()
-    let input = bind_client_serialization_completed_input(
-      barrier, output, encoder,
+    let input = bind_client_serialization_input_read(
+      barrier,
+      @execution.prepare_serialization_input_read(barrier, output).unwrap(),
+      encoder,
+      None,
     ).unwrap()
     let received : Array[Byte] = []
     let chunks : Array[Int32] = []
@@ -323,12 +326,20 @@ test "Serialize whole input rejects partial completion skipped and repeated rows
       max_value_depth=10,
       max_frames=20,
     ).unwrap()
-    let input = bind_client_serialization_completed_input(
-      barrier, output, encoder,
+    let input = bind_client_serialization_input_read(
+      barrier,
+      @execution.prepare_serialization_input_read(barrier, output).unwrap(),
+      encoder,
+      None,
     ).unwrap()
     assert_eq(client_serialization_input_rows(input), 2)
     assert_true(
-      bind_client_serialization_completed_input(barrier, output, encoder)
+      bind_client_serialization_input_read(
+        barrier,
+        @execution.prepare_serialization_input_read(barrier, output).unwrap(),
+        encoder,
+        None,
+      )
       is Err(Encoding(ContentBusy)),
     )
     assert_eq(serialization_test_drain(encoder), "")
@@ -400,8 +411,11 @@ test "Serialize whole input binds typed empty completion and its lifetime" {
       max_value_depth=10,
       max_frames=20,
     ).unwrap()
-    let input = bind_client_serialization_completed_input(
-      barrier, borrow, encoder,
+    let input = bind_client_serialization_input_read(
+      barrier,
+      @execution.prepare_serialization_input_read(barrier, borrow).unwrap(),
+      encoder,
+      None,
     ).unwrap()
     assert_eq(client_serialization_input_rows(input), 0)
     assert_true(
@@ -437,7 +451,12 @@ test "Serialize whole input binds typed empty completion and its lifetime" {
     max_frames=20,
   ).unwrap()
   ignore(
-    bind_client_serialization_completed_input(barrier, output, encoder).unwrap(),
+    bind_client_serialization_input_read(
+      barrier,
+      @execution.prepare_serialization_input_read(barrier, output).unwrap(),
+      encoder,
+      None,
+    ).unwrap(),
   )
   assert_eq(serialization_test_drain(encoder), "")
   let complete = @publication.finish_content_bytes(encoder).unwrap()
@@ -463,14 +482,19 @@ test "Serialize whole input rejects foreign completion ceilings and unrealized s
     max_frames=20,
   ).unwrap()
   assert_true(
-    bind_client_serialization_completed_input(barrier, output, encoder)
+    bind_client_serialization_input_read(
+      barrier,
+      @execution.prepare_serialization_input_read(barrier, output).unwrap(),
+      encoder,
+      None,
+    )
     is Err(Encoding(ContentRowLimit)),
   )
   let other = serialization_fixture_barrier(
     serialization_preparation_test_program(),
   )
   assert_true(
-    bind_client_serialization_completed_input(other, output, encoder)
+    @execution.prepare_serialization_input_read(other, output)
     is Err(ForeignInput),
   )
   let ordered = serialization_fixture_barrier(
@@ -479,18 +503,8 @@ test "Serialize whole input rejects foreign completion ceilings and unrealized s
   let (ordered_active, ordered_output) = serialization_completed_test_input(
     ordered,
   )
-  let ordered_encoder = start_client_serialization_encoder(
-    ordered,
-    max_rows=2,
-    max_bytes=128,
-    max_value_nodes=100,
-    max_value_depth=10,
-    max_frames=20,
-  ).unwrap()
   assert_true(
-    bind_client_serialization_completed_input(
-      ordered, ordered_output, ordered_encoder,
-    )
+    @execution.prepare_serialization_input_read(ordered, ordered_output)
     is Err(InputOrderUnfulfilled),
   )
   let (other_active, other_output) = serialization_completed_test_input(barrier)
@@ -510,20 +524,20 @@ test "Serialize whole input rejects foreign completion ceilings and unrealized s
     max_frames=20,
   ).unwrap()
   assert_true(
-    bind_client_serialization_completed_input(
+    bind_client_serialization_input_read(
       barrier,
-      other_output,
+      @execution.prepare_serialization_input_read(barrier, other_output).unwrap(),
       encoder,
-      producer=Some(producer),
+      Some(producer),
     )
     is Err(ForeignInput),
   )
   assert_true(
-    bind_client_serialization_completed_input(
+    bind_client_serialization_input_read(
       barrier,
-      output,
+      @execution.prepare_serialization_input_read(barrier, output).unwrap(),
       encoder,
-      producer=Some(producer),
+      Some(producer),
     )
     is Ok(_),
   )
@@ -797,16 +811,12 @@ test "Serialize encoder uses finite Host ceilings without relaxing author guards
     max_value_depth=10,
     max_frames=20,
   ).unwrap()
-  assert_eq(serialization_test_drain(encoder), "")
-  start_client_serialization_completed_row(barrier, input, 0, encoder).unwrap()
-  assert_eq(serialization_test_drain(encoder), "{\"id\":2}\n")
+  let read = @execution.prepare_serialization_input_read(barrier, input).unwrap()
   assert_true(
-    start_client_serialization_completed_row(barrier, input, 1, encoder)
+    bind_client_serialization_input_read(barrier, read, encoder, None)
     is Err(Encoding(ContentRowLimit)),
   )
-  assert_true(
-    @publication.finish_content_bytes(encoder) is Err(ContentRowLimit),
-  )
+  assert_eq(@publication.content_byte_completed_rows(encoder), 0)
   let author_limited = start_client_serialization_encoder(
     barrier,
     max_rows=100,
@@ -815,11 +825,15 @@ test "Serialize encoder uses finite Host ceilings without relaxing author guards
     max_value_depth=10,
     max_frames=20,
   ).unwrap()
+  let input_rows = bind_client_serialization_input_read(
+    barrier,
+    read,
+    author_limited,
+    None,
+  ).unwrap()
   assert_eq(serialization_test_drain(author_limited), "")
   for row in 0..<2 {
-    start_client_serialization_completed_row(
-      barrier, input, row, author_limited,
-    ).unwrap()
+    start_client_serialization_input_row(input_rows, row).unwrap()
     ignore(serialization_test_drain(author_limited))
   }
   assert_eq(
@@ -847,10 +861,17 @@ test "Serialize borrows the exact executed prefix into the common byte encoder" 
     max_value_depth=10,
     max_frames=20,
   ).unwrap()
+  let read = @execution.prepare_serialization_input_read(barrier, input).unwrap()
+  let input_rows = bind_client_serialization_input_read(
+    barrier,
+    read,
+    encoder,
+    None,
+  ).unwrap()
   assert_eq(serialization_test_drain(encoder), "")
   let output = StringBuilder()
   for row in 0..<2 {
-    start_client_serialization_completed_row(barrier, input, row, encoder).unwrap()
+    start_client_serialization_input_row(input_rows, row).unwrap()
     output.write_string(serialization_test_drain(encoder))
   }
   assert_eq(output.to_string(), "{\"id\":2}\n{\"id\":1}\n")
@@ -866,12 +887,11 @@ test "Serialize borrows the exact executed prefix into the common byte encoder" 
     serialization_preparation_test_program(detour=true),
   )
   assert_true(
-    start_client_serialization_completed_row(other, input, 0, encoder)
+    bind_client_serialization_input_read(other, read, encoder, None)
     is Err(ForeignInput),
   )
   assert_true(
-    start_client_serialization_completed_row(barrier, input, 2, encoder)
-    is Err(InvalidRow),
+    start_client_serialization_input_row(input_rows, 2) is Err(InvalidRow),
   )
   let live = Ref(true)
   let restricted = @execution.restrict_completed_output(input, () => live.val)
@@ -883,8 +903,17 @@ test "Serialize borrows the exact executed prefix into the common byte encoder" 
     max_value_depth=10,
     max_frames=20,
   ).unwrap()
+  let restricted_read = @execution.prepare_serialization_input_read(
+    barrier, restricted,
+  ).unwrap()
+  let input_rows = bind_client_serialization_input_read(
+    barrier,
+    restricted_read,
+    encoder,
+    None,
+  ).unwrap()
   ignore(serialization_test_drain(encoder))
-  start_client_serialization_completed_row(barrier, restricted, 0, encoder).unwrap()
+  start_client_serialization_input_row(input_rows, 0).unwrap()
   ignore(@publication.advance_content_bytes(encoder, 1))
   live.val = false
   assert_true(

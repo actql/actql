@@ -722,11 +722,11 @@ fn original_observation_terminal_generation(
     max_value_depth=16,
     max_frames=64,
   ).unwrap()
-  let input = @publication_host.bind_client_serialization_completed_input(
+  let input = @publication_host.bind_client_serialization_input_read(
     barrier,
-    output,
+    @relation.prepare_serialization_input_read(barrier, output).unwrap(),
     encoder,
-    producer=Some(read),
+    Some(read),
   ).unwrap()
   assert_eq(@publication_host.client_serialization_input_rows(input), 1)
   for part in 0..<=1 {

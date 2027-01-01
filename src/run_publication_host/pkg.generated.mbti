@@ -411,8 +411,6 @@ pub fn bind_client_run_observation_plan(ClientRunObservationOriginals, ClientRun
 
 pub fn bind_client_saved_effect_target_authorization(@execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, @checkpoint_runtime.ResumedApproval, String, Array[@checkpoint_runtime.CheckpointRequirement]) -> Result[@execution_authorization.DispatchAuthorization, @execution_authorization.DispatchBindingIssue]
 
-pub fn bind_client_serialization_completed_input(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, @run_publication.ContentByteEncoder, producer? : @execution_relation.ProducerRead?) -> Result[ClientSerializationInput, @execution_relation.ClientSerializationInputIssue]
-
 pub fn bind_client_serialization_input_identity(ClientCompiledRun, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
 pub fn bind_client_serialization_input_read(@lowering_relation.PreparedSerialization, @execution_relation.SerializationInputRead, @run_publication.ContentByteEncoder, @execution_relation.ProducerRead?) -> Result[ClientSerializationInput, @execution_relation.ClientSerializationInputIssue]
@@ -4062,8 +4060,6 @@ pub fn start_client_original_keyed_lookup_input(ClientModelReadScope, ClientComp
 pub fn start_client_original_keyed_prefix_lookup(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition, @execution_query.CapturedInputSource, @execution_relation.CompletedOutput, @execution_relation.ProducerRead, @physical_resources.Reservation, Int32, Int32, Int32, Int32) -> Result[ClientOriginalKeyedPrefixLookup, ClientKeyedRequestIssue]
 
 pub fn start_client_result_transformation(ClientResultTransformation, @execution_relation.CompletedOutput, PublicationOutputExportLimits) -> Result[ClientResultTransformationPreparation, ClientResultTransformationIssue]
-
-pub fn start_client_serialization_completed_row(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, Int32, @run_publication.ContentByteEncoder) -> Result[Unit, @execution_relation.ClientSerializationInputIssue]
 
 pub fn start_client_serialization_encoder(@lowering_relation.PreparedSerialization, max_rows~ : Int32, max_bytes~ : Int32, max_value_nodes~ : Int32, max_value_depth~ : Int32, max_frames~ : Int32) -> Result[@run_publication.ContentByteEncoder, @run_publication.ContentSerializationIssue]
 

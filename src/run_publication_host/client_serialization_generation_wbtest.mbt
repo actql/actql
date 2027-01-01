@@ -161,11 +161,11 @@ test "Serialize generation closes exact compiled component policy ceilings and l
     max_value_depth=10,
     max_frames=20,
   ).unwrap()
-  let input = bind_client_serialization_completed_input(
+  let input = bind_client_serialization_input_read(
     barrier,
-    source,
+    @execution.prepare_serialization_input_read(barrier, source).unwrap(),
     encoder,
-    producer=Some(producer),
+    Some(producer),
   ).unwrap()
   let input_evidence = serialization_generation_test_input_evidence(run, input)
   let reference_limits : @values.ReferenceLimits = {
@@ -637,8 +637,11 @@ test "Content input Artifact stays inside the same closed evidence codec under a
     max_value_depth=10,
     max_frames=20,
   ).unwrap()
-  let input = bind_client_serialization_completed_input(
-    barrier, source, encoder,
+  let input = bind_client_serialization_input_read(
+    barrier,
+    @execution.prepare_serialization_input_read(barrier, source).unwrap(),
+    encoder,
+    None,
   ).unwrap()
   let original = serialization_generation_test_input_evidence(
     run,

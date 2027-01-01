@@ -1515,7 +1515,7 @@ pub fn prepare_serialization_consumer_segment(CompletedOutput, Int32, @lowering_
 
 pub fn prepare_serialization_infer_input_segment(CompletedOutput, Int32, @lowering_relation.SequenceLimits, Int32, Int32) -> GeneratedSequence?
 
-pub fn prepare_serialization_input_read(@lowering_relation.PreparedSerialization, CompletedOutput) -> SerializationInputRead?
+pub fn prepare_serialization_input_read(@lowering_relation.PreparedSerialization, CompletedOutput) -> Result[SerializationInputRead, ClientSerializationInputIssue]
 
 pub fn prepare_streamed_fixed_relation_measurement(Array[FixedRelationRead], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
 
@@ -1850,8 +1850,6 @@ pub fn start_completed_relation_identity_scan(CompletedOutput, Int32, ValueLimit
 pub fn start_completed_result_key_validation(@bounded_execution.Control, CompletedResultRelationExportPreparation, @relation_schema.Field, Int32, Int32, Int32) -> Result[CompletedResultKeyValidation, CompletedResultKeyIssue]
 
 pub fn start_completed_result_relation_export(CompletedOutput, ManagedResultOccurrence, CompletedResultViewLimits, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32) -> Result[CompletedResultRelationExportPreparation, CompletedExportIssue]
-
-pub fn start_completed_serialization_measure(CompletedOutput, ValueLimits) -> Result[CompletedSerializationMeasure, CaptureIssue]
 
 pub fn start_completed_table_input_relation_export(CompletedOutput, ManagedTableInputOccurrence, CompletedResultViewLimits, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32) -> Result[CompletedTableInputRelationExportPreparation, CompletedExportIssue]
 
@@ -3472,6 +3470,7 @@ pub(all) struct SequenceRunLimits {
 
 type SerializationInputRead
 pub fn SerializationInputRead::available(Self) -> Bool
+pub fn SerializationInputRead::cell(Self, Int32, Int32) -> Result[Value?, RelationPresenceIssue]
 pub fn SerializationInputRead::completion(Self) -> CompletionPreparation?
 pub fn SerializationInputRead::geometry_usage(Self, CompletedSerializationGeometry) -> (ValueUsage, Int64)?
 pub fn SerializationInputRead::identity_scan(Self, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32, Int32) -> Result[CompletedRelationIdentityScan, CompletedExportIssue]
@@ -3479,6 +3478,7 @@ pub fn SerializationInputRead::matches(Self, @lowering_relation.PreparedSerializ
 pub fn SerializationInputRead::measure(Self, ValueLimits) -> Result[CompletedSerializationMeasure, CaptureIssue]
 pub fn SerializationInputRead::output(Self) -> CompletedOutput
 pub fn SerializationInputRead::producer(Self) -> ProducerRead?
+pub fn SerializationInputRead::row_count(Self) -> Int32?
 
 pub(all) enum StoreIssue {
   InvalidState

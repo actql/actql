@@ -331,10 +331,14 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
     max_value_depth=100,
     max_frames=100,
   ).unwrap()
-  let input = @publication_host.bind_client_serialization_completed_input(
+  let input = @publication_host.bind_client_serialization_input_read(
     component.barrier,
-    completed.unwrap(),
+    @execution.prepare_serialization_input_read(
+      component.barrier,
+      completed.unwrap(),
+    ).unwrap(),
     encoder,
+    None,
   ).unwrap()
   assert_eq(@publication_host.client_serialization_input_rows(input), 2)
   assert_true(cleanup_client_serialization_prefix(prefix).unwrap())

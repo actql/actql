@@ -46,6 +46,14 @@ pub fn prepare_serialization_completion(
   input : CompletedOutput,
   barrier : @lower.PreparedSerialization,
 ) -> CompletionPreparation? {
+  checked_serialization_completion(input, barrier).to_option()
+}
+
+///|
+fn checked_serialization_completion(
+  input : CompletedOutput,
+  barrier : @lower.PreparedSerialization,
+) -> Result[CompletionPreparation, ClientSerializationInputIssue] {
   let owner = @lower.serialization_owner(barrier)
   let step = @lower.serialization_step(barrier)
   let original = input.completion
@@ -60,12 +68,19 @@ pub fn prepare_serialization_completion(
       @pipeline.serialization_order_input(@lower.serialization_order(barrier)),
     )
   }
-  guard !original.readmitted && exact_input else { return None }
-  serialization_completion_preparation(
-    original.contracts,
-    original.sequence,
-    barrier,
-  )
+  if !exact_input {
+    return Err(if sorted { InputOrderUnfulfilled } else { ForeignInput })
+  }
+  guard !original.readmitted else { return Err(ForeignInput) }
+  guard serialization_completion_preparation(
+      original.contracts,
+      original.sequence,
+      barrier,
+    )
+    is Some(preparation) else {
+    return Err(ForeignInput)
+  }
+  Ok(preparation)
 }
 
 ///|
@@ -75,6 +90,7 @@ struct SerializationInputRead {
   barrier : @lower.PreparedSerialization
   output : CompletedOutput
   producer : ProducerRead?
+  rows : CompletedExportRows?
   preparation : CompletionPreparation
 }
 
@@ -100,6 +116,11 @@ pub fn SerializationInputRead::available(self : Self) -> Bool {
 }
 
 ///|
+pub fn SerializationInputRead::row_count(self : Self) -> Int32? {
+  self.rows.map(rows => IndexedRows::row_count(rows))
+}
+
+///|
 pub fn SerializationInputRead::completion(
   self : Self,
 ) -> CompletionPreparation? {
@@ -120,11 +141,15 @@ pub fn SerializationInputRead::producer(self : Self) -> ProducerRead? {
 pub fn prepare_serialization_input_read(
   barrier : @lower.PreparedSerialization,
   input : CompletedOutput,
-) -> SerializationInputRead? {
-  prepare_serialization_completion(input, barrier).map(preparation => {
+) -> Result[SerializationInputRead, ClientSerializationInputIssue] {
+  if !completed_output_available(input) {
+    return Err(InputUnavailable)
+  }
+  checked_serialization_completion(input, barrier).map(preparation => {
     barrier,
     output: input,
     producer: None,
+    rows: input.table.map(_ => completed_output_export_rows(input)),
     preparation,
   })
 }
@@ -154,6 +179,7 @@ pub fn borrow_serialization_input_read(
     barrier,
     output: read.bound.output,
     producer: Some(read),
+    rows: serialization_producer_export_rows(read),
     preparation,
   })
 }
@@ -175,9 +201,49 @@ fn serialization_producer_export_rows(
 }
 
 ///|
+/// Read a checked coordinate of the same Relation used by the meter and the
+/// identity writer. An absent conditional value differs from NULL and failure.
+pub fn SerializationInputRead::cell(
+  self : Self,
+  row : Int32,
+  column : Int32,
+) -> Result[Value?, RelationPresenceIssue] {
+  if !self.available() {
+    return Err(Unavailable)
+  }
+  guard self.rows is Some(rows) else { return Err(InvalidLayout) }
+  serialization_export_cell(rows, row, column)
+}
+
+///|
+fn serialization_export_cell(
+  rows : CompletedExportRows,
+  row : Int32,
+  column : Int32,
+) -> Result[Value?, RelationPresenceIssue] {
+  guard row >= 0 &&
+    row < IndexedRows::row_count(rows) &&
+    column >= 0 &&
+    column < IndexedRows::row_width(rows, row) &&
+    @schema.field_at(rows.schema, column) is Some(field) else {
+    return Err(InvalidLayout)
+  }
+  if field.presence != @schema.Required &&
+    !completed_table_has_presence(rows.table) {
+    return Err(InvalidLayout)
+  }
+  if IndexedRows::cell_present(rows, row, column) {
+    Ok(Some(IndexedRows::read_cell(rows, row, column)))
+  } else if field.presence == @schema.Required {
+    Err(RequiredFieldMissing(column))
+  } else {
+    Ok(None)
+  }
+}
+
+///|
 struct CompletedSerializationMeasure {
-  source : CompletedOutput
-  producer : ProducerRead?
+  input : SerializationInputRead
   budget : ValueBudget
   workspace : RowWorkspace
   mut row : Int32
@@ -187,33 +253,14 @@ struct CompletedSerializationMeasure {
 }
 
 ///|
-/// Use the existing row-admission meter and the original completed Relation.
-/// No receiving reader or value copy is created for capacity observation.
-pub fn start_completed_serialization_measure(
-  output : CompletedOutput,
-  limits : ValueLimits,
-) -> Result[CompletedSerializationMeasure, CaptureIssue] {
-  start_serialization_measure(output, None, limits)
-}
-
-///|
 pub fn SerializationInputRead::measure(
   self : Self,
   limits : ValueLimits,
 ) -> Result[CompletedSerializationMeasure, CaptureIssue] {
-  start_serialization_measure(self.output, self.producer, limits)
-}
-
-///|
-fn start_serialization_measure(
-  output : CompletedOutput,
-  producer : ProducerRead?,
-  limits : ValueLimits,
-) -> Result[CompletedSerializationMeasure, CaptureIssue] {
-  if !completed_output_available(output) {
+  if !self.available() {
     return Err(ClosedCapture)
   }
-  guard output.table is Some(_) || output.representation is Some(_) else {
+  guard self.rows is Some(_) || self.output.representation is Some(_) else {
     return Err(NotRelationOutput)
   }
   let depth = limits.max_depth
@@ -221,8 +268,7 @@ fn start_serialization_measure(
     return Err(InvalidCaptureLimits)
   }
   value_budget(limits).map(budget => {
-    source: output,
-    producer,
+    input: self,
     budget,
     workspace: row_workspace(2 * depth + 4),
     row: 0,
@@ -234,8 +280,7 @@ fn start_serialization_measure(
 
 ///|
 struct CompletedSerializationGeometry {
-  source : CompletedOutput
-  producer : ProducerRead?
+  input : SerializationInputRead
   usage : ValueUsage
   wire_nodes : Int64
 }
@@ -245,7 +290,11 @@ pub fn completed_serialization_geometry_usage(
   geometry : CompletedSerializationGeometry,
   original : CompletedOutput,
 ) -> (ValueUsage, Int64)? {
-  serialization_geometry_usage(geometry, original, None)
+  let input = geometry.input
+  guard input.producer is None && physical_equal(input.output, original) else {
+    return None
+  }
+  input.geometry_usage(geometry)
 }
 
 ///|
@@ -253,23 +302,7 @@ pub fn SerializationInputRead::geometry_usage(
   self : Self,
   geometry : CompletedSerializationGeometry,
 ) -> (ValueUsage, Int64)? {
-  serialization_geometry_usage(geometry, self.output, self.producer)
-}
-
-///|
-fn serialization_geometry_usage(
-  geometry : CompletedSerializationGeometry,
-  original : CompletedOutput,
-  producer : ProducerRead?,
-) -> (ValueUsage, Int64)? {
-  let matches = match (geometry.producer, producer) {
-    (None, None) => true
-    (Some(expected), Some(actual)) => physical_equal(expected, actual)
-    _ => false
-  }
-  guard matches &&
-    physical_equal(geometry.source, original) &&
-    completed_output_available(original) else {
+  guard physical_equal(geometry.input, self) && self.available() else {
     return None
   }
   Some((geometry.usage, geometry.wire_nodes))
@@ -283,15 +316,15 @@ pub fn advance_completed_serialization_measure(
   cursor : CompletedSerializationMeasure,
   quantum : Int32,
 ) -> (Result[CompletedSerializationGeometry?, CaptureIssue], Int32) {
-  let source = cursor.source
+  let input = cursor.input
   let budget = cursor.budget
   if quantum <= 0 {
     return (Err(InvalidCaptureLimits), 0)
   }
-  if !completed_output_available(source) {
+  if !input.available() {
     return (Err(ClosedCapture), 0)
   }
-  if source.representation is Some(original) {
+  if input.output.representation is Some(original) {
     let usage = original.receipt.usage
     return (
       if usage.nodes > budget.limits.max_nodes ||
@@ -300,8 +333,7 @@ pub fn advance_completed_serialization_measure(
       } else {
         Ok(
           Some({
-            source,
-            producer: cursor.producer,
+            input,
             usage: { ..usage, work: 0, },
             wire_nodes: original.receipt.nodes.to_int64(),
           }),
@@ -310,12 +342,9 @@ pub fn advance_completed_serialization_measure(
       0,
     )
   }
-  let table = source.table.unwrap()
-  let names = RelationRows::field_names(table)
-  let columns = cursor.producer
-    .map(read => @schema.field_count(read.schema))
-    .unwrap_or(names.length())
-  let rows = IndexedRows::row_count(table)
+  guard input.rows is Some(view) else { return (Err(NotRelationOutput), 0) }
+  let columns = IndexedRows::column_count(view)
+  let rows = IndexedRows::row_count(view)
   let mut used = 0
   while used < quantum && cursor.row < rows {
     used += 1
@@ -329,13 +358,7 @@ pub fn advance_completed_serialization_measure(
       cursor.row += 1
       cursor.column = -1
     } else if cursor.name_position is Some(position) {
-      let name = match cursor.producer {
-        None => names[cursor.column]
-        Some(read) =>
-          @schema.reference_name(
-            @schema.field_at(read.schema, cursor.column).unwrap().name,
-          )
-      }
+      let name = view.names[cursor.column]
       guard charge_stepped_measure_text(name, position, budget) is Some(next) else {
         return (Err(CaptureLimit), used)
       }
@@ -346,23 +369,19 @@ pub fn advance_completed_serialization_measure(
       }
     } else {
       if cursor.cell is None {
-        let column = match cursor.producer {
-          None => cursor.column
-          Some(read) => read.columns[cursor.column]
-        }
-        let row = IndexedRow::{ table, row: cursor.row, }
-        if !RowValues::value_present(row, column) {
-          if !charge_node(budget, 2) {
-            return (Err(CaptureLimit), used)
+        match serialization_export_cell(view, cursor.row, cursor.column) {
+          Ok(Some(cell)) =>
+            cursor.cell = start_stepped_measure_result(cell, cursor.workspace)
+          Ok(None) => {
+            if !charge_node(budget, 2) {
+              return (Err(CaptureLimit), used)
+            }
+            cursor.column += 1
+            cursor.name_position = Some(0)
+            continue
           }
-          cursor.column += 1
-          cursor.name_position = Some(0)
-          continue
+          Err(_) => return (Err(NotRelationOutput), used)
         }
-        cursor.cell = start_stepped_measure_result(
-          RowValues::value_at(row, column),
-          cursor.workspace,
-        )
       }
       guard cursor.cell is Some(cell) else { return (Err(CaptureLimit), used) }
       match advance_stepped_measure_result(cell, budget) {
@@ -377,15 +396,14 @@ pub fn advance_completed_serialization_measure(
       }
     }
   }
-  if !completed_output_available(source) {
+  if !input.available() {
     return (Err(ClosedCapture), used)
   }
   (
     if cursor.row == rows {
       Ok(
         Some({
-          source,
-          producer: cursor.producer,
+          input,
           usage: {
             nodes: budget.nodes,
             text_bytes: budget.text,

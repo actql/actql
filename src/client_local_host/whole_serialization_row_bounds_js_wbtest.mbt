@@ -198,10 +198,11 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
       max_value_depth=16,
       max_frames=100,
     ).unwrap()
-    let encoding = @publication_host.bind_client_serialization_completed_input(
+    let encoding = @publication_host.bind_client_serialization_input_read(
       component.barrier,
-      completion,
+      @execution.prepare_serialization_input_read(component.barrier, completion).unwrap(),
       encoder,
+      None,
     )
     if count == 50 {
       let input = encoding.unwrap()
@@ -504,10 +505,11 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
     max_value_depth=demand.limits.generation_depth,
     max_frames=demand.limits.generation_frames,
   ).unwrap()
-  let output = @publication_host.bind_client_serialization_completed_input(
+  let output = @publication_host.bind_client_serialization_input_read(
     component.barrier,
-    completed,
+    @execution.prepare_serialization_input_read(component.barrier, completed).unwrap(),
     encoder,
+    None,
   ).unwrap()
   assert_whole_unpivot_jsonl(output, 51)
   assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
@@ -573,10 +575,11 @@ async fn assert_whole_lag_serialization(
     max_value_depth=demand.limits.generation_depth,
     max_frames=demand.limits.generation_frames,
   ).unwrap()
-  let output = @publication_host.bind_client_serialization_completed_input(
+  let output = @publication_host.bind_client_serialization_input_read(
     component.barrier,
-    completed,
+    @execution.prepare_serialization_input_read(component.barrier, completed).unwrap(),
     encoder,
+    None,
   ).unwrap()
   let wire : Array[Byte] = []
   let (written, _) : (
@@ -1192,10 +1195,11 @@ async test "Whole Serialization keeps three checked upstream results on their or
     max_value_depth=16,
     max_frames=100,
   ).unwrap()
-  let input = @publication_host.bind_client_serialization_completed_input(
+  let input = @publication_host.bind_client_serialization_input_read(
     component.barrier,
-    completed,
+    @execution.prepare_serialization_input_read(component.barrier, completed).unwrap(),
     encoder,
+    None,
   ).unwrap()
   let bytes : Array[Byte] = []
   let (written, _) : (

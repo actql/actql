@@ -143,14 +143,16 @@ pub fn SerializationInputRead::identity_scan(
   max_work : Int32,
   max_workspace_slots : Int32,
 ) -> Result[CompletedRelationIdentityScan, CompletedExportIssue] {
-  let view = match self.producer {
-    None => None
-    Some(read) => {
-      guard serialization_producer_export_rows(read) is Some(view) else {
-        return Err(NotCellRepresentation)
-      }
-      Some(view)
-    }
+  if !self.available() {
+    return Err(Unavailable)
+  }
+  guard self.rows is Some(view) else { return Err(NotCellRepresentation) }
+  if self.producer is None &&
+    !admitted_relation_output_target(
+      @lower.sequence_owner(self.output.completion.sequence),
+      self.output.target,
+    ) {
+    return Err(InvalidTarget)
   }
   start_completed_relation_identity_scan_owned(
     self.output,
@@ -165,7 +167,7 @@ pub fn SerializationInputRead::identity_scan(
     false,
     None,
     None,
-    view,
+    Some(view),
   )
 }
 

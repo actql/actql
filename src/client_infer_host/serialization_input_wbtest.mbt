@@ -143,10 +143,11 @@ fn serialized_infer_fixture_output(
     max_value_depth=10,
     max_frames=20,
   ).unwrap()
-  let input = @publication_host.bind_client_serialization_completed_input(
+  let input = @publication_host.bind_client_serialization_input_read(
     barrier,
-    source.unwrap(),
+    @relation.prepare_serialization_input_read(barrier, source.unwrap()).unwrap(),
     encoder,
+    None,
   ).unwrap()
   let bytes = StringBuilder()
   for phase in 0..<3 {

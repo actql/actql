@@ -1451,10 +1451,11 @@ async test "the original mixed VALUES and File Result retains both original inpu
     max_value_depth=demand.limits.generation_depth,
     max_frames=demand.limits.generation_frames,
   ).unwrap()
-  let bound = @publication_host.bind_client_serialization_completed_input(
+  let bound = @publication_host.bind_client_serialization_input_read(
     graph.barrier,
-    completed,
+    @execution.prepare_serialization_input_read(graph.barrier, completed).unwrap(),
     encoder,
+    None,
   ).unwrap()
   let body : Array[Byte] = []
   let (written, _) : (

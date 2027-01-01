@@ -6042,6 +6042,7 @@ test "first Content operation borrows the checked Result without a Compute prefi
         }
         assert_true(borrowed.completion() is None)
         assert_false(borrowed.available())
+        assert_true(borrowed.cell(0, 0) is Err(Unavailable))
         assert_true(@execution.completed_output_available(original))
         assert_true(
           @execution.borrow_serialization_input_read(barrier, read, prefix)

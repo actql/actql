@@ -428,11 +428,11 @@ fn advance_client_content_measurement(
         work,
       )
   }
-  let output = original.output()
   guard original.geometry_usage(geometry) is Some((usage, wires)) &&
+    original.row_count() is Some(rows) &&
     size_measured_serialization_workspace(
       active.barrier,
-      output,
+      rows,
       active.workspace,
       usage,
       wires,
@@ -443,7 +443,7 @@ fn advance_client_content_measurement(
     @execution.fund_generated_serialization_workspace(
       active.sequence,
       additional,
-      () => @execution.completed_output_available(output),
+      () => original.available(),
     ) else {
     return fail_client_content_step(active, @connector.InvalidLimits, work)
   }
@@ -562,7 +562,7 @@ fn advance_client_content_step(
                 @execution.prepare_serialization_input_read(
                   active.barrier,
                   output,
-                )
+                ).to_option()
             }
             guard input is Some(original) &&
               original.measure(active.workspace.export_limits.values)

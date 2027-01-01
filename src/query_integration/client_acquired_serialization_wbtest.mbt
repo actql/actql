@@ -250,8 +250,11 @@ fn acquired_serialization_generation_fixture(
     max_value_depth=10,
     max_frames=100,
   ).unwrap()
-  let input = @publication_host.bind_client_serialization_completed_input(
-    barrier, output, encoder,
+  let input = @publication_host.bind_client_serialization_input_read(
+    barrier,
+    @execution.prepare_serialization_input_read(barrier, output).unwrap(),
+    encoder,
+    None,
   ).unwrap()
   let component = (if infer {
     @publication_host.issue_prepared_client_acquired_serialization_plan_component
