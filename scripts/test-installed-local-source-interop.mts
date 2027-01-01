@@ -2496,9 +2496,14 @@ async function checkProjectCheckEnvironment() {
   for (const phase of ['before', 'after'] as const) {
     if (phase === 'after') {
       const {connectors} = projectCsvBindingInputs({local: ['payments']});
+      const local = connectors.connections.local!;
+      const payments = local.tables.payments!;
+      const bindings = {...connectors, connections: {local: {...local, tables: {
+        payments: {...payments, columns: {...payments.columns, amount: 'string'}},
+      }}}};
       await mkdir(join(project, 'data'), {recursive: true});
       await writeFile(join(project, 'data', 'payments.csv'), 'id,customer_id,region,amount\nP1,C1,east,10\nP2,C2,west,20\n');
-      await writeFile(join(project, 'connectors.json'), canonicalText(connectors));
+      await writeFile(join(project, 'connectors.json'), canonicalText(bindings));
       child([cli, 'adopt', '--json'], project, env, 'project-check-environment-adopt');
     }
     for (const test of phase === 'before' ? cases : [...cases, fileCase]) {
