@@ -1524,10 +1524,6 @@ test "Native finite Store profile retains explicit and legacy object quotas" {
     "/operator/native-store-policy", "/product/sqlite.dylib", "/product/crypto.dylib",
     "2026-11-09T00:00:00.000Z", assets,
   ).unwrap()
-  let legacy = @run_host.client_local_product_originals(
-    "/operator/native-store-policy", "/product/sqlite.dylib", "/product/crypto.dylib",
-    "2026-11-09T00:00:00.000Z", assets,
-  ).unwrap()
   let run_bytes = fn(values : Array[(String, Bytes)]) -> Bytes {
     values.iter().find_first(pair => pair.0 == "run.json").unwrap().1
   }
@@ -1536,10 +1532,11 @@ test "Native finite Store profile retains explicit and legacy object quotas" {
       _ => abort("invalid Store policy bytes")
     }
   }
-  let original = local_command_run_installation_original(
-    "run.json",
-    text(run_bytes(legacy)),
+  let legacy = text(run_bytes(finite)).replace(
+    old="\"store_objects\":100000",
+    new="\"store_objects\":8",
   )
+  let original = local_command_run_installation_original("run.json", legacy)
   let selected = local_run_installation(text(run_bytes(finite)))
   assert_eq(selected.store_objects, 100000L)
   // The byte/item/Result ceilings are independent of the object inventory.
@@ -1548,17 +1545,22 @@ test "Native finite Store profile retains explicit and legacy object quotas" {
   assert_eq(selected.result_payload_bytes, 536870912L)
   assert_eq(original.installation.store_objects, 8L)
   assert_eq(
-    original.select("run.json", run_bytes(legacy)).unwrap().store_objects,
+    original.select("run.json", @utf8.encode(legacy)).unwrap().store_objects,
     8L,
   )
   assert_true(original.select("run.json", run_bytes(finite)) is None)
-  // No default Store selection rewrites the packaged Environment or policy.
-  for name in ["environment.json", "store.json"] {
-    assert_eq(
-      finite.iter().find_first(pair => pair.0 == name).unwrap().1,
-      legacy.iter().find_first(pair => pair.0 == name).unwrap().1,
-    )
-  }
+  assert_eq(
+    original.installation.store_capacity_bytes,
+    selected.store_capacity_bytes,
+  )
+  assert_eq(
+    original.installation.store_record_bytes,
+    selected.store_record_bytes,
+  )
+  assert_eq(
+    original.installation.result_payload_bytes,
+    selected.result_payload_bytes,
+  )
 }
 
 ///|

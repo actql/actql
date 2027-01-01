@@ -6,9 +6,6 @@ fn retained_holder_upload_original_review(
   journal_path : String,
   store : @store.Store,
   publication : @effect_provider.NativeResidentEffectReviewPublication,
-  context : @resident.ResidentEffectReviewInputContext,
-  journal : @dispatch_journal.Journal,
-  authority : String,
 ) -> Unit raise {
   let required = name => @env.get_env_var(name).unwrap()
   let http = @http.load_library(required("ACTQL_TEST_NATIVE_HTTP_LIBRARY")).unwrap()
@@ -164,97 +161,30 @@ fn retained_holder_upload_original_review(
     @remote.remote_effect_checkpoint_report_identity(after_report),
     @remote.remote_effect_checkpoint_report_identity(before_report),
   )
-  // Readback uses the genuine original consumer context, not the live Review
-  // factory. Its original Accepted report performs no additional report send;
-  // only the same confirmed review bytes are retried through the same uploader.
+  // Retry the confirmed original upload through the same live review and
+  // typed report ACK. The initial, before-send, after-save and final fences
+  // differ in where they can stop disclosure or return success.
   let before_restore = store.capacity_usage().unwrap().reserved_bytes
   let restore_upload = authorize => {
-    @effect_provider.upload_native_resident_original_review_projection(
-      context,
-      journal,
-      store,
-      authority,
-      publication.crypto,
-      publication.key,
-      publication.limits,
-      client,
-      report_url,
-      url,
-      authorize,
-    )
+    work.upload_review_projection(client, report_url, url, authorize)
   }
   assert_true(
-    restore_upload(() => false) is Err(OriginalReview(EvidenceDenied)),
+    restore_upload(() => false) is Err(Review(Retention(EvidenceDenied))),
   )
-  assert_true(
-    @effect_provider.upload_native_resident_original_review_projection(
-      context,
-      journal,
-      store,
-      retained_compute_cid("f"),
-      publication.crypto,
-      publication.key,
-      publication.limits,
-      client,
-      report_url,
-      url,
-      () => true,
+  for boundary in [5, 10, 11, 15] {
+    let reads = Ref(0)
+    assert_true(
+      restore_upload(() => {
+        reads.val += 1
+        reads.val < boundary
+      })
+      is Err(Review(Retention(EvidenceDenied))),
     )
-    is Err(OriginalReview(Store(StateCollision))),
-  )
-  let original_reads = Ref(0)
-  assert_true(
-    restore_upload(() => {
-      original_reads.val += 1
-      original_reads.val < 5
-    })
-    is Err(OriginalReview(EvidenceDenied)),
-  )
-  assert_eq(original_reads.val, 5)
-  // Both original reads allow, but current permission fails after the journal
-  // confirmation and prepared body, immediately before the artifact send.
-  let send_reads = Ref(0)
-  assert_true(
-    restore_upload(() => {
-      send_reads.val += 1
-      send_reads.val < 8
-    })
-    is Err(OriginalReview(EvidenceDenied)),
-  )
-  assert_eq(send_reads.val, 8)
-  // Artifact save can outlive disclosure authority. Keep its original report
-  // and bytes, but do not turn remote success into current completion permission.
-  let save_reads = Ref(0)
-  assert_true(
-    restore_upload(() => {
-      save_reads.val += 1
-      save_reads.val < 9
-    })
-    is Err(OriginalReview(EvidenceDenied)),
-  )
-  assert_eq(save_reads.val, 9)
-  // The last journal read must not turn an earlier Allow into current success.
-  // The remote artifact is retained even when this final fence refuses it.
-  let final_reads = Ref(0)
-  assert_true(
-    restore_upload(() => {
-      final_reads.val += 1
-      final_reads.val < 12
-    })
-    is Err(OriginalReview(EvidenceDenied)),
-  )
-  assert_eq(final_reads.val, 12)
+    assert_eq(reads.val, boundary)
+  }
   restore_upload(() => true).unwrap()
-  let (restored_report, restored_wire) = context
-    .read_original_review_projection(
-      journal,
-      store,
-      authority,
-      publication.crypto,
-      publication.key,
-      publication.limits,
-      () => true,
-    )
+  let (restored_report, restored_wire) = work
+    .review_projection(() => true, 65536)
     .unwrap()
   assert_eq(restored_wire, before_wire)
   assert_eq(

@@ -279,6 +279,23 @@ fn LocalCommandPreparationOriginal::close_run_observation(
       }
     Ok(false) => ()
   }
+  if original.saved_effect_answer is Some(answer) {
+    if self.registered_effect_stop is Some(_) && !self.http_sources.returned() {
+      guard self.journal is Some(capture) else {
+        return Err(CommandRunObservationPending)
+      }
+      self.cleanup_stage = "registered-effect-transport"
+      match capture.with_original_read(_ => self.http_sources.close()) {
+        Err(issue) => return Err(CommandAdoption(issue))
+        Ok(false) => return Err(CommandRemoteHttpCleanup)
+        Ok(true) => ()
+      }
+    }
+    self.cleanup_stage = "registered-effect-stop"
+    if answer.retain_effect_stop_before_store_return(Some(original.operation)) is Err(issue) {
+      return Err(CommandAdoption(issue))
+    }
+  }
   if original.failure is Some(failure) {
     match failure.retry_cleanup() {
       Err(issue) => return Err(CommandRunObservationStore(issue))
@@ -337,7 +354,6 @@ fn LocalCommandPreparationOriginal::close_run_observation(
     original.saved_effect_answer = None
   }
   original.root_bridge = None
-  // A registered answer still needs this Journal after its Store returns.
   let closed = if mode == ReturnObservationForContinuation ||
     self.registered_effect_stop is Some(_) {
     original.operation.return_captured_observation_store()

@@ -21,10 +21,7 @@ fn retained_effect_review_retention_store(
     PairedInitialReviewerFixture,
     @client.NativeClientSubmissionReference,
   )? = None,
-  original_context~ : (
-    @resident.ResidentEffectReviewInputContext,
-    @dispatch_journal.Journal,
-  )? = None,
+  original_journal~ : @dispatch_journal.Journal? = None,
 ) -> Unit raise {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_RETAINED_TASK_ROOT").unwrap()
   let child = "effect-review-retention-" + @env.now().to_string()
@@ -774,51 +771,94 @@ fn retained_effect_review_retention_store(
       @remote.remote_effect_checkpoint_report_json(queued),
       @remote.remote_effect_checkpoint_report_json(report.unwrap()),
     )
-    if original_context is Some((context, journal)) {
+    if original_journal is Some(journal) {
       let before_original = store.capacity_usage().unwrap().reserved_bytes
-      let read_original = authorize => {
-        context.read_original_review_projection(
-          journal, store, authority, crypto, key, limits, authorize,
+      let read_original = authorize => work.review_projection(authorize, 65536)
+      for boundary in [1, 2, 3, 4] {
+        let reads = Ref(0)
+        assert_true(
+          read_original(() => {
+            reads.val += 1
+            reads.val < boundary
+          })
+          is Err(Retention(EvidenceDenied)),
         )
+        assert_eq(reads.val, boundary)
       }
-      assert_true(read_original(() => false) is Err(EvidenceDenied))
-      let original_reads = Ref(0)
-      assert_true(
-        read_original(() => {
-          original_reads.val += 1
-          original_reads.val < 2
-        })
-        is Err(EvidenceDenied),
-      )
-      assert_eq(original_reads.val, 2)
-      let final_reads = Ref(0)
-      assert_true(
-        read_original(() => {
-          final_reads.val += 1
-          final_reads.val < 3
-        })
-        is Err(EvidenceDenied),
-      )
-      assert_eq(final_reads.val, 3)
       assert_eq(store.capacity_usage().unwrap().reserved_bytes, before_original)
       assert_eq(consumer.usage().reserved_retention_bytes, before_projection)
-      let restored = read_original(() => true).unwrap()
-      assert_eq(restored.1, projection_wire)
+      let dispatch = @remote.remote_effect_checkpoint_report_dispatch(queued)
+      let (restored, _) = journal
+        .effect_checkpoint_report(dispatch, limits)
+        .unwrap()
       assert_eq(
-        @remote.remote_effect_checkpoint_report_json(restored.0),
+        @remote.remote_effect_checkpoint_report_json(restored),
         @remote.remote_effect_checkpoint_report_json(queued),
       )
+      let original = @remote.remote_effect_checkpoint_report_checkpoint(
+        restored,
+      )
+      let checkpoint = @host.admit_client_effect_review_checkpoint_binding(
+        materials.allowed,
+        materials.run_definition,
+        original.wire,
+        limits,
+      ).unwrap()
+      assert_eq(checkpoint.checkpoint_cid, original.checkpoint_cid)
+      let foreign = @checkpoint.seal_checkpoint(
+        {
+          ..original.checkpoint,
+          subject: @checkpoint.RunUnit(
+            run_id="foreign-run",
+            unit_id=@host.client_effect_compilation_unit_id(
+              materials.compilation,
+            ),
+            run_definition_cid=@publication.publication_contract_identity(
+              materials.run_definition,
+            ),
+          ),
+        },
+        limits,
+      ).unwrap()
       assert_true(
-        context.read_original_review_projection(
-          journal,
-          store,
+        @host.admit_client_effect_review_checkpoint_binding(
+          materials.allowed,
+          materials.run_definition,
+          foreign.wire,
+          limits,
+        )
+        is Err(ForeignSubject),
+      )
+      let read_saved_projection = (current_store : @store.Store) => {
+        let custody = current_store
+          .restore_confirmed_effect_checkpoint_custody(
+            checkpoint, authority, crypto, key,
+          )
+          .unwrap()
+        let (persisted, continuation) = custody.confirm().unwrap()
+        assert_eq(persisted.artifact.checkpoint_cid, original.checkpoint_cid)
+        guard @json.parse(continuation) is Object(fields) &&
+          fields.get("provider") is Some(Object(provider)) &&
+          provider.get("review_wire") is Some(String(wire)) else {
+          fail(
+            "The confirmed continuation must contain the original review bytes",
+          )
+        }
+        assert_eq(
+          "sha256:" + @sha.hex(@utf8.encode(wire)),
+          original.checkpoint.review_projection_cid,
+        )
+        wire
+      }
+      assert_eq(read_saved_projection(store), projection_wire)
+      assert_true(
+        store.restore_confirmed_effect_checkpoint_custody(
+          checkpoint,
           retained_compute_cid("f"),
           crypto,
           key,
-          limits,
-          () => true,
         )
-        is Err(Store(StateCollision)),
+        is Err(StateCollision),
       )
       assert_eq(store.capacity_usage().unwrap().reserved_bytes, before_original)
       assert_eq(consumer.usage().reserved_retention_bytes, before_projection)
@@ -833,15 +873,14 @@ fn retained_effect_review_retention_store(
           }
           true
         })
-        is Err(Store(Closed)),
+        is Err(Retention(Capture(Store(Closed)))),
       )
       assert_eq(close_reads.val, 2)
       store = open()
       retention.restore_store(store).unwrap()
-      assert_eq(read_original(() => true).unwrap().1, projection_wire)
+      assert_eq(read_saved_projection(store), projection_wire)
       assert_eq(store.capacity_usage().unwrap().reserved_bytes, before_original)
     }
-    let (upload_context, upload_journal) = original_context.unwrap()
     retained_holder_upload_original_review(
       work,
       original_journal_path.unwrap(),
@@ -863,9 +902,6 @@ fn retained_effect_review_retention_store(
           abort("confirmed review repeated a Provider observation")
         },
       },
-      upload_context,
-      upload_journal,
-      authority,
     )
     Some(retained_holder_admit_resolution(work, report.unwrap()))
   } else {

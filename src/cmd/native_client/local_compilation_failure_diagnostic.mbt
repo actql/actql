@@ -116,7 +116,6 @@ fn local_compilation_failure_tags(
     SerializationGraph(_) => 8L
     ModelGraph(_) => 9L
     ModelBinding(_) => 10L
-    ModelQuery(_) => 11L
     ModelSource(_) => 12L
     ContentQuery(_) => 13L
     ContentSource(_) => 14L

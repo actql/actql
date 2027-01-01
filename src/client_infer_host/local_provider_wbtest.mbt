@@ -52,6 +52,180 @@ test "Model capacity inventory keeps output text wire and measurement simultaneo
 }
 
 ///|
+fn local_provider_successor(
+  graph : @strategy.CheckedDAG,
+  unit : Int32,
+  producer : Int32,
+  step : Int32,
+) -> Int32 raise {
+  let consumer = @strategy.graph_stage_operation_task(graph, unit, step).unwrap()
+  assert_not_eq(producer, consumer)
+  let mut received = 0
+  for port in @strategy.graph_task_output_ports(graph, producer).unwrap() {
+    if port is TaskDataOutput(edge) &&
+      @strategy.data_edge_consumer(edge) == consumer &&
+      @strategy.data_edge_input_origin(edge) ==
+      @relation.OperationOperand(step, 0) {
+      assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(step - 1))
+      assert_eq(
+        @strategy.graph_task_input_origin_at(
+          graph,
+          consumer,
+          @strategy.data_edge_input(edge),
+        ),
+        Some(@relation.OperationOperand(step, 0)),
+      )
+      received += 1
+    }
+  }
+  assert_eq(received, 1)
+  consumer
+}
+
+///|
+fn local_provider_complete(
+  child : @local.ManagedProviderExecution,
+) -> @relation.CompletedOutput raise {
+  for _ in 0..<5000 {
+    match @local.advance_managed_provider(child, 1).unwrap() {
+      @local.Continue(work~, ..) => assert_true(work >= 0L && work <= 1L)
+      @local.Complete(value, work~, ..) => {
+        assert_true(work >= 0L && work <= 1L)
+        return value
+      }
+      _ => abort("the checked Local Task must complete")
+    }
+  }
+  abort("the checked Local Task exceeded the fixture work allowance")
+}
+
+///|
+fn check_original_local_dispatch(
+  graph : @strategy.CheckedDAG,
+  sequences : Array[@relation.GeneratedSequence],
+  foreign : Array[@relation.GeneratedSequence],
+  predecessor : Int32,
+  model : Int32,
+  step : Int32,
+  family : @local.ManagedProvider,
+  limits : Limits,
+) -> Unit raise {
+  let run = @strategy.open_source_free_dag(
+    graph,
+    @resources.create_ledger({
+      planning_work: 100000,
+      attempts: 32,
+      holdings: 32,
+      transfer_bytes: 1000000L,
+      retained_bytes: 1000000000L,
+      execution_bytes: 1000000000L,
+    }).unwrap(),
+  ).unwrap()
+  let bundle : @connector.CapabilityBundle[Unit, Unit, Unit] = {
+    name: "local",
+    acquisition: None,
+    fixed_compute: Some((_, _) => ()),
+    effect: None,
+  }
+  let bundles = @connector.install_bundles([bundle], 1, 100).unwrap()
+  let registry = @connector.installed_bundle_registry(bundles)
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let local_module = @local.prepare_local_compute_module(
+    registry,
+    registration,
+    sequences,
+    limits.input,
+    limits.measurement,
+    1000,
+    sequences.length(),
+    managed_providers=[family],
+  ).unwrap()
+  // The original Values and unique-key obligations now belong to the
+  // predecessor's selected bounded children, before the Model opens.
+  assert_true(
+    @local.local_module_bounded_values_obligation(local_module, predecessor, 0),
+  )
+  assert_true(
+    @local.local_module_bounded_relation_obligation(
+      local_module,
+      predecessor,
+      step - 1,
+      @local.Assertion,
+    ),
+  )
+  assert_false(
+    @local.local_module_bounded_values_obligation(local_module, model, 0),
+  )
+  assert_false(
+    @local.local_module_bounded_relation_obligation(
+      local_module,
+      model,
+      step - 1,
+      @local.Assertion,
+    ),
+  )
+  let driver = @host_driver.open_dispatch_driver(run)
+  let capacity : @connector.FixedComputeCapacity = {
+    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+    max_rows: 100,
+    max_value_bytes: 500000,
+    common_fragment: None,
+  }
+  let install = chosen => {
+    @local_driver.prepare_local_dispatch_module(
+      driver,
+      registry,
+      registration,
+      chosen,
+      limits.input,
+      limits.measurement,
+      1000,
+      managed_capacity=capacity,
+      managed_providers=[family],
+    )
+  }
+  assert_true(
+    install(foreign)
+    is Err(@local_driver.Configuration(@connector.ForeignPreparation)),
+  )
+  assert_true(
+    install([sequences[predecessor]])
+    is Err(@local_driver.Configuration(@connector.ForeignPreparation)),
+  )
+  let installed = install(sequences).unwrap()
+  assert_eq(
+    @local_driver.local_dispatch_rejection(installed, predecessor),
+    None,
+  )
+  let imported = @input.client_local_import_limits(
+    { ..capacity, max_value_bytes: 10000, },
+    limits.input.rows.input_values,
+  )
+  @local_driver.configure_local_retained_inputs(installed, imported, Some(0L)).unwrap()
+  @local_driver.configure_local_retained_output(
+    installed,
+    {
+      max_rows: imported.max_rows,
+      values: limits.input.rows.output_values,
+      wire: imported.wire,
+      max_batch_bytes: imported.max_batch_bytes,
+    },
+    Some(0L),
+  ).unwrap()
+  assert_true(
+    @local_driver.estimate_local_dispatch_offer(
+      installed,
+      predecessor,
+      [],
+      1000,
+    )
+    is Ok(_),
+  )
+  @strategy.stop_captured_dag(run)
+  @strategy.refresh_captured_retention(run) |> ignore
+}
+
+///|
 fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise {
   let source = infer_fixture_program
     .replace(
@@ -78,77 +252,58 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  let (prefix, suffix) = fixture_model_segments(prepared, occurrence)
-  let suffix = suffix.unwrap()
-  let contracts = @relation.admit_relation_registry(
-    @canonical.from_json(
-      @json.parse(infer_fixture_registry),
-      10000,
-      100,
-      100000,
-    ),
-    @canonical.from_json(@json.parse(infer_fixture_values), 10000, 100, 100000),
-    { max_body_bytes: 100000, max_body_nodes: 10000, max_body_depth: 100, },
-  ).unwrap()
-  let generated = @relation.prepare_generated_sequence(
-    contracts,
-    @relation.generated_prepared_sequence(suffix),
-    [],
-    Array::makei(@relation.generated_retained_count(suffix), index => {
-      @relation.generated_retained_at(suffix, index).unwrap()
-    }),
-    100000,
-    10000,
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let (model, unit, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
   )
-  let sequence = if retained_prefix {
-    @relation.select_generated_sequence_range(
-      generated.unwrap(),
-      0,
-      @publication_host.client_infer_occurrence_output_step(occurrence).unwrap(),
-    ).unwrap()
-  } else {
-    generated.unwrap()
-  }
+  let predecessor = @strategy.graph_stage_operation_task(graph, unit, step - 1).unwrap()
+  assert_eq(local_provider_successor(graph, unit, predecessor, step), model)
+  let projected = local_provider_successor(graph, unit, model, step + 1)
+  assert_true(
+    @strategy.graph_task_output_ports(graph, projected)
+    .unwrap()
+    .iter()
+    .any(port => port is TaskNamedOutput(_)),
+  )
+  let contracts = infer_fixture_installed_contracts()
+  let sequences = @input.prepare_client_local_sequences(
+    prepared,
+    contracts,
+    infer_fixture_values,
+    None,
+    None,
+  ).unwrap()
+  let sequence = sequences[model]
+  let foreign_prepared = fixture_prepared(source~)
+  let foreign = @input.prepare_client_local_sequences(
+    foreign_prepared,
+    contracts,
+    infer_fixture_values,
+    None,
+    None,
+  ).unwrap()
+  let (model_input, suffix) = @input.select_installed_model_component(
+    sequence, occurrence,
+  ).unwrap()
+  assert_true(suffix is None)
+  assert_true(physical_equal(model_input, sequence))
+  let limits = standard_limits()
+  let plan = fixture_checked_model_plan(occurrence)
   let calls = Ref(0)
   let starts = Ref(0)
   let owner : Ref[Execution?] = Ref(None)
   let capture_owner : Ref[OutputUse?] = Ref(None)
   let completions = Ref(0)
-  let provider = @model.install_model_provider("models/fixture", _ => {
-    calls.val += 1
-    Ok({
-      value: @admitted.object_value([
-        ("reason", @admitted.null_value()),
-        ("risk", @admitted.text_value("high", 100).unwrap()),
-      ]).unwrap(),
-      provider_model: "fixture",
-      provider_request_id: calls.val.to_string(),
-      input_tokens: 1L,
-      output_tokens: 2L,
-      observed_at: "2026-10-03T00:00:00.000Z",
-    })
-  }).unwrap()
-  let limits = standard_limits()
+  let provider = original_funded_start_provider(calls)
   let family = composed_local_provider(
     occurrence,
     limits,
-    (_, inputs) => {
+    (selected, inputs) => {
       starts.val += 1
-      let active = start_composed(
-        occurrence,
-        if retained_prefix {
-          call_identity_plan(prepared, occurrence=Some(occurrence))
-        } else {
-          call_identity_plan(prepared)
-        },
-        prefix,
-        inputs,
-        provider,
-        limits,
-      ).unwrap()
-      owner.val = Some(active)
-      bind_compute_suffix(active, suffix).unwrap()
-      Ok(active)
+      start_composed(occurrence, plan, selected, inputs, provider, limits).map(active => {
+        owner.val = Some(active)
+        active
+      })
     },
     _ => @connector.ComputeUnsupported,
     PrepaidModel,
@@ -160,96 +315,64 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
       capture_owner.val = acquire_output(active)
       capture_owner.val is Some(_)
     },
-    input_prefix=Some(prefix),
+    boundary_only=true,
   )
   assert_true(@local.managed_provider_accepts(family, sequence))
-  assert_true(!@local.managed_provider_accepts(family, prefix))
-  assert_true(!@local.managed_provider_accepts(family, suffix))
-  assert_true(
-    !@local.managed_provider_accepts(
-      family,
-      @relation.select_generated_sequence_step(sequence, 2).unwrap(),
+  for wrong in [sequences[predecessor], sequences[projected], foreign[model]] {
+    assert_false(@local.managed_provider_accepts(family, wrong))
+    assert_true(@local.managed_provider_capacity(family, wrong) is None)
+    assert_true(
+      @local.start_managed_provider_with_inputs_and_execution(
+        family,
+        wrong,
+        [],
+        100,
+        500000,
+        limits.input,
+      )
+      is Err(@connector.ComputeUnsupported),
+    )
+  }
+  let capacity = @local.managed_provider_capacity(family, sequence).unwrap()
+  let model_quote = composed_local_capacity(sequence, limits, TaskModelAndRows).unwrap()
+  assert_eq(
+    (capacity.retained_bytes, capacity.execution_bytes),
+    (
+      @relation.execution_capacity_retained_bytes(model_quote),
+      @relation.execution_capacity_execution_bytes(model_quote),
     ),
   )
-  let foreign_prepared = fixture_prepared(source~)
-  let foreign_occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-    foreign_prepared,
-  ).unwrap()
-  let foreign_suffix = fixture_model_segments(
-    foreign_prepared, foreign_occurrence,
-  ).1.unwrap()
-  let foreign = @relation.prepare_generated_sequence(
-    contracts,
-    @relation.generated_prepared_sequence(foreign_suffix),
-    [],
-    Array::makei(@relation.generated_retained_count(foreign_suffix), index => {
-      @relation.generated_retained_at(foreign_suffix, index).unwrap()
-    }),
-    100000,
-    10000,
-  ).unwrap()
-  assert_true(!@local.managed_provider_accepts(family, foreign))
-  assert_true(@local.managed_provider_capacity(family, foreign) is None)
-  let root_capacity = keyed_root_capacity(
-    occurrence,
-    prefix,
-    Some(suffix),
-    limits,
-  ).unwrap()
-  let prefix_capacity = composed_local_capacity(
-    prefix,
-    limits,
-    TaskModelAndRows,
-  ).unwrap()
-  let suffix_capacity = @relation.generated_sequence_capacity(
-    suffix,
-    limits.input,
-    limits.measurement,
-  ).unwrap()
-  assert_eq(
-    @relation.execution_capacity_retained_bytes(root_capacity),
-    @relation.execution_capacity_retained_bytes(prefix_capacity) +
-    @relation.execution_capacity_retained_bytes(suffix_capacity),
-  )
-  assert_eq(
-    @relation.execution_capacity_execution_bytes(root_capacity),
-    @relation.execution_capacity_execution_bytes(prefix_capacity) +
-    @relation.execution_capacity_execution_bytes(suffix_capacity),
-  )
-  assert_true(keyed_root_capacity(occurrence, prefix, None, limits) is None)
-  assert_true(
-    keyed_root_capacity(occurrence, suffix, Some(suffix), limits) is None,
-  )
-  assert_true(
-    keyed_root_capacity(occurrence, prefix, Some(foreign_suffix), limits)
-    is None,
-  )
-  assert_true(
-    keyed_root_capacity(foreign_occurrence, prefix, Some(suffix), limits)
-    is None,
-  )
-  assert_true(
-    @local.start_managed_provider_with_inputs_and_execution(
-      family,
-      suffix,
-      [],
-      100,
-      500000,
-      limits.input,
-    )
-    is Err(_),
-  )
-  assert_eq(starts.val, 0)
-  let capacity = @local.managed_provider_capacity(family, sequence).unwrap()
   let base = @relation.generated_sequence_capacity(
     sequence,
     limits.input,
     limits.measurement,
   ).unwrap()
   assert_true(
-    @relation.execution_capacity_retained_bytes(capacity) >=
+    capacity.retained_bytes >=
     @relation.execution_capacity_retained_bytes(base) +
     limits.model.ledger.retained_bytes,
+  )
+  let successor_quote = @relation.generated_bounded_sequence_capacity_for_input(
+    sequences[projected],
+    limits.input,
+    limits.measurement,
+    None,
+  ).unwrap()
+  let successor_provider = @local.local_bounded_relation_provider(
+    limits.input,
+    limits.measurement,
+    sequences[projected],
+  ).unwrap()
+  let successor_capacity = @local.managed_provider_capacity(
+    successor_provider,
+    sequences[projected],
+  ).unwrap()
+  assert_eq(
+    (successor_capacity.retained_bytes, successor_capacity.execution_bytes),
+    (
+      @relation.execution_capacity_retained_bytes(successor_quote),
+      @relation.execution_capacity_execution_bytes(successor_quote),
+    ),
   )
   for bytes in [-1L, 9223372036854775807L] {
     let impossible : Limits = {
@@ -262,334 +385,91 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
     assert_true(
       composed_local_capacity(sequence, impossible, TaskModelAndRows) is None,
     )
-    assert_true(
-      keyed_root_capacity(occurrence, prefix, Some(suffix), impossible) is None,
-    )
   }
-  if retained_prefix {
-    let sequences = @input.prepare_client_local_sequences(
-      prepared,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      None,
-      None,
-    ).unwrap()
-    let run = @strategy.open_source_free_dag(
-      @publication_host.prepared_client_graph(prepared),
-      @resources.create_ledger({
-        planning_work: 100000,
-        attempts: 32,
-        holdings: 32,
-        transfer_bytes: 1000000L,
-        retained_bytes: 1000000000L,
-        execution_bytes: 1000000000L,
-      }).unwrap(),
-    ).unwrap()
-    let bundle : @connector.CapabilityBundle[Unit, Unit, Unit] = {
-      name: "local",
-      acquisition: None,
-      fixed_compute: Some((_, _) => ()),
-      effect: None,
-    }
-    let bundles = @connector.install_bundles([bundle], 1, 100).unwrap()
-    let registry = @connector.installed_bundle_registry(bundles)
-    let registration = @connector.capability_registration_at(registry, 0).unwrap()
-    let module_for = fn(selected_family) {
-      @local.prepare_local_compute_module(
-        registry,
-        registration,
-        [sequence],
-        limits.input,
-        limits.measurement,
-        1000,
-        1,
-        managed_providers=[selected_family],
-      ).unwrap()
-    }
-    let original_module = module_for(family)
-    assert_eq(
-      @relation.generated_sequence_step_count(prefix),
-      @publication_host.client_infer_occurrence_coordinates(occurrence).2,
-    )
-    assert_true(
-      @local.local_module_bounded_values_obligation(original_module, 0, 0),
-    )
-    assert_true(
-      @local.local_module_bounded_relation_obligation(
-        original_module,
-        0,
-        1,
-        @local.Assertion,
-      ),
-    )
-    let unproven = @local.managed_provider_with_inputs(
-      actual => @local.managed_provider_accepts(family, actual),
-      actual => @local.managed_provider_capacity(family, actual),
-      (actual, inputs, rows, bytes, execution) => {
-        @local.start_managed_provider_with_inputs_and_execution(
-          family, actual, inputs, rows, bytes, execution,
-        )
-      },
-    )
-    assert_false(
-      @local.local_module_bounded_values_obligation(module_for(unproven), 0, 0),
-    )
-    assert_false(
-      @local.local_module_bounded_relation_obligation(
-        module_for(unproven),
-        0,
-        1,
-        @local.Assertion,
-      ),
-    )
-    let foreign_prefix = fixture_model_segments(
-        foreign_prepared, foreign_occurrence,
-      ).0
-    let boundary = @publication_host.client_infer_occurrence_coordinates(
-        occurrence,
-      ).2
-    for
-      candidate in [
-        @local.managed_provider_with_infer_relation_prefix(
-          unproven,
-          foreign_prefix,
-          boundary,
-          limits.input,
-          limits.measurement,
-        ),
-        @local.managed_provider_with_infer_relation_prefix(
-          unproven,
-          prefix,
-          boundary + 1,
-          limits.input,
-          limits.measurement,
-        ),
-        @local.managed_provider_with_infer_relation_prefix(
-          unproven,
-          @relation.select_generated_sequence_step(sequence, 0).unwrap(),
-          boundary,
-          limits.input,
-          limits.measurement,
-        ),
-        @local.managed_provider_with_infer_relation_prefix(
-          unproven,
-          prefix,
-          boundary,
-          limits.input,
-          { ..limits.measurement, max_nodes: -1, },
-        ),
-      ] {
-      assert_false(
-        @local.local_module_bounded_values_obligation(
-          module_for(candidate),
-          0,
-          0,
-        ),
-      )
-    }
-    let foreign_sequences = @input.prepare_client_local_sequences(
-      foreign_prepared,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      None,
-      None,
-    ).unwrap()
-    assert_true(
-      @local_driver.prepare_local_dispatch_module(
-        @host_driver.open_dispatch_driver(run),
-        registry,
-        registration,
-        foreign_sequences,
-        limits.input,
-        limits.measurement,
-        1000,
-        managed_providers=[family],
-      )
-      is Err(@local_driver.Configuration(@connector.ForeignPreparation)),
-    )
-    assert_true(
-      @local_driver.prepare_local_dispatch_module(
-        @host_driver.open_dispatch_driver(run),
-        registry,
-        registration,
-        [sequences[0]],
-        limits.input,
-        limits.measurement,
-        1000,
-        managed_providers=[family],
-      )
-      is Err(@local_driver.Configuration(@connector.ForeignPreparation)),
-    )
-    // Exercise the real installation consumer, which selects this original
-    // prefix exactly once. Raw sequence preparation is not that selection.
-    let configured = @local_driver.prepare_local_dispatch_module(
-      @host_driver.open_dispatch_driver(run),
-      registry,
-      registration,
-      sequences,
-      limits.input,
-      limits.measurement,
-      1000,
-      managed_capacity={
-        contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-        max_rows: 100,
-        max_value_bytes: 500000,
-        common_fragment: None,
-      },
-      managed_providers=[family],
-    )
-    match configured {
-      Ok(installed) => {
-        // The real Model family executes this original Values prefix through
-        // Local's bounded Relation owner before entering its Model boundary.
-        // Whole-family acceptance alone must not be its publication witness.
-        assert_eq(@local_driver.local_dispatch_rejection(installed, 0), None)
-        let imported = @input.client_local_import_limits(
-          {
-            contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-            max_rows: 100,
-            max_value_bytes: 10000,
-            common_fragment: None,
-          },
-          limits.input.rows.input_values,
-        )
-        @local_driver.configure_local_retained_inputs(
-          installed,
-          imported,
-          Some(0L),
-        ).unwrap()
-        @local_driver.configure_local_retained_output(
-          installed,
-          {
-            max_rows: imported.max_rows,
-            values: limits.input.rows.output_values,
-            wire: imported.wire,
-            max_batch_bytes: imported.max_batch_bytes,
-          },
-          Some(0L),
-        ).unwrap()
-        assert_true(
-          @local_driver.estimate_local_dispatch_offer(installed, 0, [], 1000)
-          is Ok(_),
-        )
-      }
-      Err(@local_driver.Configuration(@connector.ForeignPreparation)) =>
-        abort("the original prefix is rejected during driver selection")
-      Err(_) => abort("another Local driver installation failure")
-    }
-    assert_eq(starts.val, 0)
-    assert_eq(calls.val, 0)
-    @strategy.stop_captured_dag(run)
-    @strategy.refresh_captured_retention(run) |> ignore
+  let invalid_measurement = {
+    ..limits,
+    measurement: { ..limits.measurement, max_nodes: -1, },
   }
-  let child = @local.start_managed_provider_with_inputs_and_execution(
-    family,
-    sequence,
-    [],
-    100,
-    500000,
-    limits.input,
-  ).unwrap()
-  assert_eq(starts.val, 1)
-  assert_eq(calls.val, 0)
   assert_true(
+    composed_local_capacity(sequence, invalid_measurement, TaskModelAndRows)
+    is None,
+  )
+  if retained_prefix {
+    check_original_local_dispatch(
+      graph, sequences, foreign, predecessor, model, step, family, limits,
+    )
+  }
+  assert_eq(starts.val, 0)
+  assert_eq(calls.val, 0)
+  let inputs = fixture_checked_model_input(prepared, occurrence, limits)
+  let start = () => {
     @local.start_managed_provider_with_inputs_and_execution(
       family,
       sequence,
-      [],
+      inputs,
       100,
       500000,
       limits.input,
     )
-    is Err(_),
-  )
-  assert_eq(starts.val, 1)
-  let mut output = None
-  for _ in 0..<5000 {
-    match @local.advance_managed_provider(child, 1).unwrap() {
-      @local.Continue(work~, ..) => assert_true(work >= 0L && work <= 1L)
-      @local.Complete(value, work~, ..) => {
-        assert_true(work >= 0L && work <= 1L)
-        output = Some(value)
-        break
-      }
-      _ => abort("original Model component must finish the selected Local Unit")
-    }
   }
-  let output = output.unwrap()
+  let child = start().unwrap()
+  assert_eq(starts.val, 1)
+  assert_eq(calls.val, 0)
+  assert_true(start() is Err(@connector.ComputeUnsupported))
+  let completed_model = local_provider_complete(child)
   assert_eq(calls.val, 2)
   assert_eq(completions.val, 1)
-  assert_eq(@relation.completed_row_count(output), 2)
-  assert_eq(@relation.completed_column_count(output), 2)
-  assert_eq(@relation.completed_column_name(output, 0), Some("id"))
-  assert_eq(@relation.completed_column_name(output, 1), Some("outcome"))
-  assert_true(
-    @relation.completed_cell(output, 0, 0) is Some(@relation.Text("a")),
-  )
-  assert_true(
-    @relation.completed_cell(output, 1, 0) is Some(@relation.Text("b")),
-  )
-  assert_true(
-    @relation.completed_cell(output, 0, 1) is Some(@relation.Text("ok")),
-  )
-  if retained_prefix {
-    let sequences = @input.prepare_client_local_sequences(
-      prepared,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      None,
-      None,
-    ).unwrap()
-    assert_eq(sequences.length(), 2)
-    // The checked owner still contains the independent projection, but this
-    // task lowers only its original Result prefix.
-    assert_eq(@relation.generated_sequence_step_count(sequences[0]), 4)
-    let physical_prefix = @relation.select_generated_sequence_prefix(
-      sequences[0],
-      3,
-    ).unwrap()
-    assert_eq(@relation.generated_sequence_step_count(physical_prefix), 4)
+  let held = capture_owner.val.unwrap()
+  let borrowed = output(held).unwrap()
+  assert_true(physical_equal(borrowed, completed_model))
+  assert_false(@local.cleanup_managed_provider(child).unwrap())
+  let projection = @input.start_client_infer_suffix(
+    sequences[projected],
+    [borrowed],
+    limits.input,
+    limits.measurement,
+  ).unwrap()
+  let rows = local_provider_complete(projection)
+  assert_eq(@relation.completed_row_count(rows), 2)
+  assert_eq(@relation.completed_column_count(rows), 2)
+  assert_eq(@relation.completed_column_name(rows, 0), Some("id"))
+  assert_eq(@relation.completed_column_name(rows, 1), Some("outcome"))
+  for row, id in ["a", "b"] {
     assert_true(
-      @relation.select_generated_sequence_prefix(physical_prefix, 3) is None,
+      @relation.completed_cell(rows, row, 0) is Some(@relation.Text(actual)) &&
+      actual == id,
     )
-    assert_eq(
-      @relation.generated_sequence_step_index_at(sequences[1], 0),
-      Some(4),
+    assert_true(
+      @relation.completed_cell(rows, row, 1) is Some(@relation.Text("ok")),
     )
-    let suffix_child = @input.start_client_infer_suffix(
-      sequences[1],
-      [output],
+  }
+  if retained_prefix {
+    let later = local_provider_successor(graph, unit, projected, step + 2)
+    let project_later = @input.start_client_infer_suffix(
+      sequences[later],
+      [rows],
       limits.input,
       limits.measurement,
     ).unwrap()
-    let mut later = None
-    for _ in 0..<5000 {
-      match @local.advance_managed_provider(suffix_child, 1).unwrap() {
-        @local.Continue(..) => ()
-        @local.Complete(value, ..) => {
-          later = Some(value)
-          break
-        }
-        _ =>
-          abort(
-            "original selected suffix must complete without another Model call",
-          )
-      }
+    let later_rows = local_provider_complete(project_later)
+    assert_eq(@relation.completed_row_count(later_rows), 2)
+    assert_eq(@relation.completed_column_count(later_rows), 1)
+    assert_eq(@relation.completed_column_name(later_rows, 0), Some("id"))
+    for row, id in ["a", "b"] {
+      assert_true(
+        @relation.completed_cell(later_rows, row, 0)
+        is Some(@relation.Text(actual)) &&
+        actual == id,
+      )
     }
-    let later = later.unwrap()
-    assert_eq(@relation.completed_row_count(later), 2)
-    assert_eq(@relation.completed_column_count(later), 1)
-    assert_eq(@relation.completed_column_name(later, 0), Some("id"))
-    assert_true(
-      @relation.completed_cell(later, 0, 0) is Some(@relation.Text("a")),
-    )
-    assert_eq(calls.val, 2)
-    assert_true(@local.cleanup_managed_provider(suffix_child).unwrap())
+    assert_true(@local.cleanup_managed_provider(project_later).unwrap())
+    assert_eq(@relation.completed_column_name(rows, 1), Some("outcome"))
   }
-  let held = capture_owner.val.unwrap()
-  assert_true(!@local.cleanup_managed_provider(child).unwrap())
+  assert_true(@local.cleanup_managed_provider(projection).unwrap())
+  assert_false(@local.cleanup_managed_provider(child).unwrap())
   assert_true(release_output(held))
   assert_true(@local.cleanup_managed_provider(child).unwrap())
+  assert_eq(starts.val, 1)
   assert_eq(calls.val, 2)
 }
 
@@ -615,20 +495,28 @@ test "composed Model Task leaves the checked Model allowance on its original Run
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let (model, unit, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let successor = local_provider_successor(graph, unit, model, step + 1)
+  assert_true(@publication_host.client_infer_occurrence_terminal(occurrence))
   let installed = infer_fixture_installed_contracts()
-  let sequence = @input.prepare_client_local_sequences(
-      prepared,
-      installed,
-      infer_fixture_values,
-      None,
-      None,
-    ).unwrap()[0]
-  let (prefix, suffix) = @input.select_installed_model_component(
+  let sequences = @input.prepare_client_local_sequences(
+    prepared,
+    installed,
+    infer_fixture_values,
+    None,
+    None,
+  ).unwrap()
+  let sequence = sequences[model]
+  let successor_sequence = sequences[successor]
+  let (model_input, in_task_suffix) = @input.select_installed_model_component(
     sequence, occurrence,
   ).unwrap()
-  let suffix = suffix.unwrap()
-  assert_false(@publication_host.client_infer_occurrence_terminal(occurrence))
-  let plan = call_identity_plan(prepared, occurrence=Some(occurrence))
+  assert_true(physical_equal(model_input, sequence))
+  assert_true(in_task_suffix is None)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = prepared_composed_bounds(occurrence, plan).unwrap()
   let (compiled, definition) = original_input_capacity_run(prepared, plan)
   let standard = @input.client_local_preparation_initial_limits(
@@ -644,11 +532,14 @@ test "composed Model Task leaves the checked Model allowance on its original Run
   let entered : Ref[@publication_host.ClientModelReadConsumer?] = Ref(None)
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
+  let original_inputs = fixture_checked_model_input(
+    prepared, occurrence, limits,
+  )
   let open = (task_sequence, inputs) => {
-    guard @relation.borrow_generated_component_workspace(task_sequence, prefix)
-      is Some(prefix) &&
-      @relation.borrow_generated_component_workspace(task_sequence, suffix)
-      is Some(suffix) else {
+    guard @relation.borrow_generated_component_workspace(
+        task_sequence, sequence,
+      )
+      is Some(model_input) else {
       return Err(InvalidAdvance)
     }
     // Capture the original Ledger only after the scheduler has admitted Task
@@ -667,9 +558,9 @@ test "composed Model Task leaves the checked Model allowance on its original Run
       let (_, consumer) = pair
       entered.val = Some(consumer)
       start_original_composed(
-        occurrence, plan, prefix, inputs, provider, limits, compiled, definition,
+        occurrence, plan, model_input, inputs, provider, limits, compiled, definition,
         consumer, read_retained, read_execution, 100L, 5L,
-      ).bind(active => bind_compute_suffix(active, suffix).map(_ => active))
+      )
     })
   }
   let refusal : Ref[Issue?] = Ref(None)
@@ -683,7 +574,7 @@ test "composed Model Task leaves the checked Model allowance on its original Run
     open,
     project,
     PrepaidModel,
-    input_prefix=Some(prefix),
+    boundary_only=true,
   )
   let original = composed_local_provider(
     occurrence,
@@ -691,7 +582,20 @@ test "composed Model Task leaves the checked Model allowance on its original Run
     open,
     project,
     OriginalRunModel(_ => Ok(()), (_, _) => Ok(())),
-    input_prefix=Some(prefix),
+    boundary_only=true,
+  )
+  assert_true(!@local.managed_provider_accepts(original, successor_sequence))
+  assert_true(
+    @local.managed_provider_capacity(original, successor_sequence) is None,
+  )
+  let successor_provider = @local.local_bounded_relation_provider(
+    limits.input,
+    limits.measurement,
+    successor_sequence,
+  ).unwrap()
+  assert_true(
+    @local.managed_provider_capacity(successor_provider, successor_sequence)
+    is Some(_),
   )
   let full = @local.managed_provider_capacity(prepaid, sequence).unwrap()
   let task = @local.managed_provider_capacity(original, sequence).unwrap()
@@ -776,7 +680,8 @@ test "composed Model Task leaves the checked Model allowance on its original Run
     },
   ).unwrap()
   assert_true(
-    @relation.borrow_generated_component_workspace(sequence, prefix) is None,
+    @relation.borrow_generated_component_workspace(working, successor_sequence)
+    is None,
   )
   assert_true(
     @relation.borrow_generated_component_workspace(working, sequence)
@@ -786,7 +691,7 @@ test "composed Model Task leaves the checked Model allowance on its original Run
   let started = @local.start_managed_provider_with_inputs_and_execution(
     original,
     working,
-    [],
+    original_inputs,
     limits.output_rows,
     500000,
     limits.input,
@@ -794,7 +699,7 @@ test "composed Model Task leaves the checked Model allowance on its original Run
   guard started is Ok(child) else {
     match refusal.val {
       Some(Input(@input.Local(@connector.ComputeUnsupported))) =>
-        abort("the selected Local prefix was unsupported")
+        abort("the checked Local Model input was unsupported")
       Some(Input(_)) => abort("the original input refused")
       Some(OriginalCapacity(issue)) =>
         abort("the original Model Read refused: " + @debug.to_string(issue))
@@ -810,7 +715,7 @@ test "composed Model Task leaves the checked Model allowance on its original Run
     @local.start_managed_provider_with_inputs_and_execution(
       original,
       sequence,
-      [],
+      original_inputs,
       limits.output_rows,
       500000,
       limits.input,

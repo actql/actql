@@ -61,7 +61,7 @@ test "local Model semantic projection preserves non-success outcomes across dist
       run_id~,
       spare_publication_slot=true,
     )
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     assert_eq(calls.val, 2)
     let held = acquire_output(active).unwrap()
     let binding = active.run_binding.unwrap()
@@ -184,7 +184,7 @@ test "local Model observation binds original complete relations before Result su
     active,
     @relation.select_generated_sequence_range(sequence, step + 1, last).unwrap(),
   ).unwrap()
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let held = acquire_output(active).unwrap()
   let binding = active.run_binding.unwrap()
   let (input, outcomes) = borrow_original_live_model_relations(
@@ -289,7 +289,7 @@ test "local Model observation binds original complete relations before Result su
   assert_eq(@resources.ledger_usage(ledger), before)
   // Same semantic bytes do not transfer the original output/issuer custody.
   let (foreign, _, _) = original_observation_test_start(source~)
-  assert_true(fixture_finish(foreign) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(foreign) is Complete(_, ..))
   let foreign_use = acquire_output(foreign).unwrap()
   assert_true(
     issue_original_local_model_observation_from_scope(

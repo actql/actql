@@ -17,8 +17,53 @@ test "Local component keeps composed INFER work deltas and output custody" {
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  let (prefix, suffix) = fixture_model_segments(prepared, occurrence)
-  let suffix = suffix.unwrap()
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let (model_task, unit, model_step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let select_step = model_step + 1
+  let select_task = @strategy.graph_stage_operation_task(
+    graph, unit, select_step,
+  ).unwrap()
+  assert_true(model_task != select_task)
+  assert_eq(
+    @strategy.graph_task_target(graph, model_task),
+    Some(@pipeline.Step(model_step)),
+  )
+  assert_eq(
+    @strategy.graph_task_target(graph, select_task),
+    Some(@pipeline.Step(select_step)),
+  )
+  let mut edges = 0
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if @strategy.data_edge_consumer(edge) == select_task &&
+      @strategy.data_edge_input_origin(edge) ==
+      @relation.OperationOperand(select_step, 0) {
+      assert_eq(@strategy.data_edge_producer(edge), model_task)
+      edges += 1
+    }
+  }
+  assert_eq(edges, 1)
+  let sequences = @input.prepare_client_local_sequences(
+    prepared,
+    infer_fixture_installed_contracts(),
+    infer_fixture_values,
+    None,
+    None,
+  ).unwrap()
+  let (model_sequence, suffix) = @input.select_installed_model_component(
+    sequences[model_task],
+    occurrence,
+  ).unwrap()
+  assert_true(suffix is None)
+  let projection = sequences[select_task]
+  assert_eq(
+    @relation.generated_sequence_step_index_at(projection, 0),
+    Some(select_step),
+  )
+  let limits = standard_limits()
+  let inputs = fixture_checked_model_input(prepared, occurrence, limits)
   let calls = Ref(0)
   let provider = @model.install_model_provider("models/fixture", _ => {
     calls.val += 1
@@ -36,13 +81,12 @@ test "Local component keeps composed INFER work deltas and output custody" {
   }).unwrap()
   let active = start_composed(
     occurrence,
-    call_identity_plan(prepared),
-    prefix,
-    [],
+    fixture_checked_model_plan(occurrence),
+    model_sequence,
+    inputs,
     provider,
-    standard_limits(),
+    limits,
   ).unwrap()
-  bind_compute_suffix(active, suffix).unwrap()
   let issues : Ref[Issue?] = Ref(None)
   let project = issue => {
     issues.val = Some(issue)
@@ -79,7 +123,7 @@ test "Local component keeps composed INFER work deltas and output custody" {
   assert_true(local_component(active, project) is Err(InvalidAdvance))
   assert_true(advance_root(active, 1) is Err(InvalidAdvance))
   assert_true(!@local.cleanup_managed_provider(child).unwrap())
-  let mut output = None
+  let mut completed_model = None
   let mut charged = 0L
   for _ in 0..<5000 {
     let poll = @local.advance_managed_provider(child, 1).unwrap()
@@ -93,7 +137,7 @@ test "Local component keeps composed INFER work deltas and output custody" {
         assert_true(work >= 0L && work <= 1L)
         assert_eq(progress, work)
         charged += work
-        output = Some(value)
+        completed_model = Some(value)
         break
       }
       _ =>
@@ -102,7 +146,6 @@ test "Local component keeps composed INFER work deltas and output custody" {
         )
     }
   }
-  let result = output.unwrap()
   assert_eq(charged, active.work)
   assert_true(charged > 1L)
   assert_eq(calls.val, 2)
@@ -110,6 +153,33 @@ test "Local component keeps composed INFER work deltas and output custody" {
   assert_true(entered.val > 1)
   assert_eq(entered.val, returned.val)
   assert_false(observed.val)
+  let held = acquire_output(active).unwrap()
+  let original_output = output(held).unwrap()
+  assert_true(physical_equal(original_output, completed_model.unwrap()))
+  assert_eq(@relation.completed_row_count(original_output), 2)
+  assert_true(!@local.cleanup_managed_provider(child).unwrap())
+  let successor = @input.start_client_infer_suffix(
+    projection,
+    [original_output],
+    limits.input,
+    limits.measurement,
+  ).unwrap()
+  let mut completed_projection = None
+  for _ in 0..<5000 {
+    match @local.advance_managed_provider(successor, 1).unwrap() {
+      @local.Continue(work~, ..) => assert_true(work >= 0L && work <= 1L)
+      @local.Complete(value, work~, ..) => {
+        assert_true(work >= 0L && work <= 1L)
+        completed_projection = Some(value)
+        break
+      }
+      _ =>
+        abort(
+          "the checked successor must complete from the borrowed Model output",
+        )
+    }
+  }
+  let result = completed_projection.unwrap()
   assert_eq(@relation.completed_row_count(result), 2)
   assert_eq(@relation.completed_column_count(result), 2)
   assert_eq(@relation.completed_column_name(result, 0), Some("id"))
@@ -126,9 +196,8 @@ test "Local component keeps composed INFER work deltas and output custody" {
   assert_true(
     @relation.completed_cell(result, 1, 1) is Some(@relation.Text("ok")),
   )
-  let held = acquire_output(active).unwrap()
+  assert_true(@local.cleanup_managed_provider(successor).unwrap())
   assert_true(!@local.cleanup_managed_provider(child).unwrap())
-  assert_true(@relation.completed_row_count(held.output) == 2)
   assert_true(release_output(held))
   assert_true(@local.cleanup_managed_provider(child).unwrap())
   assert_eq(calls.val, 2)

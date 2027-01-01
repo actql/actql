@@ -1,4 +1,56 @@
 ///|
+// Model an already selected absolute Read and its original eight-object Run.
+// The upgrade consumes these historic fields, not the current writer.
+fn legacy_policy_upgrade_fixture_originals(
+  root : String,
+) -> Array[(String, Bytes)] {
+  let originals = @host.client_local_product_finite_originals(
+    root,
+    "/fixture/sqlite.dylib",
+    "/fixture/crypto.dylib",
+    "2026-10-12T00:00:00.000Z",
+    @host.client_local_product_assets(),
+  ).unwrap()
+  return originals.map(pair => {
+    let (name, bytes) = pair
+    match name {
+      "run.json" => {
+        let wire = try! @utf8.decode(bytes)
+        (
+          name,
+          @utf8.encode(
+            wire.replace(
+              old="\"store_objects\":100000",
+              new="\"store_objects\":8",
+            ),
+          ),
+        )
+      }
+      "read.json" => {
+        let wire = try! @utf8.decode(bytes)
+        let output = try! @json.parse(wire)
+        guard output is Object(root_map) &&
+          root_map.get("native") is Some(Object(native)) &&
+          native.get("result_read") is Some(Object(read)) else {
+          abort("expected the original Result read fixture")
+        }
+        for
+          name in [
+            "run_policy_profile_cid", "run_file", "retention_file", "store_file",
+            "result_selection",
+          ] {
+          read.remove(name) |> ignore
+        }
+        read["result_names"] = Json::array([Json::string("answer")])
+        read["expires_at"] = Json::string("2026-10-13T00:00:00.000Z")
+        (name, @utf8.encode(output.stringify()))
+      }
+      _ => pair
+    }
+  })
+}
+
+///|
 // Definitions for the existing physical Native fixture. Until a matching
 // diagnostic executes them, compiler success establishes no restart/ACK result.
 fn policy_upgrade_host_fixture(
@@ -10,13 +62,7 @@ fn policy_upgrade_host_fixture(
   let names = [name + ".read", name + ".run", name + ".keep", name + ".store"]
   let account = name + ".account"
   if !existing {
-    let originals = @host.client_local_product_originals(
-      root,
-      "/fixture/sqlite.dylib",
-      "/fixture/crypto.dylib",
-      "2026-10-12T00:00:00.000Z",
-      @host.client_local_product_assets(),
-    ).unwrap()
+    let originals = legacy_policy_upgrade_fixture_originals(root)
     let parent = @filesystem.open_private_root(root).unwrap()
     for
       (file, key) in [

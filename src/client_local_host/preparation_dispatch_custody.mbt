@@ -490,119 +490,17 @@ fn[T] measure_installed_effect_direct_publication(
 }
 
 ///|
-/// Construct one combined Unit from this Run's original Source observation.
-/// The admitted Plan retains both the variable bodies and their failed prefix.
-pub fn prepare_installed_effect_combined_source_unit(
-  owner : ClientInstalledManagedRun,
-  plan : ClientInstalledEffectManagedPlan,
-  request : @publication_host.ClientRequestIdentity,
-  publication : @publication_host.ClientEffectDirectSourcesPublication,
-  unit : Int32,
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @publication_host.ClientEffectCombinedSourceUnit,
-  ClientEffectUnitPreparationIssue,
-] {
-  guard !owner.effect_operation_opening &&
-    plan.direct_occurrences is Some(occurrences) &&
-    owner.publication_definition is Some(definition) &&
-    owner.publication_invocation is Some(invocation) &&
-    physical_equal(
-      invocation,
-      @publication_host.client_effect_direct_sources_publication_invocation(
-        publication,
-      ),
-    ) &&
-    effect_unit_publication_body(owner, plan, request) is Ok(_) else {
-    return Err(Run(ForeignOriginal))
-  }
-  owner.effect_operation_opening = true
-  defer {
-    owner.effect_operation_opening = false
-  }
-  // At most five measured bodies per Source (request, retention, scope,
-  // ordering and relation), plus the union and local computation. Pay for
-  // the measuring frames and both census arrays before creating a writer.
-  // Direct occurrences cover both Whole and Query Sources. The compact
-  // Query capture array has no slots for Whole Sources.
-  let entries = @publication_host.client_direct_acquisition_occurrence_count(
-      occurrences,
-    ).to_int64() *
-    5L +
-    2L
-  guard entries <= 2147483647L &&
-    installed_effect_direct_publication_control(
-      entries.to_int(),
-      max_nodes,
-      max_depth,
-    )
-    is Some(control) else {
-    return Err(Run(InsufficientCapacity))
-  }
-  let required = match
-    measure_installed_effect_direct_publication(owner, plan, request, control, () => {
-      let bodies = match
-        @publication_host.client_effect_combined_source_unit_construction_geometry(
-          publication, unit, retention, max_bytes, max_nodes, max_depth,
-        ) {
-        Err(issue) => return Err(Evidence(issue))
-        Ok(value) => value
-      }
-      match
-        effect_unit_publication_capacity(
-          bodies,
-          @publication.publication_contract_identity(definition),
-        ) {
-        None => Err(Run(InsufficientCapacity))
-        Some(value) => Ok(value)
-      }
-    }) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  match
-    reserve_effect_unit_publication_capacity(owner, plan, request, required) {
-    Err(issue) => return Err(Run(issue))
-    Ok(_) => ()
-  }
-  let combined = @publication_host.prepare_client_effect_combined_source_unit(
-    publication, unit, retention, max_bytes, max_nodes, max_depth,
-  )
-  guard effect_unit_publication_body(owner, plan, request) is Ok(_) &&
-    owner.publication_invocation is Some(current) &&
-    physical_equal(current, invocation) else {
-    return Err(Run(Retired))
-  }
-  combined.map_err(issue => Evidence(issue))
-}
-
-///|
-pub(all) enum ClientEffectResultProvenance {
-  DirectSource(
-    @publication_host.ClientEffectDirectSourcesPublication,
-    @publication_host.ClientEffectCombinedSourceUnit,
-  )
-  ObservedUnit(
-    @publication.PublicationContract,
-    @publication.RunEvidenceValue,
-    @publication_host.ClientEffectImportedEvidence,
-    @publication.PublicationContract,
-  )
-}
-
-///|
 /// Bind the actual completed producer to its original inputs. The same Plan
-/// funds the Definition and artifact bodies before either issuer runs.
+/// funds the Definition and artifact bodies before issuing them.
 pub fn prepare_installed_effect_original_result_artifact(
   owner : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   inputs : @strategy.CapturedEffectInputs,
   exported : @strategy.CapturedEffectLocalResultExport,
-  provenance : ClientEffectResultProvenance,
+  original : (@publication.RunEvidenceValue, @publication.PublicationContract),
+  evidence : @publication_host.ClientEffectImportedEvidence,
+  retention : @publication.PublicationContract,
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
   max_bytes : Int32,
@@ -620,37 +518,9 @@ pub fn prepare_installed_effect_original_result_artifact(
     effect_unit_publication_body(owner, plan, request) is Ok(_) else {
     return Err(Run(ForeignOriginal))
   }
-  let (original, observation, parts) = match provenance {
-    DirectSource(publication, combined) =>
-      (
-        @publication_host.client_effect_direct_sources_publication_invocation(
-          publication,
-        ),
-        @publication_host.client_effect_direct_sources_publication_observation(
-          publication,
-        ),
-        @publication_host.client_effect_combined_source_unit_catalog_subject(
-          combined,
-        ).2,
-      )
-    ObservedUnit(invocation, observation, evidence, _) =>
-      (
-        invocation,
-        observation,
-        @publication_host.client_effect_imported_relation_count(evidence),
-      )
-  }
-  guard physical_equal(original, invocation) &&
-    parts >= 1 &&
-    (match provenance {
-      ObservedUnit(_, _, _, _) => true
-      DirectSource(_, _) =>
-        plan.direct_occurrences is Some(occurrences) &&
-        parts <=
-        @publication_host.client_direct_acquisition_occurrence_count(
-          occurrences,
-        )
-    }) else {
+  let (observation, original_invocation) = original
+  let parts = @publication_host.client_effect_imported_relation_count(evidence)
+  guard physical_equal(original_invocation, invocation) && parts >= 1 else {
     return Err(Run(ForeignOriginal))
   }
   if !@strategy.captured_effect_local_result_export_matches_receipt(
@@ -677,28 +547,21 @@ pub fn prepare_installed_effect_original_result_artifact(
   let required = match
     measure_installed_effect_direct_publication(owner, plan, request, control, () => {
       let shapes = match
-        (match provenance {
-          DirectSource(_, combined) =>
-            @publication_host.client_effect_source_unit_artifact_construction_geometry(
-              combined, name, receipt, admission, max_bytes, max_nodes, max_depth,
-            )
-          ObservedUnit(_, _, evidence, retention) =>
-            @publication_host.client_effect_imported_result_artifact_construction_geometry(
-              plan.prepared,
-              inputs,
-              evidence,
-              name,
-              receipt,
-              retention,
-              admission,
-              definition,
-              invocation,
-              observation,
-              max_bytes,
-              max_nodes,
-              max_depth,
-            )
-        }) {
+        @publication_host.client_effect_imported_result_artifact_construction_geometry(
+          plan.prepared,
+          inputs,
+          evidence,
+          name,
+          receipt,
+          retention,
+          admission,
+          definition,
+          invocation,
+          observation,
+          max_bytes,
+          max_nodes,
+          max_depth,
+        ) {
         Err(issue) => return Err(Artifact(issue))
         Ok(value) => value
       }
@@ -731,41 +594,22 @@ pub fn prepare_installed_effect_original_result_artifact(
     Err(_) => return Err(Artifact(ForeignDefinition))
     Ok(value) => value
   }
-  let artifact = match provenance {
-    DirectSource(_, combined) =>
-      @publication_host.issue_combined_source_client_effect_local_result_artifact(
-        plan.prepared,
-        inputs,
-        exported,
-        combined,
-        local_definition,
-        receipt,
-        admission,
-        definition,
-        invocation,
-        observation,
-        max_bytes,
-        max_nodes,
-        max_depth,
-      )
-    ObservedUnit(_, _, evidence, retention) =>
-      @publication_host.issue_imported_client_effect_local_result_artifact(
-        plan.prepared,
-        inputs,
-        exported,
-        evidence,
-        local_definition,
-        receipt,
-        retention,
-        admission,
-        definition,
-        invocation,
-        observation,
-        max_bytes,
-        max_nodes,
-        max_depth,
-      )
-  }
+  let artifact = @publication_host.issue_imported_client_effect_local_result_artifact(
+    plan.prepared,
+    inputs,
+    exported,
+    evidence,
+    local_definition,
+    receipt,
+    retention,
+    admission,
+    definition,
+    invocation,
+    observation,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
   guard effect_unit_publication_body(owner, plan, request) is Ok(_) &&
     owner.publication_invocation is Some(current) &&
     physical_equal(current, invocation) else {

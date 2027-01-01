@@ -186,29 +186,15 @@ fn native_mapped_create_context_review(
   let source_usage = source.usage()
   let consumer_usage = consumer.usage()
   native_mapped_create_phase("context-preparing")
-  let context = holder
-    .prepare_effect_review_inputs(
-      journal,
-      producer,
-      producer_journal,
-      1,
-      0,
-      retained_compute_effect_retention(),
-      resident_compute_limits(),
-      4,
-      10000,
-      65536,
-      4096,
-      64,
-    )
-    .unwrap()
+  let fixture = retained_holder_review_fixture(
+    holder, journal, producer, producer_journal,
+  )
   native_mapped_create_phase("context-prepared")
-  let facts = context.facts(journal).unwrap()
   let original_request = producer.request_for_capture(producer_journal).unwrap()
-  assert_eq(facts.materials.request, Some(original_request))
+  assert_eq(fixture.materials.request, Some(original_request))
   native_mapped_create_phase("normalization-restoring")
   let normalization = @host.restore_client_effect_run_normalization(
-    facts.materials,
+    fixture.materials,
   ).unwrap()
   native_mapped_create_phase("normalization-restored")
   assert_eq(
@@ -221,14 +207,13 @@ fn native_mapped_create_context_review(
   let policy = retained_holder_review_policy(
     holder,
     journal,
-    facts.inputs,
+    fixture.inputs,
     invocation,
     mapped_create=true,
   )
   native_mapped_create_phase("review-preparing")
-  let work = @effect_provider.prepare_native_resident_effect_review_from_original_materials(
-    holder, journal, context, policy,
-  ).unwrap()
+  let result = fixture.capture_result(consumer, normalization).unwrap()
+  let work = fixture.prepare_review(holder, journal, result, policy).unwrap()
   native_mapped_create_phase("review-prepared")
   let output = work.result_capture().unwrap().output
   assert_eq(
@@ -312,8 +297,8 @@ fn native_mapped_create_context_review(
     )
     retained_effect_review_retention_store(
       consumer,
-      facts.materials,
-      facts.inputs,
+      fixture.materials,
+      fixture.inputs,
       work.result_capture().unwrap(),
       invocation,
       complete.preview.preview,
@@ -324,7 +309,7 @@ fn native_mapped_create_context_review(
       review_work=Some(work),
       approved_row=true,
       original_journal_path=journal_path,
-      original_context=Some((context, journal)),
+      original_journal=Some(journal),
     )
     assert_true(work.retry_cleanup().unwrap())
   } else {
@@ -334,8 +319,9 @@ fn native_mapped_create_context_review(
   }
   assert_false(work.retry_cleanup().unwrap())
   assert_eq(target_reads.val, 0)
-  assert_true(context.close())
-  assert_true(context.facts(journal) is None)
+  result.output.cancel()
+  fixture.return_inputs()
+  assert_true(consumer.request_for_effect_review(fixture.inputs) is None)
   assert_eq(source.usage().held_bytes, source_usage.held_bytes)
   assert_eq(
     source.usage().reserved_retention_bytes,

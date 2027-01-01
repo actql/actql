@@ -605,8 +605,11 @@ async fn check_split_keyed_effect(
       keyed,
       @strategy.captured_dag_graph(dag),
     ).unwrap()
-    let original = @strategy.pin_captured_effect_acquired_unit_results(
-      host, unit, 16,
+    let producer_pins = @strategy.pin_captured_completed_unit_results(
+      dag, unit, 16, 65536,
+    ).unwrap()
+    let original = @strategy.borrow_captured_effect_acquired_unit_results(
+      host, unit, producer_pins, 16,
     ).unwrap()
     let provenance = client_effect_preconsumer_input_provenance(
       prepared, original, host, unit,
@@ -618,6 +621,7 @@ async fn check_split_keyed_effect(
     assert_eq(receiving.source_input, 2)
     assert_eq(@checked.source_execution_subject(keyed.check).input, 0)
     assert_true(@strategy.release_captured_effect_local_unit_inputs(original))
+    assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
     assert_true(
       client_effect_preconsumer_input_provenance(prepared, original, host, unit)
       is Err(ForeignCapturedInput),
@@ -815,10 +819,24 @@ fn check_split_keyed_result_and_writer(
     )
     .unwrap()
     .unwrap()
-  assert_eq(client_result_transformation_task(selection), 2)
+  let graph = client_effect_program_view(prepared).graph
+  let result_task = @strategy.graph_result_task(graph, 0).unwrap()
+  let result_occurrence = @strategy.graph_result_occurrence(graph, 0).unwrap()
+  assert_eq(client_result_transformation_task(selection), result_task)
+  assert_true(
+    @execution.managed_result_occurrence_same(
+      selection.occurrence, result_occurrence,
+    ),
+  )
+  guard prepared.graph.graph_value().effect_members().get(0)
+    is Some({ input: ResultPort(writer_source), .. }) else {
+    fail("missing original Writer Result port")
+  }
+  let writer_task = @strategy.checked_effect_source_task(writer_source)
+  assert_true(writer_task != result_task)
   assert_true(
     start_captured_client_result_transformation(
-      selection, run, 1, result_limits,
+      selection, run, writer_task, result_limits,
     )
     is Err(ForeignSelection),
   )
@@ -851,14 +869,7 @@ fn check_split_keyed_result_and_writer(
   let pins = @strategy.pin_captured_effect_sources(captured, 16).unwrap()
   assert_eq(@strategy.captured_effect_inputs_count(pins), 1)
   let writer = @strategy.captured_effect_input_at(pins, 0).unwrap()
-  assert_eq(
-    @strategy.captured_effect_input_task(writer),
-    if writer_slice {
-      6
-    } else {
-      3
-    },
-  )
+  assert_eq(@strategy.captured_effect_input_task(writer), writer_task)
   let index = for
     index in 0..<@strategy.captured_effect_local_result_count(pins) {
     if @strategy.captured_effect_local_result_matches_member(pins, index, 0) {

@@ -862,8 +862,6 @@ pub fn client_effect_combined_source_public_result_evidence_refs(ClientEffectRun
 
 pub fn client_effect_combined_source_unit_catalog_bodies(ClientEffectCombinedSourceUnit, Int32, Int32, Int32, before_body? : ((Int32, Int32, Int32) -> Bool)?) -> Result[Array[(String, String, String)], ClientEffectAcquiredEvidenceIssue]
 
-pub fn client_effect_combined_source_unit_catalog_subject(ClientEffectCombinedSourceUnit) -> (@program_check.CheckedProgram, Int32, Int32)
-
 pub fn client_effect_combined_source_unit_construction_geometry(ClientEffectDirectSourcesPublication, Int32, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], ClientEffectAcquiredEvidenceIssue]
 
 pub fn client_effect_combined_source_unit_dependency_bodies(ClientEffectCombinedSourceUnit) -> Array[(String, String, String)]
@@ -1652,8 +1650,6 @@ pub fn client_local_product_finite_originals(String, String, String, String, Cli
 
 pub fn client_local_product_has_automatic_account(@execution_authorization.AdmittedAccountConfiguration) -> Bool
 
-pub fn client_local_product_originals(String, String, String, String, ClientLocalProductAssets) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
-
 pub fn client_local_product_python_worker_bootstrap_originals(String, String) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_sdk_bootstrap_originals(String, String) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
@@ -1869,8 +1865,6 @@ pub fn client_model_waiting_originals(ClientModelWaitingOriginal) -> (ClientSave
 pub fn client_named_realization_write_decision(@execution_authorization.AdmittedAccountConfiguration, String, String, String) -> @execution_authorization.AccountOutcome
 
 pub fn client_native_local_finite_product_originals(String, String, String, String, ClientLocalProductAssets, ClientNativeLocalRuntime, shared_journal? : Bool, mock? : @execution_authorization.LocalMockAccountSubjects?, mock_preparation? : (Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool)?, host_configuration? : String?, query_contracts? : (String, String)?, upstream_model_outputs? : Bytes?, declared_file? : (ClientProjectConnections, ClientProjectCatalog, String)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
-
-pub fn client_native_local_product_originals(String, String, String, String, ClientLocalProductAssets, ClientNativeLocalRuntime, query_contracts? : (String, String)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
 pub fn client_native_local_runtime_members(ClientNativeLocalRuntime) -> Array[@startup.ClientNativeLocalRuntimeMember]
 
@@ -3045,8 +3039,6 @@ pub fn issue_prepared_client_values_plan_graph(PreparedClientProgram, @lowering_
 pub fn issue_prepared_source_free_client_bound_template(PreparedClientProgram, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, ClientBoundTemplateIssue]
 
 pub fn issue_selected_source_logical(@physical_strategy.CheckedDAG, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @sourceview_resolution.SourceAcquisition, task? : Int32) -> Result[@run_publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue]
-
-pub fn issue_source_free_captured_client_effect_local_invocation(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, Int32, Int32, Int32) -> Result[ClientLocalUnitInvocation[PreparedClientEffectComputation], ClientEffectLocalInvocationIssue]
 
 pub fn issue_source_free_client_effect_local_identity(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, Int32, Int32, Int32, fund? : ((@execution_relation.PreparationRepresentationUnits, @execution_relation.PreparationRepresentationUnits) -> Bool)?) -> Result[ClientEffectLocalIdentity, ClientEffectLocalIdentityIssue]
 
@@ -5745,9 +5737,8 @@ pub(all) struct ClientEffectSourceSigningBinding {
   physical_resource : String
 }
 
-pub(all) enum ClientEffectSourceUnitCatalog {
-  AcquiredSourceCatalog(ClientEffectCombinedSourceUnit)
-  ImportedSourceCatalog(ClientEffectImportedEvidence)
+pub struct ClientEffectSourceUnitCatalog {
+  // private fields
 }
 pub fn ClientEffectSourceUnitCatalog::dependencies_at(Self, Int32) -> Result[Array[(String, String)], ClientEffectAcquiredEvidenceIssue]
 pub fn ClientEffectSourceUnitCatalog::subject(Self, PreparedClientEffectComputation, @run_publication.PublicationContract) -> (@program_check.CheckedProgram, Int32, Int32)?

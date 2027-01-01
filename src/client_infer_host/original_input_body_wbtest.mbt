@@ -30,7 +30,7 @@ test "original first input scan retains its body through Model and the same acce
     provider=original_funded_start_provider(calls),
     input_body=true,
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   assert_eq(calls.val, 1)
   let scan = active.identity.unwrap()
   let receipt = @relation.completed_relation_identity_scan_body_receipt(scan).unwrap()

@@ -36,7 +36,7 @@ fn retained_holder_effect_transfer_capture(
   let original = @remote.remote_source_observation_projection(
     original_observation,
   )
-  let (source, _) = producer
+  let acquired = producer
     .acquired_evidence_for_capture(
       producer_journal,
       retained_compute_effect_retention(),
@@ -46,6 +46,7 @@ fn retained_holder_effect_transfer_capture(
       64,
     )
     .unwrap()
+  let (source, _) = acquired
   assert_eq(
     @publication.run_evidence_value_json(
       @host.client_effect_acquired_observation(source),
@@ -93,50 +94,22 @@ fn retained_holder_effect_transfer_capture(
     assert_eq(consumer.usage().held_bytes, consumer_usage.held_bytes)
     return
   }
-  // The production adapter joins actual original journal evidence to the
-  // existing captured Result; no test issuer supplies its name or timestamps.
-  assert_true(
-    producer.prepare_dependency_capture(
-      producer_journal,
-      retained_compute_effect_retention(),
-      resident_compute_limits(),
-      4,
-      1,
-      65536,
-      4096,
-      64,
-    )
-    is Err({ issue: WorkLimit, pending: None, }),
+  let dependency = retained_effect_producer_dependency(
+    source_owner,
+    sender_materials,
+    acquired,
+    original_invocation=Some(original_invocation),
   )
-  assert_eq(source_owner.usage().held_bytes, source_usage.held_bytes)
-  let dependency = producer
-    .prepare_dependency_capture(
-      producer_journal,
-      retained_compute_effect_retention(),
-      resident_compute_limits(),
-      4,
-      10000,
-      65536,
-      4096,
-      64,
-    )
-    .unwrap()
-  let sender = dependency.artifact
-  let sender_manifest = dependency.manifest
-  let token = dependency.token
+  let { artifact: sender, manifest: sender_manifest, token, .. } = dependency.proof
+  let {
+    inputs: sender_inputs,
+    receipt: sender_receipt,
+    pins: producer_pins,
+    ..
+  } = dependency
   assert_eq(
-    @publication.run_evidence_value_json(dependency.observation),
-    original_observation_set_wire,
-  )
-  assert_eq(
-    @publication.publication_contract_identity(dependency.invocation),
+    @host.client_effect_local_artifact_invocation_cid(sender),
     @publication.publication_contract_identity(original_run_invocation),
-  )
-  assert_eq(
-    @publication.run_evidence_value_json(
-      @host.client_effect_acquired_observation(dependency.acquired),
-    ),
-    original.1,
   )
   assert_eq(
     producer.request_for_capture(producer_journal),
@@ -150,25 +123,26 @@ fn retained_holder_effect_transfer_capture(
     consumer.request_for_effect_review(inputs),
     sender_materials.request,
   )
+  let captured = @strategy.capture_effect_result_import(inputs, 1, 0, 10000).unwrap()
   let mut root_index = -1
   for index in 0..<@strategy.captured_effect_local_result_count(inputs) {
     let result = @strategy.captured_effect_local_result_at(inputs, index).unwrap()
-    if @strategy.captured_effect_local_result_stage(result) == 0 &&
-      @strategy.captured_effect_local_result_task(result) == 0 {
+    if @strategy.captured_effect_result_import_matches(
+        captured, inputs, 1, result,
+      ) {
+      assert_eq(root_index, -1)
       root_index = index
     }
   }
   assert_true(root_index >= 0)
-  let exported = consumer
-    .prepare_effect_result_export(inputs, root_index, resident_compute_limits())
-    .unwrap()
-  let receipt = transferred_effect_result_receipt(exported)
-  let captured = @strategy.capture_effect_result_import(inputs, 1, 0, 10000).unwrap()
-  let bound = consumer.bind_effect_retained_result_artifact(
-    materials, inputs, captured, exported, receipt, token,
+  let fixture = retained_effect_receiver_fixture(
+    consumer, materials, inputs, captured, 1, root_index, sender, sender_manifest,
+    token,
   )
-  assert_true(bound is Ok(_))
-  let receiver = bound.unwrap()
+  let exported = fixture.exported
+  let receipt = fixture.receipt
+  let receiver = fixture.artifact
+  let imported = fixture.imported
   assert_eq(
     @host.client_effect_local_result_artifact_json(receiver),
     @host.client_effect_local_result_artifact_json(sender),
@@ -207,38 +181,6 @@ fn retained_holder_effect_transfer_capture(
       0,
     ),
   )
-  let manifest = @host.issue_client_effect_local_manifest(
-    materials.prepared,
-    receiver_invocation,
-    [receiver],
-    65536,
-    4096,
-    64,
-  ).unwrap()
-  assert_eq(
-    @host.client_effect_local_manifest_json(manifest),
-    @host.client_effect_local_manifest_json(sender_manifest),
-  )
-  let observation = @host.issue_client_effect_result_import_observation(
-    materials.prepared,
-    inputs,
-    captured,
-    manifest,
-    receiver,
-    65536,
-    4096,
-    64,
-  ).unwrap()
-  let imported = @host.issue_client_effect_imported_evidence(
-    materials.prepared,
-    inputs,
-    1,
-    [observation],
-    65536,
-    4096,
-    64,
-  ).unwrap()
-  assert_eq(@host.client_effect_imported_relation_bodies(imported).length(), 1)
   let retry = consumer
     .bind_effect_retained_result_artifact(
       materials, inputs, captured, exported, receipt, token,
@@ -288,7 +230,10 @@ fn retained_holder_effect_transfer_capture(
       () => {
         callbacks.val += 1
         if callbacks.val == 2 {
-          returned.val = dependency.pins.close()
+          @execution.cancel_completed_relation_export_receipt(sender_receipt)
+          returned.val = @strategy.release_captured_effect_local_unit_inputs(
+            sender_inputs,
+          )
         }
         true
       },
@@ -297,7 +242,11 @@ fn retained_holder_effect_transfer_capture(
   )
   assert_eq(callbacks.val, 2)
   assert_true(returned.val)
-  assert_true(dependency.pins.close())
+  assert_false(
+    @strategy.release_captured_effect_local_unit_inputs(sender_inputs),
+  )
+  assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
+  assert_false(@strategy.release_captured_completed_unit_results(producer_pins))
   assert_true(
     consumer.bind_effect_retained_result_artifact(
       materials, inputs, captured, exported, receipt, token,

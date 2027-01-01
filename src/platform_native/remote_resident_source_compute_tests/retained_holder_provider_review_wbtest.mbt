@@ -122,23 +122,12 @@ fn retained_holder_provider_review(
   journal : @dispatch_journal.Journal,
   consumer : @resident.ResidentSourceCompute,
   source_owner : @resident.ResidentSourceCompute,
-  materials : @host.ClientEffectRunMaterials,
-  inputs : @strategy.CapturedEffectInputs,
+  fixture : RetainedHolderReviewFixture,
   dispatch : @remote.DispatchRequest,
-  invocation : @publication.PublicationContract,
-  observation : @publication.RunEvidenceValue,
-  producer : @resident.ResidentEffectProducerCapture,
-  receiver : @host.ClientEffectLocalResultArtifact,
-  imported : @host.ClientEffectImportedEvidence,
-  root_index : Int32,
   root_path : String,
   name : String,
-  owned_context : @resident.ResidentEffectReviewInputContext,
   normalization : @publication.RunEvidenceValue,
-  prepare_context : () -> Result[
-    @resident.ResidentEffectReviewInputContext,
-    @resident.ResidentEffectReviewInputFailure,
-  ],
+  foreign_binding_cid : String,
 ) -> Unit raise {
   let mark = (phase : String) => {
     @filesystem.open_root(root_path)
@@ -147,6 +136,9 @@ fn retained_holder_provider_review(
     .unwrap()
     |> ignore
   }
+  let { materials, inputs, root_index, receiver, imported, .. } = fixture
+  let producer = fixture.producer.proof
+  let { invocation, observation, .. } = producer
   let request = consumer.request_for_effect_review(inputs).unwrap()
   assert_eq(Some(request), materials.request)
   let policy = retained_holder_review_policy(
@@ -178,10 +170,18 @@ fn retained_holder_provider_review(
     is Err(ForeignMapping),
   )
   assert_eq(consumer.usage().reserved_retention_bytes, create_before)
-  let work = @effect_provider.prepare_native_resident_effect_review_from_context(
-    holder, journal, owned_context, normalization, policy,
-  ).unwrap()
-  let owned_result = work.result_capture().unwrap()
+  let owned_result = fixture.capture_result(consumer, normalization).unwrap()
+  assert_true(
+    fixture.prepare_review(holder, journal, owned_result, {
+      ..policy,
+      source_binding_cid: foreign_binding_cid,
+    })
+    is Err(Unavailable),
+  )
+  let work = fixture
+    .prepare_review(holder, journal, owned_result, policy)
+    .unwrap()
+  assert_true(work.result_capture() is Some(_))
   assert_eq(
     owned_result.output.result_schema_wire().unwrap(),
     retained_effect_expected_schema(true),
@@ -194,15 +194,13 @@ fn retained_holder_provider_review(
   }
   actual_rows.write_string(actual_read.finish().unwrap())
   assert_eq(actual_rows.to_string(), retained_effect_expected_rows(true))
-  // An independent context cannot bypass the unchanged public export pin
-  // ceiling, and its retirement must leave the adopted Result/input live.
-  let congested = prepare_context().unwrap()
+  // The named Result export and original inputs still occupy their pins.
+  // A second capture must refuse without changing the first owner's custody.
   assert_true(
-    congested.capture_result(journal, normalization, 65536, 4096, 64)
+    fixture.capture_result(consumer, normalization)
     is Err(Native(Export(Retain(Physical(HoldingLimit))))),
   )
-  assert_true(congested.close())
-  assert_true(owned_context.facts(journal) is Some(_))
+  assert_true(consumer.request_for_effect_review(inputs) == Some(request))
   assert_true(owned_result.output.result_schema_wire() is Ok(_))
   let prepare = (material, policy) => {
     @effect_provider.prepare_native_resident_effect_review(
@@ -481,7 +479,7 @@ fn retained_holder_provider_review(
     original_journal_path=Some(
       root_path + "/" + name + ".runtime/execution.sqlite3",
     ),
-    original_context=Some((owned_context, journal)),
+    original_journal=Some(journal),
   )
   let saved = journal
     .effect_checkpoint_report(dispatch, {
@@ -508,8 +506,10 @@ fn retained_holder_provider_review(
   assert_true(work.retry_cleanup().unwrap())
   assert_false(work.retry_cleanup().unwrap())
   assert_true(work.complete() is Err(Unavailable))
+  assert_eq(consumer.request_for_effect_review(inputs), Some(request))
+  owned_result.output.cancel()
+  fixture.return_inputs()
   assert_true(consumer.request_for_effect_review(inputs) is None)
-  assert_true(owned_context.facts(journal) is None)
   assert_true(work.result_capture() is None)
   println(
     if @env.get_env_var("ACTQL_TEST_NATIVE_EFFECT_APPROVED_ROW") == Some("1") {

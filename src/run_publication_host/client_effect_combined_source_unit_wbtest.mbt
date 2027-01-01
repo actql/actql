@@ -1594,52 +1594,42 @@ fn combined_source_unit_completed_fixture(
   if early_unit {
     // Same completed JOIN, before a final input owner exists. No new Result,
     // Run or Source is issued to supply this upstream Artifact.
-    assert_true(
-      @strategy.pin_captured_effect_acquired_unit_results(run, 0, 0) is Err(_),
-    )
-    assert_true(
-      @strategy.pin_captured_effect_acquired_unit_results(
-        run,
-        0,
-        10,
-        max_dependency_work=0,
-      )
-      is Err(_),
-    )
     let dag = @strategy.captured_effect_run_dag(run)
-    let producer = if finished_result_loan {
-      Some(@strategy.pin_captured_completed_unit_results(dag, 0, 1, 65536).unwrap())
-    } else {
-      None
-    }
-    let unit = match producer {
-      None =>
-        @strategy.pin_captured_effect_acquired_unit_results(run, 0, 10).unwrap()
-      Some(original) => {
-        let cancelled = @strategy.borrow_captured_effect_acquired_unit_results(
-          run, 0, original, 1,
-        ).unwrap()
-        let surviving = @strategy.borrow_captured_effect_acquired_unit_results(
-          run, 0, original, 1,
-        ).unwrap()
-        let pin = @strategy.captured_completed_unit_result_at(original, 0).unwrap()
-        for borrower in [cancelled, surviving] {
-          assert_true(physical_equal(
-            @strategy.captured_effect_local_result_borrow(
-              @strategy.captured_effect_local_unit_result_at(borrower, 0).unwrap(),
-            ),
-            pin,
-          ))
-        }
-        assert_true(@strategy.release_captured_effect_local_unit_inputs(cancelled))
-        assert_false(@strategy.release_captured_effect_local_unit_inputs(cancelled))
-        assert_true(@strategy.captured_completed_unit_result_at(original, 0) is Some(_))
-        assert_true(
-          @strategy.pin_captured_completed_unit_results(dag, 0, 1, 65536)
-          is Err(Physical(HoldingLimit)),
-        )
-        surviving
+    assert_true(
+      @strategy.pin_captured_completed_unit_results(dag, 0, 0, 65536)
+      is Err(PreviewWorkLimit),
+    )
+    assert_true(
+      @strategy.pin_captured_completed_unit_results(dag, 0, 10, 0)
+      is Err(PreviewWorkLimit),
+    )
+    let max_pins = if finished_result_loan { 1 } else { 10 }
+    let producer_pins = @strategy.pin_captured_completed_unit_results(
+      dag, 0, max_pins, 65536,
+    ).unwrap()
+    let unit = @strategy.borrow_captured_effect_acquired_unit_results(
+      run, 0, producer_pins, max_pins,
+    ).unwrap()
+    if finished_result_loan {
+      let cancelled = @strategy.borrow_captured_effect_acquired_unit_results(
+        run, 0, producer_pins, max_pins,
+      ).unwrap()
+      let pin = @strategy.captured_completed_unit_result_at(producer_pins, 0).unwrap()
+      for borrower in [cancelled, unit] {
+        assert_true(physical_equal(
+          @strategy.captured_effect_local_result_borrow(
+            @strategy.captured_effect_local_unit_result_at(borrower, 0).unwrap(),
+          ),
+          pin,
+        ))
       }
+      assert_true(@strategy.release_captured_effect_local_unit_inputs(cancelled))
+      assert_false(@strategy.release_captured_effect_local_unit_inputs(cancelled))
+      assert_true(@strategy.captured_completed_unit_result_at(producer_pins, 0) is Some(_))
+      assert_true(
+        @strategy.pin_captured_completed_unit_results(dag, 0, 1, 65536)
+        is Err(Physical(HoldingLimit)),
+      )
     }
     assert_eq(@strategy.captured_effect_local_unit_result_count(unit), 1)
     assert_true(
@@ -1768,7 +1758,7 @@ fn combined_source_unit_completed_fixture(
         .unwrap()
       assert_true(@results.port_order_term_count(port) > 0)
       let revoked = @strategy.borrow_captured_effect_acquired_unit_results(
-        run, 0, producer.unwrap(), 1,
+        run, 0, producer_pins, 1,
       ).unwrap()
       let independent_export = start_export(revoked)
       let (independent_stream, other_receipt) = combined_unit_finish_export(independent_export)
@@ -1879,10 +1869,9 @@ fn combined_source_unit_completed_fixture(
       assert_false(@execution.completed_output_available(lent))
       assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
       assert_false(proves(lent))
-      let producer = producer.unwrap()
-      assert_eq(@strategy.captured_completed_unit_result_count(producer), 1)
-      assert_true(@strategy.release_captured_completed_unit_results(producer))
-      assert_false(@strategy.release_captured_completed_unit_results(producer))
+      assert_eq(@strategy.captured_completed_unit_result_count(producer_pins), 1)
+      assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
+      assert_false(@strategy.release_captured_completed_unit_results(producer_pins))
       @strategy.stop_captured_dag(dag)
       assert_true(@strategy.retire_captured_task_outputs(dag))
       if child is Some(provider) {
@@ -2550,11 +2539,13 @@ fn combined_source_unit_completed_fixture(
           ),
         )
         assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
+        assert_eq(@strategy.captured_completed_unit_result_count(producer_pins), 1)
         assert_true(
           live_model_scope_imports(compiled, scope, 100000, 10000, 100, None)
           is Err(Invocation(IncompleteResultImports)),
         )
         assert_false(client_infer_call_scope_generation_available(scope))
+        assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
         if direct_source {
           assert_true(
             @strategy.captured_any_result_borrow_export_original_output(
@@ -3800,6 +3791,8 @@ fn combined_source_unit_completed_fixture(
       client_effect_local_artifact_matches_computation(artifact, prepared),
     )
     assert_false(@strategy.release_captured_effect_local_unit_inputs(unit))
+    assert_eq(@strategy.captured_completed_unit_result_count(producer_pins), 1)
+    assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
     if child is Some(provider) {
       @local.cancel_managed_provider(provider) |> ignore
       assert_true(@local.cleanup_managed_provider(provider) is Ok(true))

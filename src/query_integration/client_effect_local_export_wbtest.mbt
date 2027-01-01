@@ -482,8 +482,8 @@ test "shared local Artifact issuer rejects foreign Result export ownership" {
   let local_definition = @publication_host.issue_client_effect_local_result_definition(
     prepared, 0, "out", 4096, 32, 8,
   ).unwrap()
-  let local_invocation = @publication_host.issue_source_free_captured_client_effect_local_invocation(
-    prepared, inputs, 0, 4096, 32, 8,
+  let local_invocation = issue_test_literal_effect_member(
+    effect_run, prepared, inputs, 0, 4096, 32, 8,
   ).unwrap()
   let policy = native_publication_cid("effect-data-policy")
   let observation = native_publication_evidence(

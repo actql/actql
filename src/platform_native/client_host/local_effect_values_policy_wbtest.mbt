@@ -37,7 +37,7 @@ fn effect_values_policy_test_host(
     |> ignore
     effect_values_policy_test_ok(parent.close(), "parent.close")
     let originals = effect_values_policy_test_ok(
-      @host.client_local_product_originals(
+      @host.client_local_product_finite_originals(
         path,
         @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
         @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),

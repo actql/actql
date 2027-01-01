@@ -2085,7 +2085,6 @@ fn stage_expired_model_review(
       capture,
       store,
       Some(write),
-      operations.reads,
       run,
       () => Ok(key),
       current,

@@ -15,6 +15,7 @@ import {nativeDependentModelOutputPolicy, type ModelDependencyPositions} from '.
 import {projectFileStorePermissions, projectFileStoreReviewer, writeProjectFileStoreReviewer}
   from './project-file-store-reviewer.mjs';
 import {writeDeclaredQuerySource} from './native-file-query-adoption.mjs';
+import {readNativeProductStoreDefaults} from './native-local-adoption.mjs';
 import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
 import {adoptedDirectModelCredential, adoptedDirectModelProfile, directModelMetadataPeer, isAdoptedDirectModelCase,
   type adoptedDirectModelCases} from './direct-model-physical.fixture.mjs';
@@ -37,7 +38,8 @@ type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source
     settledEffectRecovery?: true;
     expireLaterSourceApproval?: true;
     logicalStoreOnly?: boolean;
-    modelCancellation?: 'approval' | 'allow'}};
+    modelCancellation?: 'approval' | 'allow';
+    lookupAuthority?: {lookup: 'declared' | 'site'; denied: boolean}}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
@@ -89,12 +91,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     if (name !== 'source') await rename(join(project, name), join(directory, name === 'operator.json' ? 'config.json' : name));
   }
   if (fixture?.engineStoreDefaultsFile !== undefined) {
-    const originals = await json(fixture.engineStoreDefaultsFile);
-    const fields = ['result_payload_bytes', 'store_capacity_bytes', 'store_objects', 'store_record_bytes'];
-    assert.deepEqual(Object.keys(originals).sort(), fields);
-    for (const field of fields) {
-      assert(Number.isSafeInteger(originals[field]) && originals[field] > 0, field);
-    }
+    const originals = await readNativeProductStoreDefaults(fixture.engineStoreDefaultsFile);
     const path = join(directory, 'run.json');
     const run = await json(path);
     Object.assign(run.native.run, originals);
@@ -253,7 +250,26 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         connections: driveOnly('connectors.json'), catalog: driveOnly('mock/catalog.json')};
       account.entries.push(permit('ph1-listing', 'files', ['read'], 'drive'));
     }
-    const csvSources = sources === 'csv' || sources === 'csv-file-store' ||
+    if (fixture?.lookupAuthority?.lookup === 'site') {
+      const resource = 'labels', connector = 'records';
+      await writeDeclaredQuerySource({source: directory, directory: project, connection: connector,
+        sources: [{resource, alias: 'records.labels', identity: 'name',
+          schema: {name: {type: 'string', nullable: false}}, rows: [{name: 'first'}],
+          facts: {relation_keys: {candidate_keys: [['name']]}}}],
+        local: configuration.native.local, account: {entries: []}});
+      addDeclaredPolicy(connector, resource, 'declared_file/0.1', 'internal');
+      account.entries.push(permit('ph1-lookup-authority-direct', resource, ['read'], connector));
+    }
+    if (fixture?.lookupAuthority?.denied) {
+      const entryId = fixture.lookupAuthority.lookup === 'declared' ? 'ph1-lookup' : 'ph1-content';
+      const target = account.entries.filter((entry: ReturnType<typeof permit>) => entry.entry_id === entryId);
+      assert.equal(target.length, 1);
+      assert.deepEqual(target[0].resource.any_of, ['contents']);
+      assert.deepEqual(target[0].operation.any_of, ['read']);
+      target[0].outcome = 'deny';
+    }
+    const csvSources = fixture?.lookupAuthority?.lookup === 'declared' ||
+      sources === 'csv' || sources === 'csv-file-store' ||
       (sources === 'lookup-file-store' && fixture?.csvInputs !== undefined) ||
       (resident && fixtureRows !== undefined);
     const resourceClassifications = {
@@ -301,7 +317,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
           (i + 1) + ',' + (i === fixtureRows ? 'excluded' : 'engine-row-' + (i + 1)));
       const csv = ['id,name', ...rows, ''].join('\n');
       if (eightRows && fixtureRows === undefined) assert.equal(Buffer.byteLength(csv), 1794);
-      await writeFile(join(project, 'data/events.csv'), fixture?.csvInputs?.events ?? csv);
+      await writeFile(join(project, 'data/events.csv'), fixture?.lookupAuthority?.lookup === 'declared'
+        ? 'id,name\n1,first\n' : fixture?.csvInputs?.events ?? csv);
       const labels = fixtureRows === undefined ? 'id,name\n1,first\n2,other\n'
         : 'id,name\n1,engine-row-1\n2,engine-row-2\n';
       for (const name of additionalTables) {

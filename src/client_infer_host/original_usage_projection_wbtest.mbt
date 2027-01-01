@@ -23,7 +23,7 @@ test "original usage projection keeps actual tokens provenance and absent raw di
     let (active, ledger, _) = original_observation_test_start(
       provider=usage_projection_provider(tokens),
     )
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     let capture = acquire_capture(active).unwrap()
     let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
     let quantities = @resources.quantity_usage(ledger)
@@ -75,8 +75,8 @@ test "original usage projection keeps actual tokens provenance and absent raw di
 test "usage projection refuses foreign captures slots and retired publication without growth" {
   let (active, ledger, _) = original_observation_test_start()
   let (foreign, _, _) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
-  assert_true(fixture_finish(foreign) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(foreign) is Complete(_, ..))
   let capture = acquire_capture(active).unwrap()
   let other = acquire_capture(foreign).unwrap()
   let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
@@ -114,7 +114,7 @@ test "usage output exact budget succeeds while one byte short retains original c
   let mut exact = 0
   for trial in [0, 1, 2] {
     let (active, ledger, _) = original_observation_test_start()
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     let capture = acquire_capture(active).unwrap()
     let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
     let before = @resources.ledger_usage(ledger)
@@ -164,7 +164,7 @@ test "usage growth exact and one short stays on the same original Ledger and pre
     let (active, ledger, _) = original_observation_test_start(
       spare_publication_slot=true,
     )
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     let capture = acquire_capture(active).unwrap()
     let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
     let quantities = @resources.quantity_usage(ledger)
@@ -226,7 +226,7 @@ test "usage growth exact and one short stays on the same original Ledger and pre
 ///|
 test "usage control preparation refuses an actually stopped original Read before growing" {
   let (active, ledger, consumer) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capture = acquire_capture(active).unwrap()
   let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
   @publication_host.stop_client_model_read_consumer(consumer).unwrap()

@@ -36,14 +36,11 @@ test "saved capture replays under a fresh input without retaining old execution"
   )
   assert_true(body.contains(@publication.run_evidence_value_identity(evidence)))
   let prepared = fixture_prepared()
-  let replay = start_restored_replay(
+  let replay = fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    saved,
+    Restored(saved),
     standard_limits(),
-    call_identity_plan(prepared),
+    plan=Some(call_identity_plan(prepared)),
   ).unwrap()
   assert_true(@publication.release_model_capture_bundle_read(saved))
   assert_true(!@publication.release_model_capture_bundle_read(saved))
@@ -78,14 +75,11 @@ test "saved replay rejects a changed logical input without redispatch" {
   let (saved, _, calls) = restored_replay_fixture()
   let source = infer_fixture_program.replace(old="hello", new="changed")
   let prepared = fixture_prepared(source~)
-  let replay = start_restored_replay(
+  let replay = fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    saved,
+    Restored(saved),
     standard_limits(),
-    call_identity_plan(prepared),
+    plan=Some(call_identity_plan(prepared)),
   ).unwrap()
   assert_true(
     fixture_finish(replay) is Failed(Model(@model.OutputIdentity), ..),

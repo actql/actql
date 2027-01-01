@@ -168,14 +168,12 @@ fn restored_slots_start(
     new=rows,
   )
   let prepared = fixture_prepared(source~)
-  start_restored_slot_replay(
+  let (occurrence, _) = original_composed_test_input(prepared)
+  fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    read,
+    RestoredSlots(read),
     limits,
-    call_identity_plan(prepared),
+    plan=Some(fixture_checked_model_plan(occurrence)),
   ).unwrap()
 }
 

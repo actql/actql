@@ -98,6 +98,7 @@ const internalResult = selection === '--engine-internal-result' &&
     ...(extra[2] === 'same-unit' ? {sameUnit: true as const} : {}),
     ...(extra[2] === 'later-source' ? {sourceAfterInfer: true as const} : {})} as const : undefined;
 const laterSourceAcceptance = selection === '--engine-later-source';
+const lookupBeforeSourceReviewCapacity = selection === '--lookup-before-source-review-capacity-sdk';
 const laterRegisteredQueryAcceptance = selection === '--engine-later-registered-query';
 const sourceExpiresWhileSending = selection === '--engine-source-expiry-during-model';
 const selectedSibling = laterSourceAcceptance && extra.length === 3 && extra[0] === 'selected-result' &&
@@ -142,6 +143,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
     selection === '--project-shared-lookup-model-imports' ||
     selection === '--project-shared-lookup-two-direct-inputs' ||
+    selection === '--project-lookup-occurrence-authority' ||
     selection === '--project-shared-lookup-joined-listing' ||
     selection === '--project-shared-lookup-model-settlement-cuts' ||
     selection === '--project-independent-lookup-models' ||
@@ -150,7 +152,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
     selection === '--engine-public-acceptance' || selection === '--model-send-cancellation' || laterSourceAcceptance ||
     laterRegisteredQueryAcceptance || sourceExpiresWhileSending ||
-    selection === '--lookup-before-source-review-sdk' || selection === '--lookup-two-source-reviews' ||
+    selection === '--lookup-before-source-review-sdk' || lookupBeforeSourceReviewCapacity || selection === '--lookup-two-source-reviews' ||
     selection === '--lookup-two-source-reviews-https' ||
     selection === '--engine-internal-result' && internalResult !== undefined ||
     selection === '--model-csv-publication-in-process' ||
@@ -6756,6 +6758,30 @@ async function runPhase() {
       ? 'model-send-cancellation' : 'project-model-approval'})));
     return;
   }
+  if (phase === 'lookup-authority-refused' || phase === 'lookup-authority-cold') {
+    let run;
+    if (phase === 'lookup-authority-refused') {
+      const checked = await client.check(original, {kind: 'text', format, scope: 'bound_input'});
+      requireAdoptedModelCheck(checked, journal);
+      const submissionRef = client.newSubmission({nonce: 'lookup-authority-refused'});
+      run = await client.run(original, {format, submissionRef});
+      await writeFile('submission.json', JSON.stringify(submissionRef), {flag: 'wx'});
+    } else {
+      const outcome = await client.lookupSubmission(original);
+      assert.equal(outcome.kind, 'ready');
+      assert.deepEqual(outcome.submissionRef, original);
+      run = await client.attach(outcome.admission.ref);
+    }
+    const state = await run.status();
+    assert.equal(state.status, 'failed');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
+    await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    if (phase === 'lookup-authority-cold') assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({ref: run.ref, state}));
+    return;
+  }
   const emptyResult = phase === 'run-empty-result' || phase === 'read-empty-result';
   const cutInitialSettlement = phase === 'cut-initial-settlement';
   const cutDeferredSource = phase === 'cut-deferred-source';
@@ -7326,7 +7352,7 @@ async function checkModelSourceFanIn({name, sends}: typeof modelSourceFanInCases
     localSqliteFormat.storeLocation.journalDatabaseFile);
   const program = 'original.json', reference = 'submission.json';
   const source = canonicalText(modelSourceFanInProgram(name));
-  await mkdir(home, {recursive: true, mode: 0o700});
+  await mkdir(join(home, '.config', 'actql'), {recursive: true, mode: 0o700});
   const {key, certificate} = issueProjectModelTestCertificate(root);
   const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
     ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
@@ -7605,26 +7631,44 @@ const sharedLookupTwoDirectCsvInputs = {
   events: 'id,name\n1,first\n2,other\n',
   labels: 'id,name\n1,label-for-first\n2,label-for-other\n',
 };
-const independentLookupModelInputs = ['first', 'csv-left-1:label-1', 'csv-left-2:label-2'];
+type IndependentLookupOutput = 'result' | 'serialize' | 'store';
+const independentLookupExtras = 'id,name\n1,extra-1\n2,extra-2\n';
+function independentLookupModelInputs(acquisitions: 3 | 4) {
+  return ['first', ...[1, 2].map(id => 'csv-left-' + id + ':label-' + id +
+    (acquisitions === 4 ? ':extra-' + id : ''))];
+}
 const independentLookupRows = ['csv-left-1', 'csv-left-2', 'first'].map(id => ({id, outcome: 'ok'}));
 
-function independentLookupModelProgram(output: 'store' | 'result') {
+function independentLookupModelProgram(output: IndependentLookupOutput, acquisitions: 3 | 4) {
   const [listing, main] = sharedLookupModelStoreProgram.stages;
   const [terminal] = valuesModelStoreJsonProgram.stages;
   const [lookup, unique, first, second, serializer] = main.steps;
   assert('serialize' in serializer && serializer.serialize);
   const serialization = serializer.serialize;
   const fields = ['id', 'outcome'];
-  const result = output === 'store' ? terminal.results.answer : {from: 'ordered', fields};
-  return {id: `independent-lookup-model-${output}`, version: 'actql/0.1', stages: [listing, {
+  const result = output === 'result' ? {from: 'ordered', fields} : terminal.results.answer;
+  const csvInput = acquisitions === 4 ? 'csv_triplets' : 'csv_pairs';
+  const textFields = acquisitions === 4 ? ['id', 'label', 'extra'] : ['id', 'label'];
+  const confirmedRows = acquisitions === 4 ? [
+    {from: 'csv_pairs', join: {with: 'extras', kind: 'inner', cardinality: 'one_to_one', max_output_rows: 2,
+      on: [{left: 'join_id', right: 'id'}], select: {id: 'left.id', label: 'left.label', extra: 'right.name'}},
+      as: 'csv_triplets'},
+  ] : [];
+  return {id: acquisitions === 3 ? `independent-lookup-model-${output}`
+    : `independent-lookup-model-four-${output}`, version: 'actql/0.1', stages: [listing, {
     id: main.id,
     inputs: {...main.inputs,
       events: {connector: 'local', resource: 'events', view: 'records'},
-      labels: {connector: 'local', resource: 'labels', view: 'records'}},
+      labels: {connector: 'local', resource: 'labels', view: 'records'},
+      ...(acquisitions === 4 ? {extras: {connector: 'local', resource: 'extras', view: 'records'}} : {})},
     steps: [lookup, unique, first,
       {from: 'events', join: {with: 'labels', kind: 'inner', cardinality: 'one_to_one', max_output_rows: 2,
-        on: [{left: 'id', right: 'id'}], select: {id: 'left.name', label: 'right.name'}}, as: 'csv_pairs'},
-      {from: 'csv_pairs', derive: {text: {concat_strict: [{field: 'id'}, {literal: ':'}, {field: 'label'}]}},
+        on: [{left: 'id', right: 'id'}], select: {
+          id: 'left.name', label: 'right.name', ...(acquisitions === 4 ? {join_id: 'left.id'} : {}),
+        }}, as: 'csv_pairs'},
+      ...confirmedRows,
+      {from: csvInput, derive: {text: {concat_strict: textFields.flatMap((field, index) =>
+        index === 0 ? [{field}] : [{literal: ':'}, {field}])}},
         as: 'csv_input'},
       {from: 'csv_input', assert_rows: {unique_by: ['id']}, as: 'csv_unique'},
       {...second, from: 'csv_unique'},
@@ -7632,7 +7676,7 @@ function independentLookupModelProgram(output: 'store' | 'result') {
       {from: 'second', select: fields, as: 'second_rows'},
       {from: 'first_rows', append: {with: 'second_rows'}, as: 'both'},
       {from: 'both', sort: [{id: 'asc'}], as: 'ordered'},
-      ...(output === 'store' ? [{...serializer, from: 'ordered', serialize: {...serialization, fields,
+      ...(output !== 'result' ? [{...serializer, from: 'ordered', serialize: {...serialization, fields,
         bounds: {...serialization.bounds, max_rows: independentLookupRows.length}}}] : []),
     ],
     results: {answer: result},
@@ -8278,12 +8322,12 @@ const sharedLookupTwoDirectApprovals = [
 ] as const;
 const sharedLookupJoinedListingApprovals = joinedListingShapes.flatMap(shape =>
   (['cli', 'sdk'] as const).map(entry => ({selection: `shared-lookup-${shape}-listing-${entry}` as const, entry, shape})));
-const independentLookupApprovals = [
-  {selection: 'independent-lookup-store-cli', entry: 'cli', output: 'store'},
-  {selection: 'independent-lookup-store-sdk', entry: 'sdk', output: 'store'},
-  {selection: 'independent-lookup-result-cli', entry: 'cli', output: 'result'},
-  {selection: 'independent-lookup-result-sdk', entry: 'sdk', output: 'result'},
-] as const;
+const independentLookupApprovals = ([3, 4] as const).flatMap(acquisitions =>
+  (['store', 'result', 'serialize'] as const).flatMap(output =>
+    (['cli', 'sdk'] as const).map(entry => ({
+      selection: `independent-lookup-${acquisitions === 4 ? 'four-' : ''}${output}-${entry}` as const,
+      entry, output, acquisitions,
+    }))));
 type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store'
   | 'lookup-result-cli' | 'lookup-result-sdk'
   | 'lookup-result-two-model-cli' | 'lookup-result-two-model-sdk' | 'lookup-result-cancel-second-sdk'
@@ -8605,10 +8649,17 @@ function checkSelectedSiblingModelApproval(entry: 'cli' | 'sdk', resource: keyof
   });
 }
 
+type LookupOccurrenceAuthorityCase = {
+  entry: 'cli' | 'sdk';
+  lookup: 'declared' | 'site';
+  denied: boolean;
+};
+
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   refusalCases: ModelPreparationRefusalCase[] = [],
   csvSizing?: {variant: 'original' | 1 | 2 | 4 | 'structure'; observeBytes: (bytes: number) => void},
-  units?: ModelUnitImportCase) {
+  units?: ModelUnitImportCase,
+  lookupAuthority?: LookupOccurrenceAuthorityCase) {
   const csvVariant = csvSizing?.variant ?? 'original';
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
   const lookupResultEntry = cases.startsWith('lookup-result-') ? (cases.endsWith('-cli') ? 'cli' : 'sdk') : undefined;
@@ -8625,6 +8676,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const twoDirectLookup = sharedLookupImports?.receivers === 'two-direct';
   const joinedListingLookup = sharedLookupJoinedListingApprovals.find(({selection}) => selection === cases);
   const independentLookup = independentLookupApprovals.find(({selection}) => selection === cases);
+  const independentModelInputs = independentLookup && independentLookupModelInputs(independentLookup.acquisitions);
   const sharedLookupEntry = independentLookup?.entry ?? joinedListingLookup?.entry ?? sharedLookupImports?.entry ??
     sharedLookupApprovals.find(({selection}) => selection === cases)?.entry;
   const valuesResultEntry = cases.startsWith('values-result-') ? (cases.endsWith('-cli') ? 'cli' : 'sdk') : undefined;
@@ -8640,7 +8692,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
     ? 'engine-' + engineAcceptanceLabel(acceptance, units.store).replaceAll('/', '-')
     : sibling ? `selected-sibling-${units.entry}-${sibling}`
     : `model-units-${units.entry}-${units.input}-${units.intermediates}-${units.inProcess ?? units.checkOnly ?? (units.emptySeed ? 'empty-result' : units.store ? 'store' : 'result')}`);
-  const root = join(scratch.path, unitName ?? (refusalCases.length ? 'project-model-preparation-refusal'
+  const authorityName = lookupAuthority &&
+    `lookup-authority-${lookupAuthority.entry}-${lookupAuthority.lookup}-${lookupAuthority.denied ? 'deny' : 'allow'}`;
+  const root = join(scratch.path, authorityName ?? unitName ?? (refusalCases.length ? 'project-model-preparation-refusal'
     : sharedPureLookup ? cases : lookupResultEntry ? `pure-lookup-infer-${lookupResultEntry}`
     : filteredCsv ? cases : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64'
     : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}-${csvVariant}`
@@ -8691,7 +8745,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         settlementInputs.add(text);
       } else if (independentLookup) {
         const {text} = JSON.parse(JSON.parse(wire).messages[1].content);
-        assert(independentLookupModelInputs.includes(text), 'Model input must come from its own checked Source');
+        assert(independentModelInputs?.includes(text), 'Model input must come from its own checked Source');
         assert(!acceptedInputs.has(text), 'An original Model row must not be sent twice');
         checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, text);
         acceptedInputs.add(text);
@@ -8728,6 +8782,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
     }
     for (const entry of ['cli', 'sdk'] as const) {
       if (units && units.entry !== entry) continue;
+      if (lookupAuthority && lookupAuthority.entry !== entry) continue;
       if (lookupResultEntry && entry !== lookupResultEntry) continue;
       if (readOnlyEffect && entry !== 'sdk') continue;
       if (largeFileOnly && entry !== cases) continue;
@@ -8740,6 +8795,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       // Both installations use exactly the same VALUES Program and reviewer.
       const variants = units ? [units.store ? 'json-values-file-store' : 'values-result'] as const
+        : lookupAuthority ? [lookupAuthority.lookup === 'declared' ? 'declared-lookup-file-store' : 'lookup-file-store'] as const
         : lookupResult ? ['lookup-result'] as const
         : sharedLookupEntry ? ['shared-lookup-file-store'] as const
         : filteredCsv ? [filteredCsv.variant]
@@ -8769,7 +8825,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const csv = units ? units.input === 'csv' : variant === 'csv' || variant === 'csv-file-store' || sdkOpen || signed64;
         const expectedModelOccurrences = sharedLookup || units?.checkOnly === 'two-models' ||
           acceptance?.successorAfterSettlement ? 2 : 1;
-        const expectedModelSends = independentLookup ? independentLookupModelInputs.length
+        const expectedModelSends = independentModelInputs ? independentModelInputs.length
           : settlementCut !== undefined ? 4
           : acceptance ? acceptance.rows * expectedModelOccurrences : (sharedLookup ? 2 : 1);
         const sources = resident ? 'resident-lookup-file-store' : valuesStore || valuesResult ? 'csv-file-store'
@@ -8780,8 +8836,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : twoDirectLookup ? 'label-for-first' : variant === 'values-file-store' ? 'alpha' : 'first';
         const csvSuffix = typeof csvVariant === 'number' ? `-text-${csvVariant}x`
           : csvVariant === 'structure' ? '-structure' : '';
-        const name = independentLookup ? `${entry}-independent-lookup-${independentLookup.output === 'store' ? 'file-store' : 'result'}`
-          : `${entry}-${variant}${csvSuffix}${twoStageValuesResult ? '-two-stage' : ''}`;
+        const name = authorityName ?? (independentLookup
+          ? `${entry}-independent-lookup-${independentLookup.acquisitions === 4 ? 'four-' : ''}${independentLookup.output === 'store' ? 'file-store' : independentLookup.output}`
+          : `${entry}-${variant}${csvSuffix}${twoStageValuesResult ? '-two-stage' : ''}`);
         const project = join(root, name);
         const home = join(root, 'home-' + name);
         const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
@@ -8849,6 +8906,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : csv ? csvModelInput
           : large ? "SELECT path AS id, path AS text FROM LIST_FILES(local) WHERE path = 'first'"
           : "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])";
+        const authoritySelect = lookupAuthority && (lookupAuthority.lookup === 'declared'
+          ? "WITH documents AS (" + select + "), selected AS (SELECT name FROM local.events WHERE id = 1)"
+          : "WITH documents AS (" + select + "), selected AS (SELECT name FROM records.labels WHERE name = 'first')")
+          + ' SELECT d.id, d.text FROM documents AS d JOIN selected AS s ON d.id = s.name MAX_OUTPUT_ROWS 1';
         const infer = ' ' + fileModelSteps.join(' ');
         const save = " |> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)" +
           ' |> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)';
@@ -8874,7 +8935,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : units ? canonicalText(modelUnitImportProgram(units))
           : variant === 'csv' ? csvProgram
           : valuesResult ? canonicalText(twoStageValuesResult ? valuesModelTwoStageResult : valuesModelJsonResult)
-          : independentLookup ? canonicalText(independentLookupModelProgram(independentLookup.output))
+          : independentLookup ? canonicalText(independentLookupModelProgram(independentLookup.output, independentLookup.acquisitions))
           : sharedPureLookup ? canonicalText(settlementCut !== undefined
             ? sharedLookupSettlementCutProgram : sharedLookupModelResultProgram)
           : joinedListingLookup ? canonicalText(sharedLookupJoinedListingProgram(joinedListingLookup.shape))
@@ -8882,13 +8943,16 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             ? sharedLookupModelImportStoreProgram(sharedLookupImports.receivers) : sharedLookupModelStoreProgram)
           : jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
           : valuesStore ? valuesModelStoreProgram : format !== 'json'
-          ? statement + (store ? save : ' |> RESULT answer')
+          ? (authoritySelect === undefined ? statement : authoritySelect + infer) + (store ? save : ' |> RESULT answer')
           : canonicalText(adoptedDirectModelProgram);
         const policyInput = project + '.policy-program.json';
         const storeReview = entry === 'cli' ? 'initial-local' : 'external-signature';
         await writeFile(policyInput, canonicalText({file: basename(program), format, source,
           ...(signedStore || acceptance || sharedPureLookup || independentLookup || sibling ? {fixture: {
             modelItems: expectedModelSends, ...(signedStore || acceptance && store ? {storeReview} : {}),
+            ...(lookupAuthority === undefined ? {} : {lookupAuthority: {
+              lookup: lookupAuthority.lookup, denied: lookupAuthority.denied,
+            }}),
             ...(settlementCut !== undefined ? {additionalResultNames: ['first']} : {}),
             ...(acceptance ? {engineCsvRows: acceptance.rows} : {}),
             ...(cutInitialSettlement ? {settledEffectRecovery: true} : {}),
@@ -8898,7 +8962,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             ...(acceptance?.sourceAfterInfer === true && !acceptance.expireLaterSourceApproval ? {secondTable: true} : {}),
             ...(acceptance?.expireLaterSourceApproval ? {expireLaterSourceApproval: true} : {}),
             ...(sibling ? {secondTable: true, csvInputs: selectedSiblingCsvInputs, engineStoreDefaultsFile} : {}),
-            ...(independentLookup ? {secondTable: true, csvInputs: independentLookupCsvInputs,
+            ...(independentLookup ? {secondTable: true, csvInputs: {
+              ...independentLookupCsvInputs,
+              ...(independentLookup.acquisitions === 4 ? {extras: independentLookupExtras} : {}),
+            },
               ...(engineStoreDefaultsFile ? {engineStoreDefaultsFile} : {})} : {}),
             ...(twoDirectLookup ? {secondTable: true, csvInputs: sharedLookupTwoDirectCsvInputs} : {}),
             ...(joinedListingLookup?.shape === 'join' ? {csvInputs: {events: sharedLookupTwoDirectCsvInputs.events}} : {}),
@@ -9180,6 +9247,65 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             settlementFixture: new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href}) : ''];
         const sdk = (phase: string, document: string, checkpoint = '') =>
           invoke(sdkArguments(phase, document, checkpoint), consumer, acceptance?.internalResult ? 600000 : 30000);
+        if (lookupAuthority?.denied) {
+          const refusedState = (state: RunState) => {
+            assert.deepEqual([state.status, state.control?.physical_stop, state.result_available,
+              state.terminal_error?.code], ['failed', 'confirmed', false, 'ACTQL_E_ACCOUNT_DENIED']);
+            return {id: state.run_id, revision: state.revision, control: state.control,
+              terminalError: state.terminal_error};
+          };
+          let first: {pid: number; value: RunState};
+          let originalRef: unknown;
+          if (entry === 'cli') {
+            const input = ['--format', format, '--program-file', basename(program), '--json'];
+            const checked = await native('check', ...input);
+            requireAdoptedModelCheck(checked.value, journal);
+            const issued = await native('new-submission', '--request-id', name);
+            await writeFile(reference, canonicalText(issued.value), {flag: 'wx'});
+            const operation = execFileAsync(process.execPath,
+              [cli, ...nativeArguments('run', ...input, '--submission-ref-file', basename(reference),
+                '--operation-attempt-id', name)], {cwd: project, env, timeout: 90000});
+            assert(operation.child.pid);
+            const value = await operation.then(
+              () => assert.fail('An admitted failed CLI Run exits 1'),
+              (error: {code: number; stdout: string}) => {
+                assert.equal(error.code, 1);
+                return JSON.parse(error.stdout) as RunState;
+              });
+            first = {pid: operation.child.pid, value};
+          } else {
+            const submitted = await sdk('lookup-authority-refused', basename(program));
+            first = {pid: submitted.pid, value: submitted.value.state};
+            originalRef = submitted.value.ref;
+          }
+          const original = refusedState(first.value);
+          const saved = inspectFailedOriginal(journal);
+          const {source_progress: wire} = JSON.parse(String(saved.run.wire));
+          assert.equal(typeof wire, 'string');
+          const progress: unknown[][] = JSON.parse(wire);
+          const lookups = progress.filter(row => Number.isSafeInteger(row[2]));
+          assert.equal(lookups.length, 1);
+          assert.deepEqual(lookups[0].slice(3), ['not_started']);
+          const cold = entry === 'cli'
+            ? await native('status', original.id, '--json') : await sdk('lookup-authority-cold', reference);
+          assert.notEqual(cold.pid, first.pid);
+          if (entry === 'sdk') assert.deepEqual(cold.value.ref, originalRef);
+          assert.deepEqual(refusedState(entry === 'cli' ? cold.value : cold.value.state), original);
+          assert.deepEqual(inspectFailedOriginal(journal), saved);
+          assert.deepEqual([modelSends - before, restGets], [0, 0]);
+          assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
+          await checkUnwritten();
+          const db = new DatabaseSync(journal, {readOnly: true});
+          try {
+            assert.equal(db.prepare(`SELECT 1 FROM actql_records
+              WHERE namespace IN ('client_lookup_activation_originals','client_lookup_page_originals','public_index')
+              LIMIT 1`).get(), undefined);
+          } finally {db.close();}
+          report.push({case: name, sourceSha, lookup: lookupAuthority.lookup, denied: true,
+            state: original, firstPid: first.pid, coldPid: cold.pid,
+            modelSends: 0, effectReceipts: 0, lookupActivations: 0});
+          continue;
+        }
         let registeredQueryChoice: ReturnType<typeof staticSourceChoices>[number] | undefined;
         if (deferredRegisteredQuery) {
           assert(deferredSourceStage !== undefined && deferredRegisteredContract);
@@ -9444,9 +9570,11 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.deepEqual(after, originals);
           assert.deepEqual(modelWork(), {entries: 1, settlements: 1});
           if (independentLookup) {
-            assert.deepEqual([...acceptedInputs], independentLookupModelInputs.slice(0, 1));
-            // Both CSV inputs have been admitted for B. Approval and cold read must use their originals.
-            for (const file of ['events.csv', 'labels.csv']) {
+            assert.deepEqual([...acceptedInputs], independentModelInputs?.slice(0, 1));
+            // Approval and cold read must borrow the CSV originals admitted for the second Model.
+            const csvFiles = ['events.csv', 'labels.csv'];
+            if (independentLookup.acquisitions === 4) csvFiles.push('extras.csv');
+            for (const file of csvFiles) {
               await rename(join(project, 'data', file), join(project, 'held-' + file));
             }
           }
@@ -9749,7 +9877,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert(deferredHolding && typeof deferredHolding.heldBytes === 'number' && deferredHolding.heldBytes > 0);
             assert(typeof deferredHolding.reservedBytes === 'number' && deferredHolding.reservedBytes >= deferredHolding.heldBytes);
             assert.equal(deferredHolding.reservedObjects, 1);
-            assert.deepEqual(readModelResponseCommits(journal, runDefinitionCid), frozen);
+            const afterReceipt = readModelResponseCommits(journal, runDefinitionCid);
+            assert.equal(BigInt(afterReceipt.revision), received);
+            assert.deepEqual(afterReceipt, {...frozen, revision: afterReceipt.revision});
             assert.equal(modelSends - before, acceptance.rows);
             deferredSourceCut = {pid: receiptCut.child.pid, receipt: afterCut.deferred};
             await rename(join(project, 'data/labels.csv'), join(project, 'held-labels'));
@@ -10250,6 +10380,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         }
         const sendsBeforeColdRead = modelSends;
         const getsBeforeColdRead = restGets;
+        const independentReceipts = independentLookup ? retainedRun(runId).run.source_progress : undefined;
         const cold = await (async () => {
           if (entry === 'cli' && (filteredCsv || valuesResult || sharedLookup || acceptance?.sourceAfterInfer ||
             (store && (csv || valuesStore)))) {
@@ -10282,17 +10413,18 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.equal(cold.value.rows[0].row_count, independentLookup ? independentLookupRows.length : engineResultRowCount(acceptance));
           assert.equal(cold.value.rows[0].size_bytes, Buffer.byteLength(expectedContent));
           assert.equal(cold.value.rows[0].contentCid, expectedContentCid);
-        } else if (independentLookup) {
+        } else if (independentLookup?.output === 'result') {
           assert.deepEqual(cold.value.rows, independentLookupRows);
           await checkUnwritten();
-        } else if (valuesResult || acceptance?.sourceAfterInfer) {
+        } else if (valuesResult || acceptance?.sourceAfterInfer || independentLookup?.output === 'serialize') {
           assert.equal(cold.value.rows.length, 1);
           const [{name, content, media_type, size_bytes, row_count}] = cold.value.rows;
           const bytes = expectedContent;
           const cid = expectedContentCid;
           assert.deepEqual(Object.keys(cold.value.rows[0]).sort(), ['content', 'media_type', 'name', 'row_count', 'size_bytes']);
           assert.deepEqual([name, content.$actql_ref, media_type, Number(size_bytes), Number(row_count)],
-            ['one.jsonl', 'content', 'application/x-ndjson', Buffer.byteLength(bytes), engineResultRowCount(acceptance)]);
+            ['one.jsonl', 'content', 'application/x-ndjson', Buffer.byteLength(bytes),
+              independentLookup ? independentLookupRows.length : engineResultRowCount(acceptance)]);
           assert.deepEqual([content.metadata.content_cid, content.metadata.media_type, Number(content.metadata.size_bytes)],
             [cid, media_type, Buffer.byteLength(bytes)]);
           assert.deepEqual(await readdir(destination), []);
@@ -10404,11 +10536,16 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         };
         if (sharedLookup) assert(sharedLookupReport);
         if (independentLookup) {
-          assert.deepEqual([...acceptedInputs].sort(), [...independentLookupModelInputs].sort());
+          assert.deepEqual([...acceptedInputs].sort(), independentModelInputs?.toSorted());
           assert(beforeColdStore);
           assert.equal(beforeColdStore.filter(([namespace]) => namespace === 'public_index').length, 1);
           assert.equal(effectReceiptCount(), store ? 1 : 0);
-          retainedRun(runId);
+          const {run} = retainedRun(runId);
+          assert.equal(run.source_progress, independentReceipts);
+          const sourceProgress = JSON.parse(run.source_progress) as unknown[][];
+          const received = sourceProgress.filter(source => source[3] === 'received');
+          assert.equal(received.filter(source => source[2] === null).length, independentLookup.acquisitions);
+          assert.equal(received.filter(source => source[2] !== null).length, 1);
         }
         assert.equal(modelSends - before, expectedModelSends);
         assert.equal(restGets, 0);
@@ -11055,9 +11192,11 @@ async function checkInstalledSourceInterop() {
 }
 
 try {
-  if (selection === '--lookup-before-source-review-sdk') {
-    await checkInstalledProjectFileStore({root: join(scratch.path, 'lookup-before-source-review'),
-      consumer, cli, platformPackage, artifact, report}, {entry: 'sdk', kind: 'lookup-before-source-review'});
+  if (selection === '--lookup-before-source-review-sdk' || lookupBeforeSourceReviewCapacity) {
+    assert(engineStoreDefaultsFile);
+    const kind = lookupBeforeSourceReviewCapacity ? 'lookup-before-source-review-capacity' : 'lookup-before-source-review';
+    await checkInstalledProjectFileStore({root: join(scratch.path, kind),
+      consumer, cli, platformPackage, artifact, report}, {entry: 'sdk', kind, productStoreDefaults: engineStoreDefaultsFile});
   } else if (selection === '--lookup-two-source-reviews-https') {
     const root = join(scratch.path, 'lookup-two-source-reviews-https');
     await mkdir(root, {mode: 0o700});
@@ -11087,6 +11226,18 @@ try {
     if (failures.length > 0) throw new AggregateError(failures, 'Two Source reviews failed');
   } else if (selection === '--project-source-diagnostics') {
     await checkProjectCsvResponseDiagnostics();
+  } else if (selection === '--project-lookup-occurrence-authority') {
+    const failures = [];
+    for (const entry of ['cli', 'sdk'] as const)
+      for (const lookup of ['declared', 'site'] as const)
+        for (const denied of [false, true]) {
+          try {
+            await checkProjectModelApproval('all', [], undefined, undefined, {entry, lookup, denied});
+          } catch (cause) {
+            failures.push(new Error(`Lookup occurrence authority (${entry}, ${lookup}, denied=${denied})`, {cause}));
+          }
+        }
+    if (failures.length) throw new AggregateError(failures, 'Lookup occurrence authority');
   } else if (selection === '--project-file-model-approval') {
     const failures: unknown[] = [];
     for (const entry of ['cli', 'sdk'] as const) {
@@ -11359,10 +11510,18 @@ try {
     for (const entry of ['cli', 'sdk'] as const) {
       try {
         await checkInstalledProjectFileStore({root: join(scratch.path, 'lookup-before-source-review'),
-          consumer, cli, platformPackage, artifact, report}, {entry, kind: 'lookup-before-source-review'});
+          consumer, cli, platformPackage, artifact, report}, {entry, kind: 'lookup-before-source-review',
+          productStoreDefaults: engineStoreDefaultsFile!});
       } catch (cause) {
         failures.push(new Error(`Lookup before delegated Source ${entry}`, {cause}));
       }
+    }
+    try {
+      await checkInstalledProjectFileStore({root: join(scratch.path, 'lookup-before-source-review-capacity'),
+        consumer, cli, platformPackage, artifact, report}, {entry: 'sdk', kind: 'lookup-before-source-review-capacity',
+        productStoreDefaults: engineStoreDefaultsFile!});
+    } catch (cause) {
+      failures.push(new Error('Lookup before delegated Source (Store object capacity)', {cause}));
     }
     failures.push(...await checkLateRegisteredQueries());
     if (failures.length) throw new AggregateError(failures, 'Late Source approval and cold read');

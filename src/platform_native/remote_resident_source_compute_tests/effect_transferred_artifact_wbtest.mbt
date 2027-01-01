@@ -1,26 +1,34 @@
 ///|
+priv struct RetainedEffectProducerFixture {
+  proof : @resident.ResidentEffectProducerCapture
+  inputs : @strategy.CapturedEffectLocalUnitInputs
+  receipt : @execution.CompletedRelationExportReceipt
+  pins : @strategy.CapturedCompletedUnitResults
+}
+
+///|
 fn retained_effect_producer_dependency(
   owner : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
-  source : @host.ClientEffectAcquiredEvidence,
+  acquired : (@host.ClientEffectAcquiredEvidence, (String, String)),
   started_at~ : String = "2026-10-09T01:00:00.000Z",
   completed_at~ : String = "2026-10-09T01:00:01.000Z",
   original_invocation~ : (
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
   )? = None,
-) -> (
-  @strategy.CapturedEffectLocalUnitInputs,
-  @host.ClientEffectLocalResultArtifact,
-  @host.ClientEffectLocalManifest,
-  @execution.CompletedRelationExportReceipt,
-  @host.ClientEffectProducerArtifact,
-) raise {
+) -> RetainedEffectProducerFixture raise {
+  let (source, acquired_bodies) = acquired
   println("retained-effect-evidence: producer-pins")
-  let inputs = @strategy.pin_captured_effect_acquired_unit_results(
-    owner.effect_run().unwrap(),
+  let run = owner.effect_run().unwrap()
+  let producer_pins = @strategy.pin_captured_completed_unit_results(
+    @strategy.captured_effect_run_dag(run),
     0,
     4,
+    65536,
+  ).unwrap()
+  let inputs = @strategy.borrow_captured_effect_acquired_unit_results(
+    run, 0, producer_pins, 4,
   ).unwrap()
   let limits = resident_compute_limits()
   let exported = @strategy.start_captured_effect_local_unit_result_export(
@@ -123,7 +131,20 @@ fn retained_effect_producer_dependency(
     )
     is Err(ForeignInput),
   )
-  (inputs, artifact, manifest, receipt, token)
+  {
+    proof: {
+      acquired: source,
+      acquired_bodies,
+      observation,
+      invocation,
+      artifact,
+      manifest,
+      token,
+    },
+    inputs,
+    receipt,
+    pins: producer_pins,
+  }
 }
 
 ///|
@@ -146,52 +167,31 @@ fn transferred_effect_result_receipt(
 }
 
 ///|
-// The existing actual DuckDB/SQLite/Direct Transfer fixture calls this after
-// consumer completion. Original producer semantic evidence remains separate
-// from the independently admitted receiver borrow and its actual Result view.
-fn retained_effect_transferred_artifact(
+priv struct RetainedEffectReceiverFixture {
+  exported : @strategy.CapturedEffectLocalResultExport
+  receipt : @execution.CompletedRelationExportReceipt
+  artifact : @host.ClientEffectLocalResultArtifact
+  imported : @host.ClientEffectImportedEvidence
+}
+
+///|
+fn retained_effect_receiver_fixture(
   consumer : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
+  imported : @strategy.CapturedEffectResultImport,
+  receiving_stage : Int32,
   root_index : Int32,
-  result_index : Int32,
-  source : @host.ClientEffectAcquiredEvidence,
-  acquired_bodies : (String, String),
-  foreign_invocation : @host.ClientEffectLocalInvocation,
-  sender_inputs : @strategy.CapturedEffectLocalUnitInputs,
   sender : @host.ClientEffectLocalResultArtifact,
   sender_manifest : @host.ClientEffectLocalManifest,
   producer_token : @host.ClientEffectProducerArtifact,
-  common_input : @host.ClientRetainedTaskInput,
-  site : @site.ExecutionSite,
-  public_result : @host.PublicationOutputExport,
-  stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
-  provider~ : ResidentProviderFacts? = None,
-  checkpoint_custody~ : Bool = false,
-  custody_probe? : RetainedEffectCustodyProbe,
-) -> Unit raise {
+) -> RetainedEffectReceiverFixture raise {
   println("retained-effect-evidence: receiver-export")
   let root_export = consumer
     .prepare_effect_result_export(inputs, root_index, resident_compute_limits())
     .unwrap()
   let receipt = transferred_effect_result_receipt(root_export)
-  let imported = @strategy.capture_effect_result_import(inputs, 1, 0, 10000).unwrap()
   println("retained-effect-evidence: receiver-import-captured")
-  // The ordinary local-view issuer still refuses the producer's distinct
-  // acquired borrow. Equal bytes do not bypass that existing custody check.
-  assert_true(
-    @host.issue_client_effect_result_import_observation(
-      materials.prepared,
-      inputs,
-      imported,
-      sender_manifest,
-      sender,
-      65536,
-      4096,
-      64,
-    )
-    is Err(ForeignArtifact),
-  )
   let receiver = consumer
     .bind_effect_retained_result_artifact(
       materials, inputs, imported, root_export, receipt, producer_token,
@@ -202,26 +202,9 @@ fn retained_effect_transferred_artifact(
     @host.client_effect_local_result_artifact_json(receiver),
     @host.client_effect_local_result_artifact_json(sender),
   )
-  assert_eq(
-    @host.client_effect_local_invocation_cid(foreign_invocation),
-    @host.client_effect_local_invocation_cid(
-      @host.client_effect_acquired_invocation(source),
-    ),
-  )
-  assert_true(
-    @host.issue_client_effect_local_manifest(
-      materials.prepared,
-      foreign_invocation,
-      [receiver],
-      65536,
-      4096,
-      64,
-    )
-    is Err(ForeignArtifact),
-  )
   let manifest = @host.issue_client_effect_local_manifest(
     materials.prepared,
-    @host.client_effect_acquired_invocation(source),
+    @host.client_effect_local_artifact_invocation(receiver),
     [receiver],
     65536,
     4096,
@@ -251,7 +234,7 @@ fn retained_effect_transferred_artifact(
   let evidence = @host.issue_client_effect_imported_evidence(
     materials.prepared,
     inputs,
-    1,
+    receiving_stage,
     [observation],
     65536,
     4096,
@@ -259,6 +242,76 @@ fn retained_effect_transferred_artifact(
   ).unwrap()
   println("retained-effect-evidence: imported-evidence-complete")
   assert_eq(@host.client_effect_imported_relation_bodies(evidence).length(), 1)
+  { exported: root_export, receipt, artifact: receiver, imported: evidence, }
+}
+
+///|
+// The existing actual DuckDB/SQLite/Direct Transfer fixture calls this after
+// consumer completion. Original producer semantic evidence remains separate
+// from the independently admitted receiver borrow and its actual Result view.
+fn retained_effect_transferred_artifact(
+  consumer : @resident.ResidentSourceCompute,
+  materials : @host.ClientEffectRunMaterials,
+  inputs : @strategy.CapturedEffectInputs,
+  root_index : Int32,
+  result_index : Int32,
+  source : @host.ClientEffectAcquiredEvidence,
+  acquired_bodies : (String, String),
+  foreign_invocation : @host.ClientEffectLocalInvocation,
+  sender_inputs : @strategy.CapturedEffectLocalUnitInputs,
+  sender_pins : @strategy.CapturedCompletedUnitResults,
+  sender : @host.ClientEffectLocalResultArtifact,
+  sender_manifest : @host.ClientEffectLocalManifest,
+  producer_token : @host.ClientEffectProducerArtifact,
+  common_input : @host.ClientRetainedTaskInput,
+  site : @site.ExecutionSite,
+  public_result : @host.PublicationOutputExport,
+  stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
+  provider~ : ResidentProviderFacts? = None,
+  checkpoint_custody~ : Bool = false,
+  custody_probe? : RetainedEffectCustodyProbe,
+) -> Unit raise {
+  let imported = @strategy.capture_effect_result_import(inputs, 1, 0, 10000).unwrap()
+  // The ordinary local-view issuer still refuses the producer's distinct
+  // acquired borrow. Equal bytes do not bypass that existing custody check.
+  assert_true(
+    @host.issue_client_effect_result_import_observation(
+      materials.prepared,
+      inputs,
+      imported,
+      sender_manifest,
+      sender,
+      65536,
+      4096,
+      64,
+    )
+    is Err(ForeignArtifact),
+  )
+  let fixture = retained_effect_receiver_fixture(
+    consumer, materials, inputs, imported, 1, root_index, sender, sender_manifest,
+    producer_token,
+  )
+  let root_export = fixture.exported
+  let receipt = fixture.receipt
+  let receiver = fixture.artifact
+  let evidence = fixture.imported
+  assert_eq(
+    @host.client_effect_local_invocation_cid(foreign_invocation),
+    @host.client_effect_local_invocation_cid(
+      @host.client_effect_acquired_invocation(source),
+    ),
+  )
+  assert_true(
+    @host.issue_client_effect_local_manifest(
+      materials.prepared,
+      foreign_invocation,
+      [receiver],
+      65536,
+      4096,
+      64,
+    )
+    is Err(ForeignArtifact),
+  )
   let result_export = consumer
     .prepare_effect_result_export(
       inputs,
@@ -343,6 +396,8 @@ fn retained_effect_transferred_artifact(
   assert_false(
     @strategy.release_captured_effect_local_unit_inputs(sender_inputs),
   )
+  assert_true(@strategy.release_captured_completed_unit_results(sender_pins))
+  assert_false(@strategy.release_captured_completed_unit_results(sender_pins))
   // Returning the sender's semantic borrow does not revoke the independent
   // receiver holding or its confirmed Artifact. Physical producer cleanup is
   // still performed separately by the existing Source Owner below.

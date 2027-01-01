@@ -957,48 +957,14 @@ fn LocalCommandPreparationOriginal::close_run_work(
       operation.close_captured_journal_database()
     })
   })
-  .bind(_ => self.finish_registered_effect_stop())
-  .map(stopped => {
+  .map(_ => {
+    let stopped = self.registered_effect_stop.bind(pair => {
+      pair.0.returned_effect_stop()
+    })
+    self.registered_effect_stop = None
     if stopped is Some(state) && observe_published_stop is Some(observe) {
       observe({ delivery_run_id: None, wire: state.wire(), })
     }
-    stopped
-  })
-}
-
-///|
-fn LocalCommandPreparationOriginal::finish_registered_effect_stop(
-  self : Self,
-) -> Result[
-  @local_host.NativeClientSavedRunState?,
-  LocalCommandPreparationIssue,
-] {
-  guard self.registered_effect_stop is Some((answer, selected)) else {
-    return Ok(None)
-  }
-  guard self.journal is Some(journal) else {
-    return Err(CommandRunObservationPending)
-  }
-  // Return the transport in the still-live Read. Entering final Host
-  // cleanup would retire the pair needed to observe the original Run.
-  self.cleanup_stage = "registered-effect-transport"
-  if !self.http_sources.returned() {
-    match journal.with_original_read(_ => self.http_sources.close()) {
-      Err(issue) => return Err(CommandAdoption(issue))
-      Ok(false) => return Err(CommandRemoteHttpCleanup)
-      Ok(true) => ()
-    }
-  }
-  self.cleanup_stage = "registered-effect-stop"
-  answer
-  .observe_returned_registered_effect_stop(
-    journal,
-    selected,
-    @local_host.AdoptedLocalCheckpointAnswer,
-  )
-  .map_err(issue => CommandAdoption(issue))
-  .map(stopped => {
-    self.registered_effect_stop = None
     stopped
   })
 }

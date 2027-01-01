@@ -379,9 +379,14 @@ fn[I] prepare_request_serialization_plan_owned(
         physical_equal(original, component) else {
         return Err(ForeignOriginal)
       }
-      let count = plan.whole_sources.length() + plan.captures.length()
-      guard count == 1 || count == 2 else { return Err(ForeignOriginal) }
-      count
+      guard plan.direct_occurrences is Some(direct) &&
+        installed_direct_occurrences_match_owner(direct, Pure(prepared)) else {
+        return Err(ForeignOriginal)
+      }
+      // The capture Plan already bound each retained capacity to this checked
+      // inventory. Count the original occurrences rather than the tasks that
+      // receive them.
+      @publication_host.client_direct_acquisition_occurrence_count(direct)
     }
   }
   // The selected record owns eleven original references; its LedgerLimits

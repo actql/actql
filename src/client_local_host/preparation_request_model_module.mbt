@@ -9,7 +9,6 @@ fn request_model_module_container_bytes(
   captures : Int32,
   installed_providers : Int32,
   suffix_steps~ : Int64,
-  provider_captures~ : Int32 = 0,
   input_segments~ : Int32 = 0,
   model_components~ : Int32 = 0,
   whole_inputs~ : Bool = false,
@@ -22,8 +21,6 @@ fn request_model_module_container_bytes(
     (whole_inputs || tasks >= captures) &&
     captures >= 0 &&
     installed_providers >= 0 &&
-    provider_captures >= 0 &&
-    provider_captures <= captures &&
     input_segments >= 0 &&
     suffix_steps >= 0L &&
     model_components >= 0 &&
@@ -76,9 +73,9 @@ fn request_model_module_container_bytes(
         if captures == 0 {
           0L
         } else {
-          3L + (if provider_captures == 0 { 0L } else { 1L })
+          3L
         },
-        3L * captures.to_int64() + provider_captures.to_int64(),
+        3L * captures.to_int64(),
         true,
       ),
     ])
@@ -100,7 +97,6 @@ fn[I] begin_request_model_module(
   captures : Int32,
   installed_providers : Int32,
   query_time : @publication_host.ClientQueryTimePreparation?,
-  provider_captures~ : Int32 = 0,
   whole_inputs~ : Bool = false,
 ) -> @publication_host.PreparedClientProgram raise ClientRequestProgramPlanIssue {
   let retained_graphs = match owner.program_domain_compilation_inputs {
@@ -212,13 +208,11 @@ fn[I] begin_request_model_module(
     captured_tasks == captures
   }
   guard source_matches &&
-    (captures == 0 || captures == 1 || captures == 2) &&
     owner.program_plan_quote is Some((quoted_r, quoted_e)) &&
     request_model_module_container_bytes(
       @strategy.graph_task_count(dag),
       captures,
       provider_count,
-      provider_captures~,
       whole_inputs~,
       input_segments=input_segments.to_int(),
       suffix_steps~,
@@ -238,105 +232,6 @@ fn[I] begin_request_model_module(
   owner.phase = Selecting
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
   prepared
-}
-
-///|
-// Only the existing native protocol path needs these Source controls. Fund
-// them before preflight, then dispose the cursor/tuple before returning this
-// exact temporary debit on the SAME still-working original reservation.
-fn[I] request_native_model_protocol_construction_bytes(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  prepared : @publication_host.PreparedClientProgram,
-  query : String,
-  evidence : String,
-) -> Int64 raise ClientRequestProgramPlanIssue {
-  guard owner.program_capacity is Some(capacity) else {
-    raise Preparation(ForeignOriginal)
-  }
-  reserve_request_domain_graph_construction(
-    owner, input, prepared, request_model_material_preflight_control_bytes,
-  )
-  // The checked grow retained its exact absolute target. Read that DATA,
-  // not the same current callback again merely to recover the prior debit.
-  guard owner.program_domain_quote is Some((quoted_r, quoted_e)) else {
-    raise Preparation(ForeignOriginal)
-  }
-  let r = quoted_r - request_model_material_preflight_control_bytes
-  let e = quoted_e - request_model_material_preflight_control_bytes
-  let bytes = request_model_material_body_bytes(
-    2,
-    index => if index == 0 { query } else { evidence },
-    source_geometry=true,
-  )
-  // Both contract cursors have returned; the Source owns no physical child.
-  let returned = @resources.reconcile_working_preparation_phase(
-    capacity, input, r, e,
-  )
-  guard owner.phase == Selecting &&
-    owner.input is Some(original_input) &&
-    physical_equal(original_input, input) &&
-    owner.compiled_program is Some(original_prepared) &&
-    physical_equal(original_prepared, prepared) &&
-    owner.program_capacity is Some(original_capacity) &&
-    physical_equal(original_capacity, capacity) &&
-    owner.program_domain_quote == Some((quoted_r, quoted_e)) else {
-    raise Preparation(ForeignOriginal)
-  }
-  match returned {
-    Err(issue) => raise Preparation(Capacity(issue))
-    Ok(_) => ()
-  }
-  owner.program_domain_quote = None
-  match bytes {
-    None => raise Preparation(Policy)
-    Some(value) => value
-  }
-}
-
-///|
-// Native pending capacity retains only its original Query requirement and
-// scalar capacity. Its protocol parse/admission/registry and all completed
-// Query writer frames have returned before any module/provider callback.
-// Keep every later Graph/input grow and all actual Query output backing.
-fn[I] reconcile_request_native_model_construction(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  prepared : @publication_host.PreparedClientProgram,
-  scratch : Int64,
-) -> Unit raise ClientRequestProgramPlanIssue {
-  guard owner.phase == Selecting &&
-    owner.input is Some(original) &&
-    physical_equal(original, input) &&
-    owner.compiled_program is Some(body) &&
-    physical_equal(body, prepared) &&
-    owner.program_capacity is Some(capacity) &&
-    owner.program_domain_quote is Some((r, e)) &&
-    scratch >= 0L &&
-    scratch < r &&
-    scratch <= e else {
-    raise Preparation(ForeignOriginal)
-  }
-  let result = @resources.reconcile_working_preparation_phase(
-    capacity,
-    input,
-    r - scratch,
-    e - scratch,
-  )
-  guard owner.phase == Selecting &&
-    owner.input is Some(original) &&
-    physical_equal(original, input) &&
-    owner.compiled_program is Some(body) &&
-    physical_equal(body, prepared) &&
-    owner.program_capacity is Some(original_capacity) &&
-    physical_equal(original_capacity, capacity) &&
-    owner.program_domain_quote == Some((r, e)) else {
-    raise Preparation(ForeignOriginal)
-  }
-  match result {
-    Err(issue) => raise Preparation(Capacity(issue))
-    Ok(_) => owner.program_domain_quote = Some((r - scratch, e - scratch))
-  }
 }
 
 ///|
@@ -711,9 +606,7 @@ pub fn[I] prepare_request_model_capture_module(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   compilation : @publication_host.ClientTaskCompilation,
-  declarations : Array[@row_source_host.RowDeclaration],
-  query_contract_body : String,
-  evidence_contract_body : String,
+  sources : ClientInstalledCapturePlanSources,
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
   contracts : ClientInstalledSequenceContracts,
@@ -722,46 +615,14 @@ pub fn[I] prepare_request_model_capture_module(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
-  providers~ : Array[@execution.ExecutionCapacity?]? = None,
-  whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
-  registered_source~ : ClientRegisteredQuerySource? = None,
-  native_sources~ : ClientInstalledCapturePlanSources? = None,
-  require_keyed_row~ : Bool = false,
   components_factory~ : InstalledModelComponentFactory,
   terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue {
-  let registered = registered_source is Some(_)
-  let native = native_sources is Some(_)
-  let whole_sources = match native_sources {
-    Some(sources) if whole_sources.is_empty() => sources.whole
-    Some(_) => raise Installed(Unsupported)
-    None => whole_sources
-  }
-  let whole = !whole_sources.is_empty()
-  let count = if native_sources is Some(sources) {
-    sources.whole.length() + sources.queries.length()
-  } else if whole {
-    whole_sources.length()
-  } else if registered {
-    1
-  } else {
-    declarations.length()
-  }
-  if ((whole || native) && registered) ||
-    (
-      (whole || registered || native) &&
-      (!declarations.is_empty() || providers is Some(_))
-    ) {
-    raise Installed(Unsupported)
-  }
-  if (count != 1 && count != 2) ||
+  let { queries: captures, whole: whole_sources, } = sources
+  let count = captures.length() + whole_sources.length()
+  if count == 0 ||
     transport_bytes.length() != count ||
-    transport_execution_bytes.length() != count ||
-    (
-      providers is Some(originals) &&
-      (originals.length() != count || originals.any(value => value is None))
-    ) {
+    transport_execution_bytes.length() != count {
     raise Installed(Unsupported)
   }
   let content = prepare_request_model_terminal_content_demand(
@@ -786,91 +647,29 @@ pub fn[I] prepare_request_model_capture_module(
         contracts,
         count,
         installed_providers,
-        query_time,
-        provider_captures=if providers is Some(_) { count } else { 0 },
-        whole_inputs=whole,
+        None,
+        whole_inputs=!whole_sources.is_empty(),
       ) catch {
         issue => return Err(issue)
-      }
-      if require_keyed_row &&
-        !(@publication_host.select_client_single_keyed_acquisition(prepared)
-        is Ok(Some(_))) {
-        return Err(Installed(Unsupported))
-      }
-      let protocol_bytes = if whole || native {
-        0L
-      } else if registered {
-        request_native_model_protocol_construction_bytes(
-          owner, input, prepared, query_contract_body, evidence_contract_body,
-        ) catch {
-          issue => return Err(issue)
-        }
-      } else {
-        match
-          request_model_material_body_bytes(2, index => {
-            if index == 0 {
-              query_contract_body
-            } else {
-              evidence_contract_body
-            }
-          }) {
-          None => return Err(Preparation(Policy))
-          Some(value) => value
-        }
       }
       let direct = match request_model_direct_occurrences_owned(owner, input) {
         Ok(value) => value
         Err(issue) => return Err(Installed(issue))
       }
-      if @publication_host.client_direct_acquisition_occurrence_count(direct) !=
-        count {
-        return Err(Installed(ForeignOriginal))
-      }
-      let bytes = if whole || native {
-        // Complete inputs construct no Query; their same Request keeps the
-        // original Source capacities. Query paths retain measured demand.
-        protocol_bytes
-      } else {
-        let mut query_bytes = 0L
-        for index in 0..<count {
-          guard @publication_host.client_direct_acquisition_occurrence_at(
-              direct, index,
-            )
-            is Some((stage, source_input, _)) &&
-            @publication_host.client_direct_acquisition_binding_at(
-              direct, index,
-            )
-            is Some(@publication_host.CaptureTask(_)) &&
-            request_local_original_query_construction_bytes(
-              prepared, stage, source_input,
-            )
-            is Some(original_bytes) &&
-            @execution.checked_preparation_add_product(
-              query_bytes, original_bytes, 1L,
-            )
-            is Some(total) else {
-            return Err(Preparation(Policy))
-          }
-          query_bytes = total
-        }
-        guard @execution.checked_preparation_add_product(
-            protocol_bytes, query_bytes, 1L,
-          )
-          is Some(bytes) else {
-          return Err(Preparation(Policy))
-        }
-        bytes
+      let source_capacities = match
+        installed_source_plan_capacities(captures, whole_sources, Some(direct)) {
+        Ok(value) => value
+        Err(issue) => return Err(Installed(issue))
       }
       let bytes = if content is None {
-        bytes
+        0L
       } else {
         guard owner.program_data is Some(data) &&
           program_check_data_extent_cost(data) is Some(variable) &&
-          @execution.checked_preparation_add_product(bytes, variable, 1L)
-          is Some(complete) else {
+          variable >= 0L else {
           return Err(Preparation(Policy))
         }
-        complete
+        variable
       }
       let execution = if content is Some((component, _, _)) &&
         @pipeline.serialization_sort(
@@ -907,149 +706,6 @@ pub fn[I] prepare_request_model_capture_module(
           Some(provider)
         }
       }
-      // The actual Query/material constructors and their protocol overlap
-      // are backed before the first parse/Query call on this SAME Request.
-      // Every acquisition borrows these SAME admitted protocol originals. Do
-      // not parse/check the identical installation bodies for a second Source.
-      let protocols = if registered || whole || native {
-        None
-      } else {
-        match
-          @row_source_host.admit_row_acquisition_contracts(
-            query_contract_body, evidence_contract_body,
-          ) {
-          Err(issue) => return Err(ModelSource(issue))
-          Ok(value) => Some(value)
-        }
-      }
-      let captures = native_sources
-        .map(sources => sources.queries)
-        .unwrap_or([])
-      // Native providers already issued these captures from the original checked
-      // inventory. The shared Plan constructor below checks that same binding.
-      for index in 0..<(if native { 0 } else { count }) {
-        guard @publication_host.client_direct_acquisition_occurrence_at(
-            direct, index,
-          )
-          is Some((stage, source_input, task)) else {
-          return Err(Installed(ForeignOriginal))
-        }
-        if whole {
-          let source = whole_sources[index]
-          // The ordered occurrence owns the authored input and its receiving
-          // task. The installed capture constructor binds the exact port and
-          // checks it against the other supplied ports and data edges.
-          guard @publication_host.client_source_acquisition_matches_program(
-              prepared,
-              stage,
-              source_input,
-              source.original,
-            ) &&
-            @sourceviews.source_acquisition_input(source.original)
-            is @pipeline.Input(_) &&
-            @strategy.graph_stage_operation_task(
-              @publication_host.prepared_client_graph(prepared),
-              stage,
-              0,
-            ) ==
-            Some(task) else {
-            return Err(Installed(ForeignOriginal))
-          }
-          continue
-        }
-        // The quote already verified this occurrence's checked capture.
-        let requirement = match
-          (match query_time {
-            Some(original) =>
-              prepare_local_query_requirement_at_query_time(
-                prepared,
-                stage,
-                source_input,
-                original,
-                request,
-                contracts,
-                contracts.original.values_body,
-                contracts.original.fragment_body,
-                contracts.original.ordered_body,
-                registered_rows=registered_source.map(source => source.rows),
-              )
-            None =>
-              prepare_local_query_requirement(
-                prepared,
-                stage,
-                source_input,
-                contracts,
-                contracts.original.values_body,
-                contracts.original.fragment_body,
-                contracts.original.ordered_body,
-                registered_rows=registered_source.map(source => source.rows),
-              )
-          }) {
-          Err(issue) => return Err(ModelQuery(issue))
-          Ok(value) => value
-        }
-        if registered_source is Some(source) {
-          guard @planning.query_requirement_source(requirement).0 ==
-            source.rows.source_ref else {
-            return Err(Installed(ForeignOriginal))
-          }
-          guard installed_registered_query_capture_capacity(requirement, source)
-            is Some(capacity) else {
-            return Err(Installed(Unsupported))
-          }
-          captures.push(capacity)
-          continue
-        }
-        let source = match
-          @row_source_host.prepare_row_source(requirement, declarations[index]) {
-          Err(issue) => return Err(ModelSource(@row_source_host.Source(issue)))
-          Ok(value) => value
-        }
-        let acquisition = match
-          @row_source_host.prepare_declared_row_acquisition_with_contracts(
-            source,
-            declarations[index].connector_registration,
-            protocols.unwrap(),
-            read_limits=None,
-          ) {
-          Err(issue) => return Err(ModelSource(issue))
-          Ok(value) => value
-        }
-        let capacity = match
-          (match providers {
-            Some(originals) =>
-              installed_provider_row_capture_capacity(
-                acquisition,
-                originals[index],
-              )
-            None => installed_row_capture_capacity(acquisition)
-          }) {
-          None => return Err(Installed(Unsupported))
-          Some(value) => value
-        }
-        captures.push(capacity)
-      }
-      if registered {
-        guard request_local_query_finished_writer_bytes() is Some(writers) &&
-          @execution.checked_preparation_add_product(
-            protocol_bytes,
-            writers,
-            count.to_int64(),
-          )
-          is Some(returned) else {
-          return Err(Preparation(Policy))
-        }
-        reconcile_request_native_model_construction(
-          owner, input, prepared, returned,
-        ) catch {
-          issue => return Err(issue)
-        }
-      }
-      let source_capacities = match
-        installed_source_plan_capacities(captures, whole_sources, Some(direct)) {
-        Ok(value) => value
-        Err(issue) => return Err(Installed(issue))
-      }
       let original = match
         prepare_installed_mock_model_capture_plan(
           prepared,
@@ -1071,7 +727,6 @@ pub fn[I] prepare_request_model_capture_module(
               components_factory,
             )
           },
-          query_time~,
           direct_occurrences=Some(direct),
           whole_sources~,
           terminal_content~,

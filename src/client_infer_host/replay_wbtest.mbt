@@ -21,13 +21,9 @@ fn replay_fixture_original() -> (
       observed_at: "2026-10-01T00:00:00.000Z",
     })
   }).unwrap()
-  let active = start(
+  let active = fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    provider,
-    @publication_host.client_infer_plan_graph_request_cid(plan),
+    Physical(provider),
     standard_limits(),
     plan=Some(plan),
   ).unwrap()
@@ -43,14 +39,11 @@ test "reconstructed Infer replays only checked captures with independent custody
   let evidence = invocation_evidence(original, 0).unwrap()
   assert_true(!cleanup(original).unwrap())
   let prepared = fixture_prepared()
-  let replay = start_replay(
+  let replay = fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    saved,
+    Replay(saved),
     standard_limits(),
-    call_identity_plan(prepared),
+    plan=Some(call_identity_plan(prepared)),
   ).unwrap()
   // A child acquires custody at start, including its long pre-model prefix.
   assert_true(@model.release_verified_model_capture(saved))
@@ -82,14 +75,11 @@ test "reconstructed Infer replays only checked captures with independent custody
   assert_eq(released.reserved_execution_bytes, 0L)
   assert_eq(calls.val, 1)
   assert_true(
-    start_replay(
+    fixture_start_from_checked_task(
       prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      saved,
+      Replay(saved),
       standard_limits(),
-      call_identity_plan(prepared),
+      plan=Some(call_identity_plan(prepared)),
     )
     is Err(Model(@model.OutputIdentity)),
   )
@@ -105,14 +95,11 @@ test "replay work exact and one-short are charged without reserving model attemp
     let prepared = fixture_prepared()
     let limits = standard_limits()
     let limits = { ..limits, model: { ..limits.model, max_work: work, }, }
-    let replay = start_replay(
+    let replay = fixture_start_from_checked_task(
       prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      saved,
+      Replay(saved),
       limits,
-      call_identity_plan(prepared),
+      plan=Some(call_identity_plan(prepared)),
     ).unwrap()
     let poll = fixture_finish(replay)
     if work == 10 {
@@ -141,14 +128,11 @@ test "changed completed input rejects replay without a provider alternative" {
     ] {
     assert_true(source != infer_fixture_program)
     let prepared = fixture_prepared(source~)
-    let replay = start_replay(
+    let replay = fixture_start_from_checked_task(
       prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      saved,
+      Replay(saved),
       standard_limits(),
-      call_identity_plan(prepared),
+      plan=Some(call_identity_plan(prepared)),
     ).unwrap()
     assert_true(
       fixture_finish(replay) is Failed(Model(@model.OutputIdentity), ..),
@@ -167,14 +151,11 @@ test "replay cancellation retains input and capture until stop and cleanup" {
   for during_model in [false, true] {
     let (original, saved, calls) = replay_fixture_original()
     let prepared = fixture_prepared()
-    let replay = start_replay(
+    let replay = fixture_start_from_checked_task(
       prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      saved,
+      Replay(saved),
       standard_limits(),
-      call_identity_plan(prepared),
+      plan=Some(call_identity_plan(prepared)),
     ).unwrap()
     assert_true(@model.release_verified_model_capture(saved))
     if during_model {

@@ -2,7 +2,7 @@
 // Matching-target definitions only until the physical diagnostic runs. These
 // do not establish installed-109 custody, current package or migration success.
 fn runtime_binding_test_originals() -> Array[(String, Bytes)] {
-  @host.client_local_product_originals(
+  @host.client_local_product_finite_originals(
     "/fixture",
     "/fixture/sqlite",
     "/fixture/crypto",

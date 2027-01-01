@@ -214,7 +214,6 @@ fn NativeLocalHostConnection::expire_model_review(
                 capture,
                 store,
                 Some(write),
-                operations.reads,
                 original,
                 () => {
                   native_content_evidence_key(self, operations.reads).map_err(_ => {
@@ -392,7 +391,6 @@ fn NativeLocalHostConnection::expire_model_review(
               capture,
               store,
               Some(write),
-              operations.reads,
               original,
               () => Ok(key),
               current,
@@ -562,7 +560,6 @@ fn NativeTerminalSourceOwner::retire(
     self.capture,
     self.store,
     write,
-    operations.reads,
     run,
     () => {
       self.capture.read_saved_model_evidence_key(self.host, operations.reads)
@@ -576,7 +573,6 @@ fn retire_proven_run_sources(
   capture : NativeLocalJournalCapture,
   store : @publication_store.Store,
   write : @sqlite.NativeStoreWrite?,
-  reads : NativeClientJournalReadAccess,
   original : NativeClientRunRecord,
   read_key : () -> Result[Bytes, NativeClientRunJournalIssue],
   current : () -> Bool,
@@ -588,21 +584,7 @@ fn retire_proven_run_sources(
   }
   original_run_source_body_inventory(original.source_progress, fund_inventory).bind(wire => {
       guard wire is Some(wire) else { return Ok(()) }
-      let write = match write {
-        Some(write) => write
-        None => {
-          // The pinned combined Store can lend rows from the same transaction
-          // even after the Business route was returned. This enters no Store.
-          guard reads.database.uses_pinned_local_journal() &&
-            store.uses_combined_publication() else {
-            return Err(CustodyLost)
-          }
-          match reads.database.enter_store_operation(None) {
-            Ok(write) => write
-            Err(issue) => return Err(Physical(issue))
-          }
-        }
-      }
+      guard write is Some(write) else { return Err(CustodyLost) }
       let key_issue = Ref(None)
       store
       .retire_run_source_receipts_in_journal_write(
@@ -684,7 +666,6 @@ fn NativeLocalJournalCapture::retire_cancelled_model_sources_in_original_read(
               self,
               store,
               Some(write),
-              operations.reads,
               run,
               () => {
                 native_content_evidence_key(host, operations.reads).map_err(_ => {

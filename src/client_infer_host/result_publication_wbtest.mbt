@@ -41,7 +41,7 @@ test "checked Infer Result exports keep independent output custody" {
     ),
     Some(2),
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 0L).unwrap()
   let issued = start_complete_original_observation_issuance(
     [active],
@@ -130,7 +130,7 @@ test "checked Infer Result exports keep independent output custody" {
 test "Infer Result selection and cancellation do not invent a task or release another consumer" {
   let calls = Ref(0)
   let (active, _) = original_observation_failure_fixture(calls)
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 0L).unwrap()
   let issued = start_complete_original_observation_issuance(
     [active],

@@ -131,6 +131,7 @@ fn original_mock_fixture(
     100000,
     10000,
     100,
+    include_results=false,
   ).unwrap()
   // Keep the existing fixture's original 4/133072 grant unchanged and select
   // those same limits before both read and startup. The Mock contract is a
@@ -214,41 +215,21 @@ fn original_mock_fixture(
       100L,
       5L,
     )
-  } else if shared_parent is Some(_) {
+  } else {
     let consumer = @publication_host.claim_client_model_read_preparation(
       read, compiled, definition, plan, 7L, 5L,
     ).unwrap()
-    let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-      prepared_program,
-    ).unwrap()
-    let prefix = fixture_model_segments(prepared_program, occurrence).0
+    let (occurrence, prefix) = original_composed_test_input(prepared_program)
     start_original_composed(
       occurrence,
       plan,
       prefix,
-      [],
+      fixture_checked_model_input(prepared_program, occurrence, original_limits),
       provider,
       original_limits,
       compiled,
       definition,
       consumer,
-      7L,
-      5L,
-      100L,
-      5L,
-    )
-  } else {
-    original_funded_start_from_read(
-      prepared_program,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      provider,
-      original_limits,
-      compiled,
-      definition,
-      plan,
-      read,
       7L,
       5L,
       100L,
@@ -275,9 +256,8 @@ fn original_mock_fixture(
   let execution_contract = @publication_host.client_infer_plan_graph_execution_contract(
     plan,
   )
-  let egress = @publication_host.admit_prepared_client_infer_egress(
-    prepared_program,
-    2,
+  let egress = @publication_host.admit_client_infer_occurrence_egress(
+    active.occurrence,
     execution_contract,
     () => @mock_model.observe_model_egress(profile, "host-local-fixture"),
   ).unwrap()

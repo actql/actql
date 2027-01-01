@@ -13,7 +13,13 @@ struct NativeLocalSavedEffectAnswer {
   mut _retained_publication_service : @native_publication.NativeRunPublicationService?
   mut registered_terminal : RegisteredEffectTerminalObservation?
   mut registered_unsent_stop : NativeRegisteredUnsentEffectStop?
-  mut terminal_source : NativeTerminalSourceOwner?
+  mut terminal_source : (
+    NativeTerminalSourceOwner,
+    NativeLocalCheckpointSelection,
+    NativeLocalCheckpointAnswerOrigin,
+    String,
+  )?
+  mut returned_effect_stop : NativeClientSavedRunState?
   mut terminal_review : (NativeLocalCheckpointSelection, String)?
   mut cleanup_observation : (() -> Unit)?
   mut failed : Bool
@@ -93,6 +99,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     registered_terminal: None,
     registered_unsent_stop: None,
     terminal_source: None,
+    returned_effect_stop: None,
     terminal_review: None,
     cleanup_observation: None,
     failed: false,
@@ -1427,14 +1434,19 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
       Ok(value) => value
       Err(issue) => return Err(SavedEffectAnswerAdoption(Journal(issue)))
     }
-    self.terminal_source = Some({
-      capture: journal,
-      host,
-      store,
-      request: review.selected.request,
-      definition_cid: review.selected.run_definition_cid,
-      store_binding,
-    })
+    self.terminal_source = Some((
+      {
+        capture: journal,
+        host,
+        store,
+        request: review.selected.request,
+        definition_cid: review.selected.run_definition_cid,
+        store_binding,
+      },
+      review.selected,
+      review.answer_origin,
+      review.namespace_id,
+    ))
   }
   let application_children = self.application is Some(work) &&
     (

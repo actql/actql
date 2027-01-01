@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
-import {basename, dirname, join} from 'node:path';
+import {basename, dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {macOSProductVersion} from '../../packages/native-cli/bin/actql.mjs';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
@@ -11,6 +11,20 @@ export const nativeSourceResultStore = Object.freeze({
   capacityBytes: 512 * 1024 * 1024,
   maxObjects: 10_000,
 });
+
+const nativeProductStoreFields = [
+  'result_payload_bytes', 'store_capacity_bytes', 'store_objects', 'store_record_bytes',
+] as const;
+
+export async function readNativeProductStoreDefaults(file: string) {
+  assert(isAbsolute(file), 'Pass the original product Store defaults');
+  const originals = JSON.parse(await readFile(file, 'utf8')) as Record<typeof nativeProductStoreFields[number], number>;
+  assert.deepEqual(Object.keys(originals).sort(), nativeProductStoreFields);
+  for (const field of nativeProductStoreFields) {
+    assert(Number.isSafeInteger(originals[field]) && originals[field] > 0, field);
+  }
+  return originals;
+}
 
 const checkoutRuntime = fileURLToPath(new URL('../../packages/local-node/_build/local-runtime', import.meta.url));
 

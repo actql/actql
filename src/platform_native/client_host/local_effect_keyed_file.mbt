@@ -28,7 +28,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
     @host.bound_client_keyed_source_port(site.acquisition, graph)
     is Some((ordinal, _, decisions)) &&
     decisions.lookup_left_acquisitions(ordinal) is Some(left) &&
-    !left.is_empty() else {
+    !left.is_empty() &&
+    graph.source_receipt_requires_body(ordinal) is Ok(seal_body) else {
     raise unavailable
   }
   let captures = Array(capacity=left.length())
@@ -278,6 +279,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
       guard entry.matches_lookup(lookup, self.first.definition) else {
         raise unavailable
       }
+      if !seal_body {
+        return None
+      }
       let binding = native_lookup_source_receipt_binding(
         self.first.definition,
         entry.ordinal,
@@ -297,7 +301,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
             fund(extent)
           },
         ) {
-        Ok(value) => value
+        Ok(value) => Some(value)
         Err(issue) =>
           raise NativeLocalDirectFileEffectIssue::Review(Persistence(issue))
       }
@@ -306,7 +310,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
       access.save_source_receipt(
         FirstValuesStart(start),
         decisions,
-        { entry, capture: Some(capture), },
+        { entry, capture, },
         store,
       ) {
       Ok(_) => ()

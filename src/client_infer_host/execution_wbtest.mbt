@@ -90,15 +90,60 @@ fn fixture_start(
       observed_at: "2026-10-01T00:00:00.000Z",
     })
   }).unwrap()
-  start(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    provider,
-    "sha256:" + "1".repeat(64),
+  fixture_start_from_checked_task(prepared, Physical(provider), limits).unwrap()
+}
+
+///|
+// Exercise the ordinary Model owner with the CheckedDAG's actual receiving
+// port. The fixture retains the saved reader before input can advance, just
+// as the physical start owns its provider before input can advance.
+fn fixture_start_from_checked_task(
+  prepared : @publication_host.PreparedClientProgram,
+  source : Source,
+  limits : Limits,
+  plan~ : @publication_host.ClientInferPlanGraph? = None,
+) -> Result[Execution, Issue] {
+  let retained = match source {
+    Physical(_) => Some(source)
+    Replay(read) => @model.retain_verified_model_capture(read).map(value => Replay(value))
+    Restored(read) =>
+      @publication.retain_model_capture_bundle_read(read).map(value => Restored(value))
+    RestoredSlots(read) => @model.retain_model_slot_replay(read).map(value => RestoredSlots(value))
+  }
+  guard retained is Some(source) else {
+    return Err(Model(@model.OutputIdentity))
+  }
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  let request = match plan {
+    Some(value) => @publication_host.client_infer_plan_graph_request_cid(value)
+    None => "sha256:" + "1".repeat(64)
+  }
+  let started = start_occurrence(
+    occurrence,
+    Some(prepared),
+    source,
+    request,
     limits,
-  ).unwrap()
+    plan,
+    limits => @input.start_client_composed_infer_input(
+      occurrence,
+      prefix,
+      fixture_checked_model_input(prepared, occurrence, limits),
+      limits.input,
+      limits.measurement,
+      limits.mapping,
+    ),
+  )
+  if started is Err(_) {
+    match source {
+      Physical(_) => ()
+      Replay(read) => @model.release_verified_model_capture(read) |> ignore
+      Restored(read) =>
+        @publication.release_model_capture_bundle_read(read) |> ignore
+      RestoredSlots(read) => @model.release_model_slot_replay(read) |> ignore
+    }
+  }
+  started
 }
 
 ///|
@@ -295,15 +340,7 @@ fn fixture_array_start(
       observed_at: "2026-10-01T00:00:00.000Z",
     })
   }).unwrap()
-  start(
-    fixture_array_prepared(),
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    provider,
-    "sha256:" + "1".repeat(64),
-    limits,
-  ).unwrap()
+  fixture_start_from_checked_task(fixture_array_prepared(), Physical(provider), limits).unwrap()
 }
 
 ///|

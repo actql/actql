@@ -360,29 +360,75 @@ fn NativeClientRunJournal::retain_returned_waiting_model_cancellation(
 }
 
 ///|
-/// Observe the exact terminal checkpoint after the transport, Store and
-/// original application have acknowledged return. The ledger still owns any
-/// unresolved provider outcome.
-pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
+/// Retain the exact terminal checkpoint after the application and transport
+/// return, while the same Store still owns its Write.
+pub fn NativeLocalSavedEffectAnswer::retain_effect_stop_before_store_return(
   self : Self,
-  capture : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.terminal_source is Some((owner, selected, answer_origin, namespace_id)) else {
+    return Ok(())
+  }
+  guard operation is Some(operation) else {
+    return Err(OriginalResourceScopePending)
+  }
+  let capture = owner.capture
+  guard physical_equal(operation.receiver.capture, capture) &&
+    !operation.receiver.closing &&
+    self.application.map_or(true, work => {
+      work.child is None &&
+      work.ledger is None &&
+      work.reservation is None &&
+      work.response_pending is None &&
+      work.publication is None
+    }) else {
+    return Err(OriginalResourceScopePending)
+  }
+  operation.with_returned_business_stop_read(() => {
+    capture.with_original_read(_ => {
+      if self.returned_effect_stop is None {
+        match self.retain_original_effect_stop(owner, operation, selected, answer_origin) {
+          Ok(stopped) => self.returned_effect_stop = stopped
+          Err(issue) => return Err(issue)
+        }
+      }
+      if self.returned_effect_stop is Some(stopped) &&
+        self.has_returned_registered_unsent_refusal(stopped) &&
+        capture.retire_selected_terminal_effect_in_original_read(
+          owner.store, namespace_id, selected, stopped_refusal=Some(stopped),
+        )
+        is Err(issue) {
+        return Err(issue)
+      }
+      self.terminal_source = None
+      self.registered_unsent_stop = None
+      self.registered_terminal = None
+      Ok(())
+    }).bind(value => value)
+  })
+}
+
+///|
+/// Project the state retained before Store return without reopening its Write.
+pub fn NativeLocalSavedEffectAnswer::returned_effect_stop(
+  self : Self,
+) -> NativeClientSavedRunState? {
+  self.returned_effect_stop
+}
+
+///|
+fn NativeLocalSavedEffectAnswer::retain_original_effect_stop(
+  self : Self,
+  owner : NativeTerminalSourceOwner,
+  operation : NativeLocalStoreOperation,
   selected : NativeLocalCheckpointSelection,
   answer_origin : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
+  let capture = owner.capture
   let unsent = self.registered_unsent_stop
   let terminal = self.registered_terminal
-  guard unsent is Some(_) || terminal is Some(_) else { return Ok(None) }
-  guard self.application is None &&
-    self.terminal_source is Some(owner) &&
-    physical_equal(owner.capture, capture) &&
-    owner.request == selected.request &&
-    owner.definition_cid == selected.run_definition_cid else {
-    return Err(OriginalResourceScopePending)
-  }
   capture
-  .with_original_read(_ => {
-    capture
-    .prepare_unpublished_terminal_state_construction(65536, 8192, 64)
+  .prepare_unpublished_terminal_state_construction(65536, 8192, 64)
     .bind(_ => {
       let subject = match answer_origin {
         AdoptedLocalCheckpointAnswer => None
@@ -412,13 +458,16 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
         ) {
         return Err(Journal(AuthorizationDenied))
       }
-      capture.with_original_journal_loan((host, queries, write) => {
-        guard physical_equal(host, owner.host) else {
+      capture.with_borrowed_journal_in_original_read(
+        () => Err(OriginalResourceScopePending),
+        (host, _, operations, write) => {
+        guard physical_equal(host, owner.host) &&
+          capture.original_resources is Some(original) &&
+          original.bound_journal_route(host.database) is Some(route) &&
+          physical_equal(route, operation) else {
           return Err(Journal(ForeignRun))
         }
-        let operations = queries
-          .operation_access()
-          .with_terminal_source_store(owner, write)
+        let operations = operations.with_terminal_source_store(owner, Some(write))
         let current = () => {
           authority.current_for(host.journal, selected.request)
         }
@@ -445,8 +494,6 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
         saved.map_err(issue => Journal(issue))
       })
     })
-  })
-  .bind(value => value)
 }
 
 ///|

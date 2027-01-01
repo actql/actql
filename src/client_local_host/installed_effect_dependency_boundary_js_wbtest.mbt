@@ -1411,24 +1411,41 @@ fn dependency_boundary_complete_inventory(
     "DependencyBoundary.Complete canonical_data_bytes=" + body_bytes.to_string(),
   )
   if duplicate_root {
-    let combined = prepare_installed_effect_combined_source_unit(
-      original.run,
-      plan,
-      plan.request,
+    let source_inputs = @publication_host.client_effect_direct_sources_unit_inputs(
       publication,
-      0,
+    )
+    let fund = (_, _) => true
+    let (producer_invocation, producer_inputs) = @publication_host.issue_completed_client_effect_unit_evidence(
+      @publication_host.CapturedPreview(
+        plan.prepared,
+        inputs,
+        captured_run,
+        0,
+        [],
+        Some(source_inputs),
+        None,
+      ),
       retention,
       max_bytes,
       max_nodes,
       depth,
+      fund,
     ).unwrap()
+    assert_eq(
+      @publication_host.client_effect_local_invocation_json(producer_invocation),
+      @publication_host.client_effect_local_invocation_json(
+        @publication_host.client_effect_local_artifact_invocation(producer),
+      ),
+    )
     let artifact = prepare_installed_effect_original_result_artifact(
       original.run,
       plan,
       plan.request,
       inputs,
       producer_export,
-      DirectSource(publication, combined),
+      issued,
+      producer_inputs.unwrap(),
+      retention,
       producer_receipt,
       admission,
       max_bytes,
@@ -1437,7 +1454,7 @@ fn dependency_boundary_complete_inventory(
     ).unwrap()
     let manifest = @publication_host.issue_client_effect_local_manifest(
       plan.prepared,
-      @publication_host.client_effect_combined_source_unit_invocation(combined),
+      producer_invocation,
       [artifact],
       max_bytes,
       max_nodes,
@@ -1459,35 +1476,6 @@ fn dependency_boundary_complete_inventory(
     assert_not_eq(
       @publication_host.client_effect_result_import_observation_cid(ports[0]),
       @publication_host.client_effect_result_import_observation_cid(ports[1]),
-    )
-    let source_inputs = @publication_host.client_effect_direct_sources_unit_inputs(
-      publication,
-    )
-    let fund = (_, _) => true
-    let (producer_invocation, producer_inputs) = @publication_host.issue_completed_client_effect_unit_evidence(
-      @publication_host.CapturedPreview(
-        plan.prepared,
-        inputs,
-        captured_run,
-        0,
-        [],
-        Some(source_inputs),
-        None,
-      ),
-      retention,
-      max_bytes,
-      max_nodes,
-      depth,
-      fund,
-    ).unwrap()
-    assert_true(producer_inputs is Some(_))
-    assert_eq(
-      @publication_host.client_effect_local_invocation_json(producer_invocation),
-      @publication_host.client_effect_local_invocation_json(
-        @publication_host.client_effect_combined_source_unit_invocation(
-          combined,
-        ),
-      ),
     )
     assert_true(
       @publication_host.issue_completed_client_effect_unit_evidence(
@@ -1578,7 +1566,9 @@ fn dependency_boundary_complete_inventory(
         plan.request,
         inputs,
         consumer_export,
-        ObservedUnit(issued.1, issued.0, repeated, retention),
+        issued,
+        repeated,
+        retention,
         consumer_receipt,
         admission,
         max_bytes,

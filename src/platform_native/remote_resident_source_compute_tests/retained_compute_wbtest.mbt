@@ -883,11 +883,7 @@ fn retained_compute_case(
   let producer_dependency = match effect_materials {
     Some((materials, _)) =>
       Some(
-        retained_effect_producer_dependency(
-          source_owner,
-          materials,
-          acquired.unwrap().0,
-        ),
+        retained_effect_producer_dependency(source_owner, materials, acquired.unwrap()),
       )
     None => None
   }
@@ -994,10 +990,11 @@ fn retained_compute_case(
         earlier,
         earlier_bodies,
         @host.client_effect_acquired_invocation(again),
-        producer_dependency.unwrap().0,
-        producer_dependency.unwrap().1,
-        producer_dependency.unwrap().2,
-        producer_dependency.unwrap().4,
+        producer_dependency.unwrap().inputs,
+        producer_dependency.unwrap().pins,
+        producer_dependency.unwrap().proof.artifact,
+        producer_dependency.unwrap().proof.manifest,
+        producer_dependency.unwrap().proof.token,
         common_input,
         site,
         output,
@@ -1139,10 +1136,11 @@ fn retained_compute_case(
       earlier,
       acquired.unwrap().1,
       @host.client_effect_acquired_invocation(again),
-      producer_dependency.unwrap().0,
-      producer_dependency.unwrap().1,
-      producer_dependency.unwrap().2,
-      producer_dependency.unwrap().4,
+      producer_dependency.unwrap().inputs,
+      producer_dependency.unwrap().pins,
+      producer_dependency.unwrap().proof.artifact,
+      producer_dependency.unwrap().proof.manifest,
+      producer_dependency.unwrap().proof.token,
       common_input,
       site,
       output,
@@ -1239,13 +1237,15 @@ fn retained_compute_case(
   assert_eq(journal.destination_capacity_usage().unwrap().reserved_objects, 0L)
   @execution.cancel_completed_relation_export_receipt(receipt)
   @execution.cancel_completed_output_export(source_export)
-  if producer_dependency is Some((pins, _, _, dependency_receipt, _)) {
+  if producer_dependency is Some({ inputs, receipt: dependency_receipt, pins, .. }) {
     if provider && !provider_artifact_bound.val {
       // This observation case retains the producer pin itself instead of
       // passing it through the complete Effect capture helper above.
-      assert_true(@strategy.release_captured_effect_local_unit_inputs(pins))
+      assert_true(@strategy.release_captured_effect_local_unit_inputs(inputs))
+      assert_true(@strategy.release_captured_completed_unit_results(pins))
     }
-    assert_false(@strategy.release_captured_effect_local_unit_inputs(pins))
+    assert_false(@strategy.release_captured_effect_local_unit_inputs(inputs))
+    assert_false(@strategy.release_captured_completed_unit_results(pins))
     @execution.cancel_completed_relation_export_receipt(dependency_receipt)
   }
   assert_true(source_owner.close())

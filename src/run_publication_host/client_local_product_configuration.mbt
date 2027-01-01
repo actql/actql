@@ -618,17 +618,6 @@ pub fn client_local_product_store_authority_for_original(
 }
 
 ///|
-// Store objects count retained evidence independently of Journal submissions.
-// The original absolute profile retains its eight-object limit.
-fn product_default_store_objects(finite_run_profile : Bool) -> Int32 {
-  if finite_run_profile {
-    100000
-  } else {
-    8
-  }
-}
-
-///|
 fn product_stdout_read_wire(
   principal : String,
   connection : String,
@@ -787,7 +776,6 @@ fn product_assemble_originals(
   signature_library : String,
   observed_at : String,
   assets : ClientLocalProductAssets,
-  finite_run_profile~ : Bool = false,
   shared_journal~ : Bool = false,
   mock~ : @authorization.LocalMockAccountSubjects? = None,
   mock_preparation~ : (
@@ -801,7 +789,7 @@ fn product_assemble_originals(
     sqlite_library == signature_library {
     return Err(InvalidLocation)
   }
-  let original_result_read = finite_run_profile && mock is None
+  let original_result_read = mock is None
   let common = product_require(
     product_assemble_common(
       configuration_root,
@@ -812,20 +800,16 @@ fn product_assemble_originals(
       original_result_read~,
     ),
   )
-  let profile = if finite_run_profile {
-    match
-      client_local_run_policy_profile({
-        account: @utf8.encode(common.account),
-        retention_dependencies: @utf8.encode(common.retention_dependencies),
-        retention_policy: @utf8.encode(common.retention_policy),
-        store: @utf8.encode(common.store),
-        result_policy: @utf8.encode(common.result_policy),
-      }) {
-      Ok(value) => Some(value)
-      Err(_) => return Err(UnsupportedAsset)
-    }
-  } else {
-    None
+  let profile = match
+    client_local_run_policy_profile({
+      account: @utf8.encode(common.account),
+      retention_dependencies: @utf8.encode(common.retention_dependencies),
+      retention_policy: @utf8.encode(common.retention_policy),
+      store: @utf8.encode(common.store),
+      result_policy: @utf8.encode(common.result_policy),
+    }) {
+    Ok(value) => value
+    Err(_) => return Err(UnsupportedAsset)
   }
   let principal = PRODUCT_DEFAULT_LOCAL_PRINCIPAL
   let connection = common.control_connection
@@ -840,11 +824,7 @@ fn product_assemble_originals(
   if assets.ordered is Some(wire) && source_free is Object(fields) {
     fields["ordered"] = Json::string(wire)
   }
-  let journal_record_limit = if finite_run_profile {
-    client_local_product_sdk_settings().journal_record_limit
-  } else {
-    8
-  }
+  let journal_record_limit = client_local_product_sdk_settings().journal_record_limit
   let result_payload_bytes = @publication.LOCAL_SDK_RESULT_STREAM_BYTES
   let run = product_require(
     product_wire(
@@ -863,12 +843,7 @@ fn product_assemble_originals(
                   "store_capacity_bytes",
                   Json::number(result_payload_bytes.to_double()),
                 ),
-                (
-                  "store_objects",
-                  Json::number(
-                    product_default_store_objects(finite_run_profile).to_double(),
-                  ),
-                ),
+                ("store_objects", Json::number(100000)),
                 ("store_record_bytes", Json::number(1048576)),
                 (
                   "result_payload_bytes",
@@ -896,30 +871,26 @@ fn product_assemble_originals(
                 ("enabled", Json::boolean(true)),
                 ("principal", Json::string(principal)),
                 ("connection", Json::string(connection)),
-                if finite_run_profile {
-                  (
-                    "result_selection",
-                    product_object([
-                      (
-                        "authority",
-                        Json::string(
-                          if original_result_read {
-                            "original_result_read"
-                          } else {
-                            "named_result_read"
-                          },
-                        ),
+                (
+                  "result_selection",
+                  product_object([
+                    (
+                      "authority",
+                      Json::string(
+                        if original_result_read {
+                          "original_result_read"
+                        } else {
+                          "named_result_read"
+                        },
                       ),
-                      ("kind", Json::string("requested_original_result")),
-                    ]),
-                  )
-                } else {
-                  ("result_names", product_texts(["answer"]))
-                },
+                    ),
+                    ("kind", Json::string("requested_original_result")),
+                  ]),
+                ),
                 ("formats", product_texts(["csv", "json", "jsonl"])),
                 ("purpose", Json::string("cli-read")),
                 ("sink", Json::string("stdout")),
-                if finite_run_profile && mock is Some(_) {
+                if mock is Some(_) {
                   ("accepted_run_policy", Json::boolean(true))
                 } else {
                   ("data_policy_cids", product_texts([policy]))
@@ -996,76 +967,71 @@ fn product_assemble_originals(
     ("retention.json", @utf8.encode(common.retention_dependencies)),
     ("store.json", @utf8.encode(common.store)),
   ]
-  if profile is Some(profile) {
-    // First explicit finite adoption only. The old factory and restored
-    // absolute originals never enter this branch and remain byte-identical.
-    for index, (name, bytes) in originals {
-      if name == "config.json" || name == "read.json" {
-        let text = @utf8.decode(bytes) catch {
-          _ => return Err(ConfigurationLimit)
-        }
-        let value = @json.parse(text) catch {
-          _ => return Err(ConfigurationLimit)
-        }
-        guard value is Object(root) &&
-          root.get("native") is Some(Object(native)) else {
+  for index, (name, bytes) in originals {
+    if name == "config.json" || name == "read.json" {
+      let text = @utf8.decode(bytes) catch {
+        _ => return Err(ConfigurationLimit)
+      }
+      let value = @json.parse(text) catch {
+        _ => return Err(ConfigurationLimit)
+      }
+      guard value is Object(root) && root.get("native") is Some(Object(native)) else {
+        return Err(ConfigurationLimit)
+      }
+      if name == "config.json" {
+        guard native.get("local") is Some(Object(settings)) else {
           return Err(ConfigurationLimit)
         }
-        if name == "config.json" {
-          guard native.get("local") is Some(Object(settings)) else {
-            return Err(ConfigurationLimit)
-          }
-          settings["run_policy_profile_file"] = Json::string("profile.json")
-          settings["installation_files"] = product_texts([
-            "read.json", "run.json", "retention.json", "store.json", "profile.json",
-            "file-read.json",
-          ])
-        } else {
-          guard native.get("result_read") is Some(Object(read)) else {
-            return Err(ConfigurationLimit)
-          }
-          read.remove("expires_at") |> ignore
-          read["run_policy_profile_cid"] = Json::string(
-            client_local_run_policy_profile_cid(profile),
-          )
-          read["run_file"] = Json::string("run.json")
-          read["retention_file"] = Json::string("retention.json")
-          read["store_file"] = Json::string("store.json")
+        settings["run_policy_profile_file"] = Json::string("profile.json")
+        settings["installation_files"] = product_texts([
+          "read.json", "run.json", "retention.json", "store.json", "profile.json",
+          "file-read.json",
+        ])
+      } else {
+        guard native.get("result_read") is Some(Object(read)) else {
+          return Err(ConfigurationLimit)
         }
-        originals[index] = (
-          name,
-          @utf8.encode(product_require(product_wire(value))),
+        read.remove("expires_at") |> ignore
+        read["run_policy_profile_cid"] = Json::string(
+          client_local_run_policy_profile_cid(profile),
         )
+        read["run_file"] = Json::string("run.json")
+        read["retention_file"] = Json::string("retention.json")
+        read["store_file"] = Json::string("store.json")
       }
+      originals[index] = (
+        name,
+        @utf8.encode(product_require(product_wire(value))),
+      )
     }
-    originals.push(
-      (
-        "profile.json",
-        @utf8.encode(client_local_run_policy_profile_wire(profile)),
-      ),
-    )
-    // Derive the independent File selection without changing the original stdout bytes.
-    guard originals.iter().find_first(entry => entry.0 == "read.json")
-      is Some((_, read_bytes)) else {
-      return Err(ConfigurationLimit)
-    }
-    let read_text = @utf8.decode(read_bytes) catch {
-      _ => return Err(ConfigurationLimit)
-    }
-    let file = @json.parse(read_text) catch {
-      _ => return Err(ConfigurationLimit)
-    }
-    guard file is Object(root) &&
-      root.get("native") is Some(Object(native)) &&
-      native.get("result_read") is Some(Object(read)) else {
-      return Err(ConfigurationLimit)
-    }
-    read["sink"] = Json::string("file")
-    read["purpose"] = Json::string("cli-file")
-    originals.push(
-      ("file-read.json", @utf8.encode(product_require(product_wire(file)))),
-    )
   }
+  originals.push(
+    (
+      "profile.json",
+      @utf8.encode(client_local_run_policy_profile_wire(profile)),
+    ),
+  )
+  // Derive the independent File selection without changing the original stdout bytes.
+  guard originals.iter().find_first(entry => entry.0 == "read.json")
+    is Some((_, read_bytes)) else {
+    return Err(ConfigurationLimit)
+  }
+  let read_text = @utf8.decode(read_bytes) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  let file = @json.parse(read_text) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  guard file is Object(root) &&
+    root.get("native") is Some(Object(native)) &&
+    native.get("result_read") is Some(Object(read)) else {
+    return Err(ConfigurationLimit)
+  }
+  read["sink"] = Json::string("file")
+  read["purpose"] = Json::string("cli-file")
+  originals.push(
+    ("file-read.json", @utf8.encode(product_require(product_wire(file)))),
+  )
   Ok(originals)
 }
 
@@ -1081,23 +1047,6 @@ fn[T] product_require(
   match value {
     Ok(value) => value
     Err(issue) => raise ProductConfigurationFailure(issue)
-  }
-}
-
-///|
-/// Create bounded originals for the first explicit adoption only. This pure
-/// assembler does not inspect files, issue authority or repair lost originals.
-pub fn client_local_product_originals(
-  configuration_root : String,
-  sqlite_library : String,
-  signature_library : String,
-  observed_at : String,
-  assets : ClientLocalProductAssets,
-) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
-  product_assemble_originals(
-    configuration_root, sqlite_library, signature_library, observed_at, assets,
-  ) catch {
-    ProductConfigurationFailure(issue) => Err(issue)
   }
 }
 
@@ -1123,7 +1072,6 @@ pub fn client_local_product_finite_originals(
     signature_library,
     observed_at,
     assets,
-    finite_run_profile=true,
     shared_journal~,
     mock~,
     mock_preparation~,

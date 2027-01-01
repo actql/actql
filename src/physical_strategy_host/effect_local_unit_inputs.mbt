@@ -6,47 +6,7 @@ struct CapturedEffectLocalUnitInputs {
   unit : Int32
   results : Array[CapturedEffectLocalResult]
   pins : CapturedAnyResultOutputSet
-  custody : CapturedEffectLocalUnitPinCustody
   mut live : Bool
-}
-
-///|
-priv enum CapturedEffectLocalUnitPinCustody {
-  OwnedUnitPins
-  BorrowedUnitPins
-}
-
-///|
-/// Capture a completed acquisition or computed Unit before its consumer executes.
-/// The existing checked Effect ancestry selects all declared local Results;
-/// a caller cannot provide a subset or borrow an unrelated Unit. No downstream
-/// completion, Preview readiness or approval is inferred from this inventory.
-pub fn pin_captured_effect_acquired_unit_results(
-  run : CapturedEffectRunDAG,
-  unit : Int32,
-  max_pins : Int32,
-  max_dependency_work~ : Int32 = 65536,
-  max_dependency_depth~ : Int32 = 64,
-) -> Result[CapturedEffectLocalUnitInputs, RunIssue] {
-  let ports = match
-    effect_acquired_unit_result_ports(
-      run, unit, max_pins, max_dependency_work, max_dependency_depth,
-    ) {
-    Ok(ports) => ports
-    Err(issue) => return Err(issue)
-  }
-  let requests = ports.map(port => (port.task, port.occurrence))
-  let pins = match
-    pin_captured_any_result_output_set(run.captured, requests, max_pins) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let results = ports.mapi((index, port) => {
-    stage: port.stage,
-    task: port.task,
-    borrow: captured_any_result_output_set_borrow_at(pins, index).unwrap(),
-  })
-  Ok({ run, unit, results, pins, custody: OwnedUnitPins, live: true, })
 }
 
 ///|
@@ -54,14 +14,12 @@ fn effect_acquired_unit_result_ports(
   run : CapturedEffectRunDAG,
   unit : Int32,
   max_pins : Int32,
-  max_dependency_work : Int32,
-  max_dependency_depth : Int32,
 ) -> Result[Array[CheckedLocalUnitResultPort], RunIssue] {
   let remaining = match
     require_captured_local_unit_completion(
       run.captured,
       unit,
-      max_dependency_work,
+      65536,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -71,7 +29,7 @@ fn effect_acquired_unit_result_ports(
       run.checked.computation,
       4096,
       remaining,
-      max_dependency_depth,
+      64,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -95,7 +53,7 @@ pub fn borrow_captured_effect_acquired_unit_results(
   guard captured_completed_unit_results_match(original, run.captured, unit) else {
     return Err(ForeignCandidate)
   }
-  let ports = match effect_acquired_unit_result_ports(run, unit, max_pins, 65536, 64) {
+  let ports = match effect_acquired_unit_result_ports(run, unit, max_pins) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -123,7 +81,6 @@ pub fn borrow_captured_effect_acquired_unit_results(
     unit,
     results,
     pins: original.pins,
-    custody: BorrowedUnitPins,
     live: true,
   })
 }
@@ -272,14 +229,8 @@ pub fn release_captured_effect_local_unit_inputs(
   if !inputs.live {
     return false
   }
-  let released = match inputs.custody {
-    OwnedUnitPins => release_captured_any_result_output_set(inputs.pins)
-    BorrowedUnitPins => true
-  }
-  if released {
-    inputs.live = false
-  }
-  released
+  inputs.live = false
+  true
 }
 
 ///|

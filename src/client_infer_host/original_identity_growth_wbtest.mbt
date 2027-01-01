@@ -47,7 +47,7 @@ test "same original publication backs actual identity steps without output-max s
   let (active, ledger, _) = original_observation_test_start(
     provider=original_funded_start_provider(calls),
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   assert_eq(calls.val, 1)
   let held = acquire_output(active).unwrap()
   let bound = active.run_binding.unwrap()
@@ -127,7 +127,7 @@ test "identity backing refusal precedes next construction and preserves same ret
   let (active, ledger, _) = original_observation_test_start(
     spare_publication_slot=true,
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let held = acquire_output(active).unwrap()
   let bound = active.run_binding.unwrap()
   let (_, output) = borrow_original_live_model_relations(
@@ -203,7 +203,7 @@ test "completed preconsumer Model scans original outcomes under its same publica
   let (active, ledger, _) = original_observation_test_start(
     provider=original_funded_start_provider(calls),
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   assert_eq(calls.val, 1)
   let held = acquire_output(active).unwrap()
   let bound = active.run_binding.unwrap()

@@ -261,7 +261,6 @@ test "same-stage acquired serialized Model preserves original capture module inp
     captures,
     0,
     suffix_steps=0L,
-    provider_captures=1,
   )
   let calls = Ref(0)
   let result = Ok(
@@ -272,9 +271,17 @@ test "same-stage acquired serialized Model preserves original capture module inp
       compiled,
       definition,
       compilation,
-      [declaration],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
+      model_module_fixture_sources(
+        parent,
+        input,
+        contracts,
+        [declaration],
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        Some([Some(provider)]),
+        None,
+        [],
+      ),
       [4096L],
       [2048L],
       contracts,
@@ -284,7 +291,6 @@ test "same-stage acquired serialized Model preserves original capture module inp
         calls.val += 1
         []
       },
-      providers=Some([Some(provider)]),
       components_factory=model_input_fixture_component,
     ),
   ) catch {
@@ -308,10 +314,6 @@ test "same-stage acquired serialized Model preserves original capture module inp
         "same-stage capture module: tasks1/captures1 container refusal BEFORE factory",
       )
     }
-    Err(ModelQuery(Sequences)) =>
-      fail("same-stage capture module: ModelQuery.Sequences")
-    Err(ModelQuery(_)) =>
-      fail("same-stage capture module: ModelQuery other typed refusal")
     Err(ModelSource(_)) =>
       fail("same-stage capture module: ModelSource typed refusal")
     Err(CapacityExceeded(_)) =>

@@ -113,14 +113,12 @@ test "mixed old and current evidence replays original rows without new dispatch"
     new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
   )
   let prepared = fixture_prepared(source~)
-  let replay = start_restored_replay(
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let replay = fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    saved,
+    Restored(saved),
     standard_limits(),
-    call_identity_plan(prepared, attempts=2, wire_bytes=133072L),
+    plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
   ).unwrap()
   assert_true(@publication.release_model_capture_bundle_read(saved))
   let completed = fixture_finish(replay)
@@ -217,14 +215,12 @@ test "mixed saved evidence refuses changed input without new dispatch" {
     new="\"rows\":[{\"id\":\"a\",\"text\":\"changed\"},{\"id\":\"b\",\"text\":\"hello\"}]",
   )
   let prepared = fixture_prepared(source~)
-  let replay = start_restored_replay(
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let replay = fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    saved,
+    Restored(saved),
     standard_limits(),
-    call_identity_plan(prepared, attempts=2, wire_bytes=133072L),
+    plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
   ).unwrap()
   assert_true(@publication.release_model_capture_bundle_read(saved))
   assert_true(
@@ -258,14 +254,12 @@ test "current capture replays reported, zero and absent usage without fabricatin
       new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
     )
     let prepared = fixture_prepared(source~)
-    let replay = start_restored_replay(
+    let (occurrence, _) = original_composed_test_input(prepared)
+    let replay = fixture_start_from_checked_task(
       prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      saved,
+      Restored(saved),
       standard_limits(),
-      call_identity_plan(prepared, attempts=2, wire_bytes=133072L),
+      plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
     ).unwrap()
     assert_true(@publication.release_model_capture_bundle_read(saved))
     guard fixture_finish(replay) is Complete(output, ..) else {
@@ -328,14 +322,12 @@ test "nullable replay cancellation keeps custody and publishes no partial output
     new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
   )
   let prepared = fixture_prepared(source~)
-  let replay = start_restored_replay(
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let replay = fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    saved,
+    Restored(saved),
     standard_limits(),
-    call_identity_plan(prepared, attempts=2, wire_bytes=133072L),
+    plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
   ).unwrap()
   assert_true(@publication.release_model_capture_bundle_read(saved))
   let mut reached = false
@@ -377,14 +369,12 @@ test "nullable metadata replay has quantum independent result and logical work" 
   let mut expected_work : Int64? = None
   for quantum in [1, 7] {
     let prepared = fixture_prepared(source~)
-    let replay = start_restored_replay(
+    let (occurrence, _) = original_composed_test_input(prepared)
+    let replay = fixture_start_from_checked_task(
       prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      saved,
+      Restored(saved),
       standard_limits(),
-      call_identity_plan(prepared, attempts=2, wire_bytes=133072L),
+      plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
     ).unwrap()
     let mut complete = false
     for _ in 0..<2000 {
@@ -431,14 +421,12 @@ test "nullable saved capture still rejects either changed response hash" {
       new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
     )
     let prepared = fixture_prepared(source~)
-    let replay = start_restored_replay(
+    let (occurrence, _) = original_composed_test_input(prepared)
+    let replay = fixture_start_from_checked_task(
       prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      saved,
+      Restored(saved),
       standard_limits(),
-      call_identity_plan(prepared, attempts=2, wire_bytes=133072L),
+      plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
     ).unwrap()
     assert_true(@publication.release_model_capture_bundle_read(saved))
     assert_true(

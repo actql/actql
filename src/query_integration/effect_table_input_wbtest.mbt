@@ -240,19 +240,19 @@ fn verify_captured_private_table_input(
     unit_cid +
     "\",\"version\":\"actql-local-table-input-definition/0.1\"}",
   )
-  let invocation = @publication_host.issue_source_free_captured_client_effect_local_invocation(
-    prepared, inputs, 0, 4096, 32, 8,
+  let invocation = issue_test_literal_effect_member(
+    effect_run, prepared, inputs, 0, 4096, 32, 8,
   ).unwrap()
-  let ordinary_invocation = @publication_host.issue_source_free_captured_client_effect_local_invocation(
-    prepared, inputs, 1, 4096, 32, 8,
+  let ordinary_invocation = issue_test_literal_effect_member(
+    effect_run, prepared, inputs, 1, 4096, 32, 8,
   ).unwrap()
   assert_eq(
     @publication_host.client_effect_local_invocation_cid(invocation),
     @publication_host.client_effect_local_invocation_cid(ordinary_invocation),
   )
   assert_true(
-    @publication_host.issue_source_free_captured_client_effect_local_invocation(
-      prepared, inputs, 3, 4096, 32, 8,
+    issue_test_literal_effect_member(
+      effect_run, prepared, inputs, 3, 4096, 32, 8,
     )
     is Err(@publication_host.MissingCapturedInput),
   )
@@ -1081,8 +1081,8 @@ fn verify_captured_private_table_input(
   }
   assert_false(@strategy.captured_effect_inputs_share_view(inputs, 0, 0))
   assert_true(
-    @publication_host.issue_source_free_captured_client_effect_local_invocation(
-      prepared, inputs, 0, 4096, 32, 8,
+    issue_test_literal_effect_member(
+      effect_run, prepared, inputs, 0, 4096, 32, 8,
     )
     is Err(@publication_host.ForeignCapturedInput),
   )
@@ -1290,19 +1290,23 @@ fn private_table_artifact_context(
     4096,
     32,
   ).unwrap()
-  let retention = native_publication_contract(
+  (observation, invocation, private_table_artifact_retention())
+}
+
+///|
+fn private_table_artifact_retention() -> @publication.PublicationContract {
+  native_publication_contract(
     "result_retention_policy",
     "{\"version\":\"actql-result-retention-policy/0.1\",\"retention_contract_cid\":\"" +
     native_publication_cid("effect-retention") +
     "\",\"effective_data_policy_cid\":\"" +
-    policy +
+    native_publication_cid("effect-data-policy") +
     "\",\"available_until\":\"2026-09-25T01:00:00.000Z\",\"delete_by\":\"2026-09-25T02:00:00.000Z\",\"extension_ceiling_at\":\"2026-09-25T03:00:00.000Z\",\"metadata_retention_policy_cid\":\"" +
     native_publication_cid("effect-metadata") +
     "\",\"metadata_delete_by\":\"2026-09-25T04:00:00.000Z\",\"clock_contract_cid\":\"" +
     native_publication_cid("effect-clock") +
     "\"}",
   )
-  (observation, invocation, retention)
 }
 
 ///|

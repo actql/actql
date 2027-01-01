@@ -467,7 +467,6 @@ pub suberror ClientRequestProgramPlanIssue {
   SerializationGraph(@publication_host.ClientSerializationPlanGraphIssue)
   ModelGraph(@publication_host.ClientInferPlanGraphIssue)
   ModelBinding(@publication.RunEvidenceValueIssue)
-  ModelQuery(ClientLocalQueryIssue)
   ModelSource(@row_source_host.RowHostIssue)
   ContentQuery(ClientLocalQueryIssue)
   ContentSource(@row_source_host.RowHostIssue)

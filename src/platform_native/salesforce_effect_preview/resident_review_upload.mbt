@@ -1,7 +1,6 @@
 ///|
 pub(all) enum NativeResidentEffectReviewUploadIssue {
   Review(NativeResidentEffectReviewIssue)
-  OriginalReview(@resident.ResidentEffectOriginalReviewIssue)
   Report(@client.NativeRemoteClientIssue)
   Http(@http.NativeHttpIssue)
   HttpStatus(Int32)
@@ -22,92 +21,11 @@ pub fn NativeResidentEffectReview::upload_review_projection(
   url : String,
   authorize_evidence_read : () -> Bool,
 ) -> Result[Unit, NativeResidentEffectReviewUploadIssue] {
-  upload_original_review_projection(
-    self.journal,
-    client,
-    report_url,
-    url,
-    () => {
-      match self.review_projection(authorize_evidence_read, 65536) {
-        Ok(value) => Ok(value)
-        Err(issue) => Err(Review(issue))
-      }
-    },
-    () => {
-      if !authorize_evidence_read() {
-        Err(Review(Retention(EvidenceDenied)))
-      } else if self.closed || self.retiring || !self.current() {
-        Err(Review(Unavailable))
-      } else {
-        Ok(())
-      }
-    },
-  )
-}
-
-///|
-/// Resume only the original confirmed report/projection through a genuine
-/// consumer context and its authenticated Store. This does not reconstruct a
-/// physical Review, create a Preview, grant approval or execute an Effect.
-/// Disclosure authority must come from the same trusted Host policy entry as
-/// the live Review path; Store authority and Run admission are not permission.
-pub fn upload_native_resident_original_review_projection(
-  context : @resident.ResidentEffectReviewInputContext,
-  journal : @journal.Journal,
-  store : @store.Store,
-  authority : String,
-  crypto : @signature.Library,
-  key : Bytes,
-  limits : @checkpoint.WireLimits,
-  client : @http.Client,
-  report_url : String,
-  url : String,
-  authorize_evidence_read : () -> Bool,
-) -> Result[Unit, NativeResidentEffectReviewUploadIssue] {
-  upload_original_review_projection(
-    journal,
-    client,
-    report_url,
-    url,
-    () => {
-      match
-        context.read_original_review_projection(
-          journal, store, authority, crypto, key, limits, authorize_evidence_read,
-        ) {
-        Ok(value) => Ok(value)
-        Err(issue) => Err(OriginalReview(issue))
-      }
-    },
-    () => {
-      if !authorize_evidence_read() {
-        Err(OriginalReview(EvidenceDenied))
-      } else if context.facts(journal) is None {
-        Err(OriginalReview(Unavailable))
-      } else {
-        Ok(())
-      }
-    },
-  )
-}
-
-///|
-/// Both nominal entry points use the existing report ACK and HTTP Owners.
-/// The private reader supplies independently confirmed original custody before
-/// ACK, after ACK and after artifact save. No public caller may supply wire.
-fn upload_original_review_projection(
-  journal : @journal.Journal,
-  client : @http.Client,
-  report_url : String,
-  url : String,
-  read : () -> Result[
-    (@remote.RemoteEffectCheckpointReport, String),
-    NativeResidentEffectReviewUploadIssue,
-  ],
-  fence : () -> Result[Unit, NativeResidentEffectReviewUploadIssue],
-) -> Result[Unit, NativeResidentEffectReviewUploadIssue] {
-  let (report, wire) = match read() {
+  let journal = self.journal
+  let (report, wire) = match
+    self.review_projection(authorize_evidence_read, 65536) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(Review(issue))
   }
   // Preserve the existing projection transport limit even when the original
   // continuation permits a larger bound for its captured input evidence.
@@ -127,7 +45,7 @@ fn upload_original_review_projection(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match fence() {
+  match self.authorize_review_upload(authorize_evidence_read) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -141,9 +59,10 @@ fn upload_original_review_projection(
   // The remote ACK may be durable even if local disclosure authority changed
   // during I/O. Preserve that fact, but do not send the review under stale
   // authority or replace its original report with a newer projection.
-  let (confirmed_report, confirmed_wire) = match read() {
+  let (confirmed_report, confirmed_wire) = match
+    self.review_projection(authorize_evidence_read, 65536) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(Review(issue))
   }
   if confirmed_wire != wire ||
     @remote.remote_effect_checkpoint_report_identity(confirmed_report) !=
@@ -164,7 +83,7 @@ fn upload_original_review_projection(
   let body = @utf8.encode(wire)
   // Prepare the bounded body before the final current disclosure fence.
   // Journal confirmation is evidence, never a substitute for current permission.
-  match fence() {
+  match self.authorize_review_upload(authorize_evidence_read) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -180,9 +99,10 @@ fn upload_original_review_projection(
   }
   // A successful remote save may have occurred even if local authority/custody
   // changed during I/O. Do not return a current completion permission then.
-  let (current_report, current_wire) = match read() {
+  let (current_report, current_wire) = match
+    self.review_projection(authorize_evidence_read, 65536) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(Review(issue))
   }
   if current_wire != wire ||
     @remote.remote_effect_checkpoint_report_identity(current_report) !=
@@ -193,7 +113,21 @@ fn upload_original_review_projection(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  fence()
+  self.authorize_review_upload(authorize_evidence_read)
+}
+
+///|
+fn NativeResidentEffectReview::authorize_review_upload(
+  self : NativeResidentEffectReview,
+  authorize_evidence_read : () -> Bool,
+) -> Result[Unit, NativeResidentEffectReviewUploadIssue] {
+  if !authorize_evidence_read() {
+    Err(Review(Retention(EvidenceDenied)))
+  } else if self.closed || self.retiring || !self.current() {
+    Err(Review(Unavailable))
+  } else {
+    Ok(())
+  }
 }
 
 ///|

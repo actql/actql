@@ -227,9 +227,15 @@ fn installed_source_plan_capacities(
   whole : Array[ClientInstalledWholeSourceCapacity],
   direct : @publication_host.ClientDirectAcquisitionOccurrences?,
 ) -> Result[Array[(Int64, Int64)], ClientInstalledManagedRunIssue] {
+  let count = captures.length() + whole.length()
+  if direct is Some(original) &&
+    @publication_host.client_direct_acquisition_occurrence_count(original) !=
+    count {
+    return Err(ForeignOriginal)
+  }
   let capacities = []
   let mut query_index = 0
-  for index in 0..<(captures.length() + whole.length()) {
+  for index in 0..<count {
     let read = match direct {
       Some(original) =>
         installed_source_plan_read_at(

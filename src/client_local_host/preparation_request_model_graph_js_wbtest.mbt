@@ -904,9 +904,17 @@ test "one acquired serialized Model retains its original Query module and prefix
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      None,
+      None,
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
@@ -1319,16 +1327,13 @@ test "acquired Model and terminal Content adopt the same Request and configured 
         f.compiled,
         f.definition,
         f.compilation,
-        [],
-        "",
-        "",
+        { queries: [], whole: [source], },
         [4096L],
         [2048L],
         f.contracts,
         true,
         0,
         _ => [],
-        whole_sources=[source],
         terminal_content~,
         components_factory=model_input_fixture_component,
       ),
@@ -1413,16 +1418,23 @@ test "single generic acquired Model binds original Request module and Scope with
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      Some([Some(provider)]),
+      None,
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
     true,
     0,
     _ => [],
-    providers=Some([Some(provider)]),
     components_factory=model_input_fixture_component,
   )
   let before = @resources.ledger_usage(f.parent.ledger)
@@ -1503,22 +1515,29 @@ test "single native Model retains original Request Query capacity without a Row 
     f.compiled,
     f.definition,
     f.compilation,
-    [],
-    capture_parent_contract(loader, "actql-query-acquisition.json"),
-    capture_parent_contract(loader, "actql-query-process-evidence.json"),
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [],
+      capture_parent_contract(loader, "actql-query-acquisition.json"),
+      capture_parent_contract(loader, "actql-query-process-evidence.json"),
+      None,
+      Some(
+        registered_query_source_fixture(
+          source_ref,
+          capture_parent_contract(loader, "actql-query-acquisition.json"),
+          capture_parent_contract(loader, "actql-query-process-evidence.json"),
+        ),
+      ),
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
     true,
     0,
     _ => [],
-    registered_source=Some(
-      registered_query_source_fixture(
-        source_ref,
-        capture_parent_contract(loader, "actql-query-acquisition.json"),
-        capture_parent_contract(loader, "actql-query-process-evidence.json"),
-      ),
-    ),
     components_factory=model_input_fixture_component,
   )
   let after = @resources.preparation_capacity_working_extents(capacity, f.input).unwrap()
@@ -1633,16 +1652,23 @@ fn request_acquired_model_capture_fixture(
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      provider.map(value => [Some(value)]),
+      None,
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
     true,
     0,
     _ => [],
-    providers=provider.map(value => [Some(value)]),
     components_factory=model_input_fixture_component,
   )
   let plan = prepare_installed_mock_model_capture_plan_binding(
@@ -2445,9 +2471,17 @@ test "Request acquired Node Model binds original provider and physical Plan on t
         f.compiled,
         f.definition,
         f.compilation,
-        [f.declaration.unwrap()],
-        original_row_query_contract_fixture,
-        original_row_evidence_contract_fixture,
+        model_module_fixture_sources(
+          f.parent,
+          f.input,
+          f.contracts,
+          [f.declaration.unwrap()],
+          original_row_query_contract_fixture,
+          original_row_evidence_contract_fixture,
+          Some([None]),
+          None,
+          [],
+        ),
         [4096L],
         [2048L],
         f.contracts,
@@ -2457,7 +2491,6 @@ test "Request acquired Node Model binds original provider and physical Plan on t
           calls.val += 1
           []
         },
-        providers=Some([None]),
         components_factory=model_input_fixture_component,
       ),
     ) catch {
@@ -2474,9 +2507,17 @@ test "Request acquired Node Model binds original provider and physical Plan on t
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      Some([Some(provider)]),
+      None,
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
@@ -2486,7 +2527,6 @@ test "Request acquired Node Model binds original provider and physical Plan on t
       calls.val += 1
       []
     },
-    providers=Some([Some(provider)]),
     components_factory=model_input_fixture_component,
   )
   assert_eq(calls.val, 1)
@@ -2645,16 +2685,23 @@ fn request_plain_captured_model_case(
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      Some([Some(provider)]),
+      None,
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
     true,
     0,
     _ => [],
-    providers=Some([Some(provider)]),
     components_factory=record_model_input_fixture(views),
   )
   let after = @resources.preparation_capacity_working_extents(
@@ -3984,16 +4031,23 @@ async fn run_csv_model_publication(
     f.compiled,
     f.definition,
     f.compilation,
-    [declaration],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [declaration],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      Some([provider_capacity]),
+      None,
+      [],
+    ),
     [transfer],
     [quote.execution_bytes],
     f.contracts,
     true,
     0,
     _ => [],
-    providers=Some([provider_capacity]),
     terminal_content=Some(content_ports),
     components_factory=(index, _, prefix, _) => {
       guard index == 0 else { abort("expected the original Model component") }
@@ -4443,16 +4497,13 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
     f.compiled,
     f.definition,
     f.compilation,
-    [],
-    "",
-    "",
+    { queries: [], whole: [source], },
     [4096L],
     [2048L],
     f.contracts,
     true,
     0,
     _ => [],
-    whole_sources=[source],
     components_factory=record_model_input_fixture(views),
   )
   let prefix = views.val.unwrap().0
@@ -4602,16 +4653,13 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
       f.compiled,
       f.definition,
       f.compilation,
-      [],
-      "",
-      "",
+      { queries: [], whole: [source], },
       [4096L],
       [4096L],
       f.contracts,
       true,
       0,
       _ => [],
-      whole_sources=[source],
       components_factory=model_input_fixture_component,
     )
     let layout = request_node_model_layout_declaration(f.graph)
@@ -4952,21 +5000,11 @@ test "plain Node Model input lowering is backed on the same Request before modul
     ),
     1,
     1,
-    provider_captures=1,
     input_segments=1,
     suffix_steps=0L,
     model_components=1,
   ).unwrap()
-  let protocols = request_model_material_body_bytes(2, index => {
-    if index == 0 {
-      original_row_query_contract_fixture
-    } else {
-      original_row_evidence_contract_fixture
-    }
-  }).unwrap()
-  let query = request_local_query_construction_bytes().unwrap()
-  assert_true(@publication_host.client_infer_occurrence_terminal(f.occurrence))
-  let required = containers + protocols + query
+  let required = containers
   let observed = Ref(false)
   prepare_request_model_capture_module(
     f.parent,
@@ -4975,9 +5013,17 @@ test "plain Node Model input lowering is backed on the same Request before modul
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      Some([Some(provider)]),
+      None,
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
@@ -4992,7 +5038,6 @@ test "plain Node Model input lowering is backed on the same Request before modul
         current.1 >= before.1 + required
       []
     },
-    providers=Some([Some(provider)]),
     components_factory=model_input_fixture_component,
   )
   |> ignore
@@ -5024,16 +5069,23 @@ test "plain Model factory receives input views of its actual checked Task" {
       f.compiled,
       f.definition,
       f.compilation,
-      [f.declaration.unwrap()],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
+      model_module_fixture_sources(
+        f.parent,
+        f.input,
+        f.contracts,
+        [f.declaration.unwrap()],
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        Some([Some(provider)]),
+        None,
+        [],
+      ),
       [4096L],
       [2048L],
       f.contracts,
       true,
       0,
       _ => [],
-      providers=Some([Some(provider)]),
       components_factory=record_model_input_fixture(views),
     )
     let before = @resources.preparation_capacity_working_extents(
@@ -5101,7 +5153,6 @@ test "plain Model refused input construction keeps the same parent and enters no
     ),
     1,
     1,
-    provider_captures=1,
     input_segments=1,
     suffix_steps=0L,
     model_components=1,
@@ -5118,9 +5169,17 @@ test "plain Model refused input construction keeps the same parent and enters no
         f.compiled,
         f.definition,
         f.compilation,
-        [f.declaration.unwrap()],
-        original_row_query_contract_fixture,
-        original_row_evidence_contract_fixture,
+        model_module_fixture_sources(
+          f.parent,
+          f.input,
+          f.contracts,
+          [f.declaration.unwrap()],
+          original_row_query_contract_fixture,
+          original_row_evidence_contract_fixture,
+          Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
+          None,
+          [],
+        ),
         [4096L],
         [2048L],
         f.contracts,
@@ -5130,7 +5189,6 @@ test "plain Model refused input construction keeps the same parent and enters no
           factories.val += 1
           []
         },
-        providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
         components_factory=model_input_fixture_component,
       ),
     ) catch {
@@ -5165,16 +5223,23 @@ test "plain Model component factory receives the already backed original input b
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
+      None,
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
     true,
     0,
     _ => [],
-    providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
     components_factory=(index, capacity, prefix, suffix) => {
       guard index == 0 else {
         abort("expected the first checked Model component")
@@ -5227,15 +5292,7 @@ test "two Source singleton Model component keeps its backed original prefix and 
       suffix_steps=model_component_suffix_steps(f.graph),
       model_components=1,
     ).unwrap()
-    let protocols = request_model_material_body_bytes(2, index => {
-      if index == 0 {
-        original_row_query_contract_fixture
-      } else {
-        original_row_evidence_contract_fixture
-      }
-    }).unwrap()
-    let queries = request_local_query_construction_bytes().unwrap() * 2L
-    let required = containers + protocols + queries
+    let required = containers
     let calls = Ref(0)
     let backed = Ref(false)
     let prefix : Ref[@execution.GeneratedSequence?] = Ref(None)
@@ -5247,9 +5304,17 @@ test "two Source singleton Model component keeps its backed original prefix and 
       f.compiled,
       f.definition,
       f.compilation,
-      [f.declaration.unwrap(), f.declaration.unwrap()],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
+      model_module_fixture_sources(
+        f.parent,
+        f.input,
+        f.contracts,
+        [f.declaration.unwrap(), f.declaration.unwrap()],
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        None,
+        None,
+        [],
+      ),
       [4096L, 4096L],
       [2048L, 2048L],
       f.contracts,
@@ -5320,9 +5385,17 @@ test "two Source singleton Model component refuses original current loss before 
         f.compiled,
         f.definition,
         f.compilation,
-        [f.declaration.unwrap(), f.declaration.unwrap()],
-        original_row_query_contract_fixture,
-        original_row_evidence_contract_fixture,
+        model_module_fixture_sources(
+          f.parent,
+          f.input,
+          f.contracts,
+          [f.declaration.unwrap(), f.declaration.unwrap()],
+          original_row_query_contract_fixture,
+          original_row_evidence_contract_fixture,
+          None,
+          None,
+          [],
+        ),
         [4096L, 4096L],
         [2048L, 2048L],
         f.contracts,
@@ -7118,42 +7191,47 @@ fn request_captured_models_original_case(
       compiled,
       definition,
       compilation,
-      if native || whole {
-        []
-      } else {
-        [declaration, declaration]
-      },
-      if native {
-        capture_parent_contract(loader, "actql-query-acquisition.json")
-      } else {
-        original_row_query_contract_fixture
-      },
-      if native {
-        capture_parent_contract(loader, "actql-query-process-evidence.json")
-      } else {
-        original_row_evidence_contract_fixture
-      },
+      model_module_fixture_sources(
+        parent,
+        input,
+        contracts,
+        if native || whole {
+          []
+        } else {
+          [declaration, declaration]
+        },
+        if native {
+          capture_parent_contract(loader, "actql-query-acquisition.json")
+        } else {
+          original_row_query_contract_fixture
+        },
+        if native {
+          capture_parent_contract(loader, "actql-query-process-evidence.json")
+        } else {
+          original_row_evidence_contract_fixture
+        },
+        declared_provider.map(provider => [Some(provider), Some(provider)]),
+        if native {
+          Some(
+            registered_query_source_fixture(
+              declaration.views[0].source_ref,
+              capture_parent_contract(loader, "actql-query-acquisition.json"),
+              capture_parent_contract(
+                loader, "actql-query-process-evidence.json",
+              ),
+            ),
+          )
+        } else {
+          None
+        },
+        whole_sources,
+      ),
       transport,
       transport_execution,
       contracts,
       true,
       0,
       _ => [],
-      registered_source=if native {
-        Some(
-          registered_query_source_fixture(
-            declaration.views[0].source_ref,
-            capture_parent_contract(loader, "actql-query-acquisition.json"),
-            capture_parent_contract(loader, "actql-query-process-evidence.json"),
-          ),
-        )
-      } else {
-        None
-      },
-      providers=declared_provider.map(provider => {
-        [Some(provider), Some(provider)]
-      }),
-      whole_sources~,
       components_factory=(index, extent, prefix, suffix) => {
         entries.push(index)
         model_input_fixture_component(index, extent, prefix, suffix)
@@ -7781,9 +7859,17 @@ test "captured reusable inputs retain one owner and fund only missing import cop
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap(), f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap(), f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      None,
+      None,
+      [],
+    ),
     [4096L, 4096L],
     [2048L, 2048L],
     f.contracts,
@@ -7985,9 +8071,17 @@ test "captured unavailable originals receive no missing-copy credit or provider 
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap(), f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap(), f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      None,
+      None,
+      [],
+    ),
     [4096L, 4096L],
     [2048L, 2048L],
     f.contracts,
@@ -8147,16 +8241,23 @@ test "adopted captured Model keeps its original Read and factory input through r
     f.compiled,
     f.definition,
     f.compilation,
-    [f.declaration.unwrap()],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [f.declaration.unwrap()],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      Some([Some(provider)]),
+      None,
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
     true,
     0,
     _ => [],
-    providers=Some([Some(provider)]),
     components_factory=record_model_input_fixture(views),
   )
   let (prefix, _) = views.val.unwrap()
@@ -8338,9 +8439,17 @@ test "Request wide Query shape quote funds its same admitted Source before modul
     f.compiled,
     f.definition,
     f.compilation,
-    [declaration],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
+    model_module_fixture_sources(
+      f.parent,
+      f.input,
+      f.contracts,
+      [declaration],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
+      None,
+      [],
+    ),
     [4096L],
     [2048L],
     f.contracts,
@@ -8355,7 +8464,6 @@ test "Request wide Query shape quote funds its same admitted Source before modul
         live.1 >= before.1 + query_bytes
       []
     },
-    providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
     components_factory=model_input_fixture_component,
   )
   let query = @query.query_sequence_requirement(
@@ -8759,4 +8867,75 @@ test "Request Model preparation uses the checked Content producer across declara
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   }
+}
+
+///|
+// Build the same admitted Source capacities that the installed caller passes
+// to Model module preparation. Model preparation no longer opens a Source.
+fn[I] model_module_fixture_sources(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  contracts : ClientInstalledSequenceContracts,
+  declarations : Array[@row_source_host.RowDeclaration],
+  query_body : String,
+  evidence_body : String,
+  providers : Array[@execution.ExecutionCapacity?]?,
+  registration : ClientRegisteredQuerySource?,
+  whole : Array[ClientInstalledWholeSourceCapacity],
+) -> ClientInstalledCapturePlanSources {
+  if providers is Some(capacities) &&
+    (
+      capacities.length() != declarations.length() ||
+      capacities.any(capacity => capacity is None)
+    ) {
+    return { queries: [], whole, }
+  }
+  let prepared = owner.compiled_program.unwrap()
+  let direct = request_model_direct_occurrences_owned(owner, input).unwrap()
+  let query_at = index => {
+    let (stage, slot, _) = @publication_host.client_direct_acquisition_occurrence_at(
+      direct, index,
+    ).unwrap()
+    prepare_local_query_requirement(
+      prepared,
+      stage,
+      slot,
+      contracts,
+      contracts.original.values_body,
+      contracts.original.fragment_body,
+      contracts.original.ordered_body,
+      registered_rows=registration.map(source => source.rows),
+    ).unwrap()
+  }
+  if registration is Some(source) {
+    let capture = installed_registered_query_capture_capacity(
+      query_at(0),
+      source,
+    ).unwrap()
+    return { queries: [capture], whole, }
+  }
+  if declarations.is_empty() {
+    return { queries: [], whole, }
+  }
+  let protocols = @row_source_host.admit_row_acquisition_contracts(
+    query_body, evidence_body,
+  ).unwrap()
+  let queries = declarations.mapi((index, declaration) => {
+    let source = @row_source_host.prepare_row_source(
+      query_at(index),
+      declaration,
+    ).unwrap()
+    let acquisition = @row_source_host.prepare_declared_row_acquisition_with_contracts(
+      source,
+      declaration.connector_registration,
+      protocols,
+      read_limits=None,
+    ).unwrap()
+    match providers {
+      Some(originals) =>
+        installed_provider_row_capture_capacity(acquisition, originals[index]).unwrap()
+      None => installed_row_capture_capacity(acquisition).unwrap()
+    }
+  })
+  { queries, whole, }
 }

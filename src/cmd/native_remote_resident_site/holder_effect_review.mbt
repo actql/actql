@@ -1,18 +1,12 @@
 ///|
-/// Cleanup failure preserves the exact existing owner for retry. Neither an
-/// input close nor a Review close is formal dispatch cleanup or release.
+/// Cleanup failure preserves the same review for retry. Review cleanup does
+/// not confirm dispatch cleanup or release.
 fn close_holder_effect_review(task : HolderTaskCustody) -> Bool {
   if task.effect_review is Some(review) {
     if review.retry_cleanup() is Err(_) {
       return false
     }
     task.effect_review = None
-  }
-  if task.effect_review_cleanup is Some(pending) {
-    if !pending.close() {
-      return false
-    }
-    task.effect_review_cleanup = None
   }
   true
 }

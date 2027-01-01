@@ -725,19 +725,57 @@ fn assert_mapped_create_values_unit_with_earlier_result(
     parent, owner, request, plan, captured, 2,
   ).unwrap()
   assert_eq(@strategy.captured_effect_inputs_count(pins), 2)
-  let issue = fn(index) {
-    @publication_host.issue_source_free_captured_client_effect_local_invocation(
-      owner, pins, index, 16384, 1024, 20,
-    )
+  let issue = fn(prepared, index) {
+    guard @strategy.captured_effect_inputs_match_captured_run(
+        pins,
+        @strategy.captured_effect_run_dag(captured),
+      ) &&
+      @strategy.captured_effect_inputs_match_computation(
+        pins,
+        @publication_host.prepared_client_effect_computation_graph(prepared),
+      ) else {
+      return Err(
+        @publication_host.ClientEffectLocalInvocationIssue::ForeignCapturedInput,
+      )
+    }
+    guard @strategy.captured_effect_input_at(pins, index) is Some(source) else {
+      return Err(
+        @publication_host.ClientEffectLocalInvocationIssue::MissingCapturedInput,
+      )
+    }
+    let stage = @strategy.captured_effect_input_stage(source)
+    let retention = original_retention_test_contract("sha256:" + "4".repeat(64))
+    match
+      @publication_host.issue_completed_client_effect_unit_evidence(
+        @publication_host.CapturedPreview(
+          prepared,
+          pins,
+          captured,
+          stage,
+          [],
+          None,
+          None,
+        ),
+        retention,
+        16384,
+        1024,
+        20,
+        (_, _) => true,
+      ) {
+      Ok((invocation, None)) => Ok(invocation)
+      Ok((_, Some(_))) => Err(@publication_host.NotSourceFree)
+      Err(Invocation(issue)) => Err(issue)
+      Err(_) => Err(@publication_host.Encoding)
+    }
   }
   for index in 0..<2 {
     let input = @strategy.captured_effect_input_at(pins, index).unwrap()
     assert_eq(@strategy.captured_effect_input_stage(input), 1)
     if imported {
-      assert_true(issue(index) is Err(NotSourceFree))
+      assert_true(issue(owner, index) is Err(NotSourceFree))
       continue
     }
-    let invocation = match issue(index) {
+    let invocation = match issue(owner, index) {
       Ok(value) => value
       Err(reason) => fail(@debug.to_string(reason))
     }
@@ -752,14 +790,9 @@ fn assert_mapped_create_values_unit_with_earlier_result(
       ),
     )
   }
-  assert_true(issue(2) is Err(MissingCapturedInput))
+  assert_true(issue(owner, 2) is Err(MissingCapturedInput))
   let foreign = prepare()
-  assert_true(
-    @publication_host.issue_source_free_captured_client_effect_local_invocation(
-      foreign, pins, 0, 16384, 1024, 20,
-    )
-    is Err(ForeignCapturedInput),
-  )
+  assert_true(issue(foreign, 0) is Err(ForeignCapturedInput))
   if imported {
     let edge = @strategy.capture_effect_result_import(pins, 1, 0, 10000).unwrap()
     let stage = @strategy.captured_effect_local_result_stage(
@@ -800,7 +833,7 @@ fn assert_mapped_create_values_unit_with_earlier_result(
     )
   }
   assert_true(@strategy.release_captured_effect_inputs(pins))
-  assert_true(issue(0) is Err(ForeignCapturedInput))
+  assert_true(issue(owner, 0) is Err(ForeignCapturedInput))
   assert_true(execution.close())
   retire_installed_managed_run(parent).unwrap()
   let usage = @resources.ledger_usage(ledger)
@@ -1478,8 +1511,11 @@ fn unknown_effect_capture_controls(
         inputs, 1, identity,
       ),
     )
-    let unit_inputs = @strategy.pin_captured_effect_acquired_unit_results(
-      captured, 0, 2,
+    let producer_pins = @strategy.pin_captured_completed_unit_results(
+      @strategy.captured_effect_run_dag(captured), 0, 2, 65536,
+    ).unwrap()
+    let unit_inputs = @strategy.borrow_captured_effect_acquired_unit_results(
+      captured, 0, producer_pins, 2,
     ).unwrap()
     let unit_result = @strategy.captured_effect_local_unit_result_at(
       unit_inputs, 0,
@@ -1527,6 +1563,7 @@ fn unknown_effect_capture_controls(
     assert_true(
       @strategy.release_captured_effect_local_unit_inputs(unit_inputs),
     )
+    assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
     assert_false(
       @strategy.captured_effect_local_unit_acquired_source_matches(
         unit_inputs, identity,

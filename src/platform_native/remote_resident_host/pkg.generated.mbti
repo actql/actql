@@ -285,23 +285,6 @@ pub(all) enum ResidentEffectDependencyCaptureIssue {
   Evidence(@run_publication_host.ClientEffectDependencyCaptureIssue)
 }
 
-type ResidentEffectDependencyPins
-pub fn ResidentEffectDependencyPins::close(Self) -> Bool
-
-pub(all) enum ResidentEffectOriginalReviewIssue {
-  Unavailable
-  InvalidLimits
-  EvidenceDenied
-  BindingMismatch
-  MalformedContinuation
-  Journal(@remote_journal.NativeRemoteJournalIssue)
-  RunBinding(@run_publication_host.ClientEffectCheckpointBindingIssue)
-  Store(@publication_store.NativePublicationStoreIssue)
-  Capture(@actql/actql/run_publication.PublicationContractIssue)
-  Preview(@actql/actql/run_publication.EffectPreviewIdentityIssue)
-  Chain(@actql/actql/run_publication.RunEvidenceChainIssue)
-}
-
 type ResidentEffectPreviewCustody
 pub fn ResidentEffectPreviewCustody::confirm(Self) -> Result[(@actql/actql/run_publication.EffectPreviewIdentity, String), ResidentEffectPreviewCustodyIssue]
 pub fn ResidentEffectPreviewCustody::restore_store(Self, @publication_store.Store) -> Result[Unit, ResidentEffectPreviewCustodyIssue]
@@ -329,7 +312,6 @@ pub(all) enum ResidentEffectPreviewPlanIssue {
 }
 
 pub(all) struct ResidentEffectProducerCapture {
-  pins : ResidentEffectDependencyPins
   acquired : @run_publication_host.ClientEffectAcquiredEvidence
   acquired_bodies : (String, String)
   observation : @actql/actql/run_publication.RunEvidenceValue
@@ -339,23 +321,9 @@ pub(all) struct ResidentEffectProducerCapture {
   token : @run_publication_host.ClientEffectProducerArtifact
 }
 
-pub(all) struct ResidentEffectProducerCaptureFailure {
-  issue : ResidentEffectProducerCaptureIssue
-  pending : ResidentEffectDependencyPins?
-}
-
 pub(all) enum ResidentEffectProducerCaptureIssue {
-  Unavailable
   WorkLimit
-  Source(ResidentEffectSourceEvidenceIssue)
-  Invocation(ResidentEffectCapturedInvocationIssue)
-  Pins(@physical_strategy_host.RunIssue)
-  Export(@physical_strategy_host.CapturedEffectLocalResultExportIssue)
   Read(@execution_relation.CompletedExportIssue)
-  Definition(@run_publication_host.ClientEffectLocalResultDefinitionIssue)
-  Artifact(@run_publication_host.ClientEffectLocalResultArtifactIssue)
-  Manifest(@run_publication_host.ClientEffectLocalManifestIssue)
-  Binding(@run_publication_host.ClientEffectTransferredArtifactIssue)
 }
 
 pub(all) struct ResidentEffectProducerExecuted {
@@ -367,7 +335,6 @@ pub fn ResidentEffectProducerExecuted::acquired_evidence_for_capture(Self, @remo
 pub fn ResidentEffectProducerExecuted::invocation_for_capture(Self, @remote_journal.Journal, Int32, Int32, Int32) -> Result[(@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract), ResidentEffectCapturedInvocationIssue]
 pub fn ResidentEffectProducerExecuted::materials_for_capture(Self, @remote_journal.Journal) -> @run_publication_host.ClientEffectRunMaterials?
 pub fn ResidentEffectProducerExecuted::owns_initial_catalog_use_custody(Self, @remote_journal.NativeInitialCatalogUseCustody) -> Bool
-pub fn ResidentEffectProducerExecuted::prepare_dependency_capture(Self, @remote_journal.Journal, @actql/actql/run_publication.PublicationContract, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ResidentEffectProducerCapture, ResidentEffectProducerCaptureFailure]
 pub fn ResidentEffectProducerExecuted::request_for_capture(Self, @remote_journal.Journal) -> @run_publication_host.ClientRequestIdentity?
 pub fn ResidentEffectProducerExecuted::source_for_capture(Self, @remote_journal.Journal) -> ResidentSourceCompute?
 
@@ -439,43 +406,6 @@ pub(all) enum ResidentEffectReviewCheckpointIssue {
 pub(all) enum ResidentEffectReviewInputBinding {
   Retained(String)
   Acquired(String, String)
-}
-
-type ResidentEffectReviewInputContext
-pub fn ResidentEffectReviewInputContext::capture_result(Self, @remote_journal.Journal, @actql/actql/run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ResidentEffectResultCapture, ResidentEffectResultCaptureIssue]
-pub fn ResidentEffectReviewInputContext::close(Self) -> Bool
-pub fn ResidentEffectReviewInputContext::facts(Self, @remote_journal.Journal) -> ResidentEffectReviewInputFacts?
-pub fn ResidentEffectReviewInputContext::matches_holder(Self, ResidentRetainedConsumer, @remote_journal.Journal) -> Bool
-pub fn ResidentEffectReviewInputContext::read_original_review_projection(Self, @remote_journal.Journal, @publication_store.Store, String, @signature.Library, Bytes, @checkpoint_runtime.WireLimits, () -> Bool) -> Result[(@remote_site_protocol.RemoteEffectCheckpointReport, String), ResidentEffectOriginalReviewIssue]
-pub fn ResidentEffectReviewInputContext::retention_matches(Self, @actql/actql/run_publication.PublicationContract) -> Bool
-pub fn ResidentEffectReviewInputContext::source_binding_cid(Self, @remote_journal.Journal) -> String?
-
-pub(all) struct ResidentEffectReviewInputFacts {
-  materials : @run_publication_host.ClientEffectRunMaterials
-  inputs : @physical_strategy_host.CapturedEffectInputs
-  producer : ResidentEffectProducerCapture
-  receiver : @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]
-  imported : @run_publication_host.ClientEffectImportedEvidence
-  root_index : Int32
-}
-
-pub(all) struct ResidentEffectReviewInputFailure {
-  issue : ResidentEffectReviewInputIssue
-  pending : ResidentEffectReviewInputContext?
-}
-
-pub(all) enum ResidentEffectReviewInputIssue {
-  Unavailable
-  InvalidLimits
-  Producer(ResidentEffectProducerCaptureIssue)
-  Pins(@physical_strategy_host.RunIssue)
-  Import(@physical_strategy_host.RunIssue)
-  Export(ResidentSourceComputeIssue)
-  Read(ResidentEffectProducerCaptureIssue)
-  Binding(@run_publication_host.ClientEffectTransferredArtifactIssue)
-  Manifest(@run_publication_host.ClientEffectLocalManifestIssue)
-  Observation(@run_publication_host.ClientEffectResultImportIssue)
-  Evidence(@run_publication_host.ClientEffectImportedEvidenceIssue)
 }
 
 type ResidentEffectReviewRetention
@@ -756,7 +686,6 @@ pub fn ResidentRetainedConsumer::effect_original_dispatch(Self, @remote_journal.
 pub fn ResidentRetainedConsumer::effect_source_binding_cid(Self, @remote_journal.Journal, @physical_strategy_host.CapturedEffectInputs) -> String?
 pub fn ResidentRetainedConsumer::execute(Self, @remote_journal.Journal, ResidentExecution, ResidentRunAdmission, ResidentSourceComputeConfiguration, @remote_standard_host.NativeRemoteStandardTransferSourceLimits, String, () -> String, ((String) -> Bool)?, borrow_observe? : () -> Unit) -> Result[ResidentExecuted, ResidentRetainedExecutionFailure]
 pub fn ResidentRetainedConsumer::has_initial_catalog_use_custody(Self) -> Bool
-pub fn ResidentRetainedConsumer::prepare_effect_review_inputs(Self, @remote_journal.Journal, ResidentEffectProducerExecuted, @remote_journal.Journal, Int32, Int32, @actql/actql/run_publication.PublicationContract, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ResidentEffectReviewInputContext, ResidentEffectReviewInputFailure]
 pub fn ResidentRetainedConsumer::read_catalog_preparation_capacity(Self, @remote_journal.Journal, ResidentEffectProducerExecuted, @remote_journal.NativeInitialCatalogUseEnvelope) -> Result[Unit, @remote_journal.NativeInitialCatalogUseIssue]
 pub fn ResidentRetainedConsumer::read_initial_catalog_use(Self, @remote_journal.Journal, ResidentEffectProducerExecuted) -> Result[Unit, @remote_journal.NativeRemoteJournalIssue]
 

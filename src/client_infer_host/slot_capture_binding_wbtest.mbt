@@ -142,13 +142,9 @@ test "accepted call inventory preserves typed key order and explicit zero keys" 
         observed_at: "2026-10-01T00:00:00.000Z",
       })
     }).unwrap()
-    let active = start(
+    let active = fixture_start_from_checked_task(
       prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      provider,
-      @publication_host.client_infer_plan_graph_request_cid(plan),
+      Physical(provider),
       standard_limits(),
       plan=Some(plan),
     ).unwrap()
@@ -184,14 +180,11 @@ test "restored execution retains the same formal call without another dispatch" 
     "model_call_slot_cid",
   ).unwrap()
   let prepared = fixture_prepared()
-  let replay = start_restored_replay(
+  let replay = fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    saved,
+    Restored(saved),
     standard_limits(),
-    call_identity_plan(prepared),
+    plan=Some(call_identity_plan(prepared)),
   ).unwrap()
   assert_true(fixture_finish(replay) is Complete(_, ..))
   let capture = acquire_capture(replay).unwrap()

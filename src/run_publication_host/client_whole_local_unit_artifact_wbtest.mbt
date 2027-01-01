@@ -529,8 +529,29 @@ fn check_ordinary_whole_local_unit_handoff(
   assert_true(receiver != occurrence.task)
   assert_true(sibling_receiver != sibling.task)
   let run_graph = @strategy.captured_dag_graph(run)
-  let sibling_result_task = @strategy.graph_result_task(run_graph, 1).unwrap()
-  assert_eq(@strategy.graph_result_name(run_graph, 1), Some("b"))
+  let sibling_exports = []
+  for index in 0..<@strategy.graph_result_count(run_graph) {
+    if @strategy.graph_result_name(run_graph, index) == Some("b") {
+      sibling_exports.push(index)
+    }
+  }
+  assert_eq(sibling_exports.length(), 1)
+  let sibling_export = sibling_exports[0]
+  let sibling_port = @strategy_view.checked_unit_result_port(
+    run_graph,
+    sibling.stage,
+    "rows",
+  ).unwrap()
+  let exported = @strategy.graph_result_occurrence(run_graph, sibling_export).unwrap()
+  assert_true(
+    physical_equal(
+      @execution.managed_result_occurrence_port(exported),
+      sibling_port,
+    ),
+  )
+  let sibling_result_task = @strategy.graph_result_task(
+    run_graph, sibling_export,
+  ).unwrap()
   assert_eq(
     @strategy.graph_task_unit_index(run_graph, sibling_result_task),
     Some(sibling.stage),

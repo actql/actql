@@ -69,7 +69,7 @@ fn audit_relation_text(value : Json, name : String) -> String raise {
 ///|
 test "Common admits serialized Native relation inputs without physical execution" {
   let assets = @host.client_local_product_assets()
-  let originals = @host.client_local_product_originals(
+  let originals = @host.client_local_product_finite_originals(
     "/fixture", "/fixture/sqlite", "/fixture/crypto", "2026-11-06T00:00:00.000Z",
     assets,
   ).unwrap()

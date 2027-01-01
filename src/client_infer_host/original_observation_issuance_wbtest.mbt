@@ -326,18 +326,53 @@ fn original_observation_test_attempt(
     Err(issue) => return (Err(issue), ledger, consumer)
     Ok(value) => value
   }
-  let configuration = evidence_account(@authorization.Allow)
-  let permit = @publication_host.issue_client_infer_dispatch_admission(
-    compiled,
-    definition,
-    configuration,
-    "fixture-principal",
-    "2026-10-12T00:00:00.000Z",
-    observe_clock=() => "2026-10-12T00:00:00.000Z",
-    observe_current=() => Ok((configuration, "2026-10-12T00:00:00.000Z")),
-  ).unwrap()
-  bind_dispatch_admission(active, permit).unwrap()
+  if !restored_input {
+    require_model_call_entry(active).unwrap()
+    let contract = @publication_host.client_infer_plan_graph_execution_contract(
+      plan,
+    )
+    let egress = @publication_host.admit_client_infer_occurrence_egress(
+      occurrence,
+      contract,
+      () => Some(egress_fixture_observation()),
+    ).unwrap()
+    bind_egress_admission(active, egress).unwrap()
+  }
   (Ok(active), ledger, consumer)
+}
+
+///|
+// The original fixture still starts at Input. Only callers asking to finish
+// the Model cross its prepared entry and settlement boundaries here.
+fn finish_original_observation_fixture(active : Execution) -> Poll raise {
+  let mut work = active.work
+  for _ in 0..<2000 {
+    match fixture_finish(active, initial_work=work) {
+      Waiting(work=observed) if active.dispatch_admission is None &&
+        prepared_call_set(active) is Some(prepared) => {
+        let admission = fixture_prepared_model_dispatch_admission(
+          active,
+          prepared,
+          Ref(evidence_account(@authorization.Allow)),
+          Ref("2026-10-12T00:00:00.000Z"),
+        )
+        bind_model_dispatch(active, prepared, admission, entry => {
+          @model.acknowledge_model_call_entry(entry, prepared) is Some(_)
+        }).unwrap()
+        work = observed
+      }
+      Settling(_, work=observed) => {
+        assert_true(
+          @model.acknowledge_model_call_settlement(
+            call_settlement(active).unwrap(),
+          ),
+        )
+        work = observed
+      }
+      terminal => return terminal
+    }
+  }
+  abort("original observation entry or settlement did not finish")
 }
 
 ///|
@@ -357,7 +392,7 @@ test "original issuer and output remain current after same bootstrap publication
     preparation_original=Some(preparation),
   )
   let active = original_observation_test_started(attempted)
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
   let issued = start_complete_original_observation_issuance(
     [active],
@@ -431,7 +466,7 @@ test "original observation issuance retains same completed producer output and p
   let (active, ledger, _) = original_observation_test_start(
     producer=Some(producer),
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
   let producer = producer.val.unwrap()
   let output = @resources.retain_allocation(ledger, producer, 4L).unwrap()
@@ -463,7 +498,7 @@ test "original observation issuance retains same completed producer output and p
 ///|
 test "original observation issuance keeps same funding through issuer and caller retirement" {
   let (active, ledger, _) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   // The existing metadata component is 16 * 4096 + 1 * 128. The execution
   // allowance is a synthetic test grant, not a full Node physical profile.
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
@@ -514,7 +549,7 @@ test "original observation issuance keeps same funding through issuer and caller
 ///|
 test "original observation issuance refuses one short foreign and released borrows before capture" {
   let (active, ledger, _) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let short = reserve_original_infer_publication_capacity(active, 65663L, 7L).unwrap()
   let before = @resources.ledger_usage(ledger)
   let uses = active.output_uses
@@ -538,7 +573,7 @@ test "original observation issuance refuses one short foreign and released borro
     is Err(Model(@model.OutputIdentity)),
   )
   let (foreign, foreign_ledger, _) = original_observation_test_start()
-  assert_true(fixture_finish(foreign) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(foreign) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(
     foreign, 65664L, 7L,
   ).unwrap()
@@ -563,7 +598,7 @@ test "original observation issuance refuses one short foreign and released borro
 ///|
 test "original observation cancellation after positive work keeps caller capacity" {
   let (active, ledger, _) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
   let before = @resources.ledger_usage(ledger)
   let issued = start_complete_original_observation_issuance(
@@ -594,7 +629,7 @@ test "original observation cancellation after positive work keeps caller capacit
 ///|
 test "original observation handed off read stop refuses new issuance without blocking cleanup" {
   let (active, ledger, consumer) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
   let issued = start_complete_original_observation_issuance(
     [active],
@@ -629,7 +664,7 @@ test "original observation handed off read stop refuses new issuance without blo
 ///|
 test "a singleton complete Model observation preserves the original Run evidence and invocation wires" {
   let (active, _, _) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let owners = [active]
   let plans = [active.plan.unwrap()]
   let (limits, bytes) = original_model_observation_requirements(owners, plans).unwrap()
@@ -672,8 +707,8 @@ test "a singleton complete Model observation preserves the original Run evidence
 test "complete original observation refuses duplicate and foreign parent before metadata mutation" {
   let (active, ledger, _) = original_observation_test_start()
   let (foreign, foreign_ledger, _) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
-  assert_true(fixture_finish(foreign) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(foreign) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
   let before = @resources.ledger_usage(ledger)
   let foreign_before = @resources.ledger_usage(foreign_ledger)
@@ -1447,7 +1482,7 @@ test "original observation metadata quote reads the same completed row inventory
   let owners = [active]
   let plans = [active.plan.unwrap()]
   assert_true(original_model_observation_requirements(owners, plans) is None)
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let before = @resources.ledger_usage(ledger)
   let uses = active.output_uses
   let (limits, _) = original_model_observation_requirements(owners, plans).unwrap()

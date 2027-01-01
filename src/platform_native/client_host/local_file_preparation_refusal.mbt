@@ -100,7 +100,7 @@ fn source_program_plan_refusal(
 ) -> (String, String)? {
   match issue {
     Installed(cause) => managed_source_plan_refusal(cause)
-    ModelQuery(cause) | ContentQuery(cause) => source_query_refusal(cause)
+    ContentQuery(cause) => source_query_refusal(cause)
     ModelSource(cause) | ContentSource(cause) =>
       source_row_preparation_refusal(cause)
     CapacityExceeded(_) | Preparation(SnapshotCapacityExceeded(_, _)) =>

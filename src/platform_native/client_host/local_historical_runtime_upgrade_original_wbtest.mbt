@@ -26,13 +26,7 @@ fn historical_upgrade_test_host(
   ]
   let account = name + ".account"
   if !existing {
-    let originals = @host.client_local_product_originals(
-      root,
-      "/fixture/sqlite.dylib",
-      "/fixture/crypto.dylib",
-      "2026-10-12T00:00:00.000Z",
-      @host.client_local_product_assets(),
-    ).unwrap()
+    let originals = legacy_policy_upgrade_fixture_originals(root)
     let parent = @filesystem.open_private_root(root).unwrap()
     for
       (file, key) in [

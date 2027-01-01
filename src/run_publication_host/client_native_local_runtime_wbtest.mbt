@@ -253,9 +253,9 @@ test "runtime missing duplicate and over-budget members fail without replacement
 }
 
 ///|
-test "packaged runtime joins the existing bounded selection without changing old originals" {
+test "packaged runtime joins the finite selection without changing its originals" {
   let runtime = runtime_test_admit(runtime_test_manifest()).unwrap()
-  let originals = client_native_local_product_originals(
+  let originals = client_native_local_finite_product_originals(
     "/Users/operator/.actql-local",
     "/product/lib/sqlite.bin",
     "/product/lib/crypto.bin",
@@ -263,12 +263,12 @@ test "packaged runtime joins the existing bounded selection without changing old
     product_test_assets(),
     runtime,
   ).unwrap()
-  assert_eq(originals.length(), 8)
+  assert_eq(originals.length(), 10)
   assert_eq(
     product_test_original(originals, "runtime.json"),
     client_native_local_runtime_original(runtime),
   )
-  let old = client_local_product_originals(
+  let old = client_local_product_finite_originals(
     "/Users/operator/.actql-local",
     "/product/lib/sqlite.bin",
     "/product/lib/crypto.bin",
@@ -278,7 +278,7 @@ test "packaged runtime joins the existing bounded selection without changing old
   for
     name in [
       "account.json", "environment.json", "run.json", "read.json", "retention.json",
-      "store.json",
+      "store.json", "profile.json", "file-read.json",
     ] {
     assert_eq(
       product_test_original(originals, name),
@@ -295,10 +295,10 @@ test "packaged runtime joins the existing bounded selection without changing old
       8192,
       64,
     ),
-    "[\"read.json\",\"run.json\",\"retention.json\",\"store.json\",\"runtime.json\"]",
+    finite_runtime_installation_files,
   )
   assert_eq(
-    client_native_local_product_originals(
+    client_native_local_finite_product_originals(
       "/Users/operator/.actql-local",
       "/product/lib/sqlite.bin",
       "/product/lib/crypto.bin",
@@ -309,7 +309,7 @@ test "packaged runtime joins the existing bounded selection without changing old
     Err(UnsupportedAsset),
   )
   assert_eq(
-    client_native_local_product_originals(
+    client_native_local_finite_product_originals(
       "/Users/operator/.actql-local",
       "/product/lib/sqlite.bin",
       "/product/lib/crypto.bin",

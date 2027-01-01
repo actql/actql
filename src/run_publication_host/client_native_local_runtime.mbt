@@ -130,16 +130,15 @@ pub fn client_native_local_runtime_original(
 pub const CLIENT_NATIVE_LOCAL_UPSTREAM_MODEL_OUTPUTS_FILE : String = "upstream-model-outputs.json"
 
 ///|
-/// Keep the exact runtime manifest among the existing selected originals.
-/// This is still first-adoption input, not a restoration or permission issuer.
-fn assemble_client_native_local_product_originals(
+/// Assemble first-adoption metadata from the verified finite runtime cohort.
+/// Physical adoption and current authorization remain with the Host.
+pub fn client_native_local_finite_product_originals(
   configuration_root : String,
   sqlite_library : String,
   signature_library : String,
   observed_at : String,
   assets : ClientLocalProductAssets,
   runtime : ClientNativeLocalRuntime,
-  finite_run_profile~ : Bool = false,
   shared_journal~ : Bool = false,
   mock~ : @authorization.LocalMockAccountSubjects? = None,
   mock_preparation~ : (
@@ -156,28 +155,22 @@ fn assemble_client_native_local_product_originals(
       return Err(UnsupportedAsset)
     }
     let originals = product_require(
-      if finite_run_profile {
-        client_local_product_finite_originals(
-          configuration_root,
-          sqlite_library,
-          signature_library,
-          observed_at,
-          assets,
-          shared_journal~,
-          mock~,
-          mock_preparation~,
-        )
-      } else {
-        client_local_product_originals(
-          configuration_root, sqlite_library, signature_library, observed_at, assets,
-        )
-      },
+      client_local_product_finite_originals(
+        configuration_root,
+        sqlite_library,
+        signature_library,
+        observed_at,
+        assets,
+        shared_journal~,
+        mock~,
+        mock_preparation~,
+      ),
     )
     // Trusted first-install Mock selection only. The Account already contains
     // this explicit Sign tuple; retaining it grants no key use or permission.
     let initial_host_signing = match (mock, host_configuration) {
-      (Some(subjects), Some(wire)) if finite_run_profile &&
-        subjects.signing_key_resource is Some(resource) => {
+      (Some(subjects), Some(wire)) if subjects.signing_key_resource
+        is Some(resource) => {
         let configuration = match
           admit_client_host_signer_configuration(wire, {
             max_wire_bytes: 65536,
@@ -195,10 +188,7 @@ fn assemble_client_native_local_product_originals(
       _ => None
     }
     if upstream_model_outputs is Some(body) {
-      guard finite_run_profile &&
-        mock is Some(_) &&
-        body.length() > 0 &&
-        body.length() <= 65536 else {
+      guard mock is Some(_) && body.length() > 0 && body.length() <= 65536 else {
         return Err(ConfigurationLimit)
       }
       originals.push((CLIENT_NATIVE_LOCAL_UPSTREAM_MODEL_OUTPUTS_FILE, body))
@@ -218,12 +208,9 @@ fn assemble_client_native_local_product_originals(
         }
         let selected = [
           "read.json", "run.json", "retention.json", "store.json", "runtime.json",
+          "profile.json", "file-read.json",
         ]
-        if finite_run_profile {
-          selected.push("profile.json")
-          selected.push("file-read.json")
-        }
-        if finite_run_profile && mock is Some(subjects) {
+        if mock is Some(subjects) {
           let (principal, _) = client_local_product_default_control()
           if subjects.principal == principal {
             settings["effect_review_readers"] = product_texts([principal])
@@ -266,67 +253,4 @@ fn assemble_client_native_local_product_originals(
   } catch {
     ProductConfigurationFailure(issue) => Err(issue)
   }
-}
-
-///|
-/// Existing absolute first-adoption profile. Restored installations retain
-/// these bytes and are never silently converted to finite Run issuance.
-pub fn client_native_local_product_originals(
-  configuration_root : String,
-  sqlite_library : String,
-  signature_library : String,
-  observed_at : String,
-  assets : ClientLocalProductAssets,
-  runtime : ClientNativeLocalRuntime,
-  query_contracts~ : (String, String)? = None,
-) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
-  assemble_client_native_local_product_originals(
-    configuration_root,
-    sqlite_library,
-    signature_library,
-    observed_at,
-    assets,
-    runtime,
-    query_contracts~,
-  )
-}
-
-///|
-/// Explicit first-adoption finite metadata using the same verified runtime
-/// cohort. Physical adoption/current authority and per-Run acceptance remain
-/// required. The original library/asset manifest and selected limits persist.
-pub fn client_native_local_finite_product_originals(
-  configuration_root : String,
-  sqlite_library : String,
-  signature_library : String,
-  observed_at : String,
-  assets : ClientLocalProductAssets,
-  runtime : ClientNativeLocalRuntime,
-  shared_journal~ : Bool = false,
-  mock~ : @authorization.LocalMockAccountSubjects? = None,
-  mock_preparation~ : (
-    Array[(String, String)],
-    (@authorization.AccountConfigurationConstruction) -> Bool,
-  )? = None,
-  host_configuration~ : String? = None,
-  query_contracts~ : (String, String)? = None,
-  upstream_model_outputs~ : Bytes? = None,
-  declared_file~ : (ClientProjectConnections, ClientProjectCatalog, String)? = None,
-) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
-  assemble_client_native_local_product_originals(
-    configuration_root,
-    sqlite_library,
-    signature_library,
-    observed_at,
-    assets,
-    runtime,
-    finite_run_profile=true,
-    shared_journal~,
-    mock~,
-    mock_preparation~,
-    host_configuration~,
-    query_contracts~,
-    declared_file~,
-    upstream_model_outputs~,
-  )
 }

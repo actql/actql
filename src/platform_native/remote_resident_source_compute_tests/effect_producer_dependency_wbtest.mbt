@@ -74,18 +74,24 @@ test "Native Effect producer dependency is issued before consumer execution" {
   let run = owner.effect_run().unwrap()
   // The final Effect inventory still refuses the not-yet-completed consumer.
   assert_true(@strategy.pin_captured_effect_sources(run, 4) is Err(_))
+  let captured = @strategy.captured_effect_run_dag(run)
   assert_true(
-    @strategy.pin_captured_effect_acquired_unit_results(run, 1, 4)
+    @strategy.pin_captured_completed_unit_results(captured, 1, 4, 65536)
     is Err(ForeignCandidate),
   )
   assert_true(
-    @strategy.pin_captured_effect_acquired_unit_results(run, 0, 0)
+    @strategy.pin_captured_completed_unit_results(captured, 0, 0, 65536)
     is Err(PreviewWorkLimit),
   )
-  let inputs = @strategy.pin_captured_effect_acquired_unit_results(run, 0, 4).unwrap()
+  let producer_pins = @strategy.pin_captured_completed_unit_results(
+    captured, 0, 4, 65536,
+  ).unwrap()
+  let inputs = @strategy.borrow_captured_effect_acquired_unit_results(
+    run, 0, producer_pins, 4,
+  ).unwrap()
   assert_eq(@strategy.captured_effect_local_unit_result_count(inputs), 1)
-  let other_inputs = @strategy.pin_captured_effect_acquired_unit_results(
-    run, 0, 4,
+  let other_inputs = @strategy.borrow_captured_effect_acquired_unit_results(
+    run, 0, producer_pins, 4,
   ).unwrap()
   resident_compute_reclaim(root, name)
   let (source, _) = retained_compute_acquired_evidence(owner).unwrap()
@@ -235,6 +241,8 @@ test "Native Effect producer dependency is issued before consumer execution" {
   assert_true(@strategy.release_captured_effect_local_unit_inputs(other_inputs))
   assert_true(@strategy.release_captured_effect_local_unit_inputs(inputs))
   assert_false(@strategy.release_captured_effect_local_unit_inputs(inputs))
+  assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
+  assert_false(@strategy.release_captured_completed_unit_results(producer_pins))
   assert_true(
     @host.client_effect_local_result_payload_binding(
       artifact,

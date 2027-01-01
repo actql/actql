@@ -49,6 +49,7 @@ fn first_m1_original_request_check(
     100000,
     10000,
     100,
+    include_results=false,
   ).unwrap()
   let dependencies = @environment.read_single_attempt_model_dependencies(
     execution,
@@ -88,17 +89,20 @@ fn first_m1_original_request_check(
     0,
   ).unwrap()
   let read = @publication_host.prepare_client_model_read(scope, 7L, 5L).unwrap()
-  let started = original_funded_start_from_read(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
+  let consumer = @publication_host.claim_client_model_read_preparation(
+    read, compiled, definition, plan, 7L, 5L,
+  ).unwrap()
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  let started = start_original_composed(
+    occurrence,
+    plan,
+    prefix,
+    fixture_checked_model_input(prepared, occurrence, limits),
     provider,
     limits,
     compiled,
     definition,
-    plan,
-    read,
+    consumer,
     7L,
     5L,
     100L,
@@ -128,9 +132,8 @@ fn first_m1_original_request_check(
   assert_eq(active.limits.model.ledger.attempts, 1)
   require_model_call_entry(active).unwrap()
   bind_quantity_capacity(active, quantities).unwrap()
-  let egress = @publication_host.admit_prepared_client_infer_egress(
-    prepared,
-    2,
+  let egress = @publication_host.admit_client_infer_occurrence_egress(
+    occurrence,
     execution,
     () => Some(egress_fixture_observation()),
   ).unwrap()

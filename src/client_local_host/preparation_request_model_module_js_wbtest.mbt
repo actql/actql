@@ -180,9 +180,17 @@ test "Model module constructor reserves before factory and retains same module t
             compiled,
             definition,
             compilation,
-            [declaration, declaration],
-            original_row_query_contract_fixture,
-            original_row_evidence_contract_fixture,
+            model_module_fixture_sources(
+              parent,
+              input,
+              contracts,
+              [declaration, declaration],
+              original_row_query_contract_fixture,
+              original_row_evidence_contract_fixture,
+              None,
+              None,
+              [],
+            ),
             [4096L, 4096L],
             [2048L, 2048L],
             contracts,
@@ -385,57 +393,39 @@ test "Model module current refusal enters no factory and preserves original fail
 }
 
 ///|
-test "Model captured module retains original protocol refusal without factory or second constructor" {
-  let (
+test "checked Model Source rejects invalid Query contracts before module selection" {
+  let (parent, input, _, _, _, _, request, _, holder, _) = request_model_module_fixture(
+    true,
+  )
+  let (direct, reads, has_query) = reserve_request_model_file_source_inputs(
     parent,
     input,
-    _,
-    compilation,
-    compiled,
-    definition,
     request,
-    contracts,
-    holder,
-    declaration,
-  ) = request_model_module_fixture(true)
-  let capacity = parent.program_capacity.unwrap()
-  let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
-  let calls = Ref(0)
-  let invoke = () => {
-    Ok(
-      prepare_request_model_capture_module(
+    requirement_for=(_, _) => Some(CheckedRoute),
+  )
+  assert_true(has_query)
+  assert_eq(
+    @publication_host.client_direct_acquisition_occurrence_count(direct),
+    2,
+  )
+  assert_eq(reads.length(), 2)
+  assert_true(
+    (Ok(
+      admit_request_query_acquisition_contracts_for_original(
         parent,
         input,
-        request,
-        compiled,
-        definition,
-        compilation,
-        [declaration, declaration],
+        parent.compiled_program.unwrap(),
+        direct,
+        reads[:],
         "{}",
         original_row_evidence_contract_fixture,
-        [4096L, 4096L],
-        [2048L, 2048L],
-        contracts,
-        true,
-        0,
-        _ => {
-          calls.val += 1
-          []
-        },
-        components_factory=model_input_fixture_component,
       ),
     ) catch {
       issue => Err(issue)
-    }
-  }
-  assert_true(invoke() is Err(ModelSource(@row_source_host.InvalidContracts)))
-  let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
-  assert_true(after.0 > before.0 && after.1 > before.1)
-  assert_true(invoke() is Err(Preparation(ForeignOriginal)))
-  assert_eq(calls.val, 0)
-  assert_true(
-    parent.phase == ProgramBodyFailed && parent.program_captured is None,
+    })
+    is Err(ModelSource(@row_source_host.InvalidContracts)),
   )
+  assert_true(parent.program_captured is None)
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)

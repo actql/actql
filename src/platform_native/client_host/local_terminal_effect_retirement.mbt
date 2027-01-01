@@ -312,11 +312,10 @@ fn stopped_unsent_application_capacity(
 }
 
 ///|
-pub fn NativeLocalSavedEffectAnswer::has_returned_registered_unsent_refusal(
+fn NativeLocalSavedEffectAnswer::has_returned_registered_unsent_refusal(
   self : Self,
   stopped : NativeClientSavedRunState,
 ) -> Bool {
-  guard self.application is None else { return false }
   match (self.registered_unsent_stop, self.registered_terminal) {
     (Some({ reason: EffectApplicationCapacityRefused, .. }), _) =>
       stopped.is_unpublished_terminal()
@@ -325,26 +324,6 @@ pub fn NativeLocalSavedEffectAnswer::has_returned_registered_unsent_refusal(
       stopped.control_revision == terminal.control_revision + 1L
     _ => false
   }
-}
-
-///|
-pub fn NativeLocalSavedEffectAnswer::retire_returned_registered_unsent_refusal_in_original_read(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  store : @publication_store.Store,
-  namespace_id : String,
-  selected : NativeLocalCheckpointSelection,
-  stopped : NativeClientSavedRunState,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard self.has_returned_registered_unsent_refusal(stopped) else {
-    return Ok(())
-  }
-  journal.retire_selected_terminal_effect_in_original_read(
-    store,
-    namespace_id,
-    selected,
-    stopped_refusal=Some(stopped),
-  )
 }
 
 ///|
@@ -654,7 +633,6 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
         capture,
         store,
         Some(write),
-        operations.reads,
         original,
         () => Ok(key),
         current,

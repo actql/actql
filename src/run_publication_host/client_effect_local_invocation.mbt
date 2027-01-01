@@ -321,39 +321,6 @@ pub fn issue_acquired_client_effect_local_invocation(
 }
 
 ///|
-/// Resolve the Unit coordinate from the live checked Effect source pin.
-pub fn issue_source_free_captured_client_effect_local_invocation(
-  owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectInputs,
-  member_index : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
-  if !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) {
-    return Err(ForeignCapturedInput)
-  }
-  let unit = if @strategy.captured_effect_table_input_at(inputs, member_index)
-    is Some(input) {
-    @strategy.captured_effect_table_input_stage(input)
-  } else {
-    guard @strategy.captured_effect_input_at(inputs, member_index)
-      is Some(input) else {
-      return Err(MissingCapturedInput)
-    }
-    @strategy.captured_effect_input_stage(input)
-  }
-  issue_source_free_effect_unit_invocation(
-    owner,
-    unit,
-    EffectInputs(inputs),
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 pub fn client_effect_local_invocation_cid(
   value : ClientEffectLocalInvocation,
 ) -> String {

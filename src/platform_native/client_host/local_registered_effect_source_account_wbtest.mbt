@@ -422,3 +422,53 @@ async test "registered Effect Source grants apply to the exact resource of one a
   assert_eq(closed.reserved_execution_bytes, 0L)
   assert_eq(closed.held_bytes, 0L)
 }
+
+///|
+test "Effect Lookup denies its own content Read even when the listing Read is allowed" {
+  let listing_only = registered_effect_source_account_fixture(["files"])
+  let with_content = registered_effect_source_account_fixture([
+    "files", "contents",
+  ])
+  let authority : NativeLocalSiteSourceAuthority = {
+    connection: "fixture:workspace",
+    account: Some(with_content),
+    standard_account: None,
+    file_locator: None,
+  }
+  let candidates : Array[(NativeLocalWorkSourceOriginal, Bool)] = [
+    (DeclaredEffectLookupSource("fixture:workspace", "contents"), false),
+    (RegisteredEffectKeyedSource({ authority, resource: "contents", }), true),
+  ]
+  for candidate in candidates {
+    let (source, site) = candidate
+    for account in [listing_only, with_content] {
+      let reads = []
+      let owners = []
+      let outcome = authorize_native_local_work_source(
+        "operator",
+        "cli",
+        source,
+        (tuple, original) => {
+          reads.push((tuple.connection, tuple.resource, tuple.operation))
+          owners.push(original)
+          match @authorization.evaluate_account(account, tuple) {
+            @authorization.Allow(_) => Ok(())
+            @authorization.Deny(reason) => Err(AccountDenied(Some(reason)))
+            _ => Err(OtherDenied)
+          }
+        },
+      )
+      assert_eq(reads, [("fixture:workspace", "contents", "read")])
+      if site {
+        assert_true(owners is [Some(value)] && physical_equal(value, authority))
+      } else {
+        assert_true(owners is [None])
+      }
+      if physical_equal(account, listing_only) {
+        assert_true(outcome is Err(AccountDenied(Some(_))))
+      } else {
+        assert_true(outcome is Ok(_))
+      }
+    }
+  }
+}

@@ -52,9 +52,8 @@ fn entry_gate_fixture(
   }
   let egress_admission = egress_result.unwrap()
   bind_egress_admission(active, egress_admission).unwrap()
-  let (compiled, definition) = match active.run_binding {
-    Some(original) => (original.compiled, original.definition)
-    None => invocation_fixture_compiled(active)
+  if active.run_binding is None {
+    invocation_fixture_compiled(active) |> ignore
   }
   let prefix_work = match prepare_for_entry(active) {
     Waiting(work~) => work
@@ -72,6 +71,31 @@ fn entry_gate_fixture(
   }
   let prepared = prepared_call_set(active).unwrap()
   assert_eq(@model.prepared_model_call_count(prepared), Some(slots))
+  let admission = fixture_prepared_model_dispatch_admission(
+    active,
+    prepared,
+    current,
+    now,
+    current_observations~,
+    provider_original?,
+  )
+  assert_eq(calls.val, 0)
+  (active, prepared, admission, prefix_work)
+}
+
+///|
+// Use the caller's live Run and the artifact and slots produced by its own
+// input pass. Preparing or advancing that input belongs to the caller.
+fn fixture_prepared_model_dispatch_admission(
+  active : Execution,
+  prepared : @model.ModelPreparedCallSet,
+  current : Ref[@authorization.AdmittedAccountConfiguration],
+  now : Ref[String],
+  current_observations~ : Ref[Int32]? = None,
+  provider_original? : (@publication.RunEvidenceValue, String, String, String),
+) -> @publication_host.ClientInferDispatchAdmission raise {
+  let { compiled, definition, } = active.run_binding.unwrap()
+  let slots = @model.prepared_model_call_count(prepared).unwrap()
   let artifact = @model.prepared_model_input_artifact(prepared).unwrap()
   let (_, task_cid, _) = @model.prepared_model_identities(prepared).unwrap()
   let root = "sha256:" + "a".repeat(64)
@@ -167,7 +191,7 @@ fn entry_gate_fixture(
     20,
   ).unwrap()
   let bound = bind_model_scope(active, prepared, scope, provider, boundary).unwrap()
-  let admission = @publication_host.issue_client_infer_dispatch_admission(
+  @publication_host.issue_client_infer_dispatch_admission(
     compiled,
     definition,
     current.val,
@@ -182,8 +206,6 @@ fn entry_gate_fixture(
       Ok((current.val, now.val))
     },
   ).unwrap()
-  assert_eq(calls.val, 0)
-  (active, prepared, admission, prefix_work)
 }
 
 ///|

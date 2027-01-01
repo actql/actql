@@ -373,45 +373,9 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
     .map_err(issue => Adoption(issue))
     .bind(value => value)
   let returned = original.close_checkpoint_answer()
-  if returned is Ok(_) && work.effect is Some(answer) {
-    match
-      answer.observe_returned_registered_effect_stop(
-        journal, selected, answer_origin,
-      ) {
-      Ok(Some(stopped)) => {
-        if !answer.has_returned_registered_unsent_refusal(stopped) {
-          return Ok(stopped)
-        }
-        // Stop is already durable. This loan keeps any pending return under
-        // checkpoint_answer without changing the stopped observation.
-        let _ = with_installed_checkpoint_store(
-          original,
-          Some(self.connection),
-          (original, work, journal, runtime) => {
-            installed_checkpoint_run_policy(journal, runtime, answer_origin).bind(policy => {
-                guard policy.sdk_publication_store() is Some(installation) else {
-                  return Err(Adoption(CustodyLost))
-                }
-                work.with_store(original, runtime, journal, installation, store => {
-                  answer
-                  .retire_returned_registered_unsent_refusal_in_original_read(
-                    journal,
-                    store,
-                    installation.namespace_id,
-                    selected,
-                    stopped,
-                  )
-                  .map_err(issue => Adoption(issue))
-                })
-              },
-            )
-          },
-        )
-        return Ok(stopped)
-      }
-      Ok(None) => ()
-      Err(issue) => return result.bind(_ => Err(Adoption(issue)))
-    }
+  if returned is Ok(_) &&
+    work.effect.bind(answer => answer.returned_effect_stop()) is Some(stopped) {
+    return Ok(stopped)
   }
   if returned is Ok(_) &&
     result is Err(_) &&

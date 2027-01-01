@@ -278,7 +278,6 @@ fn whole_source_result_publication_fixture(
       ModelGraph(_)
       | SerializationGraph(_)
       | ModelBinding(_)
-      | ModelQuery(_)
       | ModelSource(_)
       | ContentQuery(_)
       | ContentSource(_)
@@ -1072,6 +1071,17 @@ fn whole_source_result_publication_fixture(
     }
   }
   if producer_result {
+    let graph = @strategy.captured_dag_graph(dag)
+    let producer_port = @graph.checked_unit_result_port(graph, 0, "out").unwrap()
+    let receiving_port = @graph.graph_result_input_port(graph, 0)
+      .unwrap()
+      .unwrap()
+    assert_true(physical_equal(receiving_port, producer_port))
+    assert_eq(@results.port_projection_count(producer_port), 2)
+    assert_eq(
+      @results.publication_strategy(@results.port_order(receiving_port)),
+      @results.ProjectedFields,
+    )
     assert_eq(refused_bookings.val, 1)
     assert_true(successful_bookings.val > 1)
     let opened = producer_export.val.unwrap()
@@ -1107,6 +1117,9 @@ fn whole_source_result_publication_fixture(
       execution.rows().unwrap(),
       if filtered_rows {
         ["{\"id\":2}"]
+      } else if producer_result {
+        // The consumer reads the checked Result order through the pinned handoff.
+        ["{\"id\":1}", "{\"id\":2}"]
       } else {
         ["{\"id\":2}", "{\"id\":1}"]
       },
@@ -1214,9 +1227,6 @@ fn whole_source_result_publication_fixture(
       wire.to_string(),
       if filtered_rows {
         "[{\"id\":2}]"
-      } else if producer_result {
-        // The second Unit imports the first's original ordered occurrence.
-        "[{\"id\":2},{\"id\":1}]"
       } else {
         "[{\"id\":1},{\"id\":2}]"
       },

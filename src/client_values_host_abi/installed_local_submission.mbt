@@ -1960,7 +1960,11 @@ fn installed_submit_public_issue(
     Submission(EffectFailureUnrecorded(_)) => "RunFailureRecordingUnavailable"
     Submission(ModelCancellationTerminal(_)) => "RunStateObservationUnavailable"
     Submission(
-      SourceWork(AuthorizationDenied | OriginalOperation(AuthorizationDenied)),
+      SourceWork(
+        AuthorizationDenied
+        | OriginalOperation(AuthorizationDenied)
+        | SiteReadFailure(AccountDenied),
+      ),
     ) => "ACTQL_E_ACCOUNT_DENIED"
     _ => "ClientHostFailure"
   }

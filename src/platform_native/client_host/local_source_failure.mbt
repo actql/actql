@@ -1540,9 +1540,18 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             }
           } else {
             match start {
-              FirstValuesStart(start) => {
-                guard start.target_claim() is None &&
-                  run.revision == start.observed_revision &&
+              FirstValuesStart(first) if first.recorded_source_handoff() &&
+                returned_work && stopped_effect is Some(_) => {
+                match self.require_returned_source_handoff_stop(
+                  host, queries, first, run, original, publisher,
+                ) {
+                  Ok(_) => supersede_producer_stop = true
+                  Err(issue) => return Err(issue)
+                }
+              }
+              FirstValuesStart(first) => {
+                guard first.target_claim() is None &&
+                  run.revision == first.observed_revision &&
                   original.run_state_original is None &&
                   original.run_state_observation == Some((0L, None)) else {
                   return Err(CustodyLost)

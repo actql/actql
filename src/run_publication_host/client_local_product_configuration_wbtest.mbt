@@ -15,7 +15,7 @@ fn product_test_originals(
   assets~ : ClientLocalProductAssets = product_test_assets(),
   root~ : String = "/Users/operator/.actql-local",
 ) -> Array[(String, Bytes)] {
-  client_local_product_originals(
+  client_local_product_finite_originals(
     root, "/product/lib/sqlite.dylib", "/product/lib/crypto.dylib", "2026-10-12T00:00:00.000Z",
     assets,
   ).unwrap()
@@ -56,52 +56,40 @@ fn product_test_text(value : @canonical.CanonicalValue) -> String {
 
 ///|
 test "fresh finite adoption shares the Local Journal default independently of Store objects" {
-  let finite = client_local_product_finite_originals(
-    "/Users/operator/.actql-local",
-    "/product/lib/sqlite.dylib",
-    "/product/lib/crypto.dylib",
-    "2026-10-12T00:00:00.000Z",
-    product_test_assets(),
-  ).unwrap()
+  let originals = product_test_originals()
   let defaults = client_local_product_sdk_settings()
-  for
-    (originals, records, objects) in [
-      (product_test_originals(), 8, 8),
-      (finite, defaults.journal_record_limit, 100000),
-    ] {
-    let run = product_asset_value(product_test_original(originals, "run.json")).unwrap()
-    assert_eq(
-      @canonical.stringify_value(
-        product_test_field(run, ["native", "run", "store_objects"]),
-        32,
-        2,
-        2,
-      ),
-      objects.to_string(),
-    )
-    let config = product_asset_value(
-      product_test_original(originals, "config.json"),
-    ).unwrap()
-    let settings = product_test_field(config, ["native", "local"])
-    assert_eq(
-      @canonical.stringify_value(
-        product_test_field(settings, ["journal_record_limit"]),
-        32,
-        2,
-        2,
-      ),
-      records.to_string(),
-    )
-    assert_eq(
-      @canonical.stringify_value(
-        product_test_field(settings, ["journal_snapshot_bytes"]),
-        32,
-        2,
-        2,
-      ),
-      "8388608",
-    )
-  }
+  let run = product_asset_value(product_test_original(originals, "run.json")).unwrap()
+  assert_eq(
+    @canonical.stringify_value(
+      product_test_field(run, ["native", "run", "store_objects"]),
+      32,
+      2,
+      2,
+    ),
+    "100000",
+  )
+  let config = product_asset_value(
+    product_test_original(originals, "config.json"),
+  ).unwrap()
+  let settings = product_test_field(config, ["native", "local"])
+  assert_eq(
+    @canonical.stringify_value(
+      product_test_field(settings, ["journal_record_limit"]),
+      32,
+      2,
+      2,
+    ),
+    defaults.journal_record_limit.to_string(),
+  )
+  assert_eq(
+    @canonical.stringify_value(
+      product_test_field(settings, ["journal_snapshot_bytes"]),
+      32,
+      2,
+      2,
+    ),
+    "8388608",
+  )
 }
 
 ///|
@@ -158,7 +146,7 @@ test "product originals retain the actual paths and finite selected originals" {
   let originals = product_test_originals()
   assert_eq(originals.map(pair => pair.0), [
     "account.json", "config.json", "environment.json", "run.json", "read.json", "retention.json",
-    "store.json",
+    "store.json", "profile.json", "file-read.json",
   ])
   for (_, bytes) in originals {
     assert_true(bytes.length() > 0 && bytes.length() <= 65536)
@@ -191,7 +179,7 @@ test "product originals retain the actual paths and finite selected originals" {
       8192,
       64,
     ),
-    "[\"read.json\",\"run.json\",\"retention.json\",\"store.json\"]",
+    "[\"read.json\",\"run.json\",\"retention.json\",\"store.json\",\"profile.json\",\"file-read.json\"]",
   )
   assert_true(@canonical.object_field(settings, "source_file") is None)
   assert_true(@canonical.object_field(settings, "reviewer_file") is None)
@@ -245,20 +233,30 @@ test "product Result Policy and retention dependencies have actual original bodi
     )
   }
   let read = product_asset_value(product_test_original(originals, "read.json")).unwrap()
-  assert_eq(
-    product_test_text(
-      product_test_field(read, ["native", "result_read", "expires_at"]),
+  let binding = product_test_field(read, ["native", "result_read"])
+  assert_true(@canonical.object_field(binding, "expires_at") is None)
+  let profile = client_local_run_policy_profile({
+    account: @utf8.encode(product_test_original(originals, "account.json")),
+    retention_dependencies: @utf8.encode(
+      product_test_original(originals, "retention.json"),
     ),
-    "2026-10-13T00:00:00.000Z",
+    retention_policy: @utf8.encode(
+      product_test_text(
+        product_test_field(run, ["native", "run", "retention_policy_wire"]),
+      ),
+    ),
+    store: @utf8.encode(product_test_original(originals, "store.json")),
+    result_policy: @utf8.encode(product_test_assets().result_policy),
+  }).unwrap()
+  assert_eq(
+    product_test_text(product_test_field(binding, ["run_policy_profile_cid"])),
+    client_local_run_policy_profile_cid(profile),
   )
   assert_eq(
-    @canonical.stringify_value(
-      product_test_field(read, ["native", "result_read", "result_names"]),
-      65536,
-      8192,
-      64,
+    product_test_text(
+      product_test_field(binding, ["result_selection", "authority"]),
     ),
-    "[\"answer\"]",
+    "original_result_read",
   )
   assert_eq(
     @canonical.stringify_value(
@@ -351,7 +349,7 @@ test "product assembly refuses changed environment evidence and privileged asset
     ] {
     assert_true(environment != original.environment)
     assert_eq(
-      client_local_product_originals(
+      client_local_product_finite_originals(
         "/home/user/.actql-local",
         "/product/lib/sqlite",
         "/product/lib/crypto",
@@ -367,7 +365,7 @@ test "product assembly refuses changed environment evidence and privileged asset
       original.result_policy.replace(old="unknown", new="public"),
     ] {
     assert_eq(
-      client_local_product_originals(
+      client_local_product_finite_originals(
         "/home/user/.actql-local",
         "/product/lib/sqlite",
         "/product/lib/crypto",
@@ -389,7 +387,7 @@ test "product assembly refuses unsupported engine bodies and unbounded locations
       { ..product_test_assets(), ordered: Some("{}"), },
     ] {
     assert_eq(
-      client_local_product_originals(
+      client_local_product_finite_originals(
         "/home/user/.actql-local", "/product/lib/sqlite", "/product/lib/crypto",
         "2026-10-12T00:00:00.000Z", assets,
       ).map(_ => 1),
@@ -408,7 +406,7 @@ test "product assembly refuses unsupported engine bodies and unbounded locations
       "/home/\u{0000}user",
     ] {
     assert_eq(
-      client_local_product_originals(
+      client_local_product_finite_originals(
         root,
         "/product/lib/sqlite",
         "/product/lib/crypto",
@@ -419,7 +417,7 @@ test "product assembly refuses unsupported engine bodies and unbounded locations
     )
   }
   assert_eq(
-    client_local_product_originals(
+    client_local_product_finite_originals(
       "/home/user",
       "/product/lib/same",
       "/product/lib/same",
@@ -437,7 +435,7 @@ test "product assembly requires a canonical finite original clock" {
       "2026-10-12", "2026-02-29T00:00:00.000Z", "2026-10-12T00:00:00Z", "9999-12-31T23:59:59.999Z",
     ] {
     assert_eq(
-      client_local_product_originals(
+      client_local_product_finite_originals(
         "/home/user/.actql-local",
         "/product/lib/sqlite",
         "/product/lib/crypto",

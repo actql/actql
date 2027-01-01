@@ -49,8 +49,8 @@ test "ordinary Store Manifest requires a declared Result that no Effect consumes
     }).unwrap()
   }
   let output = @execution.finish_managed_publication_bridge(bridge).unwrap()
-  let invocation = @publication_host.issue_source_free_captured_client_effect_local_invocation(
-    prepared, pins, 0, 4096, 64, 8,
+  let invocation = issue_test_literal_effect_member(
+    captured, prepared, pins, 0, 4096, 64, 8,
   ).unwrap()
   let (observation, run_invocation, retention) = private_table_artifact_context(
     template,

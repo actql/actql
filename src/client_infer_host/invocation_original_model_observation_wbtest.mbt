@@ -79,7 +79,9 @@ test "original Model observation keeps unfiltered outcomes distinct from its Res
       )
       assert_true(fixture_finish(active, initial_work=work) is Complete(_, ..))
     } else {
-      assert_true(fixture_finish(active) is Complete(_, ..))
+      assert_true(
+        finish_original_observation_fixture(active) is Complete(_, ..),
+      )
     }
     let original = active.run_binding.unwrap()
     let capacity = reserve_original_infer_publication_capacity(
@@ -287,7 +289,7 @@ test "original Model observation refuses a foreign Saved scope with equal input 
   let (active, _, _) = original_observation_test_start(
     provider=original_funded_start_provider(calls),
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   assert_eq(calls.val, 1)
   let original = active.run_binding.unwrap()
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()

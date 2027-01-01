@@ -411,9 +411,18 @@ async fn InstalledLocalSubmission::run_file_effect(
           scope,
         ).map(reply => reply.stringify())
     }
-    if outcome.awaiting_failure && outcome.failure is Some(_) {
+    if outcome.awaiting_failure && outcome.failure is Some(failure) {
       self.model.submitted_returned_reply = Some(reply)
-      return Err(PublicationUnavailable)
+      // Use the ready admission only after the original stop returns. If its
+      // Write remains unresolved, keep the original Account refusal.
+      let primary = project_issue(failure)
+      return Err(
+        if primary is SourceWork(SiteReadFailure(AccountDenied)) {
+          primary
+        } else {
+          PublicationUnavailable
+        },
+      )
     }
     reply
   } catch {

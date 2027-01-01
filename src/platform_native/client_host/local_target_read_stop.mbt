@@ -39,6 +39,60 @@ fn NativeClientWorkFirstStart::effect_work_start(
 }
 
 ///|
+fn NativeLocalJournalCapture::require_returned_source_handoff_stop(
+  self : Self,
+  host : NativeLocalHostConnection,
+  queries : NativeLocalJournalReadQueries,
+  start : NativeClientWorkFirstStart,
+  run : NativeClientRunRecord,
+  submitted : NativeClientSubmittedIntentRecord,
+  publisher : NativeLocalPublisherBinding,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard start.origin is TargetReadContinuation(
+      { source_handoff: SourceHandoffRecorded, .. } as claim
+    ) &&
+    physical_equal(start.journal, host.journal) &&
+    physical_equal(claim.lease.journal, host.journal) &&
+    run.request == claim.lease.request &&
+    run.request == start.request &&
+    start.owns_execution(run) &&
+    !run.cancellation_requested() &&
+    run.publication_binding == Some(publisher.store_binding) &&
+    @publication.publication_contract_identity(run.definition) ==
+    start.definition_cid else {
+    return Err(CustodyLost)
+  }
+  self.preflight_read_row(
+    host,
+    queries,
+    publisher.namespace_id,
+    publisher.store_binding,
+    start.request,
+    claim.review.checkpoint_id,
+  ).bind(original => {
+    guard original is Some((locator, archived)) &&
+      archived.current is None &&
+      @host.decode_client_checkpoint_locator(locator) is Ok(location) &&
+      location.is_archived() &&
+      location.checkpoint_cid == claim.lease.checkpoint_cid &&
+      location.waiting_revision < start.observed_revision &&
+      archived.checkpoint.artifact.checkpoint_cid == claim.lease.checkpoint_cid &&
+      archived.checkpoint.binding == claim.review.resume_binding() &&
+      archived.checkpoint.resolution_cid == Some(claim.lease.resolution_cid) &&
+      archived.checkpoint.resume_intent_id == Some(claim.lease.intent_id) &&
+      archived.checkpoint.resume_intent is Some(intent) &&
+      intent.generation == claim.lease.claim.generation &&
+      intent.claimant == claim.lease.claim.claimant &&
+      submitted.restored_state_original.bind(state => {
+        state.checkpoint_producer_stopped_revision(archived.checkpoint)
+      }) == Some(location.waiting_revision) else {
+      return Err(CustodyLost)
+    }
+    Ok(())
+  })
+}
+
+///|
 fn NativeClientRunRecord::expired_entered_target(
   self : Self,
   checkpoint_cid : String,

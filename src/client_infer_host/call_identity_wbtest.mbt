@@ -193,6 +193,7 @@ fn call_identity_plan(
     100000,
     10000,
     100,
+    include_results=false,
   ).unwrap()
 }
 

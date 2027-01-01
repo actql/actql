@@ -101,8 +101,8 @@ test "original publication reservation refuses foreign Model Scope without settl
   let (foreign, other_ledger, _) = original_observation_test_start(
     run_id="foreign",
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
-  assert_true(fixture_finish(foreign) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(foreign) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 11L, 13L).unwrap()
   let before = @resources.ledger_usage(ledger)
   let other_before = @resources.ledger_usage(other_ledger)

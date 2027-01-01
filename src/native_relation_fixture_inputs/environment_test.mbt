@@ -228,7 +228,7 @@ test "Common constructs baseline run packet without relaxing Source guard" {
   } else {
     (selected[0], selected[1], selected[2])
   }
-  let originals = @host.client_local_product_originals(
+  let originals = @host.client_local_product_finite_originals(
     root, sqlite, crypto, "2026-11-06T00:00:00.000Z", assets,
   ).unwrap()
   let run = originals.iter().find_first(pair => pair.0 == "run.json").unwrap().1
@@ -236,7 +236,7 @@ test "Common constructs baseline run packet without relaxing Source guard" {
     capture_fixture_declaration(),
   )
   assert_true(
-    @host.client_local_product_originals(
+    @host.client_local_product_finite_originals(
       root,
       sqlite,
       crypto,

@@ -207,7 +207,6 @@ priv struct NativeLocalRegisteredEffectTargetInput {
 ///|
 struct NativeLocalRegisteredEffectSourcePorts {
   sources : Array[NativeLocalEffectSiteSource]
-  site : NativeLocalSiteInventory?
   live : () -> Bool
 }
 
@@ -660,7 +659,7 @@ fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   let plan = self.prepare_project_file_effect_plan(
     selected, installations, contracts, max_bytes, values, model_work, capture_recipes,
   )
-  let site = selected.sites.bind(site => selected.site_ports(site, live))
+  let site = selected.sites.bind(_ => selected.site_ports(live))
   self.adopt_effect_work_in_original_read(
     parent,
     input,
@@ -839,7 +838,7 @@ async fn NativeLocalFileEffectWork::capture_effect_source_occurrence(
         access,
         ledger,
         namespace_id,
-        { sources: [source], site: None, live: current, },
+        { sources: [source], live: current, },
         occurrence,
         source,
         stopped,
@@ -1476,25 +1475,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   guard effect_model_lookup_material(self.first.materials) is Ok(lookups) else {
     refuse_model_effect_content("LocalOriginalModelContentUnavailable")
   }
-  if !lookups.is_empty() {
-    let active : NativeValuesWorkStart = FirstValuesStart(original_start)
-    guard operation.registered_effect_original_access(
-        active,
-        policy,
-        self.first.definition,
-      )
-      is Some(base) else {
-      refuse_model_effect_content("LocalOriginalSourceCaptureUnavailable")
-    }
-    self.require_model_lookup_sources_before_read(
-      lookups,
-      files,
-      { base, source: NativeLocalWorkSourceOriginal::SourceFree, },
-      work,
-      active,
-      policy,
-    )
-  }
+  let lookup_read : NativeLiveEffectLookupRead = (
+    operation,
+    policy,
+    FirstValuesStart(original_start),
+  )
+  let lookup_sources = self.prepare_model_lookup_sources(
+    lookups, files, lookup_read,
+  )
   guard self.prepare_first_effect_source_reception(
       run,
       operation,
@@ -1512,7 +1500,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
         }
       },
     )
-    is Some({ started, access: source_access, receive, .. }) else {
+    is Some({ started, receive, .. }) else {
     return accepted
   }
   guard self.scopes is Some(scopes) &&
@@ -1526,17 +1514,13 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     journal,
     run,
     scopes,
-    lookups,
+    lookup_sources,
     work,
     store,
     installation,
     record_bytes,
-    files,
-    FirstEffectLookup(
-      source_access.map(access => {
-        (access, operation, policy, FirstValuesStart(original_start))
-      }),
-    ),
+    lookup_read,
+    FirstEffectLookup,
     connection,
     adoption_cid,
     ports,
@@ -1798,20 +1782,27 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
   guard effect_model_lookup_material(self.first.materials) is Ok(lookups) else {
     refuse_model_effect_content("LocalOriginalModelContentUnavailable")
   }
+  let lookup_read : NativeLiveEffectLookupRead = (operation, policy, start)
+  let lookup_sources = self.prepare_model_lookup_sources(
+    lookups,
+    None,
+    lookup_read,
+  ) catch {
+    NativeLocalFileEffectAcquisitionIssue::SiteRefused(AccountDenied) as failure =>
+      return finish_failed(failure)
+    failure => raise failure
+  }
   let capture_keyed = self.model_content_capture(
     journal,
     run,
     scopes,
-    lookups,
+    lookup_sources,
     work,
     store,
     installation,
     record_bytes,
-    None,
-    ResumedEffectLookup(
-      continuation,
-      reception.access.map(access => (access, operation, policy, start)),
-    ),
+    lookup_read,
+    ResumedEffectLookup(continuation),
     policy.connection,
     policy.host.adoption_cid(),
     ports,

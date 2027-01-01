@@ -44,8 +44,8 @@ fn issuance_finish(issued : ObservationIssuance) -> Unit raise {
 test "managed Model output return waits for the same active output's last borrower" {
   let (active, _) = original_observation_failure_fixture(Ref(0))
   let (foreign, _) = original_observation_failure_fixture(Ref(0))
-  assert_true(fixture_finish(active) is Complete(_, ..))
-  assert_true(fixture_finish(foreign) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(foreign) is Complete(_, ..))
   let managed = acquire_output(active).unwrap()
   let observer = acquire_output(active).unwrap()
   let other = acquire_output(foreign).unwrap()
@@ -70,9 +70,9 @@ test "managed Model output return waits for the same active output's last borrow
 test "complete observation inventory refuses empty duplicate and foreign owners before reservation" {
   let calls = Ref(0)
   let (active, ledger) = original_observation_failure_fixture(calls)
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let (foreign, _) = original_observation_failure_fixture(calls)
-  assert_true(fixture_finish(foreign) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(foreign) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 0L).unwrap()
   let before = @resources.ledger_usage(ledger)
   for owners in [[], [active, active], [active, foreign]] {
@@ -113,7 +113,7 @@ test "common observation issuer includes every adopted slot and retains custody"
     rows="[{\"id\":\"b\",\"text\":\"second\"},{\"id\":\"a\",\"text\":\"first\"}]",
     mixed=true,
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   // One opening step, one step per adopted slot (including failures),
   // and a final acceptance step. One work unit short cannot issue a set.
   let capacity = match
@@ -209,7 +209,7 @@ test "observation issuer refuses unproven captures and substituted owners" {
   invocation_fixture_compiled(structural) |> ignore
   assert_true(fixture_finish(structural) is Complete(_, ..))
   let (active, ledger) = original_observation_failure_fixture(calls)
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 0L).unwrap()
   let before = @resources.ledger_usage(ledger)
   assert_true(
@@ -249,7 +249,7 @@ test "observation issuance has exact workspace work and incremental cancellation
   for mode in ["workspace", "work", "cancel"] {
     let calls = Ref(0)
     let (active, ledger) = original_observation_failure_fixture(calls)
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     let capacity = reserve_original_infer_publication_capacity(
       active,
       if mode == "workspace" {
@@ -313,7 +313,7 @@ test "observation issuance has exact workspace work and incremental cancellation
 test "zero-key common issuance preserves an explicit empty inventory" {
   let calls = Ref(0)
   let (active, _) = original_observation_failure_fixture(calls, rows="[]")
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65536L, 0L).unwrap()
   let issued = start_complete_original_observation_issuance(
     [active],
@@ -339,7 +339,7 @@ test "zero-key saved replay validates its original observation and actual input"
   let calls = Ref(0)
   let (original, _) = original_observation_failure_fixture(calls, rows="[]")
   let bound = original.run_binding.unwrap()
-  assert_true(fixture_finish(original) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(original) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(
     original, 65536L, 0L,
   ).unwrap()
@@ -463,7 +463,7 @@ test "completed slot projection preserves mixed outcomes without another provide
     rows="[{\"id\":\"b\",\"text\":\"second\"},{\"id\":\"a\",\"text\":\"first\"}]",
     mixed=true,
   )
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = match
     reserve_original_infer_publication_capacity(active, 65792L, 0L) {
     Ok(value) => value

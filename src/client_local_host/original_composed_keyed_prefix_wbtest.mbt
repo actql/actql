@@ -1318,8 +1318,11 @@ async fn original_composed_keyed_consumer(
     let combined = @publication_host.prepare_client_effect_source_unit(
       source_originals, 0, retention, 100000, 10000, 100,
     ).unwrap()
-    let producer_unit = @strategy.pin_captured_effect_acquired_unit_results(
-      host, 0, 10,
+    let producer_pins = @strategy.pin_captured_completed_unit_results(
+      @strategy.captured_effect_run_dag(host), 0, 10, 65536,
+    ).unwrap()
+    let producer_unit = @strategy.borrow_captured_effect_acquired_unit_results(
+      host, 0, producer_pins, 10,
     ).unwrap()
     let wire : @execution.RowWireLimits = {
       max_columns: 3,
@@ -1804,6 +1807,7 @@ async fn original_composed_keyed_consumer(
     assert_true(
       @strategy.release_captured_effect_local_unit_inputs(producer_unit),
     )
+    assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
     assert_false(cancel_client_infer_input(input))
     assert_true(cleanup_client_infer_input(input).unwrap())
     let stop_observed = Ref(false)

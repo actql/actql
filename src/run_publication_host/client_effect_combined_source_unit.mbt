@@ -59,9 +59,8 @@ struct ClientEffectCombinedSourceUnit {
 }
 
 ///|
-pub(all) enum ClientEffectSourceUnitCatalog {
-  AcquiredSourceCatalog(ClientEffectCombinedSourceUnit)
-  ImportedSourceCatalog(ClientEffectImportedEvidence)
+pub struct ClientEffectSourceUnitCatalog {
+  priv evidence : ClientEffectImportedEvidence
 }
 
 ///|
@@ -70,41 +69,24 @@ pub fn ClientEffectSourceUnitCatalog::subject(
   prepared : PreparedClientEffectComputation,
   definition : @publication.PublicationContract,
 ) -> (@checked.CheckedProgram, Int32, Int32)? {
-  match self {
-    AcquiredSourceCatalog(value) =>
-      if client_effect_source_unit_inputs_match(
-          value.original,
-          prepared,
-          definition,
-        ) {
-        Some(client_effect_combined_source_unit_catalog_subject(value))
-      } else {
-        None
-      }
-    ImportedSourceCatalog(value) => {
-      guard client_effect_imported_evidence_current(
-          value,
-          prepared,
-          value.custody,
-        ) &&
-        value.direct_sources.all(source => {
-          client_effect_source_unit_inputs_match(
-            source.custody.original,
-            prepared,
-            definition,
-          )
-        }) else {
-        return None
-      }
-      Some(
-        (
-          @checked.effect_program_static_checked_computation(prepared.candidate),
-          value.invocation.unit,
-          value.direct_sources.length(),
-        ),
+  let value = self.evidence
+  guard client_effect_imported_evidence_current(value, prepared, value.custody) &&
+    value.direct_sources.all(source => {
+      client_effect_source_unit_inputs_match(
+        source.custody.original,
+        prepared,
+        definition,
       )
-    }
+    }) else {
+    return None
   }
+  Some(
+    (
+      @checked.effect_program_static_checked_computation(prepared.candidate),
+      value.invocation.unit,
+      value.direct_sources.length(),
+    ),
+  )
 }
 
 ///|
@@ -112,20 +94,14 @@ pub fn ClientEffectSourceUnitCatalog::dependencies_at(
   self : Self,
   index : Int32,
 ) -> Result[Array[(String, String)], ClientEffectAcquiredEvidenceIssue] {
-  match self {
-    AcquiredSourceCatalog(value) =>
-      client_effect_combined_source_unit_catalog_dependencies_at(value, index)
-    ImportedSourceCatalog(value) => {
-      guard value.direct_sources.get(index) is Some(source) &&
-        source.custody.current() else {
-        return Err(Dependency(MissingDependency))
-      }
-      let { original, slot, .. } = source.custody
-      @publication.source_effect_catalog_dependencies(
-        original.source.receipts[slot].evidence,
-      ).map_err(_ => Dependency(MissingDependency))
-    }
+  guard self.evidence.direct_sources.get(index) is Some(source) &&
+    source.custody.current() else {
+    return Err(Dependency(MissingDependency))
   }
+  let { original, slot, .. } = source.custody
+  @publication.source_effect_catalog_dependencies(
+    original.source.receipts[slot].evidence,
+  ).map_err(_ => Dependency(MissingDependency))
 }
 
 ///|
@@ -154,7 +130,7 @@ pub fn prepare_client_effect_combined_source_unit(
   max_depth : Int32,
 ) -> Result[ClientEffectCombinedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
   prepare_client_effect_source_unit_body(
-    client_effect_direct_source_unit_inputs(value),
+    client_effect_direct_sources_unit_inputs(value),
     Some((value.source.invocation, value.source.observation)),
     unit,
     retention,
@@ -162,17 +138,6 @@ pub fn prepare_client_effect_combined_source_unit(
     max_nodes,
     max_depth,
   )
-}
-
-///|
-fn client_effect_direct_source_unit_inputs(
-  value : ClientEffectDirectSourcesPublication,
-) -> ClientEffectSourceUnitInputs {
-  {
-    owner: value.owner,
-    source: value.source.original,
-    run_definition_cid: value.run_definition_cid,
-  }
 }
 
 ///|
@@ -189,7 +154,7 @@ pub fn client_effect_combined_source_unit_construction_geometry(
   ClientEffectAcquiredEvidenceIssue,
 ] {
   measure_client_effect_source_unit(
-    client_effect_direct_source_unit_inputs(value),
+    client_effect_direct_sources_unit_inputs(value),
     unit,
     retention,
     max_bytes,
@@ -508,7 +473,11 @@ pub fn client_effect_combined_source_unit_dependency_bodies(
     ),
   ]
   for part in value.contributions {
-    append_effect_source_contribution_bodies(bodies, source.receipts[part.slot], part)
+    append_effect_source_contribution_bodies(
+      bodies,
+      source.receipts[part.slot],
+      part,
+    )
   }
   bodies
 }
@@ -553,19 +522,6 @@ fn append_effect_source_contribution_bodies(
       ),
     )
   }
-}
-
-///|
-pub fn client_effect_combined_source_unit_catalog_subject(
-  value : ClientEffectCombinedSourceUnit,
-) -> (@checked.CheckedProgram, Int32, Int32) {
-  (
-    @checked.effect_program_static_checked_computation(
-      value.original.owner.candidate,
-    ),
-    value.invocation.unit,
-    value.contributions.length(),
-  )
 }
 
 ///|

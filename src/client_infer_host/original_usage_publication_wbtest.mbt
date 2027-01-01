@@ -16,7 +16,7 @@ test "usage continuation holds same publication through record and pending child
     let (active, ledger, _) = original_observation_test_start(
       provider=original_funded_start_provider(calls),
     )
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     let entered = calls.val
     let capture = acquire_capture(active).unwrap()
     let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
@@ -133,7 +133,7 @@ test "usage continuation holds same publication through record and pending child
 test "usage refusal and stop preserve same child without a capture or resend" {
   for adopted in [false, true] {
     let (active, ledger, _) = original_observation_test_start()
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     let capture = acquire_capture(active).unwrap()
     let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
     let usage = begin_original_infer_usage_publication(
@@ -186,7 +186,7 @@ test "usage None carrier reserves its structural reference before construction e
     let (active, _, _, _, _, _, ledger) = model_resource_park_test_start(
       non_proof_reservations=5,
     )
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     let limits = @resources.ledger_limits(ledger)
     let before = @resources.ledger_usage(ledger)
     let filler = @resources.reserve_capacity(
@@ -240,7 +240,7 @@ test "installed Model publication refuses a short parent after the original call
       provider=original_funded_start_provider(completed_calls),
       spare_publication_slot=true,
     )
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     assert_eq(completed_calls.val, 1)
     let limits = @resources.ledger_limits(ledger)
     let used = @resources.ledger_usage(ledger)
@@ -321,7 +321,7 @@ test "usage continuation admission exact and one short precedes its action const
     let (active, ledger, _) = original_observation_test_start(
       spare_publication_slot=true,
     )
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     let capture = acquire_capture(active).unwrap()
     let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
     let limits = @resources.ledger_limits(ledger)
@@ -362,7 +362,7 @@ test "usage continuation admission exact and one short precedes its action const
 ///|
 test "usage retirement returns original capacity after original Read revocation without a new grant" {
   let (active, ledger, consumer) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capture = acquire_capture(active).unwrap()
   let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
   let value = begin_original_infer_usage_publication(
@@ -389,8 +389,8 @@ test "usage retirement returns original capacity after original Read revocation 
 test "usage observation rejects a foreign original INFER child without retiring either owner" {
   let (first, ledger, _) = original_observation_test_start()
   let (second, other_ledger, _) = original_observation_test_start()
-  assert_true(fixture_finish(first) is Complete(_, ..))
-  assert_true(fixture_finish(second) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(first) is Complete(_, ..))
+  assert_true(finish_original_observation_fixture(second) is Complete(_, ..))
   let capture = acquire_capture(first).unwrap()
   let other_capture = acquire_capture(second).unwrap()
   let capacity = reserve_original_infer_publication_capacity(first, 1L, 1L).unwrap()
@@ -533,7 +533,7 @@ test "usage publication distinguishes exact bytes from one short and zero remain
       source~,
       spare_publication_slot=true,
     )
-    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
     let capture = acquire_capture(active).unwrap()
     let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
     let measured = [0, 1].map(slot => {

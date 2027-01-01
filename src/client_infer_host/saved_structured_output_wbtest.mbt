@@ -86,14 +86,11 @@ fn start_structured_raw_fixture(limits : Limits) -> Execution {
     100000,
     10000,
     100,
+    include_results=false,
   ).unwrap()
-  start(
+  fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    @model.install_async_model_provider("models/fixture").unwrap(),
-    @publication_host.client_infer_plan_graph_request_cid(plan),
+    Physical(@model.install_async_model_provider("models/fixture").unwrap()),
     limits,
     plan=Some(plan),
   ).unwrap()

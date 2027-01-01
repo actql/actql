@@ -588,7 +588,7 @@ pub fn client_effect_imported_direct_source_catalog(
   if value.direct_sources.is_empty() {
     None
   } else {
-    Some(ImportedSourceCatalog(value))
+    Some({ evidence: value, })
   }
 }
 

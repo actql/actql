@@ -7,6 +7,7 @@ priv enum NativeLocalWorkSourceOriginal {
   ResidentSourceRefs(Array[String])
   RegisteredEffectSources(Array[NativeLocalEffectSiteSource])
   RegisteredEffectKeyedSource(NativeLocalSiteReadMetadata)
+  DeclaredEffectLookupSource(String, String)
   ManagedRelationFiles(
     @local.ClientInstalledManagedRun,
     Array[NativeRelationFileQuerySource],
@@ -1300,6 +1301,8 @@ fn authorize_native_local_work_source(
       }
       Ok(())
     }
+    DeclaredEffectLookupSource(connection, resource) =>
+      authorize({ principal, connection, resource, operation: "read", }, None)
     RegisteredEffectKeyedSource(original) =>
       authorize(
         {

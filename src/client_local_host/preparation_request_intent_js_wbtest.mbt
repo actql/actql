@@ -1130,7 +1130,6 @@ fn request_numeric_100000_profile_fixture(
       fail("Original100000 module SerializationGraph")
     Err(ModelGraph(_)) => fail("Original100000 module ModelGraph")
     Err(ModelBinding(_)) => fail("Original100000 module ModelBinding")
-    Err(ModelQuery(_)) => fail("Original100000 module ModelQuery")
     Err(ModelSource(_)) => fail("Original100000 module ModelSource")
     Err(ContentQuery(_)) => fail("Original100000 module ContentQuery")
     Err(ContentSource(_)) => fail("Original100000 module ContentSource")

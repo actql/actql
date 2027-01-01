@@ -227,8 +227,8 @@ test "later independent Values issues the original Result and lends its scope to
   let inputs = @strategy.pin_captured_effect_sources(captured, 2).unwrap()
   let source_member = @strategy.captured_effect_input_at(inputs, 0).unwrap()
   assert_eq(@strategy.captured_effect_input_stage(source_member), 1)
-  let invocation = @publication_host.issue_source_free_captured_client_effect_local_invocation(
-    prepared, inputs, 0, 65536, 4096, 32,
+  let invocation = issue_test_literal_effect_member(
+    captured, prepared, inputs, 0, 65536, 4096, 32,
   ).unwrap()
   let other_owner = @publication_host.prepare_client_effect_computation(
     Unsubmitted,
@@ -240,14 +240,14 @@ test "later independent Values issues the original Result and lends its scope to
     limits,
   ).unwrap()
   assert_true(
-    @publication_host.issue_source_free_captured_client_effect_local_invocation(
-      other_owner, inputs, 0, 65536, 4096, 32,
+    issue_test_literal_effect_member(
+      captured, other_owner, inputs, 0, 65536, 4096, 32,
     )
     is Err(ForeignCapturedInput),
   )
   assert_true(
-    @publication_host.issue_source_free_captured_client_effect_local_invocation(
-      prepared, inputs, 2, 65536, 4096, 32,
+    issue_test_literal_effect_member(
+      captured, prepared, inputs, 2, 65536, 4096, 32,
     )
     is Err(MissingCapturedInput),
   )
@@ -550,4 +550,62 @@ test "source-free Effect configurations share one Run and honor its original man
   assert_eq(usage.attempts, 0)
   assert_eq(usage.held_bytes, 0L)
   assert_eq(usage.reserved_execution_bytes, 0L)
+}
+
+///|
+fn issue_test_literal_effect_member(
+  captured : @strategy.CapturedEffectRunDAG,
+  owner : @publication_host.PreparedClientEffectComputation,
+  inputs : @strategy.CapturedEffectInputs,
+  member_index : Int32,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> Result[
+  @publication_host.ClientEffectLocalInvocation,
+  @publication_host.ClientEffectLocalInvocationIssue,
+] {
+  guard @strategy.captured_effect_inputs_match_captured_run(
+      inputs,
+      @strategy.captured_effect_run_dag(captured),
+    ) &&
+    @strategy.captured_effect_inputs_match_computation(
+      inputs,
+      @publication_host.prepared_client_effect_computation_graph(owner),
+    ) else {
+    return Err(ForeignCapturedInput)
+  }
+  let unit = match
+    @strategy.captured_effect_table_input_at(inputs, member_index) {
+    Some(table) => @strategy.captured_effect_table_input_stage(table)
+    None => {
+      guard @strategy.captured_effect_input_at(inputs, member_index)
+        is Some(result) else {
+        return Err(MissingCapturedInput)
+      }
+      @strategy.captured_effect_input_stage(result)
+    }
+  }
+  match
+    @publication_host.issue_completed_client_effect_unit_evidence(
+      @publication_host.CapturedPreview(
+        owner,
+        inputs,
+        captured,
+        unit,
+        [],
+        None,
+        None,
+      ),
+      private_table_artifact_retention(),
+      bytes,
+      nodes,
+      depth,
+      (_, _) => true,
+    ) {
+    Ok((invocation, None)) => Ok(invocation)
+    Ok((_, Some(_))) => Err(NotSourceFree)
+    Err(Invocation(issue)) => Err(issue)
+    Err(_) => Err(Encoding)
+  }
 }

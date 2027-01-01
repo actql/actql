@@ -149,14 +149,12 @@ test "mixed outcome replay preserves all keys without another model call" {
     new=rows,
   )
   let prepared = fixture_prepared(source~)
-  let replay = start_replay(
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let replay = fixture_start_from_checked_task(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    saved,
+    Replay(saved),
     standard_limits(),
-    call_identity_plan(prepared),
+    plan=Some(fixture_checked_model_plan(occurrence)),
   ).unwrap()
   assert_true(@model.release_verified_model_capture(saved))
   assert_true(!cleanup(original).unwrap())

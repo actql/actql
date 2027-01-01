@@ -554,7 +554,7 @@ fn[I] NativeRegisteredEffectPlan::adopt_work(
     contracts,
     values,
     model_work,
-    inputs.sites.map(ports => (ports, live)),
+    inputs.sites.map(_ => live),
   )
   .map_err(issue => {
     match issue {
@@ -620,7 +620,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
   contracts : @local.ClientInstalledSequenceContracts,
   values : @local.ClientLocalValuesInstallationData?,
   model_work : Array[NativeClientMockModelWork],
-  site : (NativeLocalSiteInventory, () -> Bool)?,
+  live : (() -> Bool)?,
 ) -> Result[NativeRegisteredFileEffectPlan, NativeLocalFileEffectAdoptionIssue] {
   guard physical_equal(inputs.prepared, first.materials.prepared) else {
     return Err(Plan(ForeignOriginal))
@@ -646,7 +646,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     _ => return Err(Plan(ForeignOriginal))
   }
   let catalog = inputs.catalog()
-  let selected_site = site.bind(pair => inputs.site_ports(pair.0, pair.1))
+  let selected_site = live.bind(live => inputs.site_ports(live))
   let prepared = first.materials.prepared
   let (content, content_work) = if self.members.any(selected => {
       selected is Store(_)
@@ -712,14 +712,13 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
 ///|
 fn NativeRegisteredEffectInputs::site_ports(
   self : Self,
-  site : NativeLocalSiteInventory,
   live : () -> Bool,
 ) -> NativeLocalRegisteredEffectSourcePorts? {
   let sources = self.site_rows()
   if sources.is_empty() {
     None
   } else {
-    Some({ sources, site: Some(site), live, })
+    Some({ sources, live, })
   }
 }
 

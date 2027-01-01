@@ -473,7 +473,6 @@ async fn check_whole_source_publication_fixture(
       ModelGraph(_)
       | SerializationGraph(_)
       | ModelBinding(_)
-      | ModelQuery(_)
       | ModelSource(_)
       | ContentQuery(_)
       | ContentSource(_)
