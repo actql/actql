@@ -574,29 +574,30 @@ pub fn NativeLocalJournalCapture::suspend_original_read_for_preparation(
 }
 
 ///|
-pub(all) enum NativeLocalRequestPreparationScopeIssue[ScopeIssue] {
-  SuspendPreparation(NativeLocalAdoptionIssue)
+pub(all) enum NativeLocalRequestPreparationScopeIssue[ReadIssue, ScopeIssue] {
+  SuspendPreparation(ReadIssue)
   EnterPreparation(ScopeIssue)
   LeavePreparation(ScopeIssue)
-  ResumePreparation(NativeLocalAdoptionIssue)
+  ResumePreparation(ReadIssue)
 }
 
 ///|
 /// Borrow the caller's retained execution while the original Read is
 /// suspended. Keep a refused body and a failed physical return separately.
-pub fn[T, BodyIssue, ScopeIssue] NativeLocalJournalCapture::with_original_request_execution(
-  self : Self,
+pub fn[T, BodyIssue, ReadIssue, ScopeIssue] with_original_request_execution(
+  suspend~ : () -> Result[Unit, ReadIssue],
+  resume_read~ : () -> Result[Unit, ReadIssue],
   enter : () -> Result[Unit, ScopeIssue],
   prepare : () -> Result[T, BodyIssue],
   leave : () -> Result[Unit, ScopeIssue],
 ) -> Result[
   (
     Result[T, BodyIssue],
-    Result[Unit, NativeLocalRequestPreparationScopeIssue[ScopeIssue]],
+    Result[Unit, NativeLocalRequestPreparationScopeIssue[ReadIssue, ScopeIssue]],
   ),
-  NativeLocalRequestPreparationScopeIssue[ScopeIssue],
+  NativeLocalRequestPreparationScopeIssue[ReadIssue, ScopeIssue],
 ] {
-  if self.suspend_original_read_for_preparation() is Err(issue) {
+  if suspend() is Err(issue) {
     return Err(SuspendPreparation(issue))
   }
   if enter() is Err(issue) {
@@ -605,11 +606,7 @@ pub fn[T, BodyIssue, ScopeIssue] NativeLocalJournalCapture::with_original_reques
   let prepared = prepare()
   let returned = leave()
     .map_err(issue => LeavePreparation(issue))
-    .bind(_ => {
-      self
-      .resume_original_read_after_preparation()
-      .map_err(issue => ResumePreparation(issue))
-    })
+    .bind(_ => resume_read().map_err(issue => ResumePreparation(issue)))
   Ok((prepared, returned))
 }
 

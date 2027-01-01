@@ -771,8 +771,9 @@ fn[T] InstalledLocalSubmission::with_request_preparation(
   journal : @installed_host.NativeLocalJournalCapture,
   prepare : () -> Result[T, InstalledLocalSubmissionIssue],
 ) -> Result[T, InstalledLocalSubmissionIssue] {
-  journal
-  .with_original_request_execution(
+  @installed_host.with_original_request_execution(
+    suspend=() => journal.suspend_original_read_for_preparation(),
+    resume_read=() => journal.resume_original_read_after_preparation(),
     () => self.scope.enter().map(_ => self.entered = true),
     prepare,
     () => self.scope.leave().map(_ => self.entered = false),
@@ -802,6 +803,7 @@ fn[T] InstalledLocalSubmission::with_request_preparation(
 ///|
 fn installed_local_request_preparation_scope_issue(
   issue : @installed_host.NativeLocalRequestPreparationScopeIssue[
+    @installed_host.NativeLocalAdoptionIssue,
     @installed_arena.InstalledLocalRequestScopeIssue,
   ],
 ) -> InstalledLocalSubmissionIssue {

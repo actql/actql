@@ -665,6 +665,8 @@ pub fn verify_saved_effect_request_value_policies(@program_check.EffectComputati
 
 pub async fn[Failure] watch_original_local_run_status(NativeLocalStatusWatchPorts[Failure], @actql/actql/run_publication.RunWaitUntil, watch? : Bool, since? : Int64?, timing? : (() -> Int64, Int64)?, limits? : @actql/actql/run_publication.CommittedPublicationLimits) -> Result[NativeLocalStatusWatchSample, NativeLocalStatusWatchIssue[Failure]] noraise
 
+pub fn[T, BodyIssue, ReadIssue, ScopeIssue] with_original_request_execution(suspend~ : () -> Result[Unit, ReadIssue], resume_read~ : () -> Result[Unit, ReadIssue], () -> Result[Unit, ScopeIssue], () -> Result[T, BodyIssue], () -> Result[Unit, ScopeIssue]) -> Result[(Result[T, BodyIssue], Result[Unit, NativeLocalRequestPreparationScopeIssue[ReadIssue, ScopeIssue]]), NativeLocalRequestPreparationScopeIssue[ReadIssue, ScopeIssue]]
+
 // Errors
 pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectSaveCancelled(NativeLocalPublisherBinding)
@@ -2699,8 +2701,8 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
   clock : () -> String
   enter_request : () -> Result[Unit, ScopeIssue]
   leave_request : () -> Result[Unit, ScopeIssue]
-  request_scope_error : (NativeLocalRequestPreparationScopeIssue[ScopeIssue]) -> Error
-  request_body_error : (Error, Result[Unit, NativeLocalRequestPreparationScopeIssue[ScopeIssue]]) -> Error
+  request_scope_error : (NativeLocalRequestPreparationScopeIssue[NativeLocalAdoptionIssue, ScopeIssue]) -> Error
+  request_body_error : (Error, Result[Unit, NativeLocalRequestPreparationScopeIssue[NativeLocalAdoptionIssue, ScopeIssue]]) -> Error
   report_proposal : (NativeLocalEffectProposalIssue) -> Unit
   report_target : (NativeLocalFileEffectTargetIssue) -> Unit
 }
@@ -3535,7 +3537,6 @@ pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(Self, asy
 pub async fn[T] NativeLocalJournalCapture::with_original_installation_read(Self, async (NativeLocalHostConnection) -> T noraise) -> Result[T, NativeLocalAdoptionIssue] noraise
 pub fn[T] NativeLocalJournalCapture::with_original_read(Self, (NativeLocalHostConnection) -> T, resume_result? : NativeLocalReadPolicyBinding?, transfer? : NativeLocalReadTransfer?, retained_metadata? : NativeLocalReadMetadata) -> Result[T, NativeLocalAdoptionIssue]
 pub async fn[T] NativeLocalJournalCapture::with_original_read_async(Self, async (NativeLocalHostConnection) -> T noraise, retained_metadata? : NativeLocalReadMetadata) -> Result[T, NativeLocalAdoptionIssue] noraise
-pub fn[T, BodyIssue, ScopeIssue] NativeLocalJournalCapture::with_original_request_execution(Self, () -> Result[Unit, ScopeIssue], () -> Result[T, BodyIssue], () -> Result[Unit, ScopeIssue]) -> Result[(Result[T, BodyIssue], Result[Unit, NativeLocalRequestPreparationScopeIssue[ScopeIssue]]), NativeLocalRequestPreparationScopeIssue[ScopeIssue]]
 pub async fn NativeLocalJournalCapture::yield_before_configured_checkpoint_selection(Self, async () -> Bool noraise) -> Result[Unit, NativeLocalAdoptionIssue] noraise
 
 pub(all) enum NativeLocalJournalCaptureIssue {
@@ -4212,11 +4213,11 @@ pub struct NativeLocalRequestLookupRead {
   refusal : NativeLocalSavedPreparationRefusal?
 }
 
-pub(all) enum NativeLocalRequestPreparationScopeIssue[ScopeIssue] {
-  SuspendPreparation(NativeLocalAdoptionIssue)
+pub(all) enum NativeLocalRequestPreparationScopeIssue[ReadIssue, ScopeIssue] {
+  SuspendPreparation(ReadIssue)
   EnterPreparation(ScopeIssue)
   LeavePreparation(ScopeIssue)
-  ResumePreparation(NativeLocalAdoptionIssue)
+  ResumePreparation(ReadIssue)
 }
 
 pub struct NativeLocalRequestSourceReaders {

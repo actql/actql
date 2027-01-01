@@ -154,10 +154,21 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
   clock : () -> String
   enter_request : () -> Result[Unit, ScopeIssue]
   leave_request : () -> Result[Unit, ScopeIssue]
-  request_scope_error : (NativeLocalRequestPreparationScopeIssue[ScopeIssue]) -> Error
+  request_scope_error : (
+    NativeLocalRequestPreparationScopeIssue[
+      NativeLocalAdoptionIssue,
+      ScopeIssue,
+    ],
+  ) -> Error
   request_body_error : (
     Error,
-    Result[Unit, NativeLocalRequestPreparationScopeIssue[ScopeIssue]],
+    Result[
+      Unit,
+      NativeLocalRequestPreparationScopeIssue[
+        NativeLocalAdoptionIssue,
+        ScopeIssue,
+      ],
+    ],
   ) -> Error
   report_proposal : (NativeLocalEffectProposalIssue) -> Unit
   report_target : (NativeLocalFileEffectTargetIssue) -> Unit
@@ -462,7 +473,9 @@ fn[T, ScopeIssue] NativeLocalFileEffectPorts::with_request(
   prepare : () -> T raise Error,
 ) -> T raise Error {
   let (prepared, returned) = match
-    journal.with_original_request_execution(
+    with_original_request_execution(
+      suspend=() => journal.suspend_original_read_for_preparation(),
+      resume_read=() => journal.resume_original_read_after_preparation(),
       self.enter_request,
       () => Ok(prepare()) catch { issue => Err(issue) },
       self.leave_request,

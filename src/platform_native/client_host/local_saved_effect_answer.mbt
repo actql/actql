@@ -127,13 +127,13 @@ fn[T] NativeLocalSavedEffectAnswer::in_business(
     }
   }
   let (result, returned) = require_saved_effect_answer(
-    journal
-    .with_original_request_execution(
+    with_original_request_execution(
+      suspend=() => journal.suspend_original_read_for_preparation(),
+      resume_read=() => journal.resume_original_read_after_preparation(),
       () => self.scope.enter(),
       () => Ok(perform()) catch { issue => Err(issue) },
       () => self.scope.leave(),
-    )
-    .map_err(scope_issue),
+    ).map_err(scope_issue),
   )
   match result {
     Ok(value) => {

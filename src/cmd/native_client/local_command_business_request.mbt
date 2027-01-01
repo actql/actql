@@ -80,39 +80,50 @@ fn[T] LocalCommandPreparationOriginal::with_business_request_read(
     !self.closed else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  command_preparation_result(
-    boundary.suspend(self),
-    stage=Some("request-suspend"),
-  )
-  business.active = true
-  command_preparation_result(
-    host
-    .enter_domain_retained_execution(execution)
-    .map_err(issue => CommandRetainedExecution(issue)),
-    stage=Some("request-enter"),
-  )
-  // Keep only the parent's scalar history across its callback.
-  let observation = if self.extent_diagnostics {
-    business.request_parent.map(parent => {
-      (parent, @local_values.request_preparation_work_calls(parent))
-    })
-  } else {
-    None
+  let (prepared, returned) = match
+    @local_host.with_original_request_execution(
+      suspend=() => boundary.suspend(self),
+      resume_read=() => boundary.resume_read(self),
+      () => {
+        business.active = true
+        host.enter_domain_retained_execution(execution)
+      },
+      () => {
+        // Keep only the parent's scalar history across its callback.
+        let observation = if self.extent_diagnostics {
+          business.request_parent.map(parent => {
+            (parent, @local_values.request_preparation_work_calls(parent))
+          })
+        } else {
+          None
+        }
+        let prepared = Ok(callback()) catch {
+          ClientStop(message) => Err(message)
+        }
+        if observation is Some((parent, before)) {
+          record_request_work_delta(
+            before,
+            @local_values.request_preparation_work_calls(parent),
+          )
+        }
+        prepared
+      },
+      () => {
+        host
+        .leave_domain_retained_execution(execution)
+        .map(_ => business.active = false)
+      },
+    ) {
+    Ok(result) => result
+    Err(issue) =>
+      command_preparation_result(
+        Err(local_command_request_scope_issue(issue, cause => cause)),
+        stage=Some(local_request_scope_stage(issue)),
+      )
   }
-  let prepared = Ok(callback()) catch { ClientStop(message) => Err(message) }
-  if observation is Some((parent, before)) {
-    record_request_work_delta(
-      before,
-      @local_values.request_preparation_work_calls(parent),
-    )
-  }
-  let returned = host
-    .leave_domain_retained_execution(execution)
-    .map_err(issue => CommandRetainedExecution(issue))
-    .bind(_ => {
-      business.active = false
-      boundary.resume_read(self)
-    })
+  let returned = returned.map_err(issue => {
+    local_command_request_scope_issue(issue, cause => cause)
+  })
   match prepared {
     Err(message) => {
       self.retain_primary(CommandApplication(message))
@@ -129,14 +140,29 @@ fn[T] LocalCommandPreparationOriginal::with_business_request_read(
 }
 
 ///|
-fn local_original_request_preparation_issue(
+fn[ReadIssue, ScopeIssue] local_request_scope_stage(
   issue : @local_host.NativeLocalRequestPreparationScopeIssue[
+    ReadIssue,
+    ScopeIssue,
+  ],
+) -> String {
+  match issue {
+    SuspendPreparation(_) => "request-suspend"
+    EnterPreparation(_) => "request-enter"
+    LeavePreparation(_) | ResumePreparation(_) => "request-return"
+  }
+}
+
+///|
+fn[ReadIssue] local_command_request_scope_issue(
+  issue : @local_host.NativeLocalRequestPreparationScopeIssue[
+    ReadIssue,
     @initial_arena.InstalledArenaRetainedExecutionIssue,
   ],
+  read_issue : (ReadIssue) -> LocalCommandPreparationIssue,
 ) -> LocalCommandPreparationIssue {
   match issue {
-    SuspendPreparation(cause) | ResumePreparation(cause) =>
-      CommandAdoption(cause)
+    SuspendPreparation(cause) | ResumePreparation(cause) => read_issue(cause)
     EnterPreparation(cause) | LeavePreparation(cause) =>
       CommandRetainedExecution(cause)
   }

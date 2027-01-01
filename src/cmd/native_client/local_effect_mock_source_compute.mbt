@@ -59,14 +59,13 @@ fn LocalCommandPreparationOriginal::borrow_file_effect_ports(
       .map(_ => business.active = false)
     },
     request_scope_error: issue => {
-      let stage = match issue {
-        SuspendPreparation(_) => "request-suspend"
-        EnterPreparation(_) => "request-enter"
-        LeavePreparation(_) | ResumePreparation(_) => "request-return"
-      }
       command_preparation_result(
-        Err(local_original_request_preparation_issue(issue)),
-        stage=Some(stage),
+        Err(
+          local_command_request_scope_issue(issue, cause => {
+            CommandAdoption(cause)
+          }),
+        ),
+        stage=Some(local_request_scope_stage(issue)),
       ) catch {
         ClientStop(_) as error => error
       }
@@ -80,7 +79,9 @@ fn LocalCommandPreparationOriginal::borrow_file_effect_ports(
           self.retain_primary(CommandApplication(message))
           if returned is Err(failure) {
             self.retain_primary(
-              local_original_request_preparation_issue(failure),
+              local_command_request_scope_issue(failure, cause => {
+                CommandAdoption(cause)
+              }),
             )
           }
           error
