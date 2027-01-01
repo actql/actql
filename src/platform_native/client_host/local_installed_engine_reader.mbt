@@ -80,29 +80,10 @@ fn installed_engine_reader(
       task : @resident.ResidentSourceAcquisitionTask,
     ) => task.acquire_cooperative())
     let receive = (settings.source_engine.query_receive)(settings.compute)
-    let prepare = fn(
-      index,
-      requirement,
-      protocols,
-      bodies,
-      fragment,
-    ) raise LocalFilePreparationStop {
-      port.prepare_query(
-        binding,
-        index,
-        requirement,
-        protocols,
-        bodies,
-        fragment,
-        receive,
-        site.read,
-      )
-    }
     {
       max_rows: receive.max_rows(),
       scratch_bytes: binding.memory_bytes,
-      effect: Some(prepare),
-      query: (_, _, index, requirement, protocols, bodies, fragment) => {
+      query: (task, requirement, protocols, bodies, fragment) => {
         // Recovery keeps the already checked Query envelope. The saved
         // receipt funds the receiver and never admits a new physical read.
         if port.physical is None {
@@ -112,36 +93,38 @@ fn installed_engine_reader(
             is Some(capacity) else {
             raise FilePreparationStop(Capacity)
           }
-          return ({ input: RestoredQuery(capacity), }, capacity, 0L, 0L, None)
+          return PlannedRestoredQuery(capacity)
         }
-        let (capacity, input, demand) = prepare(
-          index, requirement, protocols, bodies, fragment,
+        guard fragment is Some(fragment) else {
+          raise FilePreparationStop(MissingQueryContracts)
+        }
+        let decision = port.plan_query(
+          binding, requirement, protocols, bodies, receive,
         )
-        (
-          { input: BorrowInput(input), },
-          capacity,
-          0L,
-          demand.scratch_bytes,
-          Some(demand),
-        )
+        PlannedResidentQuery({
+          port,
+          decision,
+          planning: binding.acquisition_planning,
+          receive,
+          task,
+          fragment,
+          read: site.read,
+        })
       },
       whole: (prepared, source, contracts, serialization, input_only) => {
-        let physical = port.physical.map(open => {
-          native_local_file_preparation_result(open())
-        })
-        let (input, bytes, demand) = native_local_file_preparation_result(
-          prepare_resident_whole_input(
-            prepared,
-            settings,
-            binding,
-            physical,
-            source,
-            contracts,
-            serialization~,
-            input_only~,
+        PlannedResidentWhole(
+          native_local_file_preparation_result(
+            prepare_resident_whole_plan(
+              prepared,
+              port,
+              binding,
+              source,
+              contracts,
+              serialization~,
+              input_only~,
+            ),
           ),
         )
-        (input, bytes, demand.scratch_bytes, Some(demand))
       },
     }
   }

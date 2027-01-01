@@ -815,12 +815,12 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   let ordinary = NativeLocalFileRun::new()
     .input_catalog(None, sites, Some(overlapping))
     .request_readers(_ => _ => panic())
-  let reader = ordinary.select(
-    source_policy_subject(prepared),
-    view.source_ref,
-    view.view_cid,
-  )
-  assert_true(reader.effect is None)
+  let subject = source_policy_subject(prepared)
+  let input = ordinary
+    .select_original_input(subject, view.source_ref, view.view_cid)
+    .unwrap()
+  assert_true((ordinary.engine)(input) is None)
+  let reader = ordinary.select(subject, view.source_ref, view.view_cid)
   assert_eq(reader.scratch_bytes, 1000L)
   let original_environment = source_policy_environment(declaration~)
   let (empty_environment, empty_origin) = request

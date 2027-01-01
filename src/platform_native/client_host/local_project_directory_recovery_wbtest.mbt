@@ -261,9 +261,10 @@ async test "Project Model start and recovery keep File and HTTP originals beside
     relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
   )
   let protocols = @rows.admit_row_acquisition_contracts(bodies.0, bodies.1).unwrap()
-  let (row, _, _, _, _) = (reader.query)(
-    http_owner, 1, 0, requirement, protocols, bodies, fragment,
-  )
+  let query = (reader.query)(0, requirement, protocols, bodies, fragment)
+  guard query is PlannedRowQuery(row, _, _, _) else {
+    fail("the saved HTTP Query must borrow its row decision")
+  }
   guard row.input is ReadRows({ site: None, acquisition, source_ref, .. }) else {
     fail("the saved Query receiver must keep no physical Site")
   }
@@ -271,18 +272,15 @@ async test "Project Model start and recovery keep File and HTTP originals beside
   assert_true(
     physical_equal(@rows.row_acquisition_requirement(acquisition), requirement),
   )
-  let (snapshot, _, _, _) = (reader.whole)(
-    http_owner,
-    source,
-    contracts,
-    None,
-    true,
-  ) catch {
+  let snapshot = (reader.whole)(http_owner, source, contracts, None, true) catch {
     _ => fail("the saved input must retain the original Whole capacity")
   }
-  assert_true(snapshot.read is None)
-  assert_eq(snapshot.source_ref, facts.source_ref)
-  assert_eq(snapshot.contract_cid, facts.source_contract_cid)
+  guard snapshot is PlannedRowWhole(row_snapshot, _, _) else {
+    fail("the saved Whole source must borrow its row decision")
+  }
+  assert_true(row_snapshot.read is None)
+  assert_eq(row_snapshot.source_ref, facts.source_ref)
+  assert_eq(row_snapshot.contract_cid, facts.source_contract_cid)
   let unavailable = try {
     ignore((reader.whole)(http_owner, source, contracts, None, false))
     false

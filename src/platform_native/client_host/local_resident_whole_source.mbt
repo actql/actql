@@ -146,23 +146,56 @@ fn resident_whole_source_physical(
 }
 
 ///|
-fn prepare_resident_whole_input(
+priv struct NativeLocalRegisteredWholePlan {
+  port : NativeRegisteredInput
+  binding : NativeLocalResidentSourceBinding
+  input : NativeRelationFileWholeSource
+  contracts : @local.ClientInstalledSequenceContracts
+  width : Int32
+  transfer_bytes : Int64
+  demand : @resident.ResidentSourceInstallationDemand
+}
+
+///|
+fn NativeLocalRegisteredWholePlan::bind(
+  self : Self,
+) -> Result[NativeRelationFileWholeSource, NativeLocalFilePreparationIssue] {
+  guard self.port.physical is Some(open) else { return Ok(self.input) }
+  let (physical, root) = match open() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (_, fragment, _) = @local.installed_sequence_bodies(self.contracts)
+  guard fragment is Some(fragment) else { return Err(MissingQueryContracts) }
+  let settings = self.port.original.settings
+  let acquisition = @local.installed_whole_source_acquisition(
+    self.input.capacity,
+  )
+  let binding : NativeLocalResidentWholeSource = {
+    source: self.binding.physical_source(settings, physical, root, fragment),
+    transport: settings.compute.whole_transport(
+      @rows.row_input_acquisition_limits(acquisition).max_rows,
+      self.transfer_bytes,
+      self.width,
+    ),
+  }
+  let site = installed_engine_source(self.binding, input => {
+    binding.read(self.input.capacity, input)
+  })
+  Ok({ ..self.input, read: Some(site.read), })
+}
+
+///|
+fn prepare_resident_whole_plan(
   prepared : @host.PreparedClientProgram,
-  settings : NativeLocalResidentSourceSettings,
+  port : NativeRegisteredInput,
   source : NativeLocalResidentSourceBinding,
-  physical : (@resident.ResidentSourcePhysical, String)?,
   original : @sourceviews.SourceAcquisition,
   contracts : @local.ClientInstalledSequenceContracts,
-  input_only~ : Bool = false,
-  serialization~ : @host.ClientSerializationPlanGraph? = None,
-) -> Result[
-  (
-    NativeRelationFileWholeSource,
-    Int64,
-    @resident.ResidentSourceInstallationDemand,
-  ),
-  NativeLocalFilePreparationIssue,
-] {
+  input_only~ : Bool,
+  serialization~ : @host.ClientSerializationPlanGraph?,
+) -> Result[NativeLocalRegisteredWholePlan, NativeLocalFilePreparationIssue] {
+  let settings = port.original.settings
   let limits = settings.compute.whole_input_limits(
     settings.ledger.transfer_bytes,
   )
@@ -185,50 +218,31 @@ fn prepare_resident_whole_input(
     @rows.row_input_acquisition_schema(acquisition),
   )
   guard width > 0 else { return Err(Capacity) }
-  let read : NativeLocalSiteRead? = match physical {
-    Some((physical, root)) => {
-      let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
-      guard fragment is Some(fragment) else {
-        return Err(MissingQueryContracts)
-      }
-      let binding : NativeLocalResidentWholeSource = {
-        source: source.physical_source(settings, physical, root, fragment),
-        transport: settings.compute.whole_transport(
-          @rows.row_input_acquisition_limits(acquisition).max_rows,
-          limits.transfer_bytes,
-          width,
-        ),
-      }
-      let site = installed_engine_source(source, input => {
-        binding.read(capacity, input)
-      })
-      Some(site.read)
-    }
-    None => None
-  }
   let (retained_bytes, execution_bytes) = @local.installed_whole_source_capacity_bytes(
     capacity,
   )
-  Ok(
-    (
-      {
-        source_ref: source.source_ref,
-        contract_cid: source.source_contract_cid,
-        declaration: None,
-        authority: None,
-        capacity,
-        provider: None,
-        read,
-      },
-      limits.transfer_bytes,
-      {
-        source_ref: source.source_ref,
-        source_contract_cid: source.source_contract_cid,
-        limits: settings.ledger,
-        retained_bytes,
-        execution_bytes,
-        scratch_bytes: source.memory_bytes,
-      },
-    ),
-  )
+  Ok({
+    port,
+    binding: source,
+    contracts,
+    width,
+    input: {
+      source_ref: source.source_ref,
+      contract_cid: source.source_contract_cid,
+      declaration: None,
+      authority: None,
+      capacity,
+      provider: None,
+      read: None,
+    },
+    transfer_bytes: limits.transfer_bytes,
+    demand: {
+      source_ref: source.source_ref,
+      source_contract_cid: source.source_contract_cid,
+      limits: settings.ledger,
+      retained_bytes,
+      execution_bytes,
+      scratch_bytes: source.memory_bytes,
+    },
+  })
 }

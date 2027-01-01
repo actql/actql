@@ -317,44 +317,87 @@ type NativeLocalRequestReadPort = (NativeLocalResidentSourceBinding) -> NativeLo
 priv struct NativeLocalSelectedReader {
   max_rows : Int32
   query : (
-    @host.PreparedClientProgram,
-    Int32,
     Int32,
     @planning.QueryRequirement,
     @planning.QueryEvidenceContracts,
     (String, String),
     String?,
-  ) -> (
-    NativeRelationFileQuerySource,
-    @local.ClientInstalledCaptureCapacity,
-    Int64,
-    Int64,
-    @resident.ResidentSourceInstallationDemand?,
-  ) raise LocalFilePreparationStop
+  ) -> NativeLocalPlannedQuery raise LocalFilePreparationStop
   whole : (
     @host.PreparedClientProgram,
     @sourceviews.SourceAcquisition,
     @local.ClientInstalledSequenceContracts,
     @host.ClientSerializationPlanGraph?,
     Bool,
-  ) -> (
-    NativeRelationFileWholeSource,
-    Int64,
-    Int64,
-    @resident.ResidentSourceInstallationDemand?,
-  ) raise LocalFilePreparationStop
-  effect : ((
-    Int32,
-    @planning.QueryRequirement,
-    @planning.QueryEvidenceContracts,
-    (String, String),
-    String?,
-  ) -> (
-    @local.ClientInstalledCaptureCapacity,
-    NativeBorrowedQuery,
-    @resident.ResidentSourceInstallationDemand,
-  ) raise LocalFilePreparationStop)?
+  ) -> NativeLocalPlannedWhole raise LocalFilePreparationStop
   scratch_bytes : Int64
+}
+
+///|
+/// Select the checked Query and keep its quote through the same producer for Pure and
+/// Effect. Only the physical binding opens a registered engine.
+priv enum NativeLocalPlannedQuery {
+  PlannedRowQuery(
+    NativeRelationFileQuerySource,
+    @local.ClientInstalledCaptureCapacity,
+    Int64,
+    Int64,
+  )
+  PlannedResidentQuery(NativeLocalRegisteredQueryPlan)
+  PlannedRestoredQuery(@local.ClientInstalledCaptureCapacity)
+}
+
+///|
+fn NativeLocalPlannedQuery::bind(
+  self : Self,
+) -> (
+  NativeRelationFileQuerySource,
+  @local.ClientInstalledCaptureCapacity,
+  Int64,
+  Int64,
+  @resident.ResidentSourceInstallationDemand?,
+) raise LocalFilePreparationStop {
+  match self {
+    PlannedRowQuery(input, capacity, transfer, scratch) =>
+      (input, capacity, transfer, scratch, None)
+    PlannedResidentQuery(plan) => {
+      let (capacity, input, demand) = plan.bind()
+      (
+        { input: BorrowInput(input), },
+        capacity,
+        0L,
+        demand.scratch_bytes,
+        Some(demand),
+      )
+    }
+    PlannedRestoredQuery(capacity) =>
+      ({ input: RestoredQuery(capacity), }, capacity, 0L, 0L, None)
+  }
+}
+
+///|
+priv enum NativeLocalPlannedWhole {
+  PlannedRowWhole(NativeRelationFileWholeSource, Int64, Int64)
+  PlannedResidentWhole(NativeLocalRegisteredWholePlan)
+}
+
+///|
+fn NativeLocalPlannedWhole::bind(
+  self : Self,
+) -> (
+  NativeRelationFileWholeSource,
+  Int64,
+  Int64,
+  @resident.ResidentSourceInstallationDemand?,
+) raise LocalFilePreparationStop {
+  match self {
+    PlannedRowWhole(input, transfer, scratch) =>
+      (input, transfer, scratch, None)
+    PlannedResidentWhole(plan) => {
+      let input = native_local_file_preparation_result(plan.bind())
+      (input, plan.transfer_bytes, plan.demand.scratch_bytes, Some(plan.demand))
+    }
+  }
 }
 
 ///|
@@ -584,8 +627,7 @@ fn installed_row_reader(
   {
     max_rows: @local.installed_query_max_rows(profile.input_limits, file_page),
     scratch_bytes: profile.execution_bytes,
-    effect: None,
-    query: (_, _, _, requirement, protocols, _, _) => {
+    query: (_, requirement, protocols, _, _) => {
       let declaration = profile.declaration
       let provider_capacity = native_local_file_preparation_result(
         profile.query_capacity().map_err(issue => Authority(issue)),
@@ -619,7 +661,7 @@ fn installed_row_reader(
           )
         None => @local.installed_row_capture_capacity(acquisition)
       }).unwrap_or_else(() => raise FilePreparationStop(Capacity))
-      (
+      PlannedRowQuery(
         {
           input: ReadRows({
             source_ref,
@@ -632,7 +674,6 @@ fn installed_row_reader(
         capacity,
         profile.transfer_bytes,
         profile.execution_bytes,
-        None,
       )
     },
     whole: (prepared, source, contracts, serialization, input_only) => {
@@ -692,7 +733,7 @@ fn installed_row_reader(
         provider: provider_capacity,
         read: reader,
       }
-      (input, profile.transfer_bytes, profile.execution_bytes, None)
+      PlannedRowWhole(input, profile.transfer_bytes, profile.execution_bytes)
     },
   }
 }
@@ -899,32 +940,30 @@ fn NativeRegisteredInput::plan_query(
 }
 
 ///|
-fn NativeRegisteredInput::prepare_query(
+priv struct NativeLocalRegisteredQueryPlan {
+  port : NativeRegisteredInput
+  decision : @native_engine.RegisteredNativeQueryDecision
+  planning : @native_engine.RegisteredNativeQueryPlanning?
+  receive : @native_engine.RegisteredNativeQueryReceive
+  task : Int32
+  fragment : String
+  read : NativeRegisteredRead
+}
+
+///|
+fn NativeLocalRegisteredQueryPlan::bind(
   self : Self,
-  binding : NativeLocalResidentSourceBinding,
-  task : Int32,
-  requirement : @planning.QueryRequirement,
-  protocols : @planning.QueryEvidenceContracts,
-  protocol_bodies : (String, String),
-  fragment : String?,
-  receive : @native_engine.RegisteredNativeQueryReceive,
-  read : NativeRegisteredRead,
 ) -> (
   @local.ClientInstalledCaptureCapacity,
   NativeBorrowedQuery,
   @resident.ResidentSourceInstallationDemand,
 ) raise LocalFilePreparationStop {
-  guard self.physical is Some(open) else {
+  let { port, decision, planning, receive, task, fragment, read, } = self
+  guard port.physical is Some(open) else {
     raise FilePreparationStop(Selection)
   }
-  guard fragment is Some(fragment) else {
-    raise FilePreparationStop(MissingQueryContracts)
-  }
-  let decision = self.plan_query(
-    binding, requirement, protocols, protocol_bodies, receive,
-  )
   let (physical, root) = native_local_file_preparation_result(open())
-  guard self.root is Ok(Some(expected_root)) && root == expected_root else {
+  guard port.root is Ok(Some(expected_root)) && root == expected_root else {
     raise FilePreparationStop(Selection)
   }
   let (capacity, physical, source) = match
@@ -932,10 +971,10 @@ fn NativeRegisteredInput::prepare_query(
     Ok(selection) => selection
     Err(_) => raise FilePreparationStop(Selection)
   }
-  let settings = self.original.settings
+  let settings = port.original.settings
   let installation : NativeLocalResidentSourceInstallation = {
     original: {
-      ..self.original.binding,
+      ..port.original.binding,
       source_ref: source.source_ref,
       source_contract_cid: source.source_contract_cid,
     },
@@ -950,13 +989,7 @@ fn NativeRegisteredInput::prepare_query(
   let amounts = @local.installed_capture_capacity_values(capacity)
   (
     capacity,
-    {
-      original: physical,
-      acquire: read,
-      installation,
-      planning: binding.acquisition_planning,
-      receive,
-    },
+    { original: physical, acquire: read, installation, planning, receive, },
     {
       source_ref: source.source_ref,
       source_contract_cid: source.source_contract_cid,
@@ -998,7 +1031,6 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_query(
 ] {
   let facts = occurrence.facts
   guard (self.engine)(selected) is Some(reader) else { return Ok(None) }
-  guard reader.effect is Some(prepare) else { return Ok(None) }
   guard originals is Some(bodies) else { return Err(ForeignOriginal) }
   guard @host.client_direct_acquisition_binding_at(direct, occurrence.slot)
     is Some(@host.CaptureTask(task)) else {
@@ -1028,7 +1060,13 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_query(
           None
         }
       } else {
-        let original = prepare(task, requirement, protocols, bodies, fragment) catch {
+        let original = try {
+          guard (reader.query)(task, requirement, protocols, bodies, fragment)
+            is PlannedResidentQuery(plan) else {
+            return None
+          }
+          plan.bind()
+        } catch {
           FilePreparationStop(_) => return None
         }
         selection.val = Some(original)
@@ -1111,9 +1149,10 @@ fn collect_native_query_capture_inputs(
         prepared, direct, index, query, contracts, values, fragment, ordered, registered_rows,
       ).map_err(issue => Requirement(issue)),
     )
-    let (input, capacity, transfer, scratch, demand) = (selected.query)(
-      prepared, count, task, requirement, protocols, protocol_bodies, fragment,
+    let planned = (selected.query)(
+      task, requirement, protocols, protocol_bodies, fragment,
     )
+    let (input, capacity, transfer, scratch, demand) = planned.bind()
     if demand is Some(original) {
       resident_demands.push(original)
     }
@@ -1304,7 +1343,7 @@ fn native_local_whole_file_input(
     facts.source_ref,
     facts.source_contract_cid,
   )
-  (selected.whole)(prepared, source, contracts, serialization, input_only)
+  (selected.whole)(prepared, source, contracts, serialization, input_only).bind()
 }
 
 ///|
