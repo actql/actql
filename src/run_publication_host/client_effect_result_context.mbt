@@ -71,32 +71,16 @@ pub fn client_effect_imported_result_evidence_refs(
     Err(issue) => return Err(Context(issue))
   }
   for observed in imported.observations {
-    if !client_effect_local_artifact_matches_inputs(observed.artifact, inputs) {
-      return Err(ForeignOwner)
-    }
-    if client_effect_local_artifact_run_definition_cid(observed.artifact) !=
-      Some(@publication.publication_contract_identity(materials.run_definition)) {
-      return Err(ForeignRun)
-    }
-    if custody is AcquiredUnit(_) {
-      match
-        bind_client_effect_unit_artifact_run_context(
-          owner,
-          inputs,
-          observed.artifact,
-          admission,
-          materials.run_definition,
-          invocation,
-          observation,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-    }
-    // The checked producer must belong to the actual published Run.
-    if client_effect_local_artifact_run_invocation_cid(observed.artifact) !=
-      Some(@publication.publication_contract_identity(invocation)) {
-      return Err(ForeignInvocation)
+    if check_client_effect_imported_producer_run(
+        owner,
+        inputs,
+        observed.artifact,
+        admission,
+        materials.run_definition,
+        invocation,
+        observation,
+      ) is Err(issue) {
+      return Err(issue)
     }
   }
   Ok(
@@ -110,4 +94,36 @@ pub fn client_effect_imported_result_evidence_refs(
       authority,
     ),
   )
+}
+
+///|
+fn check_client_effect_imported_producer_run(
+  owner : PreparedClientEffectComputation,
+  inputs : @strategy.CapturedEffectInputs,
+  artifact : ClientEffectLocalResultArtifact,
+  admission : @publication.RunPublicationAdmission,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  observation : @publication.RunEvidenceValue,
+) -> Result[Unit, ClientEffectLocalResultArtifactIssue] {
+  if !client_effect_local_artifact_matches_inputs(artifact, inputs) {
+    return Err(ForeignOwner)
+  }
+  if client_effect_local_artifact_run_definition_cid(artifact) !=
+    Some(@publication.publication_contract_identity(definition)) {
+    return Err(ForeignRun)
+  }
+  if artifact.custody is AcquiredUnit(_) {
+    if bind_client_effect_unit_artifact_run_context(
+        owner, inputs, artifact, admission, definition, invocation, observation,
+      ) is Err(issue) {
+      return Err(issue)
+    }
+  }
+  // The checked producer must belong to the actual published Run.
+  if client_effect_local_artifact_run_invocation_cid(artifact) !=
+    Some(@publication.publication_contract_identity(invocation)) {
+    return Err(ForeignInvocation)
+  }
+  Ok(())
 }

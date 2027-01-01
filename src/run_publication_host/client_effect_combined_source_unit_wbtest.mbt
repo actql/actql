@@ -3723,24 +3723,23 @@ fn combined_source_unit_completed_fixture(
           )
           is Err(ForeignRun),
         )
-        bind_client_effect_unit_artifact_run_context(
-          prepared,
-          final_inputs,
-          artifact,
-          admission,
-          definition,
-          original.invocation,
-          original.observation,
-        ).unwrap()
-        bind_client_effect_unit_artifact_run_context(
-          prepared,
-          final_inputs,
-          artifact,
-          admission,
-          definition,
-          original.invocation,
-          original.observation,
-        ).unwrap()
+        // Project the early Artifact the same way a final Effect does for an
+        // imported producer, then project it again with the identical Run.
+        for _ in 0..<2 {
+          check_client_effect_imported_producer_run(
+            prepared,
+            final_inputs,
+            artifact,
+            admission,
+            definition,
+            original.invocation,
+            original.observation,
+          ).unwrap()
+          assert_true(
+            artifact.run_invocation is Some(bound) &&
+            physical_equal(bound, original.invocation),
+          )
+        }
         assert_eq(cid, client_effect_local_result_artifact_cid(artifact))
         assert_eq(
           artifact_wire,
@@ -3936,8 +3935,13 @@ fn combined_source_unit_completed_fixture(
           10000,
           100,
         ).unwrap()
+        assert_eq(
+          @publication.publication_contract_identity(copied),
+          @publication.publication_contract_identity(original.invocation),
+        )
+        assert_false(physical_equal(copied, original.invocation))
         assert_true(
-          bind_client_effect_unit_artifact_run_context(
+          check_client_effect_imported_producer_run(
             prepared,
             final_inputs,
             artifact,
@@ -3947,6 +3951,10 @@ fn combined_source_unit_completed_fixture(
             original.observation,
           )
           is Err(ForeignInvocation),
+        )
+        assert_true(
+          artifact.run_invocation is Some(bound) &&
+          physical_equal(bound, original.invocation),
         )
       }
       assert_true(
