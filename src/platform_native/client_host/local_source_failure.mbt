@@ -1288,17 +1288,6 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-          if model_failure is Some(_) &&
-            stopped_effect is Some(_) &&
-            start is ResumedModelValuesStart(_) {
-            guard !execution_unknown &&
-              run.dispatch_reserved &&
-              run.physical_start_claimed &&
-              run.run_observation_originals is Some(_) &&
-              run.publication_policy_originals is Some(_) else {
-              return Err(CustodyLost)
-            }
-          }
           if model_settlement_refusal is Some(refusal) {
             guard !execution_unknown &&
               physical_equal(start.journal(), journal) &&
@@ -1541,6 +1530,14 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                   physical_equal(start.journal, journal) &&
                   run.publication_binding == Some(start.binding) &&
                   start.owner.owns_recorded_model_response(run, observed_at) else {
+                  return Err(CustodyLost)
+                }
+                // Pure and Effect Model admissions retain observation and
+                // policy originals before the physical claim. The resume
+                // owner above authenticates that claim.
+                if model_failure is Some(_) &&
+                  (run.run_observation_originals is None ||
+                  run.publication_policy_originals is None) {
                   return Err(CustodyLost)
                 }
                 match
