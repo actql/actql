@@ -316,14 +316,31 @@ fn task_completion_fixture_managed_relation(
     { max_work: 1000, max_bytes: 1024, max_nodes: 100, max_depth: 10, },
     completed_projection=original,
   ).unwrap()
-  if original is Some(output) {
-    for row in 0..<rows {
-      @execution.append_completed_projection_managed_values(values, output, row).unwrap()
-    }
-  }
   let retention = @execution.prepare_managed_output_retention_port(values, receipt => {
     Some((receipt, (), 64L, () => live.val))
   }).unwrap()
+  if original is Some(output) {
+    for row in 0..<rows {
+      @execution.append_completed_projection_managed_wire(
+        values,
+        output,
+        row,
+        {
+          max_columns: 16,
+          max_order_work: 100,
+          max_bytes: 1024,
+          max_nodes: 100,
+          max_depth: 10,
+        },
+        {
+          max_bytes: 1024,
+          max_nodes: 100,
+          max_depth: 10,
+          max_text_bytes: 1024,
+        },
+      ).unwrap()
+    }
+  }
   let material = @execution.retain_managed_output(
     retention,
     @execution.finish_managed_output_values(values).unwrap(),
@@ -1124,7 +1141,7 @@ test "a pending operand proves its original Result import despite a staged sibli
 ///|
 test "a managed Result uses the same checked loan before and after commit" {
   let program =
-    #|{"version":"actql/0.1","id":"boundary.managed-result-loan","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"rows"}],"results":{"rows":{"from":"rows","fields":["n"]}}},{"id":"receiver","inputs":{"original":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"original","select":["n"],"as":"answer"}],"results":{"rows":{"from":"answer","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"receiver","result":"rows"}}}}
+    #|{"version":"actql/0.1","id":"boundary.managed-result-loan","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"rows"}],"results":{"rows":{"from":"rows","fields":["n"]},"alternate":{"from":"rows","fields":["n"]}}},{"id":"receiver","inputs":{"original":{"result":{"stage":"seed","result":"rows"}},"alternate":{"result":{"stage":"seed","result":"alternate"}}},"steps":[{"from":"original","join":{"kind":"inner","with":"alternate","on":[{"left":"n","right":"n"}],"select":{"n":"left.n"}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"receiver","result":"rows"}}}}
   let graph = task_completion_fixture_graph(program~, stages=2, tasks=Some(2))
   let load = task_completion_fixture_require(task_completion_fixture_url())
   let ledger = @resources.create_ledger({
@@ -1146,19 +1163,21 @@ test "a managed Result uses the same checked loan before and after commit" {
     Ref(true),
     Some(seed),
   )
-  let original = captured_managed_task_input(run, 1, managed).unwrap()
-  let inputs = [@execution.managed_relation_input_binding(original)]
+  let original = captured_managed_task_input(run, 1, managed, input_index=0).unwrap()
+  let alternate = captured_managed_task_input(run, 1, managed, input_index=1).unwrap()
+  let inputs = [original, alternate].map(
+    @execution.managed_relation_input_binding,
+  )
   assert_true(captured_mixed_managed_inputs_match(run, 1, inputs))
-  let active = task_completion_fixture_register(run, 1, inputs, retained=64L)
   let limits : @execution.ValueLimits = {
     max_nodes: 100,
     max_text_bytes: 1024,
     max_depth: 10,
     max_work: 1000,
   }
-  let bridge_view = fn() {
+  let bridge_view = fn(input) {
     let bridge = @execution.prepare_managed_producer_bridge(
-      original, 1, limits, 16, 4096,
+      input, 1, limits, 16, 4096,
     ).unwrap()
     @execution.append_managed_producer_bridge_wire(bridge, "{\"n\":1}", {
       max_bytes: 128,
@@ -1169,22 +1188,46 @@ test "a managed Result uses the same checked loan before and after commit" {
     let read = @execution.finish_managed_producer_bridge(bridge, 16, 4096).unwrap()
     (bridge, read, @execution.producer_read_original_output(read).unwrap())
   }
-  let (bridge, read, lent) = bridge_view()
-  let (sibling, sibling_read, sibling_view) = bridge_view()
-  let operand = @graph.checked_operand_provenance(graph, 1, 0, 0).unwrap()
-  let matches = view => {
-    captured_operand_completion_matches(run, operand, 1, view)
+  let (bridge, read, lent) = bridge_view(original)
+  let (sibling, sibling_read, sibling_view) = bridge_view(alternate)
+  let (replacement, replacement_read, replacement_view) = bridge_view(original)
+  let left = @graph.checked_operand_provenance(graph, 1, 0, 0).unwrap()
+  let right = @graph.checked_operand_provenance(graph, 1, 0, 1).unwrap()
+  let left_edge = left.operand_edge(graph, 1).unwrap()
+  let matches = (port, view) => {
+    captured_operand_completion_matches(run, port, 1, view)
   }
-  assert_false(matches(lent))
+  // A managed candidate can prepare a bridge before activation, but it
+  // has no admitted loan yet and supplies no operand proof.
+  assert_true(captured_operand_state(run, 1, left_edge) is None)
+  assert_false(matches(left, lent))
+  let active = task_completion_fixture_register(run, 1, inputs, retained=64L)
+  assert_true(
+    captured_operand_state(run, 1, left_edge) is Some((_, LoanedRelation(_, _))),
+  )
+  assert_false(matches(left, lent))
   assert_false(
-    retain_captured_managed_result_view(run, active, 0, bridge, sibling_read),
+    retain_captured_managed_result_view(
+      run, active, 0, bridge, replacement_read,
+    ),
+  )
+  assert_false(
+    retain_captured_managed_result_view(run, active, 1, bridge, read),
   )
   assert_true(retain_captured_managed_result_view(run, active, 0, bridge, read))
-  assert_false(
-    retain_captured_managed_result_view(run, active, 0, sibling, sibling_read),
+  assert_true(
+    retain_captured_managed_result_view(run, active, 1, sibling, sibling_read),
   )
-  assert_true(matches(lent))
-  assert_false(matches(sibling_view))
+  assert_false(
+    retain_captured_managed_result_view(
+      run, active, 0, replacement, replacement_read,
+    ),
+  )
+  assert_true(matches(left, lent))
+  assert_true(matches(right, sibling_view))
+  assert_false(matches(left, sibling_view))
+  assert_false(matches(right, lent))
+  assert_false(matches(left, replacement_view))
   ignore(
     task_completion_fixture_managed_relation(
       load,
@@ -1197,8 +1240,14 @@ test "a managed Result uses the same checked loan before and after commit" {
   )
   @execution.close_managed_producer_bridge(bridge)
   @execution.close_managed_producer_bridge(sibling)
-  assert_true(matches(lent))
-  assert_false(matches(sibling_view))
+  @execution.close_managed_producer_bridge(replacement)
+  assert_true(captured_operand_state(run, 1, left_edge) is Some((_, Committed)))
+  assert_true(matches(left, lent))
+  assert_true(matches(right, sibling_view))
+  assert_false(matches(left, sibling_view))
+  assert_false(matches(right, lent))
+  stop_captured_dag(run)
+  assert_false(matches(left, lent))
   assert_true(retire_captured_task_outputs(run))
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
