@@ -396,12 +396,16 @@ test "independent Model tasks share the same checked Lookup occurrence" {
   let first_ports = client_infer_direct_source_ports(first, direct).unwrap()
   let second_ports = client_infer_direct_source_ports(second, direct).unwrap()
   assert_eq(
-    client_infer_keyed_receiving_input(first, shared, first_ports),
-    Some("remote"),
+    client_infer_keyed_receiving_inputs(first, shared, first_ports).map(receivers => {
+      receivers.map(receiver => receiver.name())
+    }),
+    Some(["remote"]),
   )
   assert_eq(
-    client_infer_keyed_receiving_input(second, shared, second_ports),
-    Some("remote"),
+    client_infer_keyed_receiving_inputs(second, shared, second_ports).map(receivers => {
+      receivers.map(receiver => receiver.name())
+    }),
+    Some(["remote"]),
   )
   let (elsewhere, first_lookup, _) = client_keyed_plan_test_inputs(
     plural=true,
@@ -1088,15 +1092,17 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
   let ports = client_infer_direct_source_ports(occurrence, direct).unwrap()
   assert_eq(ports, [(0, "received")])
   assert_eq(
-    client_infer_keyed_receiving_input(occurrence, keyed, ports),
-    Some("received"),
+    client_infer_keyed_receiving_inputs(occurrence, keyed, ports).map(receivers => {
+      receivers.map(receiver => receiver.name())
+    }),
+    Some(["received"]),
   )
   let (_, foreign, _) = client_keyed_plan_test_inputs()
   assert_false(
     client_infer_occurrence_matches_keyed_source(occurrence, foreign),
   )
   assert_true(
-    client_infer_keyed_receiving_input(occurrence, foreign, ports) is None,
+    client_infer_keyed_receiving_inputs(occurrence, foreign, ports) is None,
   )
   assert_true(
     prepared_client_infer_graph_measurement_storage(
@@ -1262,12 +1268,14 @@ test "Lookup evidence follows the reached Result alias through direct and projec
     let ports = client_infer_direct_source_ports(occurrence, direct).unwrap()
     assert_eq(ports, [(0, name)])
     assert_eq(
-      client_infer_keyed_receiving_input(occurrence, keyed, ports),
-      Some(name),
+      client_infer_keyed_receiving_inputs(occurrence, keyed, ports).map(receivers => {
+        receivers.map(receiver => receiver.name())
+      }),
+      Some([name]),
     )
     guard occurrence.input.provenance.result_imports() is [observed] &&
-      client_infer_checked_source_receiver(occurrence, keyed.check)
-      is Some(ImportedResult(selected)) else {
+      client_infer_checked_source_receivers(occurrence, keyed.check)
+      is Some([ImportedResult(selected)]) else {
       fail("expected the actual checked Result edge for this Model")
     }
     assert_true(physical_equal(selected, observed.interface))

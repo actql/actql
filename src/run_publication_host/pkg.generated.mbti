@@ -2310,8 +2310,6 @@ pub fn client_serialization_generation_recovery_bindings(ClientSerializationGene
 
 pub fn client_serialization_generation_reference_for(ClientSerializationGeneration, ClientCompiledRun) -> String?
 
-pub fn client_serialization_generation_saved_scope_for(ClientSerializationGeneration, ClientCompiledRun, ClientInferPlanGraph) -> ClientInferSavedCallScope?
-
 pub fn client_serialization_generation_source_observations_for(ClientSerializationGeneration, ClientCompiledRun) -> Array[(String, @run_publication.ModelSourceObservation)]?
 
 pub fn client_serialization_input_rows(ClientSerializationInput) -> Int32
@@ -2329,8 +2327,6 @@ pub fn client_serialization_plan_matches_program(ClientSerializationPlanGraph, P
 pub fn client_serialization_plan_upstream_input(ClientSerializationPlanGraph, PreparedClientProgram, Int32) -> (Int32, @pipeline_typing.Target, Int32?)?
 
 pub fn client_serialization_plan_upstream_inputs(ClientSerializationPlanGraph, PreparedClientProgram) -> Iter[(Int32, (Int32, @pipeline_typing.Target, Int32?))]?
-
-pub fn client_serialization_recovery_matches_infer(ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferOccurrence, @run_publication.BoundContentGeneration) -> Bool
 
 pub fn client_serialization_relation_producer(@physical_strategy.CheckedDAG, Int32, @lowering_relation.PreparedSerialization) -> (Int32, Int32)?
 
@@ -2808,9 +2804,7 @@ pub fn install_client_retained_input_owner_current((String, String, String) -> B
 
 pub fn issue_acquired_client_effect_local_invocation(PreparedClientEffectComputation, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, Int32, Int32, Int32, unit? : Int32) -> Result[ClientLocalUnitInvocation[PreparedClientEffectComputation], ClientEffectLocalInvocationIssue]
 
-pub fn issue_acquired_client_effect_local_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectAcquiredEvidence, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
-
-pub fn issue_acquired_client_effect_unit_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectAcquiredEvidence, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
+pub fn issue_acquired_client_effect_local_result_artifact(PreparedClientEffectComputation, ClientEffectLocalArtifactCustody, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectAcquiredEvidence, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
 pub fn issue_bound_client_effect_run_originals(ClientEffectAllowedRun, String, String, String, String, ClientEffectNormalization, ClientRequestIdentity, before_body~ : (String, Int32, Int32, Int32) -> Bool) -> Result[(@run_publication.PublicationContract, PreparedClientEffectRun, ClientEffectIssuedNormalizationMaterials), ClientEffectRunOriginalsIssue]
 
@@ -3851,8 +3845,6 @@ pub fn read_client_worker_resource_original(Bytes) -> Result[@physical_resources
 pub fn read_expired_client_model_answer_binding(ClientCheckpointJournalRecord, Bytes, Bytes, @checkpoint_runtime.WireLimits, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (ClientModelCapturedInputReceipt, Bytes) -> Result[Bytes, ClientCheckpointJournalIssue]) -> Result[@checkpoint_runtime.ModelCheckpointBinding, ClientCheckpointJournalIssue]
 
 pub fn[E] read_named_client_saved_submission(String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], (ClientSubmittedJournalEncoding) -> Result[Unit, E], E, before_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientSavedSubmissionSnapshot?, E]
-
-pub fn readmit_client_serialization_generation(ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferSavedCallScope, @run_publication.BoundContentGeneration) -> Result[ClientSerializationGeneration, ClientSerializationGenerationIssue]
 
 pub fn readmit_client_serialization_generation_evidence(ClientCompiledRun, @run_publication.PublicationContract, String, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.StoredGeneratedContentReference, @value_admission.CheckedValue) -> Result[@run_publication.BoundContentGeneration, ClientSerializationGenerationIssue]
 
@@ -5272,7 +5264,10 @@ pub fn ClientEffectLedgerProgress::history(Self, String) -> Array[@effect_applic
 pub fn ClientEffectLedgerProgress::response_pending(Self, @effect_application.EffectLedgerEntry) -> Bool
 pub fn ClientEffectLedgerProgress::witness(Self, ClientRequestIdentity, @run_publication.PublicationContract, ClientCheckpointJournalRecord) -> ClientJournalPhysicalRow?
 
-type ClientEffectLocalArtifactCustody
+pub(all) enum ClientEffectLocalArtifactCustody {
+  EffectInputs(@physical_strategy_host.CapturedEffectInputs)
+  AcquiredUnit(@physical_strategy_host.CapturedEffectLocalUnitInputs)
+}
 
 type ClientEffectLocalIdentity
 
@@ -6233,7 +6228,7 @@ pub struct ClientInferComposedSources {
   inputs : Map[Int32, ClientInferSourceInput]
   ports : Array[(Int32, String)]
   observation_ports : Array[(Int32, String)]
-  keyed : (String, ClientKeyedLookupObservation, @run_publication.ModelSourceObservation)?
+  keyed : (Array[ClientInferSourceReceiver], ClientKeyedLookupObservation, @run_publication.ModelSourceObservation)?
 }
 
 pub(all) enum ClientInferDependencyEdge {
@@ -6406,6 +6401,8 @@ pub(all) struct ClientInferSourceReceipt {
   logical : @run_publication.RunEvidenceValue
   evidence : @run_publication.RunEvidenceValue
 }
+
+type ClientInferSourceReceiver
 
 type ClientInferWholeResultReaderOriginal
 

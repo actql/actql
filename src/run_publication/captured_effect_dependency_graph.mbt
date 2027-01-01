@@ -1,4 +1,7 @@
 ///|
+pub const CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES : Int32 = 16777216
+
+///|
 /// Bounds for the evidence closure, independent of relation payload limits.
 #derive(Eq, Debug)
 pub(all) struct CapturedEffectDependencyLimits {
@@ -59,7 +62,7 @@ fn validate_captured_effect_dependency_graph(
   if limits.max_entries < 0 ||
     (!prepared && limits.max_entries > 4096) ||
     limits.max_total_bytes < 1 ||
-    (!prepared && limits.max_total_bytes > 16777216) ||
+    (!prepared && limits.max_total_bytes > CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES) ||
     limits.max_depth < 1 ||
     limits.max_depth > 64 ||
     limits.max_references < 0 ||

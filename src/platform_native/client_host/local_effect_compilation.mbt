@@ -594,8 +594,10 @@ fn NativeLocalEffectCompilation::prepare_file_model_component(
   }
   // Each grouped Read is claimed against the slots of its own occurrence.
   guard @host.client_infer_required_direct_source_slots(graph.occurrence)
-    is Ok(slots) &&
-    model_effect_initial_read_extent(limits, slots[:])
+    is Ok(slots) else {
+    return Err(Managed)
+  }
+  guard model_effect_initial_read_extent(limits, slots[:])
     is Some((read_retained, read_execution)) else {
     return Err(ExecutionCapacity)
   }

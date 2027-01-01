@@ -822,3 +822,115 @@ fn swap_infer_source_receipt_slots(
   )
   { ..value, inputs, }
 }
+
+///|
+test "one checked Source lends one receipt to both receiving Result aliases" {
+  let producer =
+    #|{"id":"source","inputs":{"original":{"connector":"crm/main","resource":"r"}},"steps":[{"derive":{"adjusted":{"add":[{"field":"amount"},{"literal":1}]}}},{"select":["id",{"amount":"adjusted"}],"as":"rows"}],"results":{"rows":{"from":"rows","fields":["id","amount"]}}}
+  let consumer =
+    #|{"id":"review","inputs":{"left_rows":{"result":{"stage":"source","result":"rows"}},"right_rows":{"result":{"stage":"RIGHT","result":"rows"}}},"from":"left_rows","steps":[{"join":{"with":"right_rows","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":2,"select":{"id":"left.id","amount":"right.amount"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"assessed"}],"results":{"rows":{"from":"assessed","fields":["id","outcome","value"]}}}
+  let separate = producer
+    .replace(old="\"id\":\"source\"", new="\"id\":\"foreign\"")
+    .replace(old="crm/main", new="crm/right")
+  fn prepare(producers, right) raise {
+    let prefix =
+      #|{"version":"actql/0.1","id":"whole-model-fan-in","stages":[
+    let suffix =
+      #|],"results":{"answer":{"from":{"stage":"review","result":"rows"}}}}
+    let doc = prefix +
+      producers +
+      "," +
+      consumer.replace(old="RIGHT", new=right) +
+      suffix
+    prepare_effect_free_client_program(
+      doc,
+      Json,
+      client_composed_effect_test_environment(
+        source_input_program_environment(),
+      ),
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap()
+  }
+  let prepared = prepare(producer, "source")
+  let occurrence = prepared_client_composed_infer_occurrences(prepared).unwrap()[0]
+  let inventory = select_client_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  assert_eq(inventory.checks.length(), 1)
+  guard client_infer_checked_source_receivers(occurrence, inventory.checks[0])
+    is Some([ImportedResult(left), ImportedResult(right)]) else {
+    fail("two checked receiving Result interfaces")
+  }
+  assert_false(physical_equal(left, right))
+  assert_eq(
+    left.producer_unit_definition_cid,
+    right.producer_unit_definition_cid,
+  )
+  assert_eq(left.result_name, right.result_name)
+  assert_eq(client_infer_direct_source_ports(occurrence, inventory).unwrap(), [
+    (0, "left_rows"),
+    (0, "right_rows"),
+  ])
+  assert_eq(client_infer_required_direct_source_slots(occurrence).unwrap(), [0])
+  let (source, identity, original, logical, evidence) = mixed_whole_infer_capture(
+    prepared,
+    0,
+    Ref(true),
+  )
+  let captured = admit_client_infer_composed_whole_sources(
+    occurrence,
+    [source],
+    [identity],
+    [original],
+    [logical],
+    [evidence],
+    "sha256:" + "a".repeat(64),
+    "2026-11-12T00:00:00.000Z",
+    "2026-11-12T00:00:02.000Z",
+  ).unwrap()
+  assert_eq(captured.inputs.length(), 1)
+  let observations = client_infer_composed_named_source_observations(captured)
+  assert_eq(observations.map(port => port.0), ["left_rows", "right_rows"])
+  assert_true(physical_equal(observations[0].1, observations[1].1))
+
+  let foreign = prepare(producer + "," + separate, "foreign")
+  let other = prepared_client_composed_infer_occurrences(foreign).unwrap()[0]
+  let other_inventory = select_client_direct_acquisition_occurrences(
+    foreign, 1000000,
+  ).unwrap()
+  assert_true(
+    client_infer_checked_source_receivers(other, inventory.checks[0]) is None,
+  )
+  assert_eq(client_infer_direct_source_ports(other, other_inventory).unwrap(), [
+    (0, "left_rows"),
+    (1, "right_rows"),
+  ])
+  assert_eq(client_infer_required_direct_source_slots(other).unwrap(), [0, 1])
+  guard client_infer_checked_source_receivers(other, other_inventory.checks[0])
+    is Some([ImportedResult(left_only)]) else {
+    fail(
+      "the equal name of a different Result does not give it the first Source",
+    )
+  }
+  assert_eq(left_only.input_name, "left_rows")
+  let (left_source, left_identity, left_original, left_logical, left_evidence) = mixed_whole_infer_capture(
+    foreign,
+    0,
+    Ref(true),
+  )
+  assert_true(
+    admit_client_infer_composed_whole_sources(
+      other,
+      [left_source],
+      [left_identity],
+      [left_original],
+      [left_logical],
+      [left_evidence],
+      "sha256:" + "a".repeat(64),
+      "2026-11-12T00:00:00.000Z",
+      "2026-11-12T00:00:02.000Z",
+    )
+    is Err(ForeignInput),
+  )
+}

@@ -149,38 +149,6 @@ fn infer_run_materials_installed_graph(
     [] => ()
     [(task, step)] if client_terminal_model_content_coordinates(occurrence) ==
       Some((task, step)) => ()
-    [(task, step)] if prepared_client_captured_prefix_count(prepared) == 1 => {
-      guard prepared_client_terminal_serialization_ceilings(prepared)
-        is Some((max_rows, max_bytes)) else {
-        return Err(Serialization(Generation(InvalidLimits)))
-      }
-      let component = match
-        issue_prepared_client_acquired_serialization_plan_component(
-          prepared,
-          task,
-          step,
-          max_rows,
-          max_bytes,
-          limits.max_sequence_work,
-          prepared_client_values_sequence_limits(prepared),
-          limits.max_evidence_bytes,
-          limits.max_evidence_nodes,
-          limits.max_evidence_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Serialization(Generation(issue)))
-      }
-      return issue_prepared_client_serialized_infer_plan_graph(
-        occurrence,
-        component,
-        execution,
-        limits.sequence,
-        limits.max_evidence_bytes,
-        limits.max_evidence_nodes,
-        limits.max_evidence_depth,
-        include_results=false,
-      )
-    }
     _ => return Err(UnsupportedProgram)
   }
   issue_installed_client_composed_infer_plan_graph(
@@ -205,15 +173,9 @@ fn original_serialized_infer_material_supported(
     [(component.task, component.step)] else {
     return false
   }
-  let original = match client_task_terminal_model_content_binding(compilation) {
-    Some((_, _, terminal)) => physical_equal(terminal, component)
-    None =>
-      compilation.infers is [graph] &&
-      graph.serialization is Some(prefix) &&
-      physical_equal(prefix, component) &&
-      prepared_client_captured_prefix_count(compilation.owner) == 1
-  }
-  guard original &&
+  guard client_task_terminal_model_content_binding(compilation)
+    is Some((_, _, terminal)) &&
+    physical_equal(terminal, component) &&
     prepared_client_terminal_serialization_ceilings(compilation.owner)
     is Some((max_rows, max_bytes)) else {
     return false

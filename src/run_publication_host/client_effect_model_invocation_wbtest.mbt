@@ -283,8 +283,16 @@ test "plural Model scope selection never substitutes for required original impor
 ///|
 fn assert_same_unit_effect_model_invocation(
   allowed : ClientEffectAllowedRun,
+  policy : @publication.CapturedEffectDependencyBody,
 ) -> Unit raise {
-  let compiled = client_effect_allowed_component_run(allowed, None)
+  let compiled = client_effect_allowed_infer_run_with_policy_body(
+    allowed,
+    Some(@publication.captured_effect_dependency_body_cid(policy)),
+    Some(@publication.captured_effect_dependency_body_json(policy)),
+    10000,
+    1000,
+    20,
+  ).unwrap()
   let originals = client_effect_compilation_infer_originals(allowed.compilation).unwrap()
   assert_eq(originals.length(), 2)
   assert_eq(originals[0].1.stage, originals[1].1.stage)

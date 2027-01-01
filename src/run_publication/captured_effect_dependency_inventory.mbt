@@ -70,7 +70,7 @@ fn dependency_inventory_limits_valid(
   limits.max_entries >= 0 &&
   limits.max_entries <= 4096 &&
   limits.max_total_bytes > 0 &&
-  limits.max_total_bytes <= 16777216 &&
+  limits.max_total_bytes <= CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES &&
   limits.max_depth > 0 &&
   limits.max_depth <= 64 &&
   limits.max_references >= 0 &&

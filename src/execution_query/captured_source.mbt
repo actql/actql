@@ -191,6 +191,15 @@ pub fn captured_source_relation_identity_matches_source(
   source : CapturedInputSource,
 ) -> Bool {
   (source.live)() &&
+  captured_source_relation_identity_matches_original(identity, source)
+}
+
+///|
+/// Compare original identities within an already retained Source view.
+pub fn captured_source_relation_identity_matches_original(
+  identity : CapturedSourceRelationIdentity,
+  source : CapturedInputSource,
+) -> Bool {
   physical_equal(identity.origin.output, source.output) &&
   physical_equal(identity.origin.owner, source.owner) &&
   physical_equal(identity.origin.program, source.program)

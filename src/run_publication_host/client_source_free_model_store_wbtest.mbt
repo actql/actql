@@ -311,7 +311,7 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       compiled, scope, configuration, until,
     ).unwrap()
     if occurrences.length() == 2 && occurrences[0].stage == occurrences[1].stage {
-      assert_same_unit_effect_model_invocation(allowed)
+      assert_same_unit_effect_model_invocation(allowed, policy)
     }
     let (effect_definition, _, issued) = issue_bound_client_effect_run_originals(
       allowed,

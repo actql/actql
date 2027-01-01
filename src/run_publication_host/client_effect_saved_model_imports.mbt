@@ -169,7 +169,7 @@ fn prepare_saved_model_member_acquisition(
   let keyed = match (scope.plan.keyed, sources) {
     (None, _) => None
     (Some(_), Some(original)) => {
-      guard original.keyed is Some((name, observation, admitted)) else {
+      guard original.keyed is Some((receivers, observation, admitted)) else {
         return Err(Invocation(MissingCapturedInput))
       }
       match
@@ -177,7 +177,7 @@ fn prepare_saved_model_member_acquisition(
           compiled,
           scope,
           original.occurrence,
-          name,
+          receivers,
           observation,
           admitted,
         ) {

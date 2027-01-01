@@ -230,23 +230,33 @@ pub fn issue_client_infer_occurrence_call_scope(
     occurrence,
     result_bindings.length(),
   )
-  if sources is Some(value) && value.keyed is Some((name, observed, _)) {
-    let bound = result_inputs
-      .iter()
-      .find_first(original => original.interface.input_name == name)
-    let receiver = client_infer_checked_source_receiver(
+  if sources is Some(value) &&
+    value.keyed is Some((original_receivers, observed, _)) {
+    let receivers = client_infer_checked_source_receivers(
       occurrence,
       observed.lookup.left.acquisition.check,
     )
-    match (receiver, bound) {
-      (Some(ImportedResult(interface)), Some(original)) if physical_equal(
-          interface,
-          original.interface,
-        ) => ()
-      (Some(ImportedResult(interface)), _) if interface.input_name == name =>
+    if receivers is Some(receivers) {
+      for receiver in receivers {
+        if receiver is ImportedResult(interface) &&
+          !result_inputs.any(original => {
+            physical_equal(interface, original.interface)
+          }) {
+          return Err(ForeignInput)
+        }
+      }
+    }
+    for original in result_inputs {
+      if original_receivers.any(receiver => {
+          receiver.name() == original.interface.input_name
+        }) &&
+        !(receivers is Some(current) &&
+        current.any(receiver => {
+          receiver is ImportedResult(interface) &&
+          physical_equal(interface, original.interface)
+        })) {
         return Err(ForeignInput)
-      (_, Some(_)) => return Err(ForeignInput)
-      _ => ()
+      }
     }
   }
   if sources is Some(value) && !all_result_inputs {
@@ -323,13 +333,17 @@ pub fn issue_client_infer_occurrence_call_scope(
           @publication.run_evidence_value_identity(input.logical),
         )
       }
-      if value.keyed is Some((name, keyed, _)) &&
-        !result_bindings.any(binding => binding.0 == name) {
-        @encode.key(writer, name)
-        @encode.string_value(
-          writer,
-          @publication.run_evidence_value_identity(keyed.input),
-        )
+      if value.keyed is Some((receivers, keyed, _)) {
+        for receiver in receivers {
+          let name = receiver.name()
+          if !result_bindings.any(binding => binding.0 == name) {
+            @encode.key(writer, name)
+            @encode.string_value(
+              writer,
+              @publication.run_evidence_value_identity(keyed.input),
+            )
+          }
+        }
       }
     }
     if !all_result_inputs && generated_sources is Some(originals) {
@@ -960,11 +974,14 @@ fn infer_scope_expected_direct_sources(
         )
         is Ok(keyed) &&
         physical_equal(keyed.check, check) &&
-        client_infer_keyed_receiving_input(original, keyed, ports) is Some(name) &&
+        client_infer_keyed_receiving_inputs(original, keyed, ports)
+        is Some(receivers) &&
         @planning.keyed_source_evidence_facts(keyed.facts) is Some(facts) else {
         return Err(ForeignInput)
       }
-      expected.push((name, facts))
+      for receiver in receivers {
+        expected.push((receiver.name(), facts))
+      }
     }
     Err(issue) => return Err(issue)
   }

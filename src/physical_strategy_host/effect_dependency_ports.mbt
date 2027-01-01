@@ -8,34 +8,6 @@ struct CapturedEffectLocalResult {
 }
 
 ///|
-/// Root dependency evidence must refer to the exact still-retained capture,
-/// not another source with equal logical rows or the same checked Program.
-pub fn captured_effect_local_result_matches_source(
-  inputs : CapturedEffectInputs,
-  result : CapturedEffectLocalResult,
-  identity : @query.CapturedSourceRelationIdentity,
-) -> Bool {
-  if !inputs.live ||
-    inputs.run.captured.stopped ||
-    result.stage < 0 ||
-    !inputs.run.captured.graph.is_capture_task(result.task) ||
-    result.task != result.stage ||
-    !inputs.local_results.any(value => physical_equal(value, result)) ||
-    !captured_any_result_borrow_available(result.borrow) {
-    return false
-  }
-  match result.borrow.kind {
-    Source(value) =>
-      @query.captured_source_relation_identity_matches_source(
-        identity,
-        value.source,
-      ) &&
-      physical_equal(value.run, inputs.run.captured)
-    _ => false
-  }
-}
-
-///|
 // Inspect the SAME captured acquisition retained by this Run. Equal logical
 // rows, a reused Prepared owner, or an evidence object's CID cannot substitute
 // for that original capture. The callback may retire the Run synchronously.
@@ -448,9 +420,8 @@ pub fn captured_effect_local_result_export_origin(
     Source(source) => {
       guard source.task == result.task &&
         physical_equal(source.run, run) &&
-        captured_effect_result_source_view_current(source) &&
         receipts.any(identity => {
-          @query.captured_source_relation_identity_matches_source(
+          @query.captured_source_relation_identity_matches_original(
             identity,
             source.source,
           )
@@ -476,7 +447,7 @@ pub fn captured_effect_local_result_export_origin(
 ///|
 /// The Result borrows the task's restricted view of the original capture.
 /// The receipt matches its underlying completion, while this fence keeps
-/// the same restricted view and pin current before and after the callback.
+/// the same restricted view and pin current at the point of use.
 fn captured_effect_result_source_view_current(
   source : CapturedSourceResultBorrow,
 ) -> Bool {

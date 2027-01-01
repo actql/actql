@@ -1502,13 +1502,6 @@ fn unknown_effect_capture_controls(
   if source_identity is Some(identity) {
     let original = @strategy.captured_effect_local_result_at(inputs, 0).unwrap()
     assert_eq(@strategy.captured_effect_local_result_stage(original), 0)
-    assert_eq(
-      @strategy.captured_effect_local_result_matches_source(
-        inputs, original, identity,
-      ),
-      !same_unit_results,
-      msg="computed Result custody is distinct from the physical Source completion",
-    )
     assert_true(
       @strategy.captured_effect_inputs_acquired_source_matches(
         inputs, 0, identity,
@@ -1525,30 +1518,14 @@ fn unknown_effect_capture_controls(
       ),
     )
     let producer_pins = @strategy.pin_captured_completed_unit_results(
-      @strategy.captured_effect_run_dag(captured), 0, 2, 65536,
+      @strategy.captured_effect_run_dag(captured),
+      0,
+      2,
+      65536,
     ).unwrap()
     let unit_inputs = @strategy.borrow_captured_effect_acquired_unit_results(
       captured, 0, producer_pins, 2,
     ).unwrap()
-    let unit_result = @strategy.captured_effect_local_unit_result_at(
-      unit_inputs, 0,
-    ).unwrap()
-    assert_false(
-      @strategy.captured_effect_local_result_matches_source(
-        inputs, unit_result, identity,
-      ),
-    )
-    assert_false(
-      @strategy.captured_effect_local_unit_result_matches_source(
-        unit_inputs, original, identity,
-      ),
-    )
-    assert_eq(
-      @strategy.captured_effect_local_unit_result_matches_source(
-        unit_inputs, unit_result, identity,
-      ),
-      !same_unit_results,
-    )
     if source_identity_history is Some(history) {
       if history.val is Some(foreign_identity) {
         assert_eq(
@@ -1666,7 +1643,9 @@ fn unknown_effect_capture_controls(
     assert_true(
       @strategy.release_captured_effect_local_unit_inputs(unit_inputs),
     )
-    assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
+    assert_true(
+      @strategy.release_captured_completed_unit_results(producer_pins),
+    )
     assert_false(
       @strategy.captured_effect_local_unit_acquired_source_matches(
         unit_inputs, identity,
@@ -1677,16 +1656,13 @@ fn unknown_effect_capture_controls(
         inputs, 0, identity,
       ),
     )
-    assert_false(
-      @strategy.captured_effect_local_unit_result_matches_source(
-        unit_inputs, unit_result, identity,
-      ),
+    assert_true(
+      @strategy.captured_effect_local_unit_result_at(unit_inputs, 0) is None,
     )
-    assert_eq(
-      @strategy.captured_effect_local_result_matches_source(
-        inputs, original, identity,
+    assert_true(
+      @strategy.captured_any_result_borrow_available(
+        @strategy.captured_effect_local_result_borrow(original),
       ),
-      !same_unit_results,
     )
   }
   let before = @resources.ledger_usage(ledger)

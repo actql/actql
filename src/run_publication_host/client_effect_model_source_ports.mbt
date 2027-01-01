@@ -89,7 +89,7 @@ fn model_effect_result_port_source(
 }
 
 ///|
-priv enum ClientInferSourceReceiver {
+enum ClientInferSourceReceiver {
   DeclaredSource(String)
   ImportedResult(@checked.BuiltResultInterface)
 }
@@ -105,27 +105,29 @@ fn ClientInferSourceReceiver::name(self : Self) -> String {
 ///|
 // Only Results actually reached by the Model operand can name its Source
 // evidence. Other aliases of the same producer are not receiving edges.
-fn client_infer_checked_source_receiver(
+fn client_infer_checked_source_receivers(
   occurrence : ClientInferOccurrence,
   check : @checked.SourceExecution,
-) -> ClientInferSourceReceiver? {
+) -> Array[ClientInferSourceReceiver]? {
   let subject = @checked.source_execution_subject(check)
   let program = @strategy.graph_program(occurrence.owner.graph)
   guard physical_equal(subject.owner, @checked.source_identity(program)) else {
     return None
   }
+  let pipeline = @lower.pipeline(
+    @lower.bound_preparation(occurrence.preparation),
+  )
+  let provenance = occurrence.input.provenance
   if subject.stage == occurrence.stage {
     let name = @acquisition.declaration(subject.source).input_name
-    let pipeline = @lower.pipeline(
-      @lower.bound_preparation(occurrence.preparation),
-    )
-    guard @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_)) else {
+    guard @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(input)) &&
+      provenance.receives_input(occurrence.stage, input) else {
       return None
     }
-    return Some(DeclaredSource(name))
+    return Some([DeclaredSource(name)])
   }
-  let provenance = occurrence.input.provenance
-  let mut receiver = None
+  let receivers : Array[ClientInferSourceReceiver] = []
+  let names : Set[String] = Set([])
   for port in provenance.result_imports() {
     let interface = port.interface
     guard model_effect_result_port_policy(program, interface) is Some(policy) else {
@@ -148,11 +150,21 @@ fn client_infer_checked_source_receiver(
       }
     }
     if matches {
-      guard receiver is None else { return None }
-      receiver = Some(ImportedResult(interface))
+      let name = interface.input_name
+      guard !names.contains(name) &&
+        @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(input)) &&
+        provenance.receives_input(occurrence.stage, input) else {
+        return None
+      }
+      names.insert(name)
+      receivers.push(ImportedResult(interface))
     }
   }
-  receiver
+  if receivers.is_empty() {
+    None
+  } else {
+    Some(receivers)
+  }
 }
 
 ///|
@@ -265,10 +277,15 @@ fn model_effect_keyed_sibling_import_matches(
       physical_equal(check, keyed.check)
   }
   let program = @strategy.graph_program(original.owner.graph)
-  client_infer_checked_source_receiver(sibling, keyed.check)
-  is Some(ImportedResult(interface)) &&
-  @checked.unit_definition_cid(program, original.stage) ==
-  Some(interface.producer_unit_definition_cid)
+  guard client_infer_checked_source_receivers(sibling, keyed.check)
+    is Some(receivers) &&
+    @checked.unit_definition_cid(program, original.stage) is Some(producer) else {
+    return false
+  }
+  receivers.all(receiver => {
+    receiver is ImportedResult(interface) &&
+    interface.producer_unit_definition_cid == producer
+  })
 }
 
 ///|
@@ -322,12 +339,15 @@ fn model_effect_keyed_artifact_lends_original(
     artifact.custody is AcquiredUnit(pin) &&
     artifact.invocation.unit == sources.occurrence.stage &&
     @strategy.captured_effect_local_unit_inputs_match_run(pin, host) &&
-    client_infer_checked_source_receiver(
+    client_infer_checked_source_receivers(
       occurrence,
       observed.lookup.left.acquisition.check,
     )
-    is Some(ImportedResult(receiver)) &&
-    physical_equal(receiver, interface) &&
+    is Some(receivers) &&
+    receivers.any(receiver => {
+      receiver is ImportedResult(original) &&
+      physical_equal(original, interface)
+    }) &&
     @checked.unit_definition_cid(program, sources.occurrence.stage) ==
     Some(interface.producer_unit_definition_cid) else {
     return false

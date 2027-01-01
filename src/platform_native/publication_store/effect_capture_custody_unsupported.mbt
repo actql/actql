@@ -1,4 +1,9 @@
 ///|
+pub fn Store::effect_capture_max_bytes(_self : Store) -> Int32 {
+  0
+}
+
+///|
 type EffectCaptureCustody
 
 ///|

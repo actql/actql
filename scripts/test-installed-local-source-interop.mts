@@ -105,6 +105,8 @@ const selectedSibling = laterSourceAcceptance && extra.length === 3 && extra[0] 
   (extra[1] === 'cli' || extra[1] === 'sdk') && (extra[2] === 'events' || extra[2] === 'labels')
   ? {entry: extra[1], resource: extra[2]} as const : undefined;
 const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
+const deferredModelSourceFanIn = selection === '--project-model-source-fan-in-sdk' &&
+  extra.length === 1 && extra[0] === 'one-source-two-predecessor-models';
 const modelCancellationSdkOnly = selection === '--model-send-cancellation' &&
   extra.length === 1 && extra[0] === 'sdk';
 const sharedLookupSdkOnly = (selection === '--project-shared-lookup-two-direct-inputs' ||
@@ -114,7 +116,7 @@ if (internalResult || laterSourceAcceptance || laterRegisteredQueryAcceptance ||
 }
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeModelApprovalEntry !== undefined ||
   engineAcceptanceOutput !== undefined || internalResult !== undefined || modelCancellationSdkOnly ||
-  sharedLookupSdkOnly || selectedSibling !== undefined) &&
+  sharedLookupSdkOnly || deferredModelSourceFanIn || selectedSibling !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
@@ -209,19 +211,25 @@ function delayFailedSourceClose(registerHooks, selectedPath) {
       '}\n'};
   }});
 }`;
-const sourceRegistrationCheck = String.raw`
-function requireProtectedSource(result) {
+function requireProtectedSource(result: {outcome: string; report?: {
+  verdict: string; coverage: unknown; reasons: unknown; requirements: unknown; runnable: {verdict: string};
+}}) {
   assert.equal(result.outcome, 'completed');
-  assert.equal(result.report.verdict, 'undetermined');
-  assert.deepEqual(result.report.coverage, {
+  const {report} = result;
+  assert(report);
+  assert.equal(report.verdict, 'undetermined');
+  assert.deepEqual(report.coverage, {
     limits: [],
     unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}],
   });
-  assert.deepEqual(result.report.reasons, []);
-  assert.deepEqual(result.report.requirements, []);
-  assert.equal(result.report.runnable.verdict, 'no');
-  return result.report.runnable;
+  assert.deepEqual(report.reasons, []);
+  assert.deepEqual(report.requirements, []);
+  assert.equal(report.runnable.verdict, 'no');
+  return report.runnable;
 }
+
+const sourceRegistrationCheck = String.raw`
+${requireProtectedSource.toString()}
 
 function requireSourceAbsence(result, code, facts) {
   assert.equal(result.outcome, 'completed');
@@ -6599,6 +6607,10 @@ function requireAdoptedModelCheck(outcome: {outcome: string; report?: {verdict: 
   assert.deepEqual(outcome.report?.runnable, modelAvailable
     ? {verdict: 'yes', reasons: []}
     : {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
+  assertNoAdoptedModelRun(journal);
+}
+
+function assertNoAdoptedModelRun(journal: string) {
   const database = new DatabaseSync(journal, {readOnly: true});
   try {
     assert.equal(database.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(),
@@ -6643,7 +6655,9 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {mock} from 'node:test';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
+const assertNoAdoptedModelRun = ${assertNoAdoptedModelRun.toString()};
 const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
+const requireProtectedSource = ${requireProtectedSource.toString()};
 const [project, phase, document, journal, modelOccurrences, sources, expectedRefusal, expectedCheckpoint, acceptanceWire] =
   process.argv.slice(1);
 const acceptance = acceptanceWire ? JSON.parse(acceptanceWire) : undefined;
@@ -6762,7 +6776,9 @@ async function runPhase() {
     let run;
     if (phase === 'lookup-authority-refused') {
       const checked = await client.check(original, {kind: 'text', format, scope: 'bound_input'});
-      requireAdoptedModelCheck(checked, journal);
+      requireProtectedSource(checked);
+      assertNoAdoptedModelRun(journal);
+      assert.equal(physicalStarts, 0);
       const submissionRef = client.newSubmission({nonce: 'lookup-authority-refused'});
       run = await client.run(original, {format, submissionRef});
       await writeFile('submission.json', JSON.stringify(submissionRef), {flag: 'wx'});
@@ -7027,9 +7043,7 @@ async function runPhase() {
     }
     if (phase === 'cold') assert.equal(physicalStarts, 0);
     console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, savedPlan,
-      ...(emptyResult ? {revision: state.revision} : {}), rows: project.endsWith('-file-store')
-      ? rows.map(row => ({name: row.name, row_count: Number(row.row_count), size_bytes: Number(row.size_bytes),
-          contentCid: row.content.metadata.content_cid})) : rows}));
+      ...(emptyResult ? {revision: state.revision} : {}), rows}));
   }
 }
 
@@ -9276,7 +9290,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           if (entry === 'cli') {
             const input = ['--format', format, '--program-file', basename(program), '--json'];
             const checked = await native('check', ...input);
-            requireAdoptedModelCheck(checked.value, journal);
+            requireProtectedSource(checked.value);
+            assertNoAdoptedModelRun(journal);
             const issued = await native('new-submission', '--request-id', name);
             await writeFile(reference, canonicalText(issued.value), {flag: 'wx'});
             const operation = execFileAsync(process.execPath,
@@ -10303,12 +10318,19 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
           let retirementReplayPid: number | undefined;
           if (terminalSourceRetirement && entry === 'sdk' && store) {
-            // Keep the observer open across the separate process. An unchanged
-            // data_version rules out a second committed deletion in this Store.
+            // The SDK connection advances the submission epoch authority clock.
+            // Every other journal record, including the original retirement, must stay fixed.
             const database = new DatabaseSync(journal, {readOnly: true});
             try {
-              const {data_version: beforeReplay} = database.prepare('PRAGMA data_version').get()!;
-              assert(typeof beforeReplay === 'number');
+              const readRecords = database.prepare(`SELECT namespace, record_key, revision, body
+                FROM actql_records
+                WHERE NOT (namespace = 'client_submission_epoch' AND record_key = 'authority')
+                ORDER BY namespace, record_key`);
+              const records = () => readRecords.all().map(({namespace, record_key, revision, body}) => {
+                assert(body instanceof Uint8Array);
+                return {namespace, record_key, revision, digest: createHash('sha256').update(body).digest('hex')};
+              });
+              const beforeReplay = records();
               const replay = await sdk('reconcile', reference);
               retirementReplayPid = replay.pid;
               assert.equal(new Set([submitted.pid, approved.pid, cold.pid, replay.pid]).size, 4);
@@ -10317,7 +10339,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               assert.deepEqual(assertSourceRetired(runId), terminalSourceRetirement);
               assert.deepEqual(deferredSourceProgress(runId), deferredAtStop);
               assert.deepEqual(storeEvidence(), frozen);
-              assert.equal(database.prepare('PRAGMA data_version').get()?.data_version, beforeReplay);
+              assert.deepEqual(records(), beforeReplay);
               assert.equal(effectReceiptCount(), 0);
               assert.deepEqual(await readdir(destination), []);
             } finally { database.close(); }
@@ -10399,8 +10421,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const getsBeforeColdRead = restGets;
         const independentReceipts = independentLookup ? retainedRun(runId).run.source_progress : undefined;
         const cold = await (async () => {
-          if (entry === 'cli' && (filteredCsv || valuesResult || sharedLookup || acceptance?.sourceAfterInfer ||
-            (store && (csv || valuesStore)))) {
+          if (entry === 'cli' && (lookupAuthority || filteredCsv || valuesResult || sharedLookup ||
+            acceptance?.sourceAfterInfer || (store && (csv || valuesStore)))) {
             const status = await native('status', runId, '--json');
             assert.equal(status.value.run_id, runId);
             assert.equal(status.value.status, 'succeeded');
@@ -10412,11 +10434,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               return {pid: result.pid, value: {rows: result.value}};
             }
             const result = await native('result', runId, '--result', 'answer', '--format', 'jsonl');
-            const row = result.value;
-            if (valuesResult || !store) return {pid: result.pid, value: {rows: [row]}};
-            assert.deepEqual(projectSelection(), selectionAfterOpen);
-            return {pid: result.pid, value: {rows: [{name: row.name, row_count: Number(row.row_count),
-              size_bytes: Number(row.size_bytes), contentCid: row.content.metadata.content_cid}]}};
+            if (store && !valuesResult) assert.deepEqual(projectSelection(), selectionAfterOpen);
+            return {pid: result.pid, value: {rows: [result.value]}};
           }
           const saved = await sdk('cold', reference);
           assert.equal(saved.value.runId, runId);
@@ -10426,10 +10445,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         if (store) {
           assert.deepEqual(await stored(), committed);
           assert.equal(cold.value.rows.length, 1);
-          assert.equal(cold.value.rows[0].name, 'one.jsonl');
-          assert.equal(cold.value.rows[0].row_count, independentLookup ? independentLookupRows.length : engineResultRowCount(acceptance));
-          assert.equal(cold.value.rows[0].size_bytes, Buffer.byteLength(expectedContent));
-          assert.equal(cold.value.rows[0].contentCid, expectedContentCid);
+          const [row] = cold.value.rows;
+          assert.equal(row.name, 'one.jsonl');
+          assert.equal(Number(row.row_count),
+            independentLookup ? independentLookupRows.length : engineResultRowCount(acceptance));
+          assert.equal(Number(row.size_bytes), Buffer.byteLength(expectedContent));
+          assert.equal(row.content.$actql_ref, 'content');
+          assert.equal(row.content.metadata.content_cid, expectedContentCid);
         } else if (independentLookup?.output === 'result') {
           assert.deepEqual(cold.value.rows, independentLookupRows);
           await checkUnwritten();
@@ -11603,7 +11625,9 @@ try {
     if (failures.length) throw new AggregateError(failures, 'CSV Model Source retirement');
   } else if (selection === '--project-model-source-fan-in-sdk') {
     const failures: Error[] = [];
-    for (const testCase of modelSourceFanInCases) {
+    const cases = modelSourceFanInCases.filter(({name}) =>
+      (name === 'one-source-two-predecessor-models') === deferredModelSourceFanIn);
+    for (const testCase of cases) {
       try {
         await checkModelSourceFanIn(testCase);
       } catch (cause) {

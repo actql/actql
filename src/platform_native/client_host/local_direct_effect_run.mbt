@@ -1997,6 +1997,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     model_unit,
     installation.retention,
     record_bytes,
+    store.effect_capture_max_bytes(),
     ports,
     published_target_for=(inputs, index) => {
       registered.bind(physical => {
@@ -2054,6 +2055,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     plan=self._retained_plan,
   )
   let current = () => self.initial_effect_current(ports)
+  let capture_bytes = store.effect_capture_max_bytes()
   let (start, target_plan) = self.claim_file_effect_start(
     journal,
     policy,
@@ -2278,6 +2280,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         },
         installation.retention,
         max_bytes,
+        capture_bytes~,
         held => self.proposals = Some(held),
         ports.report_proposal,
         published_target_for=(inputs, index) => {
@@ -2340,6 +2343,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     installations,
     installation.store_authority_cid,
     max_bytes,
+    capture_bytes,
     () => (observation, invocation, [], direct.observations, None),
     preview => {
       self.bind_direct_dependencies(
@@ -2349,7 +2353,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         preview,
         retention,
         installation.store_authority_cid,
-        max_bytes,
+        capture_bytes,
         ports.report_proposal,
         values_installation=installation.source_free,
       )

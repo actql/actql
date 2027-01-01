@@ -658,6 +658,14 @@ fn open_combined_unit_model_input(
 }
 
 ///|
+fn close_combined_unit_model_input(
+  input : @local_query_time.ClientInferInputExecution,
+) -> Bool {
+  @local_query_time.cancel_client_infer_input(input) |> ignore
+  @local_query_time.cleanup_client_infer_input(input) is Ok(true)
+}
+
+///|
 fn check_combined_unit_model_request(
   dag : @strategy.CapturedDAG,
   plan : ClientInferPlanGraph,
@@ -676,12 +684,7 @@ fn check_combined_unit_model_request(
   let (mapped_input, mapped) = open_combined_unit_model_input(
     dag, occurrence, sequences, execution, measure,
   )
-  defer {
-    @local_query_time.cancel_client_infer_input(mapped_input) |> ignore
-    assert_true(
-      @local_query_time.cleanup_client_infer_input(mapped_input) is Ok(true),
-    )
-  }
+  defer close_combined_unit_model_input(mapped_input) |> ignore
   let completed = @local_query_time.client_infer_completed_input(mapped_input).unwrap()
   let receipt = combined_unit_model_input_receipt(
     completed,
@@ -945,6 +948,7 @@ fn check_combined_unit_model_request(
   assert_true(original_inputs.val)
   @model.request_model_cancel(active) |> ignore
   assert_true(@model.cleanup_model_execution(active) is Ok(true))
+  assert_true(close_combined_unit_model_input(mapped_input))
 }
 
 ///|
@@ -1103,22 +1107,24 @@ fn combined_source_unit_completed_fixture(
   )
   let compilation = allowed.compilation
   let infers = compilation.compiled.infers
+  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
+  let result_port = @strategy_view.checked_unit_result_port(graph, 0, "out").unwrap()
+  let result_target = @results.port_target(result_port)
+  let producer_task = @strategy.graph_stage_target_task(graph, 0, result_target).unwrap()
   let direct = select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
   assert_eq(
     Array::makei(client_direct_acquisition_occurrence_count(direct), i => {
-      client_direct_acquisition_occurrence_at(direct, i).unwrap()
+      let (unit, input, _) = client_direct_acquisition_occurrence_at(direct, i).unwrap()
+      (unit, input)
     }),
     if single_source {
-      [(0, 0, 0)]
+      [(0, 0)]
     } else {
-      [(0, 0, 0), (0, 1, 0)]
+      [(0, 0), (0, 1)]
     },
   )
-  if !single_source {
-    assert_eq(direct.bindings, [SupplyPort(0, 0), SupplyPort(0, 1)])
-  }
   let left_live = Ref(true)
   let right_live = Ref(true)
   let availability_checks = Ref(0)
@@ -1608,8 +1614,7 @@ fn combined_source_unit_completed_fixture(
       is Err(_),
     )
   }
-  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
-  let root = @strategy.graph_task_owner(graph, 0).unwrap()
+  let root = @strategy.graph_task_owner(graph, producer_task).unwrap()
   let assets = client_local_product_assets()
   let contracts = @local_query_time.prepare_installed_sequence_contracts(
     assets.registry,
@@ -1624,7 +1629,7 @@ fn combined_source_unit_completed_fixture(
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let sequence = sequences[0]
+  let sequence = sequences[producer_task]
   let execution = string_try_number_execution_limits()
   let measure : @execution.FixedInputGuardMeasureLimits = {
     max_work: 100000,
@@ -1635,9 +1640,21 @@ fn combined_source_unit_completed_fixture(
   let (child, source_results) = if direct_source {
     (None, [])
   } else {
+    let step = @execution.generated_sequence_step_index_at(sequence, 0).unwrap()
+    if !single_source {
+      assert_eq(
+        direct.bindings,
+        [0, 1].map(operand => {
+          let slot = @strategy_view.graph_task_operation_receiving_slot(
+            graph, producer_task, root, step, operand,
+          ).unwrap()
+          SupplyPort(producer_task, slot)
+        }),
+      )
+    }
     let reads = captures.mapi((index, captured) => {
       let bound = @query.bind_captured_source_operation(
-        captured, root, 0, index,
+        captured, root, step, index,
       ).unwrap()
       @execution.prepare_producer_read(root, bound, 10000, 20000).unwrap()
     })
@@ -1669,12 +1686,12 @@ fn combined_source_unit_completed_fixture(
       is Some(Number(1.0)),
     )
     let bindings = reads.mapi((index, read) => {
-      (0, index, @execution.fixed_completed_relation_read(read))
+      (step, index, @execution.fixed_completed_relation_read(read))
     })
     let proof = @execution.retain_completed_fixed_segment_inputs(
       output, sequence, bindings, 100000,
     ).unwrap()
-    (Some(child), [(0, sequence, bindings, proof)])
+    (Some(child), [(producer_task, sequence, bindings, proof)])
   }
   let bound = bind_prepared_client_effect_run(prepared, admission, definition).unwrap()
   let ledger = @resources.create_ledger({
@@ -1747,16 +1764,20 @@ fn combined_source_unit_completed_fixture(
     ledger,
     source_results~,
   ).unwrap()
-  assert_true(
-    @strategy.captured_task_completed(@strategy.captured_effect_run_dag(run), 0),
-  )
+  let dag = @strategy.captured_effect_run_dag(run)
+  let completed_producer = @strategy.graph_stage_target_task(
+    @strategy.captured_dag_graph(dag),
+    0,
+    result_target,
+  ).unwrap()
+  assert_eq(completed_producer, producer_task)
+  assert_true(@strategy.captured_task_completed(dag, completed_producer))
   if early_unit {
     // Same completed JOIN, before a final input owner exists. No new Result,
     // Run or Source is issued to supply this upstream Artifact.
-    let dag = @strategy.captured_effect_run_dag(run)
     defer (if model_boundary is AfterModel || model_boundary is ModelRequest {
-      @strategy.stop_captured_dag(dag)
-      assert_true(@strategy.retire_captured_task_outputs(dag))
+      // Preserve any primary failure in the fixture while draining its owner.
+      @strategy.retire_captured_task_outputs(dag) |> ignore
     })
     assert_true(
       @strategy.pin_captured_completed_unit_results(dag, 0, 0, 65536)
@@ -1909,6 +1930,11 @@ fn combined_source_unit_completed_fixture(
     }
     let exported = start_export(unit)
     let (stream, receipt) = combined_unit_finish_export(exported)
+    let retire_model_producer = () => {
+      @execution.cancel_completed_output_export(stream)
+      @execution.cancel_completed_relation_export_receipt(receipt)
+      @strategy.retire_captured_task_outputs(dag)
+    }
     if finished_result_loan {
       let dag = @strategy.captured_effect_run_dag(run)
       let graph = @strategy.captured_dag_graph(dag)
@@ -2441,6 +2467,7 @@ fn combined_source_unit_completed_fixture(
       let (model_input, _) = open_combined_unit_model_input(
         dag, occurrence, sequences, execution, measure,
       )
+      defer close_combined_unit_model_input(model_input) |> ignore
       let input = @local_query_time.client_infer_completed_input(model_input).unwrap()
       guard artifact.source is ResultSource(borrow, _) else {
         fail("original producer borrow")
@@ -2516,6 +2543,7 @@ fn combined_source_unit_completed_fixture(
         input,
         execution.rows.input_values,
       )
+      defer @execution.cancel_completed_relation_export_receipt(model_receipt)
       if direct_source {
         assert_true(
           @strategy.captured_any_result_borrow_export_original_output(
@@ -2646,6 +2674,9 @@ fn combined_source_unit_completed_fixture(
           @local.cancel_managed_provider(provider) |> ignore
           assert_true(@local.cleanup_managed_provider(provider) is Ok(true))
         }
+        assert_true(close_combined_unit_model_input(model_input))
+        @execution.cancel_completed_relation_export_receipt(model_receipt)
+        assert_true(retire_model_producer())
         return
       }
       if second_import is Some(second) {
@@ -3519,10 +3550,7 @@ fn combined_source_unit_completed_fixture(
         )
         is Err(ForeignInput),
       )
-      @local_query_time.cancel_client_infer_input(model_input) |> ignore
-      assert_true(
-        @local_query_time.cleanup_client_infer_input(model_input) is Ok(true),
-      )
+      assert_true(close_combined_unit_model_input(model_input))
       assert_true(
         @local_query_time.client_infer_completed_result_artifact_input(
           model_input,
@@ -3872,6 +3900,9 @@ fn combined_source_unit_completed_fixture(
     if child is Some(provider) {
       @local.cancel_managed_provider(provider) |> ignore
       assert_true(@local.cleanup_managed_provider(provider) is Ok(true))
+    }
+    if model_boundary is AfterModel || model_boundary is ModelRequest {
+      assert_true(retire_model_producer())
     }
     return
   }

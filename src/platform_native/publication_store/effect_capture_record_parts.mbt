@@ -43,6 +43,26 @@ fn Store::private_evidence_part_reservation(
 }
 
 ///|
+fn Store::admit_effect_capture_storage(
+  self : Store,
+  envelope_bytes : Int32,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let reservation = if envelope_bytes <= self.max_record_bytes {
+    (envelope_bytes.to_int64(), 1L)
+  } else {
+    guard self.max_record_bytes >= effect_capture_parts_reference_bytes else {
+      return Err(InvalidConfiguration)
+    }
+    self.private_evidence_part_reservation(envelope_bytes)
+  }
+  guard reservation.0 <= self.capacity_bytes &&
+    reservation.1 <= self.max_objects else {
+    return Err(Database(@sqlite.CapacityExceeded))
+  }
+  Ok(())
+}
+
+///|
 fn private_evidence_parts_workspace(envelope_bytes : Int32) -> Int64 {
   // One bounded part and the ordered readback buffer/returned Bytes.
   3L * envelope_bytes.to_int64() +
@@ -77,19 +97,6 @@ fn PrivateEvidenceRecordParts::encode(self : Self) -> Bytes {
 }
 
 ///|
-fn Store::decode_private_evidence_parts(
-  self : Store,
-  body : Bytes,
-  extent : @publication.PrivateEvidenceExtent,
-) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
-  let maximum = @publication.private_evidence_record_bytes(
-    extent.limit(),
-    extent~,
-  )
-  self.decode_private_evidence_parts_bounded(body, maximum.unwrap_or(0))
-}
-
-///|
 fn Store::decode_private_evidence_parts_bounded(
   self : Store,
   body : Bytes,
@@ -121,9 +128,9 @@ fn Store::decode_effect_capture_parts(
   self : Store,
   body : Bytes,
 ) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
-  self.decode_private_evidence_parts(
+  self.decode_private_evidence_parts_bounded(
     body,
-    self.private_record_evidence_extent(),
+    self.captured_publication_wire_limit(),
   )
 }
 

@@ -7,9 +7,8 @@ struct ClientSerializationGeneration {
   run : ClientCompiledRun
   definition : @publication.PublicationContract
   evidence : @publication.BoundContentGeneration
-  output : @execution.CompletedOutput?
+  output : @execution.CompletedOutput
   captured : ClientSerializationCapturedInput?
-  saved_scope : ClientInferSavedCallScope?
   producer : @execution.CompletedOutputOccurrence?
 }
 
@@ -122,12 +121,11 @@ pub fn complete_client_serialization_generation(
     run,
     definition,
     evidence,
-    output: Some(output),
+    output,
     captured: match input_evidence.original {
       Captured(captured) => Some(captured)
       SourceFree | ModelOutput(_) => None
     },
-    saved_scope: None,
     producer: match input_evidence.original {
       ModelOutput(output) =>
         Some(@execution.completed_output_original_occurrence(output))
@@ -181,8 +179,7 @@ fn client_serialization_model_component_matches(
 }
 
 ///|
-/// Restored proof custody has no fresh encoder completion. Both forms borrow
-/// the existing holding and its current permission; neither owns reclamation.
+/// Borrow the same live completed output and its current holding.
 fn client_serialization_generation_available_for(
   generation : ClientSerializationGeneration,
   run : ClientCompiledRun,
@@ -191,23 +188,7 @@ fn client_serialization_generation_available_for(
     @publication.bound_content_generation_value(generation.evidence) is None {
     return false
   }
-  match (generation.output, generation.saved_scope) {
-    (Some(output), None) => @execution.completed_output_available(output)
-    (None, Some(saved)) =>
-      client_infer_saved_call_scope_matches_run(
-        saved,
-        run,
-        generation.definition,
-      ) &&
-      client_serialization_recovery_matches_infer(
-        run,
-        generation.definition,
-        saved.plan,
-        saved.occurrence,
-        generation.evidence,
-      )
-    _ => false
-  }
+  @execution.completed_output_available(generation.output)
 }
 
 ///|
@@ -220,7 +201,7 @@ pub fn client_serialization_generation_output_for(
   if !client_serialization_generation_available_for(generation, run) {
     return None
   }
-  generation.output
+  Some(generation.output)
 }
 
 ///|
@@ -237,9 +218,8 @@ pub fn client_serialization_generation_reference_for(
 }
 
 ///|
-/// Transfer the original completion or authenticated recovered proof custody
-/// to the existing Receipt/CapturedRun issuer. Raw saved JSON cannot substitute
-/// the current opaque Ref and original checked Model-input scope.
+/// Transfer the original completed generation to the Receipt/CapturedRun issuer.
+/// The current opaque Ref supplies the byte custody.
 pub fn client_serialization_generation_capture(
   generation : ClientSerializationGeneration,
 ) -> @publication.BoundContentGeneration? {
@@ -285,9 +265,6 @@ pub fn client_serialization_generation_source_observations_for(
     return None
   }
   let source_free = @strategy.graph_source_free_inputs_complete(run.owner.graph)
-  if generation.saved_scope is Some(saved) {
-    return Some(saved.named_sources.copy())
-  }
   match generation.captured {
     None if source_free => Some([])
     Some(captured) if !source_free &&

@@ -28,7 +28,7 @@ enum ClientEffectLocalRelationSource {
 }
 
 ///|
-enum ClientEffectLocalArtifactCustody {
+pub(all) enum ClientEffectLocalArtifactCustody {
   EffectInputs(@strategy.CapturedEffectInputs)
   AcquiredUnit(@strategy.CapturedEffectLocalUnitInputs)
 }

@@ -403,7 +403,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
         original.captured_contract(),
         preview_identity,
         store_authority,
-        max_bytes,
+        store.effect_capture_max_bytes(),
         max_nodes,
         max_depth,
         prepared=Some(captured),

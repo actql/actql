@@ -16,6 +16,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_file_effect_review_outputs_in_
   installations : Array[LocalProjectMockWriteInstallation],
   store_authority_cid : String,
   max_bytes : Int32,
+  capture_bytes : Int32,
   observe : () -> (
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
@@ -51,7 +52,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_file_effect_review_outputs_in_
       preview,
       execution,
       limits,
-      max_bytes,
+      capture_bytes,
       ports.report_proposal,
       managed_run=Some(run),
     )
@@ -152,6 +153,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     Err(issue) => raise NativeLocalFileEffectModelIssue::Retention(issue)
   }
   let limits = self.first._retained_models[0]._retained_limits
+  let capture_bytes = store.effect_capture_max_bytes()
   let preview = self.prepare_file_effect_review_outputs_in_original_read(
     journal,
     run,
@@ -165,6 +167,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     installations,
     installation.store_authority_cid,
     max_bytes,
+    capture_bytes,
     fn() raise Error {
       guard producer.completed_observation_originals(limits.output_rows)
         is Some((observation, invocation, models, sources)) else {
@@ -185,7 +188,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
         preview,
         retention,
         installation.store_authority_cid,
-        max_bytes,
+        capture_bytes,
         ports.report_proposal,
       )
     },

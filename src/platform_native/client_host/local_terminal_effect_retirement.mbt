@@ -732,9 +732,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     Err(issue) => return Err(PublicationObservation(issue))
   }
   // Use the existing capture wire decoder and construction shape.
-  let limits = saved_effect_review_wire_limits(
-    capture.max_snapshot_bytes.to_int(),
-  )
+  let limits = saved_effect_review_wire_limits(store.effect_capture_max_bytes())
   guard saved_effect_capture_geometry(wire, limits) is Ok(geometry) &&
     @local.installed_effect_contract_response_construction_capacity(
       geometry.input_bytes,

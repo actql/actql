@@ -865,7 +865,7 @@ fn dependency_boundary_complete_inventory(
   ).unwrap()
   let producer_issue = @publication_host.issue_acquired_client_effect_local_result_artifact(
     plan.prepared,
-    inputs,
+    @publication_host.EffectInputs(inputs),
     producer_export,
     acquired,
     producer_definition,

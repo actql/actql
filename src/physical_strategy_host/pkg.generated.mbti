@@ -270,8 +270,6 @@ pub fn captured_effect_local_result_export_retained(CapturedEffectInputs, Captur
 
 pub fn captured_effect_local_result_matches_member(CapturedEffectInputs, Int32, Int32) -> Bool
 
-pub fn captured_effect_local_result_matches_source(CapturedEffectInputs, CapturedEffectLocalResult, @execution_query.CapturedSourceRelationIdentity) -> Bool
-
 pub fn captured_effect_local_result_original_row_available(CapturedEffectInputs, CapturedEffectLocalResultExport, @execution_relation.CompletedOutputExportOriginalRow) -> Bool
 
 pub fn captured_effect_local_result_stage(CapturedEffectLocalResult) -> Int32
@@ -299,8 +297,6 @@ pub fn captured_effect_local_unit_result_export_matches_model_suffix(CapturedEff
 pub fn captured_effect_local_unit_result_export_matches_receipt(CapturedEffectLocalUnitInputs, CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Bool
 
 pub fn captured_effect_local_unit_result_export_retained(CapturedEffectLocalUnitInputs, CapturedEffectLocalResultExport) -> Bool
-
-pub fn captured_effect_local_unit_result_matches_source(CapturedEffectLocalUnitInputs, CapturedEffectLocalResult, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
 pub fn captured_effect_local_unit_result_reaches_task(CapturedEffectLocalUnitInputs, CapturedAnyResultBorrow, @physical_strategy.CheckedOperandProvenance, Int32, Int32, @execution_relation.CompletedOutput, Int32, Int32) -> Bool
 

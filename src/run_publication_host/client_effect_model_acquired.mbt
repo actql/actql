@@ -488,7 +488,7 @@ fn prepare_original_model_member_acquisition(
   }
   if call_scope.named_sources.length() !=
     sources.observation_ports.length() +
-    (if sources.keyed is Some(_) { 1 } else { 0 }) {
+    sources.keyed.map(value => value.0.length()).unwrap_or(0) {
     return Err(Invocation(ForeignSourceObservation))
   }
   let mut keyed_from_scope = false
@@ -499,13 +499,13 @@ fn prepare_original_model_member_acquisition(
       }
       None
     }
-    Some((name, observation, admitted)) => {
+    Some((receivers, observation, admitted)) => {
       let (lookup, completed) = match
         original_model_effect_lookup(
           compiled,
           call_scope,
           sources.occurrence,
-          name,
+          receivers,
           observation,
           admitted,
         ) {

@@ -40,15 +40,21 @@ fn prepare_private_effect_custody(
   if store.retiring {
     return Err(CleanupPending)
   }
+  let extent = store.private_effect_custody_extent(table)
+  let plain = @utf8.encode(wire)
+  if table == "effect_capture_custody" {
+    guard @publication.private_evidence_record_bytes(plain.length(), extent~)
+      is Some(envelope_bytes) else {
+      return Err(Database(@sqlite.CapacityExceeded))
+    }
+    match store.admit_effect_capture_storage(envelope_bytes) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
   let owned_key = key[:].to_owned()
   let envelope = match
-    store.seal_record_evidence(
-      crypto,
-      owned_key,
-      kind,
-      semantic_cid,
-      @utf8.encode(wire),
-    ) {
+    seal_named_private_evidence(crypto, owned_key, kind, semantic_cid, plain, extent) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -112,18 +118,18 @@ pub fn Store::effect_capture_custody_construction(
   let layout = match
     private_evidence_custody_wire_construction(
       wire,
-      self.private_record_evidence_extent(),
+      self.effect_capture_storage_extent(),
     ) {
     Ok(layout) => layout
     Err(issue) => return Err(issue)
   }
-  if layout.envelope_bytes <= self.max_record_bytes {
-    Ok(layout)
-  } else if self.max_record_bytes >= effect_capture_parts_reference_bytes {
-    Ok(effect_capture_parts_construction(layout, layout.envelope_bytes))
-  } else {
-    Err(InvalidConfiguration)
-  }
+  self.admit_effect_capture_storage(layout.envelope_bytes).map(_ => {
+    if layout.envelope_bytes <= self.max_record_bytes {
+      layout
+    } else {
+      effect_capture_parts_construction(layout, layout.envelope_bytes)
+    }
+  })
 }
 
 ///|
@@ -154,6 +160,7 @@ pub fn[Issue] Store::observe_effect_capture(
       header.body_bytes <= self.max_record_bytes.to_int64() else {
       return Err(RecoveryRequired)
     }
+    let extent = self.private_effect_custody_extent("effect_capture_custody")
     let (layout, original_wire_bound) = if header.body_bytes ==
       effect_capture_parts_reference_bytes.to_int64() {
       let row = match
@@ -166,7 +173,7 @@ pub fn[Issue] Store::observe_effect_capture(
       guard self.decode_effect_capture_parts(row.body) is Ok(Some(parts)) &&
         private_evidence_envelope_construction(
           parts.reference.bytes.to_int64(),
-          self.private_record_evidence_extent(),
+          extent,
         )
         is Some(layout) else {
         return Err(RecoveryRequired)
@@ -178,7 +185,7 @@ pub fn[Issue] Store::observe_effect_capture(
     } else {
       guard private_evidence_envelope_construction(
           header.body_bytes,
-          self.private_record_evidence_extent(),
+          extent,
         )
         is Some(layout) else {
         return Err(RecoveryRequired)
@@ -304,7 +311,9 @@ fn Store::read_private_evidence_bytes_at_extent(
     row.body
   }
   let plain = match
-    self.open_record_evidence(crypto, key, kind, semantic_cid, envelope) {
+    open_named_private_evidence(
+      crypto, key, kind, semantic_cid, envelope, self.private_effect_custody_extent(table),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -799,12 +808,9 @@ pub fn Store::stage_direct_effect_continuation_in_journal_write(
     }
     let anchor = prepared.anchor_cid
     let envelope = match
-      self.seal_record_evidence(
-        crypto,
-        key,
-        "continuation_record",
-        anchor,
-        continuation._retained_plain,
+      seal_named_private_evidence(
+        crypto, key, "continuation_record", anchor, continuation._retained_plain,
+        self.private_record_evidence_extent(),
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -1191,12 +1197,13 @@ fn PrivateEffectEvidenceCustody::authenticate_private_evidence_envelope(
     return Err(StateCollision)
   }
   let plain = match
-    self.store.open_record_evidence(
+    open_named_private_evidence(
       self.crypto,
       self.key,
       self.kind,
       self.semantic_cid,
       envelope,
+      self.store.private_effect_custody_extent(self.table),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -2100,12 +2107,13 @@ fn[T] Store::restore_confirmed_effect_checkpoint_custody_in_scope(
     return Err(StateCollision)
   }
   let plain = match
-    self.open_record_evidence(
+    open_named_private_evidence(
       crypto,
       key,
       "continuation_record",
       checkpoint.checkpoint.continuation_state_cid,
       row.body,
+      self.private_record_evidence_extent(),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

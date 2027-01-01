@@ -388,6 +388,7 @@ pub fn prepare_native_local_direct_effect_proposals(
   original : NativeLocalDirectEffectProposalInputs,
   retention : @publication.PublicationContract,
   max_bytes : Int32,
+  capture_bytes~ : Int32,
   retain : (NativeLocalEffectProposals) -> Unit,
   report : (NativeLocalEffectProposalIssue) -> Unit,
   published_target_for~ : (@strategy.CapturedEffectInputs, Int32) -> @strategy.CapturedEffectCommandTarget? = (
@@ -412,6 +413,7 @@ pub fn prepare_native_local_direct_effect_proposals(
     ..
   } = original
   let registered = producer is Registered
+  let dependency_bytes = capture_bytes.min(@publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES)
   let (held, limits, unit) = prepare_original_effect_proposal_inputs(
     run, original, max_bytes, registered, published_target_for, retain, report,
   )
@@ -906,7 +908,7 @@ pub fn prepare_native_local_direct_effect_proposals(
           exported,
           receipt,
           rows,
-          max_bytes,
+          dependency_bytes,
           metadata_nodes,
           metadata_depth,
           before_body=Some(
@@ -945,7 +947,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       }
     }
     let manifest = @local.prepare_installed_effect_model_unit_manifest(
-        run, plan, request, local_invocation, artifacts, max_bytes, metadata_nodes,
+        run, plan, request, local_invocation, artifacts, capture_bytes, metadata_nodes,
         metadata_depth,
       )
       .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))

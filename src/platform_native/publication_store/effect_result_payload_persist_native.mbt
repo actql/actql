@@ -80,7 +80,14 @@ fn persist_private_result_payload(
     Err(issue) => return Err(issue)
   }
   let envelope = match
-    store.seal_record_evidence(crypto, key, "effect_capture", generation, plain) {
+    seal_named_private_evidence(
+      crypto,
+      key,
+      "effect_capture",
+      generation,
+      plain,
+      store.private_record_evidence_extent(),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

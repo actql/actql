@@ -102,7 +102,7 @@ fn effect_context_dependency_limits(
 ) -> CapturedEffectDependencyLimits {
   {
     max_entries: 4096,
-    max_total_bytes: Int32::min(max_bytes, 16777216),
+    max_total_bytes: Int32::min(max_bytes, CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES),
     max_depth: 64,
     max_references: 65536,
   }

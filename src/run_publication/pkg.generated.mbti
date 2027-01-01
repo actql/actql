@@ -14,6 +14,8 @@ import {
 }
 
 // Values
+pub const CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES : Int32 = 16777216
+
 pub const COMMITTED_RESULT_RECORD_NAMESPACE : String = "committed_result"
 
 pub const COMPLETED_SOURCE_EVIDENCE_MAX_BYTES : Int32 = 65536

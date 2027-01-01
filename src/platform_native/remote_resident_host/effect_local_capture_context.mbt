@@ -261,7 +261,7 @@ pub fn ResidentSourceCompute::prepare_local_effect_capture_context(
   let artifact = match
     @host.issue_acquired_client_effect_local_result_artifact(
       materials.prepared,
-      inputs,
+      @host.EffectInputs(inputs),
       exported,
       acquired,
       definition,

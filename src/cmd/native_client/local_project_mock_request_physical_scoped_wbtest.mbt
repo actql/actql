@@ -4695,6 +4695,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
       },
       retention,
       max_bytes,
+      capture_bytes=max_bytes,
       held => self.proposals = Some(held),
       report,
     ),

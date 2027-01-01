@@ -140,9 +140,9 @@ test "Native Effect producer dependency is issued before consumer execution" {
     64,
   ).unwrap()
   let issue = (pins, result_definition, run_definition, export_receipt) => {
-    @host.issue_acquired_client_effect_unit_result_artifact(
+    @host.issue_acquired_client_effect_local_result_artifact(
       materials.prepared,
-      pins,
+      @host.AcquiredUnit(pins),
       exported,
       source,
       result_definition,

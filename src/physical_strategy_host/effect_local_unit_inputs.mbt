@@ -182,31 +182,6 @@ pub fn captured_effect_local_unit_result_at(
 }
 
 ///|
-pub fn captured_effect_local_unit_result_matches_source(
-  inputs : CapturedEffectLocalUnitInputs,
-  result : CapturedEffectLocalResult,
-  identity : @query.CapturedSourceRelationIdentity,
-) -> Bool {
-  if !inputs.live ||
-    inputs.run.captured.stopped ||
-    result.stage != inputs.unit ||
-    result.task != inputs.unit ||
-    !inputs.results.any(value => physical_equal(value, result)) ||
-    !captured_any_result_borrow_available(result.borrow) {
-    return false
-  }
-  match result.borrow.kind {
-    Source(value) =>
-      physical_equal(value.run, inputs.run.captured) &&
-      @query.captured_source_relation_identity_matches_source(
-        identity,
-        value.source,
-      )
-    _ => false
-  }
-}
-
-///|
 /// The original Unit inventory retains this exact acquisition. This supplies
 /// provenance only; a later computed Result must keep its own live export.
 pub fn captured_effect_local_unit_acquired_source_matches(

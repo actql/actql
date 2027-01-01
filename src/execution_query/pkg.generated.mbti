@@ -98,6 +98,8 @@ pub fn captured_source_relation_identity_from_export(CapturedInputSource, @execu
 
 pub fn captured_source_relation_identity_has_input_binding(CapturedSourceRelationIdentity, @execution_relation.SuppliedRelationRead) -> Bool
 
+pub fn captured_source_relation_identity_matches_original(CapturedSourceRelationIdentity, CapturedInputSource) -> Bool
+
 pub fn captured_source_relation_identity_matches_source(CapturedSourceRelationIdentity, CapturedInputSource) -> Bool
 
 pub fn captured_source_relation_identity_retained_capacity(CapturedSourceRelationIdentity) -> @execution_relation.ExecutionCapacity?

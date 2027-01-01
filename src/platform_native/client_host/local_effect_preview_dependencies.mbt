@@ -51,6 +51,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     preview._retained_captured_sources.is_empty() else {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
+  let max_bytes = max_bytes.min(@publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES)
   let prepared = first.materials.prepared
   let limits = @host.client_standard_effect_computation_limits().effects
   let values_publication = match proposals.origin {

@@ -7,7 +7,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   models : Array[NativeClientMockModelWork],
   model_unit : Array[@infer.LocalModelObservation],
   retention : @publication.PublicationContract,
-  max_capture_bytes : Int32,
+  record_bytes : Int32,
+  capture_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   published_target_for~ : (@strategy.CapturedEffectInputs, Int32) -> @strategy.CapturedEffectCommandTarget?,
 ) -> Unit raise Error {
@@ -17,6 +18,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     self.proposals is None else {
     raise NativeLocalEffectProposalStop::Unavailable
   }
+  let dependency_bytes = capture_bytes.min(@publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES)
   let report = ports.report_proposal
   ports.with_request(journal, () => {
     guard work.local_observation is Some(selected) else {
@@ -153,7 +155,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
         .require_native_local_effect_proposal(report)
       let proposal_wire = registered_effect_proposal_wire(
-        plan, wire, codec, max_capture_bytes,
+        plan, wire, codec, record_bytes,
       )
       guard native_local_effect_proposal_projection_workspace(
           plan, proposal_wire,
@@ -415,7 +417,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
               retention,
               {
                 max_entries: Int32::min(4096, limits.output_work),
-                max_total_bytes: max_capture_bytes,
+                max_total_bytes: dependency_bytes,
                 max_depth: Int32::min(64, wire.max_depth),
                 max_references: Int32::min(65536, limits.output_work),
               },
@@ -439,7 +441,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         }
         if producer_unit != effect_unit {
           self.import_completed_model_results(
-            held, work, producer, models, effect_unit, max_capture_bytes, report,
+            held, work, producer, models, effect_unit, dependency_bytes, report,
           )
         }
       }
@@ -615,7 +617,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           exported,
           receipt,
           rows,
-          max_capture_bytes,
+          dependency_bytes,
           wire.max_nodes,
           wire.max_depth,
           before_body=Some(
@@ -651,7 +653,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         work,
         models,
         effect_unit,
-        max_capture_bytes,
+        capture_bytes,
         report,
         include_members=true,
       ),

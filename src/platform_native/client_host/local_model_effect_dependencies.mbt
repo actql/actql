@@ -25,6 +25,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   let max_nodes = policy.effects.max_admission_nodes
   let max_depth = policy.effects.max_admission_depth
   let work = self.first._retained_models[0]._retained_limits.output_work
+  let max_bytes = max_bytes.min(@publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES)
   let limits : @publication.CapturedEffectDependencyLimits = {
     max_entries: Int32::min(4096, work),
     max_total_bytes: max_bytes,

@@ -245,7 +245,7 @@ fn original_model_effect_lookup(
   compiled : ClientCompiledRun,
   scope : ClientInferCallScope,
   occurrence : ClientInferOccurrence,
-  name : String,
+  receivers : Array[ClientInferSourceReceiver],
   observation : ClientKeyedLookupObservation,
   admitted : @publication.ModelSourceObservation,
 ) -> Result[
@@ -267,8 +267,10 @@ fn original_model_effect_lookup(
     client_infer_occurrence_matches_keyed_source(occurrence, original.keyed) else {
     return Err(ForeignCapturedInput)
   }
-  guard scope.named_sources.any(entry => {
-      entry.0 == name && physical_equal(entry.1, admitted)
+  guard receivers.all(receiver => {
+      scope.named_sources.any(entry => {
+        entry.0 == receiver.name() && physical_equal(entry.1, admitted)
+      })
     }) &&
     physical_equal(observation.source, completed.source) &&
     physical_equal(observation.input, completed.input) else {

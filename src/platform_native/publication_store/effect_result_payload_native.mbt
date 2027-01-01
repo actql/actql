@@ -105,12 +105,13 @@ fn read_effect_result_payload_bytes(
     reader
     .finish_in_scope()
     .bind(_ => {
-      store.open_record_evidence(
+      open_named_private_evidence(
         crypto,
         key,
         "effect_capture",
         generation,
         bytes.unsafe_reinterpret_as_bytes(),
+        store.private_record_evidence_extent(),
       )
     })
   })()

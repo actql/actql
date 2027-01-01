@@ -53,13 +53,35 @@ fn Store::private_record_evidence_extent(
 }
 
 ///|
-fn Store::seal_record_evidence(
+fn Store::effect_capture_storage_extent(self : Store) -> @publication.PrivateEvidenceExtent {
+  @publication.StoreRecord(self.captured_publication_wire_limit())
+}
+
+///|
+pub fn Store::effect_capture_max_bytes(self : Store) -> Int32 {
+  self.effect_capture_storage_extent().limit()
+}
+
+///|
+fn Store::private_effect_custody_extent(
   self : Store,
+  table : String,
+) -> @publication.PrivateEvidenceExtent {
+  if table == "effect_capture_custody" {
+    self.effect_capture_storage_extent()
+  } else {
+    self.private_record_evidence_extent()
+  }
+}
+
+///|
+fn seal_named_private_evidence(
   crypto : @signature.Library,
   key : Bytes,
   role : String,
   identity : String,
   plain : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   guard @publication.private_evidence_aad(role, identity) is Some(aad) else {
     return Err(PrivateEvidence(InvalidInput))
@@ -69,18 +91,18 @@ fn Store::seal_record_evidence(
     key,
     aad,
     plain,
-    self.private_record_evidence_extent(),
+    extent,
   )
 }
 
 ///|
-fn Store::open_record_evidence(
-  self : Store,
+fn open_named_private_evidence(
   crypto : @signature.Library,
   key : Bytes,
   role : String,
   identity : String,
   envelope : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   guard @publication.private_evidence_aad(role, identity) is Some(aad) else {
     return Err(PrivateEvidence(InvalidInput))
@@ -90,7 +112,7 @@ fn Store::open_record_evidence(
     key,
     aad,
     envelope,
-    self.private_record_evidence_extent(),
+    extent,
   )
 }
 

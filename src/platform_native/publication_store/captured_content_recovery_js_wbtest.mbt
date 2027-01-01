@@ -2203,7 +2203,7 @@ test "saved Effect Capture withholds authenticated material until the original R
     store => {
       assert_true(store.effect_capture_custody_construction(wire) is Ok(_))
       assert_true(
-        store.effect_capture_custody_construction(wire + " ")
+        store.effect_capture_custody_construction(wire + "   ")
         is Err(Database(@sqlite.CapacityExceeded)),
       )
       let child = prepare_private_effect_custody(
@@ -2397,14 +2397,14 @@ test "saved Effect Capture withholds authenticated material until the original R
 
 ///|
 #cfg(target="js")
-test "configured private Capture extent governs save and cold reopen at the UTF-8 byte boundary" {
-  check_configured_private_capture_extent(351256, 1053768L, 1405152)
+test "private Capture exceeds the physical part width and reopens at the exact Store byte boundary" {
+  check_configured_private_capture_extent(351256, 1048576L, 1405152)
 }
 
 ///|
 #cfg(target="js")
 test "configured private Capture above the Model input limit uses the same save and cold read" {
-  check_configured_private_capture_extent(1048577, 3145731L, 4194436)
+  check_configured_private_capture_extent(1048577, 1048576L, 4194436)
 }
 
 ///|
@@ -2425,20 +2425,30 @@ fn check_configured_private_capture_extent(
   ).unwrap()
   defer crypto.close_checked().unwrap()
   let directory = writer_loan_test_directory()
-  assert_eq(bytes.length().to_int64(), record_bytes)
+  assert_eq(bytes.length(), copies * 3)
+  assert_true(bytes.length().to_int64() > record_bytes)
+  let payload_bytes = envelope_bytes.to_int64() +
+    effect_capture_parts_reference_bytes.to_int64()
+  let object_count = 1L +
+    effect_capture_part_count(envelope_bytes, record_bytes.to_int()).to_int64()
   fn prepare(store : Store) {
     prepare_private_effect_custody(
       store, holding, "effect_capture", identity, wire, "effect_capture_custody",
       "effect-capture", "{\"cleanup_complete\":true}", crypto, key,
     )
   }
-  for maximum in [1048576L, record_bytes - 1L] {
+  for
+    (bytes, objects) in [
+      (payload_bytes - 1L, object_count),
+      (payload_bytes, object_count - 1L),
+    ] {
     captured_recovery_store(
       writer_loan_test_directory(),
       authority,
       initialize=true,
-      record_bytes=maximum,
-      payload_bytes=2L * record_bytes,
+      record_bytes~,
+      payload_bytes=bytes,
+      max_objects=objects,
       store => {
         assert_true(
           store.prepare_direct_effect_continuation("continuation", _ => {
@@ -2446,7 +2456,7 @@ fn check_configured_private_capture_extent(
           })
           is Err(Database(@sqlite.CapacityExceeded)),
         )
-        assert_true(prepare(store) is Err(PrivateEvidence(InvalidInput)))
+        assert_true(prepare(store) is Err(Database(@sqlite.CapacityExceeded)))
         assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
         assert_true(
           store.with_read(read => {
@@ -2466,7 +2476,8 @@ fn check_configured_private_capture_extent(
     authority,
     initialize=true,
     record_bytes~,
-    payload_bytes=2L * record_bytes,
+    payload_bytes~,
+    max_objects=object_count,
     store => {
       let quoted_bytes = Ref(0)
       let direct = store.prepare_direct_effect_continuation("continuation", _ => {
@@ -2476,6 +2487,19 @@ fn check_configured_private_capture_extent(
       })
       assert_true(direct is Ok(_))
       assert_eq(quoted_bytes.val, envelope_bytes)
+      // The same AAD role is used for private Result payloads. Their original
+      // per-record plaintext ceiling must still reject this Capture's bytes.
+      assert_true(
+        seal_named_private_evidence(
+          crypto,
+          key,
+          "effect_capture",
+          identity,
+          bytes,
+          store.private_record_evidence_extent(),
+        )
+        is Err(PrivateEvidence(InvalidInput)),
+      )
       let capture = prepare(store).unwrap()
       assert_eq(capture.envelope.length(), envelope_bytes)
       store.with_write(write => capture.persist(write)).unwrap()
@@ -2487,6 +2511,11 @@ fn check_configured_private_capture_extent(
         })
         .unwrap()
       assert_eq(original_row.val.length(), effect_capture_parts_reference_bytes)
+      let usage = store.capacity_usage().unwrap()
+      assert_eq(
+        (usage.reserved_bytes, usage.reserved_objects),
+        (payload_bytes, object_count),
+      )
       assert_true(store.close().unwrap())
     },
   )
@@ -2495,7 +2524,8 @@ fn check_configured_private_capture_extent(
     authority,
     initialize=false,
     record_bytes~,
-    payload_bytes=2L * record_bytes,
+    payload_bytes~,
+    max_objects=object_count,
     store => {
       let before = store.capacity_usage().unwrap()
       let (row_body, observed_bytes, restored) = store
@@ -2510,7 +2540,7 @@ fn check_configured_private_capture_extent(
             .unwrap()
           let quote = private_evidence_envelope_construction(
             parts.reference.bytes.to_int64(),
-            store.private_record_evidence_extent(),
+            store.effect_capture_storage_extent(),
           ).unwrap()
           store
           .read_private_evidence_wire_at_extent(
@@ -2528,6 +2558,66 @@ fn check_configured_private_capture_extent(
         (after.reserved_bytes, after.reserved_objects),
         (before.reserved_bytes, before.reserved_objects),
       )
+      // A refused quote leaves the exact sealed original for reconciliation.
+      let original_header = store
+        .with_read(read => {
+          database(read.observe_body_extent("effect_capture_custody", holding))
+        })
+        .unwrap()
+      let digest = @sha.hex(bytes)
+      let refused = store.with_write(write => {
+        store.retire_terminal_effect_capture_parts(
+          write,
+          holding,
+          original_header,
+          identity,
+          digest,
+          crypto,
+          key,
+          _ => false,
+        )
+      })
+      assert_true(refused is Err(RecoveryRequired))
+      assert_eq(
+        store.database.read("effect_capture_custody", holding).unwrap().body,
+        row_body,
+      )
+      assert_eq(store.capacity_usage().unwrap().reserved_bytes, payload_bytes)
+      assert_eq(store.capacity_usage().unwrap().reserved_objects, object_count)
+      let funded = Ref(0)
+      store
+      .with_write(write => {
+        store.retire_terminal_effect_capture_parts(
+          write,
+          holding,
+          original_header,
+          identity,
+          digest,
+          crypto,
+          key,
+          quote => {
+            funded.val = quote.envelope_bytes
+            true
+          },
+        )
+      })
+      .unwrap()
+      assert_eq(funded.val, envelope_bytes)
+      assert_true(
+        store.database.read("effect_capture_custody", holding)
+        is Err(@sqlite.NotFound),
+      )
+      for index in 0..<(object_count.to_int() - 1) {
+        assert_true(
+          store.database.read(
+            effect_capture_parts_namespace,
+            holding + ":" + index.to_string(),
+          )
+          is Err(@sqlite.NotFound),
+        )
+      }
+      let returned = store.capacity_usage().unwrap()
+      assert_eq((returned.reserved_bytes, returned.reserved_objects), (0L, 0L))
       assert_true(store.close().unwrap())
     },
   )
@@ -2707,9 +2797,12 @@ test "original Model input shares bounded parts, exact recovery and readback" {
             .read_with_body_limit(MODEL_EVIDENCE_CUSTODY, address, 72L)
             .unwrap()
           let parts = store
-            .decode_private_evidence_parts(
+            .decode_private_evidence_parts_bounded(
               locator.body,
-              @publication.ModelInput,
+              @publication.private_evidence_record_bytes(
+                @publication.ModelInput.limit(),
+                extent=@publication.ModelInput,
+              ).unwrap(),
             )
             .unwrap()
             .unwrap()

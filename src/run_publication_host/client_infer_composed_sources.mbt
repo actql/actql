@@ -57,7 +57,7 @@ pub struct ClientInferComposedSources {
   ports : Array[(Int32, String)]
   observation_ports : Array[(Int32, String)]
   keyed : (
-    String,
+    Array[ClientInferSourceReceiver],
     ClientKeyedLookupObservation,
     @publication.ModelSourceObservation,
   )?
@@ -127,17 +127,13 @@ fn client_infer_direct_source_ports(
   direct : ClientDirectAcquisitionOccurrences,
 ) -> Result[Array[(Int32, String)], ClientInferCallScopeIssue] {
   let owner = occurrence.owner
-  let pipeline = @lower.pipeline(
-    @lower.bound_preparation(occurrence.preparation),
-  )
-  let provenance = occurrence.input.provenance
   guard client_infer_occurrence_matches(occurrence, owner) &&
     client_direct_acquisition_occurrences_match_program(direct, owner) &&
     client_infer_occurrence_source_receipts(occurrence) is Ok(required) else {
     return Err(ForeignInput)
   }
   let ports : Array[(Int32, String)] = []
-  let receivers : Array[ClientInferSourceReceiver] = []
+  let by_name : Map[String, (Int32, ClientInferSourceReceiver)] = Map([])
   for slot, check in direct.checks {
     guard @strategy_view.checked_source_occurrence_address(check)
       is Some(address) else {
@@ -146,28 +142,26 @@ fn client_infer_direct_source_ports(
     if !required.contains(address) {
       continue
     }
-    guard client_infer_checked_source_receiver(occurrence, check)
-      is Some(receiver) else {
+    guard client_infer_checked_source_receivers(occurrence, check)
+      is Some(receivers) else {
       return Err(ForeignInput)
     }
-    let name = receiver.name()
-    guard @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(input)) &&
-      provenance.receives_input(occurrence.stage, input) else {
-      return Err(ForeignInput)
-    }
-    for index, previous in ports {
-      if previous.1 != name {
-        continue
+    for receiver in receivers {
+      let name = receiver.name()
+      if by_name.get(name) is Some((previous_slot, previous)) {
+        // Several distinct Sources can contribute to the same imported Result.
+        // The collection for one Source has already rejected duplicate aliases.
+        guard receiver is ImportedResult(original) &&
+          previous is ImportedResult(earlier) &&
+          physical_equal(original, earlier) &&
+          !physical_equal(direct.checks[previous_slot], check) else {
+          return Err(ForeignInput)
+        }
+      } else {
+        by_name[name] = (slot, receiver)
       }
-      guard receiver is ImportedResult(original) &&
-        receivers[index] is ImportedResult(earlier) &&
-        physical_equal(original, earlier) &&
-        !physical_equal(direct.checks[previous.0], check) else {
-        return Err(ForeignInput)
-      }
+      ports.push((slot, name))
     }
-    ports.push((slot, name))
-    receivers.push(receiver)
   }
   Ok(ports)
 }
@@ -180,9 +174,24 @@ pub fn client_infer_required_direct_source_slots(
     is Ok(direct) else {
     return Err(ForeignInput)
   }
-  client_infer_direct_source_ports(occurrence, direct).map(ports => {
-    ports.map(port => port.0)
-  })
+  client_infer_direct_source_ports(occurrence, direct).map(
+    client_infer_source_port_slots,
+  )
+}
+
+///|
+// The bindings are in original Source order. Adjacent aliases of one Source
+// have one acquisition, one observation and one capacity claim.
+fn client_infer_source_port_slots(
+  ports : Array[(Int32, String)],
+) -> Array[Int32] {
+  let slots : Array[Int32] = []
+  for (slot, _) in ports {
+    if slots.last() != Some(slot) {
+      slots.push(slot)
+    }
+  }
+  slots
 }
 
 ///|
@@ -310,8 +319,8 @@ pub fn admit_client_infer_source_receipts(
           occurrence,
           captured_at,
         ) &&
-        client_infer_keyed_receiving_input(occurrence, acquisition, ports)
-        is Some(name) else {
+        client_infer_keyed_receiving_inputs(occurrence, acquisition, ports)
+        is Some(receivers) else {
         return Err(ForeignInput)
       }
       let observation = match
@@ -321,7 +330,7 @@ pub fn admit_client_infer_source_receipts(
         Ok(observation) => observation
         Err(issue) => return Err(issue)
       }
-      Some((name, value, observation))
+      Some((receivers, value, observation))
     }
     _ => return Err(ForeignInput)
   }
@@ -347,21 +356,20 @@ fn client_infer_checked_keyed_source(
 }
 
 ///|
-fn client_infer_keyed_receiving_input(
+fn client_infer_keyed_receiving_inputs(
   occurrence : ClientInferOccurrence,
   acquisition : ClientKeyedAcquisition,
   ports : Array[(Int32, String)],
-) -> String? {
+) -> Array[ClientInferSourceReceiver]? {
   guard client_keyed_plan_program_matches(acquisition, occurrence.owner) &&
-    client_infer_checked_source_receiver(occurrence, acquisition.check)
-    is Some(receiver) else {
+    client_infer_checked_source_receivers(occurrence, acquisition.check)
+    is Some(receivers) &&
+    receivers.all(receiver => {
+      !(receiver is DeclaredSource(name) && ports.any(entry => entry.1 == name))
+    }) else {
     return None
   }
-  let name = receiver.name()
-  if receiver is DeclaredSource(_) && ports.any(entry => entry.1 == name) {
-    return None
-  }
-  Some(name)
+  Some(receivers)
 }
 
 ///|
@@ -384,6 +392,7 @@ fn client_infer_source_origin(
     return Err(ForeignInput)
   }
   let roots : Array[(ClientInferOccurrence, Array[(Int32, String)])] = []
+  let required = client_infer_source_port_slots(receiving)
   for previous in models {
     if client_infer_occurrence_coordinates(previous) ==
       client_infer_occurrence_coordinates(occurrence) ||
@@ -393,8 +402,7 @@ fn client_infer_source_origin(
     guard client_infer_direct_source_ports(previous, direct) is Ok(ports) else {
       return Err(ForeignInput)
     }
-    if ports.length() != receiving.length() ||
-      !ports.iter().zip(receiving.iter()).all(pair => pair.0.0 == pair.1.0) {
+    if client_infer_source_port_slots(ports) != required {
       continue
     }
     let previous_provenance = previous.input.provenance
@@ -574,15 +582,15 @@ pub fn bind_client_infer_composed_sibling(
         client_model_keyed_observation_source_ports_match(lookup, occurrence, slot => {
           original.inputs.get(slot).map(input => input.source)
         }) &&
-        client_infer_keyed_receiving_input(
+        client_infer_keyed_receiving_inputs(
           occurrence,
           lookup.left.acquisition,
           ports,
         )
-        is Some(name) else {
+        is Some(receivers) else {
         return Err(UnsupportedBindings)
       }
-      Some((name, observed, observation))
+      Some((receivers, observed, observation))
     }
     (Some(_), None) => return Err(UnsupportedBindings)
   }
@@ -717,8 +725,8 @@ fn client_infer_composed_sources_match_run(
   after_completion : Bool,
 ) -> Bool {
   client_infer_composed_sources_match_graph(value, run) &&
-  value.ports.all(port => {
-    value.inputs[port.0].matches_run(run, port.0, after_completion)
+  client_infer_source_port_slots(value.ports).all(slot => {
+    value.inputs[slot].matches_run(run, slot, after_completion)
   })
 }
 
@@ -772,8 +780,10 @@ fn client_infer_composed_named_source_observations(
   let inputs = value.observation_ports.map(port => {
     (port.1, value.inputs[port.0].observation)
   })
-  if value.keyed is Some((name, _, observation)) {
-    inputs.push((name, observation))
+  if value.keyed is Some((receivers, _, observation)) {
+    for receiver in receivers {
+      inputs.push((receiver.name(), observation))
+    }
   }
   inputs
 }

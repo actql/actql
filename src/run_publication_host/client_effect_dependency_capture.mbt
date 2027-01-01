@@ -230,7 +230,7 @@ fn capture_client_effect_dependency_bodies(
   before_body : ((String, Int32, Int32, Int32) -> Bool)?,
   original : () -> Bool,
 ) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
-  if max_bytes < 1 || max_bytes > 16777216 {
+  if max_bytes < 1 || max_bytes > @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES {
     return Err(Dependency(InvalidLimits))
   }
   let bodies : Array[@publication.CapturedEffectDependencyBody] = []

@@ -534,45 +534,6 @@ fn prepare_client_selected_query_prefix(
 }
 
 ///|
-/// Prepare metadata for an authenticated saved pre-INFER output. Earlier
-/// producer coordinates are non-executable boundaries, not a replay prefix.
-fn prepare_client_restored_serialization_sequence(
-  prepared : @publication_host.PreparedClientProgram,
-  occurrence : @publication_host.ClientInferOccurrence,
-  serialization_step : Int32,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @execution.GeneratedSequence? {
-  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
-    occurrence,
-  )
-  let graph = @publication_host.prepared_client_graph(prepared)
-  guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
-    physical_equal(
-      owner,
-      @publication_host.client_infer_occurrence_preparation(occurrence),
-    ) else {
-    return None
-  }
-  prepare_client_local_sequences_owned(
-    Pure(prepared),
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    task_count=Some(task + 1),
-    selected_task=Some(task),
-    infer_prefix=Some((task, step - 1)),
-    serialization_restore=Some((task, serialization_step, step)),
-    complete_input_rows=None,
-  )
-  .to_option()
-  .bind(sequences => sequences.get(0))
-}
-
-///|
 priv struct LocalSequenceFragmentInventory {
   sequence : @lower.PreparedSequence
   rows : Int64
@@ -603,7 +564,6 @@ fn prepare_client_local_sequences_owned(
   complete_input_rows~ : ((Int32, ClientQueryRowBound?) -> Int32?)?,
   retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
   serialization_input~ : (Int32, @lower.PreparedSerialization, Int32?)? = None,
-  serialization_restore~ : (Int32, Int32, Int32)? = None,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -798,50 +758,43 @@ fn prepare_client_local_sequences_owned(
       (boundary.2, compute_domain)
     })
     let sequence = match
-      (match serialization_restore {
-        Some((selected, producer, consumer)) if selected == task =>
-          @lower.prepare_serialization_infer_input_sequence(
-            owner, producer, consumer, task_limits,
+      (match serialization_input {
+        Some((serialization_task, barrier, producer)) if task ==
+          serialization_task =>
+          @lower.prepare_serialization_input_sequence(
+            barrier,
+            task_limits,
+            producer~,
           )
         _ =>
-          match serialization_input {
-            Some((serialization_task, barrier, producer)) if task ==
-              serialization_task =>
-              @lower.prepare_serialization_input_sequence(
-                barrier,
-                task_limits,
-                producer~,
-              )
+          match infer_prefix {
+            Some((prefix_task, terminal)) if task == prefix_task =>
+              @lower.prepare_sequence_prefix(owner, terminal, task_limits)
             _ =>
-              match infer_prefix {
-                Some((prefix_task, terminal)) if task == prefix_task =>
-                  @lower.prepare_sequence_prefix(owner, terminal, task_limits)
-                _ =>
-                  if composed_boundary is Some(_) ||
-                    serialization_boundary is Some(_) ||
-                    interval.first != 0 ||
-                    interval.end !=
-                    @lower.node_count(@lower.bound_preparation(owner)) {
-                    @lower.prepare_sequence_for_task_interval(
-                      owner,
-                      interval.first,
-                      interval.end,
-                      task_limits,
-                    )
-                  } else {
-                    match prepared {
-                      Pure(value) =>
-                        @publication_host.prepare_prepared_client_full_sequence(
-                          value, task, task_limits,
-                        ).map_err(issue => {
-                          match issue {
-                            @publication_host.Sequence(issue) => issue
-                            _ => @lower.SequenceLimit
-                          }
-                        })
-                      Effect(_) => @lower.prepare_sequence(owner, task_limits)
-                    }
-                  }
+              if composed_boundary is Some(_) ||
+                serialization_boundary is Some(_) ||
+                interval.first != 0 ||
+                interval.end !=
+                @lower.node_count(@lower.bound_preparation(owner)) {
+                @lower.prepare_sequence_for_task_interval(
+                  owner,
+                  interval.first,
+                  interval.end,
+                  task_limits,
+                )
+              } else {
+                match prepared {
+                  Pure(value) =>
+                    @publication_host.prepare_prepared_client_full_sequence(
+                      value, task, task_limits,
+                    ).map_err(issue => {
+                      match issue {
+                        @publication_host.Sequence(issue) => issue
+                        _ => @lower.SequenceLimit
+                      }
+                    })
+                  Effect(_) => @lower.prepare_sequence(owner, task_limits)
+                }
               }
           }
       }) {
@@ -1057,8 +1010,7 @@ fn prepare_client_local_sequences_owned(
     // still returns its own checked artifact for that operation.
     let sequence = if infer_prefix is None &&
       acquisition is None &&
-      serialization_input is None &&
-      serialization_restore is None {
+      serialization_input is None {
       guard @execution.borrow_generated_task_interval(
           sequence,
           owner,

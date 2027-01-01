@@ -67,9 +67,9 @@ fn retained_effect_producer_dependency(
     4096,
     64,
   ).unwrap()
-  let artifact = @host.issue_acquired_client_effect_unit_result_artifact(
+  let artifact = @host.issue_acquired_client_effect_local_result_artifact(
     materials.prepared,
-    inputs,
+    @host.AcquiredUnit(inputs),
     exported,
     source,
     definition,

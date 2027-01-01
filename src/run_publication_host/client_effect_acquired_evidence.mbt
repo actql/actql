@@ -211,25 +211,6 @@ pub fn client_effect_acquired_dependency_bodies(
 }
 
 ///|
-// The Source completion and a later computed Result are different physical
-// outputs. The immutable acquisition evidence already belongs to this SAME
-// checked Unit; its computed Result must instead present the exact checked
-// producer/Target. The caller separately requires its live original export
-// receipt and Run admission. This does not turn the result into a Source pin.
-fn client_effect_computed_result_matches_acquired_unit(
-  owner : PreparedClientEffectComputation,
-  source : ClientEffectAcquiredEvidence,
-  exported : @strategy.CapturedEffectLocalResultExport,
-) -> Bool {
-  physical_equal(source.owner, owner) &&
-  client_effect_computed_result_matches_invocation(
-    owner,
-    source.invocation,
-    exported,
-  )
-}
-
-///|
 fn client_effect_computed_result_matches_invocation(
   owner : PreparedClientEffectComputation,
   invocation : ClientEffectLocalInvocation,
@@ -246,7 +227,7 @@ fn client_effect_computed_result_matches_invocation(
 ///|
 pub fn issue_acquired_client_effect_local_result_artifact(
   owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectInputs,
+  custody : ClientEffectLocalArtifactCustody,
   exported : @strategy.CapturedEffectLocalResultExport,
   source : ClientEffectAcquiredEvidence,
   definition : ClientEffectLocalResultDefinition,
@@ -262,33 +243,64 @@ pub fn issue_acquired_client_effect_local_result_artifact(
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
 ] {
-  let result = @strategy.captured_effect_local_result_export_result(exported)
-  if !physical_equal(source.owner, owner) ||
-    !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) ||
-    (
-      !@strategy.captured_effect_local_result_matches_source(
-        inputs,
-        result,
-        source.identity,
-      ) &&
-      !(client_effect_computed_result_matches_acquired_unit(
-        owner, source, exported,
-      ) &&
-      @strategy.captured_effect_inputs_acquired_source_matches(
-        inputs,
-        source.invocation.unit,
-        source.identity,
-      ))
-    ) {
+  guard physical_equal(source.owner, owner) &&
+    physical_equal(source.invocation.owner, owner) else {
     return Err(ForeignOwner)
   }
-  if !@strategy.captured_effect_local_result_export_matches_receipt(
-      inputs, exported, receipt,
-    ) {
-    return Err(ForeignExport)
+  let unit = source.invocation.unit
+  let owns_export = match custody {
+    EffectInputs(inputs) =>
+      @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) &&
+      @strategy.captured_effect_local_result_export_retained(inputs, exported)
+    AcquiredUnit(inputs) =>
+      @strategy.captured_effect_local_unit_inputs_match_computation(
+        inputs,
+        owner.graph,
+      ) &&
+      @strategy.captured_effect_local_unit_result_export_retained(
+        inputs, exported,
+      )
   }
+  guard owns_export &&
+    @strategy.captured_effect_local_result_export_origin(
+      exported,
+      owner.graph,
+      unit,
+      [source.identity].iter(),
+    )
+    is Some(origin) else {
+    return Err(ForeignOwner)
+  }
+  if origin is @strategy.OriginalComputedResult {
+    let original_matches = match custody {
+      EffectInputs(inputs) =>
+        @strategy.captured_effect_inputs_acquired_source_matches(
+          inputs,
+          unit,
+          source.identity,
+        )
+      AcquiredUnit(inputs) =>
+        @strategy.captured_effect_local_unit_acquired_source_matches(
+          inputs,
+          source.identity,
+        )
+    }
+    guard original_matches else { return Err(ForeignOwner) }
+  }
+  let receipt_matches = match custody {
+    EffectInputs(inputs) =>
+      @strategy.captured_effect_local_result_export_matches_receipt(
+        inputs, exported, receipt,
+      )
+    AcquiredUnit(inputs) =>
+      @strategy.captured_effect_local_unit_result_export_matches_receipt(
+        inputs, exported, receipt,
+      )
+  }
+  guard receipt_matches else { return Err(ForeignExport) }
+  let result = @strategy.captured_effect_local_result_export_result(exported)
   build_client_effect_acquired_result_artifact(
-    EffectInputs(inputs),
+    custody,
     owner,
     @strategy.captured_effect_local_result_borrow(result),
     source,

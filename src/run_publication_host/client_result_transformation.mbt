@@ -262,8 +262,7 @@ pub fn ClientResultTransformationPreparation::matches_serialization_export(
   generation : ClientSerializationGeneration,
   definition : @publication.PublicationContract,
 ) -> Bool {
-  guard generation.output is Some(completed) &&
-    exported.receipt is Some(receipt) &&
+  guard exported.receipt is Some(receipt) &&
     @publication.publication_contract_identity(generation.definition) ==
     @publication.publication_contract_identity(definition) else {
     return false
@@ -271,7 +270,7 @@ pub fn ClientResultTransformationPreparation::matches_serialization_export(
   @execution.completed_result_export_preparation_matches_receipt(
     self.preparation,
     receipt,
-    completed~,
+    completed=generation.output,
   )
 }
 

@@ -528,22 +528,35 @@ async fn drive_keyed_capture_parent(
   let (_, _, join) = @publication_host.client_keyed_acquisition_coordinates(
     keyed,
   ).unwrap()
-  let left_edge = graph
-    .data_iter()
-    .find_first(edge => {
-      @strategy.data_edge_consumer(edge) == task &&
-      @strategy.data_edge_operation_input(edge) == Some((join, 0))
-    })
-    .unwrap()
+  let provenance = @graph.checked_operand_provenance(graph, task, join, 0).unwrap()
+  let left_edge_index = provenance.operand_edge(graph, task).unwrap()
+  let left_slot = provenance.operand_slot().unwrap()
+  let left_edge = @strategy.graph_data_at(graph, left_edge_index).unwrap()
+  assert_eq(@strategy.data_edge_input(left_edge), left_slot)
   let predecessor = @strategy.data_edge_producer(left_edge)
   if computed_left {
     assert_true(source.task < predecessor)
   } else if !named_left {
     assert_eq(predecessor, source.task)
   }
-  let incoming = @publication_host.client_whole_unit_result_import_edge(
-    run, task, 0,
-  )
+  let incoming = @graph.graph_result_input_port(graph, left_edge_index)
+    .unwrap()
+    .map(port => {
+      guard provenance.result_imports() is [original] else {
+        fail("expected the original Result import at the Lookup operand")
+      }
+      assert_eq(original.edge_index, left_edge_index)
+      assert_true(physical_equal(original.port, port))
+      assert_eq(
+        @publication_host.client_whole_unit_result_import_edge(
+          run,
+          task,
+          original.ordinal,
+        ),
+        Some(left_edge_index),
+      )
+      left_edge_index
+    })
   assert_eq(incoming is Some(_), named_left)
   let ledger = parent.ledger
   let reservation = @resources.reserve_capacity(ledger, 0L, 0L).unwrap()
@@ -557,7 +570,9 @@ async fn drive_keyed_capture_parent(
       @execution.ProducerRead,
     )?,
   ] = Ref(None)
-  let check_reader = fn(edge : Int32) -> Result[Unit, LocalValuesExecutionIssue] {
+  let check_reader = fn(
+    edge : Int32,
+  ) -> Result[Unit, LocalValuesExecutionIssue] {
     guard loan.val is Some((_, _, handoff, input, registered)) &&
       @strategy.captured_task_input(run, task, 128, 4096, input_index=input)
       is Ok(read) &&
@@ -672,7 +687,8 @@ async fn drive_keyed_capture_parent(
           @strategy.retain_captured_completed_unit_result_input(
             handoff, edge, 128, 4096,
           )
-          is Ok((input, read)) else {
+          is Ok((input, read)) &&
+          input == left_slot else {
           return Err(MissingOutput)
         }
         loan.val = Some((pins, view, handoff, input, read))

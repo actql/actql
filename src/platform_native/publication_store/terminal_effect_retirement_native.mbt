@@ -225,7 +225,7 @@ fn Store::retire_terminal_effect_holdings(
     ])
   }
   for (table, holding, prefix, role, semantic, digest) in rows {
-    if retain_review && role != "effect_capture" {
+    if retain_review && table != "effect_capture_custody" {
       continue
     }
     let read = write.read_access()
@@ -233,7 +233,7 @@ fn Store::retire_terminal_effect_holdings(
       Ok(value) => value
       Err(issue) => return Err(Database(issue))
     }
-    if role == "effect_capture" &&
+    if table == "effect_capture_custody" &&
       header.body_bytes == effect_capture_parts_reference_bytes.to_int64() {
       match
         self.retire_terminal_effect_capture_parts(
@@ -243,12 +243,10 @@ fn Store::retire_terminal_effect_holdings(
         Err(issue) => return Err(issue)
       }
     }
+    let extent = self.private_effect_custody_extent(table)
     guard header.revision == 0L &&
       header.body_bytes <= self.max_record_bytes.to_int64() &&
-      private_evidence_envelope_construction(
-        header.body_bytes,
-        self.private_record_evidence_extent(),
-      )
+      private_evidence_envelope_construction(header.body_bytes, extent)
       is Some(layout) &&
       fund(layout) else {
       return Err(RecoveryRequired)
@@ -258,7 +256,7 @@ fn Store::retire_terminal_effect_holdings(
       Err(issue) => return Err(Database(issue))
     }
     let plain = match
-      self.open_record_evidence(crypto, key, role, semantic, row.body) {
+      open_named_private_evidence(crypto, key, role, semantic, row.body, extent) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -296,12 +294,10 @@ fn Store::retire_terminal_effect_capture_parts(
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
+  let extent = self.private_effect_custody_extent("effect_capture_custody")
   guard row.revision == 0L &&
     self.decode_effect_capture_parts(row.body) is Ok(Some(parts)) &&
-    private_evidence_envelope_construction(
-      parts.reference.bytes.to_int64(),
-      self.private_record_evidence_extent(),
-    )
+    private_evidence_envelope_construction(parts.reference.bytes.to_int64(), extent)
     is Some(layout) &&
     fund(effect_capture_parts_construction(layout, parts.reference.bytes)) else {
     return Err(RecoveryRequired)
@@ -310,8 +306,8 @@ fn Store::retire_terminal_effect_capture_parts(
   .read(read, holding)
   .bind(envelope => {
     match
-      self.open_record_evidence(
-        crypto, key, "effect_capture", semantic, envelope,
+      open_named_private_evidence(
+        crypto, key, "effect_capture", semantic, envelope, extent,
       ) {
       Ok(plaintext) if @sha.hex(plaintext) == digest =>
         parts.retire_in_transaction(write, holding, row, envelope, None)
