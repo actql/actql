@@ -6912,13 +6912,12 @@ fn request_captured_models_original_case(
       is Err(Preparation(ForeignOriginal)),
     )
   }
-  assert_eq(has_query, !native && !whole && residual_position is None)
+  assert_eq(has_query, !native && !whole)
   if !native {
     assert_eq(selected_positions.val, 2)
   }
   if residual_position is Some(position) {
     assert_eq(sources.length(), 2)
-    assert_true(sources.all(route => route is @sourceviews.WholeInputRoute(_)))
     let reads = test_model_source_plan_reads(prepared, direct, sources)
     let physical = @publication_host.plan_client_source_decisions(
         direct,
@@ -6932,15 +6931,29 @@ fn request_captured_models_original_case(
       let (stage, _, task) = @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
       ).unwrap()
-      assert_false(physical.is_capture_task(task))
       assert_eq(
-        @strategy.graph_stage_target_task(
-          physical,
-          stage,
-          @pipeline.Step(if index == position { 2 } else { 1 }),
-        ),
+        @strategy.graph_stage_target_task(physical, stage, @pipeline.Step(1)),
         Some(task),
       )
+      if index == position {
+        assert_true(sources[index] is @sourceviews.QueryRoute(_))
+        assert_true(physical.is_capture_task(task))
+        let residual = @strategy.graph_stage_target_task(
+          physical, stage, @pipeline.Step(2),
+        ).unwrap()
+        assert_true(residual != task)
+        assert_false(physical.is_capture_task(residual))
+        assert_true(
+          physical.data_iter().any(edge => {
+            @strategy.data_edge_producer(edge) == task &&
+            @strategy.data_edge_consumer(edge) == residual &&
+            @graph.graph_data_producer_target_matches(physical, edge)
+          }),
+        )
+      } else {
+        assert_true(sources[index] is @sourceviews.WholeInputRoute(_))
+        assert_false(physical.is_capture_task(task))
+      }
       assert_eq(
         @strategy.graph_stage_target_task(physical, stage, @pipeline.Step(0)),
         None,
