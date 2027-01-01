@@ -1151,11 +1151,17 @@ fn retained_compute_case(
     )
     assert_eq(acquisitions.val, 1)
     assert_eq(entries.val, 1)
-    Some(
-      consumer
-      .prepare_effect_result_export(inputs, effect_local_index, limits)
-      .unwrap(),
+    let requested_export = consumer.prepare_effect_result_export(
+      inputs, effect_local_index, limits,
     )
+    if custody_probe is Some(_) {
+      // The writer callback has already stopped the consumer. Its original
+      // Result loan remains live, but no new export may enter after the stop.
+      assert_true(requested_export is Err(Unavailable))
+      None
+    } else {
+      Some(requested_export.unwrap())
+    }
   } else {
     None
   }
