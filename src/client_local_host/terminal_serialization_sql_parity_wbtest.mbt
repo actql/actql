@@ -167,9 +167,25 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       )
       .unwrap()
       .unwrap()
-    let foreign_definition = @publication_host.issue_client_compiled_run_definition(
-      compiled, "foreign-terminal-sql", "original", "2026-11-27T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+    // The same checked Plan can issue several Definitions under one admission.
+    // Keep the Plan and change the execution context that authorizes the Run.
+    let foreign_compiled = @publication_host.issue_client_task_compiled_run(
+      prepared,
+      compilation,
+      "sha256:" + "c".repeat(64),
+      "sha256:" + "b".repeat(64),
+      "2099-01-01T00:00:00.000Z",
     ).unwrap()
+    let foreign_definition = @publication_host.issue_client_compiled_run_definition(
+      foreign_compiled, "parity-terminal-sql", "original", "2026-11-27T00:00:00.000Z",
+      "2099-01-01T00:00:00.000Z",
+    ).unwrap()
+    assert_true(
+      @publication_host.check_client_compiled_run_definition(
+        compiled, foreign_definition,
+      )
+      is Err(TaskBinding(ForeignRun)),
+    )
     let observed : Ref[Error?] = Ref(None)
     let settlements = Ref(0)
     let execution = execute_source_free_local_tasks_guarded(
