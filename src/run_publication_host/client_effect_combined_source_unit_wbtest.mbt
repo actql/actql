@@ -2267,9 +2267,17 @@ fn combined_source_unit_completed_fixture(
       // original port order is verified when the saved Scope borrows them.
       let reached = occurrence.input.provenance.result_imports()
       assert_eq(reached.length(), 2)
+      // Operand traversal reaches the left side before the right side. Unit
+      // declaration ordinals are independent of that order.
+      assert_eq(
+        reached
+        .to_owned()
+        .map(port => (port.ordinal, port.interface.input_name)),
+        [(1, "rows"), (0, "other_rows")],
+      )
+      assert_not_eq(reached[0].receiver.input, reached[1].receiver.input)
       let names = Array::makei(reached.length(), index => {
         let import_port = reached[index]
-        assert_eq(import_port.ordinal, index)
         assert_eq(import_port.receiver.consumer, receiver)
         let edge = @strategy.graph_data_at(graph, import_port.edge_index).unwrap()
         assert_eq(@strategy.data_edge_input(edge), import_port.receiver.input)
