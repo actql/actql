@@ -9,7 +9,7 @@ test "delayed stop registered callback preserves actual child work" {
   let stop_polls = Ref(0)
   let child_work = Ref(0L)
   let computes = Ref(0)
-  let family = @local_connector.managed_provider(
+  let family = @local_connector.managed_provider_with_inputs(
     s => @local_connector.managed_provider_accepts(actual, s),
     s => @local_connector.managed_provider_capacity(actual, s),
     fn(_, _, _, _, _) {

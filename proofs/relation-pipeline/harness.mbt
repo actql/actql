@@ -199,7 +199,7 @@ fn relation_pipeline_child_reference(
     let kernel = @execution.start_bounded_binding_rows(
       control,
       selected,
-      read,
+      @execution.trusted_output_relation_input(read),
       100,
       limits.rows.input_values,
       limits.rows.output_values,
