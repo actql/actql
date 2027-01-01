@@ -590,9 +590,9 @@ pub fn bind_client_infer_composed_sibling(
 }
 
 ///|
-/// Compare the admitted unkeyed tuple for the exact checked occurrence.
+/// Compare the admitted Source tuple for the exact checked occurrence.
 /// The Model start already validated the producer reads and receipts.
-pub fn client_infer_composed_unkeyed_sources_original(
+pub fn client_infer_composed_sources_original(
   value : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
 ) -> Bool {
@@ -601,8 +601,16 @@ pub fn client_infer_composed_unkeyed_sources_original(
   value.occurrence.task == occurrence.task &&
   value.occurrence.stage == occurrence.stage &&
   value.occurrence.step == occurrence.step &&
-  value.keyed is None &&
-  !value.inputs.is_empty()
+  (value.keyed is Some(_) || !value.inputs.is_empty())
+}
+
+///|
+pub fn client_infer_composed_unkeyed_sources_original(
+  value : ClientInferComposedSources,
+  occurrence : ClientInferOccurrence,
+) -> Bool {
+  client_infer_composed_sources_original(value, occurrence) &&
+  value.keyed is None
 }
 
 ///|
@@ -654,7 +662,7 @@ fn client_infer_composed_sources_match_graph(
   run : @strategy.CapturedDAG,
 ) -> Bool {
   client_infer_composed_unkeyed_sources_original(value, value.occurrence) &&
-  @strategy.source_inputs_dag_matches_original(
+  @strategy.graph_matches_original_source_view(
     @strategy.captured_dag_graph(run),
     value.occurrence.owner.graph,
   )

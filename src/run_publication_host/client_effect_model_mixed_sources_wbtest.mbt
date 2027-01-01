@@ -169,7 +169,7 @@ fn prepare_model_source_fixture(
 fn assert_mixed_model_acquisition_relations(
   imported : ClientEffectModelAcquiredEvidence,
 ) -> Unit raise {
-  let inherited = effect_model_acquired_relation_cids(imported).unwrap()
+  let inherited = effect_model_acquired_relation_cids(imported.unit).unwrap()
   assert_eq(inherited.length(), 1)
   for reversed in [false, true] {
     let snapshots = []
@@ -247,9 +247,10 @@ fn assert_mixed_model_acquisition_relations(
       ).unwrap()
       let direct = build_model_effect_direct_sources(
         invocation,
-        sources,
-        selected.iter(),
-        imported.retention,
+        selected
+        .iter()
+        .map(input => ClientEffectModelDirectInput::{ sources, input, }),
+        imported.unit.retention,
         100000,
         10000,
         100,
@@ -261,8 +262,8 @@ fn assert_mixed_model_acquisition_relations(
       )
       let expected = [inherited[0], direct_cid]
       expected.sort_by(@canonical_value.compare_utf16)
-      for scope_imports in [imported.scope_imports, []] {
-        let acquired = { ..imported, direct, scope_imports, }
+      for scope_imports in [imported.unit.scope_imports, []] {
+        let acquired = { ..imported.unit, direct, scope_imports, }
         assert_eq(effect_model_acquired_relations(acquired).unwrap().count(), 2)
         assert_eq(
           effect_model_acquired_relation_cids(acquired).unwrap(),
@@ -570,9 +571,9 @@ test "a restored inline Source retains the live Model evidence before and after 
       100,
       saved_scope=Some(saved),
     ).unwrap()
-    assert_eq(resumed.invocation.wire, live.invocation.wire)
+    assert_eq(resumed.unit.invocation.wire, live.unit.invocation.wire)
     let catalog = client_effect_acquired_catalog_bodies(
-      live.direct[0],
+      live.unit.direct[0],
       100000,
       10000,
       100,
@@ -583,10 +584,10 @@ test "a restored inline Source retains the live Model evidence before and after 
       assert_eq(originals.length(), 1)
       let source = originals[0]
       assert_true(physical_equal(source.identity, identity))
-      assert_true(physical_equal(source.invocation, acquired.invocation))
+      assert_true(physical_equal(source.invocation, acquired.unit.invocation))
       assert_eq(
         client_effect_acquired_dependency_bodies(source),
-        client_effect_acquired_dependency_bodies(live.direct[0]),
+        client_effect_acquired_dependency_bodies(live.unit.direct[0]),
       )
       assert_eq(
         client_effect_acquired_catalog_bodies(source, 100000, 10000, 100).unwrap(),
@@ -599,8 +600,8 @@ test "a restored inline Source retains the live Model evidence before and after 
       )
     }
     assert_eq(
-      @publication.publication_contract_json(resumed.scope),
-      @publication.publication_contract_json(live.scope),
+      @publication.publication_contract_json(resumed.unit.scope),
+      @publication.publication_contract_json(live.unit.scope),
     )
     let other = { ..saved, named_sources: saved.named_sources.copy(), }
     for owner in [None, Some(other)] {

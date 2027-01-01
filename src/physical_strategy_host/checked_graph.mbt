@@ -58,6 +58,7 @@ pub using @graph {
   prepare_source_inputs_dag,
   select_checked_source_acquisition_route,
   source_inputs_dag_matches_original,
+  graph_matches_original_source_view,
   graph_task_operation_count,
   graph_task_operation_at,
   graph_task_numeric_observation_count,

@@ -365,8 +365,6 @@ fn read_plural_client_infer_run_graphs(
             client_standard_program_preparation_limits().max_graph_work,
           )
           is Ok(Some((check, binding))) &&
-          binding.stage == occurrence.stage &&
-          @acquisition.keyed_join_step(binding.join) < occurrence.step &&
           bind_client_keyed_acquisition_original(
             original_owner, prepared, check, binding,
           )

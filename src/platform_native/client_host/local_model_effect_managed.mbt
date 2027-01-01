@@ -20,6 +20,13 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
   }
   let limits = work._retained_limits
   require_model_effect_step(work.check_original_model_task_ports(inputs))
+  if @host.client_infer_occurrence_result_import_bound(work.graph.occurrence) >
+    0 {
+    let captured = self.effect_capture.require_original_effect_model_source_input()
+    self.materialize_preconsumer_effect_units(
+      run, captured, held, work, retention, report,
+    )
+  }
   require_model_effect_step(
     work.open(
       sequence,
@@ -34,14 +41,7 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
       prior_input_work=0L,
     ),
   )
-  self.bind_original_effect_model_source_units(
-    run,
-    held,
-    work,
-    retention,
-    report,
-    sources~,
-  )
+  self.bind_original_effect_model_source_units(work, sources~)
   Ok(require_model_effect_step(work.borrow_opened_original_model()))
 }
 

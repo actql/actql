@@ -52,9 +52,9 @@ fn model_effect_read_controls(count : Int32) -> Int64? {
 ///|
 fn model_effect_initial_read_extent(
   limits : @infer.Limits,
-  source_count : Int32,
+  slots : ArrayView[Int32],
 ) -> (Int64, Int64)? {
-  guard model_effect_read_controls(source_count) is Some(controls) &&
+  guard model_effect_read_controls(slots.length()) is Some(controls) &&
     @execution.checked_preparation_add_product(
       limits.mapping.logical.max_live_value_bytes,
       controls,

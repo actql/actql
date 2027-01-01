@@ -1,65 +1,10 @@
 ///|
-/// Complete Source-only keyed Unit semantics. Both the direct capture and the
-/// full completed lookup remain provenance of the actual computed producer.
-/// This is neither a SingleSourceUnit nor a Model contribution/observation.
-struct ClientEffectKeyedSourceUnit {
-  parent : ClientEffectKeyedOriginal
-  lookup : ClientKeyedLookupInput
-  completed : ClientEffectKeyedGenericCompletion
-  host : @strategy.CapturedEffectRunDAG
-  invocation : ClientEffectLocalInvocation
-  scope : @publication.PublicationContract
-  relations : Array[String]
-  retention : @publication.PublicationContract
-}
-
-///|
-/// Retained Unit H1/R8 and its relation/source/scope arrays and construction
-/// tuples coexist with the encoded local invocation. All protocol, captured
-/// rows and body strings remain owned by their existing lookup/Read.
-pub fn client_effect_keyed_source_unit_construction_inventory() -> @execution.PreparationRepresentationUnits {
-  let arrays = @execution.preparation_array_representation(3L, 6L, true).unwrap()
-  {
-    record_headers: arrays.record_headers + 5L,
-    reference_slots: arrays.reference_slots + 13L,
-    scalar_words: arrays.scalar_words + 4L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
 fn client_effect_keyed_source_completed(
   parent : ClientEffectKeyedOriginal,
   lookup : ClientKeyedLookupInput,
 ) -> Bool {
   parent.generic is Some(state) &&
   client_effect_keyed_generic_completed(parent, lookup, state)
-}
-
-///|
-fn client_effect_keyed_source_host_matches(
-  parent : ClientEffectKeyedOriginal,
-  lookup : ClientKeyedLookupInput,
-  host : @strategy.CapturedEffectRunDAG,
-) -> Bool {
-  let run = @strategy.captured_effect_run_dag(host)
-  guard client_effect_keyed_source_completed(parent, lookup) &&
-    lookup.read is Some(read) &&
-    bound_client_keyed_source_port(
-      parent.keyed,
-      @strategy.captured_dag_graph(run),
-    )
-    is Some((_, slot, _)) &&
-    client_keyed_lookup_dag_matches(lookup, run) else {
-    return false
-  }
-  @strategy.captured_effect_keyed_supplied_input_matches(
-    run,
-    slot.consumer,
-    slot.input,
-    read,
-  )
 }
 
 ///|
@@ -265,65 +210,41 @@ pub fn issue_client_effect_keyed_captured_invocation(
 }
 
 ///|
-pub fn client_effect_keyed_source_unit_invocation(
-  value : ClientEffectKeyedSourceUnit,
-) -> ClientEffectLocalInvocation {
-  value.invocation
-}
-
-///|
-fn client_effect_keyed_source_unit_current(
-  value : ClientEffectKeyedSourceUnit,
+fn client_effect_preview_lookup_completed(
+  parent : ClientEffectKeyedOriginal,
+  lookup : ClientKeyedLookupInput,
+  host : @strategy.CapturedEffectRunDAG,
+  completed : ClientEffectKeyedGenericCompletion,
 ) -> Bool {
   // Artifact publication follows Compute. Its Source closure retains the
   // exact successful completion even after the internal JOIN output port is
   // reclaimed. Active execution/read eligibility remains a separate gate.
-  let run = @strategy.captured_effect_run_dag(value.host)
-  guard client_effect_keyed_source_completed(value.parent, value.lookup) &&
-    value.lookup.read is Some(read) &&
+  let run = @strategy.captured_effect_run_dag(host)
+  guard client_effect_keyed_source_completed(parent, lookup) &&
+    lookup.read is Some(read) &&
     bound_client_keyed_source_port(
-      value.parent.keyed,
+      parent.keyed,
       @strategy.captured_dag_graph(run),
     )
     is Some((_, slot, _)) &&
-    value.lookup.holding is Some(holding) &&
-    client_keyed_lookup_dag_matches(value.lookup, run) else {
+    lookup.holding is Some(holding) &&
+    client_keyed_lookup_dag_matches(lookup, run) else {
     return false
   }
   @strategy.captured_effect_completed_input_matches(
-    value.host,
+    host,
     slot.consumer,
     slot.input,
     read,
     custody_current=() => @execution.supplied_relation_read_available(read),
   ) &&
-  !value.lookup.closed &&
-  (value.lookup.read is Some(same) && physical_equal(same, read)) &&
-  (value.lookup.holding is Some(same) && physical_equal(same, holding)) &&
-  @resources.holding_available(value.parent.ledger, holding) &&
-  value.parent.generic is Some(state) &&
+  !lookup.closed &&
+  (lookup.read is Some(same) && physical_equal(same, read)) &&
+  (lookup.holding is Some(same) && physical_equal(same, holding)) &&
+  @resources.holding_available(parent.ledger, holding) &&
+  parent.generic is Some(state) &&
   state.completed is Some(same) &&
-  physical_equal(value.completed, same)
-}
-
-///|
-/// Only newly composed metadata. Complete lookup DATA is already retained by
-/// its same original completion/export and must accompany these two bodies.
-pub fn client_effect_keyed_source_unit_metadata_bodies(
-  value : ClientEffectKeyedSourceUnit,
-) -> Array[(String, String, String)] {
-  [
-    (
-      "acquisition_scope",
-      @publication.publication_contract_identity(value.scope),
-      @publication.publication_contract_json(value.scope),
-    ),
-    (
-      "result_retention_policy",
-      @publication.publication_contract_identity(value.retention),
-      @publication.publication_contract_json(value.retention),
-    ),
-  ]
+  physical_equal(completed, same)
 }
 
 ///|

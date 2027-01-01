@@ -36,12 +36,34 @@ test "Content Effect Plan retains an original pre-generation branch and its capt
     100000,
     100,
   ).unwrap()
-  let branch_id = "task_1_before_serialize_reference_0"
-  assert_true(component.graph.wire.contains(branch_id))
   assert_false(component.graph.wire.contains("REL.values"))
-  let branch = component.external_ports.filter(port => port.1 == branch_id)
-  assert_eq(branch.length(), 1)
-  assert_eq((branch[0].0, branch[0].2), ("rows", "rows"))
+  let interval = @strategy.graph_task_interval(owner.graph, selected.task).unwrap()
+  let join_step = 4
+  let join_task = @strategy.graph_stage_operation_task(
+    owner.graph,
+    interval.unit,
+    join_step,
+  ).unwrap()
+  let branch_step = 0
+  let branch_task = @strategy.graph_stage_operation_task(
+    owner.graph,
+    interval.unit,
+    branch_step,
+  ).unwrap()
+  assert_true(branch_task < selected.task && selected.task < join_task)
+  let branch_input = @strategy_view.checked_operand_provenance(
+    owner.graph,
+    branch_task,
+    branch_step,
+    0,
+  ).unwrap()
+  let branch_sources = @strategy_view.checked_operand_source_receipts(
+    branch_input,
+  ).unwrap()
+  assert_eq(branch_sources.length(), 1)
+  assert_true(
+    branch_sources.contains(@strategy_view.DirectInput(stage=0, input=0)),
+  )
   let codec = client_standard_pure_compilation_limits()
   let manifests = run_materials_manifests()
   let construction : ClientEffectCompilationConstructionInput = {
@@ -103,41 +125,51 @@ test "Content Effect Plan retains an original pre-generation branch and its capt
       @canonical.object_field(actual_plan, field).unwrap(),
     )
   }
-  // The source producer must bind the branch as well as the serializer input.
-  assert_true(
-    wire.contains(
-      "\"to\":{\"node_id\":\"" + branch_id + "\",\"port\":\"rows\"}",
-    ),
-  )
-  let graph = parse_plan_identity_value(
-    component.graph.wire,
-    1000000,
-    100000,
-    100,
-  ).unwrap()
-  guard @canonical.object_field(graph, "data_edges")
+  // The final Plan gives the later JOIN one exact edge from the existing
+  // Content node and one from its original pre-generation producer.
+  guard @canonical.object_field(actual_plan, "data_edges")
     is Some(@canonical.Array(edges)) else {
-    fail("Missing Content branch edges")
+    fail("Missing completed Plan edges")
   }
-  let mut borrowed = 0
-  for edge in @canonical.array_values(edges) {
-    let from = @canonical.object_field(edge, "from").unwrap()
-    let to = @canonical.object_field(edge, "to").unwrap()
-    if @canonical.object_field(from, "node_id")
-      is Some(@canonical.String(actual)) &&
-      actual == branch_id {
-      assert_true(
-        @canonical.object_field(to, "node_id")
-        is Some(@canonical.String("task_1_after_serialize_4")),
-      )
-      assert_true(
-        @canonical.object_field(to, "port")
-        is Some(@canonical.String("input_1")),
-      )
-      borrowed += 1
-    }
+  let join_node = client_compilation_task_node_id(join_task)
+  for
+    (operand, step, task, node) in [
+      (0, selected.step, selected.task, component.output.node_id),
+      (
+        1,
+        branch_step,
+        branch_task,
+        client_compilation_task_node_id(branch_task),
+      ),
+    ] {
+    let checked = @strategy_view.checked_operand_provenance(
+      owner.graph,
+      join_task,
+      join_step,
+      operand,
+    ).unwrap()
+    let index = checked.operand_edge(owner.graph, join_task).unwrap()
+    let edge = @strategy.graph_data_at(owner.graph, index).unwrap()
+    assert_eq(@strategy.data_edge_producer(edge), task)
+    assert_true(@strategy.data_edge_target(edge) == @pipeline.Step(step))
+    let (port, _) = client_task_edge_input(owner.graph, edge).unwrap()
+    let incoming = @canonical.array_values(edges).filter(edge => {
+      let to = @canonical.object_field(edge, "to").unwrap()
+      @canonical.object_field(to, "node_id")
+      is Some(@canonical.String(receiving_node)) &&
+      receiving_node == join_node &&
+      @canonical.object_field(to, "port")
+      is Some(@canonical.String(receiving_port)) &&
+      receiving_port == port
+    })
+    assert_eq(incoming.length(), 1)
+    let from = @canonical.object_field(incoming[0], "from").unwrap()
+    assert_true(
+      @canonical.object_field(from, "node_id")
+      is Some(@canonical.String(published_node)) &&
+      published_node == node,
+    )
   }
-  assert_eq(borrowed, 1)
 }
 
 ///|
@@ -228,7 +260,8 @@ test "STORE Content distinguishes a later independent Direct receipt from its ow
     0,
   ).unwrap()
   let first = @strategy_view.DirectInput(stage=0, input=0)
-  let later = @strategy_view.DirectInput(stage=1, input=1)
+  // The imported Result is a pipeline input, but is not a Source request.
+  let later = @strategy_view.DirectInput(stage=1, input=0)
   let required = @strategy_view.checked_operand_source_receipts(receiving).unwrap()
   assert_true(required.contains(first))
   assert_eq(required.length(), 1)
@@ -307,7 +340,7 @@ test "STORE Content distinguishes a later independent Direct receipt from its ow
     client_direct_acquisition_occurrence_at(direct, 1).map(entry => {
       (entry.0, entry.1)
     }),
-    Some((1, 1)),
+    Some((1, 0)),
   )
   let native_keyed = select_client_effect_single_keyed_acquisition(keyed)
     .unwrap()

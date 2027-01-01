@@ -488,12 +488,22 @@ fn NativeLocalValuesOriginalAccess::lookup(
   self : NativeLocalValuesOriginalAccess,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[NativeClientRunLookup, NativeClientValuesWorkIssue] {
+  self.with_run_lookup_in_original_read(value => value, source~)
+}
+
+///|
+fn[T] NativeLocalValuesOriginalAccess::with_run_lookup_in_original_read(
+  self : Self,
+  inspect : (NativeClientRunLookup) -> T,
+  source~ : NativeLocalWorkSourceOriginal,
+) -> Result[T, NativeClientValuesWorkIssue] {
   self.in_original_read(
     (operations, current) => {
       current().bind(_ => {
         self.host.journal
         .lookup_with_reads(self.request, true, reads=Some(operations.reads))
-        .map_err(issue => Journal(issue))
+        .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
+        .map(inspect)
       })
     },
     source~,

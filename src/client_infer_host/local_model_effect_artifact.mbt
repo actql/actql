@@ -1,20 +1,7 @@
 ///|
-/// Final Result imports carry the receiving saved Scope when restored.
-/// Direct Source observations are never a substitute for the original port.
-pub(all) enum ModelResultImports {
-  LiveImports(@publication_host.ClientEffectImportedEvidence?)
-  RestoredImports(
-    @publication_host.ClientInferSavedCallScope,
-    @publication_host.ClientEffectImportedEvidence,
-  )
-}
-
-///|
 /// The same accepted Run issuer owns each Model observation in the Unit.
-/// The observation supplying the acquisition roots may differ from the
-/// observation whose output produces the Result.
 pub struct LocalModelUnitObservation {
-  root : LocalModelObservation
+  issued : ObservationIssuance
   members : Array[LocalModelObservation]
   observations : @publication_host.ClientEffectModelUnitObservations
 }
@@ -51,31 +38,29 @@ pub fn prepare_original_local_model_unit_observation(
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
   }
-  guard observations.acquisition_root() is Some(root_scope) &&
-    members
-    .iter()
-    .find_first(value => {
-      value.held.owner.call_scope is Some(scope) &&
-      physical_equal(scope, root_scope)
-    })
-    is Some(root) else {
-    return Err(Invocation(IncompleteResultImports))
-  }
-  Ok({ root, members: members.copy(), observations, })
+  Ok({ issued: selected.issued, members: members.copy(), observations, })
 }
 
 ///|
-pub fn original_local_model_unit_acquisition_root(
-  value : LocalModelUnitObservation,
-) -> LocalModelObservation {
-  value.root
+pub fn LocalModelUnitObservation::contains(
+  self : LocalModelUnitObservation,
+  model_input : LocalModelObservation,
+) -> Bool {
+  self.members.any(original => physical_equal(original, model_input))
+}
+
+///|
+pub fn LocalModelUnitObservation::input_count(
+  self : LocalModelUnitObservation,
+) -> Int64? {
+  self.observations.input_count()
 }
 
 ///|
 pub fn issue_original_local_model_unit_acquired_evidence(
   value : LocalModelUnitObservation,
   retention : @publication.PublicationContract,
-  imports : ModelResultImports,
+  imports : @publication_host.ClientEffectImportedEvidence?,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -84,33 +69,29 @@ pub fn issue_original_local_model_unit_acquired_evidence(
   @publication_host.ClientEffectModelUnitAcquisition,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
 ] {
-  guard value.root.held.owner.call_scope is Some(scope) else {
-    return Err(Invocation(ForeignCapturedInput))
-  }
   let current = () => {
     value.members.all(original => {
       original_local_model_observation_current(original.held, original.issued)
     })
   }
   guard current() else { return Err(Invocation(ForeignCapturedInput)) }
-  let original_imports = match imports {
-    LiveImports(inputs) => inputs
-    RestoredImports(saved, inputs) => {
-      guard value.root.held.owner.saved_call_scope is Some(original) &&
-        physical_equal(saved, original) else {
-        return Err(Invocation(ForeignCapturedInput))
-      }
-      Some(inputs)
+  let members = Array(capacity=value.members.length())
+  for model_input in value.members {
+    guard model_input.held.owner.call_scope is Some(scope) else {
+      return Err(Invocation(ForeignCapturedInput))
     }
+    members.push(@publication_host.ClientEffectModelUnitMemberInput::{
+      scope,
+      sources: model_input.held.owner.composed_sources,
+      inputs: Captured(imports.map(inputs => (inputs, model_input.held.output))),
+    })
   }
   let funded = before_body.map(fund => {
     (kind, geometry) => fund(kind, geometry) && current()
   })
   let result = @publication_host.issue_effect_model_unit_acquisition(
     value.observations,
-    scope,
-    value.root.held.owner.composed_sources,
-    Captured(original_imports.map(inputs => (inputs, value.root.held.output))),
+    members,
     retention,
     max_bytes,
     max_nodes,
@@ -171,22 +152,14 @@ pub fn issue_original_local_model_unit_effect_artifact(
   @publication_host.ClientEffectLocalResultArtifact,
   @publication_host.ClientEffectLocalResultArtifactIssue,
 ] {
-  let root = unit.root
-  let issued = root.issued
+  let issued = unit.issued
   let current = () => {
     unit.members.all(value => {
       original_local_model_observation_current(value.held, value.issued)
     })
   }
   guard current() &&
-    root.held.owner.call_scope is Some(scope) &&
-    acquired.for_scope(scope) is Some(original) &&
-    @publication_host.client_effect_model_acquired_matches(
-      original,
-      issued.state.compiled,
-      scope,
-      root.body,
-    ) &&
+    acquired.matches_observations(unit.observations) &&
     @publication.publication_contract_identity(materials.run_definition) ==
     @publication.publication_contract_identity(issued.state.definition) &&
     issued.state.observation is Some(observation) &&
@@ -282,6 +255,7 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  before_inventory~ : (Int64) -> Bool,
   before_body~ : (String, @encode.EncodingConstructionGeometry) -> Bool,
   parent_ledger~ : @resources.Ledger,
 ) -> Result[
@@ -329,10 +303,7 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
   }
-  guard observations.acquisition_root() is Some(root) &&
-    outputs.iter().find_first(output => physical_equal(output.scope, root))
-    is Some(owner) &&
-    outputs
+  guard outputs
     .iter()
     .find_first(output => physical_equal(output.input.held, selected))
     is Some(producer) else {
@@ -341,21 +312,29 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
   let current = () => {
     outputs.all(output => output.current(compiled, definition))
   }
+  guard observations.input_count() is Some(count) && before_inventory(count) else {
+    return Err(Invocation(Encoding))
+  }
   guard current() else { return Err(Invocation(ForeignCapturedInput)) }
   let funded = (kind, geometry) => before_body(kind, geometry) && current()
-  let held = owner.input.held
+  let members = outputs.map(owner => {
+    let held = owner.input.held
+    @publication_host.ClientEffectModelUnitMemberInput::{
+      scope: owner.scope,
+      sources: held.owner.composed_sources,
+      inputs: Bound(held.owner.result_artifacts.length(), index => {
+        guard owner.current(compiled, definition) &&
+          held.owner.bound_result_at(index)
+          is Some(EffectResult(_, artifact, manifest)) else {
+          return None
+        }
+        Some((artifact, manifest))
+      }),
+    }
+  })
   let result = @publication_host.issue_effect_model_unit_acquisition(
     observations,
-    root,
-    held.owner.composed_sources,
-    Bound(held.owner.result_artifacts.length(), index => {
-      guard owner.current(compiled, definition) &&
-        held.owner.bound_result_at(index)
-        is Some(EffectResult(_, artifact, manifest)) else {
-        return None
-      }
-      Some((artifact, manifest))
-    }),
+    members,
     retention,
     max_bytes,
     max_nodes,

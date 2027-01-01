@@ -112,7 +112,7 @@ pub fn verify_client_effect_model_egress_original(
   manifest : ClientEffectLocalManifest,
 ) -> Result[ClientEffectModelEgressOriginal, ClientInferEgressIssue] {
   let call = acquired.call_scope
-  let invocation = acquired.invocation
+  let invocation = acquired.unit.invocation
   let outcome_current = () => {
     @execution.completed_relation_export_is_unprojected(outcome) &&
     @execution.completed_relation_export_original_source(outcome)
@@ -129,7 +129,7 @@ pub fn verify_client_effect_model_egress_original(
   guard physical_equal(artifact.invocation, invocation) &&
     physical_equal(manifest.invocation, invocation) &&
     artifact.scope is Some(scope) &&
-    physical_equal(scope, acquired.scope) &&
+    physical_equal(scope, acquired.unit.scope) &&
     manifest.artifacts.any(original => physical_equal(original, artifact)) &&
     client_infer_egress_matches_scope(admission, call) &&
     outcome_current() &&

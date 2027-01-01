@@ -543,8 +543,8 @@ priv struct NativeLocalFailedSourceWork {
 
 ///|
 priv enum NativeReturnedSourceTerminal {
-  ObserveSourceStop
-  AcknowledgedModelStop(NativeFileModelTerminal)
+  ObserveSourceStop(NativeReturnedWorkModelScopes?)
+  ObserveModelStop(Result[NativeFileModelTerminal, NativeLocalAdoptionIssue])
 }
 
 ///|
@@ -580,7 +580,7 @@ fn NativeLocalFileRun::defer_acknowledged_file_model_cancellation(
   }
   guard failure.source.exit is ObserveSourceCancellation &&
     failure.managed_return is None &&
-    failure.terminal is ObserveSourceStop &&
+    failure.terminal is ObserveSourceStop(_) &&
     operation.receiver.run_stop_after_return is None &&
     physical_equal(failure.operation, operation) &&
     physical_equal(failure.publisher, terminal.publisher) &&
@@ -588,7 +588,7 @@ fn NativeLocalFileRun::defer_acknowledged_file_model_cancellation(
     failure.reference.wire == terminal.reference.wire else {
     return false
   }
-  failure.terminal = AcknowledgedModelStop(terminal)
+  failure.terminal = ObserveModelStop(Ok(terminal))
   true
 }
 
@@ -638,7 +638,7 @@ fn NativeLocalFileRun::retain_source_failure(
   now : () -> String,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   model_reads~ : NativeLocalModelReadOwnership?,
-  returned_models~ : NativeReturnedWorkModelScopes?,
+  terminal~ : NativeReturnedSourceTerminal,
 ) -> Unit {
   if failed.failed_acquisition is Some(source) {
     self.acquisition_failure = Some(
@@ -649,7 +649,7 @@ fn NativeLocalFileRun::retain_source_failure(
         compiled,
         now,
         model_reads~,
-        returned_models~,
+        terminal~,
         observe_capacity_failure=Some(state => {
           retain(ObservedCapacityFailure(state))
         }),
@@ -670,7 +670,7 @@ fn NativeLocalStoreOperation::defer_late_source_failure(
   compiled : @host.ClientCompiledRun,
   now : () -> String,
   model_reads~ : NativeLocalModelReadOwnership?,
-  returned_models~ : NativeReturnedWorkModelScopes?,
+  terminal~ : NativeReturnedSourceTerminal,
   observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> NativeLocalSourceAcquisitionFailure {
   let capture = operation.receiver.capture
@@ -689,32 +689,41 @@ fn NativeLocalStoreOperation::defer_late_source_failure(
         ) else {
           return Err(OriginalResourceScopePending)
         }
-        if terminal is AcknowledgedModelStop(terminal) {
-          return terminal
-            .retain_in_original_read(source.returned_source_credentials)
-            .map(_ => None)
-        }
-        match source.exit {
-          ObserveSourceCancellation =>
-            capture
-            .finish_returned_source_cancellation(
-              source, publisher, reference, compiled,
-            )
-            .map(_ => None)
-          ReturnedSourceFailure(outcome, diagnostic, values_failure) =>
-            capture.finish_returned_run_in_original_read(
-              source.start,
-              publisher,
-              reference,
-              compiled,
-              now(),
-              outcome~,
-              source_failure=diagnostic,
-              values_failure~,
-              returned_models~,
-              observe_capacity_failure~,
-              returned_source_credentials=source.returned_source_credentials,
-            )
+        match terminal {
+          ObserveModelStop(model) =>
+            model.bind(terminal => {
+              let saved = terminal.retain_in_original_read(
+                source.returned_source_credentials,
+              )
+              if terminal.observation is AcknowledgedCancellation {
+                saved.map(_ => None)
+              } else {
+                saved
+              }
+            })
+          ObserveSourceStop(returned_models) =>
+            match source.exit {
+              ObserveSourceCancellation =>
+                capture
+                .finish_returned_source_cancellation(
+                  source, publisher, reference, compiled,
+                )
+                .map(_ => None)
+              ReturnedSourceFailure(outcome, diagnostic, values_failure) =>
+                capture.finish_returned_run_in_original_read(
+                  source.start,
+                  publisher,
+                  reference,
+                  compiled,
+                  now(),
+                  outcome~,
+                  source_failure=diagnostic,
+                  values_failure~,
+                  returned_models~,
+                  observe_capacity_failure~,
+                  returned_source_credentials=source.returned_source_credentials,
+                )
+            }
         }
       })
       .bind(result => result)
@@ -732,7 +741,7 @@ fn NativeLocalStoreOperation::defer_late_source_failure(
     compiled,
     model_reads,
     managed_return: None,
-    terminal: ObserveSourceStop,
+    terminal,
     finish,
   }
 }

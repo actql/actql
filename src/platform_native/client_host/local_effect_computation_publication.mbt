@@ -72,21 +72,13 @@ pub fn build_native_local_effect_computation(
   }
   let direct = match origin {
     ModelAcquired(_, _, _) => false
-    CombinedSources(_, units) => {
-      guard !units.is_empty() else {
-        raise NativeLocalEffectComputationIssue::Unavailable
-      }
-      true
-    }
-    KeyedSource(_) | SourceFree(_) => true
+    CapturedSources(_) | SourceFree(_) => true
   }
   let generation = match origin {
     SourceFree(publication) =>
       @host.client_effect_invocation_original_content(publication)
-    CombinedSources(publication, _) =>
-      @host.client_effect_direct_sources_content(publication)
+    CapturedSources(content) => content
     ModelAcquired(_, _, _) => original.model_content
-    KeyedSource(_) => None
   }
   let content_generations = match generation {
     None => []
@@ -211,16 +203,7 @@ pub fn build_native_local_effect_computation(
     let (computation, relations, scope, data_policy, authority) = (match
         origin {
         ModelAcquired(_, _, _) if selected.producer
-          is Some(AcquiredSource(combined)) =>
-          @host.client_effect_combined_source_public_result_evidence_refs(
-            materials,
-            proposals.inputs,
-            combined,
-            original,
-            index,
-            preview._retained_invocation,
-            preview._retained_observation,
-          )
+          is Some(ComputedResult(_, Some(evidence))) => imported_refs(evidence)
         ModelAcquired(_, _, _) if selected.producer
           is Some(CompletedModel(_, prior)) =>
           @host.client_effect_model_public_result_evidence_refs(
@@ -248,50 +231,30 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
-        CombinedSources(_, combined) if proposals.imports is Some(imported) => {
-          let retention = @host.client_effect_local_result_retention(original)
-          if @host.client_effect_imported_matches_direct_source_units(
-              imported,
-              combined,
-              retention,
-              preview._retained_invocation,
-              preview._retained_observation,
-            ) {
-            imported_refs(imported)
-          } else {
-            Err(ForeignOwner)
+        CapturedSources(_) | SourceFree(_) => {
+          let unit = @host.client_effect_local_artifact_invocation(original)
+          match
+            proposals.completed_unit_inputs
+            .iter()
+            .find_first(evidence => {
+              physical_equal(
+                unit,
+                @host.client_effect_imported_invocation(evidence),
+              )
+            }) {
+            Some(evidence) => imported_refs(evidence)
+            None =>
+              native_local_values_effect_result_evidence(
+                materials,
+                original,
+                match origin {
+                  SourceFree(_) => generation
+                  _ => None
+                },
+                preview,
+              )
           }
         }
-        CombinedSources(_, [combined]) =>
-          @host.client_effect_combined_source_public_result_evidence_refs(
-            materials,
-            proposals.inputs,
-            combined,
-            original,
-            index,
-            preview._retained_invocation,
-            preview._retained_observation,
-          )
-        KeyedSource(source) =>
-          @host.client_effect_keyed_source_public_result_evidence_refs(
-            materials,
-            proposals.inputs,
-            source,
-            original,
-            index,
-            preview._retained_invocation,
-            preview._retained_observation,
-          )
-        SourceFree(_) if proposals.imports is Some(imported) &&
-          physical_equal(
-            @host.client_effect_local_artifact_invocation(original),
-            @host.client_effect_imported_invocation(imported),
-          ) => imported_refs(imported)
-        SourceFree(publication) =>
-          native_local_values_effect_result_evidence(
-            materials, original, publication, preview,
-          )
-        CombinedSources(_, _) => Err(ForeignOwner)
       })
       .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
       .require_native_local_effect_computation(report)
@@ -506,28 +469,23 @@ pub fn build_native_local_effect_computation(
 fn native_local_values_effect_result_evidence(
   materials : @host.ClientEffectRunMaterials,
   artifact : @host.ClientEffectLocalResultArtifact,
-  publication : @host.ClientEffectInvocationOriginal,
+  generation : @publication.BoundContentGeneration?,
   preview : NativeLocalEffectPreview,
 ) -> Result[
   (String, Array[String], String, String, String),
   @host.ClientEffectLocalResultArtifactIssue,
 ] {
-  guard @host.client_effect_source_free_result_original_scope(
-      artifact, publication,
-    )
-    is Some(scope) &&
-    physical_equal(
-      preview._retained_observation,
-      @host.client_effect_invocation_original_observation(publication),
-    ) &&
-    physical_equal(
+  guard @host.source_free_effect_result_scope_for_run(
+      artifact,
+      materials.prepared,
       preview._retained_invocation,
-      @host.client_effect_invocation_original_invocation(publication),
-    ) else {
+    )
+    is Some(scope) else {
     return Err(ForeignInvocation)
   }
-  let inputs = match
-    @host.client_effect_invocation_original_content(publication) {
+  // A source-free Content root still references its original generated input.
+  // A literal dependency in a Source-bearing Run retains its own empty scope.
+  let inputs = match generation {
     None => []
     Some(original) => {
       guard @publication.bound_content_generation_input_relation_cid(original)

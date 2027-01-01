@@ -337,12 +337,16 @@ fn issue_imported_client_effect_local_invocation_body(
     PreconsumerUnit(original) =>
       seen.length() == original.result_ordinals.length() &&
       original.result_ordinals.iter().all(ordinal => seen.contains(ordinal))
-    PreviewUnit(_, _, _) => count > 0 && seen.length() == count
+    PreviewUnit(_, _, _) => seen.length() == count
   }
   if !complete || cids.is_empty() {
     return Err(IncompleteResultImports)
   }
-  cids.sort_by(@canonical_value.compare_utf16)
+  // Imported inputs have a CID order. Source-only observations retain the
+  // checked Direct occurrence order followed by the completed Lookup.
+  if !seen.is_empty() {
+    cids.sort_by(@canonical_value.compare_utf16)
+  }
   issue_client_local_unit_invocation(
     owner,
     unit,
@@ -391,36 +395,6 @@ fn client_scope_result_import_original_matches(
       physical_equal(artifact.invocation.owner.definition, definition)
     _ => false
   }
-}
-
-///|
-fn issue_scope_model_result_import_observations(
-  owner : PreparedClientEffectComputation,
-  scope : ClientInferCallScope,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
-) -> Result[
-  Array[ClientScopeResultImportObservation],
-  ClientEffectLocalInvocationIssue,
-] {
-  let occurrence = scope.plan.occurrence
-  if !client_infer_occurrence_matches_effect(occurrence, owner) {
-    return Err(IncompleteResultImports)
-  }
-  let program = @checked.effect_program_static_checked_computation(
-    owner.candidate,
-  )
-  issue_original_scope_result_import_observations(
-    program,
-    scope,
-    EffectScope,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    before_body~,
-  )
 }
 
 ///|

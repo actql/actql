@@ -537,7 +537,12 @@ fn NativeLocalJournalCapture::original_model_resume_read_funding(
         depth~,
         retain_output=true,
       )
-      .map_err(_ => CapacityExceeded)
+      .map_err(issue => {
+        match issue {
+          OriginalResourceScopePending => Fenced
+          _ => CapacityExceeded
+        }
+      })
     },
     bytes => {
       if self.fund_model_captured_input_store(bytes) {

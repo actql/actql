@@ -798,6 +798,12 @@ test "source-free Model and terminal Content admit the same Request and reject m
       model_content_policy_wire=Some(request_graph_policy_wire),
     )
     assert_true(terminal_model_content_component(f.compilation) is Some(_))
+    let original = @publication_host.client_compiled_run_terminal_model_content(
+      f.compiled,
+    )
+    assert_true(
+      measure_recovered_model_layout(f.prepared, [f.graph], original) is Some(_),
+    )
     let prepared = Ok(
       prepare_request_model_source_free_module(
         f.parent,
@@ -8696,9 +8702,43 @@ test "Request Model preparation uses the checked Content producer across declara
       "sha256:" + "b".repeat(64),
       "2027-01-01T00:00:00.000Z",
     ).unwrap()
-    let (slot, original, _) = @publication_host.client_compiled_run_terminal_model_content(
+    let content = @publication_host.client_compiled_run_terminal_model_content(
       compiled,
+    )
+    let (slot, original, serialization) = content.unwrap()
+    let checked = @publication_host.prepared_client_graph(prepared)
+    let serializer_task = @strategy.graph_task_interval(
+      checked,
+      serialization.task,
     ).unwrap()
+    let model_task = @strategy.graph_task_interval(checked, original.task).unwrap()
+    assert_true(serializer_task.execution is ContentTask)
+    assert_true(model_task.execution is ModelTask)
+    assert_true(serializer_task.unit != model_task.unit)
+    assert_eq(serializer_task.first, serialization.step)
+    assert_true(
+      @publication_host.measure_prepared_client_task_pipeline_input(
+        prepared,
+        serialization.task,
+        @publication_host.prepared_client_values_task_sequence_limits(
+          prepared,
+          serialization.task,
+        ).unwrap(),
+        100000,
+        10000,
+        100,
+      )
+      is Err(Encoding),
+    )
+    guard measure_recovered_model_layout(prepared, graphs, content)
+      is Some(capacity) else {
+      fail(
+        "the original Model and standalone Content each need a recovery quote",
+      )
+    }
+    assert_true(@execution.execution_capacity_retained_bytes(capacity) > 0L)
+    assert_true(@execution.execution_capacity_execution_bytes(capacity) > 0L)
+    assert_true(measure_recovered_model_layout(prepared, [], content) is None)
     assert_eq(slot, if order[0] == "producer" { 0 } else { 1 })
     assert_true(physical_equal(original, graphs[slot]))
     assert_false(

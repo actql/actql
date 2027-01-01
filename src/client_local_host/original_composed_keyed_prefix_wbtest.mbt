@@ -4394,9 +4394,13 @@ async fn original_composed_keyed_consumer(
     ).unwrap()
     let group = @publication_host.issue_effect_model_unit_acquisition(
       original,
-      call_scope,
-      Some(source_closure),
-      @publication_host.Captured(None),
+      [
+        @publication_host.ClientEffectModelUnitMemberInput::{
+          scope: call_scope,
+          sources: Some(source_closure),
+          inputs: Captured(None),
+        },
+      ],
       completed_lookup.retention,
       16384,
       1024,

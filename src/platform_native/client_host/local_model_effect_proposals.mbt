@@ -33,18 +33,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         NativeLocalEffectProposalIssue::Source(issue)
       })
       .require_native_local_effect_proposal(report)
-    let root = @infer.original_local_model_unit_acquisition_root(
-      unit_observation,
-    )
-    guard root.held.owner.call_scope is Some(root_scope) &&
-      models
-      .iter()
-      .find_first(model => {
-        model.local_observation is Some(value) && physical_equal(value, root)
-      })
-      is Some(acquisition_root) else {
-      raise NativeLocalFileEffectModelIssue::WorkUnavailable
-    }
     let producer = match self.store_content {
       Some(content) => {
         guard content.model_producer(models) is Some(original) else {
@@ -294,10 +282,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             observe_native_model_unit_funding_failure(issue)
             report(issue)
           }
-          let saved = root.held.owner.saved_call_scope
           self.prepare_original_model_effect_result_imports(
             held,
-            root_scope,
+            work.graph.occurrence,
             work._retained_limits.output_work,
             report_funding,
           )
@@ -308,11 +295,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             .yield_returned_workspace()
             .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
             .require_native_local_effect_proposal(report)
-          }
-          let imports : @infer.ModelResultImports = match
-            (saved, held.imports) {
-            (Some(saved), Some(bound)) => RestoredImports(saved, bound)
-            _ => LiveImports(held.imports)
           }
           let mut inventory_workspace = 0L
           let before_inventory = Some(source_slots => {
@@ -341,14 +323,14 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
               ),
             )
           })
-          acquisition_root
+          work
           .local_effect_model_unit_acquired_evidence(
             unit_observation,
             retention,
             wire.max_bytes,
             wire.max_nodes,
             wire.max_depth,
-            imports~,
+            imports=held.imports,
             before_inventory~,
             before_body~,
           )
@@ -360,20 +342,16 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         }
         // Retain the Model Invocation on its original Unit. A downstream
         // Effect must obtain its own Invocation through the checked imports.
-        guard root.held.owner.call_scope is Some(current_scope) &&
-          physical_equal(root_scope, current_scope) &&
-          acquired.for_scope(root_scope) is Some(root_evidence) else {
+        guard selected.held.owner.call_scope is Some(scope) &&
+          acquired.for_scope(scope) is Some(member_evidence) else {
           refuse_model_effect_input("LocalOriginalEffectInvocationUnavailable")
         }
         held.origin = Some(
-          ModelAcquired(root_evidence, acquired, unit_observation),
+          ModelAcquired(member_evidence, acquired, unit_observation),
         )
-        held.invocation = Some(
-          @host.client_effect_model_acquired_invocation(root_evidence),
-        )
-        held._retained_direct_evidence = @host.client_effect_model_acquired_direct_sources(
-          root_evidence,
-        )
+        let unit_evidence = acquired.evidence()
+        held.invocation = Some(unit_evidence.invocation())
+        held._retained_direct_evidence = unit_evidence.direct_sources()
 
         for item in self.model_lookups {
           guard item.holding.val is Some(lookup) else {

@@ -175,11 +175,11 @@ fn NativeFileModelTerminal::retain_in_original_read(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
+) -> Result[NativeStoppedRun?, NativeLocalAdoptionIssue] {
   let capture = self.capture
   let names = @host.client_compiled_run_result_names(self.compiled)
   let at = (self.clock)()
-  match self.observation {
+  let saved = match self.observation {
     FailedModel(start, proof) =>
       capture
       .retain_original_work_failure_in_original_read(
@@ -217,6 +217,14 @@ fn NativeFileModelTerminal::retain_in_original_read(
         returned_source_credentials~,
       )
   }
+  saved.map(state => {
+    let returned = ReturnedUnpublished(state)
+    if returned.returned_unpublished() is Some(_) {
+      Some(returned)
+    } else {
+      None
+    }
+  })
 }
 
 ///|
@@ -557,18 +565,24 @@ fn NativeLocalStoreOperation::defer_unknown_http_stop(
 ///|
 /// Keep the authenticated response while the same File and Model children
 /// return. The terminal writer will recheck the original Run and authority.
-fn NativeLocalStoreOperation::defer_settled_http_failure(
+fn NativeLocalStoreOperation::select_settled_file_model_terminal(
   self : Self,
-  work : NativeClientMockModelWork,
+  works : Array[NativeClientMockModelWork],
   start : NativeValuesWorkStart,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
-) -> Bool {
+) -> Result[NativeFileModelTerminal, NativeLocalAdoptionIssue]? {
+  let (_, settled) = unsettled_model_owner(works, work => {
+    work.terminal_evidence() is Some(SettledFailure(_))
+  })
   guard self.receiver.run_stop_after_return is None &&
+    settled is Some(work) &&
+    works.iter().all(work => !work.has_unsettled_entered_call()) &&
+    physical_equal(work.capture, self.receiver.capture) &&
     work.matches_model_publisher(publisher) &&
     @host.client_request_identity_relation(work.request, start.request())
     is @host.SameRequest else {
-    return false
+    return None
   }
   let matches_start = match start {
     FirstValuesStart(_) => work.resumption is None
@@ -577,14 +591,13 @@ fn NativeLocalStoreOperation::defer_settled_http_failure(
       physical_equal(claim, original)
     _ => false
   }
-  guard matches_start else { return false }
-  let terminal = work
+  guard matches_start else { return None }
+  Some(work
     .bind_stopped_http_failure(publisher.store, publisher.definition)
     .map(proof => {
       work.file_model_terminal(publisher, reference, FailedModel(start, proof))
     })
-    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-  self.defer_file_model_terminal(terminal)
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue)))
 }
 
 ///|
@@ -599,14 +612,6 @@ fn NativeLocalStoreOperation::defer_file_model_terminal(
       saved.capture
       .with_original_read(_ => saved.retain_in_original_read([]))
       .bind(result => result)
-    })
-    .map(state => {
-      let returned = ReturnedUnpublished(state)
-      if returned.returned_unpublished() is Some(_) {
-        Some(returned)
-      } else {
-        None
-      }
     })
   })
   true

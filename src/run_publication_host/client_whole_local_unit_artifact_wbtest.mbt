@@ -108,14 +108,41 @@ fn check_ordinary_whole_local_unit_handoff(
       prepare_client_source_acquisition(prepared, 3, 0).unwrap(),
     )
   }
-  let graph = @strategy.prepare_source_inputs_dag(prepared.graph, acquisitions).unwrap()
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  assert_eq(
+    client_direct_acquisition_occurrence_count(direct),
+    acquisitions.length(),
+  )
+  let sequence = run_materials_limits().sequence
+  let reads = acquisitions.mapi((slot, acquisition) => {
+    let (_, _, task) = client_direct_acquisition_occurrence_at(direct, slot).unwrap()
+    let assessment = @planning.assess_checked_source_pushdown(
+      WholeInputRoute(acquisition),
+      @strategy.graph_task_owner(prepared.graph, task).unwrap(),
+      None,
+      {
+        work: 1000000,
+        bindings: sequence.max_bindings,
+        name_bytes: sequence.max_name_bytes,
+        expression: sequence.expressions,
+      },
+    ).unwrap()
+    @strategy_view.OriginalRead(acquisition, assessment)
+  })
+  let graph = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
   let run = @strategy.open_pending_source_inputs_dag(graph, ledger).unwrap()
   let decisions = graph.bound_source_decisions().unwrap()
   for slot, source in [left.0, right.0] {
-    let (ordinal, _) = decisions.direct_entry(slot).unwrap()
+    let (ordinal, decision) = decisions.direct_entry(slot).unwrap()
+    guard decision.delivery is @strategy_view.Supply([port]) else {
+      fail("the fixture must retain the checked Whole receiving port")
+    }
     @strategy.complete_planned_captured_source(
       run,
-      0,
+      port.consumer,
       ordinal,
       source,
       order_residual=None,

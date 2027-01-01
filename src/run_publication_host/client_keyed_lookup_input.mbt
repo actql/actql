@@ -1233,7 +1233,7 @@ pub fn client_keyed_lookup_dag_matches(
       original.origin is SourceReadOrigin(owner, same, _, _) &&
       physical_equal(owner, prepared) &&
       physical_equal(same, run) &&
-      @strategy.source_inputs_dag_matches_original(
+      @strategy.graph_matches_original_source_view(
         @strategy.captured_dag_graph(run),
         prepared.graph,
       )

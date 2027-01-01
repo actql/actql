@@ -5,11 +5,7 @@ priv enum NativeLocalEffectProposalOrigin {
     @host.ClientEffectModelUnitAcquisition,
     @infer.LocalModelUnitObservation,
   )
-  CombinedSources(
-    @host.ClientEffectDirectSourcesPublication,
-    Array[@host.ClientEffectCombinedSourceUnit],
-  )
-  KeyedSource(@host.ClientEffectKeyedSourceUnit)
+  CapturedSources(@publication.BoundContentGeneration?)
   SourceFree(@host.ClientEffectInvocationOriginal)
 }
 
@@ -45,6 +41,7 @@ pub(all) struct NativeLocalEffectProposals {
   ]
   mut _retained_direct_evidence : Array[@host.ClientEffectAcquiredEvidence]
   mut imports : @host.ClientEffectImportedEvidence?
+  completed_unit_inputs : Array[@host.ClientEffectImportedEvidence]
   import_observations : Array[@host.ClientEffectResultImportObservation]
 }
 
@@ -87,6 +84,7 @@ pub fn native_local_effect_proposals(
     _retained_lookup_dependencies: [],
     _retained_direct_evidence: [],
     imports: None,
+    completed_unit_inputs: [],
     import_observations: [],
   }
 }
@@ -122,6 +120,7 @@ pub fn NativeLocalEffectProposals::close(self : Self) -> Bool {
   self.model_result_import = None
   self.origin = None
   self.imports = None
+  self.completed_unit_inputs.clear()
   self.import_observations.clear()
   self._retained_local_manifest = None
   self._retained_direct_source_manifests.clear()
@@ -284,12 +283,6 @@ pub(all) struct NativeLocalDirectEffectProposalInputs {
 pub(all) enum NativeLocalEffectProposalProducer {
   FileRecipes(Array[Array[@execution.ExecutionCapacity]])
   Registered
-}
-
-///|
-priv enum NativeLocalEffectProposalUnit {
-  EffectMembers
-  ImportedProducer(@strategy.CapturedEffectResultImport)
 }
 
 ///|
@@ -504,11 +497,6 @@ pub fn prepare_native_local_direct_effect_proposals(
   let program = @checked.effect_program_static_checked_computation(
     @host.prepared_client_effect_computation_candidate(prepared),
   )
-  guard @checked.unit_result_import_count(program, unit) is Some(count) &&
-    count <= effect_limits.max_work &&
-    @checked.unit_import_cid_count(program, unit) == Some(count) else {
-    raise NativeLocalEffectProposalStop::ImportsUnavailable
-  }
   let keyed = if direct.keyed_publication is Some((lookup, _, _)) {
     guard @local.installed_effect_keyed_original(run, prepared, request)
       is Ok(original) &&
@@ -519,49 +507,38 @@ pub fn prepare_native_local_direct_effect_proposals(
       raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
     held._retained_lookup_dependencies = bodies
-    if count == 0 {
-      let source = @local.prepare_installed_effect_keyed_source_unit(
-          run, prepared, request, plan, captured, lookup, retention, max_bytes, metadata_nodes,
-          metadata_depth,
-        )
-        .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
-        .require_native_local_effect_proposal(report)
-      held.origin = Some(KeyedSource(source))
-      None
-    } else {
-      guard direct._retained_publication is Some(_) else {
-        raise NativeLocalEffectProposalStop::ImportsUnavailable
-      }
-      Some((original, lookup, captured))
-    }
+    Some((original, lookup))
   } else {
     None
   }
-  let origin = match held.origin {
-    Some(origin) => origin
-    None =>
-      match
-        (direct._retained_publication, direct._retained_values_publication) {
-        (Some(publication), None) => CombinedSources(publication, [])
-        (None, Some(publication)) => SourceFree(publication)
-        _ => raise NativeLocalEffectProposalStop::InvocationUnavailable
-      }
-  }
-  held.origin = Some(origin)
+  held.origin = Some(
+    match direct._retained_values_publication {
+      Some(publication) => SourceFree(publication)
+      None =>
+        CapturedSources(
+          direct._retained_publication.bind(
+            @host.client_effect_direct_sources_content,
+          ),
+        )
+    },
+  )
   guard @local.prepared_installed_effect_source_occurrences(
       plan, prepared, request,
     )
     is Ok(occurrences) else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
   }
-  if count > 0 {
-    let captures = occurrences.map_or(
-      0, @host.client_direct_acquisition_occurrence_count,
-    )
-    guard captures <= effect_limits.max_work &&
-      direct.captures.length() == captures &&
-      acquisition.direct_receipts.length() == captures &&
-      first.borrow_file_effect_captured_inputs(run, acquisition) is Ok(sources) &&
+  let captures = occurrences.map_or(
+    0, @host.client_direct_acquisition_occurrence_count,
+  )
+  guard captures <= effect_limits.max_work &&
+    direct.captures.length() == captures &&
+    acquisition.direct_receipts.length() == captures else {
+    raise NativeLocalEffectProposalStop::ImportsUnavailable
+  }
+  if occurrences is Some(original) {
+    guard first.borrow_file_effect_captured_inputs(run, acquisition)
+      is Ok(sources) &&
       sources.length() == captures else {
       raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
@@ -576,10 +553,8 @@ pub fn prepare_native_local_direct_effect_proposals(
             _,
           ),
         )
-      guard occurrences is Some(original) &&
-        @host.client_direct_acquisition_occurrence_at(original, slot)
-        is Some((stage, _, task)) &&
-        stage < unit &&
+      guard @host.client_direct_acquisition_occurrence_at(original, slot)
+        is Some((_, _, task)) &&
         physical_equal(source, direct.captures[slot]) &&
         (
           independent_rows ||
@@ -598,96 +573,104 @@ pub fn prepare_native_local_direct_effect_proposals(
       }
     }
   }
-  let has_direct_source = fn(stage : Int32) -> Bool {
-    guard occurrences is Some(original) else { return false }
-    for slot in 0..<@host.client_direct_acquisition_occurrence_count(original) {
-      if @host.client_direct_acquisition_occurrence_at(original, slot)
-        is Some((producer, _, _)) &&
-        producer == stage {
-        return true
-      }
-    }
-    false
-  }
+  let admitted_sources = direct._retained_publication.map(
+    @host.client_effect_direct_sources_unit_inputs,
+  )
   let materialize = fn(
-    original_unit : NativeLocalEffectProposalUnit,
+    stage : Int32,
+    first_result : Int32,
+    next_result : Int32,
   ) -> (@host.ClientEffectLocalManifest, @host.ClientEffectLocalInvocation) raise NativeLocalEffectProposalStop {
-    let stage = match original_unit {
-      EffectMembers => unit
-      ImportedProducer(edge) =>
-        @strategy.captured_effect_local_result_stage(
-          @strategy.captured_effect_result_import_producer(edge),
-        )
+    guard @checked.unit_result_import_count(program, stage) is Some(count) &&
+      count <= effect_limits.max_work &&
+      @checked.unit_import_cid_count(program, stage) == Some(count) else {
+      raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
-    let direct_unit = if origin is CombinedSources(publication, sources) &&
-      !(original_unit is EffectMembers && count > 0) &&
-      has_direct_source(stage) {
-      let combined = @local.prepare_installed_effect_combined_source_unit(
-          run, plan, request, publication, stage, retention, 16384, 1024, 20,
+    let observations = []
+    for port in 0..<count {
+      guard held.import_observations.length() < effect_limits.max_work else {
+        raise NativeLocalEffectProposalStop::ImportsUnavailable
+      }
+      let edge = @strategy.capture_effect_result_import(
+          inputs,
+          stage,
+          port,
+          effect_limits.max_work,
         )
-        .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+        .map_err(issue => NativeLocalEffectProposalIssue::Capture(issue))
         .require_native_local_effect_proposal(report)
-      sources.push(combined)
-      Some((publication, combined))
-    } else {
-      None
-    }
-    let local_invocation = if origin is KeyedSource(source) {
-      @host.client_effect_keyed_source_unit_invocation(source)
-    } else if original_unit is EffectMembers && count > 0 {
-      let evidence = prepare_native_local_effect_result_imports(
-        held,
-        prepared,
-        unit,
-        held.import_observations,
-        report,
-        keyed~,
-      )
-      held.imports = Some(evidence)
-      @host.client_effect_imported_invocation(evidence)
-    } else {
-      match direct_unit {
-        Some((_, compiled)) =>
-          @host.client_effect_combined_source_unit_invocation(compiled)
-        None => {
-          construction
-          .prepare_body_result(
-            native_local_effect_invocation_metadata_capacity(),
+      let artifact = held.import_artifact(edge, stage, effect_limits.max_work)
+      guard held._retained_direct_source_manifests
+        .iter()
+        .find_first(manifest => {
+          @host.client_effect_local_manifest_contains_original(
+            manifest, artifact,
           )
-          .require_native_local_effect_proposal(report)
-          let original = match original_unit {
-            ImportedProducer(edge) =>
-              @host.issue_source_free_effect_dependency_invocation(
-                prepared, inputs, edge, 16384, 1024, 20,
-              )
-            EffectMembers =>
-              @host.issue_source_free_captured_client_effect_local_invocation(
-                prepared, inputs, 0, 16384, 1024, 20,
-              )
-          }
-          original
-          .map_err(issue => {
-            NativeLocalEffectProposalIssue::Source(Invocation(issue))
-          })
-          .require_native_local_effect_proposal(report)
+        })
+        is Some(manifest) else {
+        raise NativeLocalEffectProposalStop::ImportsUnavailable
+      }
+      observe_native_local_effect_result_import(
+        held, observations, prepared, edge, manifest, artifact, report,
+      )
+      held.import_observations.push(observations[observations.length() - 1])
+    }
+    let fund = (_, shape) => {
+      let (bytes, nodes, depth) = @encode.construction_geometry_usage(shape)
+      construction.prepare_canonical(report, bytes, nodes, depth)
+    }
+    let source = match (admitted_sources, occurrences) {
+      (Some(_), _) | (None, None) => admitted_sources
+      (None, Some(occurrences)) => {
+        // The captured Run can have Direct receipts without a combined
+        // publication (including a Content Run or restored input). Lend only
+        // this Unit's checked slots from the actual retained receipt owner.
+        guard @host.prepared_client_effect_publication_data_policy_cid(prepared)
+          is Some(policy) else {
+          raise NativeLocalEffectProposalStop::ImportsUnavailable
+        }
+        match
+          @host.prepare_client_effect_source_unit_receipts(
+            prepared,
+            first.allowed.compilation,
+            admission,
+            first.definition,
+            occurrences,
+            @host.client_source_unit_slots(occurrences, stage)[:],
+            slot => direct.content_source_receipt(plan, slot),
+            @host.client_request_authority_scope_cid(request),
+            policy,
+            FILE_EFFECT_EVIDENCE_BYTES,
+            FILE_EFFECT_EVIDENCE_NODES,
+            20,
+            retained_source_metadata=direct.retained_source_metadata,
+          ) {
+          Ok(source) => source
+          Err(_) => raise NativeLocalEffectProposalStop::ImportsUnavailable
         }
       }
     }
-    let provenance : @local.ClientEffectResultProvenance? = match
-      (held.imports, direct_unit, origin) {
-      (Some(evidence), _, CombinedSources(publication, sources)) =>
-        Some(ImportedSources(publication, sources, evidence, retention))
-      (Some(evidence), _, SourceFree(publication)) =>
-        Some(ImportedResults(publication, evidence, retention))
-      (None, Some((publication, combined)), _) =>
-        Some(DirectSource(publication, combined))
-      _ => None
+    let (local_invocation, evidence) = @host.issue_completed_client_effect_unit_evidence(
+        @host.CapturedPreview(
+          prepared, inputs, captured, stage, observations, source, keyed,
+        ),
+        retention,
+        16384,
+        1024,
+        20,
+        fund,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Imports(issue))
+      .require_native_local_effect_proposal(report)
+    if evidence is Some(original) {
+      held.completed_unit_inputs.push(original)
     }
     let artifacts : Array[@host.ClientEffectLocalResultArtifact] = []
-    for index in 0..<@strategy.captured_effect_local_result_count(inputs) {
-      let result = @strategy.captured_effect_local_result_at(inputs, index).unwrap()
-      if @strategy.captured_effect_local_result_stage(result) != stage {
-        continue
+    for index in first_result..<next_result {
+      guard @strategy.captured_effect_local_result_at(inputs, index)
+        is Some(result) &&
+        @strategy.captured_effect_local_result_stage(result) == stage else {
+        raise NativeLocalEffectProposalStop::ResultUnavailable
       }
       let borrow = @strategy.captured_effect_local_result_borrow(result)
       // A member can use a different port from the public Result even
@@ -706,7 +689,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       let wire = limits.payload_wire
       if registered {
         @local.reserve_installed_effect_registered_capture_result(
-          run, prepared, request, plan, inputs, index, limits,
+          run, prepared, request, plan, inputs, index,
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
         .require_native_local_effect_proposal(report)
@@ -853,40 +836,19 @@ pub fn prepare_native_local_direct_effect_proposals(
         .retain_export_metadata(preparation, receipt)
         .require_native_local_effect_proposal(report)
       }
-      let artifact = if origin is KeyedSource(source) {
-        let name = @execution.managed_result_occurrence_name(
-          @strategy.captured_any_result_borrow_occurrence(
-            @strategy.captured_effect_local_result_borrow(result),
-          ),
-        )
-        let definition = @host.issue_client_effect_local_result_definition(
-          prepared, stage, name, 16384, 1024, 20,
-        ).unwrap_or_else(() => {
-          raise NativeLocalEffectProposalStop::ResultUnavailable
-        })
-        @local.prepare_installed_effect_keyed_result_artifact(
+      let artifact = if evidence is Some(original) {
+        @local.prepare_installed_effect_original_result_artifact(
           run,
           plan,
           request,
           inputs,
           exported,
-          source,
-          definition,
+          ObservedUnit(invocation, observation, original, retention),
           receipt,
           admission,
-          first.definition,
-          invocation,
-          observation,
-          max_bytes,
-          metadata_nodes,
-          metadata_depth,
-        )
-        .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
-        .require_native_local_effect_proposal(report)
-      } else if provenance is Some(original) {
-        @local.prepare_installed_effect_original_result_artifact(
-          run, plan, request, inputs, exported, original, receipt, admission, 16384,
-          1024, 20,
+          16384,
+          1024,
+          20,
         )
         .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
         .require_native_local_effect_proposal(report)
@@ -1015,7 +977,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         }
       }
     }
-    if original_unit is EffectMembers {
+    if stage == unit {
       for proposal in held.members {
         guard proposal._retained_artifact is Some(_) else {
           raise NativeLocalEffectProposalStop::ResultUnavailable
@@ -1036,57 +998,35 @@ pub fn prepare_native_local_direct_effect_proposals(
       .require_native_local_effect_proposal(report)
     (manifest, local_invocation)
   }
-  // Capture each receiver port once. Reuse a sealed producer only if it is
-  // the exact retained Result of this edge, with its original Manifest.
-  for port in 0..<count {
-    guard held.unit_results.length() <= effect_limits.max_work else {
+  // The captured inventory is already ordered by checked producer stage.
+  // Export each producer once before its receiving Unit observes the edge.
+  let end = @strategy.captured_effect_local_result_count(inputs)
+  let mut prior_stage = -1
+  let mut first_result = 0
+  for index in 0..<end {
+    guard @strategy.captured_effect_local_result_at(inputs, index)
+      is Some(result) else {
+      raise NativeLocalEffectProposalStop::ResultUnavailable
+    }
+    let stage = @strategy.captured_effect_local_result_stage(result)
+    guard stage >= prior_stage && stage <= unit else {
       raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
-    let edge = @strategy.capture_effect_result_import(
-        inputs,
-        unit,
-        port,
-        effect_limits.max_work,
-      )
-      .map_err(issue => NativeLocalEffectProposalIssue::Capture(issue))
-      .require_native_local_effect_proposal(report)
-    let retained = held.retained_import_artifact(
-      edge,
-      unit,
-      effect_limits.max_work,
-    )
-    let (manifest, artifact) = match retained {
-      Some(artifact) => {
-        guard held._retained_direct_source_manifests
-          .iter()
-          .find_first(manifest => {
-            @host.client_effect_local_manifest_contains_original(
-              manifest, artifact,
-            )
-          })
-          is Some(manifest) else {
-          raise NativeLocalEffectProposalStop::ImportsUnavailable
-        }
-        (manifest, artifact)
-      }
-      None => {
-        let (manifest, _) = materialize(ImportedProducer(edge))
-        let artifact = held.import_artifact(edge, unit, effect_limits.max_work)
+    if stage != prior_stage {
+      if prior_stage >= 0 {
+        let (manifest, _) = materialize(prior_stage, first_result, index)
         held._retained_direct_source_manifests.push(manifest)
-        (manifest, artifact)
       }
+      first_result = index
+      prior_stage = stage
     }
-    observe_native_local_effect_result_import(
-      held,
-      held.import_observations,
-      prepared,
-      edge,
-      manifest,
-      artifact,
-      report,
-    )
   }
-  let (manifest, local_invocation) = materialize(EffectMembers)
+  if prior_stage >= 0 && prior_stage < unit {
+    let (manifest, _) = materialize(prior_stage, first_result, end)
+    held._retained_direct_source_manifests.push(manifest)
+  }
+  let first_result = if prior_stage == unit { first_result } else { end }
+  let (manifest, local_invocation) = materialize(unit, first_result, end)
   held._retained_local_manifest = Some(manifest)
   held.invocation = Some(local_invocation)
   if registered {

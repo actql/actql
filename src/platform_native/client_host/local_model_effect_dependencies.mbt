@@ -118,16 +118,10 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
     append_originals(catalog)
   }
   let append_model_scope = fn(
-    acquired : @host.ClientEffectModelAcquiredEvidence,
+    acquired : @host.ClientEffectModelUnitEvidence,
   ) -> Unit raise Error {
-    append(
-      "acquisition_scope",
-      None,
-      @host.client_effect_model_acquired_scope_json(acquired),
-    )
-    append_originals(
-      @host.client_effect_model_acquired_scope_import_bodies(acquired),
-    )
+    append("acquisition_scope", None, acquired.scope_json())
+    append_originals(acquired.scope_import_bodies())
   }
   for body in retention {
     retain(body)
@@ -139,13 +133,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
     for body in dependencies {
       retain(body)
     }
-  }
-  for observed in proposals.import_observations {
-    append(
-      "result_import_observation",
-      None,
-      @host.client_effect_result_import_observation_json(observed),
-    )
   }
   let append_imports = fn(
     original : @host.ClientEffectImportedEvidence,
@@ -162,14 +149,18 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
       @host.client_effect_imported_direct_source_bodies(original),
     )
   }
-  guard proposals.origin is Some(ModelAcquired(acquired, _, _)) else {
+  guard proposals.origin is Some(ModelAcquired(_, acquired, _)) else {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
-  if proposals.imports is Some(original) {
+  let unit_evidence = acquired.evidence()
+  for original in unit_evidence.pinned_imports() {
+    for wire in @host.client_effect_imported_observation_bodies(original) {
+      append("result_import_observation", None, wire)
+    }
     append_imports(original)
   }
   if proposals.model_result_import is Some((producer, consumer)) {
-    let original = @host.client_effect_model_acquired_invocation(acquired)
+    let original = unit_evidence.invocation()
     append(
       "local_computation",
       None,
@@ -199,7 +190,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   }
   // The Model Artifact retains the combined imported+keyed scope. Individual
   // Source and imported scopes above are its inputs, not that original body.
-  append_model_scope(acquired)
+  append_model_scope(unit_evidence)
   for (model, dependencies) in self._retained_local_model_observations {
     retain(model)
     append_originals(dependencies)
@@ -264,18 +255,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
         @host.client_effect_local_manifest_json(manifest),
       )
       match original {
-        AcquiredSource(combined) => {
-          guard @strategy.captured_effect_local_unit_inputs_match_inputs(
-            unit.inputs,
-            proposals.inputs,
-          ) else {
-            raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
-          }
-          append_originals(
-            @host.client_effect_combined_source_unit_dependency_bodies(combined),
-          )
-          append_catalog(@host.AcquiredSourceCatalog(combined))
-        }
         ComputedResult(scope, imported) =>
           if imported is Some(original) {
             append_imports(original)
@@ -302,11 +281,9 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
             is Some(previous_bodies) else {
             raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
           }
-          append_model_scope(original)
-          for
-            source in @host.client_effect_model_acquired_direct_sources(
-              original,
-            ) {
+          let unit_evidence = original.unit_evidence()
+          append_model_scope(unit_evidence)
+          for source in unit_evidence.direct_sources() {
             append_source(source)
           }
           append_originals(previous_bodies)

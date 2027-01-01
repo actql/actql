@@ -1020,13 +1020,6 @@ fn effect_local_export_context(
 }
 
 ///|
-fn keyed_effect_relations(
-  acquired : ClientEffectKeyedSourceUnit,
-) -> Result[Array[String], ClientEffectLocalResultArtifactIssue] {
-  Ok(acquired.relations)
-}
-
-///|
 fn[T] finish_effect_unit_artifact(
   acquired : T,
   resolve : (T) -> Result[Array[String], ClientEffectLocalResultArtifactIssue],

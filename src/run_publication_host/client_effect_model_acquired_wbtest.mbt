@@ -17,20 +17,70 @@ fn issue_single_model_client_effect_acquired_evidence(
   ClientEffectModelAcquiredEvidence,
   ClientEffectAcquiredEvidenceIssue,
 ] {
-  issue_original_model_acquisition(
+  guard same_model_test_saved_scope(call_scope.saved_origin, saved_scope) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  issue_single_model_member_for_test(
     compiled,
-    call_scope,
+    { scope: call_scope, sources: Some(sources), inputs: Captured(None), },
     model,
-    Some(model).iter(),
-    sources,
     retention,
     max_bytes,
     max_nodes,
     max_depth,
-    None,
-    saved_scope,
     before_body,
   )
+}
+
+///|
+fn same_model_test_saved_scope(
+  original : ClientInferSavedCallScope?,
+  current : ClientInferSavedCallScope?,
+) -> Bool {
+  match (original, current) {
+    (None, None) => true
+    (Some(left), Some(right)) => physical_equal(left, right)
+    _ => false
+  }
+}
+
+///|
+fn issue_single_model_member_for_test(
+  compiled : ClientCompiledRun,
+  original : ClientEffectModelUnitMemberInput,
+  model : @publication.CapturedEffectDependencyBody,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[
+  ClientEffectModelAcquiredEvidence,
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  prepare_client_effect_model_unit_observations(
+    compiled,
+    original.scope,
+    [(original.scope, model)],
+    max_nodes,
+  )
+  .map_err(issue => ClientEffectAcquiredEvidenceIssue::Invocation(issue))
+  .bind(unit => {
+    issue_effect_model_unit_acquisition(
+      unit,
+      [original],
+      retention,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      before_body,
+    ).bind(group => {
+      match group.for_scope(original.scope) {
+        Some(value) => Ok(value)
+        None => Err(Invocation(ForeignCapturedInput))
+      }
+    })
+  })
 }
 
 ///|

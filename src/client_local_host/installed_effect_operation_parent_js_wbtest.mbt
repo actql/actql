@@ -762,9 +762,29 @@ fn assert_mapped_create_values_unit_with_earlier_result(
   )
   if imported {
     let edge = @strategy.capture_effect_result_import(pins, 1, 0, 10000).unwrap()
-    let original = @publication_host.issue_source_free_effect_dependency_invocation(
-      owner, pins, edge, 16384, 1024, 20,
-    ).unwrap()
+    let stage = @strategy.captured_effect_local_result_stage(
+      @strategy.captured_effect_result_import_producer(edge),
+    )
+    let issue_original = prepared => {
+      @publication_host.issue_completed_client_effect_unit_evidence(
+        @publication_host.CapturedPreview(
+          prepared,
+          pins,
+          captured,
+          stage,
+          [],
+          None,
+          None,
+        ),
+        original_retention_test_contract("sha256:" + "4".repeat(64)),
+        16384,
+        1024,
+        20,
+        (_, _) => true,
+      )
+    }
+    let (original, evidence) = issue_original(owner).unwrap()
+    assert_true(evidence is None)
     assert_true(
       @publication_host.client_effect_local_invocation_matches(
         original, owner, 0,
@@ -776,10 +796,7 @@ fn assert_mapped_create_values_unit_with_earlier_result(
       ),
     )
     assert_true(
-      @publication_host.issue_source_free_effect_dependency_invocation(
-        foreign, pins, edge, 16384, 1024, 20,
-      )
-      is Err(ForeignCapturedInput),
+      issue_original(foreign) is Err(Invocation(ForeignCapturedInput)),
     )
   }
   assert_true(@strategy.release_captured_effect_inputs(pins))

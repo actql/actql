@@ -86,6 +86,7 @@ priv enum ClientEffectImportedLookupCustody {
     ClientEffectKeyedOriginal,
     ClientKeyedLookupInput,
     @strategy.CapturedEffectRunDAG,
+    ClientEffectKeyedGenericCompletion,
   )
   PreconsumerLookup(
     @strategy.CapturedEffectRunDAG,
@@ -99,8 +100,8 @@ priv enum ClientEffectImportedLookupCustody {
 ///|
 fn ClientEffectImportedLookupCustody::current(self : Self) -> Bool {
   match self {
-    PreviewLookup(parent, lookup, host) =>
-      client_effect_keyed_source_host_matches(parent, lookup, host)
+    PreviewLookup(parent, lookup, host, completed) =>
+      client_effect_preview_lookup_completed(parent, lookup, host, completed)
     PreconsumerLookup(host, lookup, task, slot, completed) => {
       guard lookup.left.composed is Some(original) &&
         client_composed_keyed_original_model_plan(original) is Some(plan) else {
@@ -135,12 +136,212 @@ pub fn issue_client_effect_imported_evidence(
     @strategy.CapturedEffectRunDAG,
   )? = None,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
-  guard observations.length() <= max_nodes else {
+  issue_effect_preview_input_evidence(
+    owner,
+    inputs,
+    unit,
+    observations,
+    [],
+    max_bytes,
+    max_nodes,
+    max_depth,
+    before_body,
+    keyed,
+  )
+}
+
+///|
+pub(all) enum ClientEffectCompletedUnitInputs {
+  CapturedPreview(
+    PreparedClientEffectComputation,
+    @strategy.CapturedEffectInputs,
+    @strategy.CapturedEffectRunDAG,
+    Int32,
+    Array[ClientEffectResultImportObservation],
+    ClientEffectSourceUnitInputs?,
+    (ClientEffectKeyedOriginal, ClientKeyedLookupInput)?,
+  )
+  AcquiredProducer(
+    ClientEffectPreconsumerInputProvenance,
+    Array[ClientEffectPreconsumerInput],
+    Int32,
+  )
+}
+
+///|
+/// Assembly is shared by the post-Run preview and the pinned producer that a
+/// Model needs before the final Run invocation exists.
+pub fn issue_completed_client_effect_unit_evidence(
+  original : ClientEffectCompletedUnitInputs,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  fund : (String, @encode.EncodingConstructionGeometry) -> Bool,
+) -> Result[
+  (ClientEffectLocalInvocation, ClientEffectImportedEvidence?),
+  ClientEffectImportedEvidenceIssue,
+] {
+  match original {
+    CapturedPreview(owner, inputs, captured, unit, observations, source, keyed) =>
+      issue_completed_effect_preview_unit(
+        owner, inputs, captured, unit, observations, source, keyed, retention, max_bytes,
+        max_nodes, max_depth, fund,
+      )
+    AcquiredProducer(provenance, inputs, max_work) =>
+      issue_completed_effect_preconsumer_unit(
+        provenance, inputs, retention, max_bytes, max_nodes, max_depth, max_work,
+        fund,
+      ).map(evidence => (evidence.invocation, Some(evidence)))
+  }
+}
+
+///|
+fn issue_completed_effect_preview_unit(
+  owner : PreparedClientEffectComputation,
+  inputs : @strategy.CapturedEffectInputs,
+  captured : @strategy.CapturedEffectRunDAG,
+  unit : Int32,
+  observations : Array[ClientEffectResultImportObservation],
+  source : ClientEffectSourceUnitInputs?,
+  keyed : (ClientEffectKeyedOriginal, ClientKeyedLookupInput)?,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  fund : (String, @encode.EncodingConstructionGeometry) -> Bool,
+) -> Result[
+  (ClientEffectLocalInvocation, ClientEffectImportedEvidence?),
+  ClientEffectImportedEvidenceIssue,
+] {
+  let run = @strategy.captured_effect_run_dag(captured)
+  guard @strategy.captured_effect_inputs_match_captured_run(inputs, run) &&
+    @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  let lookup = keyed.bind(pair => {
+    let (parent, lookup) = pair
+    match client_keyed_acquisition_coordinates(parent.keyed) {
+      Some((stage, _, _)) if stage == unit => Some((parent, lookup, captured))
+      _ => None
+    }
+  })
+  let graph = @strategy.captured_dag_graph(run)
+  let mut expected_direct = 0
+  let mut expected_lookup = None
+  for address in graph.source_occurrence_addresses() {
+    match address {
+      @strategy_view.DirectInput(stage~, ..) if stage == unit =>
+        expected_direct += 1
+      @strategy_view.LookupInput(stage~, ..) if stage == unit => {
+        // Source-only Effect admission already rejects AmbiguousKeyedJoin.
+        // Match its completed acquisition to this exact checked address.
+        guard expected_lookup is None else {
+          return Err(Invocation(MissingCapturedInput))
+        }
+        expected_lookup = Some(address)
+      }
+      _ => ()
+    }
+  }
+  guard lookup.bind(pair => {
+      @strategy_view.checked_source_occurrence_address(pair.0.keyed.check)
+    }) ==
+    expected_lookup else {
+    return Err(Invocation(MissingCapturedInput))
+  }
+  let direct = []
+  if source is Some(original) {
+    guard physical_equal(original.owner, owner) &&
+      @strategy.captured_effect_inputs_run_definition_cid(inputs) ==
+      Some(original.run_definition_cid) else {
+      return Err(Invocation(ForeignCapturedInput))
+    }
+    for slot in client_source_unit_slots(original.source.occurrences, unit) {
+      guard direct.length() < max_nodes else {
+        return Err(Invocation(Encoding))
+      }
+      let custody = ClientEffectImportedDirectCustody::{
+        original,
+        captured,
+        slot,
+      }
+      guard custody.current() else {
+        return Err(Invocation(ForeignSourceObservation))
+      }
+      match
+        prepare_imported_client_effect_direct_source(
+          custody, retention, max_bytes, max_nodes, max_depth, fund,
+        ) {
+        Ok(value) => direct.push(value)
+        Err(Invocation(issue)) => return Err(Invocation(issue))
+        Err(Relation(issue)) => return Err(Relation(issue))
+        Err(_) => return Err(Invocation(ForeignSourceObservation))
+      }
+    }
+  }
+  guard direct.length() == expected_direct else {
+    return Err(Invocation(MissingCapturedInput))
+  }
+  if observations.is_empty() && direct.is_empty() && lookup is None {
+    return issue_source_free_effect_unit_invocation(
+        owner,
+        unit,
+        EffectInputs(inputs),
+        max_bytes,
+        max_nodes,
+        max_depth,
+        before_body=Some(fund),
+      )
+      .bind(invocation => {
+        if @strategy.captured_effect_inputs_match_captured_run(inputs, run) {
+          Ok((invocation, None))
+        } else {
+          Err(ForeignCapturedInput)
+        }
+      })
+      .map_err(issue => Invocation(issue))
+  }
+  issue_effect_preview_input_evidence(
+    owner,
+    inputs,
+    unit,
+    observations,
+    direct,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    Some(fund),
+    lookup,
+  ).map(evidence => (evidence.invocation, Some(evidence)))
+}
+
+///|
+fn issue_effect_preview_input_evidence(
+  owner : PreparedClientEffectComputation,
+  inputs : @strategy.CapturedEffectInputs,
+  unit : Int32,
+  observations : Array[ClientEffectResultImportObservation],
+  direct : Array[ClientEffectImportedDirectEvidence],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  keyed : (
+    ClientEffectKeyedOriginal,
+    ClientKeyedLookupInput,
+    @strategy.CapturedEffectRunDAG,
+  )?,
+) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
+  guard observations.length() <= max_nodes - direct.length() else {
     return Err(Invocation(IncompleteResultImports))
   }
   let evidence = observations.map(observation => {
     ClientEffectUnitInputEvidence::ResultImportEvidence(observation)
   })
+  for completed in direct {
+    evidence.push(DirectSourceEvidence(completed))
+  }
   let keyed_completion = match keyed {
     None => None
     Some((parent, lookup, host)) => {
@@ -149,12 +350,12 @@ pub fn issue_client_effect_imported_evidence(
           inputs,
           @strategy.captured_effect_run_dag(host),
         ) &&
-        client_effect_keyed_source_host_matches(parent, lookup, host) &&
         client_keyed_acquisition_coordinates(parent.keyed)
         is Some((stage, _, _)) &&
         stage == unit &&
         parent.generic is Some(state) &&
-        state.completed is Some(completed) else {
+        state.completed is Some(completed) &&
+        client_effect_preview_lookup_completed(parent, lookup, host, completed) else {
         return Err(Invocation(ForeignResultImport))
       }
       Some({
@@ -162,7 +363,7 @@ pub fn issue_client_effect_imported_evidence(
         scope: completed.scope,
         relation: completed.lookup_relation,
         response_request_cids: completed.response_request_cids,
-        custody: PreviewLookup(parent, lookup, host),
+        custody: PreviewLookup(parent, lookup, host, completed),
       })
     }
   }
@@ -234,7 +435,7 @@ fn issue_original_effect_imported_evidence(
         }
         keyed_completion = Some(completed)
         scopes.push(completed.scope)
-        relations.push(completed.relation)
+        retain_effect_input_relation(relations, completed.relation)
       }
       DirectSourceEvidence(completed) => {
         guard completed.custody.current() else {
@@ -242,7 +443,7 @@ fn issue_original_effect_imported_evidence(
         }
         direct_sources.push(completed)
         scopes.push(completed.contribution.scope)
-        relations.push(completed.contribution.relation)
+        retain_effect_input_relation(relations, completed.contribution.relation)
       }
     }
   }
@@ -331,6 +532,20 @@ pub fn client_effect_imported_source_free_scope(
 }
 
 ///|
+pub fn client_effect_imported_relation_count(
+  value : ClientEffectImportedEvidence,
+) -> Int32 {
+  value.relations.length()
+}
+
+///|
+pub fn client_effect_imported_direct_source_body_count(
+  value : ClientEffectImportedEvidence,
+) -> Int64 {
+  7L * value.direct_sources.length().to_int64()
+}
+
+///|
 pub fn client_effect_imported_observation_count(
   value : ClientEffectImportedEvidence,
 ) -> Int32 {
@@ -389,7 +604,7 @@ pub fn client_effect_imported_evidence_retained_bytes(
 ) -> Int64? {
   let (lookup_headers, lookup_refs, lookup_words) = match value.lookup {
     None => (0L, 0L, 0L)
-    Some(PreviewLookup(_, _, _)) => (2L, 4L, 0L)
+    Some(PreviewLookup(_, _, _, _)) => (2L, 5L, 0L)
     Some(PreconsumerLookup(_, _, _, _, _)) => (2L, 4L, 2L)
   }
   guard @shape.reference_array_retained_extent(
@@ -630,52 +845,6 @@ pub fn client_effect_imported_result_artifact_construction_geometry(
 }
 
 ///|
-/// Every receiving port borrows its original Invocation and retention.
-/// Multiple ports can share a producer, including alongside Values producers.
-pub fn client_effect_imported_matches_direct_source_units(
-  imported : ClientEffectImportedEvidence,
-  sources : Array[ClientEffectCombinedSourceUnit],
-  retention : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  observation : @publication.RunEvidenceValue,
-) -> Bool {
-  guard !sources.is_empty() else { return false }
-  for index, source in sources {
-    for prior in 0..<index {
-      if sources[prior].invocation.unit == source.invocation.unit {
-        return false
-      }
-    }
-    guard source.final_context
-      is Some((original_invocation, original_observation)) &&
-      physical_equal(invocation, original_invocation) &&
-      physical_equal(observation, original_observation) &&
-      physical_equal(source.original.owner, imported.owner) &&
-      physical_equal(source.retention, retention) &&
-      imported.observations.any(observed => {
-        physical_equal(source.invocation, observed.artifact.invocation)
-      }) else {
-      return false
-    }
-  }
-  imported.observations.all(observed => {
-    let artifact = observed.artifact
-    physical_equal(artifact.retention, retention) &&
-    (
-      sources.any(source => {
-        physical_equal(source.invocation, artifact.invocation)
-      }) ||
-      source_free_effect_result_scope_for_run(
-        artifact,
-        imported.owner,
-        invocation,
-      )
-      is Some(_)
-    )
-  })
-}
-
-///|
 /// Each checked import retains its observation position. Only the derived
 /// dependency is shared when two ports read the same original.
 fn append_effect_import_relation(
@@ -701,13 +870,21 @@ fn append_effect_import_relation(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  // Repeated imports retain their separate observation positions. The
-  // Derivation's Relation dependency set itself has no duplicate CIDs.
+  retain_effect_input_relation(relations, relation)
+  Ok(())
+}
+
+///|
+/// Distinct checked occurrences retain distinct observations. Result
+/// Derivations reference each canonical Relation exactly once.
+fn retain_effect_input_relation(
+  relations : Array[@publication.PublicationContract],
+  relation : @publication.PublicationContract,
+) -> Unit {
+  let cid = @publication.publication_contract_identity(relation)
   if !relations.any(value => {
-      @publication.publication_contract_identity(value) ==
-      @publication.publication_contract_identity(relation)
+      @publication.publication_contract_identity(value) == cid
     }) {
     relations.push(relation)
   }
-  Ok(())
 }

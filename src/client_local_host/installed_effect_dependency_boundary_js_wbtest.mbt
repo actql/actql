@@ -1460,15 +1460,109 @@ fn dependency_boundary_complete_inventory(
       @publication_host.client_effect_result_import_observation_cid(ports[0]),
       @publication_host.client_effect_result_import_observation_cid(ports[1]),
     )
-    let repeated = @publication_host.issue_client_effect_imported_evidence(
-      plan.prepared,
-      inputs,
-      1,
-      ports,
+    let source_inputs = @publication_host.client_effect_direct_sources_unit_inputs(
+      publication,
+    )
+    let fund = (_, _) => true
+    let (producer_invocation, producer_inputs) = @publication_host.issue_completed_client_effect_unit_evidence(
+      @publication_host.CapturedPreview(
+        plan.prepared,
+        inputs,
+        captured_run,
+        0,
+        [],
+        Some(source_inputs),
+        None,
+      ),
+      retention,
       max_bytes,
       max_nodes,
       depth,
+      fund,
     ).unwrap()
+    assert_true(producer_inputs is Some(_))
+    assert_eq(
+      @publication_host.client_effect_local_invocation_json(producer_invocation),
+      @publication_host.client_effect_local_invocation_json(
+        @publication_host.client_effect_combined_source_unit_invocation(
+          combined,
+        ),
+      ),
+    )
+    assert_true(
+      @publication_host.issue_completed_client_effect_unit_evidence(
+        @publication_host.CapturedPreview(
+          plan.prepared,
+          inputs,
+          captured_run,
+          0,
+          [],
+          None,
+          None,
+        ),
+        retention,
+        max_bytes,
+        max_nodes,
+        depth,
+        fund,
+      )
+      is Err(Invocation(MissingCapturedInput)),
+    )
+    assert_true(
+      @publication_host.issue_completed_client_effect_unit_evidence(
+        @publication_host.CapturedPreview(
+          plan.prepared,
+          inputs,
+          captured_run,
+          0,
+          ports,
+          Some(source_inputs),
+          None,
+        ),
+        retention,
+        max_bytes,
+        max_nodes,
+        depth,
+        fund,
+      )
+      is Err(Invocation(ForeignResultImport)),
+    )
+    assert_true(
+      @publication_host.issue_completed_client_effect_unit_evidence(
+        @publication_host.CapturedPreview(
+          plan.prepared,
+          inputs,
+          captured_run,
+          1,
+          [ports[0]],
+          Some(source_inputs),
+          None,
+        ),
+        retention,
+        max_bytes,
+        max_nodes,
+        depth,
+        fund,
+      )
+      is Err(Invocation(IncompleteResultImports)),
+    )
+    let (_, repeated) = @publication_host.issue_completed_client_effect_unit_evidence(
+      @publication_host.CapturedPreview(
+        plan.prepared,
+        inputs,
+        captured_run,
+        1,
+        ports,
+        Some(source_inputs),
+        None,
+      ),
+      retention,
+      max_bytes,
+      max_nodes,
+      depth,
+      fund,
+    ).unwrap()
+    let repeated = repeated.unwrap()
     assert_eq(
       @publication_host.client_effect_imported_observation_count(repeated),
       2,
@@ -1478,22 +1572,13 @@ fn dependency_boundary_complete_inventory(
       1,
     )
     assert_true(
-      @publication_host.client_effect_imported_matches_direct_source_units(
-        repeated,
-        [combined],
-        retention,
-        issued.1,
-        issued.0,
-      ),
-    )
-    assert_true(
       prepare_installed_effect_original_result_artifact(
         original.run,
         plan,
         plan.request,
         inputs,
         consumer_export,
-        ImportedSources(publication, [combined], repeated, retention),
+        ObservedUnit(issued.1, issued.0, repeated, retention),
         consumer_receipt,
         admission,
         max_bytes,
@@ -1501,18 +1586,6 @@ fn dependency_boundary_complete_inventory(
         depth,
       )
       is Ok(_),
-    )
-    let foreign = @publication_host.prepare_client_effect_combined_source_unit(
-      publication, 0, retention, max_bytes, max_nodes, depth,
-    ).unwrap()
-    assert_false(
-      @publication_host.client_effect_imported_matches_direct_source_units(
-        repeated,
-        [foreign],
-        retention,
-        issued.1,
-        issued.0,
-      ),
     )
   }
   @execution.cancel_completed_relation_export_receipt(producer_receipt)

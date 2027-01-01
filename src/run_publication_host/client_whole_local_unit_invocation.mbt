@@ -112,7 +112,7 @@ fn client_whole_local_unit_owners_match(
   physical_equal(scope.ledger, @strategy.captured_dag_ledger(run)) &&
   client_model_read_scope_live(scope, compiled, definition, plan) &&
   @strategy.captured_completed_unit_results_match(results, run, unit) &&
-  @strategy.source_inputs_dag_matches_original(
+  @strategy.graph_matches_original_source_view(
     @strategy.captured_dag_graph(run),
     compiled.owner.graph,
   )
@@ -128,8 +128,7 @@ fn client_whole_local_unit_source_free_original(
   client_infer_occurrence_matches(occurrence, occurrence.owner) &&
   client_infer_occurrence_source_receipts(occurrence) is Ok(ports) &&
   ports.is_empty() &&
-  (physical_equal(graph, original) ||
-    @strategy.source_inputs_dag_matches_original(graph, original))
+  @strategy.graph_matches_original_source_view(graph, original)
 }
 
 ///|

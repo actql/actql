@@ -1232,6 +1232,35 @@ test "composed egress refuses unattested prior Model output without acquisitions
   let first = occurrences[0]
   let second = occurrences[1]
   let program = @strategy.graph_program(graph)
+  let mut imported : @results.ResultPort? = None
+  for edge in 0..<@strategy.graph_data_count(graph) {
+    let data = @strategy.graph_data_at(graph, edge).unwrap()
+    if @strategy.graph_task_unit_index(
+        graph,
+        @strategy.data_edge_producer(data),
+      ) ==
+      Some(first.stage) &&
+      @strategy.graph_task_unit_index(graph, @strategy.data_edge_consumer(data)) ==
+      Some(second.stage) &&
+      @strategy_view.graph_result_input_port(graph, edge) is Ok(Some(port)) {
+      imported = Some(port)
+      break
+    }
+  }
+  let (local_policy, _) = @checked.prepare_local_result_source_policy(
+    program,
+    first.stage,
+    imported.unwrap(),
+    1000000,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  assert_eq(@checked.publication_policy_source_count(local_policy), 0)
+  assert_eq(@checked.publication_policy_model_step_count(local_policy), 1)
+  assert_eq(@checked.publication_policy_import_count(local_policy), 1)
+  assert_true(@checked.publication_policy_edge_count(local_policy) > 0)
+  assert_true(local_policy.unknown_provenance)
   assert_true(
     client_infer_input_custody(first, None) is Ok(PendingWholeOutcome),
   )

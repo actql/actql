@@ -36,13 +36,24 @@ pub fn measure_prepared_client_serialization_graph_construction(
   max_nodes : Int32,
   max_depth : Int32,
   include_results~ : Bool = true,
+  model_input~ : ClientInferPlanGraph? = None,
 ) -> Result[
   ClientSerializationGraphConstruction,
   ClientSerializationPlanGraphIssue,
 ] {
   measure_client_serialization_graph_construction_owned(
-    owner, task, step, max_rows, max_bytes, max_preparation_work, sequence_limits,
-    max_wire_bytes, max_nodes, max_depth, include_results,
+    owner,
+    task,
+    step,
+    max_rows,
+    max_bytes,
+    max_preparation_work,
+    sequence_limits,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    include_results,
+    model_input~,
   ).map(measured => measured.0)
 }
 
@@ -102,7 +113,11 @@ fn measure_client_serialization_graph_construction_owned(
       owner.graph,
       task,
       barrier,
-      model_input is Some(_),
+      model_input
+      .map(model => {
+        client_serialization_model_output_direct(model.occurrence, task, step)
+      })
+      .unwrap_or(false),
     )
     is Some(input_selection) else {
     return Err(UnsupportedGraph)

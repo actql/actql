@@ -163,7 +163,12 @@ pub fn NativeClientMockModelWork::finish_model_run_observation(
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     mock_model_require(
-      self.prepare_model_run_observation(works, plans, generations~, completed_sources~),
+      self.prepare_model_run_observation(
+        works,
+        plans,
+        generations~,
+        completed_sources~,
+      ),
     )
     while !mock_model_require(self.advance_observation()) {
 
@@ -625,7 +630,7 @@ fn NativeClientMockModelWork::local_effect_model_unit_acquired_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imports~ : @infer.ModelResultImports,
+  imports~ : @host.ClientEffectImportedEvidence?,
   before_inventory~ : ((Int64) -> Bool)? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
@@ -636,10 +641,7 @@ fn NativeClientMockModelWork::local_effect_model_unit_acquired_evidence(
     !self.closed &&
     !self.advancing &&
     self.local_observation is Some(observation) &&
-    physical_equal(
-      @infer.original_local_model_unit_acquisition_root(unit),
-      observation,
-    ) else {
+    unit.contains(observation) else {
     return Err(Invocation(ForeignCapturedInput))
   }
   self.advancing = true
@@ -647,13 +649,8 @@ fn NativeClientMockModelWork::local_effect_model_unit_acquired_evidence(
     self.advancing = false
   }
   if before_inventory is Some(fund) {
-    guard observation.held.owner.call_scope is Some(scope) &&
-      fund(
-        scope.named_sources.length().to_int64() +
-        scope.sources.length().to_int64() +
-        scope.result_inputs.length().to_int64() +
-        (if scope.source is Some(_) { 1L } else { 0L }),
-      ) &&
+    guard unit.input_count() is Some(count) &&
+      fund(count) &&
       !self.closing &&
       !self.closed &&
       self.local_observation is Some(current) &&

@@ -489,15 +489,6 @@ pub fn client_effect_combined_source_unit_invocation(
 }
 
 ///|
-/// The scope and policy, followed by eight original bodies per contribution.
-/// Use this count before building the Host dependency vectors.
-pub fn client_effect_combined_source_unit_dependency_body_count(
-  value : ClientEffectCombinedSourceUnit,
-) -> Int64 {
-  2L + 8L * value.contributions.length().to_int64()
-}
-
-///|
 /// Original metadata preimages for this Unit's full provenance. Source
 /// occurrences stay distinct; consumers deduplicate only dependency CIDs.
 pub fn client_effect_combined_source_unit_dependency_bodies(

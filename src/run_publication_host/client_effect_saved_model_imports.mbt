@@ -127,21 +127,35 @@ fn saved_model_direct_source_inputs(
 }
 
 ///|
-fn issue_saved_model_acquisition(
+fn saved_model_bound_ports_current(
+  scope : ClientInferCallScope,
+  saved : ClientInferSavedCallScope,
+  port : (Int32) -> (ClientEffectLocalResultArtifact, ClientEffectLocalManifest)?,
+) -> Bool {
+  scope.plan.occurrence.input.provenance
+  .result_import_ordinals()
+  .iter()
+  .all(ordinal => {
+    port(ordinal) is Some((artifact, manifest)) &&
+    saved_model_retained_result_matches(
+      scope, saved, ordinal, artifact, manifest,
+    )
+  })
+}
+
+///|
+fn prepare_saved_model_member_acquisition(
   compiled : ClientCompiledRun,
   scope : ClientInferCallScope,
   saved : ClientInferSavedCallScope,
   sources : ClientInferComposedSources?,
   model : @publication.CapturedEffectDependencyBody,
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
+  scope_imports : Array[ClientScopeResultImportObservation],
   max_nodes : Int32,
   max_depth : Int32,
   stage : SavedModelImports,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
-  models : Iter[@publication.CapturedEffectDependencyBody],
 ) -> Result[
-  ClientEffectModelAcquiredEvidence,
+  ClientEffectModelMemberAcquisition,
   ClientEffectAcquiredEvidenceIssue,
 ] {
   guard original_effect_model_scope_owner(compiled, scope) is Some(owner) &&
@@ -218,53 +232,36 @@ fn issue_saved_model_acquisition(
       BoundPorts(_, _) => client_infer_result_input_inventory_current(scope)
     })
   }
-  let funded = before_body.map(fund => {
-    (kind, shape) => fund(kind, shape) && current()
-  })
   let observations = []
   let ordinals = provenance.result_import_ordinals()
   let count = ordinals.length()
-  let (scope_imports, scopes, import_relations) = match stage {
+  let imports = match stage {
     BoundPorts(size, port) => {
       guard size == count &&
         saved.result_inputs.length() == count &&
+        scope_imports.length() == count &&
         infer_all_result_ports(occurrence, count) else {
         return Err(Invocation(IncompleteResultImports))
       }
-      let bound = match
-        encode_scope_result_import_observations(
-          count,
-          invocation_unit.definition,
-          position => {
-            let index = ordinals[position]
-            guard client_infer_scope_result_position(scope, index)
-              is Some(position) &&
-              port(index) is Some((artifact, manifest)) &&
-              saved_model_retained_result_matches(
-                scope, saved, index, artifact, manifest,
-              ) else {
-              return None
-            }
-            scope.original_result_inputs.get(position)
-          },
-          current,
-          max_bytes,
-          max_nodes,
-          max_depth,
-          funded,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Invocation(issue))
-      }
-      for observed in bound {
+      for ordinal in ordinals {
+        guard client_infer_scope_result_position(scope, ordinal)
+          is Some(position) &&
+          scope.original_result_inputs.get(position) is Some(input) &&
+          port(ordinal) is Some((artifact, manifest)) &&
+          saved_model_retained_result_matches(
+            scope, saved, ordinal, artifact, manifest,
+          ) &&
+          scope_imports
+          .iter()
+          .find_first(observed => {
+            same_effect_model_result_input_original(observed.input, input)
+          })
+          is Some(observed) else {
+          return Err(Invocation(ForeignResultImport))
+        }
         observations.push(observed.cid)
       }
-      let (scopes, relations) = match
-        model_scope_relations(bound, max_bytes, max_nodes, max_depth, funded) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      (bound, scopes, relations)
+      None
     }
     PinnedImports(imports, output) => {
       guard imports.custody is EffectInputs(inputs) &&
@@ -281,7 +278,7 @@ fn issue_saved_model_acquisition(
         observations.push(observed.cid)
       }
 
-      ([], [imports.scope], imports.relations)
+      Some(imports)
     }
   }
   let direct_inputs = match sources {
@@ -310,52 +307,20 @@ fn issue_saved_model_acquisition(
     }
   }
   if keyed is Some((lookup, completed)) {
-    guard lookup.publication_identity is Some(identity) else {
+    guard lookup.publication_identity is Some(_) else {
       return Err(Invocation(ForeignSourceObservation))
     }
     observations.push(
       @publication.publication_contract_identity(completed.evidence),
     )
-    scopes.push(identity.scope)
-  }
-  let invocation = match
-    invocation_unit.issue(
-      observations, models, max_bytes, max_nodes, max_depth, funded,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Invocation(issue))
   }
   let direct = match sources {
     None => []
     Some(original) =>
-      match
-        build_model_effect_direct_sources(
-          invocation,
-          original,
-          direct_inputs.iter(),
-          retention,
-          max_bytes,
-          max_nodes,
-          max_depth,
-          before_body=funded,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-  }
-  for source in direct {
-    scopes.push(source.scope)
-  }
-  let combined = match
-    @publication.issue_combined_acquisition_scope(
-      scopes,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      before_body=funded,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Relation(issue))
+      direct_inputs.map(input => ClientEffectModelDirectInput::{
+        sources: original,
+        input,
+      })
   }
   if !current() {
     return Err(Invocation(ForeignCapturedInput))
@@ -369,26 +334,9 @@ fn issue_saved_model_acquisition(
         return Err(Invocation(ForeignCapturedInput))
       }
     BoundPorts(_, port) =>
-      for position, observed in scope_imports {
-        guard observed.input.original is Effect(artifact, manifest) &&
-          port(ordinals[position]) is Some((actual, live_manifest)) &&
-          physical_equal(artifact, actual) &&
-          physical_equal(manifest, live_manifest) &&
-          client_infer_result_artifact_original_current(observed.input) else {
-          return Err(Invocation(ForeignResultImport))
-        }
+      if !saved_model_bound_ports_current(scope, saved, port) {
+        return Err(Invocation(ForeignResultImport))
       }
   }
-  Ok({
-    compiled,
-    call_scope: scope,
-    model,
-    invocation,
-    direct,
-    keyed,
-    scope: combined,
-    retention,
-    scope_imports,
-    import_relations,
-  })
+  Ok({ observations, direct, keyed, retained_keyed: keyed, imports, })
 }

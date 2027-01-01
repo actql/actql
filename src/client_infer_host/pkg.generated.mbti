@@ -138,13 +138,13 @@ pub fn invocation_evidence(Execution, Int32) -> @run_publication.RunEvidenceValu
 
 pub fn issue_original_local_model_observation_from_scope(OutputUse, ObservationIssuance, @execution_relation.CompletedRelationExportReceipt) -> LocalModelObservation?
 
-pub fn issue_original_local_model_unit_acquired_evidence(LocalModelUnitObservation, @run_publication.PublicationContract, ModelResultImports, Int32, Int32, Int32, ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[@run_publication_host.ClientEffectModelUnitAcquisition, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
+pub fn issue_original_local_model_unit_acquired_evidence(LocalModelUnitObservation, @run_publication.PublicationContract, @run_publication_host.ClientEffectImportedEvidence?, Int32, Int32, Int32, ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[@run_publication_host.ClientEffectModelUnitAcquisition, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
 
 pub fn issue_original_local_model_unit_effect_artifact(LocalModelUnitObservation, @run_publication_host.ClientEffectModelUnitAcquisition, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32, @run_publication_host.ClientEffectModelArtifactFunding?) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectLocalResultArtifactIssue]
 
 pub fn issue_original_whole_model_unit_invocation(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedDAG, @physical_strategy_host.CapturedCompletedUnitResults, Int32, @physical_strategy_host.CapturedCompletedUnitResultHandoff, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32, (@execution_relation.ExecutionCapacity) -> Bool, (Int32) -> Bool, (String, @encode_core.EncodingConstructionGeometry) -> Bool) -> Result[@run_publication_host.ClientLocalUnitInvocation[@run_publication_host.ClientWholeLocalUnitOriginal], @run_publication_host.ClientEffectLocalInvocationIssue]
 
-pub fn issue_preconsumer_original_model_acquired_evidence(OutputUse, Array[PreconsumerModelUnitInput], @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, before_body~ : (String, @encode_core.EncodingConstructionGeometry) -> Bool, parent_ledger~ : @physical_resources.Ledger) -> Result[PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
+pub fn issue_preconsumer_original_model_acquired_evidence(OutputUse, Array[PreconsumerModelUnitInput], @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, before_inventory~ : (Int64) -> Bool, before_body~ : (String, @encode_core.EncodingConstructionGeometry) -> Bool, parent_ledger~ : @physical_resources.Ledger) -> Result[PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
 
 pub fn issued_attachment_admission(Execution, Int32) -> Result[@run_publication.RunEvidenceValue?, @model_execution.ModelExecutionIssue]
 
@@ -199,8 +199,6 @@ pub fn original_local_model_observation_from_unit(PreconsumerModelUnitEvidence, 
 pub fn original_local_model_observation_input_bodies(LocalModelObservation) -> Array[(String, String)]?
 
 pub fn original_local_model_observation_input_dependency_bodies(LocalModelObservation) -> Array[(String, String, String)]?
-
-pub fn original_local_model_unit_acquisition_root(LocalModelUnitObservation) -> LocalModelObservation
 
 pub fn original_model_observation_requirements(Array[Execution], Array[@run_publication_host.ClientInferPlanGraph], generations? : Array[@run_publication_host.ClientSerializationGeneration], completed_sources? : Array[@run_publication.ModelSourceObservation]?) -> (ObservationIssuanceLimits, Int64)?
 
@@ -470,10 +468,12 @@ pub struct LocalModelObservation {
 }
 
 pub struct LocalModelUnitObservation {
-  root : LocalModelObservation
+  issued : ObservationIssuance
   members : Array[LocalModelObservation]
   observations : @run_publication_host.ClientEffectModelUnitObservations
 }
+pub fn LocalModelUnitObservation::contains(Self, LocalModelObservation) -> Bool
+pub fn LocalModelUnitObservation::input_count(Self) -> Int64?
 
 type ModelCallSettlementJournalWrite
 pub fn ModelCallSettlementJournalWrite::holdings(Self) -> Array[(String, @run_publication.RunEvidenceValue)]
@@ -503,11 +503,6 @@ pub(all) enum ModelDependencyReader {
   WholeModelReader(@run_publication_host.ClientInferWholeResultReaderOriginal)
   EffectModelReader(@run_publication_host.ClientInferEffectResultReaderOriginal)
   InternalModelReader(@run_publication_host.ClientInferInternalOutputReaderOriginal)
-}
-
-pub(all) enum ModelResultImports {
-  LiveImports(@run_publication_host.ClientEffectImportedEvidence?)
-  RestoredImports(@run_publication_host.ClientInferSavedCallScope, @run_publication_host.ClientEffectImportedEvidence)
 }
 
 pub struct ObservationIssuance {

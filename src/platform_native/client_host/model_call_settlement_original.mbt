@@ -514,15 +514,30 @@ fn NativeClientMockModelWork::verify_original_source_receipts(
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard record.source_progress is Some(wire) else { return Err(CustodyLost) }
   let (fund_read, _) = self.capture.original_model_resume_read_funding()
-  @host.read_client_run_source_progress_from_graph(
+  let mut funding_issue = None
+  let decoded = @host.read_client_run_source_progress_from_graph(
     wire,
     @host.prepared_client_graph(self.compiled.owner),
     @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
     @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
-    (bytes, nodes, depth) => fund_read(bytes, nodes, depth) is Ok(_),
+    (bytes, nodes, depth) => {
+      match fund_read(bytes, nodes, depth) {
+        Ok(_) => true
+        Err(issue) => {
+          funding_issue = Some(issue)
+          false
+        }
+      }
+    },
   )
-  .bind(progress => progress.verify_receipts(required))
-  .map_err(native_source_progress_issue)
+  match decoded {
+    Ok(progress) =>
+      progress.verify_receipts(required).map_err(native_source_progress_issue)
+    Err(issue) =>
+      Err(
+        funding_issue.unwrap_or_else(() => native_source_progress_issue(issue)),
+      )
+  }
 }
 
 ///|

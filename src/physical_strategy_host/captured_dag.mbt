@@ -809,12 +809,9 @@ pub fn captured_effect_run_matches_preparation(
   graph : CheckedDAG,
 ) -> Bool {
   physical_equal(value.captured, run) &&
-  (
-    physical_equal(checked_effect_run_graph(value.checked), graph) ||
-    @graph.source_inputs_dag_matches_original(
-      graph,
-      checked_effect_run_graph(value.checked),
-    )
+  @graph.graph_matches_original_source_view(
+    graph,
+    checked_effect_run_graph(value.checked),
   )
 }
 

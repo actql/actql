@@ -31,6 +31,10 @@ import {readCommittedRunSourceEvidence} from './two-source-public-query.mjs';
 import {writeDeclaredQuerySource} from './native-file-query-adoption.mjs';
 import {adoptedSourcePolicy} from './native-file-model-effect-policy.mjs';
 
+const httpsStoreReview = {
+  principal: 'file-store-approver', owner: 'operator', connection: 'cli', realization: 'file-store',
+};
+
 const sdkStorePhase = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
@@ -38,9 +42,11 @@ import {readFile} from 'node:fs/promises';
 import {realpathSync, writeSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {createServer} from 'node:https';
 import {connect, signCheckpointAnswer} from '@actql/node';
 
-const [phase, directory, input, handoff, key, timeout, format, expectedWrites] = process.argv.slice(1);
+const [phase, directory, input, handoff, key, timeout, format, expectedWrites, httpsWire] = process.argv.slice(1);
+const https = httpsWire === undefined ? undefined : JSON.parse(httpsWire);
 let starts = 0;
 let cutRef;
 const receiptCut = phase === 'approve-receipt-cut';
@@ -89,14 +95,36 @@ if (approveCut) {
     process.exit(0);
   };
 }
-const client = await connect({mode: 'local', durability: 'durable', installation: {directory,
-  authorization: {observe(event) {
-    if (event === 'physical_start_reserved') starts++;
-  }},
-}});
+const observe = event => { if (event === 'physical_start_reserved') starts++; };
+let host, server, client, reviewer;
 let answer;
 let primary;
 try {
+  if (https) {
+    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+    const selection = ${JSON.stringify(httpsStoreReview)};
+    const [account, key, cert] = await Promise.all([
+      readFile(join(directory, 'source', 'account.json')), readFile(https.key), readFile(https.certificate),
+    ]);
+    host = await openInstalledRemoteHttpHost({directory,
+      authenticate: header => header === 'Bearer store-owner' ? selection.owner
+        : header === 'Bearer store-reviewer' ? selection.principal : undefined,
+      authorization: {principal: selection.owner, connection: selection.connection, realization: selection.realization,
+        currentAccount: principal => principal === selection.owner || principal === selection.principal ? account : undefined,
+        observe},
+    });
+    server = createServer({key, cert}, host.handler);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const open = token => connect({mode: 'remote', durability: 'durable',
+      endpoint: 'https://127.0.0.1:' + server.address().port + '/', token});
+    client = await open('store-owner');
+    if (phase === 'approve-source' || phase === 'approve') reviewer = await open('store-reviewer');
+  } else {
+    client = await connect({mode: 'local', durability: 'durable', installation: {directory, authorization: {observe}}});
+  }
   if (phase === 'submit' || phase === 'refuse') {
     const text = await readFile(input, 'utf8');
     const program = format === 'sql' ? undefined : JSON.parse(text);
@@ -151,7 +179,8 @@ try {
     } else {
       const approveSource = phase === 'approve-source';
       if (phase === 'approve' || approveSource || approveCut) {
-        const {items} = await client.checkpoints({checkpointId: checkpoint});
+        const answerer = reviewer ?? client;
+        const {items} = await answerer.checkpoints({checkpointId: checkpoint});
         assert.equal(items.length, 1);
         if (checkpointKind !== undefined) {
           assert.equal(checkpointKind, approveSource ? 'read_access' : 'effect_set');
@@ -165,7 +194,7 @@ try {
           authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, signingKey),
         });
         if (approveCut) cutRef = ref;
-        const response = await client.resolveCheckpoints([signed]);
+        const response = await answerer.resolveCheckpoints([signed]);
         assert(!approveCut, 'Expected the original COMMIT before approval returns');
         assert.deepEqual(response.results.map(result => [result.status, result.decision]), [['committed', decision]]);
         if (checkpointKind !== undefined) {
@@ -206,11 +235,16 @@ try {
   primary = issue;
   throw issue;
 } finally {
-  try {
-    await client.close();
-  } catch (issue) {
-    if (primary !== undefined) throw new AggregateError([primary, issue], 'Local STORE execution and close');
-    throw issue;
+  const closed = await Promise.allSettled([reviewer?.close(), client?.close()]);
+  const failures = closed.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+  if (server?.listening) {
+    server.closeAllConnections();
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+      .catch(error => failures.push(error));
+  }
+  await host?.close().catch(error => failures.push(error));
+  if (failures.length > 0) {
+    throw new AggregateError(primary === undefined ? failures : [primary, ...failures], 'STORE execution and close');
   }
 }
 console.log(JSON.stringify(answer));
@@ -286,11 +320,12 @@ async function cutNativeStoreApproval(executable: string, args: string[], cwd: s
 type FixtureOptions = {
   root: string;
   entry: 'cli' | 'sdk';
+  https?: {key: string; certificate: string};
   platformPackage: string;
   writeAuthorized: boolean;
   sourceFiles?: readonly {path: string; body: string}[];
   delegatedLookupKey?: string;
-  delegateListingRead?: boolean;
+  delegateEarlierRead?: boolean;
   wideEnvironment: boolean;
   declaredSource?: (ReturnType<typeof projectFileStoreThreeCsvCases>[number] |
     ReturnType<typeof projectFileStoreLargeCsv>)['declaredSource'];
@@ -302,7 +337,7 @@ type FixtureOptions = {
 
 async function prepareInstalledStore(
   {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing, standardStore, wideEnvironment,
-    declaredSource, delegatedLookupKey, delegateListingRead}: FixtureOptions,
+    declaredSource, delegatedLookupKey, delegateEarlierRead, https}: FixtureOptions,
 ) {
   const directory = join(root, 'installation');
   const home = join(root, 'home');
@@ -310,6 +345,7 @@ async function prepareInstalledStore(
   await mkdir(operator, {recursive: true, mode: 0o700});
   const configuration = await writeFiniteValuesOperatorFixture({
     artifactDirectory: platformPackage, artifact, directory, resultName: 'answer', resultBytes,
+    ...(https ? {configuredHttps: true, cancellation: true} : {}),
     requestMemory: {retainedBytes: projectFileStoreInventoryAcceptance.budgetBytes,
       executionBytes: projectFileStoreInventoryAcceptance.budgetBytes},
   });
@@ -346,7 +382,15 @@ async function prepareInstalledStore(
   nativeLocal.initial_host_signing = {
     principal: 'operator', connection: 'cli', resource: 'key/initial-host-attestation',
   };
-  nativeLocal.effect_review_readers = ['operator'];
+  nativeLocal.effect_review_readers = https
+    ? [httpsStoreReview.principal, httpsStoreReview.owner].sort() : ['operator'];
+  if (https) {
+    account.entries.push(
+      permission('https-store-submit', httpsStoreReview.realization, 'write'),
+      {...permission('https-store-reviewer', 'run', ['read', 'resolve']),
+        principal: {any_of: [httpsStoreReview.principal]}},
+    );
+  }
   nativeLocal.installation_files.push('actql.config.json', 'connectors.json');
   account.entries.push(
     permission('effect-reviewer-run', 'run', 'resolve'),
@@ -369,30 +413,25 @@ async function prepareInstalledStore(
   if (sourceFiles?.length) account.entries.push(...csvReads.map(resource =>
     ({...permission('read-csv-' + resource, resource, 'read'), connection: {any_of: [sourceConnection]}})));
   if (delegatedLookupKey !== undefined) {
-    const {sourceRef} = adoptedSourcePolicy('records', 'later', 'declared_file/0.1', 'internal');
+    const reviewed = delegateEarlierRead ? ['earlier', 'later'] : ['later'];
     await writeDeclaredQuerySource({source: configuration, directory, connection: 'records',
-      sources: [{resource: 'later', alias: 'records.later', schema: {key: {type: 'string', nullable: false}},
-        rows: [{key: delegatedLookupKey}], facts: {relation_keys: {candidate_keys: [['key']]}}}],
+      sources: reviewed.map(resource => ({resource, alias: 'records.' + resource,
+        schema: {key: {type: 'string', nullable: false}}, rows: [{key: delegatedLookupKey}],
+        facts: {relation_keys: {candidate_keys: [['key']]}}})),
       local: nativeLocal, account});
-    const later = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'read-file-later');
-    assert(later);
-    later.outcome = 'delegate';
     const sourceReviewer = entry === 'sdk' ? projectFileStoreReviewer.id : 'operator';
-    const reviewed = [sourceRef];
-    if (delegateListingRead) {
-      const listing = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'read-source-files');
-      assert(listing);
-      listing.outcome = 'delegate';
-      reviewed.push(`connector://${sourceConnection}/files#records`);
-    }
-    nativeLocal.source_acquisition_answering_authorities = reviewed.map(source_ref => ({
-      source_ref, answering_authorities: [sourceReviewer],
-    }));
+    nativeLocal.source_acquisition_answering_authorities = reviewed.map(resource => {
+      const policy = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'read-file-' + resource);
+      assert(policy);
+      policy.outcome = 'delegate';
+      return {source_ref: adoptedSourcePolicy('records', resource, 'declared_file/0.1', 'internal').sourceRef,
+        answering_authorities: [sourceReviewer]};
+    });
   }
   const key = join(operator, projectFileStoreReviewer.privateKeyFile);
   const host = join(operator, 'host.json');
   if (entry === 'sdk') {
-    await writeProjectFileStoreReviewer(configuration, operator, 'operator', 'cli',
+    await writeProjectFileStoreReviewer(configuration, operator, https ? httpsStoreReview.principal : 'operator', 'cli',
       delegatedLookupKey === undefined ? ['effect_set'] : ['read_access', 'effect_set']);
     nativeLocal.reviewer_file = projectFileStoreReviewer.selectionFile;
     nativeLocal.installation_files.push('host.json', projectFileStoreReviewer.selectionFile);
@@ -415,6 +454,7 @@ async function prepareInstalledStore(
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   assert(runtime);
   const env = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
+    ...(https ? {NODE_EXTRA_CA_CERTS: https.certificate} : {}),
     ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
   await adoptNativeLocalForTest({runtime: platformPackage, directory, configurationDirectory: configuration,
     initializeSigning: true, environment: env});
@@ -432,7 +472,8 @@ async function observeFile(root: string, name: string) {
 export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'initial-refusal'; boundary: 'rows' | 'bytes'} |
   {kind: 'lookup-before-source-review'} |
-  {kind: 'lookup-two-source-reviews'; secondDecision: 'approved' | 'rejected'} |
+  ({kind: 'lookup-two-source-reviews'; secondDecision: 'approved' | 'rejected'} &
+    ({entry: 'cli'; https?: never} | {entry: 'sdk'; https?: FixtureOptions['https']})) |
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases | typeof projectFileStoreWideEnvironmentCases>[number] |
     ReturnType<typeof projectFileStorePriorResult | typeof projectFileStoreLargeCsv> |
@@ -471,12 +512,13 @@ export async function checkInstalledProjectFileStore(
   const initialFailureCode = initialRefusal ? 'ACTQL_E_EXECUTION_LIMIT'
     : recordRefusal ? 'ACTQL_E_UNPUBLISHED_RUN' : undefined;
   const twoSourceReviews = selected.kind === 'lookup-two-source-reviews' ? selected : undefined;
+  const https = twoSourceReviews?.https;
   const lookupBeforeSourceReview = selected.kind === 'lookup-before-source-review' || twoSourceReviews !== undefined;
   const authored = initialRefusal ? projectCsvStoreInitialRefusal(initialRefusal)
     : reviewBoundary !== undefined ? projectFileStoreReviewBoundary(reviewBoundary)
     : selected.kind === 'ordinary' ? selected.authored
     : selected.kind === 'single-listing' ? projectFileStoreListedRows(selected.count)
-    : lookupBeforeSourceReview ? projectFileStoreLookupBeforeSourceReview()
+    : lookupBeforeSourceReview ? projectFileStoreLookupBeforeSourceReview(twoSourceReviews !== undefined)
     : splitListing ? projectFileStoreRows101(true) : receiptCut ? projectFileStoreMembers2() : one;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
   const wideEnvironment = 'wideEnvironment' in authored && authored.wideEnvironment;
@@ -484,13 +526,13 @@ export async function checkInstalledProjectFileStore(
   const conflict = 'conflict' in authored;
   const refuse = 'refuse' in authored;
   const root = twoSourceReviews
-    ? join(options.root, entry, twoSourceReviews.secondDecision, authored.name)
+    ? join(options.root, https ? 'https' : entry, twoSourceReviews.secondDecision, authored.name)
     : join(options.root, entry, authored.name);
   const {directory, configuration, destination, sourceDirectory, env, key} =
-    await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse,
+    await prepareInstalledStore({...options, root, entry, https, writeAuthorized: !refuse,
       sourceFiles: authored.inputs, splitListing: usesSplitListing, standardStore, wideEnvironment, declaredSource,
       ...(lookupBeforeSourceReview ? {delegatedLookupKey: authored.inputs[0].path,
-        delegateListingRead: twoSourceReviews !== undefined} : {}),
+        delegateEarlierRead: twoSourceReviews !== undefined} : {}),
       resultBytes: resultBytes ?? (standardStore || declaredSource ? nativeSourceResultStore.capacityBytes : undefined)});
   const sql = authored.format === 'sql';
   const input = join(root, sql ? 'store.sql' : 'store.json');
@@ -506,7 +548,8 @@ export async function checkInstalledProjectFileStore(
   const run = (label: string, args: string[], cwd: string, refused = false) => {
     const child = spawnSync(process.execPath, args, {cwd, env,
       timeout: usesSplitListing ? 100_000 : timeout, encoding: 'utf8', maxBuffer: 1048576});
-    options.report.push({case: authored.name, entry, label, pid: child.pid, status: child.status,
+    options.report.push({case: authored.name, entry, ...(https ? {transport: 'https'} : {}),
+      label, pid: child.pid, status: child.status,
       stdout: child.stdout, stderr: child.stderr, signal: child.signal, error: child.error?.message,
       ...(recovery ? {recoveryCut: recovery.cut, reconcileEntry: resumeEntry} : {}),
       ...(receiptCut && label === 'reconcile' &&
@@ -545,7 +588,8 @@ export async function checkInstalledProjectFileStore(
       ...(splitListing && selected.observeFirstFailure && phase === 'submit'
         ? ['--import', new URL('./project-file-store-split-failure-observer.mjs', import.meta.url).href] : []),
       '--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
-      String(timeout), authored.format, String(authored.expectedWrites)], options.consumer);
+      String(timeout), authored.format, String(authored.expectedWrites),
+      ...(https ? [JSON.stringify(https)] : [])], options.consumer);
   if (refuse) {
     if (entry === 'sdk') sdk('refuse');
     else run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
@@ -671,10 +715,12 @@ export async function checkInstalledProjectFileStore(
     assert.equal(waiting.control?.physical_stop, 'confirmed');
     assert.equal(waiting.checkpoint?.kind, 'read_access');
     const program = JSON.parse(authored.source) as {stages: {id: string; steps: object[]}[]};
+    const earlierStage = program.stages.findIndex(stage => stage.id === 'earlier_review');
     const listingStage = program.stages.findIndex(stage => stage.id === 'listing');
     const lookupStage = program.stages.findIndex(stage => stage.id === 'lookup');
     const laterStage = program.stages.findIndex(stage => stage.id === 'save');
     assert(listingStage >= 0 && listingStage < lookupStage && lookupStage < laterStage);
+    assert(twoSourceReviews ? earlierStage >= 0 && earlierStage < listingStage : earlierStage < 0);
     const lookupStep = program.stages[lookupStage].steps.findIndex(step => 'join' in step);
     assert(lookupStep >= 0);
     const coordinates = (sources: unknown[][]) => sources.map(source => source.slice(0, 3));
@@ -683,11 +729,13 @@ export async function checkInstalledProjectFileStore(
       const listing = sources.filter(source => source[0] === listingStage && source[2] === null);
       const lookup = sources.filter(source => source[0] === lookupStage && source[2] === lookupStep);
       const later = sources.filter(source => source[0] === laterStage && source[2] === null);
-      assert.equal(sources.length, 3);
+      const earlier = sources.filter(source => source[0] === earlierStage && source[2] === null);
+      assert.equal(earlier.length, twoSourceReviews ? 1 : 0);
+      assert.equal(sources.length, twoSourceReviews ? 4 : 3);
       assert.equal(listing.length, 1, 'One original listing occurrence');
       assert.equal(lookup.length, 1, 'One original versioned Lookup occurrence');
       assert.equal(later.length, 1, 'One original delegated Direct occurrence');
-      return {sources, listing: listing[0], lookup: lookup[0], later: later[0]};
+      return {sources, earlier: earlier[0], listing: listing[0], lookup: lookup[0], later: later[0]};
     };
     const waitingSources = requiredSlots(before.sources);
     assert(waitingSources.sources.every(source => source.length === 4 && source[3] === 'not_started'));
@@ -739,7 +787,9 @@ export async function checkInstalledProjectFileStore(
       const held = observeAcquisition();
       const positions = requiredSlots(held.sources);
       assert(positions.sources.every(source => source[3] === 'not_started'));
-      assert.deepEqual(positions.listing.slice(4), [checkpoint.checkpoint_id, checkpoint.checkpoint_cid]);
+      assert(positions.earlier);
+      assert.deepEqual(positions.earlier.slice(4), [checkpoint.checkpoint_id, checkpoint.checkpoint_cid]);
+      assert.equal(positions.listing.length, 4);
       assert.equal(positions.lookup.length, 4);
       assert.equal(positions.later.length, 4);
       requireReturnedCustody(held.custody);
@@ -780,7 +830,7 @@ export async function checkInstalledProjectFileStore(
       assert.equal(new Set(pids).size, pids.length);
       const afterCold = observeAcquisition();
       assert.deepEqual(afterCold, {...stopped, revision: afterCold.revision});
-      options.report.push({case: authored.name, entry, phase: 'second-source-refused',
+      options.report.push({case: authored.name, entry, transport: https ? 'https' : 'local', phase: 'second-source-refused',
         runId: waiting.run_id, pids, ...stopped});
       return;
     }
@@ -790,7 +840,7 @@ export async function checkInstalledProjectFileStore(
     const acquired = observeAcquisition();
     const acquiredSlots = requiredSlots(acquired.sources);
     assert.deepEqual(coordinates(acquiredSlots.sources), coordinates(waitingSources.sources));
-    for (const source of [acquiredSlots.listing, acquiredSlots.lookup, acquiredSlots.later]) {
+    for (const source of acquiredSlots.sources) {
       assert.equal(source[3], 'received');
       const revision = source.at(-1);
       assert(typeof revision === 'string' && /^[1-9][0-9]*$/u.test(revision));
@@ -841,7 +891,7 @@ export async function checkInstalledProjectFileStore(
     assert.deepEqual(await observeFile(destination, expected.path), original);
     const pids = [startPid, ...approvalPids, sourceReview.pid, effectReview.pid, cold.pid];
     assert.equal(new Set(pids).size, pids.length);
-    options.report.push({case: authored.name, entry, phase: 'cold', runId: waiting.run_id,
+    options.report.push({case: authored.name, entry, transport: https ? 'https' : 'local', phase: 'cold', runId: waiting.run_id,
       approvalEntry: entry, submitPid: startPid, sourceApprovalPid: sourceReview.pid, effectApprovalPid: effectReview.pid,
       coldPid: cold.pid, coldAddedStarts: readback.starts, modelLookupRows: stored.modelLookupRows,
       lookupReceipt: {ordinal, bodyCid: lookup[4], heldBytes: held.holding.bytes, reservedObjects: held.capacity.objects},
@@ -935,16 +985,17 @@ export async function checkInstalledProjectFileStore(
       db.close();
     }
   }
-  const verifySourceCustody = () => {
+  const readBodylessSourceReceipts = () => {
     if (!('bodylessSourceCount' in authored)) return;
     const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
     try {
       const positions = assertProjectCsvSourcesHaveNoBodies(database, ref.runDefinitionCid);
       assert.equal(positions.length, authored.bodylessSourceCount);
       assert(positions.every(position => position[3] === 'received'));
+      return positions;
     } finally {database.close();}
   };
-  verifySourceCustody();
+  const originalBodylessSourceReceipts = readBodylessSourceReceipts();
   const attempts = observeProjectFileStoreAttempts(directory, ref);
   assert.deepEqual(attempts.sources.map(source => source.contentCid).sort(),
     ('capturedContents' in authored ? authored.capturedContents : authored.inputs).map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());
@@ -1142,6 +1193,7 @@ export async function checkInstalledProjectFileStore(
   options.report.push({case: authored.name, entry, runId: waiting.run_id, phase: 'after-approval',
     ...afterApproval, observedStarts: resumeEntry === 'sdk' ? approval.starts : undefined});
   assert.deepEqual(approvedAttempts, attempts, 'Approval must reuse the original Source and execution attempts');
+  assert.deepEqual(readBodylessSourceReceipts(), originalBodylessSourceReceipts);
   const observeColdAttempts = (observedStarts?: number) => {
     const coldAttempts = observeProjectFileStoreAttempts(directory, ref);
     const afterCold = projectFileStoreAttemptDelta(approvedAttempts, coldAttempts);
@@ -1315,8 +1367,9 @@ export async function checkInstalledProjectFileStore(
     assert.deepEqual(observeProjectFileStoreSealedPayloadBytes(directory), [resultBytes],
       'A cold delivery keeps the original published payload and creates no private replacement');
   }
-  verifySourceCustody();
+  assert.deepEqual(readBodylessSourceReceipts(), originalBodylessSourceReceipts);
   options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
+    ...(originalBodylessSourceReceipts ? {sourceReceipts: originalBodylessSourceReceipts} : {}),
     ...(capacityBoundary ? {publicationCapacityCase: capacityBoundary, resultBytes} : {}),
     ...(splitListing || reviewBoundary === 135 ? {resultRows: rows?.length} : {}),
     ...('expectedPhysicalStop' in authored || 'expectedTerminalStop' in authored ? {physicalStop: terminal.control?.physical_stop, startPid,

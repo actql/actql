@@ -30,7 +30,7 @@ pub fn client_effect_source_free_result_original_scope(
 }
 
 ///|
-fn source_free_effect_result_scope_for_run(
+pub fn source_free_effect_result_scope_for_run(
   artifact : ClientEffectLocalResultArtifact,
   owner : PreparedClientEffectComputation,
   run_invocation : @publication.PublicationContract,
@@ -267,6 +267,50 @@ pub fn client_effect_preconsumer_input_provenance(
 }
 
 ///|
+/// Use the exact Direct ports reached by these pinned producer outputs.
+pub fn client_effect_preconsumer_direct_slots(
+  original : ClientEffectPreconsumerInputProvenance,
+  occurrences : ClientDirectAcquisitionOccurrences,
+) -> Result[Array[Int32], ClientEffectLocalInvocationIssue] {
+  guard client_direct_acquisition_occurrences_match_effect_program(
+      occurrences,
+      original.owner,
+    ) &&
+    @strategy.captured_effect_local_unit_inputs_match_run(
+      original.inputs,
+      original.captured,
+    ) else {
+    return Err(ForeignCapturedInput)
+  }
+  let slots = Array(capacity=original.direct_inputs.length())
+  for check in original.direct_inputs {
+    guard occurrences.checks.search_by(candidate => {
+        physical_equal(candidate, check)
+      })
+      is Some(slot) else {
+      return Err(MissingCapturedInput)
+    }
+    slots.push(slot)
+  }
+  Ok(slots)
+}
+
+///|
+/// An acquisition retained by another Model can lend this completed Unit
+/// only when it was selected for the same checked Lookup occurrence.
+pub fn client_effect_preconsumer_uses_lookup(
+  original : ClientEffectPreconsumerInputProvenance,
+  lookup : ClientKeyedLookupInput,
+) -> Bool {
+  let keyed = lookup.left.acquisition
+  keyed.program is KeyedEffect(owner) &&
+  physical_equal(owner, original.owner) &&
+  original.lookup_inputs
+  .iter()
+  .any(source => physical_equal(source, keyed.check))
+}
+
+///|
 fn checked_preconsumer_lookup_original(
   original : ClientEffectPreconsumerInputProvenance,
   lookup : ClientKeyedLookupInput,
@@ -302,7 +346,7 @@ fn checked_preconsumer_lookup_original(
 ///|
 /// Issue a computed predecessor using the original Result edges and the
 /// acquired Sources retained in the same captured Run.
-pub fn issue_client_effect_preconsumer_unit_evidence(
+fn issue_completed_effect_preconsumer_unit(
   original : ClientEffectPreconsumerInputProvenance,
   originals : Array[ClientEffectPreconsumerInput],
   retention : @publication.PublicationContract,
@@ -444,11 +488,11 @@ pub fn issue_client_effect_preconsumer_unit_evidence(
       Err(_) => return Err(Invocation(ForeignResultImport))
     }
   }
-  if keyed is Some(completed) {
-    evidence.push(KeyedLookupEvidence(completed))
-  }
   for completed in direct_evidence {
     evidence.push(DirectSourceEvidence(completed))
+  }
+  if keyed is Some(completed) {
+    evidence.push(KeyedLookupEvidence(completed))
   }
   issue_original_effect_imported_evidence(
     PreconsumerUnit(original),

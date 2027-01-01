@@ -573,6 +573,15 @@ pub fn matches(
 }
 
 ///|
+fn composed_source_inputs_available(
+  occurrence : @publication_host.ClientInferOccurrence,
+  sources : @publication_host.ClientInferComposedSources?,
+) -> Bool {
+  sources is Some(_) ||
+  !@publication_host.client_infer_occurrence_has_checked_sources(occurrence)
+}
+
+///|
 /// Connect an original checked Unit and the common task driver's producer
 /// reads to the existing Model component. No private Effect-free preparation
 /// is exported or reconstructed. Dispatch still needs bind_run, admission,
@@ -592,8 +601,7 @@ pub fn start_composed(
     !@publication_host.client_infer_composed_sources_matches(value, occurrence) {
     return Err(CallScope(ForeignInput))
   }
-  if @publication_host.client_infer_occurrence_has_checked_sources(occurrence) &&
-    sources is None {
+  if !composed_source_inputs_available(occurrence, sources) {
     return Err(CallScope(ForeignInput))
   }
   start_occurrence(
@@ -696,19 +704,25 @@ pub fn bind_whole_result_artifact_input(
   manifest : @publication_host.ClientWholeLocalResultManifest,
   reader : @publication_host.ClientInferWholeResultReaderOriginal,
 ) -> Result[Unit, Issue] {
-  guard active.composed_sources is Some(sources) &&
+  guard composed_source_inputs_available(
+      active.occurrence,
+      active.composed_sources,
+    ) &&
     @publication_host.client_infer_occurrence_reached_result_import_at(
       active.occurrence,
       import_index,
     )
     is Some(_) &&
-    @publication_host.client_infer_composed_unkeyed_sources_original(
-      sources,
-      active.occurrence,
-    ) &&
     @publication_host.client_whole_local_result_manifest_matches(
       manifest, artifact,
     ) else {
+    return Err(CallScope(@publication_host.ForeignInput))
+  }
+  if active.composed_sources is Some(sources) &&
+    !@publication_host.client_infer_composed_unkeyed_sources_original(
+      sources,
+      active.occurrence,
+    ) {
     return Err(CallScope(@publication_host.ForeignInput))
   }
   bind_original_result_artifact_input(

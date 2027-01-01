@@ -53,18 +53,20 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   }
   let prepared = first.materials.prepared
   let limits = @host.client_standard_effect_computation_limits().effects
-  let (units, keyed, values_publication) = match proposals.origin {
-    Some(CombinedSources(_, units)) if !units.is_empty() => (units, None, None)
-    Some(KeyedSource(source)) => ([], Some(source), None)
-    Some(SourceFree(publication)) => ([], None, Some(publication))
+  let values_publication = match proposals.origin {
+    Some(CapturedSources(_)) => None
+    Some(SourceFree(publication)) => Some(publication)
     _ => raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
-  let original_scope = proposals.imports.bind(imported => {
-    @host.client_effect_imported_source_free_scope(
-      imported,
-      preview._retained_invocation,
-    )
-  })
+  let original_scope = proposals.completed_unit_inputs
+    .iter()
+    .filter_map(imported => {
+      @host.client_effect_imported_source_free_scope(
+        imported,
+        preview._retained_invocation,
+      )
+    })
+    .next()
   let values_scope = if values_publication is Some(publication) {
     guard direct._retained_values_publication is Some(original) &&
       physical_equal(original, publication) &&
@@ -72,7 +74,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     let mut selected = original_scope
-    if proposals.imports is None {
+    if selected is None {
       for entry in proposals.members {
         guard entry._retained_artifact is Some(artifact) &&
           @host.client_effect_source_free_result_original_scope(
@@ -137,30 +139,16 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     policy_bodies.length().to_int64() +
     (if values_policy is Some(_) { 1L } else { 0L }) +
     (if values_scope is Some(_) { 1L } else { 0L })
-  entries += if direct.keyed_publication is Some(_) {
-    // The retained lookup already includes the source relations and schemas.
-    proposals._retained_lookup_dependencies.length().to_int64() +
-    (if keyed is Some(_) { 2L } else { 0L })
-  } else {
+  entries += proposals._retained_lookup_dependencies.length().to_int64() +
     2L * direct.identities.length().to_int64()
-  }
-  for source in units {
-    entries += @host.client_effect_combined_source_unit_dependency_body_count(
-      source,
-    )
-  }
-  if proposals.imports is Some(imported) {
-    let count = @host.client_effect_imported_observation_count(imported)
-    guard !proposals._retained_direct_source_manifests.is_empty() &&
-      proposals.import_observations.length() == count else {
-      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
-    }
-    // One combined scope plus a Manifest, observation and at most one
-    // derived Relation per checked producer.
+  for original in proposals.completed_unit_inputs {
     entries += 1L +
-      proposals._retained_direct_source_manifests.length().to_int64() +
-      2L * count.to_int64() +
-      (if direct.keyed_publication is Some(_) { 1L } else { 0L })
+      @host.client_effect_imported_relation_count(original).to_int64() +
+      @host.client_effect_imported_direct_source_body_count(original)
+  }
+  if !proposals._retained_direct_source_manifests.is_empty() {
+    entries += proposals._retained_direct_source_manifests.length().to_int64() +
+      proposals.import_observations.length().to_int64()
     for entry in proposals.unit_results {
       guard @strategy.captured_effect_local_result_at(
           proposals.inputs,
@@ -263,46 +251,27 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   }
   // The Source relations and schemas are distinct from the completed Result.
   // Borrow the preimages already backed by each original Source identity scan.
-  if direct.keyed_publication is Some(_) {
-    for body in proposals._retained_lookup_dependencies {
-      retain(body)
-    }
-    if keyed is Some(source) {
-      for
-        (kind, cid, wire) in @host.client_effect_keyed_source_unit_metadata_bodies(
-          source,
-        ) {
-        append(kind, cid, wire)
-      }
-    }
-  } else {
-    for index, identity in direct.identities {
-      guard @execution_query.captured_source_relation_dependency_bodies(
-          identity,
-          direct.captures[index],
-        )
-        is Some((relation, schema)) else {
-        raise NativeLocalEffectPreviewIssue::SourceDependenciesUnavailable
-      }
-      append(
-        "relation_value",
-        @execution_query.captured_source_relation_logical_cid(identity),
-        relation,
-      )
-      append(
-        "relation_schema",
-        @execution_query.captured_source_relation_schema_cid(identity),
-        schema,
-      )
-    }
+  for body in proposals._retained_lookup_dependencies {
+    retain(body)
   }
-  for combined in units {
-    for
-      (kind, cid, wire) in @host.client_effect_combined_source_unit_dependency_bodies(
-        combined,
-      ) {
-      append(kind, cid, wire)
+  for index, identity in direct.identities {
+    guard @execution_query.captured_source_relation_dependency_bodies(
+        identity,
+        direct.captures[index],
+      )
+      is Some((relation, schema)) else {
+      raise NativeLocalEffectPreviewIssue::SourceDependenciesUnavailable
     }
+    append(
+      "relation_value",
+      @execution_query.captured_source_relation_logical_cid(identity),
+      relation,
+    )
+    append(
+      "relation_schema",
+      @execution_query.captured_source_relation_schema_cid(identity),
+      schema,
+    )
   }
   if values_scope is Some(scope) {
     append(
@@ -311,7 +280,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
       @publication.publication_contract_json(scope),
     )
   }
-  if proposals.imports is Some(imported) {
+  if !proposals._retained_direct_source_manifests.is_empty() {
     for manifest in proposals._retained_direct_source_manifests {
       append(
         "local_manifest",
@@ -325,14 +294,6 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
         @host.client_effect_result_import_observation_cid(observed),
         @host.client_effect_result_import_observation_json(observed),
       )
-    }
-    kinds.push("acquisition_scope")
-    identities.push(None)
-    wires.push(@host.client_effect_imported_scope_json(imported))
-    for wire in @host.client_effect_imported_relation_bodies(imported) {
-      kinds.push("acquisition_relation")
-      identities.push(None)
-      wires.push(wire)
     }
     for entry in proposals.unit_results {
       guard @strategy.captured_effect_local_result_at(
@@ -356,6 +317,22 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
           retain(body)
         }
       }
+    }
+  }
+  for imported in proposals.completed_unit_inputs {
+    kinds.push("acquisition_scope")
+    identities.push(None)
+    wires.push(@host.client_effect_imported_scope_json(imported))
+    for wire in @host.client_effect_imported_relation_bodies(imported) {
+      kinds.push("acquisition_relation")
+      identities.push(None)
+      wires.push(wire)
+    }
+    for
+      (kind, cid, wire) in @host.client_effect_imported_direct_source_bodies(
+        imported,
+      ) {
+      append(kind, cid, wire)
     }
   }
   for entry in proposals.members {

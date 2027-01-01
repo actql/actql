@@ -550,7 +550,7 @@ async fn check_split_keyed_effect(
         }
         assert_eq(@execution.supplied_relation_read_row_count(read), 2)
         let dag = @strategy.captured_effect_run_dag(host)
-        let (acquisition, _, decisions) = bound_client_keyed_source_port(
+        let (acquisition, receiving, decisions) = bound_client_keyed_source_port(
           keyed,
           @strategy.captured_dag_graph(dag),
         ).unwrap()
@@ -565,7 +565,12 @@ async fn check_split_keyed_effect(
           is Err(_),
         )
         assert_true(
-          client_effect_keyed_source_host_matches(parent, lookup, host),
+          @strategy.captured_effect_keyed_supplied_input_matches(
+            dag,
+            receiving.consumer,
+            receiving.input,
+            read,
+          ),
         )
         slot.val = Some(lookup)
         Ok(())
@@ -587,6 +592,12 @@ async fn check_split_keyed_effect(
   )
   let executed = outcome.map(value => value.0).map_err(failure => failure.0)
   let lookup = slot.val.unwrap()
+  let completed = parent.generic.unwrap().completed.unwrap()
+  if executed is Ok(_) {
+    assert_true(
+      client_effect_preview_lookup_completed(parent, lookup, host, completed),
+    )
+  }
   if named_result {
     let (unit, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
     let dag = @strategy.captured_effect_run_dag(host)
@@ -635,6 +646,9 @@ async fn check_split_keyed_effect(
   @strategy.stop_captured_dag(run)
   assert_true(@strategy.retire_captured_task_consumers(run))
   stop_client_keyed_lookup_input(lookup)
+  assert_false(
+    client_effect_preview_lookup_completed(parent, lookup, host, completed),
+  )
   for child in children {
     @row_host.close_accounted_row_run(child).unwrap()
   }

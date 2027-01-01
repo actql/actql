@@ -105,6 +105,8 @@ pub fn graph_keyed_model_plan_inputs_complete(CheckedDAG, Int32, Int32) -> Bool
 
 pub fn graph_keyed_source_plan_input(CheckedDAG) -> LocalInputSlot?
 
+pub fn graph_matches_original_source_view(CheckedDAG, CheckedDAG) -> Bool
+
 pub fn graph_model_content_input(CheckedDAG, Int32, Int32) -> CheckedModelContentInput?
 
 pub fn graph_ordered_inputs_complete(CheckedDAG) -> Bool

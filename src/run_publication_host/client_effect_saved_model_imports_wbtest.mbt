@@ -14,17 +14,17 @@ fn issue_source_free_model_client_effect_evidence(
   ClientEffectModelAcquiredEvidence,
   ClientEffectAcquiredEvidenceIssue,
 ] {
-  issue_original_source_free_model_acquisition(
+  guard same_model_test_saved_scope(call_scope.saved_origin, saved_scope) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  issue_single_model_member_for_test(
     compiled,
-    call_scope,
+    { scope: call_scope, sources: None, inputs: Captured(None), },
     model,
-    Some(model).iter(),
     retention,
     max_bytes,
     max_nodes,
     max_depth,
-    None,
-    saved_scope,
     before_body,
   )
 }
@@ -167,12 +167,12 @@ test "restored source-free Model evidence keeps the original empty acquisition a
     20,
     saved_scope=Some(saved),
   ).unwrap()
-  assert_eq(acquired.invocation.wire, initial.invocation.wire)
+  assert_eq(acquired.unit.invocation.wire, initial.unit.invocation.wire)
   assert_eq(
-    @publication.publication_contract_json(acquired.scope),
-    @publication.publication_contract_json(initial.scope),
+    @publication.publication_contract_json(acquired.unit.scope),
+    @publication.publication_contract_json(initial.unit.scope),
   )
-  assert_true(acquired.direct.is_empty())
+  assert_true(acquired.unit.direct.is_empty())
   let substituted = { ..saved, available: () => true, }
   assert_true(
     issue_source_free_model_client_effect_evidence(

@@ -186,13 +186,10 @@ fn native_model_entry_body(
 
 ///|
 // Select the durable prerequisites from the trusted installed Work. The
-// Portable uses the compiled Result policy and Store binding. A Source-backed
-// Model must also carry the admitted Whole tuple on its original Execution.
-// The Mock Effect path retains its existing material requirement.
-fn NativeClientMockModelWork::matches_model_call_journal_run(
+// original Run is independent of which Model Scope is awaiting approval.
+fn NativeClientMockModelWork::matches_original_model_journal_run(
   self : Self,
   record : NativeClientRunRecord,
-  empty_completion_at~ : String? = None,
 ) -> Bool {
   if !record.dispatch_reserved ||
     !record.physical_start_claimed ||
@@ -213,74 +210,93 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
       }
       match self.resumption {
         Some(resumed) if resumed.direct_successor() &&
-          resumed.owner is SettledOwner(initial) => {
-          guard initial.matches_run(record) else { return false }
-        }
-        Some({ owner: CheckpointOwner(claim), mode: WaitingSuccessor, .. }) if empty_completion_at
-          is Some(at) => {
-          guard claim.permits_entry &&
-            claim.owns_recorded_model_response(record, at) &&
-            self.scope is Some(scope) &&
-            native_model_empty_successor(
-              @publication.model_invocation_scope_boundary(
-                claim.original.input.scope,
-              ).task_index,
-              @publication.model_invocation_scope_boundary(scope).task_index,
-              Some(@publication.model_invocation_scope_slot_count(scope)),
-            ) else {
-            return false
-          }
-        }
+          resumed.owner is SettledOwner(initial) =>
+          initial.matches_run(record) &&
+          self.matches_original_model_journal_plan(record)
         Some(resumed) =>
-          // The shared cold constructor checked the original Source scope.
-          // The resulting bound Model scope must still be the approved scope.
-          return (match resumed.owner {
-              CheckpointOwner(claim) => claim.matches_run(record)
-              SettledOwner(initial) =>
-                initial.saved.inventory.has_replayable_prefix() &&
-                initial.matches_run(record)
-            }) &&
-            resumed.input() is Some(input) &&
-            self.scope is Some(scope) &&
-            @publication.model_invocation_scope_cid(scope) ==
-            @publication.model_invocation_scope_cid(input.scope)
-        None if !self.owns_initial_model_run(record) => return false
-        None => ()
-      }
-      let effect = record.effect_material_originals is Some(_)
-      let compilation = match self.compiled.compilation {
-        @host.Tasks(original) if !effect &&
-          @host.client_compiled_run_has_original_definition(
-            self.compiled,
-            self.definition,
-          ) => original
-        @host.Effects(allowed) if effect => allowed.compilation.compiled
-        _ => return false
-      }
-      guard compilation.serialization is None ||
-        @host.client_task_compilation_terminal_model_content(compilation)
-        is Some(_) else {
-        return false
-      }
-      for plan in compilation.infers {
-        if physical_equal(plan, self.graph) {
-          return if @host.prepared_client_has_checked_sources(compilation.owner) {
-            self.active is Some(active) &&
-            @infer.original_composed_model_journal_matches(
-              active,
-              self.graph,
-              self.compiled,
-              self.definition,
-            )
-          } else {
-            @strategy.graph_source_free_inputs_complete(
-              @host.prepared_client_graph(compilation.owner),
-            )
+          match resumed.owner {
+            CheckpointOwner(claim) => claim.matches_run(record)
+            SettledOwner(initial) =>
+              initial.saved.inventory.has_replayable_prefix() &&
+              initial.matches_run(record)
           }
-        }
+        None =>
+          self.owns_initial_model_run(record) &&
+          self.matches_original_model_journal_plan(record)
       }
-      false
     }
+  }
+}
+
+///|
+fn NativeClientMockModelWork::matches_original_model_journal_plan(
+  self : Self,
+  record : NativeClientRunRecord,
+) -> Bool {
+  let effect = record.effect_material_originals is Some(_)
+  let compilation = match self.compiled.compilation {
+    @host.Tasks(original) if !effect &&
+      @host.client_compiled_run_has_original_definition(
+        self.compiled,
+        self.definition,
+      ) => original
+    @host.Effects(allowed) if effect => allowed.compilation.compiled
+    _ => return false
+  }
+  guard compilation.serialization is None ||
+    @host.client_task_compilation_terminal_model_content(compilation) is Some(_) else {
+    return false
+  }
+  for plan in compilation.infers {
+    if physical_equal(plan, self.graph) {
+      return if @host.prepared_client_has_checked_sources(compilation.owner) {
+        self.active is Some(active) &&
+        @infer.original_composed_model_journal_matches(
+          active,
+          self.graph,
+          self.compiled,
+          self.definition,
+        )
+      } else {
+        @strategy.graph_source_free_inputs_complete(
+          @host.prepared_client_graph(compilation.owner),
+        )
+      }
+    }
+  }
+  false
+}
+
+///|
+// Resuming an approved physical Model call also requires that exact Scope.
+fn NativeClientMockModelWork::matches_model_call_journal_run(
+  self : Self,
+  record : NativeClientRunRecord,
+  empty_completion_at~ : String? = None,
+) -> Bool {
+  guard self.matches_original_model_journal_run(record) else { return false }
+  if self.provider_role is Mock(_) && self.scheduled_mock_store is None {
+    return true
+  }
+  match self.resumption {
+    Some(resumed) if resumed.direct_successor() => true
+    Some({ owner: CheckpointOwner(claim), mode: WaitingSuccessor, .. }) if empty_completion_at
+      is Some(at) =>
+      claim.permits_entry &&
+      claim.owns_recorded_model_response(record, at) &&
+      self.scope is Some(scope) &&
+      native_model_empty_successor(
+        @publication.model_invocation_scope_boundary(claim.original.input.scope).task_index,
+        @publication.model_invocation_scope_boundary(scope).task_index,
+        Some(@publication.model_invocation_scope_slot_count(scope)),
+      ) &&
+      self.matches_original_model_journal_plan(record)
+    Some(resumed) =>
+      resumed.input() is Some(input) &&
+      self.scope is Some(scope) &&
+      @publication.model_invocation_scope_cid(scope) ==
+      @publication.model_invocation_scope_cid(input.scope)
+    None => true
   }
 }
 

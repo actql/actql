@@ -14,6 +14,7 @@ import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs'
 import {nativeDependentModelOutputPolicy, type ModelDependencyPositions} from './native-dependent-model-run.mjs';
 import {projectFileStorePermissions, projectFileStoreReviewer, writeProjectFileStoreReviewer}
   from './project-file-store-reviewer.mjs';
+import {writeDeclaredQuerySource} from './native-file-query-adoption.mjs';
 import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
 import {adoptedDirectModelCredential, adoptedDirectModelProfile, directModelMetadataPeer, isAdoptedDirectModelCase,
   type adoptedDirectModelCases} from './direct-model-physical.fixture.mjs';
@@ -34,6 +35,7 @@ type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source
     engineStoreDefaultsFile?: string;
     terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true;
     settledEffectRecovery?: true;
+    expireLaterSourceApproval?: true;
     logicalStoreOnly?: boolean;
     modelCancellation?: 'approval' | 'allow'}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
@@ -211,6 +213,23 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       await write(join(directory, 'source-installation.json'), {version: 'actql-config/0.1', native: {source: resident.source}});
       account.entries.push(permit('ph1-query', resident.source.source_ref, ['read']));
     }
+    if (fixture?.expireLaterSourceApproval) {
+      assert(withStore && !resident);
+      const resource = 'labels', connector = 'records';
+      const original = adoptedSourcePolicy(connector, resource, 'declared_file/0.1', 'internal');
+      await writeDeclaredQuerySource({source: directory, directory: project, connection: connector,
+        sources: [{resource, alias: 'records.labels', identity: 'name',
+          schema: {name: {type: 'string', nullable: false}},
+          rows: [{name: 'engine-row-1'}, {name: 'engine-row-2'}],
+          facts: {relation_keys: {candidate_keys: [['name']]}}}],
+        local: configuration.native.local, account: {entries: []}});
+      declaredPolicies.set(sourceKey(connector, resource), original);
+      account.entries.push({...permit('ph1-deferred-labels', resource, ['read'], connector), outcome: 'delegate'});
+      configuration.native.local.source_acquisition_answering_authorities = [{
+        source_ref: original.sourceRef,
+        answering_authorities: [projectFileStoreReviewer.id],
+      }];
+    }
     if (sources === 'lookup-file-store' || resident) account.entries.push(permit('ph1-content', 'contents', ['read'], 'local'));
     if (sources === 'declared' || sources === 'declared-file-store' || sources === 'declared-lookup-file-store') {
       const {projectTemplateFiles} = await import('../../packages/native-cli/lib/project-template.mjs');
@@ -300,7 +319,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       if (fixture?.storeReview !== undefined) {
         assert.equal(caseId, 'direct-project');
         if (fixture.storeReview === 'external-signature') {
-          await writeProjectFileStoreReviewer(directory, join(homedir(), '.config', 'actql'), principal, connection);
+          await writeProjectFileStoreReviewer(directory, join(homedir(), '.config', 'actql'), principal, connection,
+            fixture.expireLaterSourceApproval ? ['read_access', 'effect_set'] : ['effect_set']);
           configuration.native.local.reviewer_file = projectFileStoreReviewer.selectionFile;
           configuration.native.local.installation_files.push('host.json', projectFileStoreReviewer.selectionFile);
         }

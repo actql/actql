@@ -1169,7 +1169,7 @@ test "an imported Lookup Result supplies a single INFER through its declared Tas
 
 ///|
 test "Lookup evidence follows the reached Result alias through direct and projected Model input" {
-  let (environment, _) = client_keyed_plan_test_environment(plural=true)
+  let (environment, profile) = client_keyed_plan_test_environment(plural=true)
   let document =
     #|{"version":"actql/0.1","id":"keyed-model-result-aliases","stages":[
     #|  {"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},
@@ -1273,6 +1273,59 @@ test "Lookup evidence follows the reached Result alias through direct and projec
     assert_true(physical_equal(selected, observed.interface))
     assert_eq(selected.input_name, name)
   }
+  assert_eq((first.stage, first.step, second.stage, second.step), (2, 0, 2, 2))
+  assert_eq((stage, step), (1, 0))
+  let limits = run_materials_limits()
+  let graphs = [first, second].map(occurrence => {
+    let execution = client_infer_graph_test_execution(
+      prepared,
+      occurrence=Some(occurrence),
+    )
+    issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      execution,
+      limits.sequence,
+      limits.max_evidence_bytes,
+      limits.max_evidence_nodes,
+      limits.max_evidence_depth,
+      keyed_native_read=Some((keyed, profile)),
+    ).unwrap()
+  })
+  let wire = issued_plural_keyed_inventory(prepared, graphs)
+  let restored = read_plural_client_infer_run_graphs(
+    KeyedPure(prepared),
+    wire,
+    limits,
+  ).unwrap()
+  assert_eq(restored.length(), 2)
+  let profile_wire = @publication.publication_contract_json(profile)
+  for index, original in graphs {
+    let actual = restored[index]
+    assert_eq(actual.graph.wire, original.graph.wire)
+    assert_eq(actual.input.output_port, original.input.output_port)
+    let restored_profile = client_infer_plan_native_keyed_read_profile(actual).unwrap()
+    assert_eq(
+      @publication.publication_contract_json(restored_profile),
+      profile_wire,
+    )
+  }
+  guard @json.parse(profile_wire) is Object(fields) else {
+    fail("the issued native profile must name its original Source")
+  }
+  assert_true(
+    fields["physical_source_view_contract_cid"] !=
+    fields["source_view_contract_cid"],
+  )
+  fields["source_view_contract_cid"] = fields["physical_source_view_contract_cid"]
+  let substituted = Json::string(Json::object(fields).stringify())
+  assert_true(
+    read_plural_client_infer_run_graphs(
+      KeyedPure(prepared),
+      plural_keyed_inventory_profile(wire, 1, Some(substituted)),
+      limits,
+    )
+    is Err(Input(MaterialsEvidence("infer_execution_contracts"))),
+  )
 }
 
 ///|

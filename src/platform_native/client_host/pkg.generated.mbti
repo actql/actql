@@ -1594,7 +1594,6 @@ pub struct NativeEffectModelResume {
 }
 
 pub enum NativeEffectModelUnitOriginal {
-  AcquiredSource(@run_publication_host.ClientEffectCombinedSourceUnit)
   ComputedResult(@actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectImportedEvidence?)
   CompletedModel(@client_infer_host.PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectModelAcquiredEvidence)
 }
@@ -2444,6 +2443,7 @@ pub(all) struct NativeLocalEffectProposals {
   mut _retained_lookup_dependencies : Array[@actql/actql/run_publication.CapturedEffectDependencyBody]
   mut _retained_direct_evidence : Array[@run_publication_host.ClientEffectAcquiredEvidence]
   mut imports : @run_publication_host.ClientEffectImportedEvidence?
+  completed_unit_inputs : Array[@run_publication_host.ClientEffectImportedEvidence]
   import_observations : Array[@run_publication_host.ClientEffectResultImportObservation]
   // private fields
 }

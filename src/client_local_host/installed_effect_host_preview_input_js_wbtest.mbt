@@ -840,9 +840,6 @@ test "registered proposals and Preview reuse the pinned Run control around the o
   retain_installed_effect_captured_input_inventory(
     owner, prepared, request, plan, inputs,
   ).unwrap()
-  let limits = installed_effect_managed_publication_limits(
-    owner, prepared, request, plan, 4096,
-  ).unwrap()
   let control = owner.effect_operation_controls.unwrap()
   let before = @resources.ledger_usage(ledger)
   let replacement = @strategy.pin_captured_effect_sources(captured, 64).unwrap()
@@ -854,12 +851,47 @@ test "registered proposals and Preview reuse the pinned Run control around the o
     )
     is Err(ForeignOriginal),
   )
+  assert_true(
+    reserve_installed_effect_registered_capture_result(
+      owner, prepared, request, plan, replacement, 0,
+    )
+    is Err(ForeignOriginal),
+  )
   assert_eq(@resources.ledger_usage(ledger), with_replacement)
   assert_true(@strategy.release_captured_effect_inputs(replacement))
   assert_eq(@resources.ledger_usage(ledger), before)
+  let result = @strategy.captured_effect_local_result_at(inputs, 0).unwrap()
+  let borrow = @strategy.captured_effect_local_result_borrow(result)
+  let rows = @strategy.captured_any_result_borrow_row_count(borrow).unwrap()
+  let view = completed_unit_result_view_capacity(borrow, rows, None).unwrap()
+  let bytes = @execution.execution_capacity_retained_bytes(view)
+  let available = @resources.ledger_limits(ledger).retained_bytes -
+    before.held_bytes -
+    before.reserved_retention_bytes
+  assert_true(bytes > 0L && available >= bytes)
+  let blocker = @resources.reserve_capacity(ledger, available - bytes + 1L, 0L).unwrap()
+  let blocked = @resources.ledger_usage(ledger)
+  assert_true(
+    reserve_installed_effect_registered_capture_result(
+      owner, prepared, request, plan, inputs, 0,
+    )
+    is Err(_),
+  )
+  assert_eq(@resources.ledger_usage(ledger), blocked)
+  @resources.settle_capacity(ledger, blocker).unwrap()
+  assert_eq(@resources.ledger_usage(ledger), {
+    ..before,
+    peak_retention_bytes: blocked.peak_retention_bytes,
+  })
   reserve_installed_effect_registered_capture_result(
-    owner, prepared, request, plan, inputs, 0, limits,
+    owner, prepared, request, plan, inputs, 0,
   ).unwrap()
+  let funded = @resources.ledger_usage(ledger)
+  assert_eq(
+    funded.reserved_retention_bytes - before.reserved_retention_bytes,
+    bytes,
+  )
+  assert_eq(funded.live_reservations, before.live_reservations)
   reserve_installed_effect_registered_capture_capacity(
     owner, prepared, request, plan, inputs, body,
   ).unwrap()

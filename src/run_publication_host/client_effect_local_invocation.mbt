@@ -354,39 +354,6 @@ pub fn issue_source_free_captured_client_effect_local_invocation(
 }
 
 ///|
-/// The final Effect inventory also retains private Results of earlier Units.
-/// Their Invocation is issued from the same checked pin as a final member.
-pub fn issue_source_free_effect_dependency_invocation(
-  owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectInputs,
-  edge : @strategy.CapturedEffectResultImport,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
-  guard @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) else {
-    return Err(ForeignCapturedInput)
-  }
-  let result = @strategy.captured_effect_result_import_producer(edge)
-  guard @strategy.captured_effect_result_import_matches(
-    edge,
-    inputs,
-    @strategy.captured_effect_result_import_consumer(edge),
-    result,
-  ) else {
-    return Err(ForeignResultImport)
-  }
-  issue_source_free_effect_unit_invocation(
-    owner,
-    @strategy.captured_effect_local_result_stage(result),
-    EffectInputs(inputs),
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 pub fn client_effect_local_invocation_cid(
   value : ClientEffectLocalInvocation,
 ) -> String {

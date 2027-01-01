@@ -253,37 +253,6 @@ pub fn prepare_local_unit_result_export(
 }
 
 ///|
-// The installed Effect export prepays its codec. The Whole producer pays for
-// measured stream metadata and just the current row instead.
-fn local_whole_producer_export_codec(
-  limits : @publication_host.PublicationOutputExportLimits,
-  geometry : @execution.ManagedPublicationBridgeLimits?,
-  result_row : Int32?,
-) -> Int64? {
-  let wire = limits.payload_wire
-  let row = result_row.unwrap_or(wire.max_bytes)
-  let bytes = Int64::min(
-    wire.max_bytes.to_int64(),
-    1L + limits.max_rows.to_int64() * row.to_int64(),
-  ).to_int()
-  // The managed receipt bounds the original projected cells, including repeated
-  // selections. Without a receipt, each JSON value node needs at least one byte
-  // and each complete-row writer uses its original bounded row window.
-  let value_nodes = match geometry {
-    Some(original) =>
-      original.values.max_nodes.to_int64() * limits.max_result_fields.to_int64()
-    None => bytes.to_int64()
-  }
-  let nodes = Int64::min(limits.values.max_nodes.to_int64(), value_nodes).to_int()
-  @local.local_export_retention_capacity({
-    max_rows: limits.max_rows,
-    values: { ..limits.values, max_nodes: nodes, },
-    wire: { ..wire, max_bytes: bytes, },
-    max_batch_bytes: Int32::min(limits.max_batch_bytes, Int32::max(1, row)),
-  })
-}
-
-///|
 // Final Named Result sizing can be too narrow for this producer. Construct
 // its view bounds from its own checked port and already measured rows under
 // the same installed execution, value and wire policy.
@@ -378,6 +347,66 @@ fn finish_local_whole_unit_result_export(
   current : () -> Bool,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue] {
+  let (_, receipt) = match
+    finish_measured_unit_result_export(
+      preparation,
+      rows,
+      Iter::repeat(quantum).take(max_rounds),
+      current,
+      fund,
+      (stream, fund_row, fund_references, _) => {
+        @execution.next_completed_output_export(
+          stream,
+          before_emit=Some(fund_row),
+          before_measure=Some(fund_row),
+          fund_references=Some(fund_references),
+        ).map(row => row is Some(_))
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match
+    @strategy.prepare_captured_completed_unit_result_handoff(
+      results, index, backing, preparation, receipt,
+    ) {
+    Ok(handoff) if current() =>
+      Ok({
+        bridge: local_unit_result_backing_bridge(backing),
+        export_preparation: preparation,
+        receipt,
+        handoff,
+        closed: false,
+      })
+    value => {
+      @execution.cancel_completed_relation_export_receipt(receipt)
+      match value {
+        Ok(_) => Err(ForeignOriginal)
+        Err(issue) => Err(Handoff(issue))
+      }
+    }
+  }
+}
+
+///|
+// Run both Unit exporters over the same measured writer. The caller supplies
+// its existing polling allowance and any additional per-row read it requires.
+fn finish_measured_unit_result_export(
+  preparation : @execution.CompletedResultRelationExportPreparation,
+  rows : Int32,
+  polls : Iter[Int32],
+  current : () -> Bool,
+  fund : (@execution.ExecutionCapacity) -> Bool,
+  read_row : (
+    @execution.CompletedOutputExport,
+    (@execution.ExecutionCapacity) -> Bool,
+    (Int64, Int64) -> Bool,
+    (Int32, Int32, Int32) -> Bool,
+  ) -> Result[Bool, @execution.CompletedExportIssue],
+) -> Result[
+  (@execution.CompletedOutputExport, @execution.CompletedRelationExportReceipt),
+  LocalWholeUnitResultExportIssue,
+] {
   // Stream quotes are relative to the same view/import reservation. The
   // callback adds retained deltas and keeps the peak of concurrent workspace.
   let mut covered = 0L
@@ -408,7 +437,7 @@ fn finish_local_whole_unit_result_export(
     return Err(ForeignOriginal)
   }
   let mut ready = false
-  for _ in 0..<max_rounds {
+  for quantum in polls {
     match
       @execution.advance_completed_result_relation_export(
         preparation,
@@ -463,21 +492,29 @@ fn finish_local_whole_unit_result_export(
     .map(bytes => reserve(retained, bytes))
     .unwrap_or(false)
   }
+  let fund_decode = (bytes, nodes, depth) => {
+    installed_effect_capture_row_decode_workspace(bytes, nodes, depth)
+    .bind(capacity => {
+      @execution.checked_preparation_add_product(metadata, writer, 1L).bind(coheld => {
+        @execution.checked_preparation_add_product(
+          coheld,
+          @execution.execution_capacity_execution_bytes(capacity),
+          1L,
+        )
+      })
+    })
+    .map(peak => reserve(0L, peak))
+    .unwrap_or(false)
+  }
   if !current() {
     return Err(ForeignOriginal)
   }
   let mut count = 0
   while true {
-    match
-      @execution.next_completed_output_export(
-        stream,
-        before_emit=Some(fund_row),
-        before_measure=Some(fund_row),
-        fund_references=Some(fund_references),
-      ) {
-      Ok(None) => break
-      Ok(Some(_)) if count < rows => count += 1
-      Ok(Some(_)) => return Err(Capacity)
+    match read_row(stream, fund_row, fund_references, fund_decode) {
+      Ok(false) => break
+      Ok(true) if count < rows => count += 1
+      Ok(true) => return Err(Capacity)
       Err(issue) => return Err(funded_issue(issue))
     }
   }
@@ -510,26 +547,11 @@ fn finish_local_whole_unit_result_export(
     @execution.cancel_completed_relation_export_receipt(receipt)
     return Err(Capacity)
   }
-  match
-    @strategy.prepare_captured_completed_unit_result_handoff(
-      results, index, backing, preparation, receipt,
-    ) {
-    Ok(handoff) if current() =>
-      Ok({
-        bridge: local_unit_result_backing_bridge(backing),
-        export_preparation: preparation,
-        receipt,
-        handoff,
-        closed: false,
-      })
-    value => {
-      @execution.cancel_completed_relation_export_receipt(receipt)
-      match value {
-        Ok(_) => Err(ForeignOriginal)
-        Err(issue) => Err(Handoff(issue))
-      }
-    }
+  if !current() {
+    @execution.cancel_completed_relation_export_receipt(receipt)
+    return Err(ForeignOriginal)
   }
+  Ok((stream, receipt))
 }
 
 ///|

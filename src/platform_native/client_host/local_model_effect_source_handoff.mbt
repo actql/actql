@@ -27,11 +27,7 @@ fn NativeLocalFileEffectWork::retained_model_source_unit(
 // task, before the Model derives its CallScope from the completed input.
 fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
   self : Self,
-  run : @local.ClientInstalledManagedRun,
-  held : NativeLocalEffectModelRead,
   work : NativeClientMockModelWork,
-  retention : @publication.PublicationContract,
-  report : (NativeLocalEffectProposalIssue) -> Unit,
   sources~ : @host.ClientInferComposedSources?,
 ) -> Unit raise Error {
   let occurrence = work.graph.occurrence
@@ -48,9 +44,6 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
   guard self.effect_capture is Some(captured) else {
     refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
   }
-  self.materialize_preconsumer_effect_units(
-    run, captured, held, work, retention, report,
-  )
   let active = require_model_effect_step(work.borrow_opened_original_model())
   for index in 0..<@host.client_infer_occurrence_result_import_bound(occurrence) {
     guard @host.client_infer_occurrence_reached_result_import_at(
@@ -130,36 +123,103 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
       Ok(value) => value
       Err(issue) => raise NativeLocalFileEffectModelIssue::UnitInvocation(issue)
     }
-    if !provenance.result_ordinals.is_empty() {
-      let originals = Array(capacity=provenance.result_ordinals.length())
-      for index in provenance.result_ordinals {
-        let (producer, name) = @host.client_unit_result_import_at(
-          program, unit, index,
-        ).require_original_effect_model_source_input()
-        let previous = self
-          .retained_model_source_unit(producer)
-          .require_original_effect_model_source_input()
-        let result = retained_effect_model_unit_result(captured, previous, name).require_original_effect_model_source_input()
-        originals.push(
-          @host.OriginalResult(
-            index,
-            result.artifact.require_original_effect_model_source_input(),
-            previous.manifest.require_original_effect_model_source_input(),
-          ),
-        )
+    let originals = Array(capacity=provenance.result_ordinals.length())
+    for index in provenance.result_ordinals {
+      let (producer, name) = @host.client_unit_result_import_at(
+        program, unit, index,
+      ).require_original_effect_model_source_input()
+      let previous = self
+        .retained_model_source_unit(producer)
+        .require_original_effect_model_source_input()
+      let result = retained_effect_model_unit_result(captured, previous, name).require_original_effect_model_source_input()
+      originals.push(
+        @host.OriginalResult(
+          index,
+          result.artifact.require_original_effect_model_source_input(),
+          previous.manifest.require_original_effect_model_source_input(),
+        ),
+      )
+    }
+    let mut selected_lookup = None
+    for entry in self.model_lookups {
+      guard entry.holding.val is Some(lookup) &&
+        @host.client_effect_preconsumer_uses_lookup(provenance, lookup) else {
+        continue
       }
-      for lookup in self.model_lookups {
-        if lookup.at.0 == unit && lookup.holding.val is Some(held) {
-          originals.push(@host.OriginalLookup(held))
+      if !originals.any(original => {
+          original is @host.OriginalLookup(retained) &&
+          physical_equal(retained, lookup)
+        }) {
+        originals.push(@host.OriginalLookup(lookup))
+        guard selected_lookup is None else {
+          raise NativeLocalFileEffectModelIssue::UnitInvocation(
+            ForeignSourceObservation,
+          )
         }
+        selected_lookup = Some(lookup)
       }
-      if !provenance.direct_inputs.is_empty() {
-        originals.push(
-          @host.OriginalDirect(
-            self.original_effect_model_source_unit_inputs(held, unit),
-          ),
+    }
+    if !provenance.direct_inputs.is_empty() {
+      guard @local.prepared_installed_effect_source_occurrences(
+          plan,
+          self._retained_prepared,
+          request,
         )
+        is Ok(Some(occurrences)) else {
+        refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
       }
+      let slots = match
+        @host.client_effect_preconsumer_direct_slots(provenance, occurrences) {
+        Ok(value) => value
+        Err(issue) =>
+          raise NativeLocalFileEffectModelIssue::UnitInvocation(issue)
+      }
+      let authority = @host.client_request_authority_scope_cid(request)
+      self.retain_original_effect_model_source_receipts(
+        held,
+        run,
+        plan,
+        authority,
+        slots[:],
+        selected_lookup,
+      )
+      let prepared = self._retained_prepared
+      let policy = @host.prepared_client_effect_publication_data_policy_cid(
+        prepared,
+      ).require_original_effect_model_source_input()
+      match
+        @host.prepare_client_effect_source_unit_receipts(
+          prepared,
+          self.first.allowed.compilation,
+          @host.client_effect_allowed_run_admission(self.first.allowed),
+          self.first.definition,
+          occurrences,
+          slots[:],
+          slot => held.receipts.get(slot),
+          authority,
+          policy,
+          wire.max_bytes,
+          wire.max_nodes,
+          wire.max_depth,
+          retained_source_metadata=held.retained_source_metadata,
+        ) {
+        Ok(Some(value)) => originals.push(@host.OriginalDirect(value))
+        Ok(None) =>
+          raise NativeLocalFileEffectModelIssue::UnitInvocation(
+            MissingCapturedInput,
+          )
+        Err(issue) => raise NativeLocalFileEffectModelIssue::SourceUnit(issue)
+      }
+    }
+    let imported = if originals.is_empty() &&
+      @host.client_captured_effect_unit_is_literal(
+        self._retained_prepared,
+        captured,
+        selected.inputs,
+        unit,
+      ) {
+      None
+    } else {
       let fund = (name, shape) => {
         @local.installed_effect_imported_model_evidence_body_capacity(
           name,
@@ -175,18 +235,16 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
         })
         .unwrap_or(false)
       }
-      let prepared = @host.issue_client_effect_preconsumer_unit_evidence(
-        provenance,
-        originals,
-        retention,
-        wire.max_bytes,
-        wire.max_nodes,
-        wire.max_depth,
-        limits.output_work,
-        fund,
-      )
-      let imported = match prepared {
-        Ok(value) => value
+      match
+        @host.issue_completed_client_effect_unit_evidence(
+          @host.AcquiredProducer(provenance, originals, limits.output_work),
+          retention,
+          wire.max_bytes,
+          wire.max_nodes,
+          wire.max_depth,
+          fund,
+        ) {
+        Ok((_, value)) => value
         Err(Invocation(issue)) =>
           raise NativeLocalFileEffectModelIssue::UnitInvocation(issue)
         Err(issue) => {
@@ -194,35 +252,15 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
           raise NativeLocalEffectProposalStop::ImportsUnavailable
         }
       }
-      self.prepare_effect_model_unit_results(
-        run,
-        captured,
-        unit,
-        ComputedUnit(work, retention, Some(imported)),
-        report,
-      )
-      |> ignore
-    } else if @host.client_captured_effect_unit_is_literal(
-        self._retained_prepared,
-        captured,
-        selected.inputs,
-        unit,
-      ) {
-      self.prepare_effect_model_unit_results(
-        run,
-        captured,
-        unit,
-        ComputedUnit(work, retention, None),
-        report,
-      )
-      |> ignore
-    } else {
-      let originals = self.original_effect_model_source_unit_inputs(held, unit)
-      self.prepare_effect_model_source_unit(
-        run, captured, originals, unit, retention, report,
-      )
-      |> ignore
     }
+    self.prepare_effect_model_unit_results(
+      run,
+      captured,
+      unit,
+      ComputedUnit(work, retention, imported),
+      report,
+    )
+    |> ignore
   }
 }
 
@@ -289,78 +327,7 @@ fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
 }
 
 ///|
-fn NativeLocalFileEffectWork::original_effect_model_source_unit_inputs(
-  self : Self,
-  held : NativeLocalEffectModelRead,
-  unit : Int32,
-) -> @host.ClientEffectSourceUnitInputs raise NativeLocalFileEffectModelIssue {
-  let prepared = self._retained_prepared
-  let plan = self._retained_plan
-  let request = self.first.request
-  let definition = self.first.definition
-  let admission = @host.client_effect_allowed_run_admission(self.first.allowed)
-  let limits = self.first._retained_models[0]._retained_limits.identity.wire
-  let policy = @host.prepared_client_effect_publication_data_policy_cid(
-    prepared,
-  ).require_original_effect_model_source_input()
-  guard @local.prepared_installed_effect_source_occurrences(
-      plan, prepared, request,
-    )
-    is Ok(Some(occurrences)) else {
-    refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
-  }
-  let originals = @host.prepare_client_effect_source_unit_receipts(
-    prepared,
-    self.first.allowed.compilation,
-    admission,
-    definition,
-    occurrences,
-    unit,
-    held.receipts,
-    @host.client_request_authority_scope_cid(request),
-    policy,
-    limits.max_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-    retained_source_metadata=held.retained_source_metadata,
-  )
-  match originals {
-    Ok(value) => value
-    Err(issue) => raise NativeLocalFileEffectModelIssue::SourceUnit(issue)
-  }
-}
-
-///|
-fn NativeLocalFileEffectWork::prepare_effect_model_source_unit(
-  self : Self,
-  run : @local.ClientInstalledManagedRun,
-  captured : @strategy.CapturedEffectRunDAG,
-  originals : @host.ClientEffectSourceUnitInputs,
-  unit : Int32,
-  retention : @publication.PublicationContract,
-  report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> NativeLocalEffectModelSourceUnit raise Error {
-  let plan = self._retained_plan
-  let request = self.first.request
-  let wire = self.first._retained_models[0]._retained_limits.identity.wire
-  let (bytes, nodes, depth) = (wire.max_bytes, wire.max_nodes, wire.max_depth)
-  let combined = @local.prepare_installed_effect_model_source_unit(
-      run, plan, request, originals, unit, retention, bytes, nodes, depth,
-    )
-    .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
-    .require_native_local_effect_proposal(report)
-  self.prepare_effect_model_unit_results(
-    run,
-    captured,
-    unit,
-    AcquiredUnit(combined),
-    report,
-  )
-}
-
-///|
 pub enum NativeEffectModelUnitOriginal {
-  AcquiredSource(@host.ClientEffectCombinedSourceUnit)
   ComputedResult(
     @publication.PublicationContract,
     @host.ClientEffectImportedEvidence?,
@@ -373,7 +340,6 @@ pub enum NativeEffectModelUnitOriginal {
 
 ///|
 priv enum NativeEffectModelUnitPreparation {
-  AcquiredUnit(@host.ClientEffectCombinedSourceUnit)
   ComputedUnit(
     NativeClientMockModelWork,
     @publication.PublicationContract,
@@ -482,6 +448,10 @@ fn NativeLocalFileEffectWork::retain_effect_model_unit_exports(
 // consumer can demand the ordered view before the Manifest is issued.
 fn NativeLocalEffectUnitResult::finish_model_export(
   self : Self,
+  run : @local.ClientInstalledManagedRun,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  request : @host.ClientRequestIdentity,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
   wire : @execution.RowWireLimits,
   work : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
@@ -500,15 +470,19 @@ fn NativeLocalEffectUnitResult::finish_model_export(
   guard self.stream is None else {
     refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
   }
-  let (_, receipt) = finish_original_effect_source_result_export(
-    exported,
-    256,
-    wire,
-    work,
-    stream => self.stream = Some(stream),
-    receipt => self.receipt = Some(receipt),
-    report,
-  )
+  let (stream, receipt) = @local.finish_installed_effect_model_unit_result_export(
+      run, plan, request, inputs, exported, 256, wire, work,
+    )
+    .map_err(issue => {
+      match issue {
+        @local.Export(@strategy.Export(error)) =>
+          NativeLocalEffectProposalIssue::Completed(error)
+        other => NativeLocalEffectProposalIssue::UnitPublication(other)
+      }
+    })
+    .require_native_local_effect_proposal(report)
+  self.stream = Some(stream)
+  self.receipt = Some(receipt)
   receipt
 }
 
@@ -553,6 +527,10 @@ fn NativeLocalFileEffectWork::stage_effect_model_result_input(
     .require_original_effect_model_source_input()
   let limits = self.first._retained_models[0]._retained_limits
   let receipt = entry.finish_model_export(
+    run,
+    self._retained_plan,
+    self.first.request,
+    selected.inputs,
     limits.identity.wire,
     limits.output_work,
     report,
@@ -584,7 +562,6 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
 ) -> NativeLocalEffectModelSourceUnit raise Error {
   let plan = self._retained_plan
   let request = self.first.request
-  let definition = self.first.definition
   let admission = @host.client_effect_allowed_run_admission(self.first.allowed)
   let limits = match preparation {
     ComputedUnit(work, _, _) => work._retained_limits
@@ -612,13 +589,16 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
   let computed_results = []
   for entry in selected.results {
     let exported = entry.exported.require_original_effect_model_source_input()
-    let receipt = entry.finish_model_export(wire, limits.output_work, report)
+    let receipt = entry.finish_model_export(
+      run,
+      plan,
+      request,
+      inputs,
+      wire,
+      limits.output_work,
+      report,
+    )
     let issued = match preparation {
-      AcquiredUnit(combined) =>
-        @local.prepare_installed_effect_model_source_unit_artifact(
-          run, plan, request, inputs, exported, combined, receipt, admission, definition,
-          bytes, nodes, depth,
-        )
       ComputedUnit(_, _, _) => {
         computed_results.push((exported, receipt))
         continue
@@ -646,11 +626,6 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
     artifacts.push(artifact)
   }
   let (invocation, original) = match preparation {
-    AcquiredUnit(combined) =>
-      (
-        @host.client_effect_combined_source_unit_invocation(combined),
-        AcquiredSource(combined),
-      )
     ComputedUnit(work, retention, imported) => {
       let (invocation, issued, scope) = @local.prepare_installed_effect_model_computed_unit_artifacts(
           run,

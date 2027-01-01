@@ -35,6 +35,25 @@ pub fn prepare_installed_effect_model_unit_evidence(
     max_nodes,
     max_depth,
     parent_ledger=parent,
+    before_inventory=fn(count) {
+      guard @input.installed_effect_imported_model_evidence_frame_capacity(
+          count, max_nodes, max_depth,
+        )
+        is Some(capacity) else {
+        failure = Some(InsufficientCapacity)
+        return false
+      }
+      match
+        @input.reserve_effect_unit_publication_capacity(
+          run, plan, request, capacity,
+        ) {
+        Ok(_) => true
+        Err(issue) => {
+          failure = Some(issue)
+          false
+        }
+      }
+    },
     before_body=fn(kind, shape) {
       if failure is Some(_) {
         return false

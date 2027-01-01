@@ -575,6 +575,9 @@ fn prepare_publication_source_policy(
   budget : IdentityBudget,
   producers~ : Array[BuiltUnit]? = None,
 ) -> PublicationSourcePolicy? raise UnitBuildFailure {
+  if unit.source_execution.is_empty() {
+    return None
+  }
   prepare_target_source_policy(
     unit,
     publication.stage,
@@ -845,9 +848,6 @@ fn prepare_target_source_policy(
   infer_input~ : InferInputWalk? = None,
   import_depth~ : Int32 = 0,
 ) -> PublicationSourcePolicy? raise UnitBuildFailure {
-  if unit.source_execution.is_empty() && infer_input is None {
-    return None
-  }
   let model_egress = infer_input is Some(_)
   let pending = [original]
   let visited_steps : Map[Int32, Bool] = Map([])
@@ -1600,10 +1600,19 @@ fn prepare_target_source_policy(
                 ) {
                 continue
               }
-              if infer_input is Some(_) {
-                let target = @publication.target(
-                  @publication.port_result(result.port),
-                )
+              let target = @publication.target(
+                @publication.port_result(result.port),
+              )
+              let analyze_parent = match (infer_input, output.source_policy) {
+                (Some(_), Some(policy)) =>
+                  policy.sources.is_empty() ||
+                  policy.effective.classification == @environment.Unknown
+                (Some(_), None) => true
+                (None, None) =>
+                  prior.source_execution.is_empty() && import_depth > 0
+                (None, Some(_)) => false
+              }
+              if infer_input is Some(_) || analyze_parent {
                 guard prior_stage < stage &&
                   @pipeline.input_producer(unit.pipeline, index)
                   is Some(produced) &&
@@ -1615,19 +1624,13 @@ fn prepare_target_source_policy(
                   raise ForeignOwner
                 }
               }
-              let parent = if infer_input is Some(walk) &&
-                !(output.source_policy is Some(policy) &&
-                !policy.sources.is_empty() &&
-                policy.effective.classification != @environment.Unknown) {
-                // Follow this exact export using the same budget. Its
-                // publication can be unknown because of an earlier Model.
+              let parent = if analyze_parent {
+                // Follow the exact export with the same work and depth budget.
+                // A public Result with no Source may have no saved policy.
                 if import_depth == 0 {
                   raise BudgetExceeded
                 }
-                let target = @publication.target(
-                  @publication.port_result(result.port),
-                )
-                let child = {
+                let child = infer_input.map(walk => {
                   producers: walk.producers,
                   seen: walk.seen,
                   result_dependencies: walk.result_dependencies,
@@ -1638,28 +1641,27 @@ fn prepare_target_source_policy(
                   },
                   local_evidence: NotClosed,
                   has_models: false,
-                }
+                })
                 let analyzed = prepare_target_source_policy(
                   prior,
                   prior_stage,
                   target,
                   budget,
                   producers=Some(completed),
-                  infer_input=Some(child),
+                  infer_input=child,
                   import_depth=import_depth - 1,
                 )
-                walk.has_models = walk.has_models || child.has_models
-                match child.local_evidence {
-                  NotClosed => analyzed
-                  ClosedProven | ClosedUnproven => {
-                    // The Model walk already checked this producer. Ordinary
-                    // Result publication can still be Unknown for literals.
+                if infer_input is Some(walk) && child is Some(child) {
+                  walk.has_models = walk.has_models || child.has_models
+                  if child.local_evidence is (ClosedProven | ClosedUnproven) {
+                    // A checked local producer retains its authored values.
                     local_import = true
                     unknown = unknown || child.local_evidence is ClosedUnproven
                     found = true
                     break
                   }
                 }
+                analyzed
               } else {
                 output.source_policy
               }

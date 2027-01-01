@@ -234,6 +234,17 @@ pub fn graph_has_original_task_bindings(
 }
 
 ///|
+/// Match the checked original or a view that preserves its task bindings
+/// while admitting Source inputs.
+pub fn graph_matches_original_source_view(
+  graph : CheckedDAG,
+  original : CheckedDAG,
+) -> Bool {
+  physical_equal(graph, original) ||
+  source_inputs_dag_matches_original(graph, original)
+}
+
+///|
 /// This private physical view preserves all checked task/operation identities.
 pub fn source_inputs_dag_matches_original(
   graph : CheckedDAG,

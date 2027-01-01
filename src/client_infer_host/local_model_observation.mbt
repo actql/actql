@@ -632,7 +632,7 @@ fn preconsumer_whole_model_result_current(
   let (task, unit, _) = @publication_host.client_infer_occurrence_coordinates(
     plan.occurrence,
   )
-  if !@strategy.source_inputs_dag_matches_original(
+  if !@strategy.graph_matches_original_source_view(
       @strategy.captured_dag_graph(run),
       @publication_host.prepared_client_graph(plan.owner),
     ) {

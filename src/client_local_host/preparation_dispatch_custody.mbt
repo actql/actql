@@ -246,113 +246,6 @@ fn effect_unit_publication_capacity(
 }
 
 ///|
-/// Construct one original upstream Source Unit only after growing the SAME
-/// adopted Plan body reservation. No second Ledger/read/Root or cleanup owner
-/// is issued. The caller retains its existing dispatch borrow and child duty;
-/// a refused/reentrant grow leaves the actual old debit with that same owner.
-pub fn prepare_installed_effect_model_source_unit(
-  value : ClientInstalledManagedRun,
-  plan : ClientInstalledEffectManagedPlan,
-  request : @publication_host.ClientRequestIdentity,
-  sources : @publication_host.ClientEffectSourceUnitInputs,
-  unit : Int32,
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @publication_host.ClientEffectCombinedSourceUnit,
-  ClientEffectUnitPreparationIssue,
-] {
-  let holder = match effect_unit_publication_body(value, plan, request) {
-    Ok(value) => value
-    Err(issue) => return Err(Run(issue))
-  }
-  guard plan.model is Some(model) &&
-    @publication_host.prepared_client_effect_publication_data_policy_cid(
-      plan.prepared,
-    )
-    is Some(policy) &&
-    @publication_host.client_effect_source_unit_inputs_match(
-      sources,
-      plan.prepared,
-      model.definition,
-    ) else {
-    return Err(Run(ForeignOriginal))
-  }
-  let (base_r, base_e) = match
-    @resources.preparation_body_borrow_reserved_extents(holder) {
-    Ok(value) => value
-    Err(issue) => return Err(Run(Preparation(issue)))
-  }
-  let bodies = match
-    @publication_host.client_effect_source_unit_construction_geometry(
-      sources, unit, retention, max_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Evidence(issue))
-  }
-  match
-    @publication.result_retention_policy_construction_geometry(
-      retention, policy, max_bytes, max_nodes, max_depth,
-    ) {
-    Ok(Some(geometry)) => bodies.push(("result_retention_policy", geometry))
-    Ok(None) => ()
-    Err(issue) => return Err(Retention(issue))
-  }
-  guard effect_unit_publication_capacity(
-      bodies,
-      @publication.publication_contract_identity(model.definition),
-    )
-    is Some(required) &&
-    @execution.checked_preparation_add_product(
-      base_r,
-      @execution.execution_capacity_retained_bytes(required),
-      1L,
-    )
-    is Some(r) &&
-    @execution.checked_preparation_add_product(
-      base_r,
-      @execution.execution_capacity_execution_bytes(required),
-      1L,
-    )
-    is Some(e) else {
-    return Err(Run(InsufficientCapacity))
-  }
-  match
-    @resources.reserve_preparation_publication_phase(
-      holder,
-      plan,
-      r,
-      Int64::max(base_e, e),
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Run(Preparation(issue)))
-  }
-  guard effect_unit_publication_body(value, plan, request) is Ok(actual) &&
-    physical_equal(actual, holder) else {
-    return Err(Run(Retired))
-  }
-  // The Unit's aggregate retention uses the prepared Run policy. Individual
-  // Sources still bind their own policies using the same custody/timestamps.
-  let retention = match
-    @publication.issue_result_retention_for_data_policy(
-      retention, policy, max_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Retention(issue))
-  }
-  let prepared = @publication_host.prepare_client_effect_source_unit(
-    sources, unit, retention, max_bytes, max_nodes, max_depth,
-  )
-  guard effect_unit_publication_body(value, plan, request) is Ok(actual) &&
-    physical_equal(actual, holder) else {
-    return Err(Run(Retired))
-  }
-  prepared.map_err(issue => Evidence(issue))
-}
-
-///|
 // Direct Source publication measures existing emitters. A pending unordered
 // key can precede its value's node debit.
 fn installed_effect_direct_publication_control(
@@ -692,14 +585,9 @@ pub(all) enum ClientEffectResultProvenance {
     @publication_host.ClientEffectDirectSourcesPublication,
     @publication_host.ClientEffectCombinedSourceUnit,
   )
-  ImportedSources(
-    @publication_host.ClientEffectDirectSourcesPublication,
-    Array[@publication_host.ClientEffectCombinedSourceUnit],
-    @publication_host.ClientEffectImportedEvidence,
+  ObservedUnit(
     @publication.PublicationContract,
-  )
-  ImportedResults(
-    @publication_host.ClientEffectInvocationOriginal,
+    @publication.RunEvidenceValue,
     @publication_host.ClientEffectImportedEvidence,
     @publication.PublicationContract,
   )
@@ -745,49 +633,17 @@ pub fn prepare_installed_effect_original_result_artifact(
           combined,
         ).2,
       )
-    ImportedSources(publication, sources, evidence, retention) => {
-      let observation = @publication_host.client_effect_direct_sources_publication_observation(
-        publication,
-      )
-      guard plan.direct_occurrences is Some(occurrences) &&
-        sources.fold(init=0L, (count, source) => {
-          count +
-          @publication_host.client_effect_combined_source_unit_catalog_subject(
-            source,
-          ).2.to_int64()
-        }) ==
-        @publication_host.client_direct_acquisition_occurrence_count(
-          occurrences,
-        ).to_int64() &&
-        @publication_host.client_effect_imported_matches_direct_source_units(
-          evidence, sources, retention, invocation, observation,
-        ) else {
-        return Err(Run(ForeignOriginal))
-      }
+    ObservedUnit(invocation, observation, evidence, _) =>
       (
-        @publication_host.client_effect_direct_sources_publication_invocation(
-          publication,
-        ),
+        invocation,
         observation,
-        @publication_host.client_effect_imported_observation_count(evidence),
-      )
-    }
-    ImportedResults(publication, evidence, _) =>
-      (
-        @publication_host.client_effect_invocation_original_invocation(
-          publication,
-        ),
-        @publication_host.client_effect_invocation_original_observation(
-          publication,
-        ),
-        @publication_host.client_effect_imported_observation_count(evidence),
+        @publication_host.client_effect_imported_relation_count(evidence),
       )
   }
   guard physical_equal(original, invocation) &&
     parts >= 1 &&
     (match provenance {
-      ImportedResults(_, _, _) => plan.direct_occurrences is None
-      ImportedSources(_, _, _, _) => true
+      ObservedUnit(_, _, _, _) => true
       DirectSource(_, _) =>
         plan.direct_occurrences is Some(occurrences) &&
         parts <=
@@ -826,8 +682,7 @@ pub fn prepare_installed_effect_original_result_artifact(
             @publication_host.client_effect_source_unit_artifact_construction_geometry(
               combined, name, receipt, admission, max_bytes, max_nodes, max_depth,
             )
-          ImportedSources(_, _, evidence, retention)
-          | ImportedResults(_, evidence, retention) =>
+          ObservedUnit(_, _, evidence, retention) =>
             @publication_host.client_effect_imported_result_artifact_construction_geometry(
               plan.prepared,
               inputs,
@@ -893,8 +748,7 @@ pub fn prepare_installed_effect_original_result_artifact(
         max_nodes,
         max_depth,
       )
-    ImportedSources(_, _, evidence, retention)
-    | ImportedResults(_, evidence, retention) =>
+    ObservedUnit(_, _, evidence, retention) =>
       @publication_host.issue_imported_client_effect_local_result_artifact(
         plan.prepared,
         inputs,
@@ -1146,7 +1000,7 @@ fn installed_effect_model_unit_result_export_limits(
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   index : Int32,
-  measured~ : (@execution.ManagedPublicationBridgeLimits, Int32?)? = None,
+  managed~ : @execution.ManagedPublicationBridgeLimits? = None,
 ) -> Result[
   @publication_host.PublicationOutputExportLimits,
   ClientEffectUnitPreparationIssue,
@@ -1160,7 +1014,7 @@ fn installed_effect_model_unit_result_export_limits(
     return Err(Run(ForeignOriginal))
   }
   let borrow = @strategy.captured_effect_local_result_borrow(result)
-  reserve_installed_effect_result_view(value, plan, request, borrow, measured)
+  reserve_installed_effect_result_view(value, plan, request, borrow, managed)
 }
 
 ///|
@@ -1171,7 +1025,7 @@ fn reserve_installed_effect_result_view(
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   borrow : @strategy.CapturedAnyResultBorrow,
-  measured : (@execution.ManagedPublicationBridgeLimits, Int32?)?,
+  managed : @execution.ManagedPublicationBridgeLimits?,
 ) -> Result[
   @publication_host.PublicationOutputExportLimits,
   ClientEffectUnitPreparationIssue,
@@ -1184,7 +1038,6 @@ fn reserve_installed_effect_result_view(
     is Some(limits) else {
     return Err(Run(InsufficientCapacity))
   }
-  let managed = measured.map(original => original.0)
   if managed is Some(_) &&
     !@strategy.captured_any_result_borrow_requires_managed_export(borrow) {
     return Err(Export(ForeignOutput))
@@ -1210,33 +1063,9 @@ fn reserve_installed_effect_result_view(
     is Some(limits) else {
     return Err(Run(InsufficientCapacity))
   }
-  let row_bytes = Int32::min(
-    limits.max_batch_bytes,
-    measured
-    .bind(original => original.1)
-    .unwrap_or(limits.payload_wire.max_bytes),
-  )
-  guard local_whole_producer_export_codec(limits, managed, Some(row_bytes))
-    is Some(codec) &&
-    completed_unit_result_export_capacity(borrow, rows, limits, codec, managed)
-    is Some(encoding) else {
+  guard completed_unit_result_view_capacity(borrow, rows, managed)
+    is Some(capacity) else {
     return Err(Run(InsufficientCapacity))
-  }
-  let capacity = if rows == 0 {
-    encoding
-  } else {
-    // A decoded row coexists with the current writer and the pinned Result.
-    // Use the same projected row bound as the encoder. The payload window
-    // bounds a complete row if no narrower measured bound is available.
-    let row_nodes = Int32::min(row_bytes, limits.payload_wire.max_nodes)
-    let row_depth = Int32::min(row_nodes, limits.payload_wire.max_depth)
-    guard installed_effect_capture_row_decode_workspace(
-        row_bytes, row_nodes, row_depth,
-      ).bind(decoding => @execution.add_execution_capacity(encoding, decoding))
-      is Some(capacity) else {
-      return Err(Run(InsufficientCapacity))
-    }
-    capacity
   }
   match
     reserve_effect_unit_publication_capacity(value, plan, request, capacity) {
@@ -1244,27 +1073,6 @@ fn reserve_installed_effect_result_view(
     Err(issue) => return Err(Run(issue))
   }
   Ok(limits)
-}
-
-///|
-// Keep the installed Effect export's original up-front codec reservation.
-fn completed_unit_result_export_capacity(
-  borrow : @strategy.CapturedAnyResultBorrow,
-  rows : Int32,
-  limits : @publication_host.PublicationOutputExportLimits,
-  codec : Int64,
-  managed : @execution.ManagedPublicationBridgeLimits?,
-) -> @execution.ExecutionCapacity? {
-  guard completed_unit_result_view_capacity(borrow, rows, managed) is Some(view) &&
-    @execution.checked_preparation_add_product(
-      2L * limits.schema.max_bytes.to_int64(),
-      codec,
-      2L,
-    ).bind(peak => @execution.execution_capacity(codec, peak))
-    is Some(encoding) else {
-    return None
-  }
-  @execution.add_execution_capacity(view, encoding)
 }
 
 ///|
@@ -1372,7 +1180,7 @@ fn[T] installed_effect_model_unit_managed_export(
       plan.capacity_plan.exports.wire.max_columns,
       plan.capacity_plan.exports.wire.max_bytes,
     )
-    is Some((geometry, result_row)) else {
+    is Some((geometry, _)) else {
     return Err(Export(ForeignOutput))
   }
   installed_effect_model_unit_result_export_limits(
@@ -1382,7 +1190,7 @@ fn[T] installed_effect_model_unit_managed_export(
     run,
     inputs,
     index,
-    measured=Some((geometry, result_row)),
+    managed=Some(geometry),
   ).map(limits => (geometry, limits))
 }
 
@@ -1439,6 +1247,76 @@ pub fn prepare_installed_effect_model_unit_result_export(
 }
 
 ///|
+/// Finish the exact exported borrow on its existing publication allowance.
+/// The retained receipt stays owned by the caller that owns the export.
+pub fn finish_installed_effect_model_unit_result_export(
+  value : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  quantum : Int32,
+  wire : @execution.RowWireLimits,
+  work : Int32,
+) -> Result[
+  (@execution.CompletedOutputExport, @execution.CompletedRelationExportReceipt),
+  ClientEffectUnitPreparationIssue,
+] {
+  let borrow = @strategy.captured_effect_local_result_borrow(
+    @strategy.captured_effect_local_result_export_result(exported),
+  )
+  let current = () => {
+    effect_unit_publication_body(value, plan, request) is Ok(_) &&
+    @strategy.captured_effect_local_unit_result_export_retained(
+      inputs, exported,
+    )
+  }
+  guard current() &&
+    @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) else {
+    return Err(Run(ForeignOriginal))
+  }
+  let mut funding_issue = None
+  let result = finish_measured_unit_result_export(
+    @strategy.captured_effect_local_result_export_preparation(exported),
+    rows,
+    Iter::repeat(quantum),
+    current,
+    capacity => {
+      match
+        reserve_effect_unit_publication_capacity(value, plan, request, capacity) {
+        Ok(_) => true
+        Err(issue) => {
+          funding_issue = Some(issue)
+          false
+        }
+      }
+    },
+    (stream, fund_row, fund_references, fund_decode) => {
+      @execution.next_completed_output_export_canonical_row(
+        stream,
+        wire.max_nodes,
+        wire.max_depth,
+        work,
+        before_emit=Some(fund_row),
+        before_measure=Some(fund_row),
+        fund_references=Some(fund_references),
+        before_decode=Some(fund_decode),
+      ).map(row => row is Some(_))
+    },
+  )
+  if funding_issue is Some(issue) {
+    return Err(Run(issue))
+  }
+  match result {
+    Ok(value) => Ok(value)
+    Err(ForeignOriginal) => Err(Run(Retired))
+    Err(Export(issue)) => Err(Export(Export(issue)))
+    Err(Capacity) => Err(Run(InsufficientCapacity))
+    Err(Bridge(_) | Handoff(_)) => Err(Run(ForeignOriginal))
+  }
+}
+
+///|
 /// Stage the finished export under the same original Effect publication
 /// owner before entering the checked consumer.
 pub fn retain_installed_effect_model_unit_result_input(
@@ -1477,91 +1355,6 @@ pub fn retain_installed_effect_model_unit_result_input(
 }
 
 ///|
-/// Issue only after growing this same adopted parent for the original Result
-/// Definition and three semantic bodies. The existing issuer still validates
-/// exact Unit/export/receipt/admission; numerical geometry cannot replace it.
-pub fn prepare_installed_effect_model_source_unit_artifact(
-  value : ClientInstalledManagedRun,
-  plan : ClientInstalledEffectManagedPlan,
-  request : @publication_host.ClientRequestIdentity,
-  inputs : @strategy.CapturedEffectLocalUnitInputs,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  combined : @publication_host.ClientEffectCombinedSourceUnit,
-  receipt : @execution.CompletedRelationExportReceipt,
-  admission : @publication.RunPublicationAdmission,
-  run_definition : @publication.PublicationContract,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @publication_host.ClientEffectLocalResultArtifact,
-  ClientEffectUnitPreparationIssue,
-] {
-  guard effect_unit_publication_body(value, plan, request) is Ok(_) &&
-    plan.model is Some(model) &&
-    physical_equal(model.definition, run_definition) &&
-    @strategy.captured_effect_local_unit_result_export_retained(
-      inputs, exported,
-    ) else {
-    return Err(Run(ForeignOriginal))
-  }
-  let result = @strategy.captured_effect_local_result_export_result(exported)
-  let name = @execution.managed_result_occurrence_name(
-    @strategy.captured_any_result_borrow_occurrence(
-      @strategy.captured_effect_local_result_borrow(result),
-    ),
-  )
-  let shapes = match
-    @publication_host.client_effect_source_unit_artifact_construction_geometry(
-      combined, name, receipt, admission, max_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Artifact(issue))
-  }
-  guard effect_unit_publication_capacity(
-      shapes,
-      @publication.publication_contract_identity(run_definition),
-    )
-    is Some(capacity) else {
-    return Err(Run(InsufficientCapacity))
-  }
-  match
-    reserve_effect_unit_publication_capacity(value, plan, request, capacity) {
-    Ok(_) => ()
-    Err(issue) => return Err(Run(issue))
-  }
-  let definition = match
-    @publication_host.issue_client_effect_local_result_definition(
-      plan.prepared,
-      @strategy.captured_effect_local_result_stage(result),
-      name,
-      max_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Artifact(ForeignDefinition))
-  }
-  let artifact = @publication_host.issue_preconsumer_client_effect_unit_result_artifact(
-    plan.prepared,
-    inputs,
-    exported,
-    combined,
-    definition,
-    receipt,
-    admission,
-    run_definition,
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-  guard effect_unit_publication_body(value, plan, request) is Ok(_) else {
-    return Err(Run(Retired))
-  }
-  artifact.map_err(issue => Artifact(issue))
-}
-
-///|
 /// Fund the original producer artifact on the installed Model Plan and pass
 /// the same checked Run and Model component to the common evidence issuer.
 pub fn prepare_installed_effect_model_computed_unit_artifacts(
@@ -1593,7 +1386,7 @@ pub fn prepare_installed_effect_model_computed_unit_artifacts(
   guard effect_unit_publication_body(value, plan, request) is Ok(_) &&
     plan.model is Some(model) &&
     physical_equal(model.compiled, compiled) &&
-    physical_equal(model.graph, receiver) else {
+    prepared_installed_effect_model_sequence(plan, receiver) is Ok(_) else {
     return Err(Run(ForeignOriginal))
   }
   let mut refusal = None

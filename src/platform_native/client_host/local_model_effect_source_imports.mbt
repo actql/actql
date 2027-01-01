@@ -4,16 +4,14 @@
 fn NativeLocalFileEffectWork::prepare_original_model_effect_result_imports(
   self : Self,
   held : NativeLocalEffectProposals,
-  scope : @host.ClientInferCallScope,
+  occurrence : @host.ClientInferOccurrence,
   max_work : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> Unit raise Error {
   let prepared = self._retained_prepared
-  let occurrence = scope.plan.occurrence
   let (_, consumer, _) = @host.client_infer_occurrence_coordinates(occurrence)
   let count = @host.client_infer_occurrence_result_import_bound(occurrence)
-  guard @host.client_infer_occurrence_matches_effect(occurrence, prepared) &&
-    @host.client_infer_result_input_inventory_current(scope) else {
+  guard @host.client_infer_occurrence_matches_effect(occurrence, prepared) else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
   }
   guard held.construction is Some(construction) &&

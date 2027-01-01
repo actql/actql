@@ -268,9 +268,7 @@ test "plural Model scope selection never substitutes for required original impor
     assert_true(
       issue_effect_model_unit_acquisition(
         original,
-        scope,
-        Some(sources),
-        Captured(None),
+        [{ scope, sources: Some(sources), inputs: Captured(None), }],
         compiled.plan,
         10000,
         1000,
@@ -305,9 +303,24 @@ fn assert_same_unit_effect_model_invocation(
   let prepared = prepare_client_effect_model_unit_observations(
     compiled, second, observations, 1000,
   ).unwrap()
-  let invocation = prepared.unit
-    .issue([], prepared.models(), 10000, 1000, 20, None)
-    .unwrap()
+  let group = issue_effect_model_unit_acquisition(
+    prepared,
+    [
+      { scope: first, sources: None, inputs: Captured(None), },
+      { scope: second, sources: None, inputs: Captured(None), },
+    ],
+    product_expiry_original_retention(product_test_originals()),
+    10000,
+    1000,
+    20,
+    None,
+  ).unwrap()
+  let first_evidence = group.for_scope(first).unwrap()
+  let second_evidence = group.for_scope(second).unwrap()
+  assert_true(physical_equal(first_evidence.unit, second_evidence.unit))
+  assert_true(physical_equal(first_evidence.call_scope, first))
+  assert_true(physical_equal(second_evidence.call_scope, second))
+  let invocation = client_effect_model_acquired_invocation(second_evidence)
   for body in [first_body, second_body] {
     assert_true(
       client_effect_local_invocation_json(invocation).contains(

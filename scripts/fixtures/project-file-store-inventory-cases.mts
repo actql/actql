@@ -21,11 +21,16 @@ export function projectFileStoreKeyedSource() {
     expectedFiles:Object.freeze([original])});
 }
 
-export function projectFileStoreLookupBeforeSourceReview() {
+export function projectFileStoreLookupBeforeSourceReview(earlierReview = false) {
   const original = projectFileStoreKeyedSource();
   const name = 'project-file-store-lookup-before-source-review';
   const answer = {from: 'selected', fields: ['path', 'size_bytes', 'content']};
   const program = {version: 'actql/0.1', id: name, stages: [
+    ...(earlierReview ? [{
+      id: 'earlier_review', inputs: {earlier: {connector: 'records', resource: 'earlier', view: 'records'}},
+      steps: [{from: 'earlier', select: ['key'], as: 'allowed'}],
+      results: {keys: {from: 'allowed', fields: ['key']}},
+    }] : []),
     {id: 'listing', inputs: {files: {connector: 'source', resource: 'files', view: 'records',
       request: {glob: null, paths: original.inputs.map(file => file.path)}}},
     steps: [{from: 'files', select: ['path', 'size_bytes', 'resource', 'version'], as: 'listed'}],
@@ -37,8 +42,12 @@ export function projectFileStoreLookupBeforeSourceReview() {
       select: {path: 'left.path', size_bytes: 'left.size_bytes', content: 'right.content'}}, as: 'selected'}],
     results: {rows: answer}},
     {id: 'save', inputs: {lookup_rows: {result: {stage: 'lookup', result: 'rows'}},
+      ...(earlierReview ? {allowed: {result: {stage: 'earlier_review', result: 'keys'}}} : {}),
       later: {connector: 'records', resource: 'later', view: 'records'}},
-    steps: [{from: 'lookup_rows', join: {with: 'later', kind: 'inner',
+    steps: [...(earlierReview ? [{from: 'lookup_rows', join: {with: 'allowed', kind: 'inner',
+      on: [{left: 'path', right: 'key'}], select: {path: 'left.path', size_bytes: 'left.size_bytes',
+        content: 'left.content'}, cardinality: 'one_to_one', max_output_rows: 1}, as: 'gated'}] : []),
+      {from: earlierReview ? 'gated' : 'lookup_rows', join: {with: 'later', kind: 'inner',
       on: [{left: 'path', right: 'key'}], select: {path: 'left.path', size_bytes: 'left.size_bytes',
         content: 'left.content'}, cardinality: 'one_to_one', max_output_rows: 1}, as: 'selected'}],
     results: {answer}, effects: {save00: {command: {from: {result: 'answer'},
@@ -200,16 +209,19 @@ export function projectCsvStoreInitialRefusal(boundary: 'rows' | 'bytes') {
       "|> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)"};
 }
 
-export function projectFileStoreLargeCsv(body: string, payload: string) {
+export function projectFileStoreLargeCsv(body: string) {
   const name = 'project-file-store-large-csv-source-progress';
   const inputs = [{path: 'orders.csv', body}];
   const declaredSource = {connection: 'local', tables: {orders: {
     format: 'csv', path: 'orders.csv', key: ['id'],
     columns: {id: 'int64', payload: 'string', tag: 'int64'},
   }}};
-  const jsonl = ['0', '1', '2'].map(tag => JSON.stringify({tag, payload, n: 2000})).join('\n') + '\n';
+  // The Store writes the original grouped counts and tags. The shared Pure
+  // cases also verify the payload column, which would exceed the installed
+  // artifact limit if included in this Store's output.
+  const jsonl = ['0', '1', '2'].map(tag => JSON.stringify({tag, n: 2000})).join('\n') + '\n';
   const expectedFiles = [{path: 'large-csv.jsonl', body: jsonl}];
-  const source = 'SELECT tag, payload, COUNT(*) AS n FROM local.orders GROUP BY tag, payload ' +
+  const source = 'SELECT tag, COUNT(*) AS n FROM local.orders GROUP BY tag, payload ' +
     "|> SERIALIZE FORMAT JSONL ORDER BY tag OPTIONS (name = 'large-csv.jsonl', max_rows = 3, max_bytes = 4096) " +
     '|> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)';
   return {name, format: 'sql' as const, source, declaredSource, inputs, capturedContents: [],

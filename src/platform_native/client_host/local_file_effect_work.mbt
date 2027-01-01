@@ -394,8 +394,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
   }
   let direct = fn() -> NativeLocalDirectEffectReviewOwner? {
     let direct_origin = match proposals.origin {
-      Some(KeyedSource(_)) => true
-      Some(CombinedSources(_, units)) => !units.is_empty()
+      Some(CapturedSources(_)) => true
       Some(SourceFree(publication)) =>
         self.direct_sources is Some(direct) &&
         direct._retained_values_publication is Some(original) &&

@@ -91,7 +91,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   }
   let (base_retained, base_execution) = model_effect_initial_read_extent(
     limits,
-    slots.length(),
+    slots[:],
   ).require_original_effect_model_source_input()
   let (read, consumer) = @host.prepare_claimed_client_model_read(
       scope,
@@ -155,7 +155,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   started_at : String,
   completed_at : String,
 ) -> @host.ClientInferComposedSources? raise NativeLocalFileEffectModelIssue {
-  let receipts = self.acquisition.direct_receipts
   guard @host.client_infer_occurrence_source_receipts(occurrence)
     is Ok(required) else {
     refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
@@ -163,6 +162,64 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   if required.is_empty() {
     return None
   }
+  self.retain_original_effect_model_source_receipts(
+    held,
+    run,
+    plan,
+    authority,
+    slots[:],
+    own_lookup,
+  )
+  let keyed = own_lookup.map(lookup => {
+    @host.issue_client_keyed_lookup_observation(lookup, authority, completed_at).unwrap_or_else(() => {
+        refuse_model_effect_input(
+          "LocalOriginalModelKeyedObservationUnavailable",
+        )
+      },
+    )
+  })
+  if keyed is None {
+    for previous in self.model_reads {
+      guard previous.sources is Some(original) &&
+        @host.borrow_client_infer_inherited_source_scope(
+          original,
+          occurrence,
+          held.receipts,
+        )
+        is Some(inherited) else {
+        continue
+      }
+      return Some(inherited)
+    }
+  }
+  let admitted = @host.admit_client_infer_source_receipts(
+    occurrence,
+    held.receipts,
+    authority,
+    started_at,
+    completed_at,
+    keyed~,
+  )
+  Some(
+    admitted.unwrap_or_else(() => {
+      refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+    }),
+  )
+}
+
+///|
+/// Retain evidence on the still-preparing Read from the Run's acknowledged
+/// physical receipts. The caller selects its exact checked receiving slots.
+fn NativeLocalFileEffectWork::retain_original_effect_model_source_receipts(
+  self : Self,
+  held : NativeLocalEffectModelRead,
+  run : @local.ClientInstalledManagedRun,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  authority : String,
+  slots : ArrayView[Int32],
+  own_lookup : @host.ClientKeyedLookupInput?,
+) -> Unit raise NativeLocalFileEffectModelIssue {
+  let receipts = self.acquisition.direct_receipts
   let prepared = self._retained_prepared
   let request = self.first.request
   guard @local.prepared_installed_effect_source_occurrences(
@@ -182,6 +239,9 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   let limits = held.work._retained_limits.identity.wire
   let new_metadata : Array[@publication.RunEvidenceValue] = []
   for index in slots {
+    if held.receipts.contains(index) {
+      continue
+    }
     guard receipts.get(index) is Some(receipt) &&
       @host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((_, _, task)) else {
@@ -331,41 +391,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   }
   held.reserve_source_metadata(self, additional)
   held.retained_source_metadata = covered
-  let keyed = own_lookup.map(lookup => {
-    @host.issue_client_keyed_lookup_observation(lookup, authority, completed_at).unwrap_or_else(() => {
-        refuse_model_effect_input(
-          "LocalOriginalModelKeyedObservationUnavailable",
-        )
-      },
-    )
-  })
-  if keyed is None {
-    for previous in self.model_reads {
-      guard previous.sources is Some(original) &&
-        @host.borrow_client_infer_inherited_source_scope(
-          original,
-          occurrence,
-          held.receipts,
-        )
-        is Some(inherited) else {
-        continue
-      }
-      return Some(inherited)
-    }
-  }
-  let admitted = @host.admit_client_infer_source_receipts(
-    occurrence,
-    held.receipts,
-    authority,
-    started_at,
-    completed_at,
-    keyed~,
-  )
-  Some(
-    admitted.unwrap_or_else(() => {
-      refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
-    }),
-  )
 }
 
 ///|

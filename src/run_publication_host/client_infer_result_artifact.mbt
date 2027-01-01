@@ -898,7 +898,7 @@ pub fn retain_client_infer_whole_result_reader(
 ) -> ClientInferWholeResultReaderOriginal? {
   let owner = input.artifact.invocation.owner
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-    @strategy.source_inputs_dag_matches_original(
+    @strategy.graph_matches_original_source_view(
       @strategy.captured_dag_graph(owner.run),
       occurrence.owner.graph,
     ) &&

@@ -765,7 +765,7 @@ fn[I] prepare_request_recovered_model_plan(
   let layout = measure_recovered_model_layout(
     prepared,
     graphs,
-    content=content is Some(_),
+    @publication_host.client_compiled_run_terminal_model_content(compiled),
   )
   let tasks = @strategy.graph_task_count(dag)
   let sort_proof = if content is Some((component, _)) &&
@@ -1013,96 +1013,122 @@ fn[I] prepare_request_recovered_model_plan(
 }
 
 ///|
+/// Measure each checked Task with its own writer. A following Task may share a
+/// lowerer with a Model without sharing its execution payload or its quote.
 fn measure_recovered_model_layout(
   prepared : @publication_host.PreparedClientProgram,
   graphs : Array[@publication_host.ClientInferPlanGraph],
-  content~ : Bool = false,
+  terminal_content : (
+    Int32,
+    @publication_host.ClientInferPlanGraph,
+    @publication_host.ClientSerializationPlanGraph,
+  )?,
 ) -> @execution.ExecutionCapacity? {
   let graph = @publication_host.prepared_client_graph(prepared)
   let limits = @publication_host.prepared_client_values_sequence_limits(
     prepared,
   )
-  let mut retained = 0L
-  let mut execution = 0L
-  for infer in graphs {
-    // The checked downstream Content prefix shares this singleton Model's
-    // bound pipeline; count the additional lowered prefix on the same Request.
-    let copies = if content { 2L } else { 1L }
-    // A Model's checked task includes the inference boundary. The pure-task
-    // writer cannot measure it; use the original Model fragment construction.
-    guard @publication_host.measure_installed_client_composed_infer_graph_construction(
-        infer.occurrence,
-        infer.execution,
-        limits,
-        100000,
-        10000,
-        100,
-      )
-      is Ok(geometry) &&
-      model_graph_construction_cost(geometry) is Some(bytes) &&
-      @execution.checked_preparation_add_product(retained, bytes, copies)
-      is Some(next_retained) &&
-      @execution.checked_preparation_add_product(execution, bytes, copies)
-      is Some(next_execution) else {
-      return None
-    }
-    retained = next_retained
-    execution = next_execution
-  }
+  let mut component_bytes = 0L
   let mut nodes = 0L
   let mut bytes = 0L
+  let mut model_index = 0
   for task in 0..<@strategy.graph_task_count(graph) {
-    guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
+    guard @strategy.graph_task_interval(graph, task) is Some(interval) else {
       return None
     }
-    // Split task ordinals from one Model share that checked lowering.
-    if graphs.any(infer => {
-        physical_equal(
-          owner,
-          @publication_host.client_infer_occurrence_preparation(
+    let step = interval.first
+    match interval.execution {
+      ModelTask => {
+        guard graphs.get(model_index) is Some(infer) &&
+          infer.task == task &&
+          @publication_host.client_infer_occurrence_coordinates(
             infer.occurrence,
-          ),
-        )
-      }) {
-      continue
+          ).2 ==
+          step &&
+          @publication_host.measure_installed_client_composed_infer_graph_construction(
+            infer.occurrence,
+            infer.execution,
+            limits,
+            100000,
+            10000,
+            100,
+          )
+          is Ok(geometry) &&
+          model_graph_construction_cost(geometry) is Some(cost) &&
+          @execution.checked_preparation_add_product(component_bytes, cost, 1L)
+          is Some(next) else {
+          return None
+        }
+        component_bytes = next
+        model_index += 1
+      }
+      ContentTask => {
+        let (bounds, model_input) = match terminal_content {
+          Some((_, model, original)) if original.task == task &&
+            original.step == step =>
+            (Some((original.max_rows, original.max_bytes)), Some(model))
+          _ =>
+            (
+              @publication_host.prepared_client_terminal_serialization_ceilings(
+                prepared,
+              ),
+              None,
+            )
+        }
+        guard bounds is Some((rows, bytes)) &&
+          @publication_host.measure_prepared_client_serialization_graph_construction(
+            prepared,
+            task,
+            step,
+            rows,
+            bytes,
+            10000,
+            limits,
+            1000000,
+            100000,
+            100,
+            include_results=false,
+            model_input~,
+          )
+          is Ok(geometry) &&
+          serialization_graph_construction_cost(geometry) is Some(cost) &&
+          @execution.checked_preparation_add_product(component_bytes, cost, 1L)
+          is Some(next) else {
+          return None
+        }
+        component_bytes = next
+      }
+      _ => {
+        guard @publication_host.prepared_client_values_task_sequence_limits(
+            prepared, task,
+          )
+          is Some(limits) &&
+          @publication_host.measure_prepared_client_task_pipeline_input(
+            prepared, task, limits, 100000, 10000, 100,
+          )
+          is Ok((wire, structural_nodes, _)) &&
+          @execution.checked_preparation_add_product(
+            nodes,
+            structural_nodes.to_int64(),
+            1L,
+          )
+          is Some(next_nodes) &&
+          @execution.checked_preparation_add_product(bytes, wire.to_int64(), 1L)
+          is Some(next_bytes) else {
+          return None
+        }
+        nodes = next_nodes
+        bytes = next_bytes
+      }
     }
-    guard @publication_host.prepared_client_values_task_sequence_limits(
-        prepared, task,
-      )
-      is Some(limits) &&
-      @publication_host.measure_prepared_client_task_pipeline_input(
-        prepared, task, limits, 100000, 10000, 100,
-      )
-      is Ok((wire, structural_nodes, _)) &&
-      @execution.checked_preparation_add_product(
-        nodes,
-        structural_nodes.to_int64(),
-        1L,
-      )
-      is Some(next_nodes) &&
-      @execution.checked_preparation_add_product(bytes, wire.to_int64(), 1L)
-      is Some(next_bytes) else {
-      return None
-    }
-    nodes = next_nodes
-    bytes = next_bytes
   }
-  guard request_model_recovery_layout(nodes, bytes, 0) is Some(ordinary) &&
-    @execution.checked_preparation_add_product(
-      retained,
-      @execution.execution_capacity_retained_bytes(ordinary),
-      1L,
-    )
-    is Some(total_retained) &&
-    @execution.checked_preparation_add_product(
-      execution,
-      @execution.execution_capacity_execution_bytes(ordinary),
-      1L,
-    )
-    is Some(total_execution) else {
+  guard model_index == graphs.length() &&
+    request_model_recovery_layout(nodes, bytes, 0) is Some(ordinary) &&
+    @execution.execution_capacity(component_bytes, component_bytes)
+    is Some(components) else {
     return None
   }
-  @execution.execution_capacity(total_retained, total_execution)
+  @execution.add_execution_capacity(ordinary, components)
 }
 
 ///|

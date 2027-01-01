@@ -590,23 +590,35 @@ pub fn prepare_client_effect_source_unit_inputs(
 }
 
 ///|
-/// A completed Source Unit only lends the receipts of its own checked
-/// occurrences. The Run can still hold unopened inputs for later Units.
+/// Borrow the already admitted Direct receipts of the original Run.
+pub fn client_effect_direct_sources_unit_inputs(
+  value : ClientEffectDirectSourcesPublication,
+) -> ClientEffectSourceUnitInputs {
+  {
+    owner: value.owner,
+    source: value.source.original,
+    run_definition_cid: value.run_definition_cid,
+  }
+}
+
+///|
+/// Borrow the Direct slots already selected from the original checked Unit. A Unit with no Direct input has nothing to borrow, even if
+/// earlier or later Units have acquired Direct inputs.
 pub fn prepare_client_effect_source_unit_receipts(
   prepared : PreparedClientEffectComputation,
   compilation : ClientEffectCompilation,
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   occurrences : ClientDirectAcquisitionOccurrences,
-  unit : Int32,
-  receipts : Map[Int32, ClientInferSourceReceipt],
+  slots : ArrayView[Int32],
+  receipt_at : (Int32) -> ClientInferSourceReceipt?,
   authority_scope_cid : String,
   data_policy_cid : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   retained_source_metadata~ : Int64,
-) -> Result[ClientEffectSourceUnitInputs, @publication.RunEvidenceValueIssue] {
+) -> Result[ClientEffectSourceUnitInputs?, @publication.RunEvidenceValueIssue] {
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(@publication.RunEvidenceInvalidLimits)
   }
@@ -617,25 +629,16 @@ pub fn prepare_client_effect_source_unit_receipts(
     bind_prepared_client_effect_run(prepared, admission, definition) is Ok(_) else {
     return Err(@publication.RunEvidenceReferenceMismatch("effect_run"))
   }
-  let slots = client_source_unit_slots(occurrences, unit)
-  guard !slots.is_empty() &&
-    slots.length() <= max_nodes &&
-    slots.all(slot => receipts.contains(slot)) else {
+  if slots.is_empty() {
+    return Ok(None)
+  }
+  guard slots.length() <= max_nodes else {
     return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
   }
   prepare_client_effect_selected_source_receipts(
-    prepared,
-    occurrences,
-    definition,
-    slots[:],
-    slot => receipts.get(slot),
-    authority_scope_cid,
-    data_policy_cid,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    retained_source_metadata,
-  )
+    prepared, occurrences, definition, slots, receipt_at, authority_scope_cid, data_policy_cid,
+    max_wire_bytes, max_nodes, max_depth, retained_source_metadata,
+  ).map(value => Some(value))
 }
 
 ///|

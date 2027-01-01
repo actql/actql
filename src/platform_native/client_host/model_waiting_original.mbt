@@ -101,7 +101,7 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
         .bind(run => {
           guard run is Some(run) &&
             !run.cancellation_requested() &&
-            self.matches_model_call_journal_run(run) &&
+            self.matches_original_model_journal_run(run) &&
             submitted.owns_model_run(run) &&
             run.source_progress is Some(wire) &&
             @host.client_infer_occurrence_source_receipts(self.graph.occurrence)

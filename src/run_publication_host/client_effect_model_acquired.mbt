@@ -6,14 +6,7 @@ struct ClientEffectModelAcquiredEvidence {
   compiled : ClientCompiledRun
   call_scope : ClientInferCallScope
   model : @publication.CapturedEffectDependencyBody
-  invocation : ClientEffectLocalInvocation
-  // Sources which contribute their own relation, excluding imported ancestry.
-  direct : Array[ClientEffectAcquiredEvidence]
-  keyed : (ClientKeyedLookupInput, ClientKeyedNativeCompletion)?
-  scope : @publication.PublicationContract
-  retention : @publication.PublicationContract
-  scope_imports : Array[ClientScopeResultImportObservation]
-  import_relations : Array[@publication.PublicationContract]
+  unit : ClientEffectModelUnitEvidence
 }
 
 ///|
@@ -28,145 +21,353 @@ pub(all) enum ClientEffectModelUnitInputs {
 }
 
 ///|
+priv struct ClientEffectModelDirectInput {
+  sources : ClientInferComposedSources
+  input : ClientInferSourceInput
+}
+
+///|
+// These are borrowed originals. Preparing a Model member does not issue a
+// Unit Invocation, Relation, or acquisition scope.
+priv struct ClientEffectModelMemberAcquisition {
+  observations : Array[String]
+  direct : Array[ClientEffectModelDirectInput]
+  keyed : (ClientKeyedLookupInput, ClientKeyedNativeCompletion)?
+  retained_keyed : (ClientKeyedLookupInput, ClientKeyedNativeCompletion)?
+  imports : ClientEffectImportedEvidence?
+}
+
+///|
+struct ClientEffectModelUnitEvidence {
+  invocation : ClientEffectLocalInvocation
+  direct : Array[ClientEffectAcquiredEvidence]
+  keyed : Array[(ClientKeyedLookupInput, ClientKeyedNativeCompletion)]
+  scope : @publication.PublicationContract
+  retention : @publication.PublicationContract
+  scope_imports : Array[ClientScopeResultImportObservation]
+  pinned_imports : Array[ClientEffectImportedEvidence]
+  import_relations : Array[@publication.PublicationContract]
+}
+
+///|
+fn ClientEffectModelUnitEvidence::for_member(
+  self : Self,
+  compiled : ClientCompiledRun,
+  call_scope : ClientInferCallScope,
+  model : @publication.CapturedEffectDependencyBody,
+) -> ClientEffectModelAcquiredEvidence {
+  { compiled, call_scope, model, unit: self, }
+}
+
+///|
+pub(all) struct ClientEffectModelUnitMemberInput {
+  scope : ClientInferCallScope
+  sources : ClientInferComposedSources?
+  inputs : ClientEffectModelUnitInputs
+}
+
+///|
+fn issue_prepared_effect_model_unit_evidence(
+  unit : EffectModelInvocationUnit,
+  members : Array[ClientEffectModelMemberAcquisition],
+  scope_imports : Array[ClientScopeResultImportObservation],
+  models : Iter[@publication.CapturedEffectDependencyBody],
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[ClientEffectModelUnitEvidence, ClientEffectAcquiredEvidenceIssue] {
+  let observations = []
+  let seen_observations : Set[String] = Set([])
+  let direct_inputs : Array[ClientEffectModelDirectInput] = []
+  let keyed : Array[(ClientKeyedLookupInput, ClientKeyedNativeCompletion)] = []
+  let (scopes, import_relations) = match
+    model_scope_relations(
+      scope_imports, max_bytes, max_nodes, max_depth, before_body,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let pinned = []
+  for model_input in members {
+    for cid in model_input.observations {
+      if !seen_observations.contains(cid) {
+        seen_observations.insert(cid)
+        observations.push(cid)
+      }
+    }
+    for source in model_input.direct {
+      if !direct_inputs.any(original => {
+          same_effect_model_source_original(
+            original.input.observation,
+            source.input.observation,
+          )
+        }) {
+        direct_inputs.push(source)
+      }
+    }
+    if model_input.keyed is Some(pair) &&
+      !keyed.any(original => {
+        physical_equal(original.0, pair.0) && physical_equal(original.1, pair.1)
+      }) {
+      guard pair.0.publication_identity is Some(identity) else {
+        return Err(Invocation(ForeignSourceObservation))
+      }
+      keyed.push(pair)
+      scopes.push(identity.scope)
+    }
+    if model_input.imports is Some(original) &&
+      !pinned.any(existing => physical_equal(existing, original)) {
+      pinned.push(original)
+      scopes.push(original.scope)
+      for relation in original.relations {
+        let cid = @publication.publication_contract_identity(relation)
+        if !import_relations.any(item => {
+            @publication.publication_contract_identity(item) == cid
+          }) {
+          import_relations.push(relation)
+        }
+      }
+    }
+  }
+  let invocation = match
+    unit.issue(
+      observations, models, max_bytes, max_nodes, max_depth, before_body,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Invocation(issue))
+  }
+  let direct = match
+    build_model_effect_direct_sources(
+      invocation,
+      direct_inputs.iter(),
+      retention,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      before_body~,
+    ) {
+    Ok(sources) => sources
+    Err(issue) => return Err(issue)
+  }
+  for source in direct {
+    scopes.push(source.scope)
+  }
+  let scope = if scopes.is_empty() {
+    @publication.issue_empty_acquisition_scope(
+      max_bytes,
+      max_nodes,
+      max_depth,
+      before_body~,
+    )
+  } else {
+    @publication.issue_combined_acquisition_scope(
+      scopes,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      before_body~,
+    )
+  }
+  guard members.all(model_input => {
+    model_input.retained_keyed is None ||
+    (
+      model_input.retained_keyed is Some((lookup, completed)) &&
+      model_effect_lookup_completion_current(lookup, completed)
+    )
+  }) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  scope
+  .map_err(issue => ClientEffectAcquiredEvidenceIssue::Relation(issue))
+  .map(scope => {
+    invocation,
+    direct,
+    keyed,
+    scope,
+    retention,
+    scope_imports,
+    pinned_imports: pinned,
+    import_relations,
+  })
+}
+
+///|
 /// Form the Unit proof once, using the already admitted acquisition context.
 /// Each Model Result subsequently supplies its own checked output occurrence.
 pub fn issue_effect_model_unit_acquisition(
   observations : ClientEffectModelUnitObservations,
-  root : ClientInferCallScope,
-  sources : ClientInferComposedSources?,
-  inputs : ClientEffectModelUnitInputs,
+  originals : Array[ClientEffectModelUnitMemberInput],
   retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[ClientEffectModelUnitAcquisition, ClientEffectAcquiredEvidenceIssue] {
-  guard observations.member_body(root) is Some(model) &&
-    observations.current() &&
-    observations.matches_original_roots(root) else {
+  guard observations.members.length() == originals.length() &&
+    observations.current() else {
     return Err(Invocation(ForeignCapturedInput))
+  }
+  for index, original in originals {
+    if !physical_equal(original.scope, observations.members[index].0) {
+      return Err(Invocation(ForeignCapturedInput))
+    }
   }
   let funded = before_body.map(fund => {
     (kind, geometry) => fund(kind, geometry) && observations.current()
   })
   let compiled = observations.compiled
-  let models = observations.models()
-  let provenance = root.plan.occurrence.input.provenance
-  let imports = match inputs {
-    Captured(original) => original
-    Bound(_, _) => None
+  let scoped_inputs = match
+    collect_model_unit_result_input_originals(originals, max_nodes) {
+    Ok(value) => value
+    Err(issue) => return Err(Invocation(issue))
   }
-  let result = match (root.saved_origin, sources, inputs) {
-    (Some(saved), _, Captured(Some((original, output)))) =>
-      issue_saved_model_acquisition(
-        compiled,
-        root,
-        saved,
-        sources,
-        model,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        PinnedImports(original, output),
-        funded,
-        models,
-      )
-    (Some(saved), _, Bound(count, port)) if !provenance
-      .result_import_ordinals()
-      .is_empty() =>
-      issue_saved_model_acquisition(
-        compiled,
-        root,
-        saved,
-        sources,
-        model,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        BoundPorts(count, port),
-        funded,
-        models,
-      )
-    (saved, Some(source), _) =>
-      issue_original_model_acquisition(
-        compiled, root, model, models, source, retention, max_bytes, max_nodes, max_depth,
-        imports, saved, funded,
-      )
-    (saved, None, _) =>
-      issue_original_source_free_model_acquisition(
-        compiled, root, model, models, retention, max_bytes, max_nodes, max_depth,
-        imports, saved, funded,
-      )
-  }
-  guard observations.current() && observations.matches_original_roots(root) else {
-    return Err(Invocation(ForeignCapturedInput))
-  }
-  if imports is Some((original, _)) &&
-    !client_effect_imported_evidence_current(
-      original,
-      original.owner,
-      original.custody,
+  let scope_imports = match
+    encode_scope_result_import_observations(
+      scoped_inputs.length(),
+      observations.unit.definition,
+      index => scoped_inputs.get(index),
+      () => observations.current(),
+      max_bytes,
+      max_nodes,
+      max_depth,
+      funded,
     ) {
-    return Err(Invocation(ForeignResultImport))
+    Ok(value) => value
+    Err(issue) => return Err(Invocation(issue))
   }
-  result.map(acquired => { observations, acquired, })
-}
-
-///|
-// External acquisitions and imported Results are independent inventories.
-// Use the checked consumer ports even when the producer acquired no Sources.
-fn live_model_scope_imports(
-  compiled : ClientCompiledRun,
-  scope : ClientInferCallScope,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
-) -> Result[
-  Array[ClientScopeResultImportObservation],
-  ClientEffectAcquiredEvidenceIssue,
-] {
-  if scope.result_inputs.is_empty() {
-    return Ok([])
+  let scoped_by_interface : Map[String, ClientScopeResultImportObservation] = Map([],
+  )
+  for observed in scope_imports {
+    scoped_by_interface[observed.input.interface.cid] = observed
   }
-  guard compiled.compilation is Effects(allowed) else {
-    return Err(Invocation(ForeignCapturedInput))
+  let members = []
+  for index, original in originals {
+    let scope = original.scope
+    let model = observations.members[index].1
+    let imports = match original.inputs {
+      Captured(value) => value
+      Bound(_, _) => None
+    }
+    let scoped = []
+    if imports is None {
+      for input in scope.original_result_inputs {
+        guard scoped_by_interface.get(input.interface.cid) is Some(observed) else {
+          return Err(Invocation(IncompleteResultImports))
+        }
+        scoped.push(observed)
+      }
+    }
+    let model_input = match
+      (scope.saved_origin, original.sources, original.inputs) {
+      (Some(saved), sources, Captured(Some((original, output)))) =>
+        prepare_saved_model_member_acquisition(
+          compiled,
+          scope,
+          saved,
+          sources,
+          model,
+          scoped,
+          max_nodes,
+          max_depth,
+          PinnedImports(original, output),
+        )
+      (Some(saved), sources, Bound(count, port)) if !scoped.is_empty() =>
+        prepare_saved_model_member_acquisition(
+          compiled,
+          scope,
+          saved,
+          sources,
+          model,
+          scoped,
+          max_nodes,
+          max_depth,
+          BoundPorts(count, port),
+        )
+      (saved, Some(sources), _) =>
+        prepare_original_model_member_acquisition(
+          compiled, scope, model, sources, scoped, max_nodes, max_depth, imports,
+          saved,
+        )
+      (saved, None, _) => {
+        if !@strategy.graph_has_checked_sources(compiled.owner.graph) &&
+          !(@strategy.graph_source_free_inputs_complete(compiled.owner.graph) &&
+          client_compiled_run_source_free_result_policy_body(compiled)
+          is Some(_)) {
+          return Err(Invocation(ForeignCapturedInput))
+        }
+        prepare_source_free_model_member_acquisition(
+          compiled, scope, model, scoped, max_nodes, max_depth, imports, saved,
+        )
+      }
+    }
+    match model_input {
+      Ok(value) => members.push(value)
+      Err(issue) => return Err(issue)
+    }
   }
-  issue_scope_model_result_import_observations(
-    allowed.compilation.owner,
-    scope,
+  let result = issue_prepared_effect_model_unit_evidence(
+    observations.unit,
+    members,
+    scope_imports,
+    observations.models(),
+    retention,
     max_bytes,
     max_nodes,
     max_depth,
-    before_body~,
-  ).map_err(issue => ClientEffectAcquiredEvidenceIssue::Invocation(issue))
+    funded,
+  )
+  guard observations.current() else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  for index, original in originals {
+    if original.scope.saved_origin is Some(_) &&
+      members[index].retained_keyed is Some((lookup, _)) &&
+      !keyed_lookup_responses_current(lookup) {
+      return Err(Invocation(ForeignCapturedInput))
+    }
+    if original.inputs is Bound(_, port) &&
+      original.scope.saved_origin is Some(saved) &&
+      !saved_model_bound_ports_current(original.scope, saved, port) {
+      return Err(Invocation(ForeignResultImport))
+    }
+    if original.inputs is Captured(Some((imports, _))) &&
+      !client_effect_imported_evidence_current(
+        imports,
+        imports.owner,
+        imports.custody,
+      ) {
+      return Err(Invocation(ForeignResultImport))
+    }
+  }
+  result.map(evidence => { observations, evidence, })
 }
 
 ///|
-fn issue_original_source_free_model_acquisition(
+fn prepare_source_free_model_member_acquisition(
   compiled : ClientCompiledRun,
   call_scope : ClientInferCallScope,
   model : @publication.CapturedEffectDependencyBody,
-  models : Iter[@publication.CapturedEffectDependencyBody],
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
+  scope_imports : Array[ClientScopeResultImportObservation],
   max_nodes : Int32,
   max_depth : Int32,
   imports : (ClientEffectImportedEvidence, @execution.CompletedOutput)?,
   saved_scope : ClientInferSavedCallScope?,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[
-  ClientEffectModelAcquiredEvidence,
+  ClientEffectModelMemberAcquisition,
   ClientEffectAcquiredEvidenceIssue,
 ] {
-  guard @strategy.graph_source_free_inputs_complete(compiled.owner.graph) &&
-    client_compiled_run_source_free_result_policy_body(compiled) is Some(_) &&
-    !client_infer_occurrence_has_checked_sources(call_scope.plan.occurrence) &&
+  let occurrence = call_scope.plan.occurrence
+  guard call_scope.plan.keyed is None &&
     call_scope.source is None &&
     call_scope.sources.is_empty() &&
     call_scope.named_sources.is_empty() else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  if client_infer_occurrence_has_checked_sources(occurrence) &&
+    !(client_infer_required_direct_source_slots(occurrence) is Ok([]) &&
+    client_infer_checked_keyed_source(occurrence) is Ok(None)) {
     return Err(Invocation(ForeignCapturedInput))
   }
   let current = () => {
@@ -187,93 +388,71 @@ fn issue_original_source_free_model_acquisition(
     }
   }
   guard current() else { return Err(Invocation(ForeignCapturedInput)) }
-  // Funding can retire the live producer or the saved Input. Neither the
-  // local Invocation nor its empty acquisition scope can outlive that owner.
-  let funded = before_body.map(fund => {
-    (kind, geometry) => fund(kind, geometry) && current()
-  })
-  let scope_imports = if imports is None {
-    match
-      live_model_scope_imports(
-        compiled, call_scope, max_bytes, max_nodes, max_depth, funded,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-  } else {
-    []
+  guard original_effect_model_scope_owner(compiled, call_scope) is Some(owner) else {
+    return Err(Invocation(ForeignCapturedInput))
   }
-  let invocation = match
-    issue_model_effect_local_invocation(
-      compiled,
-      call_scope,
-      model,
-      models,
-      None,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      imports=imports.map(value => (value.0, None, value.1)),
-      scope_imports~,
-      before_body=funded,
-    ) {
-    Ok(value) => value
-    Err(issue) =>
-      return Err(
-        Invocation(if current() { issue } else { ForeignCapturedInput }),
-      )
+  let program = @checked.effect_program_static_checked_computation(
+    owner.candidate,
+  )
+  guard effect_model_invocation_unit(owner, program, occurrence.stage)
+    is Some(unit) else {
+    return Err(Invocation(MissingUnit))
   }
-  let (scopes, import_relations) = match imports {
-    Some((original, _)) => ([original.scope], original.relations)
-    None =>
-      match
-        model_scope_relations(
-          scope_imports, max_bytes, max_nodes, max_depth, funded,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
+  guard model_effect_imports_match(
+    owner,
+    call_scope,
+    occurrence,
+    imports.map(value => (value.0, None, value.1, max_depth, max_nodes)),
+    scope_imports,
+  ) else {
+    return Err(
+      Invocation(
+        if imports is None {
+          IncompleteResultImports
+        } else {
+          ForeignResultImport
+        },
+      ),
+    )
   }
-  guard scopes.all(source_free_effect_result_scope_matches) else {
+  guard effect_model_observation_matches_scope(unit, call_scope, model) else {
+    return Err(Invocation(ForeignSourceObservation))
+  }
+  guard scope_imports.all(observed => {
+      observed.input.original is Effect(artifact, _) &&
+      artifact.scope is Some(scope) &&
+      source_free_effect_result_scope_matches(scope)
+    }) &&
+    imports.map(value => source_free_effect_result_scope_matches(value.0.scope)) !=
+    Some(false) else {
     return Err(Relation(@publication.WrongScope))
   }
-  let scope = @publication.issue_empty_acquisition_scope(
-    max_bytes,
-    max_nodes,
-    max_depth,
-    before_body=funded,
-  ).map_err(issue => ClientEffectAcquiredEvidenceIssue::Relation(issue))
   guard current() else { return Err(Invocation(ForeignCapturedInput)) }
-  scope.map(scope => {
-    compiled,
-    call_scope,
-    model,
-    invocation,
+  Ok({
+    observations: model_effect_import_observation_cids(
+      scope_imports,
+      imports.map(value => value.0),
+    ),
     direct: [],
     keyed: None,
-    scope,
-    retention,
-    scope_imports,
-    import_relations,
+    retained_keyed: None,
+    imports: imports.map(value => value.0),
   })
 }
 
 ///|
-fn issue_original_model_acquisition(
+fn prepare_original_model_member_acquisition(
   compiled : ClientCompiledRun,
   call_scope : ClientInferCallScope,
   model : @publication.CapturedEffectDependencyBody,
-  models : Iter[@publication.CapturedEffectDependencyBody],
   sources : ClientInferComposedSources,
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
+  scope_imports : Array[ClientScopeResultImportObservation],
   max_nodes : Int32,
   max_depth : Int32,
   imports : (ClientEffectImportedEvidence, @execution.CompletedOutput)?,
   saved_scope : ClientInferSavedCallScope?,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[
-  ClientEffectModelAcquiredEvidence,
+  ClientEffectModelMemberAcquisition,
   ClientEffectAcquiredEvidenceIssue,
 ] {
   guard physical_equal(compiled.owner, call_scope.owner) else {
@@ -375,114 +554,70 @@ fn issue_original_model_acquisition(
   } else {
     None
   }
-  let scope_imports = if imports is None {
-    match
-      live_model_scope_imports(
-        compiled, call_scope, max_bytes, max_nodes, max_depth, before_body,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-  } else {
-    []
-  }
-  let invocation = match
-    issue_model_effect_local_invocation(
-      compiled,
+  guard original_effect_model_scope_owner(compiled, call_scope) is Some(owner) &&
+    client_infer_call_scope_matches(
       call_scope,
-      model,
-      models,
-      keyed.map(value => value.1),
-      max_bytes,
-      max_nodes,
-      max_depth,
-      imports=imports.map(value => (value.0, Some(sources), value.1)),
-      scope_imports~,
-      scope_sources=Some(sources),
-      keyed_from_scope~,
-      before_body~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Invocation(issue))
-  }
-  // The checked receiving ports carry acquisition ordinals, even when the
-  // Run has not acquired all earlier ordinals or has other acquired inputs.
-  let ports = sources.ports
-  let direct = match
-    build_model_effect_direct_sources(
-      invocation,
-      sources,
-      ports.iter().map(port => sources.inputs[port.0]),
-      retention,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      before_body~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // Static request encoding may invoke a Ref observer. Preserve the original
-  // closure after that boundary; immutable equal-CID replacements do not win.
-  if retained_keyed is Some((lookup, completed)) &&
-    !model_effect_lookup_completion_current(lookup, completed) {
+      compiled.owner,
+      call_scope.input,
+    ) else {
     return Err(Invocation(ForeignCapturedInput))
   }
-  let (scopes, scope_relations) = match
-    model_scope_relations(
-      scope_imports, max_bytes, max_nodes, max_depth, before_body,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let occurrence = call_scope.plan.occurrence
+  let program = @checked.effect_program_static_checked_computation(
+    owner.candidate,
+  )
+  guard effect_model_invocation_unit(owner, program, occurrence.stage)
+    is Some(unit) else {
+    return Err(Invocation(MissingUnit))
   }
-  let mut direct_count = 0
-  // Issuance preserves the order of this same port inventory. A compact
-  // evidence position is never an acquisition ordinal.
-  for pair in ports.iter().zip(direct.iter()) {
-    let ((ordinal, _), source) = pair
+  guard model_effect_imports_match(
+    owner,
+    call_scope,
+    occurrence,
+    imports.map(value => (value.0, Some(sources), value.1, max_depth, max_nodes)),
+    scope_imports,
+  ) else {
+    return Err(
+      Invocation(
+        if imports is None {
+          IncompleteResultImports
+        } else {
+          ForeignResultImport
+        },
+      ),
+    )
+  }
+  guard effect_model_observation_matches_scope(unit, call_scope, model) else {
+    return Err(Invocation(ForeignSourceObservation))
+  }
+  let observations = model_effect_import_observation_cids(
+    scope_imports,
+    imports.map(value => value.0),
+  )
+  append_model_effect_source_observations(
+    observations,
+    call_scope,
+    Some(sources),
+    scope_imports,
+    imports.map(value => (value.0, Some(sources))),
+    keyed.map(value => value.1),
+    keyed_from_scope,
+  )
+  // A compact evidence position is never an acquisition ordinal.
+  let direct = []
+  for (ordinal, _) in sources.ports {
     let input = sources.inputs[ordinal]
-    if model_effect_scope_imported_source(scope_imports, input) {
-      continue
+    if !model_effect_scope_imported_source(scope_imports, input) &&
+      imports.map(original => model_effect_imported_source(original.0, input)) !=
+      Some(true) {
+      direct.push({ sources, input, })
     }
-    if imports
-      .map(original => model_effect_imported_source(original.0, input))
-      .unwrap_or(false) {
-      continue
-    }
-    direct[direct_count] = source
-    direct_count += 1
-    scopes.push(source.scope)
   }
-  let direct = if direct_count == 0 {
-    []
-  } else {
-    direct.truncate(direct_count)
-    direct.release_unused(placeholder=direct[0])
-    direct
-  }
-  let import_relations = match imports {
-    Some((original, _)) => {
-      scopes.push(original.scope)
-      original.relations
-    }
-    None => scope_relations
-  }
-  if keyed is Some((lookup, _)) {
-    guard lookup.publication_identity is Some(identity) else {
-      return Err(Invocation(ForeignSourceObservation))
-    }
-    scopes.push(identity.scope)
-  }
-  let scope = match
-    @publication.issue_combined_acquisition_scope(
-      scopes,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      before_body~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Relation(issue))
+  if direct.is_empty() &&
+    keyed is None &&
+    imports is None &&
+    scope_imports.is_empty() {
+    return Err(Relation(@publication.WrongScope))
   }
   if saved_scope is Some(saved) &&
     !saved_model_imported_scope_matches(compiled, call_scope, saved) {
@@ -492,16 +627,11 @@ fn issue_original_model_acquisition(
     return Err(Invocation(ForeignResultImport))
   }
   Ok({
-    compiled,
-    call_scope,
-    model,
-    invocation,
+    observations,
     direct,
     keyed,
-    scope,
-    retention,
-    scope_imports,
-    import_relations,
+    retained_keyed,
+    imports: imports.map(value => value.0),
   })
 }
 
@@ -524,17 +654,29 @@ pub fn client_effect_model_acquired_matches(
 pub fn client_effect_model_acquired_invocation(
   value : ClientEffectModelAcquiredEvidence,
 ) -> ClientEffectLocalInvocation {
-  value.invocation
+  value.unit.invocation
 }
 
 ///|
 /// Borrow the exact combined acquisition scope already retained by this Model
 /// Unit. Its Artifact refers to this original scope, including keyed Content
 /// and imported Sources. This neither reissues a scope nor grants access.
-pub fn client_effect_model_acquired_scope_json(
-  value : ClientEffectModelAcquiredEvidence,
-) -> String {
-  @publication.publication_contract_json(value.scope)
+pub fn ClientEffectModelUnitEvidence::scope_json(self : Self) -> String {
+  @publication.publication_contract_json(self.scope)
+}
+
+///|
+pub fn ClientEffectModelUnitEvidence::invocation(
+  self : Self,
+) -> ClientEffectLocalInvocation {
+  self.invocation
+}
+
+///|
+pub fn ClientEffectModelAcquiredEvidence::unit_evidence(
+  self : Self,
+) -> ClientEffectModelUnitEvidence {
+  self.unit
 }
 
 ///|
@@ -543,7 +685,14 @@ pub fn client_effect_model_acquired_scope_json(
 pub fn client_effect_model_acquired_direct_sources(
   value : ClientEffectModelAcquiredEvidence,
 ) -> Array[ClientEffectAcquiredEvidence] {
-  value.direct.copy()
+  value.unit.direct_sources()
+}
+
+///|
+pub fn ClientEffectModelUnitEvidence::direct_sources(
+  self : Self,
+) -> Array[ClientEffectAcquiredEvidence] {
+  self.direct.copy()
 }
 
 ///|
@@ -571,14 +720,14 @@ struct ClientEffectModelUnitResultEvidence {
 ///|
 pub fn ClientEffectModelUnitResultEvidence::acquisition(
   self : Self,
-) -> ClientEffectModelAcquiredEvidence {
-  self.unit.acquired
+) -> ClientEffectModelUnitEvidence {
+  self.unit.evidence
 }
 
 ///|
 pub fn ClientEffectModelUnitResultEvidence::current(self : Self) -> Bool {
   let unit = self.unit
-  let invocation = unit.acquired.invocation
+  let invocation = unit.evidence.invocation
   let observations = unit.observations
   if self.outputs.length() != observations.members.length() ||
     !effect_unit_export_matches_owner(
@@ -595,7 +744,6 @@ pub fn ClientEffectModelUnitResultEvidence::current(self : Self) -> Bool {
     }
   }
   observations.current() &&
-  observations.matches_original_roots(unit.acquired.call_scope) &&
   @strategy.captured_effect_model_unit_result_matches(
     self.exported,
     self.owner.graph,
@@ -801,7 +949,7 @@ fn model_result_original_export_matches(
   expected_output : @execution.CompletedOutput,
   receipt : @execution.CompletedRelationExportReceipt,
 ) -> Bool {
-  let invocation = acquired.invocation
+  let invocation = acquired.unit.invocation
   let model_task = acquired.call_scope.plan.task
   // Select using immutable identity, not a failed current observation or task
   // numbering. Preserve every old direct original; a declined direct branch
@@ -850,7 +998,7 @@ fn model_result_original_export_matches(
 
 ///|
 fn effect_model_acquired_source_relations(
-  acquired : ClientEffectModelAcquiredEvidence,
+  acquired : ClientEffectModelUnitEvidence,
 ) -> Iter[@publication.PublicationContract] {
   acquired.import_relations
   .iter()
@@ -859,26 +1007,26 @@ fn effect_model_acquired_source_relations(
 
 ///|
 fn effect_model_acquired_relations(
-  acquired : ClientEffectModelAcquiredEvidence,
+  acquired : ClientEffectModelUnitEvidence,
 ) -> Result[
   Iter[@publication.PublicationContract],
   ClientEffectLocalResultArtifactIssue,
 ] {
-  let keyed = match acquired.keyed {
-    None => Iter::empty()
-    Some((lookup, completed)) => {
-      guard model_effect_lookup_completion_current(lookup, completed) else {
-        return Err(ForeignOwner)
-      }
-      Some(completed.relation).iter()
+  for (lookup, completed) in acquired.keyed {
+    guard model_effect_lookup_completion_current(lookup, completed) else {
+      return Err(ForeignOwner)
     }
   }
-  Ok(effect_model_acquired_source_relations(acquired).concat(keyed))
+  Ok(
+    effect_model_acquired_source_relations(acquired).concat(
+      acquired.keyed.iter().map(pair => pair.1.relation),
+    ),
+  )
 }
 
 ///|
 fn effect_model_acquired_relation_cids(
-  acquired : ClientEffectModelAcquiredEvidence,
+  acquired : ClientEffectModelUnitEvidence,
 ) -> Result[Array[String], ClientEffectLocalResultArtifactIssue] {
   effect_model_acquired_relations(acquired).map(originals => {
     let cids = originals
@@ -909,11 +1057,11 @@ pub fn client_effect_model_public_result_evidence_refs(
   effect_public_result_evidence_refs(
     materials,
     inputs,
-    acquired,
+    acquired.unit,
     effect_model_acquired_relation_cids,
-    acquired.invocation,
+    acquired.unit.invocation,
     acquired.compiled,
-    acquired.scope,
+    acquired.unit.scope,
     artifact,
     result,
     invocation,
@@ -922,17 +1070,24 @@ pub fn client_effect_model_public_result_evidence_refs(
 }
 
 ///|
-pub fn client_effect_model_acquired_scope_import_bodies(
-  value : ClientEffectModelAcquiredEvidence,
+pub fn ClientEffectModelUnitEvidence::pinned_imports(
+  self : Self,
+) -> Iter[ClientEffectImportedEvidence] {
+  self.pinned_imports.iter()
+}
+
+///|
+pub fn ClientEffectModelUnitEvidence::scope_import_bodies(
+  self : Self,
 ) -> Array[(String, String, String)] {
   let bodies : Array[(String, String, String)] = []
-  for observed in value.scope_imports {
+  for observed in self.scope_imports {
     bodies.push(("result_import_observation", observed.cid, observed.wire))
   }
-  if !value.scope_imports.is_empty() {
+  if !self.scope_imports.is_empty() {
     // The scoped import body projection also supplies the independent direct
     // originals for the retained, preconsumer Model dependency closure.
-    for relation in effect_model_acquired_source_relations(value) {
+    for relation in effect_model_acquired_source_relations(self) {
       bodies.push(
         (
           "acquisition_relation",
@@ -951,7 +1106,7 @@ pub fn client_effect_model_acquired_scope_import_bodies(
 /// Future CID positions contribute only their fixed canonical width.
 pub fn client_effect_model_unit_artifact_construction_geometry(
   owner : PreparedClientEffectComputation,
-  acquired : ClientEffectModelAcquiredEvidence,
+  acquired : ClientEffectModelUnitEvidence,
   result_name : String,
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,

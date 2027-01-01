@@ -1,36 +1,61 @@
 ///|
-// Before the downstream task runs, the full Effect inventory cannot be
-// pinned. Only the already bound, checked producer ports may be borrowed.
-fn issue_restored_model_unit_evidence(
-  compiled : ClientCompiledRun,
+fn issue_scope_model_result_import_observations(
+  owner : PreparedClientEffectComputation,
   scope : ClientInferCallScope,
-  saved : ClientInferSavedCallScope,
-  model : @publication.CapturedEffectDependencyBody,
-  retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  count : Int32,
-  port : (Int32) -> (ClientEffectLocalResultArtifact, ClientEffectLocalManifest)?,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
-  ClientEffectModelAcquiredEvidence,
-  ClientEffectAcquiredEvidenceIssue,
+  Array[ClientScopeResultImportObservation],
+  ClientEffectLocalInvocationIssue,
 ] {
-  issue_saved_model_acquisition(
-    compiled,
+  let occurrence = scope.plan.occurrence
+  if !client_infer_occurrence_matches_effect(occurrence, owner) {
+    return Err(IncompleteResultImports)
+  }
+  let program = @checked.effect_program_static_checked_computation(
+    owner.candidate,
+  )
+  issue_original_scope_result_import_observations(
+    program,
     scope,
-    saved,
-    None,
-    model,
-    retention,
+    EffectScope,
     max_bytes,
     max_nodes,
     max_depth,
-    BoundPorts(count, port),
-    before_body,
-    Some(model).iter(),
+    before_body~,
   )
+}
+
+///|
+// External acquisitions and imported Results are independent inventories.
+// Use the checked consumer ports even when the producer acquired no Sources.
+fn live_model_scope_imports(
+  compiled : ClientCompiledRun,
+  scope : ClientInferCallScope,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[
+  Array[ClientScopeResultImportObservation],
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  if scope.result_inputs.is_empty() {
+    return Ok([])
+  }
+  guard compiled.compilation is Effects(allowed) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  issue_scope_model_result_import_observations(
+    allowed.compilation.owner,
+    scope,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    before_body~,
+  ).map_err(issue => ClientEffectAcquiredEvidenceIssue::Invocation(issue))
 }
 
 ///|
@@ -1637,11 +1662,21 @@ fn combined_source_unit_completed_fixture(
         prepared, unit, run, 0,
       ).unwrap()
       assert_eq(provenance.direct_inputs.length(), 2)
+      let slots = client_effect_preconsumer_direct_slots(
+        provenance,
+        combined.original.source.occurrences,
+      ).unwrap()
+      assert_eq(slots, [0, 1])
       assert_true(provenance.lookup_inputs.is_empty())
       let proof = (originals, fund) => {
-        issue_client_effect_preconsumer_unit_evidence(
-          provenance, originals, retention, 100000, 10000, 100, 100000, fund,
-        )
+        issue_completed_client_effect_unit_evidence(
+          AcquiredProducer(provenance, originals, 100000),
+          retention,
+          100000,
+          10000,
+          100,
+          fund,
+        ).map(result => result.1.unwrap())
       }
       let funded = Ref(false)
       assert_true(
@@ -2548,6 +2583,30 @@ fn combined_source_unit_completed_fixture(
             observed,
           ),
         )
+        let original = ClientEffectModelUnitMemberInput::{
+          scope,
+          sources: None,
+          inputs: Captured(None),
+        }
+        let unit_imports = collect_model_unit_result_input_originals(
+          [original, original],
+          10000,
+        ).unwrap()
+        assert_eq(unit_imports.length(), 2)
+        for index, port in unit_imports {
+          assert_true(physical_equal(port, observed[index].input))
+          assert_true(
+            port.original is Effect(actual, producer) &&
+            physical_equal(actual, artifact) &&
+            physical_equal(producer, manifest.unwrap()),
+          )
+        }
+        assert_false(
+          same_effect_model_result_input_original(
+            unit_imports[0],
+            unit_imports[1],
+          ),
+        )
         // Both import names refer to the same producer. CIDs alone cannot
         // distinguish a swapped or repeated port on the restored Read.
         let snapshot = client_infer_call_scope_snapshot(scope).unwrap()
@@ -2810,9 +2869,13 @@ fn combined_source_unit_completed_fixture(
           assert_true(
             issue_effect_model_unit_acquisition(
               original,
-              without_result,
-              Some(sources),
-              Captured(None),
+              [
+                {
+                  scope: without_result,
+                  sources: Some(sources),
+                  inputs: Captured(None),
+                },
+              ],
               retention,
               100000,
               10000,
@@ -2877,15 +2940,19 @@ fn combined_source_unit_completed_fixture(
           ) => {
             issue_effect_model_unit_acquisition(
               unit,
-              rebound,
-              None,
-              Bound(count, index => {
-                if index == 0 && bound.val {
-                  Some((artifact, offered_manifest.val))
-                } else {
-                  None
-                }
-              }),
+              [
+                {
+                  scope: rebound,
+                  sources: None,
+                  inputs: Bound(count, index => {
+                    if index == 0 && bound.val {
+                      Some((artifact, offered_manifest.val))
+                    } else {
+                      None
+                    }
+                  }),
+                },
+              ],
               retention,
               100000,
               10000,
@@ -2893,23 +2960,7 @@ fn combined_source_unit_completed_fixture(
               fund,
             )
           }
-          assert_true(acquire(0, None) is Err(Invocation(ForeignCapturedInput)))
-          assert_true(
-            issue_restored_model_unit_evidence(
-              compiled,
-              rebound,
-              saved,
-              model,
-              retention,
-              100000,
-              10000,
-              100,
-              0,
-              _ => None,
-              None,
-            )
-            is Err(Invocation(IncompleteResultImports)),
-          )
+          assert_true(acquire(0, None) is Err(Invocation(IncompleteResultImports)))
           let foreign_manifest = {
             ..producer,
             artifacts: producer.artifacts.copy(),
@@ -2948,14 +2999,14 @@ fn combined_source_unit_completed_fixture(
           assert_true(
             client_effect_model_acquired_direct_sources(restored).is_empty(),
           )
-          assert_eq(restored.invocation.cid, acquired.invocation.cid)
+          assert_eq(restored.unit.invocation.cid, acquired.unit.invocation.cid)
           assert_eq(
-            restored.scope_imports[0].wire,
-            acquired.scope_imports[0].wire,
+            restored.unit.scope_imports[0].wire,
+            acquired.unit.scope_imports[0].wire,
           )
           assert_eq(
-            @publication.publication_contract_identity(restored.scope),
-            @publication.publication_contract_identity(acquired.scope),
+            @publication.publication_contract_identity(restored.unit.scope),
+            @publication.publication_contract_identity(acquired.unit.scope),
           )
           assert_eq(
             client_infer_call_scope_snapshot(rebound).unwrap(),
@@ -2980,19 +3031,21 @@ fn combined_source_unit_completed_fixture(
         assert_true(
           client_effect_model_acquired_direct_sources(acquired).is_empty(),
         )
-        assert_eq(acquired.scope_imports.length(), 1)
-        assert_true(physical_equal(acquired.scope_imports[0].input, imported))
-        assert_eq(acquired.import_relations.length(), 1)
+        assert_eq(acquired.unit.scope_imports.length(), 1)
+        assert_true(
+          physical_equal(acquired.unit.scope_imports[0].input, imported),
+        )
+        assert_eq(acquired.unit.import_relations.length(), 1)
         assert_eq(
-          effect_model_acquired_relation_cids(acquired).unwrap().length(),
+          effect_model_acquired_relation_cids(acquired.unit).unwrap().length(),
           1,
         )
         assert_eq(
-          @publication.publication_contract_identity(acquired.scope),
+          @publication.publication_contract_identity(acquired.unit.scope),
           @publication.publication_contract_identity(artifact.scope.unwrap()),
         )
         guard @json.parse(
-            client_effect_local_invocation_json(acquired.invocation),
+            client_effect_local_invocation_json(acquired.unit.invocation),
           )
           is Object(invocation) &&
           invocation["observation_cids"] is Array(cids) else {
@@ -3001,7 +3054,7 @@ fn combined_source_unit_completed_fixture(
         assert_eq(cids.length(), 2)
         assert_true(cids.contains(Json::string(model_cid)))
         assert_true(cids.contains(Json::string(observations[0].cid)))
-        let bodies = client_effect_model_acquired_scope_import_bodies(acquired)
+        let bodies = acquired.unit.scope_import_bodies()
         assert_eq(bodies.length(), 2)
         assert_eq(bodies[0].0, "result_import_observation")
         assert_eq(bodies[0].1, observations[0].cid)
@@ -3026,11 +3079,11 @@ fn combined_source_unit_completed_fixture(
               true
             }),
           ).unwrap()
-          assert_eq(backed.invocation.cid, acquired.invocation.cid)
+          assert_eq(backed.unit.invocation.cid, acquired.unit.invocation.cid)
           assert_true(valid_shapes.val)
           assert_eq(
-            @publication.publication_contract_identity(backed.scope),
-            @publication.publication_contract_identity(acquired.scope),
+            @publication.publication_contract_identity(backed.unit.scope),
+            @publication.publication_contract_identity(acquired.unit.scope),
           )
           for
             kind in [
@@ -4248,15 +4301,19 @@ test "a completed Source Unit borrows its checked receipts before a later Source
     )
     { source, identity, original: Whole(original), logical, evidence, }
   }
-  fn admit(unit, receipts) {
+  let visited_slots = []
+  fn admit(unit, receipts : Map[Int32, ClientInferSourceReceipt]) {
     prepare_client_effect_source_unit_receipts(
       prepared,
       allowed.compilation,
       client_effect_allowed_run_admission(allowed),
       definition,
       occurrences,
-      unit,
-      receipts,
+      client_source_unit_slots(occurrences, unit)[:],
+      slot => {
+        visited_slots.push(slot)
+        receipts.get(slot)
+      },
       authority,
       policy,
       100000,
@@ -4268,10 +4325,11 @@ test "a completed Source Unit borrows its checked receipts before a later Source
   let left_live = Ref(true)
   let left = receipt(0, 0, left_live)
   let right = receipt(0, 1, Ref(true))
-  let early = admit(0, Map([(1, right), (0, left)])).unwrap()
+  let early = admit(0, Map([(1, right), (0, left)])).unwrap().unwrap()
   assert_true(physical_equal(early.source.receipts[0], left))
   assert_true(physical_equal(early.source.receipts[1], right))
   assert_false(early.source.receipts.contains(2))
+  assert_eq(visited_slots, [0, 1])
   assert_true(
     admit(0, Map([(0, left)]))
     is Err(@publication.RunEvidenceReferenceMismatch("source_coverage")),
@@ -4289,10 +4347,14 @@ test "a completed Source Unit borrows its checked receipts before a later Source
     admit(1, Map([(2, left)]))
     is Err(@publication.RunEvidenceReferenceMismatch("source_coverage")),
   )
-  let supplied = admit(1, Map([(0, left), (1, right), (2, late)])).unwrap()
+  visited_slots.clear()
+  let supplied = admit(1, Map([(0, left), (1, right), (2, late)]))
+    .unwrap()
+    .unwrap()
+  assert_eq(visited_slots, [2])
   assert_eq(supplied.source.receipts.length(), 1)
   assert_true(physical_equal(supplied.source.receipts[2], late))
   left_live.val = false
   assert_true(admit(0, Map([(0, left), (1, right)])) is Err(_))
-  assert_true(admit(1, Map([(0, left), (1, right), (2, late)])) is Ok(_))
+  assert_true(admit(1, Map([(0, left), (1, right), (2, late)])) is Ok(Some(_)))
 }

@@ -317,6 +317,14 @@ test "independent Models lend only their own checked Source receipt on live and 
   }
   let first_only = admit(models[0], { 0: left_receipt }).unwrap()
   assert_true(client_infer_composed_sources_matches(first_only, models[0]))
+  assert_true(client_infer_composed_sources_original(first_only, models[0]))
+  assert_false(client_infer_composed_sources_original(first_only, models[1]))
+  assert_false(
+    client_infer_composed_sources_original(
+      { ..first_only, inputs: Map([]), },
+      models[0],
+    ),
+  )
   assert_eq(
     client_infer_composed_named_source_observations(first_only).length(),
     1,

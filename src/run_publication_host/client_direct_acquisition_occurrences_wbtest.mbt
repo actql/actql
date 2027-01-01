@@ -164,6 +164,24 @@ test "Effect Direct input after Values supplies its original receiving port" {
   )
   let source = prepare_client_effect_source_acquisition(prepared, 1, 0).unwrap()
   let supplied = @strategy.prepare_source_inputs_dag(graph, [source]).unwrap()
+  assert_false(@strategy.source_inputs_dag_matches_original(graph, graph))
+  assert_true(@strategy.graph_matches_original_source_view(graph, graph))
+  assert_true(@strategy.graph_matches_original_source_view(supplied, graph))
+  let foreign = prepare_client_effect_computation(
+    Unsubmitted,
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    limits,
+  ).unwrap()
+  assert_false(
+    @strategy.graph_matches_original_source_view(
+      supplied,
+      client_effect_program_view(foreign).graph,
+    ),
+  )
   assert_true(@strategy.source_inputs_dag_matches_original(supplied, graph))
   assert_true(@strategy.graph_ordered_inputs_complete(supplied))
   assert_false(supplied.is_capture_task(1))
@@ -192,7 +210,7 @@ test "Effect Direct input after Values supplies its original receiving port" {
     .unwrap()
     .bind()
     .unwrap()
-  assert_true(bound.source_receipt_requires_body(0) is Ok(true))
+  assert_true(bound.source_receipt_requires_body(0) is Ok(false))
   assert_true(@strategy.source_inputs_dag_matches_original(bound, graph))
   assert_true(@strategy.graph_ordered_inputs_complete(bound))
   assert_eq(bound.supplied_slots_count(), 1)

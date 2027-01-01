@@ -16,12 +16,14 @@ pub fn client_effect_imported_result_evidence_refs(
   ClientEffectLocalResultArtifactIssue,
 ] {
   let owner = materials.prepared
-  if !physical_equal(imported.owner, owner) ||
-    !effect_result_import_custody_matches(
-      imported.custody,
-      EffectInputs(inputs),
-      owner,
-    ) ||
+  let custody = match imported.custody {
+    EffectInputs(_) => EffectInputs(inputs)
+    AcquiredUnit(unit) if @strategy.captured_effect_local_unit_inputs_match_inputs(
+        unit, inputs,
+      ) => imported.custody
+    _ => return Err(ForeignOwner)
+  }
+  if !client_effect_imported_evidence_current(imported, owner, custody) ||
     !physical_equal(materials.compilation, materials.allowed.compilation) ||
     !physical_equal(materials.compilation.owner, owner) ||
     !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) {
@@ -69,20 +71,29 @@ pub fn client_effect_imported_result_evidence_refs(
     Err(issue) => return Err(Context(issue))
   }
   for observed in imported.observations {
-    if !@strategy.captured_effect_result_import_matches(
-        observed.captured,
-        inputs,
-        imported.invocation.unit,
-        @strategy.captured_effect_result_import_producer(observed.captured),
-      ) {
+    if !client_effect_local_artifact_matches_inputs(observed.artifact, inputs) {
       return Err(ForeignOwner)
     }
     if client_effect_local_artifact_run_definition_cid(observed.artifact) !=
       Some(@publication.publication_contract_identity(materials.run_definition)) {
       return Err(ForeignRun)
     }
-    // A valid Invocation of the same Template can still refresh the captured
-    // observation. Public evidence must use the producer's original Invocation.
+    if custody is AcquiredUnit(_) {
+      match
+        bind_client_effect_unit_artifact_run_context(
+          owner,
+          inputs,
+          observed.artifact,
+          admission,
+          materials.run_definition,
+          invocation,
+          observation,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    // The checked producer must belong to the actual published Run.
     if client_effect_local_artifact_run_invocation_cid(observed.artifact) !=
       Some(@publication.publication_contract_identity(invocation)) {
       return Err(ForeignInvocation)

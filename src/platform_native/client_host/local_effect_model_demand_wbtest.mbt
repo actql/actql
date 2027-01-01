@@ -3,6 +3,7 @@ fn file_model_program(
   count : Int32,
   kind : @local.ClientRequestComputationKind,
   graph_rows~ : Bool = false,
+  file_source_count~ : Int32 = 0,
 ) -> (@checked.CheckEnvironment, String) raise {
   let task =
     #|{"authored_model_selector":"fixture-risk-model","connector_id":"models/fixture","contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","data_handling":{"accepted_classifications":["public","internal"],"allowed_regions":["fixture-region"],"contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retention":"none","training_use":"forbidden"},"generation_config":{"max_output_tokens":32,"seed_requested":-7,"temperature":0,"top_p":1},"input_contract":{"additional_properties":false,"fields":{"text":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"input_schema_cid":"sha256:57887e29c270383ae1e005ba3476a81c8b0012a8b566db860c75abba9c786dd7","max_items":2,"output_contract":{"additional_properties":false,"fields":{"reason":{"nullable":true,"type":"string"},"risk":{"nullable":false,"type":"string"}},"nullable":false,"type":"object"},"output_schema_cid":"sha256:d67003c78c0eb8b7ab0499bbed57bc8d5895c43ed0b3ce27755b656a65fd49f3","prompt_template_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retrieval_policy":"none","schema":"actql.model_task/0.1","streaming":false,"task_id":"model-task:risk-score.v1","task_kind":"structured_generate","tool_policy":"none","version":"1"}
@@ -45,6 +46,51 @@ fn file_model_program(
       fail("Graph fixture identity")
     }
     @host.admit_local_relation_check_environment(graph_wire, cid, graph=true).unwrap()
+  } else if file_source_count > 0 {
+    let resources = ["first", "second", "third", "later"][:file_source_count]
+    let declared = @rows.generate_row_declaration(
+      "effect-input",
+      "effect-input",
+      "effect-input/0.1",
+      resources
+      .to_owned()
+      .map(resource => {
+        resource,
+        resource_kind: "record",
+        fields: [{ name: "id", value_type: "string", nullable: false, }],
+      }),
+      {
+        max_bytes: 1000000,
+        max_nodes: 100000,
+        max_depth: 100,
+        max_views: 4,
+        max_fields: 1,
+      },
+    ).unwrap()
+    guard fields["connector_manifest"] is Object(manifest) &&
+      manifest["connectors"] is Array(connectors) &&
+      fields["connector_catalogs"] is Array(catalogs) else {
+      fail("Expected both installed Effect and Source connectors")
+    }
+    let entries = connectors.map(value => value.stringify())
+    entries.push(declared.manifest_entry)
+    manifest["connectors"] = source_policy_members(entries)
+    let original_catalogs = catalogs.map(value => value.stringify())
+    original_catalogs.push(declared.catalog)
+    fields["connector_catalogs"] = source_policy_members(original_catalogs)
+    let (schemas, capabilities) = @rows.row_declaration_evidence_members(
+      declared,
+    )
+    fields["contract_registry"] = source_policy_members(declared.contracts)
+    fields["source_views"] = source_policy_members(declared.view_bodies)
+    fields["schema_snapshots"] = source_policy_members(schemas)
+    fields["connector_capabilities"] = source_policy_members(capabilities)
+    let source_wire = runtime_operator_fixture(fixture.stringify())
+    guard @json.parse(source_wire) is Object(source_fields) &&
+      source_fields.get("evidence_bundle_cid") is Some(String(cid)) else {
+      fail("File Source fixture identity")
+    }
+    @host.admit_local_relation_check_environment(source_wire, cid).unwrap()
   } else {
     @host.admit_local_relation_check_environment(wire, selected).unwrap()
   }
@@ -57,6 +103,13 @@ fn file_model_program(
       #|{"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"seeds","key":["seed_key"],"labels":[{"name":"Person","properties":{"mode":"no_properties"}}]}],"edges":[]},"as":"g"},
       #|{"from":"g","node_rows":true,"as":"nodes"},
       #|{"select":[{"id":"seed_key"}],"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}}
+    )
+  } else if file_source_count > 0 {
+    (
+      #|{"id":"input","inputs":{"a":{"connector":"effect-input","resource":"first"},"b":{"connector":"effect-input","resource":"second"},"c":{"connector":"effect-input","resource":"third"}},"steps":[
+      #|{"from":"a","as":"pairs","join":{"kind":"inner","with":"b","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},
+      #|{"from":"pairs","as":"items","join":{"kind":"inner","with":"c","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}}],
+      #|"results":{"rows":{"from":"items","fields":["id"]}}}
     )
   } else {
     (
@@ -72,8 +125,25 @@ fn file_model_program(
     stages.push(authored)
     final_model = stage
   }
+  let (later_input, final_projection) = if file_source_count == 4 {
+    (
+      (
+        #|,"later":{"connector":"effect-input","resource":"later"}
+      ),
+      (
+        #|{"from":"rows","as":"selected","join":{"kind":"inner","with":"later","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}}
+      ),
+    )
+  } else {
+    (
+      "",
+      (
+        #|{"select":["id"],"as":"selected"}
+      ),
+    )
+  }
   let terminal =
-    $|{"id":"save","inputs":{"rows":{"result":{"stage":"\{final_model}","result":"rows"}}},"steps":[{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}},"effects":{"save":{"update":{"from":{"result":"out"},"id":"id","set":{"Name":{"field":"id"}},"mapping":"mapping:crm.account.v1","target":"connector://crm/account"}}}}
+    $|{"id":"save","inputs":{"rows":{"result":{"stage":"\{final_model}","result":"rows"}}\{later_input}},"steps":[\{final_projection}],"results":{"out":{"from":"selected","fields":["id"]}},"effects":{"save":{"update":{"from":{"result":"out"},"id":"id","set":{"Name":{"field":"id"}},"mapping":"mapping:crm.account.v1","target":"connector://crm/account"}}}}
   if kind == @local.Effect {
     stages.push(terminal)
   }
@@ -92,11 +162,13 @@ fn file_model_program(
 fn native_file_effect_model_demand_fixture(
   count : Int32,
   graph_rows~ : Bool = false,
+  file_source_count~ : Int32 = 0,
 ) -> (NativeLocalEffectCompilation, Ref[Int32]) raise {
   let (environment, input) = file_model_program(
     count,
     @local.Effect,
     graph_rows~,
+    file_source_count~,
   )
   let intent = @host.prepare_client_submitted_intent(input, 65536, 65536, 64).unwrap()
   let standard = @host.client_standard_effect_computation_limits()
@@ -509,6 +581,115 @@ test "File Effect keeps its target page and quotes the original Result wire" {
   assert_eq(encode(wide, file_wire).unwrap().length(), 500001)
   assert_true(encode(wide, model_wire) is Err(@encode.OutputLimit))
   assert_eq(sends.val, 0)
+}
+
+///|
+test "Each File Effect Model claims its own Read with a later Source excluded" {
+  for file_source_count in [3, 4] {
+    let (original, calls) = native_file_effect_model_demand_fixture(
+      2,
+      file_source_count~,
+    )
+    let compiled = original.model_compiled.unwrap()
+    let models = original._retained_models
+    let graphs = @host.client_compiled_run_infers(compiled)
+    assert_eq(
+      @host.client_effect_direct_acquisition_count(
+        original.materials.prepared,
+        @host.client_standard_effect_computation_limits().effects.max_work,
+      ).unwrap(),
+      file_source_count,
+    )
+    let controls = model_effect_read_controls(3).unwrap()
+    let extents = models.mapi((index, model) => {
+      let slots = @host.client_infer_required_direct_source_slots(
+        model.graph.occurrence,
+      ).unwrap()
+      assert_eq(slots, [0, 1, 2])
+      let limits = model._retained_limits
+      let expected = (
+        limits.mapping.logical.max_live_value_bytes + controls,
+        limits.identity.wire.max_bytes.to_int64() + controls,
+      )
+      let component = original
+        .prepare_file_model_component(
+          compiled,
+          model,
+          include_suffix=index == 0,
+        )
+        .unwrap()
+      assert_eq(@local.installed_effect_model_read_window(component), [
+        expected.0,
+        expected.1,
+      ])
+      expected
+    })
+    assert_eq(extents.length(), 2)
+    let complete = @local.installed_effect_model_read_window(
+      original.prepare_file_model_demand().unwrap(),
+    )
+    assert_eq(complete, [
+      extents[0].0 + extents[1].0,
+      extents[0].1 + extents[1].1,
+    ])
+    let ledger = @resources.create_ledger({
+      planning_work: 10,
+      attempts: 1,
+      holdings: 1,
+      transfer_bytes: 0L,
+      retained_bytes: 3L + complete[0],
+      execution_bytes: 2L + complete[1],
+    }).unwrap()
+    let bootstrap = @resources.reserve_capacity(ledger, 3L, 2L).unwrap()
+    let identity = @resources.begin_original_ledger_inventory(
+      ledger, bootstrap, 8, 1, 0,
+    ).unwrap()
+    let scopes = @host.bind_client_effect_model_read_scopes(
+      original.allowed.compilation,
+      compiled,
+      original.definition,
+      ledger,
+      identity,
+      extents.map(extent => extent.0),
+      extents.map(extent => extent.1),
+    ).unwrap()
+    assert_eq(scopes.length(), 2)
+    for index, scope in scopes {
+      let (retained, execution) = extents[index]
+      let (read, _) = @host.prepare_claimed_client_model_read(
+        scope,
+        compiled,
+        original.definition,
+        graphs[index],
+        retained,
+        execution,
+        _ => (),
+      ).unwrap()
+      @host.settle_client_model_read(read, true).unwrap()
+    }
+    for index, scope in scopes {
+      assert_eq(
+        @host.finish_client_model_read_scope(
+          scope,
+          compiled,
+          original.definition,
+          graphs[index],
+          true,
+        ).unwrap(),
+        index == scopes.length() - 1,
+      )
+    }
+    let returned = @resources.ledger_usage(ledger)
+    assert_eq(
+      (
+        returned.live_reservations,
+        returned.reserved_retention_bytes,
+        returned.reserved_execution_bytes,
+      ),
+      (0, 0L, 0L),
+    )
+    assert_eq(calls.val, 0)
+  }
 }
 
 ///|

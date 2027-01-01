@@ -449,6 +449,31 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
 }
 
 ///|
+// The decoder and its funding use the same entered Read as the Run lookup.
+fn NativeClientRelationFileWork::verify_file_source_receipts_in_original_read(
+  self : Self,
+  work : NativeClientMockModelWork,
+  required : @set.Set[@strategy_view.SourceOccurrenceAddress],
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  guard physical_equal(work.capture, self.access.base.operation.receiver.capture) else {
+    return Err(FileWorkSourceBinding)
+  }
+  let checked = self.access.base.with_run_lookup_in_original_read(run => {
+    match run {
+      Retained(record) =>
+        Some(work.verify_original_source_receipts(record, required))
+      _ => None
+    }
+  }, source=self.access.source)
+  match checked {
+    Ok(Some(Ok(_))) => Ok(())
+    Ok(Some(Err(issue))) => Err(Journal(issue))
+    Ok(None) => Err(NeedsOriginalReconciliation)
+    Err(issue) => Err(OriginalOperation(issue))
+  }
+}
+
+///|
 // The scheduler has supplied this Task's inputs. Admit only its own checked
 // Source closure, against the same durable receipt proof as settlement.
 fn NativeClientRelationFileWork::bind_file_model_source_receipts(
@@ -468,14 +493,9 @@ fn NativeClientRelationFileWork::bind_file_model_source_receipts(
     else {
     return Err(FileWorkSourceBinding)
   }
-  let record = match self.access.lookup() {
-    Ok(Retained(record)) => record
-    Ok(_) => return Err(NeedsOriginalReconciliation)
-    Err(issue) => return Err(OriginalOperation(issue))
-  }
-  match work.verify_original_model_source_receipts(record) {
+  match self.verify_file_source_receipts_in_original_read(work, required) {
     Ok(_) => ()
-    Err(issue) => return Err(Journal(issue))
+    Err(issue) => return Err(issue)
   }
   if required.is_empty() {
     return if reads.retain_file_model_sources(index, None) {
@@ -561,16 +581,11 @@ fn NativeClientRelationFileWork::completed_model_observation_sources(
     physical_equal(self.definition, leader.definition) else {
     return Err(FileWorkSourceBinding)
   }
-  let record = match self.access.lookup() {
-    Ok(Retained(record)) => record
-    Ok(_) => return Err(NeedsOriginalReconciliation)
-    Err(issue) => return Err(OriginalOperation(issue))
-  }
   let graph = @strategy.captured_dag_graph(run)
   let required = @set.Set(graph.source_occurrence_addresses().collect())
-  match leader.verify_original_source_receipts(record, required) {
+  match self.verify_file_source_receipts_in_original_read(leader, required) {
     Ok(_) => ()
-    Err(issue) => return Err(Journal(issue))
+    Err(issue) => return Err(issue)
   }
   let sources : Array[@publication.ModelSourceObservation] = Array(capacity=required.length())
   for slot in 0..<evidence.receipts.length() {

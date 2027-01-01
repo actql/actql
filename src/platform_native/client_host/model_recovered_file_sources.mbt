@@ -1378,31 +1378,55 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   match opened {
     Ok(work) => Ok(CompletedOriginalWholeModelFiles(work, generations))
     Err(failure) => {
-      if failure.failed_acquisition is Some(stopped) &&
-        capture_returned_work_model_scopes(
-          stopped.start,
-          works,
-          operation.receiver.capture,
-          publisher.definition,
+      let settled_terminal = if reads.file_children_closed() is Some(false) &&
+        failure.model_start is Some(start) {
+        operation.select_settled_file_model_terminal(
+          works, start, publisher, reference,
         )
-        is Some(scopes) {
-        self.retain_source_failure(
-          operation,
-          failure,
-          publisher,
-          reference,
-          reads.compiled,
-          clock,
-          retain_stage,
-          // The failed Work's cleanup returns these exact Reads before
-          // retiring its managed Run, including after checkpoint resume.
-          model_reads=Some(reads),
-          returned_models=Some(scopes),
-        )
-        return if stopped.exit is ObserveSourceCancellation {
-          Err(failure.issue())
-        } else {
-          Ok(DeferredOriginalFileSourceRefusal(failure.issue()))
+      } else {
+        None
+      }
+      if failure.failed_acquisition is Some(stopped) {
+        // Preserve the original settlement before either Work returns. A
+        // generic driver failure must not replace its authenticated reason.
+        let terminal = match (stopped.exit, settled_terminal) {
+          (
+            ReturnedSourceFailure(
+              ConfirmedWorkFailure,
+              None,
+              Some(UnpublishedValues(_) | UnclassifiedValuesFailure),
+            ),
+            Some(model),
+          ) => Some(ObserveModelStop(model))
+          _ =>
+            capture_returned_work_model_scopes(
+              stopped.start,
+              works,
+              operation.receiver.capture,
+              publisher.definition,
+            ).map(scopes => ObserveSourceStop(Some(scopes)))
+        }
+        if terminal is Some(terminal) {
+          self.retain_source_failure(
+            operation,
+            failure,
+            publisher,
+            reference,
+            reads.compiled,
+            clock,
+            retain_stage,
+            // The failed Work's cleanup returns these exact Reads before
+            // retiring its managed Run, including after checkpoint resume.
+            model_reads=Some(reads),
+            terminal~,
+          )
+          return match terminal {
+            ObserveModelStop(_) => Ok(DeferredOriginalModelRefusal)
+            ObserveSourceStop(_) if stopped.exit is ObserveSourceCancellation =>
+              Err(failure.issue())
+            ObserveSourceStop(_) =>
+              Ok(DeferredOriginalFileSourceRefusal(failure.issue()))
+          }
         }
       }
       if failure.issue() is LocalExecution(Fenced) &&
@@ -1509,15 +1533,8 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               ) {
               return Ok(DeferredOriginalModelRefusal)
             }
-            let (_, settled) = unsettled_model_owner(works, work => {
-              work.terminal_evidence() is Some(SettledFailure(_))
-            })
-            if failure.model_start is Some(start) &&
-              settled is Some(work) &&
-              works.iter().all(work => !work.has_unsettled_entered_call()) &&
-              operation.defer_settled_http_failure(
-                work, start, publisher, reference,
-              ) {
+            if settled_terminal is Some(terminal) &&
+              operation.defer_file_model_terminal(terminal) {
               return Ok(DeferredOriginalModelRefusal)
             }
             for work in works {
