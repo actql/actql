@@ -1069,30 +1069,57 @@ fn[T, Issue] NativeLocalStoreOperation::observe_original_model_status(
   observe : (NativeLocalJournalCapture) -> Result[T, Issue],
   map_issue : (NativeLocalStoreOperationIssue) -> Issue,
 ) -> Result[T, Issue] {
-  self
-  .with_original_work_read(
-    observe,
-    capture => {
-      let current = capture
-        .suspend_original_read_for_preparation()
-        .bind(_ => {
-          guard capture.opening is JournalAcquired(host) &&
-            capture.original_resources is Some(resources) else {
-            return Err(OriginalResourceScopePending)
-          }
-          // A reopened SDK must verify current adopted originals before use.
-          resources.check_journal_current(host)
-        })
-        .bind(_ => capture.resume_original_read_after_preparation())
-      current.map_err(issue => {
-        if capture.read_operation_issue is None {
-          capture.read_operation_issue = Some(issue)
+  let check_current = fn(capture : NativeLocalJournalCapture) {
+    capture
+    .suspend_original_read_for_preparation()
+    .bind(_ => {
+      guard capture.opening is JournalAcquired(host) &&
+        capture.original_resources is Some(resources) else {
+        return Err(OriginalResourceScopePending)
+      }
+      // A reopened SDK must verify current adopted originals before use.
+      resources.check_journal_current(host)
+    })
+    .bind(_ => capture.resume_original_read_after_preparation())
+    .map_err(issue => {
+      if capture.read_operation_issue is None {
+        capture.read_operation_issue = Some(issue)
+      }
+      StoreOperationCapture(issue)
+    })
+  }
+  let receiver = self.receiver
+  let capture = receiver.capture
+  // Settled recovery can read its saved Source evidence before entering the
+  // business scope. Its Store must still be bound to this exact Read.
+  if receiver.original is Some(original) &&
+    receiver.holds_original_work_read(original) {
+    let available = receiver
+      .originals(receiver.library, false)
+      .bind(_ => self.sqlite_original())
+      .bind(_ => {
+        guard capture.read_operation.is_entered() &&
+          self.journal_route_is_bound() &&
+          receiver.primary is None else {
+          return Err(StoreOperationUnavailable)
         }
-        StoreOperationCapture(issue)
+        self
+        .pending_scope()
+        .bind(pending => {
+          if pending {
+            Err(StoreOperationUnavailable)
+          } else {
+            Ok(())
+          }
+        })
       })
-    },
-    () => (),
-  )
+    return available
+      .bind(_ => check_current(capture))
+      .map_err(map_issue)
+      .bind(_ => observe(capture))
+  }
+  self
+  .with_original_work_read(observe, check_current, () => ())
   .map_err(map_issue)
   .bind(pair => {
     let (result, entered) = pair

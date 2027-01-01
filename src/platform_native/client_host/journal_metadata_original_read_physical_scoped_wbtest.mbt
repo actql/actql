@@ -997,7 +997,24 @@ fn native_business_journal_loan_case(
     operation.begin_captured_journal_read().unwrap() |> ignore
     assert_true(operation.begin_captured_journal_read() is Err(_))
     assert_eq(read_adoption().unwrap().body, loaded.body)
+    let model_observations = Ref(0)
+    let observe_model = () => {
+      operation.observe_original_model_status(
+        current => {
+          guard physical_equal(current, capture) else {
+            return Err(StoreOperationForeignOriginal)
+          }
+          model_observations.val += 1
+          read_adoption()
+          .map(row => row.body)
+          .map_err(issue => StoreOperationCapture(issue))
+        },
+        issue => issue,
+      )
+    }
     assert_true(operation.pending_scope().unwrap())
+    assert_true(observe_model() is Err(StoreOperationUnavailable))
+    assert_eq(model_observations.val, 0)
     operation.finish_captured_journal_read().unwrap()
     assert_false(operation.pending_scope().unwrap())
     assert_true(operation.finish_captured_journal_read() is Err(_))
@@ -1026,6 +1043,11 @@ fn native_business_journal_loan_case(
     }
     operation.with_original_file_delivery_read(write_on_original).unwrap()
     assert_false(bridge.pending_scope().unwrap())
+    assert_true(
+      arena.observe_domain_retained_execution_scope(execution)
+      is Ok(@resources.RetainedReadEntered),
+    )
+    assert_eq(observe_model().unwrap(), loaded.body)
     assert_true(
       arena.observe_domain_retained_execution_scope(execution)
       is Ok(@resources.RetainedReadEntered),
@@ -1086,6 +1108,13 @@ fn native_business_journal_loan_case(
       operation.receiver.source_control = None
     }
     operation.return_business_to_original_read().unwrap()
+    assert_eq(observe_model().unwrap(), loaded.body)
+    assert_eq(model_observations.val, 2)
+    assert_false(operation.pending_scope().unwrap())
+    assert_true(
+      arena.observe_domain_retained_execution_scope(execution)
+      is Ok(@resources.RetainedReadUnentered),
+    )
     if check_scope_reuse {
       let result = capture.with_current_adoption_material_in_original_read((
         _,
