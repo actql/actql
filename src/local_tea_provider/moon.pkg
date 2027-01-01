@@ -7,6 +7,7 @@ import {
   "actql/actql/connector_sdk" @connector,
   "actql/actql/connectors/local",
   "actql/actql/execution_relation" @execution,
+  "actql/actql/event_typing" @event,
   "actql/actql/local_bridge" @bridge,
   "actql/actql/local_tea" @tea,
   "actql/actql/lowering_relation" @lower,

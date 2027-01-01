@@ -10,15 +10,24 @@ priv enum Phase {
 }
 
 ///|
+priv enum EventsTask {
+  BuildEvents
+  LabelWatermark
+  DeduplicateEvents
+  WindowEvents
+  SessionEvents
+  SessionRows
+  ExportEvents
+}
+
+///|
 priv struct Execution {
   generated : @execution.GeneratedSequence
   sequence : @lower.PreparedSequence
   inputs : Array[@execution.ProducerRead]
   carrier_input : @lifecycle.ProducerView?
-  relation_output : Bool
-  row_step : Int32
-  event_step : Int32
-  projection_step : Int32?
+  task : EventsTask
+  step : Int32
   control : @bounded.Control
   limits : @storage.Limits
   storage_bytes : Int64
@@ -26,12 +35,10 @@ priv struct Execution {
   max_value_bytes : Int32
   mut phase : Phase
   mut rows : @bridge.RowsToEventsExecution?
-  mut row_events : @records.Completed?
   mut watermark : @tea.WatermarkExecution?
   mut dedupe : @tea.DedupeExecution?
   mut window : @tea.EventWindowExecution?
   mut session : @tea.SessionExecution?
-  mut watermarked : @records.Completed?
   mut projection : @bridge.EventsToRowsExecution?
   mut stage_progress : Int64
   mut stage_work : Int64
@@ -54,62 +61,41 @@ fn fail_execution(
 }
 
 ///|
-fn accepts(sequence : @execution.GeneratedSequence) -> Bool {
-  let owner = @execution.generated_sequence_owner(sequence)
-  let count = @execution.generated_sequence_step_count(sequence)
-  if count != 1 && count != 3 {
-    return false
+fn checked_events_task(
+  sequence : @execution.GeneratedSequence,
+) -> (Int32, EventsTask)? {
+  let prepared = @lower.bound_preparation(
+    @execution.generated_sequence_owner(sequence),
+  )
+  guard @execution.generated_sequence_step_count(sequence) == 1 &&
+    @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
+    @lower.node_at(prepared, step) is Some(node) else {
+    return None
   }
-  let index = Ref(0)
-  let accepted = @execution.generated_sequence_all_steps(sequence, fn(step) {
-    let current = index.val
-    index.val += 1
-    guard @execution.generated_sequence_step_index_at(sequence, current)
-      is Some(actual) else {
-      return false
-    }
-    guard @lower.node_at(@lower.bound_preparation(owner), actual) is Some(node) else {
-      return false
-    }
-    match (current, step) {
-      (0, @lower.EventStep(_)) =>
-        @lower.operation(node) == "BRIDGE.rows.to_events" ||
-        (
-          count == 1 &&
-          (
-            @lower.operation(node) == "TEA.watermark.label" ||
-            @lower.operation(node) == "TEA.dedupe" ||
-            @lower.operation(node) == "TEA.window.session_assign"
-          )
-        )
-      (0, @lower.WindowStep(window)) if count == 1 =>
-        @lower.window_preserves_events(window) &&
-        (
-          @lower.operation(node) == "TEA.window.fixed_label" ||
-          @lower.operation(node) == "TEA.window.sliding_assign"
-        )
-      (0, @lower.CarrierProjectionStep(projection)) if count == 1 =>
-        @lower.operation(node) == "BRIDGE.events.to_rows" &&
-        @lower.carrier_projection_operation(projection) ==
-        @carrier_projection.Events
-      (1, @lower.EventStep(_)) =>
-        @lower.operation(node) == "TEA.watermark.label" ||
-        @lower.operation(node) == "TEA.dedupe" ||
-        @lower.operation(node) == "TEA.window.session_assign"
-      (1, @lower.WindowStep(window)) =>
-        @lower.window_preserves_events(window) &&
-        (
-          @lower.operation(node) == "TEA.window.fixed_label" ||
-          @lower.operation(node) == "TEA.window.sliding_assign"
-        )
-      (2, @lower.CarrierProjectionStep(projection)) =>
-        @lower.operation(node) == "BRIDGE.events.to_rows" &&
-        @lower.carrier_projection_operation(projection) ==
-        @carrier_projection.Events
-      _ => false
-    }
-  })
-  accepted && index.val == count
+  let placement = @lower.node_managed_operation(node).placement
+  let task = match @lower.payload(node) {
+    @lower.EventValue(event) =>
+      match @event.options(event) {
+        @event.ToEvents if placement is CarrierOperation => BuildEvents
+        @event.Watermark(_, _) if placement is CarrierOperation =>
+          LabelWatermark
+        @event.Dedupe(_) if placement is CarrierOperation => DeduplicateEvents
+        @event.Session(_) =>
+          match placement {
+            CarrierOperation => SessionEvents
+            FamilyRelationInterval => SessionRows
+            _ => return None
+          }
+        _ => return None
+      }
+    @lower.RowWindow(_) if placement is CarrierOperation &&
+      @carrier.kind(@lower.node_output_carrier(node)) is EventsKind =>
+      WindowEvents
+    @lower.CarrierProjection(projection) if placement is CarrierOperation &&
+      @carrier_projection.operation(projection) is Events => ExportEvents
+    _ => return None
+  }
+  Some((step, task))
 }
 
 ///|
@@ -189,11 +175,31 @@ fn terminal_poll(
 }
 
 ///|
-fn discard(value : @records.Completed?) -> Bool {
-  match value {
-    Some(output) => @records.discard_completed(output)
-    None => false
+fn complete_events(
+  value : Execution,
+  output : @records.Completed,
+  progress : Int64,
+  work : Int64,
+) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
+  guard delta(progress, value.stage_progress) is Some(progress_delta) &&
+    delta(work, value.stage_work) is Some(work_delta) else {
+    @records.discard_completed(output) |> ignore
+    return fail_execution(value)
   }
+  let material = match @records.completed_material(output) {
+    Ok(material) => material
+    Err(_) => {
+      @records.discard_completed(output) |> ignore
+      return fail_execution(value)
+    }
+  }
+  value.terminal = true
+  value.phase = Terminal
+  Ok(
+    @local.managed_provider_carrier_complete(
+      material, progress_delta, work_delta,
+    ),
+  )
 }
 
 ///|
@@ -212,7 +218,7 @@ fn advance_execution(
           @bridge.start_rows_to_events(
             value.control,
             value.sequence,
-            value.row_step,
+            value.step,
             value.inputs[0],
             value.limits,
             value.storage_bytes,
@@ -235,37 +241,8 @@ fn advance_execution(
             }
             return Ok(poll)
           }
-          Ok(@bridge.Complete(output, progress~, work~)) => {
-            guard delta(progress, value.stage_progress) is Some(progress_delta) &&
-              delta(work, value.stage_work) is Some(work_delta) else {
-              return fail_execution(value)
-            }
-            if @execution.generated_sequence_step_count(value.generated) == 1 {
-              let material = match @records.completed_material(output) {
-                Ok(value) => value
-                Err(_) => {
-                  @records.discard_completed(output) |> ignore
-                  return fail_execution(value)
-                }
-              }
-              value.terminal = true
-              value.phase = Terminal
-              return Ok(
-                @local.managed_provider_carrier_complete(
-                  material, progress_delta, work_delta,
-                ),
-              )
-            }
-            guard continue_poll(value, progress, work) is Some(poll) else {
-              @records.discard_completed(output) |> ignore
-              return fail_execution(value)
-            }
-            value.row_events = Some(output)
-            value.phase = StartWatermark
-            if poll is @local.Continue(work=work_delta, ..) && work_delta > 0L {
-              return Ok(poll)
-            }
-          }
+          Ok(@bridge.Complete(output, progress~, work~)) =>
+            return complete_events(value, output, progress, work)
           Ok(@bridge.Failed(_, progress~, work~)) => {
             guard terminal_poll(value, progress, work, false) is Some(poll) else {
               return fail_execution(value)
@@ -281,172 +258,93 @@ fn advance_execution(
         }
       }
       StartWatermark => {
-        let input = match value.row_events {
-          Some(output) =>
+        match value.task {
+          LabelWatermark => {
+            guard value.carrier_input is Some(view) else {
+              return fail_execution(value)
+            }
             match
-              @records.prepare_step_read(
-                @execution.generated_sequence_owner(value.generated),
-                value.event_step,
-                0,
-                output,
+              @tea.start_watermark_view(
+                value.control,
+                value.sequence,
+                value.step,
+                view,
+                value.limits,
+                value.storage_bytes,
+                fn() { true },
               ) {
-              Ok(read) => Some(read)
+              Ok(execution) => value.watermark = Some(execution)
               Err(_) => return fail_execution(value)
             }
-          None => None
-        }
-        guard @lower.node_at(
-            @lower.bound_preparation(
-              @execution.generated_sequence_owner(value.generated),
-            ),
-            value.event_step,
-          )
-          is Some(node) else {
-          return fail_execution(value)
-        }
-        match @lower.operation(node) {
-          "TEA.watermark.label" =>
-            match (input, value.carrier_input) {
-              (Some(input), _) =>
-                match
-                  @tea.start_watermark(
-                    value.control,
-                    value.sequence,
-                    value.event_step,
-                    input,
-                    value.limits,
-                    value.storage_bytes,
-                    fn() { true },
-                  ) {
-                  Ok(execution) => value.watermark = Some(execution)
-                  Err(_) => return fail_execution(value)
-                }
-              (None, Some(view)) =>
-                match
-                  @tea.start_watermark_view(
-                    value.control,
-                    value.sequence,
-                    value.event_step,
-                    view,
-                    value.limits,
-                    value.storage_bytes,
-                    fn() { true },
-                  ) {
-                  Ok(execution) => value.watermark = Some(execution)
-                  Err(_) => return fail_execution(value)
-                }
-              _ => return fail_execution(value)
+          }
+          DeduplicateEvents => {
+            guard value.carrier_input is Some(view) else {
+              return fail_execution(value)
             }
-          "TEA.dedupe" =>
-            match (input, value.carrier_input) {
-              (Some(read), _) =>
-                match
-                  @tea.start_dedupe(
-                    value.control,
-                    value.sequence,
-                    value.event_step,
-                    read,
-                    value.limits,
-                    value.storage_bytes,
-                    fn() { true },
-                  ) {
-                  Ok(execution) => value.dedupe = Some(execution)
-                  Err(_) => return fail_execution(value)
-                }
-              (None, Some(view)) =>
-                match
-                  @tea.start_dedupe_view(
-                    value.control,
-                    value.sequence,
-                    value.event_step,
-                    view,
-                    value.limits,
-                    value.storage_bytes,
-                    fn() { true },
-                  ) {
-                  Ok(execution) => value.dedupe = Some(execution)
-                  Err(_) => return fail_execution(value)
-                }
-              _ => return fail_execution(value)
+            match
+              @tea.start_dedupe_view(
+                value.control,
+                value.sequence,
+                value.step,
+                view,
+                value.limits,
+                value.storage_bytes,
+                fn() { true },
+              ) {
+              Ok(execution) => value.dedupe = Some(execution)
+              Err(_) => return fail_execution(value)
             }
-          "TEA.window.session_assign" => {
-            let started = match (input, value.carrier_input) {
-              (Some(input), _) =>
-                @tea.start_session(
-                  value.control,
-                  value.sequence,
-                  value.event_step,
-                  input,
-                  value.limits,
-                  value.storage_bytes,
-                  fn() { true },
-                )
-              (None, Some(input)) =>
+          }
+          SessionEvents | SessionRows => {
+            let started = match value.carrier_input {
+              Some(view) =>
                 @tea.start_session_view(
                   value.control,
                   value.sequence,
-                  value.event_step,
-                  input,
+                  value.step,
+                  view,
                   value.limits,
                   value.storage_bytes,
                   fn() { true },
                 )
-              _ =>
-                if value.relation_output && value.inputs.length() == 1 {
-                  @tea.start_session_relation(
-                    value.control,
-                    value.sequence,
-                    value.event_step,
-                    value.inputs[0],
-                    value.limits,
-                    value.storage_bytes,
-                    fn() { true },
-                    output_record_limit=@execution.generated_session_output_ceiling(
-                      value.generated,
-                      value.event_step,
-                    ),
-                  )
-                } else {
-                  return fail_execution(value)
-                }
+              None =>
+                @tea.start_session_relation(
+                  value.control,
+                  value.sequence,
+                  value.step,
+                  value.inputs[0],
+                  value.limits,
+                  value.storage_bytes,
+                  fn() { true },
+                  output_record_limit=@execution.generated_session_output_ceiling(
+                    value.generated,
+                    value.step,
+                  ),
+                )
             }
             match started {
               Ok(execution) => value.session = Some(execution)
               Err(_) => return fail_execution(value)
             }
           }
-          "TEA.window.fixed_label" | "TEA.window.sliding_assign" =>
-            match (input, value.carrier_input) {
-              (Some(read), _) =>
-                match
-                  @tea.start_event_window(
-                    value.control,
-                    value.sequence,
-                    value.event_step,
-                    read,
-                    value.limits,
-                    value.storage_bytes,
-                    fn() { true },
-                  ) {
-                  Ok(execution) => value.window = Some(execution)
-                  Err(_) => return fail_execution(value)
-                }
-              (None, Some(view)) =>
-                match
-                  @tea.start_event_window_view(
-                    value.control,
-                    value.sequence,
-                    value.event_step,
-                    view,
-                    value.limits,
-                    value.storage_bytes,
-                    fn() { true },
-                  ) {
-                  Ok(execution) => value.window = Some(execution)
-                  Err(_) => return fail_execution(value)
-                }
-              _ => return fail_execution(value)
+          WindowEvents => {
+            guard value.carrier_input is Some(view) else {
+              return fail_execution(value)
             }
+            match
+              @tea.start_event_window_view(
+                value.control,
+                value.sequence,
+                value.step,
+                view,
+                value.limits,
+                value.storage_bytes,
+                fn() { true },
+              ) {
+              Ok(execution) => value.window = Some(execution)
+              Err(_) => return fail_execution(value)
+            }
+          }
           _ => return fail_execution(value)
         }
         value.phase = Watermark
@@ -462,39 +360,8 @@ fn advance_execution(
               }
               return Ok(poll)
             }
-            Ok(@tea.Complete(output, progress~, work~)) => {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
-                return fail_execution(value)
-              }
-              if value.projection_step is None {
-                let material = match @records.completed_material(output) {
-                  Ok(value) => value
-                  Err(_) => {
-                    @records.discard_completed(output) |> ignore
-                    return fail_execution(value)
-                  }
-                }
-                value.terminal = true
-                value.phase = Terminal
-                return Ok(
-                  @local.managed_provider_carrier_complete(
-                    material, progress_delta, work_delta,
-                  ),
-                )
-              }
-              let poll = @local.managed_provider_continue(
-                progress_delta, work_delta,
-              )
-              value.watermarked = Some(output)
-              discard(value.row_events) |> ignore
-              value.row_events = None
-              value.phase = StartProjection
-              if poll is @local.Continue(work=work_delta, ..) && work_delta > 0L {
-                return Ok(poll)
-              }
-            }
+            Ok(@tea.Complete(output, progress~, work~)) =>
+              return complete_events(value, output, progress, work)
             Ok(@tea.Failed(_, progress~, work~)) => {
               guard terminal_poll(value, progress, work, false) is Some(poll) else {
                 return fail_execution(value)
@@ -517,48 +384,13 @@ fn advance_execution(
               }
               return Ok(poll)
             }
-            Ok(@tea.DedupeComplete(output, progress~, work~)) => {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
-                @records.discard_completed(output) |> ignore
-                return fail_execution(value)
-              }
-              if value.projection_step is None {
-                let material = match @records.completed_material(output) {
-                  Ok(material) => material
-                  Err(_) => {
-                    @records.discard_completed(output) |> ignore
-                    return fail_execution(value)
-                  }
-                }
-                value.terminal = true
-                value.phase = Terminal
-                return Ok(
-                  @local.managed_provider_carrier_complete(
-                    material, progress_delta, work_delta,
-                  ),
-                )
-              }
-              let poll = @local.managed_provider_continue(
-                progress_delta, work_delta,
-              )
-              value.watermarked = Some(output)
-              discard(value.row_events) |> ignore
-              value.row_events = None
-              value.phase = StartProjection
-              if poll is @local.Continue(work=work_delta, ..) && work_delta > 0L {
-                return Ok(poll)
-              }
-            }
+            Ok(@tea.DedupeComplete(output, progress~, work~)) =>
+              return complete_events(value, output, progress, work)
             Ok(@tea.DedupeFailed(failure, progress~, work~)) => {
               let failure = match failure {
                 @tea.DedupeTopTie(leader, candidate) =>
                   @connector.Execution(
-                    @execution.Rows(
-                      value.event_step,
-                      DedupeTopTie(leader, candidate),
-                    ),
+                    @execution.Rows(value.step, DedupeTopTie(leader, candidate)),
                   )
                 _ => issue()
               }
@@ -584,40 +416,8 @@ fn advance_execution(
               }
               return Ok(poll)
             }
-            Ok(@tea.EventWindowComplete(output, progress~, work~)) => {
-              guard delta(progress, value.stage_progress)
-                is Some(progress_delta) &&
-                delta(work, value.stage_work) is Some(work_delta) else {
-                @records.discard_completed(output) |> ignore
-                return fail_execution(value)
-              }
-              if value.projection_step is None {
-                let material = match @records.completed_material(output) {
-                  Ok(material) => material
-                  Err(_) => {
-                    @records.discard_completed(output) |> ignore
-                    return fail_execution(value)
-                  }
-                }
-                value.terminal = true
-                value.phase = Terminal
-                return Ok(
-                  @local.managed_provider_carrier_complete(
-                    material, progress_delta, work_delta,
-                  ),
-                )
-              }
-              let poll = @local.managed_provider_continue(
-                progress_delta, work_delta,
-              )
-              value.watermarked = Some(output)
-              discard(value.row_events) |> ignore
-              value.row_events = None
-              value.phase = StartProjection
-              if poll is @local.Continue(work=work_delta, ..) && work_delta > 0L {
-                return Ok(poll)
-              }
-            }
+            Ok(@tea.EventWindowComplete(output, progress~, work~)) =>
+              return complete_events(value, output, progress, work)
             Ok(@tea.EventWindowFailed(_, progress~, work~)) => {
               guard terminal_poll(value, progress, work, false) is Some(poll) else {
                 return fail_execution(value)
@@ -646,13 +446,13 @@ fn advance_execution(
                 delta(work, value.stage_work) is Some(work_delta) else {
                 return fail_execution(value)
               }
-              if value.projection_step is None && value.relation_output {
+              if value.task is SessionRows {
                 let started = match
                   @bridge.start_completed_relation_to_rows(
                     value.control,
                     @execution.generated_completion_preparation(value.generated),
                     value.sequence,
-                    value.event_step,
+                    value.step,
                     output,
                     value.max_rows,
                     {
@@ -681,32 +481,8 @@ fn advance_execution(
                 return Ok(
                   @local.managed_provider_continue(progress_delta, work_delta),
                 )
-              } else if value.projection_step is None {
-                let material = match @records.completed_material(output) {
-                  Ok(value) => value
-                  Err(_) => {
-                    @records.discard_completed(output) |> ignore
-                    return fail_execution(value)
-                  }
-                }
-                value.terminal = true
-                value.phase = Terminal
-                return Ok(
-                  @local.managed_provider_carrier_complete(
-                    material, progress_delta, work_delta,
-                  ),
-                )
               }
-              let poll = @local.managed_provider_continue(
-                progress_delta, work_delta,
-              )
-              value.watermarked = Some(output)
-              discard(value.row_events) |> ignore
-              value.row_events = None
-              value.phase = StartProjection
-              if work_delta > 0L {
-                return Ok(poll)
-              }
+              return complete_events(value, output, progress, work)
             }
             Ok(@tea.SessionFailed(failure, progress~, work~)) => {
               guard terminal_poll(value, progress, work, false) is Some(poll) else {
@@ -717,9 +493,7 @@ fn advance_execution(
                 poll is @local.Failed(_, progress~, work~) {
                 return Ok(
                   @local.managed_provider_failed(
-                    @connector.Execution(
-                      @execution.Rows(value.event_step, RowLimit),
-                    ),
+                    @connector.Execution(@execution.Rows(value.step, RowLimit)),
                     progress,
                     work,
                   ),
@@ -738,69 +512,29 @@ fn advance_execution(
           return fail_execution(value)
         }
       StartProjection => {
-        guard value.projection_step is Some(projection_step) else {
+        guard value.carrier_input is Some(view) else {
           return fail_execution(value)
         }
-        let started = match value.carrier_input {
-          Some(view) =>
-            match
-              @bridge.start_events_view_to_rows(
-                value.control,
-                @execution.generated_completion_preparation(value.generated),
-                value.sequence,
-                projection_step,
-                view,
-                value.max_rows,
-                {
-                  max_nodes: value.limits.max_value_nodes,
-                  max_text_bytes: value.max_value_bytes,
-                  max_depth: value.limits.max_value_depth,
-                  max_work: value.limits.max_work,
-                },
-                value.limits.max_workspace_slots,
-                value.max_value_bytes,
-                control_work_limit=Some(value.limits.max_work),
-              ) {
-              Ok(execution) => execution
-              Err(_) => return fail_execution(value)
-            }
-          None => {
-            guard value.watermarked is Some(output) else {
-              return fail_execution(value)
-            }
-            let input = match
-              @records.prepare_step_read(
-                @execution.generated_sequence_owner(value.generated),
-                projection_step,
-                0,
-                output,
-              ) {
-              Ok(read) => read
-              Err(_) => return fail_execution(value)
-            }
-            match
-              @bridge.start_events_to_rows(
-                value.control,
-                @execution.generated_completion_preparation(value.generated),
-                value.sequence,
-                projection_step,
-                input,
-                value.max_rows,
-                {
-                  max_nodes: value.limits.max_value_nodes,
-                  max_text_bytes: value.max_value_bytes,
-                  max_depth: value.limits.max_value_depth,
-                  max_work: value.limits.max_work,
-                },
-                value.limits.max_workspace_slots,
-                value.max_value_bytes,
-                value.inputs,
-                control_work_limit=Some(value.limits.max_work),
-              ) {
-              Ok(execution) => execution
-              Err(_) => return fail_execution(value)
-            }
-          }
+        let started = match
+          @bridge.start_events_view_to_rows(
+            value.control,
+            @execution.generated_completion_preparation(value.generated),
+            value.sequence,
+            value.step,
+            view,
+            value.max_rows,
+            {
+              max_nodes: value.limits.max_value_nodes,
+              max_text_bytes: value.max_value_bytes,
+              max_depth: value.limits.max_value_depth,
+              max_work: value.limits.max_work,
+            },
+            value.limits.max_workspace_slots,
+            value.max_value_bytes,
+            control_work_limit=Some(value.limits.max_work),
+          ) {
+          Ok(execution) => execution
+          Err(_) => return fail_execution(value)
         }
         value.projection = Some(started)
         value.phase = Projection
@@ -823,8 +557,6 @@ fn advance_execution(
               delta(work, value.stage_work) is Some(work_delta) else {
               return fail_execution(value)
             }
-            discard(value.watermarked) |> ignore
-            value.watermarked = None
             value.terminal = true
             value.phase = Terminal
             return Ok(
@@ -900,10 +632,6 @@ fn cleanup_execution(
       Err(_) => failed = true
     }
   }
-  discard(value.row_events) |> ignore
-  value.row_events = None
-  discard(value.watermarked) |> ignore
-  value.watermarked = None
   let rows_pending = match value.rows {
     Some(active) => @bridge.rows_to_events_cleanup_pending(active)
     None => false
@@ -951,9 +679,9 @@ pub fn provider(
   bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
   @local.managed_provider_with_inputs(
-    accepts,
+    sequence => checked_events_task(sequence) is Some(_),
     fn(sequence) {
-      if accepts(sequence) {
+      if checked_events_task(sequence) is Some(_) {
         provider_capacity(capacity, storage_bytes)
       } else {
         None
@@ -964,140 +692,50 @@ pub fn provider(
         ..limits,
         max_work: Int32::min(limits.max_work, execution.max_work),
       }
-      if !accepts(sequence) || storage_bytes < 0L {
+      guard storage_bytes >= 0L &&
+        checked_events_task(sequence) is Some((step, task)) else {
         return Err(@connector.InvalidLimits)
       }
-      let owner = @execution.generated_sequence_owner(sequence)
-      let step_count = @execution.generated_sequence_step_count(sequence)
-      guard @execution.generated_sequence_step_index_at(sequence, 0)
-        is Some(first_step) else {
-        return Err(@connector.InvalidLimits)
-      }
-      let direct_session = step_count == 1 &&
-        @lower.node_at(@lower.bound_preparation(owner), first_step)
-        is Some(node) &&
-        @lower.operation(node) == "TEA.window.session_assign"
-      let direct_watermark = step_count == 1 &&
-        @lower.node_at(@lower.bound_preparation(owner), first_step)
-        is Some(node) &&
-        @lower.operation(node) == "TEA.watermark.label"
-      let direct_dedupe = step_count == 1 &&
-        @lower.node_at(@lower.bound_preparation(owner), first_step)
-        is Some(node) &&
-        @lower.operation(node) == "TEA.dedupe"
-      let direct_window = step_count == 1 &&
-        @lower.node_at(@lower.bound_preparation(owner), first_step)
-        is Some(node) &&
+      let (relations, carrier_input) = match (task, inputs) {
+        (BuildEvents | SessionRows, [@local.RelationInput(read)]) =>
+          ([read], None)
         (
-          @lower.operation(node) == "TEA.window.fixed_label" ||
-          @lower.operation(node) == "TEA.window.sliding_assign"
-        )
-      let direct_projection = step_count == 1 &&
-        @lower.node_at(@lower.bound_preparation(owner), first_step)
-        is Some(node) &&
-        @lower.operation(node) == "BRIDGE.events.to_rows"
-      let direct_rows = step_count == 1 &&
-        @lower.node_at(@lower.bound_preparation(owner), first_step)
-        is Some(node) &&
-        @lower.operation(node) == "BRIDGE.rows.to_events"
-      let direct_relation = direct_session &&
-        @lower.node_at(@lower.bound_preparation(owner), first_step)
-        is Some(node) &&
-        @lower.node_input_target(node, 0) is Some(input_target) &&
-        @lower.preparation_carrier_at(
-          @lower.bound_preparation(owner),
-          input_target,
-        )
-        is Some(input_carrier) &&
-        @carrier.kind(input_carrier) == @carrier.RelationKind
-      let relations : Array[@execution.ProducerRead] = []
-      let mut carrier_input = None
-      for input in inputs {
-        match input {
-          @local.RelationInput(value) => relations.push(value)
-          @local.SuppliedRelationInput(_) =>
+          LabelWatermark
+          | DeduplicateEvents
+          | WindowEvents
+          | SessionEvents
+          | ExportEvents,
+          [@local.CarrierInput(view)],
+        ) => ([], Some(view))
+        _ =>
+          if inputs.any(input => input is @local.SuppliedRelationInput(_)) {
             return Err(@connector.Execution(@execution.InputSet))
-          @local.CarrierInput(value) =>
-            if carrier_input is Some(_) {
-              return Err(@connector.InvalidLimits)
-            } else {
-              carrier_input = Some(value)
-            }
-        }
-      }
-      if direct_relation {
-        if relations.length() != 1 || carrier_input is Some(_) {
-          return Err(@connector.InvalidLimits)
-        }
-      } else if direct_session ||
-        direct_watermark ||
-        direct_dedupe ||
-        direct_window ||
-        direct_projection {
-        if relations.length() != 0 || carrier_input is None {
-          return Err(@connector.InvalidLimits)
-        }
-      } else if direct_rows {
-        if relations.length() != 1 || carrier_input is Some(_) {
-          return Err(@connector.InvalidLimits)
-        }
-      } else if relations.length() != inputs.length() ||
-        carrier_input is Some(_) {
-        return Err(@connector.InvalidLimits)
+          } else {
+            return Err(@connector.InvalidLimits)
+          }
       }
       let state : Execution = {
         generated: sequence,
         sequence: @execution.generated_prepared_sequence(sequence),
         inputs: relations,
         carrier_input,
-        relation_output: direct_relation,
-        row_step: if direct_rows {
-          first_step
-        } else {
-          0
-        },
-        event_step: if direct_session ||
-          direct_watermark ||
-          direct_dedupe ||
-          direct_window {
-          first_step
-        } else {
-          1
-        },
-        projection_step: if direct_projection {
-          Some(first_step)
-        } else if direct_session ||
-          direct_watermark ||
-          direct_dedupe ||
-          direct_window {
-          None
-        } else if step_count == 3 {
-          Some(2)
-        } else {
-          None
-        },
+        task,
+        step,
         control: @bounded.control(),
         limits,
         storage_bytes,
         max_rows,
         max_value_bytes,
-        phase: if direct_projection {
-          StartProjection
-        } else if direct_session ||
-          direct_watermark ||
-          direct_dedupe ||
-          direct_window {
-          StartWatermark
-        } else {
-          StartRows
+        phase: match task {
+          BuildEvents => StartRows
+          ExportEvents => StartProjection
+          _ => StartWatermark
         },
         rows: None,
-        row_events: None,
         watermark: None,
         dedupe: None,
         window: None,
         session: None,
-        watermarked: None,
         projection: None,
         stage_progress: 0L,
         stage_work: 0L,

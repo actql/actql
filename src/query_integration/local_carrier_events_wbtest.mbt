@@ -1726,66 +1726,6 @@ test "rows to Events rejects duplicate semantic identities" {
 }
 
 ///|
-test "registered Events provider advances and reclaims one typed pipeline" {
-  let source_owner = carrier_events_source_owner()
-  let source = carrier_events_source_output(source_owner)
-  let owner = carrier_events_owner(source_owner)
-  let generated = task_test_generated(owner)
-  let external = @execution.prepare_producer_read(
-    owner,
-    @execution.bind_completed_input(owner, 0, source_owner, source).unwrap(),
-    100,
-    1000,
-  ).unwrap()
-  let provider = @local_tea_provider.provider(
-    carrier_events_storage_limits(),
-    4096L,
-    @execution.generated_sequence_capacity(
-      generated,
-      dispatch_test_limits().local_execution,
-      dispatch_test_limits().guards,
-    ).unwrap(),
-  )
-  assert_true(@local_connector.managed_provider_accepts(provider, generated))
-  let execution = @local_connector.start_managed_provider_with_execution(
-    provider,
-    generated,
-    [external],
-    10,
-    1000,
-    dispatch_test_limits().local_execution,
-  ).unwrap()
-  let mut output = None
-  while output is None {
-    match @local_connector.advance_managed_provider(execution, 1).unwrap() {
-      @local_connector.Continue(work~, ..) => assert_true(work > 0L)
-      @local_connector.Complete(value, ..) => output = Some(value)
-      @local_connector.CarrierComplete(_, ..) =>
-        fail("provider returned a Carrier output")
-      @local_connector.Failed(_, ..) => fail("provider failed")
-      @local_connector.AwaitIo(..) =>
-        fail("synchronous provider attempted physical I/O")
-      @local_connector.Waiting(..) =>
-        fail("synchronous provider unexpectedly waited")
-      @local_connector.Settling(_, ..) =>
-        fail("synchronous provider unexpectedly requested settlement")
-      @local_connector.Stopped(..) => fail("provider stopped")
-    }
-  }
-  let completed = output.unwrap()
-  assert_eq(@execution.completed_row_count(completed), 2)
-  assert_true(check_declared_task_completion(completed, [external]))
-  assert_true(@local_connector.managed_provider_stopped(execution))
-  assert_true(
-    @local_connector.cleanup_managed_provider(execution).unwrap_or(false),
-  )
-  assert_true(
-    @local_connector.cleanup_managed_provider(execution).unwrap_or(false),
-  )
-  assert_true(@execution.completed_output_available(completed))
-}
-
-///|
 test "registered Events provider returns retained Carrier material" {
   let source_owner = carrier_events_source_owner()
   let source = carrier_events_source_output(source_owner)
@@ -2369,7 +2309,17 @@ test "registered Events provider shares Carrier with Bridge consumer" {
 
 ///|
 test "selected Events transforms retain original checked coordinates" {
-  for variant in ["session", "watermark"] {
+  for
+    (variant, expected_rows) in [
+      ("watermark", 2),
+      ("dedupe", 2),
+      ("window_fixed", 2),
+      ("window_sliding", 4),
+      ("window_parameter", 2),
+      ("session", 2),
+      ("session_global", 2),
+      ("session_parameter", 2),
+    ] {
     let source_owner = carrier_events_source_owner()
     let source = carrier_events_source_output(source_owner)
     let owner = carrier_events_owner(source_owner, variant~)
@@ -2389,6 +2339,26 @@ test "selected Events transforms retain original checked coordinates" {
     ).unwrap()
     let produce = @execution.select_generated_sequence_step(generated, 0).unwrap()
     assert_true(@local_connector.managed_provider_accepts(provider, produce))
+    let cancelled_before_poll = @local_connector.start_managed_provider_with_execution(
+      provider,
+      produce,
+      [rows],
+      10,
+      1000,
+      dispatch_test_limits().local_execution,
+    ).unwrap()
+    assert_true(@local_connector.cancel_managed_provider(cancelled_before_poll))
+    assert_true(
+      @local_connector.advance_managed_provider(cancelled_before_poll, 1).unwrap()
+      is @local_connector.Stopped(..),
+    )
+    assert_true(
+      @local_connector.managed_provider_stopped(cancelled_before_poll),
+    )
+    assert_true(
+      @local_connector.cleanup_managed_provider(cancelled_before_poll).unwrap(),
+    )
+    assert_true(@execution.producer_read_available(rows))
     let producing = @local_connector.start_managed_provider_with_execution(
       provider,
       produce,
@@ -2499,6 +2469,13 @@ test "selected Events transforms retain original checked coordinates" {
     assert_true(@carrier_runtime.material_available(produced))
     assert_true(@carrier_runtime.reclaim_material(produced))
     let session_output = session_output.unwrap()
+    assert_true(
+      @carrier_runtime.completion_reference_matches_port(
+        @carrier_runtime.material_reference(session_output),
+        owner,
+        @pipeline.Step(1),
+      ),
+    )
     let projection_view = @carrier_runtime.material_prepare_operation_view(
       session_output, owner, 2, 0, owner,
     ).unwrap()
@@ -2533,58 +2510,19 @@ test "selected Events transforms retain original checked coordinates" {
         @local_connector.Stopped(..) => fail("projection stopped")
       }
     }
-    assert_eq(@execution.completed_row_count(output.unwrap()), 2)
+    let output = output.unwrap()
+    assert_eq(@execution.completed_row_count(output), expected_rows)
+    assert_true(
+      @execution.completed_output_matches_port(output, owner, @pipeline.Step(2)),
+    )
+    assert_true(@local_connector.managed_provider_stopped(projection))
     assert_true(
       @local_connector.cleanup_managed_provider(projection).unwrap_or(false),
     )
+    assert_true(@local_connector.cleanup_managed_provider(projection).unwrap())
+    assert_true(@execution.completed_output_available(output))
+    assert_true(@execution.producer_read_available(rows))
     assert_true(@carrier_runtime.reclaim_material(session_output))
-  }
-}
-
-///|
-test "registered Events provider separates stop from cleanup" {
-  for
-    variant in [
-      "watermark", "dedupe", "window_fixed", "window_sliding", "window_parameter",
-      "session", "session_global", "session_parameter",
-    ] {
-    let source_owner = carrier_events_source_owner()
-    let source = carrier_events_source_output(source_owner)
-    let owner = carrier_events_owner(source_owner, variant~)
-    let generated = task_test_generated(owner)
-    let external = @execution.prepare_producer_read(
-      owner,
-      @execution.bind_completed_input(owner, 0, source_owner, source).unwrap(),
-      100,
-      1000,
-    ).unwrap()
-    let provider = @local_tea_provider.provider(
-      carrier_events_storage_limits(),
-      4096L,
-      @execution.generated_sequence_capacity(
-        generated,
-        dispatch_test_limits().local_execution,
-        dispatch_test_limits().guards,
-      ).unwrap(),
-    )
-    let execution = @local_connector.start_managed_provider_with_execution(
-      provider,
-      generated,
-      [external],
-      10,
-      1000,
-      dispatch_test_limits().local_execution,
-    ).unwrap()
-    assert_true(@local_connector.cancel_managed_provider(execution))
-    assert_true(
-      @local_connector.advance_managed_provider(execution, 1).unwrap()
-      is @local_connector.Stopped(..),
-    )
-    assert_true(@local_connector.managed_provider_stopped(execution))
-    assert_true(
-      @local_connector.cleanup_managed_provider(execution).unwrap_or(false),
-    )
-    assert_true(@execution.producer_read_available(external))
   }
 }
 
