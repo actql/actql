@@ -208,9 +208,16 @@ test "provider reference inventory follows actual task population and separates 
     owned_wire_bytes: 0L,
   }).unwrap()
   assert_eq(numeric_starts, 48L)
+  let funded_selection = @execution.preparation_representation_cost({
+    record_headers: 1L,
+    reference_slots: 1L,
+    scalar_words: 1L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }).unwrap()
   assert_eq(
     first.execution_bytes - first.retained_bytes,
-    original_selection + numeric_starts,
+    original_selection + numeric_starts + funded_selection,
   )
 }
 
