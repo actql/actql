@@ -973,7 +973,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     .unwrap_or(false)
   // Funding follows the selected constructor, never a price comparison.
   let base = if metered_start is Some(_) {
-    metered_start
+    metered_start.map(capacity => (capacity, prepaid_output_nodes))
   } else {
     @local.local_module_prepaid_capacity(
       installed.implementation,
@@ -1009,7 +1009,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     )
   }
   let output_funding = original_funding
-  guard base is Some(base) &&
+  guard base is Some((base, prepaid_output_nodes)) &&
     @local.local_import_retention_capacity(imports) is Some(per_input) else {
     return Err(Configuration(InvalidLimits))
   }

@@ -221,7 +221,7 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
     ranking_name_output(source, "id", "rank", false),
   ]
   let request = prepaid_capacity_request(owner, source, inputs, capacity)
-  let quote = @local_connector.local_module_prepaid_capacity(
+  let (quote, _) = @local_connector.local_module_prepaid_capacity(
     installed, 0, sequence, request,
   ).unwrap()
   assert_true(full.retained_bytes > 536870912L)
@@ -232,7 +232,7 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
   let wide = prepare_module(
     (full.execution_bytes / @execution.execution_capacity_node_bytes()).to_int(),
   )
-  let observed = @local_connector.local_module_prepaid_capacity(
+  let (observed, _) = @local_connector.local_module_prepaid_capacity(
     wide,
     0,
     sequence,
@@ -251,7 +251,7 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
     inputs,
     capacity,
   )
-  let fallback = @local_connector.local_module_prepaid_capacity(
+  let (fallback, _) = @local_connector.local_module_prepaid_capacity(
     installed, 0, sequence, uncaptured,
   ).unwrap()
   let original = @local_connector.local_module_capacity_for_sequence(
@@ -371,7 +371,10 @@ test "Local Ranking chain uses complete received rows when its default startup q
     assert_eq(known.operation_entries, execution.rows.operation_entries)
     if has_default {
       assert_eq(known.capacity.retained_bytes, full.retained_bytes)
-      assert_true(known.prepaid_output_nodes is None)
+      assert_true(
+        known.prepaid_output_nodes is Some(nodes) &&
+        nodes < execution.rows.output_values.max_nodes,
+      )
     } else {
       assert_true(full.retained_bytes > 536870912L)
       assert_true(known.capacity.retained_bytes < 536870912L)

@@ -200,7 +200,7 @@ test "literal JOIN guard bounds prepaid scalar nodes without deferring construct
     obligations,
   ).unwrap()
   let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
-  let selected = local_module_prepaid_capacity(installed, 0, sequence, request).unwrap()
+  let (selected, _) = local_module_prepaid_capacity(installed, 0, sequence, request).unwrap()
   let rows = limits.rows
   let output = rows.output_values
   let quote = {
@@ -212,7 +212,7 @@ test "literal JOIN guard bounds prepaid scalar nodes without deferring construct
   assert_eq(selected.execution_bytes, expected.execution_bytes)
   assert_true(selected.retained_bytes < full.retained_bytes)
   assert_true(selected.execution_bytes < full.execution_bytes)
-  let with_original = local_module_prepaid_capacity(
+  let (with_original, _) = local_module_prepaid_capacity(
     installed,
     0,
     sequence,
@@ -256,6 +256,31 @@ test "literal JOIN guard bounds prepaid scalar nodes without deferring construct
   assert_eq(
     local_module_measurement_limits(installed).max_bytes,
     measurement.max_bytes,
+  )
+}
+
+///|
+test "prepaid Relation demand counts a forwarded closed object without discounting text" {
+  let (sequence, read, _) = chain_lifetime_fixture(
+    (
+      #|[{"from":"source","sort":[{"field":"id","dir":"asc","nulls":"first"}]},{"select":["neighbor"]}]
+    ),
+    source_steps=(
+      #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"neighbor":{"type":"object","nullable":false,"additional_properties":false,"fields":{"rank":{"type":"number","nullable":false},"label":{"type":"string","nullable":true}}}},"rows":[{"id":2,"neighbor":{"rank":2,"label":"b"}},{"id":1,"neighbor":{"rank":1,"label":null}}]},"as":"seed"}]
+    ),
+  )
+  let original = chain_lifetime_limits().rows.output_values
+  let owner = @execution.generated_sequence_owner(sequence)
+  let bindings = [@execution.ordinary_relation_input_binding(read)]
+  let quote = local_prepaid_relation_demand(sequence, original, () => None, (
+    step, port, target,
+  ) => local_received_rows(bindings, owner, step, port, target)).unwrap()
+  // The row and neighbor objects, id, rank and label are five nodes per row.
+  assert_eq(quote.nodes, 11L)
+  assert_eq(quote.text_bytes, original.max_text_bytes)
+  assert_true(
+    local_prepaid_relation_demand(sequence, original, () => None, (_, _, _) => None)
+    is None,
   )
 }
 

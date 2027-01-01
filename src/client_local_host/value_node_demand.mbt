@@ -71,66 +71,6 @@ fn client_local_value_node_proof_retained_bytes() -> Int64? {
 }
 
 ///|
-fn client_local_json_contract_nodes(
-  contract : @contract.Contract,
-  work : Ref[Int32],
-  depth : Int32,
-) -> Int64? {
-  if work.val < 1 || depth < 0 {
-    return None
-  }
-  work.val -= 1
-  if @local.fixed_numeric_json_nodes(contract) is Some(nodes) {
-    return Some(nodes)
-  }
-  match contract.shape {
-    @contract.Text(_) => Some(1L)
-    // Decimal admission and wire emission each use one successful value node.
-    // This is NOT the text-free Number/Boolean proof: the existing256-byte
-    // node envelope retains the Decimal record/coefficient; decoded input,
-    // wire, CAST and aggregate workspace keep their independent old bounds.
-    @contract.Decimal(..) => Some(1L)
-    // The admitted Signed64 is one original Int64 value, and its canonical
-    // wire is a decimal String. Retain the independent text/wire envelopes;
-    // this never enters the Number/Boolean or text-free scalar proof.
-    @contract.Signed64 => Some(1L)
-    // Opaque Resource values are not scalar JSON nodes. The SAME reference
-    // owner bounds its admitted closed scalar envelope, including the object.
-    // Content remains unbounded; no reference/issuer/current is consulted.
-    @contract.ResourceRef(_) =>
-      @admitted.reference_contract_value_node_bound(contract).map(
-        Int32::to_int64,
-      )
-    @contract.Array(item, max_items~) => {
-      guard max_items is Some(count) && count >= 0L else { return None }
-      if count == 0L {
-        return Some(1L)
-      }
-      guard client_local_json_contract_nodes(item, work, depth - 1)
-        is Some(nodes) &&
-        count <= (2147483647L - 1L) / nodes else {
-        return None
-      }
-      Some(1L + count * nodes)
-    }
-    @contract.Object(fields) => {
-      let mut nodes = 1L
-      for index in 0..<@contract.field_count(fields) {
-        guard @contract.field_at(fields, index) is Some(field) &&
-          client_local_json_contract_nodes(field.contract, work, depth - 1)
-          is Some(child) &&
-          nodes <= 2147483647L - child else {
-          return None
-        }
-        nodes += child
-      }
-      Some(nodes)
-    }
-    _ => None
-  }
-}
-
-///|
 fn client_local_json_schema_nodes(
   schema : @schema.Schema,
   max_work : Int32,
@@ -159,7 +99,7 @@ fn client_local_json_schema_nodes(
         work.val -= 1
         Some(nodes.to_int64())
       }
-      _ => client_local_json_contract_nodes(original, work, depth)
+      _ => @admitted.contract_value_node_bound(original, work, depth)
     }
     guard child is Some(child) && nodes <= 2147483647L - child else {
       return None

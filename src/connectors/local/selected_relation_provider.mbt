@@ -29,25 +29,6 @@ fn selected_binding_rows_supported(kernel : @lower.PreparedKernel) -> Bool {
 }
 
 ///|
-/// A fixed numeric payload has a bounded JSON node count and no variable
-/// text or nested children. The count is for JSON admission only. The
-/// evaluator still reserves its own builder and measures DATA at commit.
-pub fn fixed_numeric_json_nodes(contract : @contract.Contract) -> Int64? {
-  match contract.shape {
-    @contract.Number | @contract.Boolean => Some(1L)
-    @contract.Vector(dimensions~) =>
-      if dimensions >= 0.0 &&
-        dimensions < 2147483647.0 &&
-        dimensions.to_int().to_double() == dimensions {
-        Some(1L + dimensions.to_int().to_int64())
-      } else {
-        None
-      }
-    _ => None
-  }
-}
-
-///|
 fn selected_binding_rows_issue(
   issue : @execution.BoundedBindingRowsIssue,
   step : Int32,

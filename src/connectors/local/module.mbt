@@ -553,28 +553,17 @@ pub fn local_module_managed_start_capacity(
     local_received_row_bound(sequence, inputs) is Some((rows, received)) &&
     rows <= limits.rows.max_rows {
     let quote = { ..limits, rows: { ..limits.rows, max_rows: rows, }, }
-    // A missing startup receipt can only use a reduced family holding when
-    // the same checked ports prove its output size before it writes.
-    let priced_output = if start is None {
-      local_prepaid_relation_demand(
-        sequence,
-        limits.rows.output_values,
-        () => None,
-        (step, port, target) => {
-          local_received_rows(
-            inputs,
-            @execution.generated_sequence_owner(sequence),
-            step,
-            port,
-            target,
-          )
-        },
-      ).map(demand => {
-        local_prepaid_output_values(limits.rows.output_values, demand).max_nodes
-      })
-    } else {
-      None
-    }
+    // The same checked ports prove the output size enforced by the writer.
+    // The node proof is also useful when a default receipt already exists.
+    let owner = @execution.generated_sequence_owner(sequence)
+    let priced_output = local_prepaid_relation_demand(
+      sequence,
+      limits.rows.output_values,
+      () => None,
+      (step, port, target) => local_received_rows(inputs, owner, step, port, target),
+    ).map(demand => {
+      local_prepaid_output_values(limits.rows.output_values, demand).max_nodes
+    }).filter(nodes => nodes < limits.rows.output_values.max_nodes)
     let ceiling = if start is Some(_) {
       start
     } else if priced_output is Some(_) {
@@ -591,17 +580,27 @@ pub fn local_module_managed_start_capacity(
         priced_output~,
       )
       is Some(priced) &&
-      (if start is None {
-        priced.retained_bytes < ceiling.retained_bytes
-      } else {
-        priced.retained_bytes == ceiling.retained_bytes
-      }) &&
+      priced.retained_bytes <= ceiling.retained_bytes &&
       priced.execution_bytes <= ceiling.execution_bytes {
-      return Some({
-        capacity: priced,
-        operation_entries: entries,
-        prepaid_output_nodes: priced_output,
-      })
+      // A standing startup receipt still owns its original retained amount.
+      // Deduct only work made unnecessary by the checked constructor bounds.
+      let retained = start.map(value => value.retained_bytes).unwrap_or(
+        priced.retained_bytes,
+      )
+      let repriced = @execution.checked_preparation_add_product(
+        priced.execution_bytes, retained - priced.retained_bytes, 1L,
+      ).bind(executing => @execution.execution_capacity(retained, executing))
+      if repriced is Some(capacity) &&
+        capacity.execution_bytes <= ceiling.execution_bytes &&
+        (start is Some(_) ||
+          capacity.retained_bytes < ceiling.retained_bytes ||
+          capacity.execution_bytes < ceiling.execution_bytes) {
+        return Some({
+          capacity,
+          operation_entries: entries,
+          prepaid_output_nodes: priced_output,
+        })
+      }
     }
   }
   start.map(capacity => {
@@ -626,6 +625,11 @@ fn local_module_default_output_start_capacity(
     return None
   }
   let output = installed.execution.rows.output_values
+  let output = { ..output, max_nodes: priced_output.unwrap_or(output.max_nodes), }
+  let child_execution = {
+    ..installed.execution,
+    rows: { ..installed.execution.rows, output_values: output, },
+  }
   guard @execution.execution_capacity_inventory_bytes([
       {
         unit: @execution.ValueNodeSlots,
@@ -667,29 +671,12 @@ fn local_module_default_output_start_capacity(
       return None
     }
     let provider = receiving.provider
-    let child_output = match receiving.funding {
-      PrepayFamilyOutput => priced_output
-      MeterBeforeRow => None
-    }
-    let child_execution = match child_output {
-      Some(nodes) => {
-        let rows = installed.execution.rows
-        {
-          ..installed.execution,
-          rows: {
-            ..rows,
-            output_values: { ..rows.output_values, max_nodes: nodes, },
-          },
-        }
-      }
-      None => installed.execution
-    }
     let bounded = managed_provider_relation_quote(
       provider,
       selected,
       child_execution,
       installed.measurement,
-      observed_output=child_output is Some(_),
+      observed_output=priced_output is Some(_),
       received_rows=received.bind(rows => rows.get(step)),
     )
     // An injected child without a bounded quote owns its entire recipe.

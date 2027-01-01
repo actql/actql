@@ -8,7 +8,6 @@ import {
   "actql/actql/managed_carrier_runtime",
   "actql/actql/physical_cost",
   "actql/actql/physical_strategy_host",
-  "actql/actql/value_contract",
   "moonbitlang/core/debug",
 }
 
@@ -62,8 +61,6 @@ pub fn execute_local_materializing_attempt(LocalMaterializingAttempt) -> Result[
 pub fn finish_local_materializing_input(LocalMaterializingAttempt, Int32) -> Result[Unit, LocalMaterializingIssue]
 
 pub fn finish_local_output_export(LocalMaterializingAttempt) -> Result[(@execution_relation.AdmittedOutputStreamReceipt, String), LocalMaterializingIssue]
-
-pub fn fixed_numeric_json_nodes(@value_contract.Contract) -> Int64?
 
 pub fn guarded_relation_completed_output(GuardedRelationExecution) -> @execution_relation.CompletedOutput?
 
@@ -163,7 +160,7 @@ pub fn local_module_metered_output_start_capacity(LocalComputeModule, Int32, @ex
 
 pub fn local_module_original_occurrence(LocalComputeModule, Int32, @execution_relation.GeneratedSequence) -> Bool
 
-pub fn[T] local_module_prepaid_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence, @connector_sdk.ManagedFixedComputeRequest[T], original_input_text? : () -> Int32?) -> @execution_relation.ExecutionCapacity?
+pub fn[T] local_module_prepaid_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence, @connector_sdk.ManagedFixedComputeRequest[T], original_input_text? : () -> Int32?) -> (@execution_relation.ExecutionCapacity, Int32?)?
 
 pub fn local_module_provider_field_inventory(Int32) -> @execution_relation.ExecutionCapacity?
 

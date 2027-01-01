@@ -10,6 +10,7 @@ import {
   "actql/actql/lowering_relation" @lower,
   "actql/actql/relation_schema" @schema,
   "actql/actql/value_contract" @contract,
+  "actql/actql/value_admission" @admitted,
   "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/managed_carrier_runtime" @carrier_runtime,
   "actql/actql/carrier_contract" @carrier,
@@ -19,7 +20,6 @@ import {
 
 import {
   "actql/actql/relation_typing" @relation,
-  "actql/actql/value_admission" @admitted,
   "actql/actql/decode_core" @decode,
   "actql/actql/source_value" @source,
   "actql/actql/canonical_json" @identity,

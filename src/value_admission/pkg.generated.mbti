@@ -11,6 +11,7 @@ import {
   "actql/actql/source_value",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -149,6 +150,8 @@ pub fn complete_equality_pending_frames(CompleteEquality) -> Int32
 pub fn complete_order_key(CheckedValue, Limits) -> Result[String, CompleteOrderIssue]
 
 pub fn contract_value_body_construction_inventory(@value_contract.Contract, @decode_core.SubtreeConstructionGeometry) -> ParameterValueBodyConstructionInventory?
+
+pub fn contract_value_node_bound(@value_contract.Contract, @ref.Ref[Int32], Int32) -> Int64?
 
 pub fn contract_value_phase_construction_inventory(@value_contract.Contract, @decode_core.SubtreeConstructionGeometry, Int64, Int32) -> ParameterValuePhaseConstructionInventory?
 

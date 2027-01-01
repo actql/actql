@@ -790,7 +790,7 @@ fn projected_wire_cell_nodes(
     // Both admitted temporal values emit a single string, independent of
     // the size of their separately charged text buffers.
     @contract.Date | @contract.Timestamp => Some(1L)
-    _ => client_local_json_contract_nodes(contract, work, 0)
+    _ => @admitted.contract_value_node_bound(contract, work, 0)
   }
 }
 

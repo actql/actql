@@ -8,7 +8,7 @@ pub fn[T] local_module_prepaid_capacity(
   sequence : @execution.GeneratedSequence,
   request : @connector.ManagedFixedComputeRequest[T],
   original_input_text~ : () -> Int32? = () => None,
-) -> @execution.ExecutionCapacity? {
+) -> (@execution.ExecutionCapacity, Int32?)? {
   guard local_module_capacity_for_sequence(installed, slot, sequence)
     is Some(full) else {
     return None
@@ -18,14 +18,14 @@ pub fn[T] local_module_prepaid_capacity(
     @connector.managed_fixed_compute_request_owner(request),
     owner,
   ) else {
-    return Some(full)
+    return Some((full, None))
   }
   let provider = local_module_managed_provider(installed, slot, sequence).filter(
     managed_provider_has_relation_quote,
   )
   guard provider is Some(_) ||
     installed.selected_default.get(slot) is Some(OriginalDefault(_)) else {
-    return Some(full)
+    return Some((full, None))
   }
 
   let bindings = @connector.managed_fixed_compute_request_bindings(request)
@@ -38,7 +38,7 @@ pub fn[T] local_module_prepaid_capacity(
       target,
     ) => local_received_rows(bindings, owner, step, port, target))
     is Some(demand) else {
-    return Some(full)
+    return Some((full, None))
   }
 
   let input = rows.input_values
@@ -93,9 +93,9 @@ pub fn[T] local_module_prepaid_capacity(
   guard quoted is Some(bound) &&
     bound.retained_bytes <= full.retained_bytes &&
     bound.execution_bytes <= full.execution_bytes else {
-    return Some(full)
+    return Some((full, None))
   }
-  Some(bound)
+  Some((bound, Some(priced.rows.output_values.max_nodes)))
 }
 
 ///|
@@ -155,10 +155,11 @@ fn local_prepaid_relation_demand(
       @lower.node_at(prepared, step) is Some(node) &&
       @lower.preparation_schema_at(prepared, @pipeline.Step(step))
       is Some(schema) &&
-      local_prepaid_scalar_width(schema) is Some(width) else {
+      local_prepaid_row_nodes(schema, proof_work, limits.max_depth)
+      is Some(row_nodes) else {
       return None
     }
-    let has_encoded_scalar = local_prepaid_has_encoded_scalar(schema)
+    let requires_text_allowance = local_prepaid_requires_text_allowance(schema)
     let ports = @lower.node_input_count(node)
     let inputs = []
     let mut input_rows = Some(0)
@@ -186,12 +187,13 @@ fn local_prepaid_relation_demand(
       input_nodes = input_nodes.bind(total => {
         guard rows is Some(value) &&
           @lower.preparation_schema_at(prepared, target) is Some(schema) &&
-          local_prepaid_scalar_width(schema) is Some(columns) else {
+          local_prepaid_row_nodes(schema, proof_work, limits.max_depth)
+          is Some(row_nodes) else {
           return None
         }
         @execution.checked_preparation_add_product(
           total,
-          local_prepaid_scalar_nodes(value, columns),
+          local_prepaid_relation_nodes(value, row_nodes),
           1L,
         )
       })
@@ -206,12 +208,12 @@ fn local_prepaid_relation_demand(
     )
     step_rows.set(step, { input: input_rows, output: rows, output_text_bytes, })
     checked_text = Int32::max(checked_text, output_text_bytes)
-    nodes = Int64::max(nodes, local_prepaid_scalar_nodes(rows, width))
+    nodes = Int64::max(nodes, local_prepaid_relation_nodes(rows, row_nodes))
 
     // Preserve the existing stricter quote for Text borrowed or constructed
     // after a literal, checked INNER JOIN. Unsupported expressions retain the
     // standing text budget independently of the scalar node proof.
-    if has_encoded_scalar {
+    if requires_text_allowance {
       cell_text = None
     } else if index == 0 {
       if count > 1 &&
@@ -239,7 +241,7 @@ fn local_prepaid_relation_demand(
     }
     if cell_text is Some(bytes) {
       let mut columns = 0L
-      for column in 0..<width {
+      for column in 0..<@schema.field_count(schema) {
         if @schema.field_at(schema, column).unwrap().contract.shape
           is @contract.Text(_) {
           columns += 1L
@@ -299,7 +301,8 @@ fn local_prepaid_scalar_output_text(
       | @contract.Decimal(..)
       | @contract.Date
       | @contract.Timestamp => return limit
-      _ => 0L
+      @contract.Number | @contract.Boolean | @contract.Signed64 => 0L
+      _ => return limit
     }
     if bytes > per_row_limit - per_row {
       return limit
@@ -310,40 +313,43 @@ fn local_prepaid_scalar_output_text(
 }
 
 ///|
-fn local_prepaid_scalar_width(schema : @schema.Schema) -> Int32? {
+fn local_prepaid_row_nodes(
+  schema : @schema.Schema,
+  work : Ref[Int32],
+  depth : Int32,
+) -> Int64? {
   guard @schema.all_fields_required(schema) else { return None }
-  let width = @schema.field_count(schema)
-  for column in 0..<width {
-    match @schema.field_at(schema, column).unwrap().contract.shape {
-      @contract.Number
-      | @contract.Boolean
-      | @contract.Text(_)
-      | @contract.Signed64
-      | @contract.Decimal(..)
-      | @contract.Date
-      | @contract.Timestamp => ()
-      _ => return None
+  let mut nodes = 1L
+  for column in 0..<@schema.field_count(schema) {
+    let contract = @schema.field_at(schema, column).unwrap().contract
+    let child = match contract.shape {
+      @contract.Date | @contract.Timestamp => Some(1L)
+      _ => @admitted.contract_value_node_bound(contract, work, depth)
     }
+    guard child is Some(child) && child <= 2147483647L - nodes else {
+      return None
+    }
+    nodes += child
   }
-  Some(width)
+  Some(nodes)
 }
 
 ///|
 // The literal-join Text proof covers only the evaluated String fields.
-fn local_prepaid_has_encoded_scalar(schema : @schema.Schema) -> Bool {
+fn local_prepaid_requires_text_allowance(schema : @schema.Schema) -> Bool {
   for column in 0..<@schema.field_count(schema) {
-    if @schema.field_at(schema, column).unwrap().contract.shape
-      is (@contract.Decimal(..) | @contract.Date | @contract.Timestamp) {
-      return true
+    match @schema.field_at(schema, column).unwrap().contract.shape {
+      @contract.Number | @contract.Boolean | @contract.Signed64 | @contract.Text(_) => ()
+      _ => return true
     }
   }
   false
 }
 
 ///|
-fn local_prepaid_scalar_nodes(rows : Int32, columns : Int32) -> Int64 {
-  // One enclosing Relation and one container per row, plus all scalar fields.
-  1L + rows.to_int64() * (columns.to_int64() + 1L)
+fn local_prepaid_relation_nodes(rows : Int32, row_nodes : Int64) -> Int64 {
+  // One enclosing Relation plus each row's complete value tree.
+  1L + rows.to_int64() * row_nodes
 }
 
 ///|
