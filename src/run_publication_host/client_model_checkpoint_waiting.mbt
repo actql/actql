@@ -485,9 +485,8 @@ fn[E] read_model_checkpoint_submission(
   }
   original.bind(saved => {
     read_model_effect_material(
-      run_row,
-      run,
       saved,
+      run.effect_material_originals,
       (table, key) => {
         guard current() else { return Err(custody_lost) }
         read(table, key)
@@ -500,15 +499,16 @@ fn[E] read_model_checkpoint_submission(
 
 ///|
 fn[E] read_model_effect_material(
-  row : ClientJournalPhysicalRow,
-  run : ClientRunJournalEncoding,
   saved : ClientSavedSubmissionSnapshot,
+  original : String?,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
   fund : ((Int64) -> Result[Unit, E])?,
 ) -> Result[ClientEffectMaterialJournalPacket?, E] {
-  guard run.effect_material_originals is Some(wire) else { return Ok(None) }
-  guard run.task_materials_cid is None &&
+  guard original is Some(wire) else { return Ok(None) }
+  guard saved.run is Some(row) &&
+    saved.inspection is Some(run) &&
+    run.task_materials_cid is None &&
     !wire.is_empty() &&
     wire.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES &&
     fund is Some(reserve) else {

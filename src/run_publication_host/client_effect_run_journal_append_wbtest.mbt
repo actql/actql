@@ -476,6 +476,44 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
   assert_true(started.claimed_effect_without_checkpoint())
   assert_true(started.can_attach())
   assert_true(started.checkpoint_status() is Ok(None))
+  let saved_model = read_client_settled_model_preparation(
+      started.snapshot,
+      claimed.effect_material_originals,
+      policy_wire,
+      run_policy.unwrap(),
+      (table, id) => inventory_read(early_rows, table, id),
+      "custody",
+      _ => Ok(()),
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(saved_model.materials_wire, wire)
+  assert_eq(saved_model.effect_packet_wire, Some(packet))
+  assert_true(
+    saved_model.effect is Some(effect) &&
+    effect.materials.submission_reference == reference.wire &&
+    effect.materials.intent_cid == client_submitted_intent_cid(intent) &&
+    effect.materials.run_definition_cid == definition_cid &&
+    client_request_identity_relation(effect.request, request) is SameRequest,
+  )
+  assert_true(
+    read_client_settled_model_preparation(
+      started.snapshot,
+      claimed.effect_material_originals,
+      policy_wire,
+      run_policy.unwrap(),
+      (table, id) => {
+        if table == CLIENT_TASK_MATERIAL_NAMESPACE {
+          Ok(None)
+        } else {
+          inventory_read(early_rows, table, id)
+        }
+      },
+      "custody",
+      _ => Ok(()),
+    )
+    is Err("custody"),
+  )
   let saved_waiting = observe_unsupported(actual_rows).unwrap()
   assert_true(saved_waiting.support() is Some(SavedCheckpointOwnerRequired))
   assert_true(saved_waiting.can_attach())

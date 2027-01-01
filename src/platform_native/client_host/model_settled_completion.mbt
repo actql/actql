@@ -509,8 +509,15 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
           }
           let saved = @host.read_client_settled_model_preparation(
             snapshot,
+            run.effect_material_originals,
             result_policy_wire,
             retention_wire,
+            (table, key) => {
+              guard current() else {
+                return Err(NativeClientRunJournalIssue::AuthorizationDenied)
+              }
+              client_journal_read(host.database, table, key, reads=Some(reads))
+            },
             NativeClientRunJournalIssue::CustodyLost,
             fund_task,
           )

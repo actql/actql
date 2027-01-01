@@ -134,68 +134,89 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
     Some(fund),
   ).bind(tuple => {
     let (original, material) = tuple
-    let materials_wire = match (original.task_materials, material) {
-      (Some(wire), None) => wire
-      (None, Some(packet)) => packet.materials_wire
-      _ => return Err(custody_lost)
+    prepare_saved_model_original(
+      original,
+      material,
+      run.effect_material_originals,
+      policy_wire,
+      saved_policy,
+      custody_lost,
+      fund,
+    )
+  })
+}
+
+///|
+/// Match the saved compiler input and both policies to the authenticated Run.
+fn[E] prepare_saved_model_original(
+  original : ClientSavedSubmissionSnapshot,
+  material : ClientEffectMaterialJournalPacket?,
+  effect_wire : String?,
+  policy_wire : String,
+  saved_policy : String?,
+  custody_lost : E,
+  fund : (Int64) -> Result[Unit, E],
+) -> Result[ClientModelResumePreparationOriginal, E] {
+  guard client_saved_submission_run_identity(original)
+    is Some((request, definition)) else {
+    return Err(custody_lost)
+  }
+  let materials_wire = match (original.task_materials, material) {
+    (Some(wire), None) => wire
+    (None, Some(packet)) => packet.materials_wire
+    _ => return Err(custody_lost)
+  }
+  let effect_retained_input = if material is Some(packet) &&
+    client_request_input_cid(request) != source_free_caller_input_intent_cid() {
+    match
+      prepare_client_effect_retained_submission_input(
+        original.record.reference,
+        original.record.intent,
+        request,
+        packet.run_definition_cid,
+      ) {
+      Ok(input) => Some(input)
+      Err(_) => return Err(custody_lost)
     }
-    let effect_retained_input = if material is Some(packet) &&
-      client_request_input_cid(run.request) !=
-      source_free_caller_input_intent_cid() {
+  } else {
+    None
+  }
+  let original_policy = match saved_policy {
+    None => None
+    Some(wire) => {
+      match fund(3L * wire.length().to_int64()) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
       match
-        prepare_client_effect_retained_submission_input(
-          original.record.reference,
-          original.record.intent,
-          run.request,
-          packet.run_definition_cid,
-        ) {
-        Ok(input) => Some(input)
+        client_saved_run_policy_details(@utf8.encode(wire), request, definition) {
+        Ok(details) => Some(details)
         Err(_) => return Err(custody_lost)
       }
-    } else {
-      None
     }
-    let original_policy = match saved_policy {
-      None => None
-      Some(wire) => {
-        match fund(3L * wire.length().to_int64()) {
-          Err(issue) => return Err(issue)
-          Ok(_) => ()
-        }
-        match
-          client_saved_run_policy_details(
-            @utf8.encode(wire),
-            run.request,
-            run.definition,
-          ) {
-          Ok(details) => Some(details)
-          Err(_) => return Err(custody_lost)
-        }
-      }
-    }
-    read_client_run_result_policy(policy_wire, fund, custody_lost).map(result_policy => {
-      let effect = material.map(packet => {
-        request: run.request,
-        definition: run.definition,
-        intent: original.record.intent,
-        materials: packet,
-        result_policy: Some(client_effect_resume_result_policy(result_policy)),
-      })
-      {
-        definition: run.definition,
-        request: run.request,
-        intent: original.record.intent,
-        materials_wire,
-        effect,
-        effect_retained_input,
-        effect_packet_wire: run.effect_material_originals,
-        result_policy,
-        retention: original_policy.map(details => details.retention),
-        project_source_selection: original_policy.bind(details => {
-          details.project_source_selection
-        }),
-      }
+  }
+  read_client_run_result_policy(policy_wire, fund, custody_lost).map(result_policy => {
+    let effect = material.map(packet => {
+      request,
+      definition,
+      intent: original.record.intent,
+      materials: packet,
+      result_policy: Some(client_effect_resume_result_policy(result_policy)),
     })
+    {
+      definition,
+      request,
+      intent: original.record.intent,
+      materials_wire,
+      effect,
+      effect_retained_input,
+      effect_packet_wire: effect_wire,
+      result_policy,
+      retention: original_policy.map(details => details.retention),
+      project_source_selection: original_policy.bind(details => {
+        details.project_source_selection
+      }),
+    }
   })
 }
 
@@ -1001,39 +1022,33 @@ fn retain_model_resume_pre_dispatch_refusal(
 /// The caller still has to prove custody of a settled Model response.
 pub fn[E] read_client_settled_model_preparation(
   snapshot : ClientSavedSubmissionSnapshot,
+  effect_wire : String?,
   result_policy_wire : String,
   retention_wire : String,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
   fund : (Int64) -> Result[Unit, E],
 ) -> Result[ClientModelResumePreparationOriginal?, E] {
   guard snapshot.state_original is None &&
-    client_saved_submission_run_identity(snapshot)
-    is Some((request, definition)) &&
-    snapshot.task_materials is Some(materials_wire) else {
+    client_saved_submission_run_identity(snapshot) is Some(_) &&
+    (snapshot.task_materials is Some(_) || effect_wire is Some(_)) else {
     return Ok(None)
   }
-  fund(3L * retention_wire.length().to_int64()).bind(_ => {
-    guard client_saved_run_policy_details(
-        @utf8.encode(retention_wire),
-        request,
-        definition,
-      )
-      is Ok(details) else {
-      return Err(custody_lost)
-    }
-    read_client_run_result_policy(result_policy_wire, fund, custody_lost).map(result_policy => {
-      Some({
-        definition,
-        request,
-        intent: snapshot.record.intent,
-        materials_wire,
-        effect: None,
-        effect_retained_input: None,
-        effect_packet_wire: None,
-        result_policy,
-        retention: Some(details.retention),
-        project_source_selection: details.project_source_selection,
-      })
-    })
+  read_model_effect_material(
+    snapshot,
+    effect_wire,
+    read,
+    custody_lost,
+    Some(fund),
+  ).bind(material => {
+    prepare_saved_model_original(
+      snapshot,
+      material,
+      effect_wire,
+      result_policy_wire,
+      Some(retention_wire),
+      custody_lost,
+      fund,
+    ).map(value => Some(value))
   })
 }
