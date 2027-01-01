@@ -1129,32 +1129,21 @@ pub fn client_composed_keyed_host_inputs_match(
       ) {
       return true
     }
-    let owner = plan.occurrence.preparation
-    guard @execution.producer_read_matches_operation_input(
-        read, owner, step, port,
-      ) &&
-      @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) else {
+    // The Direct input was lent at the Lookup Task's receiving port.
+    // Its downstream Model scope authenticates the inventory, while the
+    // checked Lookup Task still owns the actual operation and slot.
+    let graph = @strategy.captured_dag_graph(run)
+    guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+      @strategy_view.graph_task_operation_receiving_slot(
+        graph, task, owner, step, port,
+      )
+      is Some(slot) &&
+      @execution.producer_read_matches_operation_input(read, owner, step, port) else {
       return false
     }
-    @strategy.captured_dag_graph(run)
-    .supplied_slots_iter()
-    .any(slot => {
-      slot.consumer == task &&
-      (match @strategy.local_input_slot_origin(slot) {
-        @execution.OperationOperand(original_step, original_port) =>
-          original_step == step && original_port == port
-        @execution.DeclaredInput(index) =>
-          @lower.node_input_target(node, port) == Some(@pipeline.Input(index))
-      }) &&
-      sources.any(source => {
-        @query.captured_source_matches_segment_input(source, read) &&
-        @strategy.captured_source_input_original_matches(
-          run,
-          task,
-          slot.input,
-          source,
-        )
-      })
+    sources.any(source => {
+      @query.captured_source_matches_segment_input(source, read) &&
+      @strategy.captured_source_input_original_matches(run, task, slot, source)
     })
   })
 }
