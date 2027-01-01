@@ -530,10 +530,11 @@ export async function checkInstalledProjectFileStore(
   const reviewResource = selected.kind === 'review-resource-refusal' ? selected : undefined;
   const budget = projectFileStoreInventoryAcceptance.budgetBytes;
   const requestMemory = reviewResource && {
-    // The smaller geometry predicts a 313 MB execution peak and a 173 MB retained
-    // peak. Tighten one axis at a time, then require the original Source ACK.
+    // The unchanged positive fixture measured 173,033,539 retained and
+    // 313,172,179 execution bytes at Review funding. Keep the known retention
+    // case and give the execution refusal a margin below the observed quote.
     retainedBytes: reviewResource.axis === 'retention' ? 170_000_000 : budget,
-    executionBytes: reviewResource.axis === 'execution' ? 300_000_000 : budget,
+    executionBytes: reviewResource.axis === 'execution' ? 290_000_000 : budget,
   };
   const initialFailureCode = initialRefusal || reviewResource ? 'ACTQL_E_EXECUTION_LIMIT'
     : recordRefusal ? 'ACTQL_E_UNPUBLISHED_RUN' : undefined;
