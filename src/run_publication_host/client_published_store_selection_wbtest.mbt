@@ -333,7 +333,7 @@ test "published STORE binds a prior Result to the original Content operand" {
   let ordered = prepare(
     document.replace(
       old="\"preserve_order\":true",
-      new="\"order_by\":[{\"field\":\"id\",\"dir\":\"asc\"}]",
+      new="\"order_by\":[{\"field\":\"id\",\"dir\":\"asc\",\"nulls\":\"last\"}]",
     ),
   )
   let ordered = select_client_effect_compiler(ordered, None, [], policy).unwrap()
