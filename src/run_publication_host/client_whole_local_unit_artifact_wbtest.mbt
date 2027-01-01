@@ -703,6 +703,26 @@ fn check_ordinary_whole_local_unit_handoff(
       artifact, manifest, reader_original, Some(sources),
     ),
   )
+  let aliases = []
+  for (slot, name) in sources.ports {
+    aliases.push((slot, name))
+    aliases.push((slot, name + "_alias"))
+  }
+  let aliased_sources = { ..sources, ports: aliases, }
+  assert_true(
+    client_infer_whole_result_sources_match(
+      artifact, manifest, reader_original, Some(aliased_sources),
+    ),
+  )
+  let left_aliases = aliases.filter(port => port.0 == 0)
+  assert_false(
+    client_infer_whole_result_sources_match(
+      artifact,
+      manifest,
+      reader_original,
+      Some({ ..aliased_sources, ports: left_aliases }),
+    ),
+  )
   let only_left : Map[Int32, ClientInferSourceInput] = Map([])
   only_left[0] = sources.inputs[0]
   assert_false(
@@ -710,7 +730,7 @@ fn check_ordinary_whole_local_unit_handoff(
       artifact,
       manifest,
       reader_original,
-      Some({ ..sources, inputs: only_left }),
+      Some({ ..aliased_sources, inputs: only_left }),
     ),
   )
   let swapped : Map[Int32, ClientInferSourceInput] = Map([])
@@ -721,7 +741,7 @@ fn check_ordinary_whole_local_unit_handoff(
       artifact,
       manifest,
       reader_original,
-      Some({ ..sources, inputs: swapped }),
+      Some({ ..aliased_sources, inputs: swapped }),
     ),
   )
   let (prefix, suffix) = @local_query_time.select_installed_model_component(

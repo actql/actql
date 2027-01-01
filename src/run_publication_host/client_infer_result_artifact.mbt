@@ -545,7 +545,9 @@ fn client_infer_whole_result_sources_match(
   }
   let graph = @strategy.captured_dag_graph(producer.run)
   let found = Set([])
-  for (slot, _) in tuple.ports {
+  // Receiving aliases share the receipt at their checked Direct slot.
+  // The address check still rejects a second slot claiming that occurrence.
+  for slot in client_infer_source_port_slots(tuple.ports) {
     guard graph.direct_source_decision(slot) is Ok(decision) else {
       return false
     }
