@@ -614,11 +614,21 @@ test "File Effect planning uses admitted capabilities and only the original Mode
           plan,
           [],
         )
-        let evidence = reserve_file_effect_evidence_on_ledger(ledger, 4096L, held => {
-          work.acquisition.source_evidence_prefix = Some(held)
-        })
+        let evidence_bytes = 4096L
+        let evidence = reserve_file_effect_evidence_on_ledger(
+          ledger,
+          evidence_bytes,
+          held => work.acquisition.source_evidence_prefix = Some(held),
+        )
         let funded = @resources.ledger_usage(ledger)
+        let peak = Int64::max(
+          baseline.peak_retention_bytes,
+          baseline.held_bytes +
+          baseline.reserved_retention_bytes +
+          evidence_bytes,
+        )
         assert_eq(funded.live_reservations, baseline.live_reservations + 1)
+        assert_eq(funded.peak_retention_bytes, peak)
         let returns = Ref(0)
         let evidence_live_at_return = Ref(true)
         work.acquisition.site_returns.push(() => {
@@ -627,8 +637,8 @@ test "File Effect planning uses admitted capabilities and only the original Mode
             @resources.capacity_reservation_matches(
               ledger,
               evidence.capacity,
-              4096L,
-              4096L,
+              evidence_bytes,
+              evidence_bytes,
             )
           returns.val == 2
         })
@@ -650,7 +660,10 @@ test "File Effect planning uses admitted capabilities and only the original Mode
         assert_true(evidence_live_at_return.val)
         assert_eq(returns.val, 2)
         assert_true(work.owned_source_evidence() is None)
-        assert_eq(@resources.ledger_usage(ledger), baseline)
+        assert_eq(@resources.ledger_usage(ledger), {
+          ..baseline,
+          peak_retention_bytes: peak,
+        })
         assert_eq(sends.val, 0)
       }
     },
