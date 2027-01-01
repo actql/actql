@@ -602,21 +602,18 @@ pub fn NativeLocalFileEffectWork::close_generated_content(
 
 ///|
 /// Return the direct Effect's original readers after all Result borrowers close.
-fn NativeLocalFileEffectWork::close_direct_request(
+fn NativeLocalFileEffectWork::close_direct_request_children(
   self : Self,
   run : @local.ClientInstalledManagedRun?,
   arena : @arena.InstalledArenaHost,
   execution : @arena.InstalledArenaRetainedExecution,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
-  match self.close_publication_children(run) {
+  match self.prepare_effect_source_cleanup(arena, execution) {
     Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  if !self.stop_direct_source_scan() {
-    return Ok(false)
-  }
-  match self.close_direct_source_reads(arena, execution) {
+  match self.close_effect_source_captures() {
     Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
@@ -625,31 +622,17 @@ fn NativeLocalFileEffectWork::close_direct_request(
     @local.quiesce_installed_managed_run(managed) is Err(issue) {
     return Err(Managed(issue))
   }
-  match self.retire_direct_source_evidence() {
-    Err(issue) => return Err(Evidence(issue))
-    Ok(_) => ()
-  }
-  self.acquisition.release_capture_aliases()
   Ok(true)
 }
 
 ///|
-/// Return the same Effect's output borrows, Model, Source and Request children.
-pub fn NativeLocalFileEffectWork::close_request(
+fn NativeLocalFileEffectWork::close_model_request_children(
   self : Self,
   run : @local.ClientInstalledManagedRun?,
   models : Array[NativeClientMockModelWork],
-  arena~ : @arena.InstalledArenaHost,
-  execution~ : @arena.InstalledArenaRetainedExecution,
+  arena : @arena.InstalledArenaHost,
+  execution : @arena.InstalledArenaRetainedExecution,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
-  if self.first._retained_models.is_empty() {
-    return self.close_direct_request(run, arena, execution)
-  }
-  match self.close_publication_children(run) {
-    Err(issue) => return Err(issue)
-    Ok(false) => return Ok(false)
-    Ok(true) => ()
-  }
   // The observation issuer owns its original publication backing. Cut
   // this caller alias before Work retires that issuer and its reservation.
   self._retained_local_model_observations.clear()
@@ -696,8 +679,8 @@ pub fn NativeLocalFileEffectWork::close_request(
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  match self.acquisition.prepare_source_cleanup(arena, execution) {
-    Err(issue) => return Err(Source(issue))
+  match self.prepare_effect_source_cleanup(arena, execution) {
+    Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
@@ -754,6 +737,37 @@ pub fn NativeLocalFileEffectWork::close_request(
       Err(_) => return Ok(false)
       Ok(_) => ()
     }
+  }
+  Ok(true)
+}
+
+///|
+/// Return the same Effect's output borrows, Model, Source and Request children.
+pub fn NativeLocalFileEffectWork::close_request(
+  self : Self,
+  run : @local.ClientInstalledManagedRun?,
+  models : Array[NativeClientMockModelWork],
+  arena~ : @arena.InstalledArenaHost,
+  execution~ : @arena.InstalledArenaRetainedExecution,
+) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
+  match self.close_publication_children(run) {
+    Err(issue) => return Err(issue)
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  let children = if self.first._retained_models.is_empty() {
+    self.close_direct_request_children(run, arena, execution)
+  } else {
+    self.close_model_request_children(run, models, arena, execution)
+  }
+  match children {
+    Err(issue) => return Err(issue)
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  match self.retire_direct_source_evidence() {
+    Err(issue) => return Err(Evidence(issue))
+    Ok(_) => ()
   }
   self.acquisition.release_capture_aliases()
   if self.scopes is Some(scopes) {
@@ -822,20 +836,15 @@ fn NativeLocalFileEffectWork::close_effect_source_captures(
 }
 
 ///|
-fn NativeLocalFileEffectWork::close_direct_source_reads(
+fn NativeLocalFileEffectWork::prepare_effect_source_cleanup(
   self : Self,
   arena : @arena.InstalledArenaHost,
   execution : @arena.InstalledArenaRetainedExecution,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
-  match self.acquisition.prepare_source_cleanup(arena, execution) {
-    Err(issue) => return Err(Source(issue))
-    Ok(false) => return Ok(false)
-    Ok(true) => ()
+  if !self.stop_direct_source_scan() {
+    return Ok(false)
   }
-  match self.close_effect_source_captures() {
-    Err(issue) => return Err(issue)
-    Ok(false) => return Ok(false)
-    Ok(true) => ()
-  }
-  Ok(true)
+  self.acquisition
+  .prepare_source_cleanup(arena, execution)
+  .map_err(issue => Source(issue))
 }

@@ -490,6 +490,14 @@ test "Whole Model predecessor quote follows checked Tasks across mixed Unit part
 #cfg(target="js")
 test "File Effect planning uses admitted capabilities and only the original Model and Graph providers" {
   let (parent, _, _) = product_staging_test_roots()
+  let limits = @local.client_local_preparation_initial_limits(
+    @local.client_local_resource_policy(),
+  ).unwrap()
+  let request_limits = {
+    ..limits,
+    retained_bytes: 32L * 1048576L,
+    execution_bytes: 32L * 1048576L,
+  }
   exercise_initial_recovery_open(
     parent + "/sdk-installation",
     parent,
@@ -582,9 +590,71 @@ test "File Effect planning uses admitted capabilities and only the original Mode
         assert_true(
           missing is Err(NativeLocalFileEffectPlanIssue::Managed(Unsupported)),
         )
+        let request = capture.original_resources.unwrap().host.prepare_local_request_scope(
+          (),
+        )
+        defer request.close().unwrap()
+        let execution = request
+          .acquire_nonmodel(
+            request_limits.retained_bytes + request_limits.execution_bytes,
+            request_limits,
+            grow_in_process_window=false,
+          )
+          .unwrap()
+        let (arena, _) = request.original_execution().unwrap()
+        request.enter().unwrap()
+        defer request.leave().unwrap()
+        let ledger = arena
+          .borrow_domain_retained_execution_ledger(execution)
+          .unwrap()
+        let baseline = @resources.ledger_usage(ledger)
+        let work = NativeLocalFileEffectWork::new(
+          original,
+          original.materials.prepared,
+          plan,
+          [],
+        )
+        let evidence = reserve_file_effect_evidence_on_ledger(ledger, 4096L, held => {
+          work.acquisition.source_evidence_prefix = Some(held)
+        })
+        let funded = @resources.ledger_usage(ledger)
+        assert_eq(funded.live_reservations, baseline.live_reservations + 1)
+        let returns = Ref(0)
+        let evidence_live_at_return = Ref(true)
+        work.acquisition.site_returns.push(() => {
+          returns.val += 1
+          evidence_live_at_return.val = evidence_live_at_return.val &&
+            @resources.capacity_reservation_matches(
+              ledger,
+              evidence.capacity,
+              4096L,
+              4096L,
+            )
+          returns.val == 2
+        })
+        assert_false(
+          work.close_request(None, works, arena~, execution~).unwrap(),
+        )
+        assert_eq(returns.val, 1)
+        assert_true(
+          work.owned_source_evidence() is Some(held) &&
+          physical_equal(held, evidence),
+        )
+        assert_eq(@resources.ledger_usage(ledger), funded)
+        assert_true(
+          work.close_request(None, works, arena~, execution~).unwrap(),
+        )
+        assert_true(
+          work.close_request(None, works, arena~, execution~).unwrap(),
+        )
+        assert_true(evidence_live_at_return.val)
+        assert_eq(returns.val, 2)
+        assert_true(work.owned_source_evidence() is None)
+        assert_eq(@resources.ledger_usage(ledger), baseline)
         assert_eq(sends.val, 0)
       }
     },
+    request_preparation=request_limits,
   )
 }
 
