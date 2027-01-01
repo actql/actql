@@ -128,13 +128,28 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     max_depth: 6,
     max_text_bytes: 1024,
   }
+  // The fixture executes only the relational producer and its ASSERT.
+  // Register the two exact Model intervals for preparation, while leaving
+  // their input and publication checks on the original captured Run.
+  let model_starts = Ref(0)
+  let model_capacity = @execution.execution_capacity(0L, 0L)
+  let model_providers = occurrences.map(occurrence => {
+    @local.managed_provider_with_inputs(
+      sequence => client_infer_boundary_sequence_matches(occurrence, sequence),
+      _ => model_capacity,
+      (_, _, _, _, _) => {
+        model_starts.val += 1
+        Err(@connector.ComputeUnsupported)
+      },
+    )
+  })
   let installed = @local_driver.configure_local_compute(
     @host_driver.open_dispatch_driver(run),
     registry,
     registration,
     {
       sequences,
-      managed_providers: [],
+      managed_providers: model_providers,
       managed_capacity: {
         contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
         max_rows: 100,
@@ -1014,6 +1029,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   assert_eq(settled_usage.held_bytes, 0L)
   assert_eq(settled_usage.reserved_execution_bytes, 0L)
   assert_eq(settled_usage.reserved_retention_bytes, 0L)
+  assert_eq(model_starts.val, 0)
 }
 
 ///|
