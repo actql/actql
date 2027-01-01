@@ -1387,7 +1387,11 @@ jobs:
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --saved-result-read-geometry
       - name: Exercise approved Project File Store through the installed CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        env:
+          TMPDIR: ${{ runner.temp }}/project-file-store
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
         run: |
+          mkdir -p "$TMPDIR"
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
@@ -1414,12 +1418,13 @@ jobs:
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --joined-https-model-lease
-      - name: Retain the listing publication and second lease reports
+      - name: Retain the Project File Store, listing publication and second lease reports
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: phase2-source-listing-and-lease-${{ github.sha }}
           path: |
+            ${{ runner.temp }}/project-file-store/actql-installed-source-interop-*/report.json
             ${{ runner.temp }}/project-file-listing-publication/actql-installed-source-interop-*/report.json
             ${{ runner.temp }}/joined-https-model-lease/actql-installed-source-interop-*/report.json
           if-no-files-found: ignore
