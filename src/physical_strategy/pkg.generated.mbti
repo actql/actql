@@ -56,6 +56,8 @@ pub fn checked_task_identity_snapshot(CheckedTaskReference) -> CheckedTaskIdenti
 
 pub fn checked_task_output_matches(CheckedTaskReference, @execution_relation.CompletedOutput) -> Bool
 
+pub fn checked_unit_result_port(CheckedDAG, Int32, String) -> @relation_results.ResultPort?
+
 pub fn control_edge_consumer(ControlEdge) -> Int32
 
 pub fn control_edge_predecessor(ControlEdge) -> Int32

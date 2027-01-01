@@ -1201,14 +1201,27 @@ test "Lookup evidence follows the reached Result alias through direct and projec
     client_standard_program_preparation_limits(),
   ).unwrap()
   let graph = prepared.graph
-  let task = @strategy.graph_stage_operation_task(graph, 1, 1).unwrap()
-  let result = @strategy.graph_task_output_ports(graph, task)
-    .unwrap()
-    .iter()
-    .find_first(port => port is @strategy_view.TaskNamedOutput(_))
-  guard result is Some(@strategy_view.TaskNamedOutput(result)) else {
-    fail("the joined Unit must own its checked named Result")
-  }
+  let port = @strategy_view.checked_unit_result_port(graph, 1, "rows").unwrap()
+  let task = @strategy_view.graph_stage_target_task(
+    graph,
+    1,
+    @results.port_target(port),
+  ).unwrap()
+  let owner = @strategy.graph_task_owner(graph, task).unwrap()
+  let result = @execution.bind_managed_result_occurrence(owner, "rows", port).unwrap()
+  let foreign = @strategy_view.checked_unit_result_port(graph, 0, "rows").unwrap()
+  let foreign_task = @strategy_view.graph_stage_target_task(
+    graph,
+    0,
+    @results.port_target(foreign),
+  ).unwrap()
+  let foreign_owner = @strategy.graph_task_owner(graph, foreign_task).unwrap()
+  let unrelated = @execution.bind_managed_result_occurrence(
+    foreign_owner, "rows", foreign,
+  ).unwrap()
+  assert_true(
+    @strategy_view.checked_result_provenance(graph, task, unrelated) is Err(_),
+  )
   let producer = @strategy_view.checked_result_provenance(graph, task, result).unwrap()
   guard producer.result_imports() is [imported] else {
     fail("the output must depend on one original import")

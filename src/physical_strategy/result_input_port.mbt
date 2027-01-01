@@ -248,27 +248,24 @@ pub fn checked_operand_provenance(
 }
 
 ///|
-/// Read the same operand provenance for a Task's checked named output.
-/// Match the actual occurrence before following its target through the graph.
+/// Read the same provenance for a pinned Unit Result, including private
+/// Results that are absent from the graph's public output inventory.
 pub fn checked_result_provenance(
   graph : CheckedDAG,
   task : Int32,
   result : @execution.ManagedResultOccurrence,
 ) -> Result[CheckedOperandProvenance, GraphIssue] {
+  let port = @execution.managed_result_occurrence_port(result)
+  let name = @execution.managed_result_occurrence_name(result)
+  let target = @ports.port_target(port)
   guard graph_task_interval(graph, task) is Some(interval) &&
     graph_task_owner(graph, task) is Some(owner) &&
-    graph_task_output_ports(graph, task) is Some(outputs) &&
-    outputs
-    .iter()
-    .any(output => {
-      output is TaskNamedOutput(original) &&
-      @execution.managed_result_occurrence_same(original, result)
-    }) else {
+    physical_equal(owner, @execution.managed_result_occurrence_owner(result)) &&
+    graph_stage_target_task(graph, interval.unit, target) == Some(task) &&
+    checked_unit_result_port(graph, interval.unit, name) is Some(original) &&
+    physical_equal(original, port) else {
     return Err(ForeignPort(task, 0))
   }
-  let target = @ports.port_target(
-    @execution.managed_result_occurrence_port(result),
-  )
   checked_operand_provenance_from_target(
     graph,
     task,
@@ -277,6 +274,25 @@ pub fn checked_result_provenance(
     target,
     None,
   )
+}
+
+///|
+/// The exact checked local port is present even when no public name exports it.
+pub fn checked_unit_result_port(
+  graph : CheckedDAG,
+  unit : Int32,
+  name : String,
+) -> @ports.ResultPort? {
+  let wiring = @context.program_incoming_wiring(
+    @context.incoming_links_requirements(
+      @context.program_incoming_gates_owner(
+        @checked.incoming_gates(graph.program),
+      ),
+    ),
+  )
+  @results.wiring_stage_at(wiring, unit).bind(stage => {
+    @ports.lookup_port(@results.stage_port_publications(stage), name)
+  })
 }
 
 ///|
