@@ -1362,12 +1362,9 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           reads.compiled,
           clock,
           retain_stage,
-          model_reads=match stopped.start {
-            FirstValuesStart(_) => Some(reads)
-            // A resume retains its Model Read under the original checkpoint
-            // owner and handles that return in its own cleanup.
-            ResumedModelValuesStart(_) | ResumedTargetReadValuesStart(_) => None
-          },
+          // The failed Work's cleanup returns these exact Reads before
+          // retiring its managed Run, including after checkpoint resume.
+          model_reads=Some(reads),
           returned_models=Some(scopes),
         )
         return if stopped.exit is ObserveSourceCancellation {
