@@ -633,6 +633,13 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
       reader_original, sibling, prepared_rows,
     ),
   )
+  assert_false(
+    client_infer_whole_result_matches_mapped_input(
+      { ..reader_original, edge: -1, },
+      occurrence,
+      prepared_rows,
+    ),
+  )
   let input = @local_query_time.client_infer_completed_input(child).unwrap()
   assert_true(
     prepare_client_infer_retained_whole_result_artifact_input(

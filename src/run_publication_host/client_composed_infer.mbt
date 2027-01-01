@@ -267,23 +267,46 @@ pub fn client_infer_occurrence_preparation(
 pub fn client_infer_occurrence_is_selected(
   occurrence : ClientInferOccurrence,
 ) -> Bool {
-  client_infer_checked_receiving_edge(occurrence) is Some(_)
+  client_infer_checked_receiver(occurrence) is Some(_)
 }
 
 ///|
-fn client_infer_checked_receiving_edge(
+// The original operation slot identifies a selected Model even before a
+// Source supplies it. A declared slot selects a Model only when the checked
+// operand has a producer edge, as for a single imported Result.
+fn client_infer_checked_receiver(
   occurrence : ClientInferOccurrence,
-) -> Int32? {
+) -> (Int32, @execution.TaskInputOrigin, Int32?)? {
   let graph = occurrence.owner.graph
   let task = occurrence.task
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
     @strategy_view.graph_task_interval(graph, task) is Some(interval) &&
     interval.first == occurrence.step &&
     @strategy.graph_task_input_count(graph, task) == Some(1) &&
+    @strategy_view.graph_task_operation_receiving_slot(
+      graph,
+      task,
+      occurrence.preparation,
+      occurrence.step,
+      0,
+    )
+    is Some(slot) &&
+    @strategy.graph_task_input_origin_at(graph, task, slot) is Some(origin) &&
     occurrence.provenance is Ok(provenance) else {
     return None
   }
-  provenance.operand_edge(graph, task)
+  let edge = provenance.operand_edge(graph, task)
+  guard origin is @execution.OperationOperand(_, _) || edge is Some(_) else {
+    return None
+  }
+  Some((slot, origin, edge))
+}
+
+///|
+fn client_infer_checked_receiving_edge(
+  occurrence : ClientInferOccurrence,
+) -> Int32? {
+  client_infer_checked_receiver(occurrence).bind(receiver => receiver.2)
 }
 
 ///|

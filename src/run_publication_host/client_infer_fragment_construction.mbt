@@ -14,16 +14,10 @@ fn client_infer_selected_input(
     }
     return Some((@strategy.data_edge_target(edge), port))
   }
-  let graph = occurrence.owner.graph
   let owner = occurrence.preparation
-  guard client_infer_checked_receiving_edge(occurrence) is Some(index) &&
-    @strategy.graph_data_at(graph, index) is Some(edge) &&
+  guard client_infer_checked_receiver(occurrence) is Some((slot, origin, _)) &&
     client_infer_original_input_target(occurrence) is Some(target) &&
-    client_task_fragment_input(
-      @lower.bound_preparation(owner),
-      @strategy.data_edge_input(edge),
-      @strategy_view.data_edge_input_origin(edge),
-    )
+    client_task_fragment_input(@lower.bound_preparation(owner), slot, origin)
     is Some((port, _)) else {
     return None
   }
@@ -83,7 +77,7 @@ fn prepare_client_infer_selected_input_pipeline(
     Ok(sequence) => sequence
     Err(issue) => return Err(Pipeline(Sequence(issue)))
   }
-  // The incoming graph edge supplies this port. Its Plan fragment forwards
+  // The original receiving slot supplies this port. Its Plan fragment forwards
   // the checked input without executing any preceding or synthetic kernel.
   Ok({
     owner,

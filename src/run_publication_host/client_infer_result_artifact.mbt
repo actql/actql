@@ -729,15 +729,25 @@ pub fn client_infer_whole_result_matches_mapped_input(
   occurrence : ClientInferOccurrence,
   rows : @execution.PreparedInferRows,
 ) -> Bool {
-  guard physical_equal(original.occurrence, occurrence) else { return false }
-  match client_infer_checked_receiving_edge(occurrence) {
-    Some(edge) if original.edge == edge =>
-      @execution.prepared_infer_rows_producer_read(rows).map(read => {
+  guard physical_equal(original.occurrence, occurrence) &&
+    client_infer_checked_receiving_edge(occurrence) is Some(edge) &&
+    occurrence.provenance is Ok(provenance) else {
+    return false
+  }
+  if original.edge == edge {
+    return @execution.prepared_infer_rows_producer_read(rows).map(read => {
         physical_equal(read, original.read)
       }) ==
       Some(true)
-    _ => true
   }
+  provenance
+  .result_imports()
+  .iter()
+  .any(port => {
+    port.edge_index == original.edge &&
+    port.ordinal == original.import_index &&
+    port.receiver.consumer < occurrence.task
+  })
 }
 
 ///|
