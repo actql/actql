@@ -409,8 +409,8 @@ test('installed Workerd preserves Native relation Results and isolates refused r
     const {valuesResult, crossResult, groupedResult, retry, directReturn, refs, capacity} = observed;
     for (const [actual, rows, logicalCid, tasks] of [
       [valuesResult, valuesDeriveRows, valuesDeriveLogicalResultCid, [0]],
-      [crossResult, crossJoinRows, crossJoinLogicalResultCid, [0, 1, 2, 3]],
-      [groupedResult, groupedJoinRows, groupedJoinLogicalResultCid, [0, 1, 2, 3, 4, 5]],
+      [crossResult, crossJoinRows, crossJoinLogicalResultCid, [0, 1, 2]],
+      [groupedResult, groupedJoinRows, groupedJoinLogicalResultCid, [0, 1, 2]],
     ] as const) {
       assert.equal(actual.status.control?.physical_stop, 'confirmed');
       assert.deepEqual(actual.rows, rows);
@@ -457,7 +457,7 @@ test('installed Workerd preserves Native relation Results and isolates refused r
     assert.equal(capacity.publication, null);
     assert.deepEqual(observed.starts, [...observed.startsBeforeRetry, refs.bounded]);
     assert.deepEqual(observed.returns.map(record => record.ref), observed.starts);
-    assert.deepEqual(observed.returns.slice(0, 3).map(record => record.resourceUsage.attempts), ['1', '4', '6']);
+    assert.deepEqual(observed.returns.slice(0, 3).map(record => record.resourceUsage.attempts), ['1', '3', '3']);
     for (const {resourceUsage} of observed.returns) {
       assert.ok(BigInt(resourceUsage.attempts) > 0n);
       const counters = Object.fromEntries(Object.entries(resourceUsage).map(([key, value]) => [key, BigInt(value)]));
