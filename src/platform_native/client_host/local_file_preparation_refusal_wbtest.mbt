@@ -121,6 +121,33 @@ test "checked compiler refusals exclude unknown replies and lost ownership" {
 }
 
 ///|
+test "a checked Effect with no matching Mapping permission has a confirmed preparation refusal" {
+  let document =
+    #|{"version":"actql/0.1","id":"missing-effect-permission","stages":[{"id":"source","inputs":{},"steps":[{"as":"selected","values":{"rows":[{"value":"original"}],"schema":{"value":{"nullable":false,"type":"string"}}}}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"update":{"from":{"result":"out"},"mapping":"mapping:crm.account.v1","target":"connector://crm/account","id":"value","set":{"Name":{"literal":"next"}}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
+  let intent = @host.prepare_client_submitted_intent(
+    "{\"kind\":\"program\",\"input\":" + document + ",\"parameters\":null}",
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let issue = prepare_native_client_submitted_program(
+    intent,
+    native_client_effect_fixture_environment(),
+    None,
+    [],
+    @host.client_standard_effect_computation_limits(),
+  ).unwrap_err()
+  guard issue is Preparation(EffectComputation(Static(original))) else {
+    fail("expected a definite checked Mapping refusal")
+  }
+  assert_eq(
+    checked_effect_plan_refusal(original),
+    Some(("ClientProgramUnsupported", "implementation_limit")),
+  )
+  assert_eq(checked_effect_plan_refusal(WorkLimit), None)
+}
+
+///|
 fn checked_source_policy_compilation_mismatch() -> NativeLocalEffectCompilationIssue raise {
   let (_, _, prepared) = source_policy_preparation()
   let program = @strategy.graph_program(@host.prepared_client_graph(prepared))

@@ -447,7 +447,21 @@ fn native_local_query_input_problem(
 pub fn NativeClientSubmittedPreparationIssue::checked_plan_refusal(
   self : Self,
 ) -> (String, String)? {
-  if self is RequestPreparation(CheckedPlanUnsupported) {
+  match self {
+    RequestPreparation(CheckedPlanUnsupported) => unsupported_source_plan()
+    Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) =>
+      checked_effect_plan_refusal(issue)
+    _ => None
+  }
+}
+
+///|
+fn checked_effect_plan_refusal(
+  issue : @stage_results.EffectStaticCandidateIssue,
+) -> (String, String)? {
+  if issue is MappingRules(rule) &&
+    @stage_results.effect_mapping_rule_issue_kind(rule)
+    is Permission(NoMatchingRule) {
     unsupported_source_plan()
   } else {
     None
@@ -463,7 +477,7 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
   checked_input_visible~ : () -> Bool = () => false,
 ) -> (String, String)? {
   match self {
-    RequestPreparation(_) => self.checked_plan_refusal()
+    _ if self.checked_plan_refusal() is Some(problem) => Some(problem)
     ReadOnlyEffect => Some(("ACTQL_E_READ_ONLY_EFFECT", "operation_failed"))
     Request(Preparation(ProgramJson(Syntax(issue))))
     | StructuralRefusal({ issue: Preparation(ProgramJson(Syntax(issue))), .. }) if @checked.diagnostic_category(
