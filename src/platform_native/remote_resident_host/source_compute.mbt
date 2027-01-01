@@ -80,7 +80,6 @@ struct ResidentSourceCompute {
   mut stopping : Bool
   source_closed : Ref[Bool]
   mut released : Bool
-  mut source_metadata : (@resources.CapacityReservation, Int64)?
   effect_captures : Map[String, ResidentEffectCaptureCustody]
   effect_checkpoints : Map[String, ResidentEffectCheckpointCustody]
   effect_previews : Map[String, ResidentEffectPreviewCustody]
@@ -994,16 +993,6 @@ fn ResidentSourceCompute::close_original(
     }
     return false
   }
-  if self.source_metadata is Some((reservation, _)) {
-    let ledger = @strategy.captured_dag_ledger(self.run)
-    if @resources.settle_capacity(ledger, reservation) is Err(_) {
-      if observe is Some(record) {
-        ignore(record(CleanupPending))
-      }
-      return false
-    }
-    self.source_metadata = None
-  }
   // Missing completion evidence keeps this exact cleanup owner retryable even
   // when its physical resources are already gone. Never reopen acquisition or
   // return a successful close before the caller records that boundary.
@@ -1177,7 +1166,6 @@ fn open_resident_captured_compute(
     stopping: false,
     source_closed,
     released: false,
-    source_metadata: None,
     effect_payloads: {},
     effect_captures: {},
     effect_previews: {},

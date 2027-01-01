@@ -808,15 +808,17 @@ test "captured Source publication retains original evidence Plan and one invocat
     is Err(_),
   )
   assert_true(
-    @publication_host.issue_client_compiled_captured_invocation(
+    @publication_host.issue_client_compiled_direct_sources_invocation(
       compiled,
       definition,
+      @publication_host.select_client_direct_acquisition_occurrences(
+        prepared, 1000000,
+      ).unwrap(),
       [source],
       [identity],
-      [requirement],
+      [@publication_host.QuerySourceOriginal(requirement)],
       [evidence],
       [logical],
-      None,
       authority,
       policy,
       "2026-10-30T00:00:00.000Z",
@@ -825,6 +827,7 @@ test "captured Source publication retains original evidence Plan and one invocat
       8192,
       64,
       retained_source_metadata=0L,
+      keyed=None,
     )
     is Err(_),
   )

@@ -580,47 +580,28 @@ test "resident joins two checked captures of one installed Source" {
   earlier_body.write_string(earlier.finish().unwrap())
   assert_eq(earlier_body.to_string(), "[{\"id\":1},{\"id\":2},{\"id\":3}]")
   earlier.cancel()
-  let (_, compiled, definition, _) = retained_compute_run(prepared)
-  let authority = retained_compute_cid("a")
-  let began = "2026-10-10T00:00:01.000Z"
-  let ended = "2026-10-10T00:00:02.000Z"
-  let limits = resident_compute_limits()
   let small_result = { ..limits, schema: { ..limits.schema, max_bytes: 1, }, }
   assert_true(owner.prepare_result_export(small_result) is Err(_))
-  let originals = owner
-    .source_publication_observations(authority, ended, small_result)
-    .unwrap()
-  assert_eq(originals.length(), 2)
-  let retained_source_metadata = owner
-    .retain_source_publication_metadata(originals, 1000000, 100000)
-    .unwrap()
-  let issue = selected => {
-    @resident.issue_resident_source_publication_invocation(
-      compiled,
-      definition,
-      selected,
-      authority,
-      began,
-      ended,
-      1000000,
-      100000,
-      100,
-      retained_source_metadata~,
+  for (task, receipt) in [(0, first), (1, second)] {
+    let current = owner
+      .source_publication_observation(authority, at, limits, task~)
+      .unwrap()
+    let current = @resident.resident_source_publication_observation_values(
+      current,
+    )
+    assert_eq(
+      @publication.run_evidence_value_identity(current.0),
+      @publication.run_evidence_value_identity(receipt.0),
+    )
+    assert_eq(
+      @publication.run_evidence_value_identity(current.1),
+      @publication.run_evidence_value_identity(receipt.1),
+    )
+    assert_eq(
+      (current.2, current.3, current.4),
+      (receipt.2, receipt.3, receipt.4),
     )
   }
-  let admitted = match issue(originals) {
-    Ok(value) => value
-    Err(reason) =>
-      fail("checked Source publication: " + @debug.to_string(reason))
-  }
-  assert_eq(admitted.0.length(), 2)
-  assert_eq(admitted.1.length(), 2)
-  assert_true(admitted.1[0] != admitted.1[1])
-  assert_true(
-    issue([originals[1], originals[0]])
-    is Err(@publication.RunEvidenceReferenceMismatch("source_task")),
-  )
-  assert_true(issue([originals[0]]) is Err(_))
   assert_eq(entries.length(), 2)
   // Two Source acquisitions and the one resident DuckDB task.
   assert_eq(owner.usage().attempts, 3)

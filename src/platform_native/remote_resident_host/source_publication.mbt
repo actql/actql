@@ -19,9 +19,6 @@ struct ResidentSourcePublicationObservation {
   source_ref : String
   source_contract_cid : String
   policy_cid : String
-  capture : @query.CapturedInputSource
-  identity : @query.CapturedSourceRelationIdentity
-  requirement : @planning.QueryRequirement
 }
 
 ///|
@@ -70,33 +67,6 @@ pub fn ResidentSourceCompute::source_publication_observation(
   self.observe_acquired_source_for_publication(
     original, authority_scope_cid, captured_at, limits,
   )
-}
-
-///|
-/// Project the original Source observations in checked task order.
-pub fn ResidentSourceCompute::source_publication_observations(
-  self : ResidentSourceCompute,
-  authority_scope_cid : String,
-  captured_at : String,
-  limits : @host.PublicationOutputExportLimits,
-) -> Result[
-  Array[ResidentSourcePublicationObservation],
-  ResidentSourcePublicationObservationIssue,
-] {
-  let observations = []
-  for original in self.acquired_sources {
-    match
-      self.observe_acquired_source_for_publication(
-        original,
-        authority_scope_cid,
-        captured_at,
-        resident_source_publication_limits(original, limits),
-      ) {
-      Ok(value) => observations.push(value)
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok(observations)
 }
 
 ///|
@@ -200,111 +170,6 @@ pub fn ResidentPhysicalSourceInput::query_identity_limits(
 }
 
 ///|
-/// Retain the original sealed observations' excess Invocation metadata on
-/// the same resident Work until its existing cleanup completes.
-pub fn ResidentSourceCompute::retain_source_publication_metadata(
-  self : Self,
-  observations : Array[ResidentSourcePublicationObservation],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-) -> Result[Int64, ResidentSourceComputeIssue] {
-  guard !self.stopping &&
-    !self.source_closed.val &&
-    self.effect_run is None &&
-    observations.length() == self.acquired_sources.length() &&
-    observations
-    .iter()
-    .zip(self.acquired_sources.iter())
-    .all(pair => physical_equal(pair.0.capture, pair.1.source)) &&
-    @host.client_invocation_source_metadata_growth(
-      observations.map(observation => observation.evidence),
-      max_wire_bytes,
-      max_nodes,
-    )
-    is Some(required) else {
-    return Err(Unavailable)
-  }
-  let ledger = @strategy.captured_dag_ledger(self.run)
-  match self.source_metadata {
-    Some((reservation, held)) if required > held =>
-      @resources.grow_capacity_reservation(
-        ledger, reservation, required, required,
-      )
-      .map_err(issue => ResidentSourceComputeIssue::Capacity(issue))
-      .map(_ => {
-        self.source_metadata = Some((reservation, required))
-        required
-      })
-    Some((_, held)) => Ok(held)
-    None if required == 0L => Ok(0L)
-    None =>
-      @resources.reserve_capacity(ledger, required, required)
-      .map_err(issue => ResidentSourceComputeIssue::Capacity(issue))
-      .map(reservation => {
-        self.source_metadata = Some((reservation, required))
-        required
-      })
-  }
-}
-
-///|
-/// Use these retained observations to bind the formal invocation, including
-/// each checked acquisition occurrence and its own source data policy.
-pub fn issue_resident_source_publication_invocation(
-  compiled : @host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  observations : Array[ResidentSourcePublicationObservation],
-  authority_scope_cid : String,
-  capture_started_at : String,
-  capture_completed_at : String,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  retained_source_metadata~ : Int64,
-) -> Result[
-  (
-    Array[@publication.RunEvidenceValue],
-    Array[String],
-    String,
-    @publication.RunEvidenceValue,
-    @publication.PublicationContract,
-  ),
-  @publication.RunEvidenceValueIssue,
-] {
-  guard @host.client_compiled_run_publication_data_policy_cid(compiled)
-    is Some(policy) else {
-    return Err(
-      @publication.RunEvidenceReferenceMismatch("publication_data_policy"),
-    )
-  }
-  let sources = observations.map(observation => observation.evidence)
-  let logical = observations.map(observation => observation.logical)
-  @host.issue_client_compiled_captured_invocation(
-    compiled,
-    definition,
-    observations.map(observation => observation.capture),
-    observations.map(observation => observation.identity),
-    observations.map(observation => observation.requirement),
-    sources,
-    logical,
-    None,
-    authority_scope_cid,
-    policy,
-    capture_started_at,
-    capture_completed_at,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    retained_source_metadata~,
-  ).map(result => {
-    let input_relations = @host.client_result_input_relation_cids(
-      observations.iter().map(observation => observation.identity),
-    )
-    (sources, input_relations, policy, result.0, result.1)
-  })
-}
-
-///|
 fn ResidentSourceCompute::observe_acquired_source_for_publication(
   self : ResidentSourceCompute,
   original : ResidentAcquiredSourceCapture,
@@ -360,16 +225,7 @@ fn ResidentSourceCompute::observe_acquired_source_for_publication(
   let (source_ref, source_contract_cid) = @planning.query_requirement_source(
     original.requirement,
   )
-  Ok({
-    evidence,
-    logical,
-    source_ref,
-    source_contract_cid,
-    policy_cid,
-    capture: captured,
-    identity,
-    requirement: original.requirement,
-  })
+  Ok({ evidence, logical, source_ref, source_contract_cid, policy_cid, })
 }
 
 ///|

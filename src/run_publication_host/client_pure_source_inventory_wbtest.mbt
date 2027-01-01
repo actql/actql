@@ -160,23 +160,26 @@ test "Pure three Source captured invocation retains every original occurrence an
   )
   assert_false(physical_equal(captures[0], captures[2]))
   let policy = prepared_client_publication_data_policy_cid(prepared).unwrap()
+  let occurrences = select_client_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
   let issue = (
     actual_captures,
     actual_identities,
-    actual_requirements,
+    actual_requirements : Array[@planning.QueryRequirement],
     actual_sources,
     actual_inputs,
     bytes,
   ) => {
-    issue_client_compiled_captured_invocation(
+    issue_client_compiled_direct_sources_invocation(
       run,
       definition,
+      occurrences,
       actual_captures,
       actual_identities,
-      actual_requirements,
+      actual_requirements.map(requirement => QuerySourceOriginal(requirement)),
       actual_sources,
       actual_inputs,
-      None,
       "sha256:" + "a".repeat(64),
       policy,
       "2026-11-11T00:00:00.000Z",
@@ -185,6 +188,7 @@ test "Pure three Source captured invocation retains every original occurrence an
       100000,
       100,
       retained_source_metadata=0L,
+      keyed=None,
     )
   }
   let (observation, _) = match
@@ -194,21 +198,22 @@ test "Pure three Source captured invocation retains every original occurrence an
       fail("complete original inventory refused: " + name)
     Err(_) => fail("complete original inventory refused")
   }
-  let (wire_observation, _) = issue_client_compiled_multi_task_invocation(
-    run,
-    definition,
+  let readmitted = (kind, evidence) => {
+    @publication.admit_run_evidence_value(
+      kind,
+      @publication.run_evidence_value_json(evidence),
+      1000000,
+      100000,
+      100,
+    ).unwrap()
+  }
+  let (wire_observation, _) = issue(
     captures,
     identities,
     requirements,
-    sources.map(@publication.run_evidence_value_json),
-    inputs.map(@publication.run_evidence_value_json),
-    "sha256:" + "a".repeat(64),
-    policy,
-    "2026-11-11T00:00:00.000Z",
-    "2026-11-11T00:00:01.000Z",
+    sources.map(value => readmitted("source_evidence", value)),
+    inputs.map(value => readmitted("source_input_logical", value)),
     1000000,
-    100000,
-    100,
   ).unwrap()
   assert_eq(
     @publication.run_evidence_value_identity(wire_observation),
@@ -376,21 +381,18 @@ test "Pure invocation inventory keeps original one and two Source coverage and r
     })
     let captures = tuples.map(value => value.0)
     let identities = tuples.map(value => value.1)
-    let requirements = tuples.map(value => value.2)
-    let sources = tuples.map(value => {
-      @publication.run_evidence_value_json(value.3)
-    })
-    let inputs = tuples.map(value => {
-      @publication.run_evidence_value_json(value.4)
-    })
+    let originals = tuples.map(value => QuerySourceOriginal(value.2))
+    let sources = tuples.map(value => value.3)
+    let inputs = tuples.map(value => value.4)
     let policy = prepared_client_publication_data_policy_cid(prepared).unwrap()
     assert_true(
-      issue_client_compiled_multi_task_invocation(
+      issue_client_compiled_direct_sources_invocation(
         run,
         definition,
+        select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap(),
         captures,
         identities,
-        requirements,
+        originals,
         sources,
         inputs,
         "sha256:" + "a".repeat(64),
@@ -400,6 +402,8 @@ test "Pure invocation inventory keeps original one and two Source coverage and r
         1000000,
         100000,
         100,
+        retained_source_metadata=0L,
+        keyed=None,
       )
       is Ok(_),
     )
@@ -407,15 +411,15 @@ test "Pure invocation inventory keeps original one and two Source coverage and r
   let (prepared, run, definition) = local_values_invocation_fixture(true)
   assert_eq(prepared_client_captured_prefix_count(prepared), 0)
   assert_true(
-    issue_client_compiled_captured_invocation(
+    issue_client_compiled_direct_sources_invocation(
       run,
       definition,
+      select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap(),
       [],
       [],
       [],
       [],
       [],
-      None,
       "sha256:" + "a".repeat(64),
       local_values_original_policy_cid,
       "2026-11-11T00:00:00.000Z",
@@ -424,6 +428,7 @@ test "Pure invocation inventory keeps original one and two Source coverage and r
       100000,
       100,
       retained_source_metadata=0L,
+      keyed=None,
     )
     is Err(@publication.RunEvidenceReferenceMismatch("source_coverage")),
   )
@@ -622,81 +627,61 @@ test "Query and Direct invocation retain the exact sealed Source under separate 
   assert_eq(usage.live_reservations, 1)
   assert_eq(usage.reserved_retention_bytes, base + needed)
   assert_eq(usage.reserved_execution_bytes, base + needed)
-  for direct in [false, true] {
-    let issue = (source, bytes, retained) => {
-      if direct {
-        issue_client_compiled_direct_sources_invocation(
-          run,
-          definition,
-          select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap(),
-          [capture],
-          [identity],
-          [QuerySourceOriginal(requirement)],
-          [source],
-          [input],
-          scope,
-          policy,
-          start,
-          finish,
-          bytes,
-          nodes,
-          depth,
-          retained_source_metadata=retained,
-          keyed=None,
-        )
-      } else {
-        issue_client_compiled_captured_invocation(
-          run,
-          definition,
-          [capture],
-          [identity],
-          [requirement],
-          [source],
-          [input],
-          None,
-          scope,
-          policy,
-          start,
-          finish,
-          bytes,
-          nodes,
-          depth,
-          retained_source_metadata=retained,
-        )
-      }
-    }
-    let (observation, invocation) = issue(source, limit, needed).unwrap()
-    assert_true(
-      @publication.run_evidence_value_json(observation).contains(
-        @publication.run_evidence_value_identity(source),
-      ),
+  let occurrences = select_client_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  let issue = (source, bytes, retained) => {
+    issue_client_compiled_direct_sources_invocation(
+      run,
+      definition,
+      occurrences,
+      [capture],
+      [identity],
+      [QuerySourceOriginal(requirement)],
+      [source],
+      [input],
+      scope,
+      policy,
+      start,
+      finish,
+      bytes,
+      nodes,
+      depth,
+      retained_source_metadata=retained,
+      keyed=None,
     )
-    assert_eq(@publication.run_evidence_value_json(source), wire)
-    assert_true(
-      issue(source, limit, needed - 1L)
-      is Err(@publication.RunEvidenceInvalidWire),
-    )
-    assert_true(
-      issue(foreign, limit, needed)
-      is Err(@publication.RunEvidenceReferenceMismatch("source_evidence")),
-    )
-    let (observation_bytes, _, _) = @publication.run_evidence_value_wire_usage(
-      observation,
-    ).unwrap()
-    let (invocation_bytes, _, _) = @publication.publication_contract_wire_usage(
-      invocation,
-    ).unwrap()
-    let exact = Int32::max(observation_bytes, invocation_bytes)
-    for bytes in [exact, exact - 1] {
-      let required = client_invocation_source_metadata_growth(
-        [source],
-        bytes,
-        nodes,
-      ).unwrap()
-      assert_eq(issue(source, bytes, required) is Ok(_), bytes == exact)
-    }
-    assert_eq(@resources.ledger_usage(ledger), usage)
   }
+  let (observation, invocation) = issue(source, limit, needed).unwrap()
+  assert_true(
+    @publication.run_evidence_value_json(observation).contains(
+      @publication.run_evidence_value_identity(source),
+    ),
+  )
+  assert_eq(@publication.run_evidence_value_json(source), wire)
+  assert_true(
+    issue(source, limit, needed - 1L)
+    is Err(@publication.RunEvidenceInvalidWire),
+  )
+  assert_true(
+    issue(foreign, limit, needed)
+    is Err(@publication.RunEvidenceReferenceMismatch("source_evidence")),
+  )
+  let (observation_bytes, _, _) = @publication.run_evidence_value_wire_usage(
+    observation,
+  ).unwrap()
+  let (invocation_bytes, _, _) = @publication.publication_contract_wire_usage(
+    invocation,
+  ).unwrap()
+  let exact = Int32::max(observation_bytes, invocation_bytes)
+  for bytes in [exact, exact - 1] {
+    let required = client_invocation_source_metadata_growth(
+      [source],
+      bytes,
+      nodes,
+    ).unwrap()
+    assert_eq(issue(source, bytes, required) is Ok(_), bytes == exact)
+  }
+  assert_eq(@resources.ledger_usage(ledger), usage)
   @resources.settle_reservation(ledger, reservation).unwrap()
   assert_false(
     @resources.ledger_usage_has_pending_resources(

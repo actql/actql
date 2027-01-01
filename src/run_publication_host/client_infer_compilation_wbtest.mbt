@@ -198,9 +198,10 @@ test "Infer compilation reaches the shared Run owner with the checked barrier" {
     // An acquired-input issuer cannot discharge model capture custody.
     // Empty arrays exercise the early refusal, not acquired INFER support.
     assert_true(
-      issue_client_compiled_multi_task_invocation(
+      issue_client_compiled_direct_sources_invocation(
         admitted,
         definition,
+        select_client_direct_acquisition_occurrences(prepared, 100000).unwrap(),
         [],
         [],
         [],
@@ -213,8 +214,10 @@ test "Infer compilation reaches the shared Run owner with the checked barrier" {
         100000,
         10000,
         100,
+        retained_source_metadata=0L,
+        keyed=None,
       )
-      is Err(@publication.RunEvidenceReferenceMismatch("model_capture")),
+      is Err(@publication.RunEvidenceReferenceMismatch("task_run")),
     )
     assert_eq(
       client_compiled_run_result_transformation(admitted, prepared, 0).unwrap()
