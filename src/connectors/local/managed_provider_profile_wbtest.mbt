@@ -41,7 +41,7 @@ test "bounded family recipe borrows actual module profile and preserves legacy h
   let calls = Ref(0)
   let same_profile = Ref(false)
   let selections = Ref(0)
-  let provider = managed_provider_with_inputs(
+  let provider = managed_provider_with_priced_relation_inputs(
     input => {
       selections.val += 1
       physical_equal(input, sequence)
@@ -54,18 +54,13 @@ test "bounded family recipe borrows actual module profile and preserves legacy h
       }
     },
     (_, _, _, _, _) => Err(@connector.InvalidLimits),
-    bounded_relation_capacity=Some((
-      selected,
-      actual_execution,
-      actual_measurement,
-      _,
-    ) => {
+    (selected, actual_execution, actual_measurement, _) => {
       same_profile.val = physical_equal(selected, sequence) &&
         physical_equal(actual_execution, execution) &&
         physical_equal(actual_measurement, measurement)
       calls.val += 1
       @execution.execution_capacity(10L, 100L)
-    }),
+    },
   )
   assert_eq(
     managed_provider_capacity(provider, sequence).unwrap().retained_bytes,
@@ -170,11 +165,11 @@ test "bounded family unsupported and oversized recipe keeps full conservative ca
       // Fits each callback dimension, but its scratch plus legacy R does not.
       @execution.execution_capacity(10L, 1500L),
     ] {
-    let provider = managed_provider_with_inputs(
+    let provider = managed_provider_with_priced_relation_inputs(
       _ => true,
       _ => @execution.execution_capacity(1000L, 2000L),
       (_, _, _, _, _) => Err(@connector.InvalidLimits),
-      bounded_relation_capacity=Some((_, _, _, _) => quoted),
+      (_, _, _, _) => quoted,
     )
     assert_true(
       managed_provider_bounded_relation_capacity(

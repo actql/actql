@@ -158,19 +158,24 @@ pub fn sequence_match_provider(
       ).bind(e => @execution.execution_capacity(r, e))
     })
   })
-  let bounded_relation_capacity = if bounded_constructor {
-    // A scalar capture only; the selected module supplies its SAME actual
-    // execution/measurement profile when this pure recipe is invoked.
+  let construct = if bounded_constructor {
     let workspace_slots = limits.max_workspace_slots
-    Some((sequence, execution, measurement, _) => {
-      @execution.generated_bounded_sequence_match_capacity(
-        sequence, execution, measurement, workspace_slots,
+    fn(accepts, capacity, start) {
+      @local.managed_provider_with_priced_relation_inputs(
+        accepts,
+        capacity,
+        start,
+        (sequence, execution, measurement, _) => {
+          @execution.generated_bounded_sequence_match_capacity(
+            sequence, execution, measurement, workspace_slots,
+          )
+        },
       )
-    })
+    }
   } else {
-    None
+    @local.managed_provider_with_inputs
   }
-  @local.managed_provider_with_inputs(
+  construct(
     sequence_match_provider_accepts,
     sequence => {
       if sequence_match_provider_accepts(sequence) {
@@ -242,6 +247,5 @@ pub fn sequence_match_provider(
         ),
       )
     },
-    bounded_relation_capacity~,
   )
 }

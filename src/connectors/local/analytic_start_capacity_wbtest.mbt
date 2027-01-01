@@ -110,13 +110,11 @@ test "Local row constructors meter output independently of their bounded quote" 
     sequences.length(),
   ).unwrap()
   let external_capacity = @execution.execution_capacity(10000L, 20000L).unwrap()
-  let external = managed_provider_with_inputs(
+  let external = managed_provider_with_priced_relation_inputs(
     _ => true,
     _ => Some(external_capacity),
     (_, _, _, _, _) => Err(@connector.InvalidLimits),
-    bounded_relation_capacity=Some((_, _, _, _) => {
-      @execution.execution_capacity(100L, 200L)
-    }),
+    (_, _, _, _) => @execution.execution_capacity(100L, 200L),
   )
   let injected = prepare_local_compute_module(
     registry,

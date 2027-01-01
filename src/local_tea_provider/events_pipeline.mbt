@@ -678,7 +678,38 @@ pub fn provider(
   capacity : @execution.ExecutionCapacity,
   bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
-  @local.managed_provider_with_inputs(
+  let construct = if bounded_constructor {
+    fn(accepts, capacity, start) {
+      @local.managed_provider_with_priced_relation_inputs(
+        accepts,
+        capacity,
+        start,
+        (sequence, execution, measurement, _) => {
+          guard @execution.generated_bounded_events_projection_capacity(
+              sequence, execution, measurement,
+            )
+            is Some(base) &&
+            events_projection_record_workspace(limits, storage_bytes)
+            is Some(records) &&
+            @execution.checked_preparation_add_product(
+              base.execution_bytes,
+              records,
+              1L,
+            )
+            is Some(total) else {
+            return None
+          }
+          @execution.execution_capacity(
+            base.retained_bytes,
+            Int64::max(base.retained_bytes, total),
+          )
+        },
+      )
+    }
+  } else {
+    @local.managed_provider_with_inputs
+  }
+  construct(
     sequence => checked_events_task(sequence) is Some(_),
     fn(sequence) {
       if checked_events_task(sequence) is Some(_) {
@@ -750,30 +781,6 @@ pub fn provider(
           fn() { cleanup_execution(state) },
         ),
       )
-    },
-    bounded_relation_capacity=if bounded_constructor {
-      Some((sequence, execution, measurement, _) => {
-        guard @execution.generated_bounded_events_projection_capacity(
-            sequence, execution, measurement,
-          )
-          is Some(base) &&
-          events_projection_record_workspace(limits, storage_bytes)
-          is Some(records) &&
-          @execution.checked_preparation_add_product(
-            base.execution_bytes,
-            records,
-            1L,
-          )
-          is Some(total) else {
-          return None
-        }
-        @execution.execution_capacity(
-          base.retained_bytes,
-          Int64::max(base.retained_bytes, total),
-        )
-      })
-    } else {
-      None
     },
   )
 }

@@ -130,7 +130,23 @@ pub fn asof_join_provider(
   capacity : @execution.ExecutionCapacity,
   bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
-  @local.managed_provider_with_inputs(
+  let construct = if bounded_constructor {
+    fn(accepts, capacity, start) {
+      @local.managed_provider_with_priced_relation_inputs(
+        accepts,
+        capacity,
+        start,
+        (sequence, execution, measurement, _) => {
+          @execution.generated_sequence_capacity(
+            sequence, execution, measurement,
+          )
+        },
+      )
+    }
+  } else {
+    @local.managed_provider_with_inputs
+  }
+  construct(
     asof_provider_accepts,
     sequence => {
       if asof_provider_accepts(sequence) {
@@ -206,12 +222,5 @@ pub fn asof_join_provider(
     },
     // The prepaid Relation path binds both original inputs before repricing.
     // Keep the complete constructor inventory, including search workspace.
-    bounded_relation_capacity=if bounded_constructor {
-      Some((sequence, execution, measurement, _) => {
-        @execution.generated_sequence_capacity(sequence, execution, measurement)
-      })
-    } else {
-      None
-    },
   )
 }

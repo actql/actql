@@ -29,9 +29,10 @@ type ManagedRelationCapacity = (
 
 ///|
 priv enum ManagedProviderCapacity {
-  InstalledCapacity(
+  FixedCapacity((@execution.GeneratedSequence) -> @execution.ExecutionCapacity?)
+  BoundedFamilyCapacity(
     (@execution.GeneratedSequence) -> @execution.ExecutionCapacity?,
-    ManagedRelationCapacity?,
+    ManagedRelationCapacity,
   )
   RelationCapacity(
     @execution.SequenceExecutionLimits,
@@ -231,16 +232,33 @@ pub fn managed_provider_with_inputs(
     Int32,
     @execution.SequenceExecutionLimits,
   ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
-  bounded_relation_capacity~ : ((
+) -> ManagedProvider {
+  managed_provider_input_ports(accepts, FixedCapacity(capacity), start)
+}
+
+///|
+/// Bind the installed family's actual Relation recipe and original physical
+/// ceiling. A fixed provider has no estimate for a smaller receiving shape.
+pub fn managed_provider_with_priced_relation_inputs(
+  accepts : (@execution.GeneratedSequence) -> Bool,
+  capacity : (@execution.GeneratedSequence) -> @execution.ExecutionCapacity?,
+  start : (
+    @execution.GeneratedSequence,
+    Array[ManagedProviderInput],
+    Int32,
+    Int32,
+    @execution.SequenceExecutionLimits,
+  ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
+  quote : (
     @execution.GeneratedSequence,
     @execution.SequenceExecutionLimits,
     @execution.FixedInputGuardMeasureLimits,
     Int32?,
-  ) -> @execution.ExecutionCapacity?)? = None,
+  ) -> @execution.ExecutionCapacity?,
 ) -> ManagedProvider {
   managed_provider_input_ports(
     accepts,
-    InstalledCapacity(capacity, bounded_relation_capacity),
+    BoundedFamilyCapacity(capacity, quote),
     start,
   )
 }
@@ -283,11 +301,7 @@ pub fn managed_provider_with_numeric(
     @execution.NumericAggregateExecution?,
   ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
 ) -> ManagedProvider {
-  managed_provider_numeric_ports(
-    accepts,
-    InstalledCapacity(capacity, None),
-    start,
-  )
+  managed_provider_numeric_ports(accepts, FixedCapacity(capacity), start)
 }
 
 ///|
@@ -409,7 +423,8 @@ pub fn managed_provider_capacity(
   sequence : @execution.GeneratedSequence,
 ) -> @execution.ExecutionCapacity? {
   match provider.capacity {
-    InstalledCapacity(capacity, _) => capacity(sequence)
+    FixedCapacity(capacity) | BoundedFamilyCapacity(capacity, _) =>
+      capacity(sequence)
     RelationCapacity(execution, measurement, quote) =>
       quote(sequence, execution, measurement, None)
   }
@@ -418,8 +433,8 @@ pub fn managed_provider_capacity(
 ///|
 fn managed_provider_has_relation_quote(provider : ManagedProvider) -> Bool {
   match provider.capacity {
-    RelationCapacity(_, _, _) | InstalledCapacity(_, Some(_)) => true
-    InstalledCapacity(_, None) => false
+    RelationCapacity(_, _, _) | BoundedFamilyCapacity(_) => true
+    FixedCapacity(_) => false
   }
 }
 
@@ -456,11 +471,11 @@ fn managed_provider_relation_quote(
   observed_output~ : Bool,
   received_rows~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
-  guard provider.capacity is InstalledCapacity(capacity, Some(quote)) else {
+  guard provider.capacity is BoundedFamilyCapacity(capacity, quote) else {
     return match provider.capacity {
       RelationCapacity(_, _, quote) =>
         quote(sequence, execution, measurement, received_rows)
-      InstalledCapacity(_, _) => None
+      FixedCapacity(_) | BoundedFamilyCapacity(_) => None
     }
   }
   guard capacity(sequence) is Some(original) &&

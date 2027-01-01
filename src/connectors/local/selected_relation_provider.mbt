@@ -1246,14 +1246,9 @@ fn selected_relation_provider(
   let capacity = if children.is_empty() {
     RelationCapacity(limits, measurement, selected_relation_interval_capacity)
   } else {
-    InstalledCapacity(
-      sequence => {
-        selected_relation_chain_capacity(
-          sequence, limits, measurement, children,
-        )
-      },
-      None,
-    )
+    FixedCapacity(sequence => {
+      selected_relation_chain_capacity(sequence, limits, measurement, children)
+    })
   }
   let provider = managed_provider_numeric_ports(
     sequence => {
