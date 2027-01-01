@@ -88,6 +88,27 @@ fn serialization_preparation_test_program(
 }
 
 ///|
+fn serialization_fixture_occurrence(
+  owner : PreparedClientProgram,
+) -> (Int32, Int32) raise {
+  guard prepared_client_serialization_occurrences(owner) is [(task, step)] else {
+    fail("expected one checked Serialization occurrence")
+  }
+  (task, step)
+}
+
+///|
+fn serialization_fixture_barrier(
+  owner : PreparedClientProgram,
+) -> @lower.PreparedSerialization raise {
+  let (task, step) = serialization_fixture_occurrence(owner)
+  match prepare_client_serialization(owner, task, step, max_work=3) {
+    Ok(barrier) => barrier
+    Err(_) => fail("checked Serialization fixture rejected its occurrence")
+  }
+}
+
+///|
 async test "Serialize the same way into one reused bounded byte buffer" {
   for
     (text_size, max_bytes, buffer_bytes) in [
@@ -96,7 +117,7 @@ async test "Serialize the same way into one reused bounded byte buffer" {
     ] {
     let text = "x".repeat(text_size) + "é"
     let owner = serialization_preparation_test_program(content_text=text)
-    let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+    let barrier = serialization_fixture_barrier(owner)
     let (active, output) = serialization_completed_test_input(
       barrier,
       text_bytes=32768,
@@ -149,7 +170,7 @@ async test "Serialize the same way into one reused bounded byte buffer" {
 ///|
 test "Serialize task boundary retains original kernels without claiming generation completion" {
   let owner = serialization_preparation_test_program(consumer=true)
-  let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+  let barrier = serialization_fixture_barrier(owner)
   let original = @lower.serialization_owner(barrier)
   let limits = run_materials_limits().sequence
   let sequence = @lower.prepare_sequence_with_serialization_boundary(
@@ -257,7 +278,7 @@ test "Serialize task boundary retains original kernels without claiming generati
 ///|
 test "Serialize consumer lowering keeps generation outside pure Compute" {
   let owner = serialization_preparation_test_program(consumer=true)
-  let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+  let barrier = serialization_fixture_barrier(owner)
   let original = @lower.serialization_owner(barrier)
   let limits = run_materials_limits().sequence
   let sequence = @lower.prepare_serialization_consumer_sequence(
@@ -292,7 +313,7 @@ test "Serialize consumer lowering keeps generation outside pure Compute" {
 test "Serialize whole input rejects partial completion skipped and repeated rows" {
   for quantum in [1, 7, 64] {
     let owner = serialization_preparation_test_program()
-    let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+    let barrier = serialization_fixture_barrier(owner)
     let (active, output) = serialization_completed_test_input(barrier)
     let encoder = start_client_serialization_encoder(
       barrier,
@@ -366,7 +387,7 @@ test "Serialize whole input rejects partial completion skipped and repeated rows
 ///|
 test "Serialize whole input binds typed empty completion and its lifetime" {
   let owner = serialization_preparation_test_program(empty=true)
-  let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+  let barrier = serialization_fixture_barrier(owner)
   let (active, output) = serialization_completed_test_input(barrier)
   for revoke_after_header in [false, true] {
     let live = Ref(true)
@@ -431,7 +452,7 @@ test "Serialize whole input binds typed empty completion and its lifetime" {
 ///|
 test "Serialize whole input rejects foreign completion ceilings and unrealized sort" {
   let owner = serialization_preparation_test_program()
-  let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+  let barrier = serialization_fixture_barrier(owner)
   let (active, output) = serialization_completed_test_input(barrier)
   let encoder = start_client_serialization_encoder(
     barrier,
@@ -445,22 +466,16 @@ test "Serialize whole input rejects foreign completion ceilings and unrealized s
     bind_client_serialization_completed_input(barrier, output, encoder)
     is Err(Encoding(ContentRowLimit)),
   )
-  let other = prepare_client_serialization(
+  let other = serialization_fixture_barrier(
     serialization_preparation_test_program(),
-    0,
-    1,
-    max_work=3,
-  ).unwrap()
+  )
   assert_true(
     bind_client_serialization_completed_input(other, output, encoder)
     is Err(ForeignInput),
   )
-  let ordered = prepare_client_serialization(
+  let ordered = serialization_fixture_barrier(
     serialization_preparation_test_program(ordered=true),
-    0,
-    1,
-    max_work=3,
-  ).unwrap()
+  )
   let (ordered_active, ordered_output) = serialization_completed_test_input(
     ordered,
   )
@@ -521,12 +536,13 @@ test "Serialize whole input rejects foreign completion ceilings and unrealized s
 ///|
 test "Serialize Program keeps the exact checked task input without pure Compute encoding" {
   let owner = serialization_preparation_test_program()
-  assert_eq(@strategy.graph_task_count(owner.graph), 1)
-  let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+  let (task, step) = serialization_fixture_occurrence(owner)
+  assert_eq(step, 1)
+  let barrier = serialization_fixture_barrier(owner)
   assert_true(
     physical_equal(
       @lower.serialization_owner(barrier),
-      @strategy.graph_task_owner(owner.graph, 0).unwrap(),
+      @strategy.graph_task_owner(owner.graph, task).unwrap(),
     ),
   )
   assert_eq(@lower.serialization_author_guards(barrier), (Some(2L), Some(128L)))
@@ -536,14 +552,19 @@ test "Serialize Program keeps the exact checked task input without pure Compute 
   )
   assert_eq(prepared_client_result_count(owner), 1)
   assert_eq(prepared_client_result_name(owner, 0), Some("file"))
+  let missing = @strategy.graph_task_count(owner.graph)
   assert_true(
-    prepare_client_serialization(owner, 1, 1, max_work=3) is Err(MissingTask),
+    prepare_client_serialization(owner, missing, step, max_work=3)
+    is Err(MissingTask),
   )
+  let end = @strategy.graph_task_interval(owner.graph, task).unwrap().end
   assert_true(
-    prepare_client_serialization(owner, 0, 2, max_work=3) is Err(OutsideTask),
+    prepare_client_serialization(owner, task, end, max_work=3)
+    is Err(OutsideTask),
   )
+  let producer = @strategy.graph_stage_operation_task(owner.graph, 0, 0).unwrap()
   assert_true(
-    prepare_client_serialization(owner, 0, 0, max_work=3)
+    prepare_client_serialization(owner, producer, 0, max_work=3)
     is Err(Barrier({ kind: NotSerialization, .. })),
   )
   assert_true(
@@ -558,16 +579,21 @@ test "Serialize Program keeps the exact checked task input without pure Compute 
 ///|
 test "Serialize prefix follows the bound input instead of the previous step" {
   let owner = serialization_preparation_test_program(detour=true)
-  let barrier = prepare_client_serialization(owner, 0, 2, max_work=3).unwrap()
+  let (task, step) = serialization_fixture_occurrence(owner)
+  assert_eq(step, 2)
+  let barrier = serialization_fixture_barrier(owner)
   assert_eq(
     @pipeline.serialization_order_input(@lower.serialization_order(barrier)),
     Step(0),
   )
   let limits = { ..run_materials_limits().sequence, max_steps: 2, }
   let fragment = issue_prepared_client_serialization_prefix_fragment(
-    owner, 0, 2, 3, limits, 100000, 10000, 100,
+    owner, task, step, 3, limits, 100000, 10000, 100,
   ).unwrap()
-  assert_eq(fragment.node_id, "task_0_before_serialize_2")
+  assert_eq(
+    fragment.node_id,
+    "task_" + task.to_string() + "_before_serialize_2",
+  )
   let input = @lower.node_at(
     @lower.bound_preparation(@lower.serialization_owner(barrier)),
     0,
@@ -581,8 +607,8 @@ test "Serialize prefix follows the bound input instead of the previous step" {
   assert_true(
     issue_prepared_client_serialization_prefix_fragment(
       owner,
-      0,
-      2,
+      task,
+      step,
       3,
       { ..limits, max_steps: 1, },
       100000,
@@ -593,13 +619,13 @@ test "Serialize prefix follows the bound input instead of the previous step" {
   )
   assert_true(
     issue_prepared_client_serialization_prefix_fragment(
-      owner, 0, 2, 2, limits, 100000, 10000, 100,
+      owner, task, step, 2, limits, 100000, 10000, 100,
     )
     is Err(Preparation(Barrier({ kind: BudgetExceeded, .. }))),
   )
   assert_true(
     issue_prepared_client_serialization_prefix_fragment(
-      owner, 0, 2, 3, limits, 0, 10000, 100,
+      owner, task, step, 3, limits, 0, 10000, 100,
     )
     is Err(Fragment(InvalidLimits)),
   )
@@ -761,7 +787,7 @@ fn serialization_test_drain(
 ///|
 test "Serialize encoder uses finite Host ceilings without relaxing author guards" {
   let owner = serialization_preparation_test_program()
-  let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+  let barrier = serialization_fixture_barrier(owner)
   let (active, input) = serialization_completed_test_input(barrier)
   let encoder = start_client_serialization_encoder(
     barrier,
@@ -808,7 +834,7 @@ test "Serialize encoder uses finite Host ceilings without relaxing author guards
 ///|
 test "Serialize borrows the exact executed prefix into the common byte encoder" {
   let owner = serialization_preparation_test_program(detour=true)
-  let barrier = prepare_client_serialization(owner, 0, 2, max_work=3).unwrap()
+  let barrier = serialization_fixture_barrier(owner)
   let (active, input) = serialization_completed_test_input(barrier)
   let profile = @pipeline.serialization_profile(
     @lower.serialization_checked(barrier),
@@ -836,12 +862,9 @@ test "Serialize borrows the exact executed prefix into the common byte encoder" 
     "sha256:982974408fc3063d258439d976049c7f4863d98bedfe933132af17b3636ffd60",
   )
   assert_true(@execution.completed_output_available(input))
-  let other = prepare_client_serialization(
+  let other = serialization_fixture_barrier(
     serialization_preparation_test_program(detour=true),
-    0,
-    2,
-    max_work=3,
-  ).unwrap()
+  )
   assert_true(
     start_client_serialization_completed_row(other, input, 0, encoder)
     is Err(ForeignInput),
