@@ -48,10 +48,20 @@ pub fn installed_managed_preparation_admission_original(
 }
 
 ///|
-/// Dormant fixed-Root entry. The supplier must fund constructor coexistence
-/// and retain every original dependency before calling; no SDK path currently
-/// selects it. Unlike the legacy entry, this consumes the already started
-/// input admission and never starts a second imported child.
+fn installed_source_free_serialization_original(
+  plan : ClientInstalledManagedSourceFreePreparation,
+) -> @publication_host.ClientSerializationPlanGraph? {
+  match plan.compilation {
+    Some(@publication_host.Tasks(compilation)) =>
+      @publication_host.client_task_compilation_serialization(compilation)
+    _ => None
+  }
+}
+
+///|
+/// Adopt the fixed Root's already-started input admission and original Plan.
+/// The caller funds constructor coexistence and retains the dependencies
+/// before transfer. Adoption starts no second imported child.
 fn[I] begin_preparation_owned_installed_managed_run_original(
   initial : ClientPreparationInitial[I],
   input : I,
@@ -77,7 +87,14 @@ fn[I] begin_preparation_owned_installed_managed_run_original(
     @publication_host.client_request_parameters_cid(request) {
     return Err(ForeignOriginal)
   }
-  if !installed_managed_run_purpose_supported(prepared) ||
+  let content = installed_source_free_serialization_original(original)
+    .map(component => BoundPureContent(component))
+    .unwrap_or(NoEffectContent)
+  if !installed_managed_owner_shape_supported(
+      original.owner,
+      BuiltModels([]),
+      content,
+    ) ||
     @strategy.graph_captured_prefix(
       @publication_host.prepared_client_graph(prepared),
     ) !=

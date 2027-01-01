@@ -718,13 +718,9 @@ fn[I] retain_request_program_module_inputs(
       let selected = match captured {
         Some(plan) => plan.serialization
         None =>
-          owner.program_source_free.bind(plan => {
-            match plan.compilation {
-              Some(@publication_host.Tasks(compilation)) =>
-                compilation.serialization
-              _ => None
-            }
-          })
+          owner.program_source_free.bind(
+            installed_source_free_serialization_original,
+          )
       }
       physical_equal(contracts, original_contracts) &&
       selected is Some(original) &&
