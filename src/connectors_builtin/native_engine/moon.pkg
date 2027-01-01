@@ -22,6 +22,7 @@ import {
   "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/physical_cost" @cost,
+  "actql/actql/physical_resources" @resources,
   "actql/actql/query_planning" @planning,
   "actql/actql/platform_native/remote_resident_host" @source,
   "actql/actql/relation_schema" @schema,
@@ -31,6 +32,5 @@ import {
 }
 
 import {
-  "actql/actql/physical_resources" @resources,
   "moonbitlang/core/json",
 } for "wbtest"

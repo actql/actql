@@ -866,7 +866,11 @@ fn NativeRegisteredInput::plan_query(
     registered_request_source_root(self.root),
   )
   let target : @native_engine.RegisteredNativeQueryTarget = {
+    source_ref: binding.source_ref,
+    source_contract_cid: binding.source_contract_cid,
     database: binding.database_in_root(root),
+    memory_bytes: binding.memory_bytes,
+    ledger: self.original.settings.ledger,
     schema: binding.database_schema,
     table: binding.table,
     contracts: protocol_bodies,
@@ -916,29 +920,25 @@ fn NativeRegisteredInput::prepare_query(
   guard self.root is Ok(Some(expected_root)) && root == expected_root else {
     raise FilePreparationStop(Selection)
   }
-  let original = binding.physical_source_with_database(
-    self.original.settings,
-    physical,
-    decision.database_path(),
-    fragment,
-  )
+  let (capacity, physical, source) = match
+    decision.bind(task, physical, fragment) {
+    Ok(selection) => selection
+    Err(_) => raise FilePreparationStop(Selection)
+  }
+  let settings = self.original.settings
   let installation : NativeLocalResidentSourceInstallation = {
     original: {
       ..self.original.binding,
-      source_ref: binding.source_ref,
-      source_contract_cid: binding.source_contract_cid,
+      source_ref: source.source_ref,
+      source_contract_cid: source.source_contract_cid,
     },
-    source: original,
-    engine: self.original.settings.source_engine,
-  }
-  let source = {
-    ..original,
-    query_contract_body: protocol_bodies.0,
-    evidence_contract_body: protocol_bodies.1,
-  }
-  let (capacity, physical) = match decision.bind(task, source) {
-    Ok(selection) => selection
-    Err(_) => raise FilePreparationStop(Selection)
+    // Review evidence retains the installation's original protocol bodies.
+    source: {
+      ..source,
+      query_contract_body: settings.query_contract_body,
+      evidence_contract_body: settings.evidence_contract_body,
+    },
+    engine: settings.source_engine,
   }
   let amounts = @local.installed_capture_capacity_values(capacity)
   (

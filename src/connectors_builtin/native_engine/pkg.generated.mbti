@@ -13,6 +13,7 @@ import {
   "actql/actql/connectors_builtin",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
+  "actql/actql/physical_resources",
   "actql/actql/physical_strategy_host",
   "actql/actql/platform_native/remote_resident_host",
   "actql/actql/query_planning",
@@ -106,8 +107,7 @@ pub fn RegisteredNativeComputeSettings::whole_transport(Self, Int32, Int64, Int3
 pub struct RegisteredNativeQueryDecision {
   // private fields
 }
-pub fn RegisteredNativeQueryDecision::bind(Self, Int32, @remote_resident_host.ResidentSourceConfiguration) -> Result[(@client_local_host.ClientInstalledCaptureCapacity, @remote_resident_host.ResidentPhysicalSourceInput), RegisteredNativeQueryIssue]
-pub fn RegisteredNativeQueryDecision::database_path(Self) -> String
+pub fn RegisteredNativeQueryDecision::bind(Self, Int32, @remote_resident_host.ResidentSourcePhysical, String) -> Result[(@client_local_host.ClientInstalledCaptureCapacity, @remote_resident_host.ResidentPhysicalSourceInput, @remote_resident_host.ResidentSourceConfiguration), RegisteredNativeQueryIssue]
 
 pub(all) enum RegisteredNativeQueryIssue {
   Deferred
@@ -128,7 +128,11 @@ pub fn RegisteredNativeQueryReceive::limits(Self) -> @host.ClientQueryReceiveLim
 pub fn RegisteredNativeQueryReceive::max_rows(Self) -> Int32
 
 pub(all) struct RegisteredNativeQueryTarget {
+  source_ref : String
+  source_contract_cid : String
   database : String
+  memory_bytes : Int64
+  ledger : @physical_resources.LedgerLimits
   schema : String
   table : String
   contracts : (String, String)

@@ -1034,7 +1034,7 @@ test "one installed engine document selects a unique checked contract before app
     let restored = catalog.recovered_model_inputs(prepared)
     let approval = checked_effect_approval_sources(prepared, catalog)
     let reader = catalog.request_readers(original => {
-      installed_engine_reader({ original, physical: None, })
+      installed_engine_reader({ original, root: Ok(None), physical: None, })
     })
     let measured = Some(
       reader.select(source_policy_subject(prepared), view.source_ref, cid).scratch_bytes,

@@ -48,7 +48,11 @@ pub(all) enum RegisteredNativeQueryIssue {
 
 ///|
 pub(all) struct RegisteredNativeQueryTarget {
+  source_ref : String
+  source_contract_cid : String
   database : String
+  memory_bytes : Int64
+  ledger : @resources.LedgerLimits
   schema : String
   table : String
   contracts : (String, String)
@@ -62,11 +66,6 @@ pub struct RegisteredNativeQueryDecision {
   priv requirement : @planning.QueryRequirement
   priv selected : @physical.CaptureConfiguration
   priv capacity : @local.ClientInstalledCaptureCapacity
-}
-
-///|
-pub fn RegisteredNativeQueryDecision::database_path(self : Self) -> String {
-  self.target.database
 }
 
 ///|
@@ -113,18 +112,30 @@ fn select_registered_native_query(
 pub fn RegisteredNativeQueryDecision::bind(
   self : Self,
   task : Int32,
-  source : @source.ResidentSourceConfiguration,
+  physical : @source.ResidentSourcePhysical,
+  fragment_contract_body : String,
 ) -> Result[
-  (@local.ClientInstalledCaptureCapacity, @source.ResidentPhysicalSourceInput),
+  (
+    @local.ClientInstalledCaptureCapacity,
+    @source.ResidentPhysicalSourceInput,
+    @source.ResidentSourceConfiguration,
+  ),
   RegisteredNativeQueryIssue,
 ] {
   let target = self.target
-  guard source.database_path == target.database &&
-    source.database_schema == target.schema &&
-    source.table == target.table &&
-    source.query_contract_body == target.contracts.0 &&
-    source.evidence_contract_body == target.contracts.1 else {
-    return Err(Selection)
+  let source : @source.ResidentSourceConfiguration = {
+    source_ref: target.source_ref,
+    source_contract_cid: target.source_contract_cid,
+    physical,
+    retained_output_root: None,
+    database_path: target.database,
+    memory_bytes: target.memory_bytes,
+    database_schema: target.schema,
+    table: target.table,
+    query_contract_body: target.contracts.0,
+    evidence_contract_body: target.contracts.1,
+    fragment_contract_body,
+    ledger: target.ledger,
   }
   @source.prepare_resident_catalog_query(
     task,
@@ -133,6 +144,6 @@ pub fn RegisteredNativeQueryDecision::bind(
     self.capacity,
     self.selected,
   )
-  .map(physical => (self.capacity, physical))
+  .map(input => (self.capacity, input, source))
   .map_err(_ => Selection)
 }
