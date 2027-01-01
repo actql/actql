@@ -1818,8 +1818,8 @@ async function checkHttpsSourceReplay() {
     choices = staticSourceChoices(planned.explanation);
     assert.deepEqual(staticSourceChoices(nativeExplanation), choices);
     assert.deepEqual(choices.map(choice => choice.acquisition), ['query', 'query']);
-    assert.equal(choices[0].reason, null, 'Native query delegates the checked filter');
-    assert.equal(typeof choices[1].reason, 'string', 'Broad query evaluates the checked filter on the Host');
+    assert.deepEqual(choices.map(choice => choice.reason), [null, 'host_preferred'],
+      'The native Query delegates its filter and the explicit Broad priority leaves the other filter on the Host');
     const db = new DatabaseSync(journal, {readOnly: true});
     try {
       assert.equal(db.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(), undefined);
