@@ -94,6 +94,17 @@ pub fn[I] request_program_compilation_limits(
 }
 
 ///|
+/// Check the original prepared source inputs before issuing a Plan or Explanation.
+fn prepared_request_source_plan_supported(
+  program : @publication_host.PreparedClientProgram,
+) -> Bool {
+  !@publication_host.prepared_client_pure_plan_inputs_unsupported(program) &&
+  @publication_host.client_checked_source_publication_policy_available(
+    @strategy.graph_program(@publication_host.prepared_client_graph(program)),
+  )
+}
+
+///|
 /// Fund the selected Plan/module constructor before the existing caller enters
 /// it. These new arrays/sequence/Plan data coexist with the retained compiler;
 /// reuse its original dimensions once, not another parse/check or Plan quote.
@@ -121,9 +132,7 @@ fn[I] request_program_plan_quote(
       return Err(WrongPhase)
     }
     let graph = @publication_host.prepared_client_graph(program)
-    if !@publication_host.client_checked_source_publication_policy_available(
-        @strategy.graph_program(graph),
-      ) {
+    if !prepared_request_source_plan_supported(program) {
       return Err(CheckedSourcePlanUnsupported)
     }
     guard installed_text_bound_views_layout(graph) is Some(text_bound_views) else {
@@ -175,9 +184,6 @@ fn[I] request_program_plan_quote(
       )
       is Some(model_count) else {
       return Err(CheckedPlanUnsupported)
-    }
-    if @publication_host.prepared_client_pure_plan_inputs_unsupported(program) {
-      return Err(CheckedSourcePlanUnsupported)
     }
     guard installed_model_selection_layout(model_count)
       is Some((model_r, model_e)) &&

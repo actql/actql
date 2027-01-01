@@ -5144,7 +5144,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
 const [project, program, selector, phase, expectedJson] = process.argv.slice(1);
-const {problem, runnable, format = 'aql', parameters, profile = 'mock'} = JSON.parse(expectedJson);
+const {problem, runnable, explainRefusal, format = 'aql', parameters, profile = 'mock'} = JSON.parse(expectedJson);
 process.chdir(project);
 let starts = 0;
 globalThis.fetch = () => assert.fail('Refused submission tried to use the network');
@@ -5159,6 +5159,9 @@ try {
     if (runnable) {
       const checked = await client.check(input, {kind: 'text', scope: 'bound_input', format, parameters});
       assert.deepEqual(checked.report?.runnable, runnable);
+    }
+    if (explainRefusal) {
+      await assert.rejects(client.explain(input, {format, parameters}), {code: explainRefusal, status: 422});
     }
     await assert.rejects(client.run(input, {format, parameters, submissionRef: ref}), error => {
       assert.equal(error.code, 'SubmissionNotAccepted');
@@ -5367,7 +5370,8 @@ async function checkProjectMultipleLookupResultRefusal() {
   };
   const sdkRun = async () => {
     const result = (phase: 'submit' | 'cold') => child(['--input-type=module', '-e', installedPrePlanRefusalSdk,
-      project, program, 'sdk-submission.json', phase, JSON.stringify({format: 'sql', profile: null})],
+      project, program, 'sdk-submission.json', phase,
+      JSON.stringify({format: 'sql', profile: null, explainRefusal: 'ClientProgramUnsupported'})],
       consumer, env, label + '-sdk-' + phase);
     const first = result('submit');
     const cold = result('cold');
@@ -6966,7 +6970,11 @@ async function runPhase() {
       ? {kind: 'text', format, scope: 'bound_input'}
       : {kind: 'program', scope: 'bound_input'});
     const check = phase === 'protected-lookup-submit' ? protectedLookupCheck(checked) : checked.report.runnable;
-    if (phase === 'result-policy-submit') requireAdoptedModelCheck(checked, journal, false);
+    if (phase === 'result-policy-submit') {
+      requireAdoptedModelCheck(checked, journal, false);
+      await assert.rejects(client.explain(original, format ? {format} : undefined),
+        {code: 'ClientProgramUnsupported', status: 422});
+    }
     assertNoAdoptedModelRun(journal);
     const submissionRef = client.newSubmission({nonce: document});
     await writeFile(document + '.submission.json', JSON.stringify(submissionRef), {flag: 'wx'});

@@ -522,6 +522,16 @@ fn InstalledLocalCheckWork::run(
         (StaticPlan(_), _) => "InvalidClientHostPlanView"
         (
           StaticExplanation(_, _),
+          Preparation(CheckedSourcePlanUnsupported as cause),
+        ) =>
+          @installed_host.NativeClientSubmittedPreparationIssue::RequestPreparation(
+            cause,
+          )
+          .checked_plan_refusal()
+          .map(problem => problem.0)
+          .unwrap_or("InvalidClientHostStaticExplanationView")
+        (
+          StaticExplanation(_, _),
           Encoding(_)
           | Presentation(ExplanationPresentationLimit),
         ) => "StaticExplanationReadLimit"
