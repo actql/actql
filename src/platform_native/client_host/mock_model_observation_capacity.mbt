@@ -19,8 +19,9 @@ fn native_client_mock_model_observation_capacity(
   }
   @execution.preparation_execution_capacity({
     retained: {
-      record_headers: 32L + 4L + input_array.record_headers,
-      reference_slots: 128L + 10L + input_array.reference_slots,
+      // Keep the primary issue and any stop failure together through cleanup.
+      record_headers: 32L + 4L + 2L + input_array.record_headers,
+      reference_slots: 128L + 10L + 4L + input_array.reference_slots,
       scalar_words: 64L + 1L + input_array.scalar_words,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,

@@ -1157,6 +1157,21 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             Ok(_) => ()
             Err(issue) => return Err(issue)
           }
+          // Cancellation fences dispatch. The same acknowledged stop of an
+          // entered call permits the unknown outcome with either Run owner.
+          if run.cancellation_requested() &&
+            physical_stop_confirmed &&
+            !strict_failure {
+            match
+              journal.confirmed_save_cancellation(
+                run,
+                publisher.namespace_id,
+                operations.reads,
+              ) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
+          }
           let supersede_producer_stop = match
             (original.run_state_original, original.run_state_observation) {
             (None, Some((0L, None))) => {
@@ -1167,24 +1182,12 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             }
             _ => {
               guard self.resumption
-                is Some({ owner: CheckpointOwner(claim), .. }) else {
+                is Some({ owner: CheckpointOwner(claim), .. }) &&
+                (
+                  !run.cancellation_requested() ||
+                  (physical_stop_confirmed && !strict_failure)
+                ) else {
                 return Err(CustodyLost)
-              }
-              // Cancellation fences new dispatch. Only the stopped, entered
-              // call may settle its unknown outcome against that cancellation.
-              if run.cancellation_requested() {
-                guard physical_stop_confirmed && !strict_failure else {
-                  return Err(CustodyLost)
-                }
-                match
-                  journal.confirmed_save_cancellation(
-                    run,
-                    publisher.namespace_id,
-                    operations.reads,
-                  ) {
-                  Ok(_) => ()
-                  Err(issue) => return Err(issue)
-                }
               }
               match
                 claim.require_waiting_model_producer_stop(

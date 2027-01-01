@@ -582,7 +582,12 @@ fn NativeClientMockModelWork::original_model_execution_driver(
             driven
             .map_err(issue => {
               self.finish_cancelled_native_model_turn(
-                operation, observe_terminal, model_issue, operation_issue,
+                operation,
+                initial_publication(),
+                observe_terminal,
+                issue,
+                model_issue,
+                operation_issue,
               )
               issue
             })
@@ -614,7 +619,12 @@ fn NativeClientMockModelWork::original_model_execution_driver(
         advance(quantum)
         .map_err(issue => {
           self.finish_cancelled_native_model_turn(
-            operation, observe_terminal, model_issue, operation_issue,
+            operation,
+            initial_publication(),
+            observe_terminal,
+            issue,
+            model_issue,
+            operation_issue,
           )
           issue
         })
@@ -699,15 +709,27 @@ fn NativeClientMockModelWork::observe_returned_model_stop(
 fn NativeClientMockModelWork::finish_cancelled_native_model_turn(
   self : Self,
   operation : NativeLocalStoreOperation,
+  initial : (NativeClientSubmittedIntentRecord, NativeLocalPublisherBinding)?,
   observe_terminal : () -> Unit,
+  primary : @local.LocalValuesExecutionIssue,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Unit {
   guard self.provider_role is PortableHttp(http) &&
-    http.installation.cooperative is None &&
-    self.resumption
-    is Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), connection, }) else {
+    http.installation.cooperative is None else {
     return
+  }
+  let owner = match self.resumption {
+    Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), connection, }) =>
+      NativeModelCancellationTurnOwner::Claimed(claim, connection)
+    None =>
+      if initial is Some((accepted, publisher)) &&
+        self.matches_model_publisher(publisher) {
+        NativeModelCancellationTurnOwner::Initial(accepted, publisher)
+      } else {
+        return
+      }
+    _ => return
   }
   let returned = self.with_scheduled_model_original_read(
     operation,
@@ -737,17 +759,23 @@ fn NativeClientMockModelWork::finish_cancelled_native_model_turn(
               host,
               material,
               self.principal,
-              connection,
+              owner.connection(),
             )
             is Ok(scope) &&
             scope == @host.client_request_authority_scope_cid(self.request) &&
             self.current_model_execution_account(host, material) is Ok(_) else {
             return Err(Journal(AuthorizationDenied))
           }
-          match journal.retained(self.request, reads=Some(operations.reads)) {
-            Ok(Some(run)) if run.cancellation_requested() &&
+          match
+            journal.lookup_with_reads(
+              self.request,
+              true,
+              reads=Some(operations.reads),
+              observe_fresh_run=true,
+            ) {
+            Ok(Retained(run)) if run.cancellation_requested() &&
               self.matches_model_call_journal_run(run) &&
-              claim.owns_recorded_model_response(run, at) =>
+              owner.owns(run, at) =>
               journal
               .confirmed_save_cancellation(
                 run,
@@ -779,9 +807,38 @@ fn NativeClientMockModelWork::finish_cancelled_native_model_turn(
     },
     operation_issue,
   )
-  if returned is Ok(true) {
-    self.observe_returned_model_stop(observe_terminal).map_err(model_issue)
-    |> ignore
+  if returned is Ok(true) &&
+    self.observe_returned_model_stop(observe_terminal) is Err(stop) &&
+    self.cancelled_stop_failure is None {
+    self.cancelled_stop_failure = Some((primary, stop))
+  }
+}
+
+///|
+priv enum NativeModelCancellationTurnOwner {
+  Initial(NativeClientSubmittedIntentRecord, NativeLocalPublisherBinding)
+  Claimed(NativeClaimedModelResume, String)
+}
+
+///|
+fn NativeModelCancellationTurnOwner::connection(self : Self) -> String {
+  match self {
+    Initial(_, publisher) => publisher.authority.connection
+    Claimed(_, connection) => connection
+  }
+}
+
+///|
+fn NativeModelCancellationTurnOwner::owns(
+  self : Self,
+  run : NativeClientRunRecord,
+  at : String,
+) -> Bool {
+  match self {
+    Initial(accepted, publisher) =>
+      accepted.owns_model_run(run) &&
+      run.publication_binding == Some(publisher.store_binding)
+    Claimed(claim, _) => claim.owns_recorded_model_response(run, at)
   }
 }
 
