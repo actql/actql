@@ -586,14 +586,6 @@ fn NativeClientMockModelWork::retain_managed_task_output(
 }
 
 ///|
-fn NativeClientMockModelWork::release_managed_task_output(self : Self) -> Unit {
-  if self.managed_task_output is Some(held) {
-    @infer.release_output(held) |> ignore
-    self.managed_task_output = None
-  }
-}
-
-///|
 /// Enter the already claimed same-Run read consumer. Every constructor stays
 /// in the original Model frame. A failed open cannot start again or invent a
 /// replacement read; its installing caller retires that same partial Scope.
@@ -1759,6 +1751,9 @@ pub fn NativeClientMockModelWork::close(
     }
     match self.active {
       None => {
+        guard self.managed_task_output is None else {
+          return Err(ForeignOriginal)
+        }
         self.retire_output_dependencies()
         self.lookup_entries = None
         self.first_start = None
@@ -1838,6 +1833,14 @@ pub fn NativeClientMockModelWork::close(
               return Err(Model(issue))
             Ok(_) => ()
           }
+        }
+        if self.managed_task_output is Some(held) {
+          // The Review, Raw, observation and stop duties have returned. Keep
+          // this loan while a separate output borrower still owns its use.
+          if !@infer.release_final_managed_task_output(active, held) {
+            return Ok(false)
+          }
+          self.managed_task_output = None
         }
         while true {
           let before = @infer.model_cleanup_progress(active)

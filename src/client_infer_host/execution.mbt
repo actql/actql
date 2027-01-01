@@ -1629,6 +1629,24 @@ pub fn release_output(value : OutputUse) -> Bool {
 }
 
 ///|
+/// Release the driver's loan only when no separate output borrower remains.
+/// A pending return leaves the same loan live for the original driver's retry.
+pub fn release_final_managed_task_output(
+  active : Execution,
+  value : OutputUse,
+) -> Bool {
+  guard physical_equal(value.owner, active) &&
+    !value.released &&
+    !active.advancing &&
+    !active.reclaimed &&
+    active.phase is Terminal &&
+    active.output_uses == 1 else {
+    return false
+  }
+  release_output(value)
+}
+
+///|
 /// A handoff is a yield boundary, not yet publication or ownership transfer.
 pub fn handoff_pending(active : Execution) -> Bool {
   !active.reclaimed && active.phase is Handoff

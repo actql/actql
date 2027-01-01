@@ -282,6 +282,8 @@ pub fn project_original_infer_capture_usage(Execution, @model_execution.Original
 
 pub fn read_saved_input_scope(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, Int32, @run_publication_host.ClientInferPlanGraph, String, String, () -> Bool) -> Result[@run_publication_host.ClientInferSavedCallScope, @run_publication_host.ClientInferCallScopeIssue]
 
+pub fn release_final_managed_task_output(Execution, OutputUse) -> Bool
+
 pub fn release_original_infer_publication_capacity(@model_execution.OriginalModelPublicationCapacity) -> Result[Bool, Issue]
 
 pub fn release_output(OutputUse) -> Bool

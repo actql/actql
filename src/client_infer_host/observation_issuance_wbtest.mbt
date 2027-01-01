@@ -41,6 +41,32 @@ fn issuance_finish(issued : ObservationIssuance) -> Unit raise {
 }
 
 ///|
+test "managed Model output return waits for the same active output's last borrower" {
+  let (active, _) = original_observation_failure_fixture(Ref(0))
+  let (foreign, _) = original_observation_failure_fixture(Ref(0))
+  assert_true(fixture_finish(active) is Complete(_, ..))
+  assert_true(fixture_finish(foreign) is Complete(_, ..))
+  let managed = acquire_output(active).unwrap()
+  let observer = acquire_output(active).unwrap()
+  let other = acquire_output(foreign).unwrap()
+  let original = output(managed).unwrap()
+  assert_false(release_final_managed_task_output(foreign, managed))
+  assert_false(release_final_managed_task_output(active, other))
+  assert_false(release_final_managed_task_output(active, managed))
+  assert_false(cleanup(active).unwrap())
+  assert_true(physical_equal(output(managed).unwrap(), original))
+  assert_true(physical_equal(output(observer).unwrap(), original))
+  assert_true(output(other) is Some(_))
+  assert_true(release_output(observer))
+  assert_true(release_final_managed_task_output(active, managed))
+  assert_false(release_final_managed_task_output(active, managed))
+  assert_true(cleanup(active).unwrap())
+  assert_true(output(other) is Some(_))
+  assert_true(release_final_managed_task_output(foreign, other))
+  assert_true(cleanup(foreign).unwrap())
+}
+
+///|
 test "complete observation inventory refuses empty duplicate and foreign owners before reservation" {
   let calls = Ref(0)
   let (active, ledger) = original_observation_failure_fixture(calls)
