@@ -24,27 +24,138 @@ pub(all) enum EffectStaticCandidateIssue {
 }
 
 ///|
-/// Only definite authored mismatches against checked originals can be
-/// recorded as a rejection. Work, contract and ownership failures stay distinct.
-pub fn effect_static_input_invalid(issue : EffectStaticCandidateIssue) -> Bool {
+#derive(Eq, Debug)
+pub(all) enum EffectStaticCheckDisposition {
+  InvalidProgram
+  UnsupportedProgram
+  ProtectedTarget
+  ProtectedContextFailure
+  AnalysisBudget
+  InvalidContext
+  InternalCheckFailure
+  Unclassified
+}
+
+///|
+/// Classify the original static check before a Run or an Effect exists.
+/// Installed contract faults and budgets do not establish an authored refusal.
+pub fn effect_static_check_disposition(
+  issue : EffectStaticCandidateIssue,
+) -> EffectStaticCheckDisposition {
   match issue {
+    InvalidLimits
+    | MemberLimit
+    | ForeignEnvironment
+    | WorkLimit
+    | IncompleteInventory => Unclassified
+    Results(issue) =>
+      match issue.kind {
+        InvalidLimits | WorkLimit | ForeignProgram => Unclassified
+        MissingResult | MissingField | InvalidCommandTarget =>
+          if issue.command {
+            InvalidProgram
+          } else {
+            UnsupportedProgram
+          }
+        MissingTableInput
+        | UnsupportedTableInput
+        | InvalidCommandIdentifier
+        | InvalidCommandInputKey => UnsupportedProgram
+      }
     MappingShapes(issue) =>
-      effect_mapping_shape_issue_kind(issue) is MissingMapping
-    MappingLiterals(issue) =>
-      effect_mapping_literal_issue_kind(issue)
-      is (IncompatibleLiteral(_) | RejectedNull(_))
+      match effect_mapping_shape_issue_kind(issue) {
+        MissingMapping => InvalidProgram
+        TargetMismatch => UnsupportedProgram
+        InvalidLimits | WorkLimit => Unclassified
+      }
     MappingRules(issue) =>
-      effect_mapping_rule_issue_kind(issue)
-      is (IncompatibleSourceType(_) | IncompatibleNullBehavior(_))
-    Results(issue) if issue.command =>
-      issue.kind is (MissingResult | MissingField | InvalidCommandTarget)
+      match effect_mapping_rule_issue_kind(issue) {
+        InvalidLimits => InternalCheckFailure
+        WorkLimit => AnalysisBudget
+        MissingRequiredField(_)
+        | MissingResultField(_)
+        | UnknownTargetField(_)
+        | TupleSelectorMismatch
+        | Permission(InvalidRequest | NoMatchingRule) => UnsupportedProgram
+        IncompatibleSourceType(_) | IncompatibleNullBehavior(_) =>
+          InvalidProgram
+        // The Mapping's row fields and conversions are installed data.
+        InvalidBody
+        | RowFields(
+          InvalidLimits
+          | WorkLimit
+          | InvalidRowMapping
+          | NonWritableField(_)
+          | MissingRequiredField(_),
+        )
+        | Conversion(
+          InvalidLimits
+          | WorkLimit
+          | InvalidConversion(_)
+          | UnknownTargetField(_)
+          | DuplicateConversion(_, _),
+        )
+        | Permission(
+          InvalidLimits
+          | InvalidRule(_)
+          | InvalidRequiredPermissions
+          | WorkLimit
+          | AmbiguousRules,
+        ) => Unclassified
+      }
+    MappingLiterals(issue) =>
+      match effect_mapping_literal_issue_kind(issue) {
+        InvalidLimits => InternalCheckFailure
+        WorkLimit => AnalysisBudget
+        IncompatibleLiteral(_) | RejectedNull(_) => InvalidProgram
+        RequiredOmission(_) => UnsupportedProgram
+      }
     CommandTargets(issue) =>
-      effect_command_target_issue_kind(issue)
-      is (Contract(MissingCommand(_)) | TargetKindMismatch)
+      match effect_command_target_issue_kind(issue) {
+        Contract(MissingCommand(_)) | TargetKindMismatch => InvalidProgram
+        MissingStoreMapping(_)
+        | StoreTargetMismatch
+        | StoreContractMismatch
+        | PublishedCommandModeMismatch
+        | PublishedCommandIdentifierMismatch => UnsupportedProgram
+        // A rejected installed Command or Store relationship carries no
+        // evidence about the authored input.
+        InvalidLimits
+        | WorkLimit
+        | Contract(InvalidLimit | WorkLimit | InvalidCommand(_))
+        | MissingStoreMappings
+        | ForeignEnvironment
+        | StoreBinding(
+          InvalidLimit
+          | MissingRelationship
+          | ForeignEnvironment
+          | ForeignCatalog
+          | ForeignCommand
+          | UnsupportedMapping
+          | Mapping(_)
+          | Command(_)
+          | WorkLimit,
+        )
+        | PublishedCommand(
+          InvalidLimit
+          | WorkLimit
+          | MissingBinding
+          | InvalidBinding
+          | InvalidIdentifierType(_)
+          | UnsupportedIdentifierDomain
+          | Command(_),
+        ) => Unclassified
+      }
     CommandInputs(issue) =>
-      effect_command_input_issue_kind(issue)
-      is (MissingField(_) | UnknownField(_) | IncompatibleField(_))
-    _ => false
+      match effect_command_input_issue_kind(issue) {
+        InvalidLimits => InternalCheckFailure
+        WorkLimit => AnalysisBudget
+        InvalidContract => InvalidContext
+        MissingField(_)
+        | UnknownField(_)
+        | IncompatibleField(_)
+        | IncompatibleLiteral(_) => InvalidProgram
+      }
   }
 }
 

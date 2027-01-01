@@ -285,7 +285,7 @@ pub fn effect_static_candidate_results(EffectStaticCandidate) -> EffectResultBin
 
 pub fn effect_static_candidate_work(EffectStaticCandidate) -> Int32
 
-pub fn effect_static_input_invalid(EffectStaticCandidateIssue) -> Bool
+pub fn effect_static_check_disposition(EffectStaticCandidateIssue) -> EffectStaticCheckDisposition
 
 pub fn emit_effect_plan_pipeline(EffectPlanTerminal, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
@@ -695,6 +695,8 @@ pub(all) enum EffectMappingRuleIssueKind {
   InvalidLimits
   WorkLimit
   InvalidBody
+  UnknownTargetField(String)
+  TupleSelectorMismatch
   MissingRequiredField(String)
   MissingResultField(String)
   IncompatibleSourceType(String)
@@ -946,6 +948,18 @@ pub(all) struct EffectStaticCandidateLimits {
   max_admission_nodes : Int32
   max_admission_depth : Int32
   max_admission_text_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EffectStaticCheckDisposition {
+  InvalidProgram
+  UnsupportedProgram
+  ProtectedTarget
+  ProtectedContextFailure
+  AnalysisBudget
+  InvalidContext
+  InternalCheckFailure
+  Unclassified
 }
 
 #derive(Eq, @debug.Debug)

@@ -164,6 +164,10 @@ test "static UPDATE check retains the original Mapping literal type refusal" {
     @effect_results.effect_mapping_literal_issue_kind(issue),
     IncompatibleLiteral("Name"),
   )
+  assert_eq(
+    client_static_effect_submission_problem(MappingLiterals(issue)),
+    Some(("ClientProgramRejected", "operation_failed")),
+  )
   let report = client_program_check_source(
     text,
     "aql-text",

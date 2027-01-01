@@ -458,22 +458,6 @@ fn check_source_findings(
             command_targets=lowered.command_targets,
           ) {
           Ok(_) => return Report
-          Err(Static(CommandInputs(issue))) =>
-            match @effect_results.effect_command_input_issue_kind(issue) {
-              WorkLimit => {
-                findings.push(Limit("analysis_budget_exhausted"))
-                return Report
-              }
-              InvalidLimits => return Failed("check_internal")
-              InvalidContract => return Failed("check_context_invalid")
-              MissingField(_)
-              | UnknownField(_)
-              | IncompatibleField(_)
-              | IncompatibleLiteral(_) => {
-                findings.push(Violation("query_invalid"))
-                return Report
-              }
-            }
           Err(issue) =>
             match check_static_effect_type_issue(findings, issue) {
               Some(stop) => return stop
@@ -2754,34 +2738,15 @@ fn check_frontend_issue(
       findings.push(check_source_alias_absence(source_namespace, reference))
     QueryLowering(UnknownRelation) =>
       findings.push(Unresolved("source_resolution"))
-    QueryLowering(StoreTargetBinding(WorkLimit)) =>
-      findings.push(Limit("analysis_budget_exhausted"))
-    // A visible STORE publication is not a complete namespace absence or
-    // uniqueness proof, just like the original UPDATE publication.
-    QueryLowering(StoreTargetBinding(_)) =>
-      findings.push(Unresolved("source_resolution"))
-    QueryLowering(CommandTargetBinding(WorkLimit)) =>
-      findings.push(Limit("analysis_budget_exhausted"))
-    // The visible Command publication retains original selections, not a
-    // complete namespace proof or authority to disclose hidden targets.
-    QueryLowering(CommandTargetBinding(_)) =>
-      findings.push(Unresolved("source_resolution"))
-    QueryLowering(UpdateTargetBinding(WorkLimit)) =>
-      findings.push(Limit("analysis_budget_exhausted"))
-    // A visible metadata subset cannot establish complete UPDATE target
-    // uniqueness or disclose hidden Mapping names, identities, or counts.
-    QueryLowering(UpdateTargetBinding(_)) =>
-      findings.push(Unresolved("source_resolution"))
-    QueryLowering(TableWriteBinding(UnknownTable)) =>
-      findings.push(Unresolved("source_resolution"))
-    QueryLowering(TableWriteBinding(AmbiguousTable)) =>
-      findings.push(Violation("query_invalid"))
-    QueryLowering(TableWriteBinding(ActionMismatch)) =>
-      findings.push(Violation("query_invalid"))
-    QueryLowering(TableWriteBinding(WorkLimit)) =>
-      findings.push(Limit("analysis_budget_exhausted"))
-    QueryLowering(TableWriteBinding(InvalidBinding)) =>
-      return Failed("check_context_invalid")
+    QueryLowering(
+      StoreTargetBinding(_)
+      | CommandTargetBinding(_)
+      | UpdateTargetBinding(_)
+      | TableWriteBinding(_),
+    ) =>
+      return client_write_target_check_disposition(issue)
+        .bind(disposition => check_effect_disposition(findings, disposition))
+        .unwrap_or(Failed("check_internal"))
     QueryLowering(FileListing(MissingCatalog)) =>
       return Failed("check_context_invalid")
     QueryLowering(
@@ -3006,28 +2971,29 @@ fn check_static_effect_type_issue(
         None
       }
     }
-    Static(issue) if @effect_results.effect_static_input_invalid(issue) => {
-      findings.push(Violation("query_invalid"))
-      Some(Report)
-    }
-    Static(MappingLiterals(issue)) =>
-      match @effect_results.effect_mapping_literal_issue_kind(issue) {
-        WorkLimit => {
-          findings.push(Limit("analysis_budget_exhausted"))
-          Some(Report)
-        }
-        InvalidLimits => Some(Failed("check_internal"))
-        _ => None
-      }
-    Static(MappingRules(issue)) =>
-      match @effect_results.effect_mapping_rule_issue_kind(issue) {
-        WorkLimit => {
-          findings.push(Limit("analysis_budget_exhausted"))
-          Some(Report)
-        }
-        InvalidLimits => Some(Failed("check_internal"))
-        _ => None
-      }
+    Static(issue) =>
+      check_effect_disposition(
+        findings,
+        @effect_results.effect_static_check_disposition(issue),
+      )
     _ => None
   }
+}
+
+///|
+fn check_effect_disposition(
+  findings : Array[CheckFinding],
+  disposition : @effect_results.EffectStaticCheckDisposition,
+) -> CheckStop? {
+  match disposition {
+    InvalidProgram => findings.push(Violation("query_invalid"))
+    UnsupportedProgram => findings.push(Limit("implementation_limit"))
+    ProtectedTarget | ProtectedContextFailure =>
+      findings.push(Unresolved("source_resolution"))
+    AnalysisBudget => findings.push(Limit("analysis_budget_exhausted"))
+    InvalidContext => return Some(Failed("check_context_invalid"))
+    InternalCheckFailure => return Some(Failed("check_internal"))
+    Unclassified => return None
+  }
+  Some(Report)
 }

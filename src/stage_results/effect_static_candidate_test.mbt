@@ -383,7 +383,10 @@ test "only confirmed Command input mismatches become authored static refusals" {
       reference_nullable=Some(false),
     )
     let cause = @stage_results.bind_effect_results(headers, checked, 12).unwrap_err()
-    assert_true(@stage_results.effect_static_input_invalid(Results(cause)))
+    assert_eq(
+      @stage_results.effect_static_check_disposition(Results(cause)),
+      InvalidProgram,
+    )
   }
   let (checked, headers) = effect_binding_inputs(
     command.replace(old="command:crm.invoke.v1", new="command:crm.other.v1"),
@@ -394,12 +397,14 @@ test "only confirmed Command input mismatches become authored static refusals" {
   let absent = @stage_results.bind_effect_command_targets(
     results, references, 100,
   ).unwrap_err()
-  assert_true(
-    @stage_results.effect_static_input_invalid(CommandTargets(absent)),
+  assert_eq(
+    @stage_results.effect_static_check_disposition(CommandTargets(absent)),
+    InvalidProgram,
   )
   let short = @stage_results.bind_effect_command_targets(results, references, 0).unwrap_err()
-  assert_false(
-    @stage_results.effect_static_input_invalid(CommandTargets(short)),
+  assert_eq(
+    @stage_results.effect_static_check_disposition(CommandTargets(short)),
+    Unclassified,
   )
   let targets = command_input_targets(
     "{\"value\":{\"field\":\"amount\"}}", "{\"value\":{\"nullable\":false,\"type\":\"string\"}}",
@@ -408,14 +413,16 @@ test "only confirmed Command input mismatches become authored static refusals" {
     targets,
     command_input_limits(),
   ).unwrap_err()
-  assert_true(
-    @stage_results.effect_static_input_invalid(CommandInputs(incompatible)),
+  assert_eq(
+    @stage_results.effect_static_check_disposition(CommandInputs(incompatible)),
+    InvalidProgram,
   )
   let exhausted = @stage_results.bind_effect_command_inputs(
     targets,
     command_input_limits(work=0),
   ).unwrap_err()
-  assert_false(
-    @stage_results.effect_static_input_invalid(CommandInputs(exhausted)),
+  assert_eq(
+    @stage_results.effect_static_check_disposition(CommandInputs(exhausted)),
+    AnalysisBudget,
   )
 }

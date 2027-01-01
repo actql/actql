@@ -4,6 +4,8 @@ pub(all) enum EffectMappingRuleIssueKind {
   InvalidLimits
   WorkLimit
   InvalidBody
+  UnknownTargetField(String)
+  TupleSelectorMismatch
   MissingRequiredField(String)
   MissingResultField(String)
   IncompatibleSourceType(String)
@@ -266,7 +268,8 @@ fn effect_mapping_rule_direct_type(
       target,
     ) {
     Some(value) => value
-    None => return Err(effect_mapping_rule_issue(InvalidBody, header))
+    None =>
+      return Err(effect_mapping_rule_issue(UnknownTargetField(target), header))
   }
   let checked_source = if row_null_policy {
     @contract.with_nullability(source, false)
@@ -333,7 +336,7 @@ fn effect_mapping_rule_tuple(
   for component in effect.fields {
     guard component.role is EffectTupleSelector(name) else { continue }
     if @environment.mapping_shape_tuple_field_at(mapping, ordinal) != Some(name) {
-      return Err(effect_mapping_rule_issue(InvalidBody, header))
+      return Err(effect_mapping_rule_issue(TupleSelectorMismatch, header))
     }
     let source = @schema.field_contract(component.field)
     if @schema.field_presence(component.field) != @schema.Required ||
@@ -363,7 +366,7 @@ fn effect_mapping_rule_tuple(
     ordinal += 1
   }
   if ordinal != count {
-    return Err(effect_mapping_rule_issue(InvalidBody, header))
+    return Err(effect_mapping_rule_issue(TupleSelectorMismatch, header))
   }
   Ok(())
 }

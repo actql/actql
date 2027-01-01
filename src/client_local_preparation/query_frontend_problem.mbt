@@ -195,3 +195,81 @@ pub fn client_query_frontend_submission_problem(
   }
   Some((code, @host.client_submit_problem_classification(code)))
 }
+
+///|
+/// Use the same visible target selection for Check and the saved refusal.
+/// Neither the unresolved nor ambiguous states expose a target or mapping.
+fn client_write_target_check_disposition(
+  issue : @frontend.Issue,
+) -> @effect_results.EffectStaticCheckDisposition? {
+  match issue {
+    QueryLowering(StoreTargetBinding(issue)) =>
+      match issue {
+        WorkLimit => Some(AnalysisBudget)
+        UnresolvedTarget
+        | AmbiguousTarget
+        | UnresolvedMapping
+        | AmbiguousMapping => Some(ProtectedTarget)
+        InvalidPublication | ForeignEnvironment => Some(ProtectedContextFailure)
+      }
+    QueryLowering(CommandTargetBinding(issue)) =>
+      match issue {
+        WorkLimit => Some(AnalysisBudget)
+        UnresolvedTarget | AmbiguousTarget | UnresolvedCommand =>
+          Some(ProtectedTarget)
+        InvalidPublication => Some(ProtectedContextFailure)
+      }
+    QueryLowering(UpdateTargetBinding(issue)) =>
+      match issue {
+        WorkLimit => Some(AnalysisBudget)
+        UnresolvedTarget
+        | AmbiguousTarget
+        | UnresolvedMapping
+        | AmbiguousMapping => Some(ProtectedTarget)
+        InvalidPublication => Some(ProtectedContextFailure)
+      }
+    QueryLowering(TableWriteBinding(issue)) =>
+      match issue {
+        UnknownTable => Some(ProtectedTarget)
+        AmbiguousTable | ActionMismatch => Some(InvalidProgram)
+        WorkLimit => Some(AnalysisBudget)
+        InvalidBinding => Some(InvalidContext)
+      }
+    _ => None
+  }
+}
+
+///|
+pub fn client_static_effect_submission_problem(
+  issue : @effect_results.EffectStaticCandidateIssue,
+) -> (String, String)? {
+  effect_check_submission_problem(
+    @effect_results.effect_static_check_disposition(issue),
+  )
+}
+
+///|
+pub fn client_write_target_submission_problem(
+  issue : @frontend.Issue,
+) -> (String, String)? {
+  client_write_target_check_disposition(issue).bind(
+    effect_check_submission_problem,
+  )
+}
+
+///|
+fn effect_check_submission_problem(
+  disposition : @effect_results.EffectStaticCheckDisposition,
+) -> (String, String)? {
+  match disposition {
+    InvalidProgram | ProtectedTarget =>
+      Some(("ClientProgramRejected", "operation_failed"))
+    UnsupportedProgram =>
+      Some(("ClientProgramUnsupported", "implementation_limit"))
+    ProtectedContextFailure
+    | AnalysisBudget
+    | InvalidContext
+    | InternalCheckFailure
+    | Unclassified => None
+  }
+}

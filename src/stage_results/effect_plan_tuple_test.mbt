@@ -233,6 +233,10 @@ test "reused Result field must independently match each checked target type and 
   ).unwrap_err()
   assert_eq(
     @stage_results.effect_mapping_rule_issue_kind(reversed),
-    InvalidBody,
+    TupleSelectorMismatch,
+  )
+  assert_eq(
+    @stage_results.effect_static_check_disposition(MappingRules(reversed)),
+    UnsupportedProgram,
   )
 }

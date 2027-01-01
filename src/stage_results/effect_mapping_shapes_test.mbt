@@ -110,8 +110,9 @@ test "checked Effect header binds exact Mapping reference and target" {
   assert_true(@stage_results.effect_mapping_shape_at(selected, 2) is None)
   let limited = @stage_results.bind_effect_mapping_shapes(bindings, mappings, 1).unwrap_err()
   assert_eq(@stage_results.effect_mapping_shape_issue_kind(limited), WorkLimit)
-  assert_false(
-    @stage_results.effect_static_input_invalid(MappingShapes(limited)),
+  assert_eq(
+    @stage_results.effect_static_check_disposition(MappingShapes(limited)),
+    Unclassified,
   )
 }
 
@@ -135,8 +136,9 @@ test "foreign Mapping reference and target fail before Preview" {
     let issue = @stage_results.bind_effect_mapping_shapes(bindings, mappings, 2).unwrap_err()
     assert_eq(@stage_results.effect_mapping_shape_issue_kind(issue), expected)
     if expected is MissingMapping {
-      assert_true(
-        @stage_results.effect_static_input_invalid(MappingShapes(issue)),
+      assert_eq(
+        @stage_results.effect_static_check_disposition(MappingShapes(issue)),
+        InvalidProgram,
       )
     }
     assert_eq(@stage_results.effect_mapping_shape_issue_stage(issue), 0)

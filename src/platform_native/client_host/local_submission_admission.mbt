@@ -449,22 +449,15 @@ pub fn NativeClientSubmittedPreparationIssue::checked_plan_refusal(
 ) -> (String, String)? {
   match self {
     RequestPreparation(CheckedPlanUnsupported) => unsupported_source_plan()
-    Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) =>
-      checked_effect_plan_refusal(issue)
+    Preparation(EffectComputation(Static(issue)))
+    | Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) =>
+      @local_input.client_static_effect_submission_problem(issue)
+    Preparation(Frontend(issue))
+    | Request(
+      QueryLowering(Publication(Frontend(issue)))
+      | QueryLowering(Request(SourceInput(Source(Frontend(issue))))),
+    ) => @local_input.client_write_target_submission_problem(issue)
     _ => None
-  }
-}
-
-///|
-fn checked_effect_plan_refusal(
-  issue : @stage_results.EffectStaticCandidateIssue,
-) -> (String, String)? {
-  if issue is MappingRules(rule) &&
-    @stage_results.effect_mapping_rule_issue_kind(rule)
-    is Permission(NoMatchingRule) {
-    unsupported_source_plan()
-  } else {
-    None
   }
 }
 
@@ -485,9 +478,6 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
       )
       is InvalidInput =>
       Some((@host.client_authored_program_structure_problem, "invalid_input"))
-    Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) if @stage_results.effect_static_input_invalid(
-        issue,
-      ) => Some(("ClientProgramRejected", "operation_failed"))
     Request(
       Preparation(ParameterDeclarations(ParameterIssue(EmptyDeclarations, ..))),
     ) => Some(("ClientParametersInvalid", "invalid_input"))

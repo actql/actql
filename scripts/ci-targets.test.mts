@@ -1508,10 +1508,11 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   assert.deepEqual(select(diagnostic), ['all']);
   const [interop, runScope, connectors, acceptance, modelImports, engineResults] = select();
   const interopCases = cases.slice(0, boundary);
+  const projectFileStore = cases.filter(step => step.run?.trimEnd().endsWith(' --project-file-store'));
   const listing = cases.filter(step => step.run?.trimEnd().endsWith(' listing-publication-capacity'));
   const lease = cases.filter(step => step.run?.trimEnd().endsWith(' --joined-https-model-lease'));
   const reports = cases.filter(step => step.with?.name === 'phase2-source-listing-and-lease-${{ github.sha }}');
-  assert.deepEqual([listing.length, lease.length, reports.length], [1, 1, 1]);
+  assert.deepEqual([projectFileStore.length, listing.length, lease.length, reports.length], [1, 1, 1, 1]);
   const int64Approval = cases.filter(step => step.run?.trimEnd().endsWith(' --project-model-approval-csv-int64'));
   const readOnlyEffect = cases.filter(step => step.run?.trimEnd().endsWith(' --read-only-effect'));
   const geometry = cases.filter(step => step.run?.trimEnd().endsWith(' --saved-result-read-geometry'));
@@ -1532,7 +1533,7 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   const addedInterop = [...largeApproval, ...int64Approval, ...readOnlyEffect,
     ...geometry, ...listing, ...lease, ...reports, ...unusedModel, ...pureMock];
   assert.deepEqual(interopCases.filter(step => addedInterop.includes(step)), addedInterop);
-  assert.deepEqual(reports[0]!.with.path.trim().split('\n'), [...listing, ...lease].map(step =>
+  assert.deepEqual(reports[0]!.with.path.trim().split('\n'), [...projectFileStore, ...listing, ...lease].map(step =>
     `${step.env.TMPDIR}/actql-installed-source-interop-*/report.json`));
   const originalInterop = interopCases.filter(step => !addedInterop.includes(step));
   const additional = cases.slice(additionalBoundary, -2);
@@ -1625,7 +1626,18 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     ])),
     ['scripts/test-installed-run-shapes.mjs', engineConsumer, enginePlatform, revision, '--engine-csv-providers'],
     [...interopArgv, '--project-csv-sets'],
-    ...['approval', 'imports'].map(shape => [...interopArgv, '--project-shared-lookup-model-' + shape]),
+    ...['approval', 'imports', 'settlement-cuts'].map(shape => [...interopArgv, '--project-shared-lookup-model-' + shape]),
+    ...[
+      '--empty-result-consumers',
+      '--project-shared-lookup-two-direct-inputs',
+      '--model-send-cancellation',
+      '--model-http-check-parity',
+      '--serialized-csv-model-refusal',
+      '--static-source-explanation',
+      '--project-file-model-approval',
+      '--effect-mapping-refusal',
+    ].map(selection => [...interopArgv, selection]),
+    ['scripts/test-installed-run-shapes.mjs', engineConsumer, enginePlatform, revision, '--checkpointless-effect-recovery'],
   ];
   const engineRun = engineShell.run(engineCases!.run!, {
     keys: ['ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS'], stdout: {git: revision, jq: '{}'},

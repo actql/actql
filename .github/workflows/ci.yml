@@ -1831,7 +1831,7 @@ jobs:
               status=1
             fi
           done
-          for selection in empty-result-consumers project-shared-lookup-two-direct-inputs model-send-cancellation model-http-check-parity serialized-csv-model-refusal static-source-explanation project-file-model-approval; do
+          for selection in empty-result-consumers project-shared-lookup-two-direct-inputs model-send-cancellation model-http-check-parity serialized-csv-model-refusal static-source-explanation project-file-model-approval effect-mapping-refusal; do
             case_root="$scratch/$selection"
             mkdir -p "$case_root"
             if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \

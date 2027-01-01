@@ -110,6 +110,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--pure-project-mock-infer' || selection === '--read-only-effect' ||
+    selection === '--effect-mapping-refusal' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--static-source-explanation' || selection === '--duckdb-source-start-order' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
@@ -4710,6 +4711,122 @@ async function checkReadOnlyMockEffect(name: 'mock' | 'adopted-mock') {
   }
   await checkReadOnlyEffect(project, installation, 'mock', join(project, 'deal-review.aql'), name, env);
   assert.deepEqual(await readFile(data), original);
+}
+
+const effectMappingQuery = 'SELECT o.id AS id, o.StageName, o.NextStep FROM salesforce.opportunities AS o';
+const effectMappingUpdate = '|> ASSERT UNIQUE BY (id) |> RESULT updates |> EFFECT UPDATE ';
+const defaultEffectMappingTarget = 'salesforce.Opportunity';
+const effectMappingRefusalCases = [
+  {name: 'text', assignment: "StageName = 'Closed Won'"},
+  {name: 'wrong-type', assignment: 'StageName = 7'},
+  {name: 'null', assignment: 'StageName = NULL'},
+  {name: 'empty', where: 'WHERE FALSE', assignment: "StageName = 'Closed Won'"},
+  {name: 'unknown-field', assignment: "Nope = 'x'"},
+  {name: 'protected-target', target: 'salesforce.NonExistentObject', assignment: "StageName = 'Closed Won'"},
+].map(({name, assignment, target, where}) => {
+  const protectedTarget = target !== undefined;
+  return {
+    name,
+    input: [effectMappingQuery, where,
+      effectMappingUpdate + `${target ?? defaultEffectMappingTarget} ID id SET (${assignment})`,
+    ].filter(Boolean).join(' '),
+    problem: protectedTarget ? {code: 'ClientProgramRejected', classification: 'operation_failed'}
+      : {code: 'ClientProgramUnsupported', classification: 'implementation_limit'},
+    runnable: {verdict: 'no', reasons: [{code: protectedTarget ? 'unresolved_protected' : 'implementation_limit'}]},
+  };
+});
+const effectMappingRefusalSdk = String.raw`
+import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {connect} from '@actql/node';
+const [project, program, selector, phase, expectedJson] = process.argv.slice(1);
+process.chdir(project);
+let starts = 0;
+globalThis.fetch = () => assert.fail('Refused mock Effect tried to use the network');
+const client = await connect({mode: 'local', profile: 'mock', installation: {directory: join(project, '.actql'),
+  authorization: {observe(event) { if (event === 'physical_start_reserved') starts++; }}}});
+const {problem, runnable} = JSON.parse(expectedJson);
+let original;
+try {
+  const ref = phase === 'submit' ? client.newSubmission({nonce: 'effect-mapping-sdk'}) :
+    JSON.parse(await readFile(selector, 'utf8'));
+  if (phase === 'submit') {
+    const input = await readFile(program, 'utf8');
+    const checked = await client.check(input, {kind: 'text', scope: 'bound_input', format: 'aql'});
+    assert.deepEqual(checked.report?.runnable, runnable);
+    await assert.rejects(client.run(input, {format: 'aql', submissionRef: ref}), error => {
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      original = error.outcome;
+      return true;
+    });
+    await writeFile(selector, JSON.stringify(ref), {flag: 'wx'});
+  }
+  const saved = await client.lookupSubmission(ref);
+  assert.equal(saved.kind, 'not_accepted');
+  assert.deepEqual(saved.problem, problem);
+  assert.deepEqual(saved.submissionRef, ref);
+  assert.equal(saved.admission, undefined);
+  if (phase === 'submit') assert.deepEqual(saved, original);
+  assert.equal(starts, 0);
+  console.log(JSON.stringify({saved, starts}));
+} finally {
+  await client.close();
+}
+`;
+
+async function checkEffectMappingRefusal(entry: 'cli' | 'sdk',
+  scenario: typeof effectMappingRefusalCases[number]) {
+  const label = 'effect-mapping-' + entry + '-' + scenario.name;
+  const project = join(scratch.path, label);
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  const home = join(scratch.path, 'home-' + label);
+  await mkdir(home, {mode: 0o700});
+  const env = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  child([cli, 'init', '--template', 'deal-review-mock', project], scratch.path, env, label + '-init');
+  const input = 'mapping-refused.aql';
+  const selector = 'submission.json';
+  const data = join(project, 'mock/data.json');
+  const before = await readFile(data);
+  await writeFile(join(project, input), scenario.input, {flag: 'wx'});
+  const native = (phase: string, args: string[], expected = 0) =>
+    child([cli, ...args], project, env, label + '-' + phase, expected);
+  const args = [input, '--format', 'aql', '--json'];
+  if (entry === 'cli') {
+    assert.deepEqual(JSON.parse(native('check', ['check', ...args]).stdout).report.runnable, scenario.runnable);
+    const issued = native('reference', ['new-submission', '--request-id', 'effect-mapping-cli']);
+    const ref = JSON.parse(issued.stdout);
+    await writeFile(join(project, selector), issued.stdout, {flag: 'wx'});
+    const reference = ['--submission-ref-file', selector];
+    const initial = native('submit', ['run', ...args, ...reference, '--operation-attempt-id', 'effect-mapping-cli'], 1);
+    assert.equal(initial.stdout, '');
+    assert.equal(JSON.parse(initial.stderr).code, scenario.problem.code);
+    const cold = native('cold', ['lookup-submission', ...reference]);
+    assert.notEqual(initial.pid, cold.pid);
+    const saved = JSON.parse(cold.stdout);
+    assert.equal(saved.phase, 'not_accepted');
+    assert.deepEqual(saved.problem, scenario.problem);
+    assert.deepEqual(saved.submissionRef, ref);
+    assert.equal(saved.ref, undefined);
+  } else {
+    const sdk = (phase: string) => child(['--input-type=module', '-e', effectMappingRefusalSdk,
+      project, input, selector, phase, JSON.stringify(scenario)], consumer, env, label + '-' + phase);
+    const initial = sdk('submit'), cold = sdk('cold');
+    assert.notEqual(initial.pid, cold.pid);
+    assert.deepEqual(JSON.parse(initial.stdout), JSON.parse(cold.stdout));
+  }
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const journal = new DatabaseSync(join(project, '.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    assert.equal(journal.prepare(`SELECT count(*) AS n FROM actql_records
+      WHERE namespace IN ('client_runs', 'client_run_execution_decisions', 'client_model_call_originals',
+      'client_model_call_settlements', 'client_effect_ledger_entries', 'client_effect_row_receipt',
+      'physical_objects', 'public_index', 'client_checkpoint_id_index')`).get()?.n, 0);
+  } finally {
+    journal.close();
+  }
+  assert.deepEqual(await readFile(data), before);
 }
 
 async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
@@ -9677,6 +9794,18 @@ try {
     await checkInstalledSigned64Csv();
   } else if (selection === '--terminal-serialization-capacity') {
     await checkTerminalSerializationCapacity();
+  } else if (selection === '--effect-mapping-refusal') {
+    const failures = [];
+    for (const scenario of effectMappingRefusalCases) {
+      for (const entry of ['cli', 'sdk'] as const) {
+        try {
+          await checkEffectMappingRefusal(entry, scenario);
+        } catch (cause) {
+          failures.push(new Error(`Effect Mapping refusal ${scenario.name} (${entry})`, {cause}));
+        }
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Effect Mapping refusal checks failed');
   } else if (selection === '--initial-fragment-work-refusal') {
     await checkInitialFragmentWorkRefusal();
   } else if (selection === '--project-file-listing-capacity') {

@@ -121,30 +121,92 @@ test "checked compiler refusals exclude unknown replies and lost ownership" {
 }
 
 ///|
-test "a checked Effect with no matching Mapping permission has a confirmed preparation refusal" {
+test "a checked Effect keeps definite Mapping refusals separate from capacity failures" {
   let document =
     #|{"version":"actql/0.1","id":"missing-effect-permission","stages":[{"id":"source","inputs":{},"steps":[{"as":"selected","values":{"rows":[{"value":"original"}],"schema":{"value":{"nullable":false,"type":"string"}}}}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"update":{"from":{"result":"out"},"mapping":"mapping:crm.account.v1","target":"connector://crm/account","id":"value","set":{"Name":{"literal":"next"}}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
-  let intent = @host.prepare_client_submitted_intent(
-    "{\"kind\":\"program\",\"input\":" + document + ",\"parameters\":null}",
-    65536,
-    8192,
-    64,
-  ).unwrap()
-  let issue = prepare_native_client_submitted_program(
-    intent,
-    native_client_effect_fixture_environment(),
-    None,
-    [],
-    @host.client_standard_effect_computation_limits(),
-  ).unwrap_err()
-  guard issue is Preparation(EffectComputation(Static(original))) else {
-    fail("expected a definite checked Mapping refusal")
+  let expected = Some(("ClientProgramUnsupported", "implementation_limit"))
+  for
+    (input, expected_issue) in [
+      (
+        document,
+        @stage_results.EffectMappingRuleIssueKind::Permission(NoMatchingRule),
+      ),
+      (
+        document.replace(old="\"Name\"", new="\"Nope\""),
+        Permission(InvalidRequest),
+      ),
+      (
+        document.replace(
+          old="\"Name\":{\"literal\":\"next\"}",
+          new="\"Nope\":{\"field\":\"value\"}",
+        ),
+        UnknownTargetField("Nope"),
+      ),
+    ] {
+    let intent = @host.prepare_client_submitted_intent(
+      "{\"kind\":\"program\",\"input\":" + input + ",\"parameters\":null}",
+      65536,
+      8192,
+      64,
+    ).unwrap()
+    let issue = prepare_native_client_submitted_program(
+      intent,
+      native_client_effect_fixture_environment(),
+      None,
+      [],
+      @host.client_standard_effect_computation_limits(),
+    ).unwrap_err()
+    guard issue
+      is Preparation(EffectComputation(Static(MappingRules(original)))) else {
+      fail("expected a checked Mapping refusal")
+    }
+    assert_eq(
+      @stage_results.effect_mapping_rule_issue_kind(original),
+      expected_issue,
+    )
+    assert_eq(issue.checked_plan_refusal(), expected)
   }
-  assert_eq(
-    checked_effect_plan_refusal(original),
-    Some(("ClientProgramUnsupported", "implementation_limit")),
-  )
-  assert_eq(checked_effect_plan_refusal(WorkLimit), None)
+  for
+    issue in [
+      @stage_results.EffectStaticCandidateIssue::InvalidLimits,
+      MemberLimit,
+      ForeignEnvironment,
+      WorkLimit,
+      IncompleteInventory,
+    ] {
+    assert_eq(
+      NativeClientSubmittedPreparationIssue::Preparation(
+        EffectComputation(Static(issue)),
+      ).checked_plan_refusal(),
+      None,
+    )
+  }
+}
+
+///|
+test "write target refusals expose the same decision for unresolved and ambiguous originals" {
+  let problem = Some(("ClientProgramRejected", "operation_failed"))
+  for
+    issue in [
+      @query.UpdateTargetIssue::UnresolvedTarget,
+      UnresolvedMapping,
+      AmbiguousTarget,
+      AmbiguousMapping,
+      InvalidPublication,
+      WorkLimit,
+    ] {
+    let refusal = NativeClientSubmittedPreparationIssue::Preparation(
+      Frontend(QueryLowering(UpdateTargetBinding(issue))),
+    )
+    match issue {
+      UnresolvedTarget
+      | UnresolvedMapping
+      | AmbiguousTarget
+      | AmbiguousMapping => assert_eq(refusal.checked_plan_refusal(), problem)
+      InvalidPublication | WorkLimit =>
+        assert_eq(refusal.checked_plan_refusal(), None)
+    }
+  }
 }
 
 ///|
