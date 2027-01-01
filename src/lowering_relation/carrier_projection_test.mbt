@@ -65,9 +65,7 @@ test "Graph row projections lower to registered typed Carrier bridges" {
     ).unwrap()
     assert_true(@lowering_relation.node_accepts_managed_carrier_view(node, 0))
     assert_false(@lowering_relation.node_accepts_managed_carrier_view(node, 1))
-    assert_true(
-      @lowering_relation.node_supports_selected_managed_execution(node),
-    )
+    assert_true(@lowering_relation.node_managed_operation(node).standalone)
     assert_eq(
       @lowering_relation.operation(node),
       if operation == "node_rows" {

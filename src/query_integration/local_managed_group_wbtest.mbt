@@ -113,6 +113,8 @@ fn start_local_managed_test_task_operations(
   let setup = match prepared {
     Ok(Some(value)) => value
     Ok(None) => fail("Local managed candidate was not applicable")
+    Err(UnsupportedManagedTask(_, _)) =>
+      fail("Local managed task lacks its provider")
     Err(Configuration(_)) => fail("Local managed configuration failed")
     Err(Preparation(_)) => fail("Local managed preparation failed")
     Err(Dispatch(_)) => fail("Local managed dispatch setup failed")
@@ -153,6 +155,8 @@ fn start_local_managed_test_task_operations(
   let operations = match
     @local_driver.start_local_managed_dispatch_node(setup) {
     Ok(value) => value
+    Err(UnsupportedManagedTask(_, _)) =>
+      fail("Local managed start lacks its provider")
     Err(Configuration(_)) => fail("Local managed start configuration failed")
     Err(Preparation(_)) => fail("Local managed start preparation failed")
     Err(Dispatch(_)) => fail("Local managed start dispatch failed")
@@ -233,6 +237,8 @@ fn start_local_managed_test_task_operations(
     for row in rows[index] {
       match (transfer.append)(row) {
         Ok(_) => ()
+        Err(UnsupportedManagedTask(_, _)) =>
+          fail("Local managed row lacks its provider")
         Err(Configuration(_)) => fail("Local managed row configuration failed")
         Err(Preparation(_)) => fail("Local managed row preparation failed")
         Err(Dispatch(_)) => fail("Local managed row dispatch failed")
@@ -345,6 +351,8 @@ fn run_local_managed_test_task(
   }
   match execute_with_quantum() {
     Ok(_) => ()
+    Err(@local_driver.UnsupportedManagedTask(_, _)) =>
+      fail("Local managed execution lacks its provider")
     Err(
       @local_driver.Configuration(
         @connector.Execution(@execution.Rows(_, @execution.RowLimit)),
@@ -516,6 +524,8 @@ fn run_local_managed_test_task(
         fail("Local managed finalization lacked logical identity support")
       Err(Configuration(InvalidLimits)) =>
         fail("Local managed finalization rejected its limits")
+      Err(UnsupportedManagedTask(_, _)) =>
+        fail("Local managed finalization lacks its provider")
       Err(Configuration(_)) =>
         fail("Local managed finalization configuration failed")
       Err(Preparation(_)) =>

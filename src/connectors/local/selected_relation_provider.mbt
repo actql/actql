@@ -213,36 +213,15 @@ fn bounded_relation_step_provider(
   measurement : @execution.FixedInputGuardMeasureLimits,
   family~ : Array[ManagedProvider] = [],
 ) -> LocalRelationStepProvider? {
-  // Only these Relation-valued family operations use this row-chain owner.
-  // A Carrier constructor is not a private Relation output.
-  let family_step = match @execution.generated_sequence_step_at(selected, 0) {
-    Some(@lower.TimeSeriesStep(_))
-    | Some(@lower.IntervalJoinStep(_))
-    | Some(@lower.AsOfJoinStep(_))
-    | Some(@lower.SequenceMatchStep(_))
-    | Some(@lower.InferBoundary(_))
-    | Some(@lower.SerializationBoundary(_)) => true
-    Some(@lower.CalendarStep(_)) => true
-    Some(@lower.EventStep(event)) =>
-      @carrier.kind(@lower.event_output_carrier(event)) == @carrier.RelationKind &&
-      @execution.generated_sequence_step_index_at(selected, 0)
-      .bind(step => {
-        @lower.node_at(
-          @lower.bound_preparation(
-            @execution.generated_sequence_owner(selected),
-          ),
-          step,
-        )
-      })
-      .map(node => @lower.operation(node)) ==
-      Some("TEA.window.session_assign")
-    _ => false
-  }
-  if family_step {
-    if @execution.generated_sequence_step_count(selected) != 1 ||
-      local_sequence_outputs_carrier(selected) {
-      return None
-    }
+  let placement = @execution.generated_sequence_step_index_at(selected, 0)
+    .bind(step => {
+      @lower.node_at(
+        @lower.bound_preparation(@execution.generated_sequence_owner(selected)),
+        step,
+      )
+    })
+    .map(node => @lower.node_managed_operation(node).placement)
+  if placement is Some(FamilyRelationInterval) {
     for provider in family {
       if managed_provider_accepts(provider, selected) {
         return Some({ provider, funding: PrepayFamilyOutput, })

@@ -58,8 +58,11 @@ test "Delta lowering retains ordered Graph inputs and the formal contract CID" {
   )
   // Selection still requires the installed Diff policy and exact Graph views;
   // the checked node alone is not a resource/custody receipt.
-  assert_true(@lowering_relation.node_supports_selected_managed_execution(node))
-  assert_false(@lowering_relation.node_can_split_carrier_transform(node))
+  assert_true(@lowering_relation.node_managed_operation(node).standalone)
+  assert_eq(
+    @lowering_relation.node_managed_operation(node).placement,
+    @lowering_relation.CarrierOperation,
+  )
   assert_false(@lowering_relation.node_accepts_managed_relation_view(node, 1))
 }
 
@@ -112,8 +115,11 @@ test "Delta application lowering binds the selected Relation field without repar
   let node = @lowering_relation.node_at(prepared, 0).unwrap()
   // Registered selected execution still requires the installed provider and
   // the enclosing Plan's independently resolved resources.
-  assert_true(@lowering_relation.node_supports_selected_managed_execution(node))
-  assert_true(@lowering_relation.node_can_split_carrier_transform(node))
+  assert_true(@lowering_relation.node_managed_operation(node).standalone)
+  assert_eq(
+    @lowering_relation.node_managed_operation(node).placement,
+    @lowering_relation.CarrierOperation,
+  )
   assert_true(@lowering_relation.node_accepts_managed_carrier_view(node, 0))
   assert_false(@lowering_relation.node_accepts_managed_carrier_view(node, 1))
   assert_false(@lowering_relation.node_accepts_managed_relation_view(node, 0))

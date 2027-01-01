@@ -720,6 +720,8 @@ pub fn kernel_watermark(PreparedKernel) -> (@relation_schema.FieldName, Bool, @r
 
 pub fn lower_expression(BoundPrepared, Int32, Int32, ExpressionLimits) -> Result[Expression, ExpressionIssue]
 
+pub fn managed_operation_requires_task(CheckedManagedOperation) -> Bool
+
 pub fn nearest_row_count_bound(Int32, Int32, Int64) -> Int32?
 
 pub fn nest_kernel_checked(PreparedNestKernel) -> @relation_nest.CheckedNest
@@ -760,8 +762,6 @@ pub fn node_at(Prepared, Int32) -> PreparedNode?
 
 pub fn node_borrows_rows_without_expansion(PreparedNode) -> Bool
 
-pub fn node_can_split_carrier_transform(PreparedNode) -> Bool
-
 pub fn node_closed_item_count_bound(PreparedNode, Int32, (Int32) -> Int32?) -> Int32?
 
 pub fn node_count(Prepared) -> Int32
@@ -778,19 +778,15 @@ pub fn node_input_step(PreparedNode, Int32) -> Int32?
 
 pub fn node_input_target(PreparedNode, Int32) -> @pipeline_typing.Target?
 
+pub fn node_managed_operation(PreparedNode) -> CheckedManagedOperation
+
 pub fn node_output_carrier(PreparedNode) -> @carrier_contract.Carrier
 
 pub fn node_output_schema(PreparedNode) -> @relation_schema.Schema
 
-pub fn node_prefers_fused_without_relation_consumer(PreparedNode) -> Bool
-
 pub fn node_relation_schema(PreparedNode) -> @relation_schema.Schema?
 
 pub fn node_row_count_bound(PreparedNode, Array[Int32], meter_unbounded_inner_join? : Bool) -> Int32?
-
-pub fn node_supports_bounded_managed_prefix(PreparedNode, PreparedNode) -> Bool
-
-pub fn node_supports_selected_managed_execution(PreparedNode) -> Bool
 
 pub fn node_values_literal_text_bytes(PreparedNode) -> Int32?
 
@@ -1315,6 +1311,11 @@ pub(all) enum CarrierProjectionIssue {
   InvalidCarrierProjection
 }
 
+pub struct CheckedManagedOperation {
+  placement : ManagedOperationPlacement
+  standalone : Bool
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CountGroupIssue {
   NotGroup
@@ -1666,6 +1667,15 @@ pub(all) struct Limits {
   max_references : Int32
   max_work : Int32
   max_identifier_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ManagedOperationPlacement {
+  RelationInterval
+  FamilyRelationInterval
+  CarrierOperation
+  ModelSend
+  ContentCreation
 }
 
 #derive(Eq, @debug.Debug)

@@ -22,7 +22,7 @@ test "Shortest lowering binds repeated Relation selectors to separate ordered po
     @lowering_relation.node_input_target(node, 2),
     Some(@pipeline.Input(1)),
   )
-  assert_true(@lowering_relation.node_supports_selected_managed_execution(node))
+  assert_true(@lowering_relation.node_managed_operation(node).standalone)
   assert_true(@lowering_relation.node_accepts_managed_relation_view(node, 1))
   assert_true(@lowering_relation.node_accepts_managed_relation_view(node, 2))
   let sequence = @lowering_relation.prepare_sequence(owner, sequence_limits()).unwrap()

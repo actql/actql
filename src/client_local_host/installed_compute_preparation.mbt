@@ -385,8 +385,8 @@ fn prepare_installed_compute_preparation(
       intermediate_rows=rows.intermediate,
       work_policy~,
     ) {
-    Some(value) => value
-    None => return Err(Unsupported)
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let actual_local_capacity = match
     client_prepared_local_configuration_capacity(

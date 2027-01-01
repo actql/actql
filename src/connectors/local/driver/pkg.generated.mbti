@@ -158,6 +158,7 @@ pub(all) struct LocalComputeConfiguration {
 
 pub(all) enum LocalDispatchIssue {
   Configuration(@connector_sdk.FixedComputeIssue)
+  UnsupportedManagedTask(Int32, Int32)
   Preparation(@local.LocalModuleIssue)
   Dispatch(@physical_host_dispatch.DispatchIssue)
   Execution(@physical_strategy_host.RunIssue)

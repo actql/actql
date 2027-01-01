@@ -5,6 +5,36 @@ pub struct TaskInterval {
   unit : Int32
   first : Int32
   end : Int32
+  execution : CheckedTaskExecution
+}
+
+///|
+/// A physical Task borrows one original Unit interval. An acquisition may
+/// later make that same interval executable, without changing its kind.
+pub(all) enum CheckedTaskExecution {
+  UnpartitionedUnit
+  IdentityTask
+  RelationTask
+  CarrierTask
+  ModelTask
+  ContentTask
+}
+
+///|
+fn managed_task_execution(
+  prepared : @lower.Prepared,
+  first : Int32,
+) -> CheckedTaskExecution {
+  match @lower.node_at(prepared, first) {
+    None => IdentityTask
+    Some(node) =>
+      match @lower.node_managed_operation(node).placement {
+        RelationInterval | FamilyRelationInterval => RelationTask
+        CarrierOperation => CarrierTask
+        ModelSend => ModelTask
+        ContentCreation => ContentTask
+      }
+  }
 }
 
 ///|

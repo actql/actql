@@ -58,7 +58,7 @@ test "selected group boundary includes existing count and general providers" {
       1,
     ).unwrap()
     assert_eq(
-      @lowering_relation.node_supports_selected_managed_execution(node),
+      @lowering_relation.node_managed_operation(node).standalone,
       expected,
     )
   }

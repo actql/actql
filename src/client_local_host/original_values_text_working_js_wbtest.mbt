@@ -195,6 +195,8 @@ test "original few long Values retain their complete text working demand" {
           Driver(original) =>
             match original {
               Configuration(_) => "OriginalValuesExecution:Configuration"
+              UnsupportedManagedTask(task, step) =>
+                "OriginalValuesExecution:UnsupportedManagedTask:\{task}:\{step}"
               ControlWorkLimit(_) => "OriginalValuesExecution:ControlWorkLimit"
               LogicalWorkLimit(_, _, _) =>
                 "OriginalValuesExecution:LogicalWorkLimit"

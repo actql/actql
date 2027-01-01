@@ -481,7 +481,7 @@ fn prepare_client_local_configuration(
   intermediate_rows~ : Int32? = None,
   work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
   compute_capabilities~ : Array[@connector.CapabilityDescription] = [],
-) -> ClientPreparedLocalConfiguration? {
+) -> Result[ClientPreparedLocalConfiguration, ClientInstalledManagedRunIssue] {
   let compute_sequences = capacity_plan.sequences
   if !(capacity_plan.graph is Some(original) && physical_equal(original, graph)) ||
     !client_local_capacity_plan_matches(
@@ -489,7 +489,7 @@ fn prepare_client_local_configuration(
       compute_sequences,
       capacity_plan.admitted_rows,
     ) {
-    return None
+    return Err(Unsupported)
   }
   // The configured handoff may carry an intermediate relation. Its internal
   // transport must never replace the original publication policy.
@@ -511,7 +511,7 @@ fn prepare_client_local_configuration(
   let providers = match
     @execution.execution_capacity(retained_bytes, execution_bytes) {
     Some(base) => provider_factory(base)
-    None => return None
+    None => return Err(Unsupported)
   }
   let (registry, dispatch) = match
     prepare_local_compute_dispatch(
@@ -530,9 +530,11 @@ fn prepare_client_local_configuration(
       output=if retained_output { Some((exports, Some(0L))) } else { None },
     ) {
     Ok(value) => value
-    Err(_) => return None
+    Err(Dispatch(UnsupportedManagedTask(_, _) as issue)) =>
+      return Err(ComputeStartup(client_local_dispatch_run_issue(issue)))
+    Err(_) => return Err(Unsupported)
   }
-  Some({ graph, capacity_plan, registry, dispatch, capacity, retained_output, })
+  Ok({ graph, capacity_plan, registry, dispatch, capacity, retained_output, })
 }
 
 ///|
@@ -664,8 +666,8 @@ fn configure_client_local_run(
     prepare_client_local_configuration(
       graph, capacity_plan, retained_bytes, execution_bytes, retained_output, provider_factory,
     ) {
-    Some(value) => value
-    None => return reject_client_local_run(run)
+    Ok(value) => value
+    Err(_) => return reject_client_local_run(run)
   }
   bind_client_local_configuration(
     run, original, fixed_ms, per_row_ms, per_wire_byte_ms, per_pair_ms,

@@ -6,7 +6,7 @@ struct LocalComputeModule {
   registration : @connector.CapabilityRegistration
   sequences : Array[@execution.GeneratedSequence]
   managed_providers : Array[ManagedProvider]
-  selected_providers : Array[ManagedProvider?]
+  task_implementations : Array[LocalTaskImplementation]
   selected_capacities : Array[@execution.ExecutionCapacity?]
   // Original constructor selection only, not permission or runtime liveness.
   selected_default : Array[LocalDefaultConstructor]
@@ -14,6 +14,13 @@ struct LocalComputeModule {
   execution : @execution.SequenceExecutionLimits
   measurement : @execution.FixedInputGuardMeasureLimits
   max_work : Int32
+}
+
+///|
+/// A capacity quotation does not imply ownership of managed execution.
+priv enum LocalTaskImplementation {
+  ManagedTask(ManagedProvider)
+  CapacityOnly
 }
 
 ///|
@@ -140,9 +147,9 @@ pub fn prepare_local_compute_module(
   // Provider objects and their declared immutable dependencies remain shared.
   let original_sequences = sequences.copy()
   let original_providers = managed_providers.copy()
-  let selected_providers : Array[ManagedProvider?] = Array::make(
+  let task_implementations = Array::make(
     original_sequences.length(),
-    None,
+    CapacityOnly,
   )
   let selected_capacities : Array[@execution.ExecutionCapacity?] = Array::make(
     original_sequences.length(),
@@ -182,7 +189,9 @@ pub fn prepare_local_compute_module(
     if selected is Some(_) && capacity is None {
       return Err(ForeignPreparation)
     }
-    selected_providers[slot] = selected
+    if selected is Some(provider) {
+      task_implementations[slot] = ManagedTask(provider)
+    }
     selected_capacities[slot] = capacity
   }
   let installed : LocalComputeModule = {
@@ -190,7 +199,7 @@ pub fn prepare_local_compute_module(
     registration,
     sequences: original_sequences,
     managed_providers: original_providers,
-    selected_providers,
+    task_implementations,
     selected_capacities,
     selected_default,
     managed_capacity: managed_capacity.unwrap_or({
@@ -325,12 +334,19 @@ pub fn local_module_managed_provider(
   slot : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> ManagedProvider? {
-  guard local_module_original_occurrence(installed, slot, sequence) &&
-    installed.selected_providers.get(slot) is Some(Some(provider)) &&
-    managed_provider_accepts(provider, sequence) else {
+  guard installed.sequences.get(slot) is Some(original) &&
+    installed.task_implementations.get(slot) is Some(ManagedTask(provider)) else {
     return None
   }
-  Some(provider)
+  if physical_equal(original, sequence) ||
+    (
+      local_module_original_occurrence(installed, slot, sequence) &&
+      managed_provider_accepts(provider, sequence)
+    ) {
+    Some(provider)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -1325,8 +1341,7 @@ pub fn local_module_managed_sequence_supported(
   installed : LocalComputeModule,
   slot : Int32,
 ) -> Bool {
-  guard installed.sequences.get(slot) is Some(sequence) else { return false }
-  local_module_managed_provider(installed, slot, sequence) is Some(_)
+  installed.task_implementations.get(slot) is Some(ManagedTask(_))
 }
 
 ///|
@@ -1338,24 +1353,6 @@ pub fn local_module_sequence_outputs_carrier(
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) else { return false }
   local_sequence_outputs_carrier(sequence)
-}
-
-///|
-pub fn local_module_sequence_contains_carrier_step(
-  installed : LocalComputeModule,
-  slot : Int32,
-) -> Bool {
-  guard installed.sequences.get(slot) is Some(sequence) else { return false }
-  local_sequence_contains_carrier_step(sequence)
-}
-
-///|
-pub fn local_module_sequence_has_carrier_input(
-  installed : LocalComputeModule,
-  slot : Int32,
-) -> Bool {
-  guard installed.sequences.get(slot) is Some(sequence) else { return false }
-  local_sequence_has_carrier_input(sequence)
 }
 
 ///|

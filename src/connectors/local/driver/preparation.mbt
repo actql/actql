@@ -24,6 +24,7 @@ struct LocalDispatchPreparation {
   registry : @connector.CapabilityRegistry
   registration : @connector.CapabilityRegistration
   implementation : @local.LocalComputeModule
+  carrier_paths : Array[Bool]
   capacities : Array[@execution.ExecutionCapacity?]
   input_counts : Array[Int32]
   import_policy : (@local.LocalImportLimits, Int64?)?
@@ -175,6 +176,20 @@ pub fn prepare_local_dispatch_plan(
     Ok(value) => value
     Err(issue) => return Err(Configuration(issue))
   }
+  let carrier_paths = local_dispatch_carrier_path_table(
+    graph, first, implementation,
+  )
+  for task in first..<count {
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    if carrier_paths[task] &&
+      (interval.execution is CarrierTask || interval.execution is RelationTask) &&
+      !@local.local_module_managed_sequence_supported(
+        implementation,
+        task - first,
+      ) {
+      return Err(UnsupportedManagedTask(task, interval.first))
+    }
+  }
   let input_counts = Array::make(sequences.length(), 0)
   for index in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, index).unwrap()
@@ -214,6 +229,7 @@ pub fn prepare_local_dispatch_plan(
     registry,
     registration,
     implementation,
+    carrier_paths,
     capacities,
     input_counts,
     import_policy: None,
@@ -520,10 +536,6 @@ fn bind_local_dispatch_original(
   if !same {
     return Err(Configuration(ForeignPreparation))
   }
-  let carrier_paths = local_dispatch_carrier_path_table(
-    run,
-    original.implementation,
-  )
   let channel = match
     @host.open_dispatch_channel(
       driver,
@@ -539,7 +551,7 @@ fn bind_local_dispatch_original(
     registration: original.registration,
     implementation: original.implementation,
     channel,
-    carrier_paths,
+    carrier_paths: original.carrier_paths,
     estimate_configuration: None,
     import_policy: original.import_policy,
     import_metadata: original.import_metadata,

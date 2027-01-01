@@ -368,5 +368,5 @@ test "selected original UTC Calendar series reaches normal lowering" {
   }
   assert_true(physical_equal(original, retained))
   assert_true(@pipeline.starts_with_selected_local_generator(checked))
-  assert_true(@lowering_relation.node_supports_selected_managed_execution(node))
+  assert_true(@lowering_relation.node_managed_operation(node).standalone)
 }

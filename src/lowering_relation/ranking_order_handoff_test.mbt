@@ -73,16 +73,17 @@ test "ranking ORDER handoff preserves the declared two-input score contract" {
       @lowering_relation.node_input_target(selected, 0),
       Some(@pipeline.Step(1)),
     )
-    assert_true(
-      @lowering_relation.node_supports_selected_managed_execution(merge),
-    )
+    assert_true(@lowering_relation.node_managed_operation(merge).standalone)
     assert_true(
       @lowering_relation.node_accepts_managed_relation_view(ordered, 0),
     )
-    // Both existing Owners accept this exact checked port. No fabricated
-    // ordering, alternative evaluator, or enlarged execution limit is needed.
-    assert_true(
-      @lowering_relation.node_supports_bounded_managed_prefix(merge, ordered),
+    assert_eq(
+      @lowering_relation.node_managed_operation(merge).placement,
+      @lowering_relation.FamilyRelationInterval,
+    )
+    assert_eq(
+      @lowering_relation.node_managed_operation(ordered).placement,
+      @lowering_relation.RelationInterval,
     )
   }
 }

@@ -52,7 +52,10 @@ test "mean generator preserves ordered repeated samples and registered AoA body"
   ).unwrap()
   assert_eq(@lowering_relation.operation(node), "SGA.mean_structural")
   assert_eq(@lowering_relation.node_input_count(node), 3)
-  assert_true(@lowering_relation.node_can_split_carrier_transform(node))
+  assert_eq(
+    @lowering_relation.node_managed_operation(node).placement,
+    @lowering_relation.CarrierOperation,
+  )
   let sequence = @lowering_relation.prepare_sequence(owner, sequence_limits()).unwrap()
   assert_true(
     @lowering_relation.sequence_step(sequence, 0)

@@ -54,6 +54,7 @@ priv enum LocalDispatchPlan {
 ///|
 pub(all) enum LocalDispatchIssue {
   Configuration(@connector.FixedComputeIssue)
+  UnsupportedManagedTask(Int32, Int32)
   Preparation(@local.LocalModuleIssue)
   Dispatch(@host.DispatchIssue)
   Execution(@strategy.RunIssue)

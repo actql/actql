@@ -94,8 +94,9 @@ fn client_debug_graph_collection_inventory(
     4L * gates +
     3L * numeric +
     2L * results +
-    2L * stages +
-    5L * tasks,
+    // Both interval inventories retain the checked execution tag.
+    3L * stages +
+    6L * tasks,
     // Original and expanded per-task operation/numeric arrays coexist;
     // Debug's requested and remapper-selected boundary vectors coexist too.
     reference_arrays: 25L + 2L * stages + 2L * tasks,

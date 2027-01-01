@@ -115,109 +115,120 @@ pub fn node_accepts_managed_carrier_view(
 }
 
 ///|
-/// A split task is legal only when a registered portable candidate can execute
-/// this exact checked occurrence on its own. Other carrier pipelines remain
-/// fused; this rule does not depend on the neighboring operation's name.
-pub fn node_supports_selected_managed_execution(node : PreparedNode) -> Bool {
-  match node.payload {
-    // The installed Content family executes this exact boundary with an
-    // immutable Relation input. Selection still requires that actual provider;
-    // this does not make generation a portable AoA Relation kernel.
-    Serialize(_) => true
-    CalendarValue(checked) =>
-      match @calendar_options.operation(@calendar.options(checked)) {
-        Series => operation(node) == "TEA.calendar.series"
-        Bucket => operation(node) == "TEA.calendar.bucket"
-      }
-    Values(_) | InnerJoin(_) | CrossJoinRows(_) | AppendRows(_) | SetRows(_) =>
-      true
-    GraphConstructionValue(_) => operation(node) == "BRIDGE.rows.to_graph"
+/// Placement for a checked operation. External Source acquisition is bound
+/// in the checked program before its receiving operation can run.
+#derive(Eq, Debug)
+pub(all) enum ManagedOperationPlacement {
+  RelationInterval
+  FamilyRelationInterval
+  CarrierOperation
+  ModelSend
+  ContentCreation
+}
+
+///|
+pub struct CheckedManagedOperation {
+  placement : ManagedOperationPlacement
+  standalone : Bool
+}
+
+///|
+pub fn node_managed_operation(node : PreparedNode) -> CheckedManagedOperation {
+  node.managed_operation
+}
+
+///|
+pub fn managed_operation_requires_task(
+  operation : CheckedManagedOperation,
+) -> Bool {
+  match operation.placement {
+    RelationInterval | FamilyRelationInterval => false
+    CarrierOperation | ModelSend | ContentCreation => true
+  }
+}
+
+///|
+fn checked_managed_operation(
+  payload : Payload,
+  inputs : Int32,
+  relation_ports : Bool,
+) -> CheckedManagedOperation {
+  let placement = match payload {
+    Infer(_) => ModelSend
+    Serialize(_) => ContentCreation
+    _ if !relation_ports => CarrierOperation
+    TimeSeriesValue(_)
+    | CalendarValue(_)
+    | IntervalJoinRows(_)
+    | AsOfJoinRows(_)
+    | SequenceRows(_)
+    | EventValue(_)
+    | RankingValue(_)
+    | NearestValue(_)
+    | PoolValue(_)
+    | VectorValue(_) => FamilyRelationInterval
+    _ => RelationInterval
+  }
+  { placement, standalone: has_standalone_managed_operation(payload, inputs), }
+}
+
+///|
+// The checked capability does not offer authority or install an implementation.
+// A physical owner must still match the original operation and its typed ports.
+fn has_standalone_managed_operation(payload : Payload, inputs : Int32) -> Bool {
+  match payload {
     GraphTraverseRows(checked) =>
-      operation(node) ==
-      (if @graph.traverse_shortest(checked) is Some(_) {
-        "SGA.shortest_path"
-      } else if @graph.traverse_is_reach(checked) {
-        "SGA.reachable"
-      } else {
-        "SGA.traverse"
-      }) &&
-      (
-        (if @graph.traverse_shortest(checked) is Some(shortest) {
-          let relation = fn(selector) {
+      match @graph.traverse_shortest(checked) {
+        Some(shortest) => {
+          let relation_port = selector => {
             if @graph.selector_form(selector) is @graph.RelationIds(..) {
               1
             } else {
               0
             }
           }
-          node.input_targets.length() ==
+          inputs ==
           1 +
-          relation(@graph.shortest_starts(shortest)) +
-          relation(@graph.shortest_targets(shortest))
-        } else {
-          false
-        }) ||
-        (
-          @graph.traverse_shortest(checked) is None &&
+          relation_port(@graph.shortest_starts(shortest)) +
+          relation_port(@graph.shortest_targets(shortest))
+        }
+        None =>
+          inputs == 2 ||
           (
-            node.input_targets.length() == 2 ||
-            (
-              @graph.traverse_emission(checked) == @graph.TraversedNodes &&
-              node.input_targets.length() == 1
-            )
+            @graph.traverse_emission(checked) == @graph.TraversedNodes &&
+            inputs == 1
           )
-        )
-      )
-    GraphSubgraphValue(_) => operation(node) == "SGA.subgraph"
-    GraphMatchRows(_) =>
-      operation(node) == "SGA.match_nodes" ||
-      operation(node) == "SGA.match_edges"
-    GraphBoundsRows(_) => operation(node) == "SGA.bounds_check"
-    GraphDegreeRows(_) => operation(node) == "SGA.degree_metrics"
-    GraphEqualityRows(_) => operation(node) == "SGA.equal"
-    GraphNormalizeValue(_) => operation(node) == "SGA.normalize"
-    GraphUnionValue(checked) =>
-      operation(node) ==
-      (if @graph.union_is_graft(checked) {
-        "SGA.graft"
-      } else {
-        "SGA.union_structural"
-      }) &&
-      node.input_targets.length() == @graph.union_input_count(checked)
-    GraphMeanValue(checked) =>
-      operation(node) == "SGA.mean_structural" &&
-      node.input_targets.length() ==
-      @graph.mean_sample_count(@graph.checked_mean_options(checked))
-    GraphSubtractionValue(_) =>
-      operation(node) == "SGA.diff_structural" &&
-      node.input_targets.length() == 2
-    GraphComponentsRows(_) => operation(node) == "SGA.components"
-    GraphDeltaValue(checked) =>
-      match @graph.delta_operation(checked) {
-        @graph.Application(_) => operation(node) == "SGA.apply_delta"
-        @graph.Difference => operation(node) == "SGA.diff"
       }
-    VectorValue(_) =>
-      operation(node) == "BRIDGE.rows.to_vectors" ||
-      operation(node) == "VEC.normalize_l2" ||
-      operation(node) == "VEC.score_sort"
-    NearestValue(_) => true
-    PoolValue(_) => operation(node) == "VEC.pool"
-    RankingValue(_) => operation(node) == "VEC.merge_rankings"
-    EventValue(_) =>
-      operation(node) == "BRIDGE.rows.to_events" ||
-      operation(node) == "TEA.watermark.label" ||
-      operation(node) == "TEA.dedupe" ||
-      operation(node) == "TEA.window.session_assign"
-    SequenceRows(_) => operation(node) == "TEA.sequence.match"
-    AsOfJoinRows(_) => operation(node) == "TEA.join.asof"
-    RowWindow(_) => true
-    CarrierProjection(_) =>
-      operation(node) == "BRIDGE.events.to_rows" ||
-      operation(node) == "BRIDGE.vectors.to_rows" ||
-      operation(node) == "BRIDGE.graph.to_node_rows" ||
-      operation(node) == "BRIDGE.graph.to_edge_rows"
-    Where(_)
+    GraphUnionValue(checked) => inputs == @graph.union_input_count(checked)
+    GraphMeanValue(checked) =>
+      inputs == @graph.mean_sample_count(@graph.checked_mean_options(checked))
+    GraphSubtractionValue(_) => inputs == 2
+    Serialize(_)
+    | CalendarValue(_)
+    | Values(_)
+    | InnerJoin(_)
+    | CrossJoinRows(_)
+    | AppendRows(_)
+    | SetRows(_)
+    | GraphConstructionValue(_)
+    | GraphSubgraphValue(_)
+    | GraphMatchRows(_)
+    | GraphBoundsRows(_)
+    | GraphDegreeRows(_)
+    | GraphEqualityRows(_)
+    | GraphNormalizeValue(_)
+    | GraphComponentsRows(_)
+    | GraphDeltaValue(_)
+    | VectorValue(_)
+    | NearestValue(_)
+    | PoolValue(_)
+    | RankingValue(_)
+    | EventValue(_)
+    | SequenceRows(_)
+    | AsOfJoinRows(_)
+    | RowWindow(_)
+    | CarrierProjection(_)
+    | Where(_)
     | Derive(_)
     | Select(_)
     | Sort(_)
@@ -225,113 +236,17 @@ pub fn node_supports_selected_managed_execution(node : PreparedNode) -> Bool {
     | TopK(_)
     | TopKBy(_)
     | Distinct(_)
-    | Dedupe(_) => true
-    Watermark(_) | Lag(_) | Pivot(_) | Unpivot(_) | Unnest(_) | JsonPick(_) =>
-      true
-    // Both exact count and general group descriptors have an existing
-    // selected provider. Its complete kernel/context/numeric checks remain
-    // authoritative when admitting the concrete execution candidate.
-    CountGroup(_) => true
-    AssertRows(_) =>
-      operation(node) == "REL.assert_all" ||
-      operation(node) == "REL.assert_unique"
+    | Dedupe(_)
+    | Watermark(_)
+    | Lag(_)
+    | Pivot(_)
+    | Unpivot(_)
+    | Unnest(_)
+    | JsonPick(_)
+    | CountGroup(_)
+    | AssertRows(_) => true
     _ => false
   }
-}
-
-///|
-/// A one-step fused prefix and its first selected consumer share a checked
-/// managed handoff only where both existing providers preserve the exact view.
-pub fn node_supports_bounded_managed_prefix(
-  node : PreparedNode,
-  consumer : PreparedNode,
-) -> Bool {
-  match (node.payload, consumer.payload) {
-    (Values(_), Where(_))
-    | (Values(_), Derive(_))
-    | (Values(_), Distinct(_))
-    | (Values(_), Dedupe(_))
-    | (Values(_), Select(_))
-    | (Values(_), Sort(_))
-    | (Values(_), Limit(_))
-    | (Values(_), RowWindow(_))
-    | (Values(_), Watermark(_))
-    | (Values(_), Lag(_))
-    | (Values(_), Pivot(_))
-    | (Values(_), Analytic(_))
-    | (Values(_), Unpivot(_))
-    | (Values(_), Unnest(_))
-    | (Values(_), JsonPick(_))
-    | (Values(_), CountGroup(_))
-    | (RankingValue(_), Where(_))
-    | (RankingValue(_), Derive(_))
-    | (RankingValue(_), Select(_))
-    | (RankingValue(_), Sort(_))
-    | (NearestValue(_), Where(_))
-    | (NearestValue(_), Derive(_))
-    | (NearestValue(_), Select(_))
-    | (CrossJoinRows(_), _) => true
-    (Values(_), AssertRows(_)) =>
-      operation(consumer) == "REL.assert_all" ||
-      operation(consumer) == "REL.assert_unique"
-    _ => false
-  }
-}
-
-///|
-/// Preserve an established fused Carrier provider when no later Relation
-/// consumer needs the selected-view handoff. Selection is still decided
-/// before execution, never as a retry after a provider failure.
-pub fn node_prefers_fused_without_relation_consumer(
-  node : PreparedNode,
-) -> Bool {
-  match node.payload {
-    GraphMatchRows(_) =>
-      operation(node) == "SGA.match_nodes" ||
-      operation(node) == "SGA.match_edges"
-    EventValue(_) =>
-      operation(node) == "TEA.watermark.label" ||
-      operation(node) == "TEA.dedupe" ||
-      operation(node) == "TEA.window.session_assign"
-    RowWindow(_) =>
-      operation(node) == "TEA.window.fixed_label" ||
-      operation(node) == "TEA.window.sliding_assign"
-    VectorValue(_) => operation(node) == "VEC.normalize_l2"
-    NearestValue(_) => true
-    CarrierProjection(_) => operation(node) == "BRIDGE.vectors.to_rows"
-    _ => false
-  }
-}
-
-///|
-/// This selected Carrier-to-Carrier step owns an independently retained
-/// generation even when the following row consumer normally prefers fusion.
-/// Other families keep their existing fused choice until their own handoff is
-/// registered and tested.
-pub fn node_can_split_carrier_transform(node : PreparedNode) -> Bool {
-  (
-    node.payload is GraphMeanValue(_) &&
-    operation(node) == "SGA.mean_structural"
-  ) ||
-  (node.payload is GraphNormalizeValue(_) && operation(node) == "SGA.normalize") ||
-  (
-    node.payload is GraphUnionValue(checked) &&
-    operation(node) ==
-    (if @graph.union_is_graft(checked) {
-      "SGA.graft"
-    } else {
-      "SGA.union_structural"
-    })
-  ) ||
-  (
-    node.payload is GraphSubtractionValue(_) &&
-    operation(node) == "SGA.diff_structural"
-  ) ||
-  (
-    node.payload is GraphDeltaValue(checked) &&
-    operation(node) == "SGA.apply_delta" &&
-    @graph.delta_operation(checked) is @graph.Application(_)
-  )
 }
 
 ///|
@@ -358,7 +273,7 @@ pub fn node_accepts_managed_relation_view(
   if node.payload is GraphTraverseRows(checked) &&
     @graph.traverse_shortest(checked) is Some(_) {
     return operation(node) == "SGA.shortest_path" &&
-      node_supports_selected_managed_execution(node) &&
+      node.managed_operation.standalone &&
       index > 0 &&
       index < node.input_targets.length()
   }

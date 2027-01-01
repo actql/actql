@@ -33,7 +33,10 @@ test "graft retains its registered operation and ordered binary bindings" {
     @lowering_relation.node_input_target(node, 1),
     Some(@pipeline.Input(1)),
   )
-  assert_true(@lowering_relation.node_can_split_carrier_transform(node))
+  assert_eq(
+    @lowering_relation.node_managed_operation(node).placement,
+    @lowering_relation.CarrierOperation,
+  )
   let sequence = @lowering_relation.prepare_sequence(owner, sequence_limits()).unwrap()
   let writer = @encode.writer(20000, 2000, 100)
   @lowering_relation.emit_sequence_steps(sequence, writer)

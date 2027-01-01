@@ -24,6 +24,7 @@ struct PreparedNode {
   input_targets : Array[@pipeline.Target]
   output_schema : @schema.Schema?
   output_carrier : @carrier.Carrier
+  managed_operation : CheckedManagedOperation
   source : @decode.Cursor
 }
 
@@ -808,6 +809,8 @@ pub fn prepare(
     bytes += id.length()
     let refs : Array[String] = []
     let input_targets : Array[@pipeline.Target] = []
+    let mut relation_ports = @carrier.kind(output_carrier) ==
+      @carrier.RelationKind
     let occurrences = @pipeline.input_occurrence_count(step)
     if occurrences != arity {
       return Err({ kind: InvalidCheckedWiring, source: step.source, })
@@ -821,9 +824,12 @@ pub fn prepare(
       guard @pipeline.input_occurrence_at(step, j) is Some(occurrence) else {
         return Err({ kind: InvalidCheckedWiring, source: step.source, })
       }
-      if @pipeline.carrier_at(checked, occurrence.target) is None {
+      guard @pipeline.carrier_at(checked, occurrence.target)
+        is Some(input_carrier) else {
         return Err({ kind: InvalidCheckedWiring, source: step.source, })
       }
+      relation_ports = relation_ports &&
+        @carrier.kind(input_carrier) == @carrier.RelationKind
       let resolved = match occurrence.target {
         Input(index) => input_ids.get(index)
         Step(index) => nodes.get(index).map(node => node.id)
@@ -850,6 +856,9 @@ pub fn prepare(
       input_targets,
       output_schema,
       output_carrier,
+      managed_operation: checked_managed_operation(
+        payload, occurrences, relation_ports,
+      ),
       source: step.source,
     })
   }

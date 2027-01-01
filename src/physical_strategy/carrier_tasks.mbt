@@ -35,7 +35,7 @@ fn carrier_node_supports_selected_execution(
     @relation.group(checked) is Some(group) {
     carrier_work(work, amount=@relation.aggregate_count(group))
   }
-  @lower.node_supports_selected_managed_execution(node)
+  @lower.node_managed_operation(node).standalone
 }
 
 ///|
@@ -285,9 +285,9 @@ fn checked_task_partitions(
       guard @lower.node_at(prepared, step) is Some(node) else {
         return Err(ForeignPort(unit, step))
       }
-      if @lower.payload(node) is @lower.Infer(_) ||
-        @lower.payload(node) is @lower.Serialize(_) ||
-        @carrier.kind(@lower.node_output_carrier(node)) != @carrier.RelationKind {
+      if @lower.managed_operation_requires_task(
+          @lower.node_managed_operation(node),
+        ) {
         boundaries[step] = true
         boundaries[step + 1] = true
       }
@@ -320,11 +320,21 @@ fn checked_task_partitions(
     for end in 1..<count {
       carrier_work(work)
       if boundaries[end] {
-        intervals.push({ unit, first, end, })
+        intervals.push({
+          unit,
+          first,
+          end,
+          execution: managed_task_execution(prepared, first),
+        })
         first = end
       }
     }
-    intervals.push({ unit, first, end: count, })
+    intervals.push({
+      unit,
+      first,
+      end: count,
+      execution: managed_task_execution(prepared, first),
+    })
     partitions.push(intervals)
   }
   Ok(partitions)

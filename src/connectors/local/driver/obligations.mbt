@@ -473,20 +473,21 @@ fn carrier_path_table_from_edges(
 
 ///|
 fn local_dispatch_carrier_path_table(
-  run : @strategy.CapturedDAG,
+  graph : @strategy.CheckedDAG,
+  first : Int32,
   implementation : @local.LocalComputeModule,
 ) -> Array[Bool] {
-  let graph = @strategy.captured_dag_graph(run)
-  let first = @strategy.captured_compute_first_task(run)
   let count = @strategy.graph_task_count(graph)
   let own_carrier = Array::make(count, false)
   for task in first..<count {
     let slot = task - first
-    own_carrier[task] = @local.local_module_sequence_outputs_carrier(
-        implementation, slot,
-      ) ||
-      @local.local_module_sequence_contains_carrier_step(implementation, slot) ||
-      @local.local_module_sequence_has_carrier_input(implementation, slot)
+    own_carrier[task] = match
+      @strategy.graph_task_interval(graph, task).unwrap().execution {
+      CarrierTask => true
+      IdentityTask =>
+        @local.local_module_sequence_outputs_carrier(implementation, slot)
+      _ => false
+    }
   }
   carrier_path_table_from_edges(
     first,

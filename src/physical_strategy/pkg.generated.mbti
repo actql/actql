@@ -343,6 +343,15 @@ pub fn CheckedSourceLineage::contains(Self, @program_check.SourceExecution) -> R
 pub fn CheckedSourceLineage::reaches_step(Self, Int32, Int32) -> Bool
 pub fn CheckedSourceLineage::receives(Self, Int32, Int32) -> Bool
 
+pub(all) enum CheckedTaskExecution {
+  UnpartitionedUnit
+  IdentityTask
+  RelationTask
+  CarrierTask
+  ModelTask
+  ContentTask
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct CheckedTaskIdentity {
   task : Int32
@@ -524,6 +533,7 @@ pub struct TaskInterval {
   unit : Int32
   first : Int32
   end : Int32
+  execution : CheckedTaskExecution
 }
 
 type TaskNumericObservation

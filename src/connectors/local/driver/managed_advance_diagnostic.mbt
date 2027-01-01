@@ -28,6 +28,7 @@ pub fn local_managed_failure_cause(issue : LocalDispatchIssue) -> String? {
             "execution.activation_not_authorized"
         },
       )
+    UnsupportedManagedTask(_, _) => Some("compute.unsupported")
     Preparation(_) => Some("local.preparation")
     Dispatch(_) => Some("local.dispatch")
     Search(_) => Some("local.search")
@@ -56,6 +57,7 @@ pub fn local_dispatch_failure_diagnostic(
       let (name, reason, _) = local_managed_compute_failure_diagnostic(original)
       (name, reason)
     }
+    UnsupportedManagedTask(_, _) => ("UnsupportedManagedTask", 37)
     Preparation(_) => ("Preparation", 19)
     Dispatch(_) => ("Dispatch", 20)
     Execution(original) => {

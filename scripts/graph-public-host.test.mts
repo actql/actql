@@ -923,6 +923,11 @@ async function checkGraphProjections(client: Client, mode: 'local' | 'remote',
     assert.deepEqual(starts.slice(before), []);
     assert.equal(snapshotCount(), beforeSnapshots);
   }
+  const retained: Array<{
+    ref: Run['ref'];
+    state: Awaited<ReturnType<Run['wait']>>;
+    rows: readonly GraphRow[];
+  }> = [];
   for (const projection of ['node_rows','edge_rows'] as const) {
     const document = structuredClone(presenceFixture);
     document.id = `property-${projection}`;
@@ -931,6 +936,7 @@ async function checkGraphProjections(client: Client, mode: 'local' | 'remote',
       {format:'json',submissionRef:client.newSubmission({nonce:`property-${projection}-${mode}`})});
     const projectedState = await projected.wait();
     assert.equal(projectedState.status,'succeeded',JSON.stringify(projectedState));
+    assert.equal(projectedState.control?.physical_stop, 'confirmed');
     const actual = await projected.result('answer').all();
     const expected = projection === 'node_rows'
       ? [{id:presenceIdentity('M',[3],['number']),labels:[]},
@@ -938,18 +944,20 @@ async function checkGraphProjections(client: Client, mode: 'local' | 'remote',
       : [10,11].map(key=>({id:presenceIdentity('E',[key,'a'],['number','string']),labels:['Link']}));
     // node_rows/edge_rows preserve canonical Graph identity order. Compare
     // the ordered oracle directly; sorting would hide a transport regression.
-    assert.deepEqual(actual,graphIdentityRowWire(expected!));
+    const expectedRows = graphIdentityRowWire(expected);
+    assert.deepEqual(actual, expectedRows);
     assert.deepEqual((await projected.result('answer').describe()).columns.map(column=>column.name),['id','labels']);
-    assert.deepEqual(await (await client.attach(projected.ref)).result('answer').all(),graphIdentityRowWire(expected!));
     await checkSnapshots(projected, graphIdentityRowWire(presenceRows[projection]));
+    retained.push({ref: projected.ref, state: projectedState, rows: expectedRows});
   }
+  return retained;
 }
 
 async function checkAdoptedGraphProjections(t: TestContext, mode: 'local' | 'remote') {
   const tls = await useGraphFixtureTls(t, mode);
   const directory = await prepareAdoptedGraphStoreFixture(t, graphProjectionStateName(mode));
-  await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
-    await checkGraphProjections(client, mode, {
+  const retained = await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
+    return checkGraphProjections(client, mode, {
       starts,
       snapshotCount: () => snapshots().length,
       async checkSnapshots(run, rows) {
@@ -961,6 +969,16 @@ async function checkAdoptedGraphProjections(t: TestContext, mode: 'local' | 'rem
         assert.equal(starts.filter(start => start === runId).length, 1, 'attach uses the published original');
       },
     });
+  });
+  await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
+    for (const {ref, state, rows} of retained) {
+      const original = await client.attach(ref);
+      assert.deepEqual(original.ref, ref);
+      assert.deepEqual(await original.status(), state);
+      assert.deepEqual(await original.result('answer').all(), rows);
+    }
+    assert.deepEqual(starts, []);
+    assert.deepEqual(snapshots(), []);
   });
 }
 

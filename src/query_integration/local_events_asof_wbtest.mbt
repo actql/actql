@@ -117,7 +117,7 @@ test "registered as-of provider consumes exact Events and Relation ports" {
   let right_output = carrier_events_source_output(right_owner)
   let owner = events_asof_owner(events_owner, right_owner)
   let node = @lower.node_at(@lower.bound_preparation(owner), 0).unwrap()
-  assert_true(@lower.node_supports_selected_managed_execution(node))
+  assert_true(@lower.node_managed_operation(node).standalone)
   assert_true(@lower.node_accepts_managed_carrier_view(node, 0))
   assert_false(@lower.node_accepts_managed_carrier_view(node, 1))
   let generated = @execution.constrain_generated_asof_search(

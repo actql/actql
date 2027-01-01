@@ -959,6 +959,7 @@ fn prepare_checked_logical_dag_owned(
       unit,
       first: 0,
       end: @lower.node_count(@lower.bound_preparation(owners[unit])),
+      execution: UnpartitionedUnit,
     }),
     task_outputs: [],
     effect_members: [],

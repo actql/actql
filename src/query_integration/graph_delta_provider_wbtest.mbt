@@ -75,8 +75,11 @@ test "Delta provider applies exact mixed inputs then saves invalidates and reloa
         @local_connector.managed_provider_accepts(provider, generated),
       )
       let node = @lower.node_at(@lower.bound_preparation(owner), 0).unwrap()
-      assert_true(@lower.node_supports_selected_managed_execution(node))
-      assert_true(@lower.node_can_split_carrier_transform(node))
+      assert_true(@lower.node_managed_operation(node).standalone)
+      assert_eq(
+        @lower.node_managed_operation(node).placement,
+        @lower.CarrierOperation,
+      )
       assert_true(@lower.node_accepts_managed_carrier_view(node, 0))
       assert_false(@lower.node_accepts_managed_carrier_view(node, 1))
       assert_false(@lower.node_accepts_managed_relation_view(node, 0))

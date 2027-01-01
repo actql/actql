@@ -4,6 +4,7 @@ pub fn local_dispatch_issue(
 ) -> DispatchIssue {
   match issue {
     Configuration(_) => InvalidConfiguration
+    UnsupportedManagedTask(_, _) => Run(UnsupportedGraph)
     ControlWorkLimit(_) => InvalidConfiguration
     LogicalWorkLimit(_, _, _) => InvalidConfiguration
     CaptureWorkRefusal(_, _, _, _) => InvalidConfiguration

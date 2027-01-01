@@ -17,7 +17,7 @@ test "Reach lowering retains original operation and selector port" {
     @lowering_relation.node_input_target(node, 1),
     Some(@pipeline.Input(1)),
   )
-  assert_true(@lowering_relation.node_supports_selected_managed_execution(node))
+  assert_true(@lowering_relation.node_managed_operation(node).standalone)
   let sequence = @lowering_relation.prepare_sequence(owner, sequence_limits()).unwrap()
   let writer = @encode.writer(20000, 2000, 100)
   @lowering_relation.emit_sequence_steps(sequence, writer)
@@ -46,7 +46,7 @@ test "Reach identity selector lowers without an invented Relation input" {
     @lowering_relation.node_input_target(node, 0),
     Some(@pipeline.Input(0)),
   )
-  assert_true(@lowering_relation.node_supports_selected_managed_execution(node))
+  assert_true(@lowering_relation.node_managed_operation(node).standalone)
   let sequence = @lowering_relation.prepare_sequence(owner, sequence_limits()).unwrap()
   let writer = @encode.writer(20000, 2000, 100)
   @lowering_relation.emit_sequence_steps(sequence, writer)
