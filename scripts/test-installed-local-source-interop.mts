@@ -7932,7 +7932,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             await writeFile(reference, canonicalText(issued.value), {flag: 'wx'});
           }
           assert.equal(modelSends - before, 0);
-          let witness: {active: ReturnType<typeof readModelResponseCommits>; leaseGeneration: number | null;
+          let witness: {active: ReturnType<typeof readModelResponseCommits>; leaseGeneration: string | null;
             runDefinitionCid: string; cancellationPid: number} | undefined;
           cancelWhileProviderHeld = async () => {
             assert.equal(modelSends - before, 1);
@@ -7942,9 +7942,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             const checkpoint = typeof run.checkpoint === 'string' ? JSON.parse(run.checkpoint) : undefined;
             const lease = typeof checkpoint?.resume_intent === 'string' ? JSON.parse(checkpoint.resume_intent) : undefined;
             assert.equal(active.checkpointId, waiting?.checkpoint);
+            let leaseGeneration: string | null = null;
             if (waiting) {
               assert.equal(lease?.state, 'claimed');
-              assert(Number.isSafeInteger(lease.generation) && lease.generation > 0);
+              assert(typeof lease.generation === 'string');
+              assert.match(lease.generation, /^[1-9][0-9]{0,18}$/u);
+              assert(BigInt(lease.generation) <= 9223372036854775807n);
+              leaseGeneration = lease.generation;
             } else {
               assert.equal(lease, undefined);
             }
@@ -7955,7 +7959,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               : await sdk('cancel-observed-model-send', reference);
             assert.equal(entry === 'cli' ? cancellation.value.action : cancellation.value.cancellation.kind, 'accepted');
             assert.equal(cancellation.value.ref.runDefinitionCid, runDefinitionCid);
-            witness = {active, leaseGeneration: lease?.generation ?? null,
+            witness = {active, leaseGeneration,
               runDefinitionCid, cancellationPid: cancellation.pid};
           };
           const stopped = waiting
