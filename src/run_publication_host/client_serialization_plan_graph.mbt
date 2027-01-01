@@ -981,6 +981,12 @@ priv enum ClientSerializationGraphInput {
   ConstructPrefix
   BorrowedModel
   BorrowedOperand(ClientContentResultReceiver)
+  SortBorrowedOperand(ClientContentResultReceiver)
+}
+
+///|
+fn ClientSerializationGraphInput::constructs_prefix(self : Self) -> Bool {
+  self is (ConstructPrefix | SortBorrowedOperand(_))
 }
 
 ///|
@@ -989,7 +995,7 @@ fn ClientSerializationGraphInput::result_receiver(
 ) -> ClientContentResultReceiver? {
   match self {
     ConstructPrefix | BorrowedModel => None
-    BorrowedOperand(receiver) => Some(receiver)
+    BorrowedOperand(receiver) | SortBorrowedOperand(receiver) => Some(receiver)
   }
 }
 
@@ -1006,11 +1012,49 @@ fn select_client_serialization_graph_input(
   }
   if from_model {
     Some(BorrowedModel)
-  } else if input.receiving_slot is Some(slot) &&
-    @pipeline.serialization_sort(@lower.serialization_checked(barrier)) is None {
-    Some(BorrowedOperand({ graph, task, slot, }))
+  } else if input.receiving_slot is Some(slot) {
+    let receiver = ClientContentResultReceiver::{ graph, task, slot, }
+    if @pipeline.serialization_sort(@lower.serialization_checked(barrier))
+      is Some(_) {
+      Some(SortBorrowedOperand(receiver))
+    } else {
+      Some(BorrowedOperand(receiver))
+    }
   } else {
     Some(ConstructPrefix)
+  }
+}
+
+///|
+/// Use the checked receiving operand before choosing the executable prefix.
+/// A borrowed operand supplies the sort, so only the sort operation is emitted.
+fn client_serialization_prefix_steps(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  barrier : @lower.PreparedSerialization,
+) -> Result[(Int32, Int32, Int32?), ClientSerializationPrefixIssue] {
+  guard @strategy.graph_task_interval(graph, task) is Some(interval) else {
+    return Err(Fragment(MissingTask))
+  }
+  guard checked_client_serialization_input(graph, task, barrier) is Some(input) else {
+    return Err(ExternalInput)
+  }
+  let step = @lower.serialization_step(barrier)
+  let sorted = @pipeline.serialization_sort(
+      @lower.serialization_checked(barrier),
+    )
+    is Some(_)
+  if sorted && input.receiving_slot is Some(_) {
+    return Ok((step, step, Some(step)))
+  }
+  guard input.target is Step(terminal) &&
+    (terminal >= interval.first || input.receiving_slot is Some(_)) else {
+    return Err(ExternalInput)
+  }
+  if sorted {
+    Ok((step, step, None))
+  } else {
+    Ok((terminal, step - 1, None))
   }
 }
 
@@ -1603,7 +1647,7 @@ fn issue_client_serialization_plan_graph_with_policy(
     is Some(input_selection) else {
     return Err(UnsupportedGraph)
   }
-  let input = if input_selection is ConstructPrefix {
+  let input = if input_selection.constructs_prefix() {
     Some(
       match
         issue_prepared_client_serialization_prefix_fragment(

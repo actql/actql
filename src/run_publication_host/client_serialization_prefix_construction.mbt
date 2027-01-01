@@ -26,25 +26,10 @@ pub fn measure_prepared_client_serialization_prefix_construction(
     Ok(value) => value
     Err(issue) => return Err(Preparation(issue))
   }
-  let terminal = match
-    @pipeline.serialization_order_input(@lower.serialization_order(barrier)) {
-    Step(index) => index
-    Input(_) => return Err(ExternalInput)
-  }
-  guard @strategy.graph_task_interval(owner.graph, task) is Some(interval) else {
-    return Err(Fragment(MissingTask))
-  }
-  let selected = if client_task_receives_serialization_input(
-      owner.graph,
-      task,
-      step,
-    ) {
-    Some(step)
-  } else {
-    None
-  }
-  if terminal < interval.first && selected is None {
-    return Err(ExternalInput)
+  let (output_step, end_step, selected) = match
+    client_serialization_prefix_steps(owner.graph, task, barrier) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let bound = @lower.serialization_owner(barrier)
   let prepared = @lower.bound_preparation(bound)
@@ -52,14 +37,11 @@ pub fn measure_prepared_client_serialization_prefix_construction(
       @lower.serialization_checked(barrier),
     )
     is Some(_)
-  let output_step = if sorted { step } else { terminal }
-  let end_step = if sorted { step } else { step - 1 }
   guard output_step >= 0 &&
     output_step <= end_step &&
     @lower.node_at(prepared, output_step) is Some(output) else {
     return Err(Fragment(MissingOutput))
   }
-  let selected = if sorted { selected } else { None }
   let serialization_input = if sorted { Some(barrier) } else { None }
   let input = match
     prepare_client_task_pipeline_input(

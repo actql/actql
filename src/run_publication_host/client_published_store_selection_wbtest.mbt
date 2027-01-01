@@ -261,24 +261,28 @@ test "published STORE binds a prior Result to the original Content operand" {
   let manifests = run_materials_manifests()
   let codec = client_standard_pure_compilation_limits()
   let sequence = run_materials_limits().sequence
-  let measured = measure_prepared_client_effect_compilation_construction(
-    { selection, normalization: None, sequence, },
-    manifests,
-    codec,
-  ).unwrap()
-  let geometry = client_effect_compilation_construction_geometry(measured)
-  let compiled = issue_selected_client_effect_compilation(
-    selection,
-    manifests,
-    sequence,
-    codec.max_facts,
-    codec.max_witnesses,
-    codec.max_wire_bytes,
-    codec.max_nodes,
-    codec.max_depth,
-    None,
-    geometry.executable_plan,
-  ).unwrap()
+  let compile = selection => {
+    let measured = measure_prepared_client_effect_compilation_construction(
+      { selection, normalization: None, sequence, },
+      manifests,
+      codec,
+    ).unwrap()
+    let geometry = client_effect_compilation_construction_geometry(measured)
+    let compiled = issue_selected_client_effect_compilation(
+      selection,
+      manifests,
+      sequence,
+      codec.max_facts,
+      codec.max_witnesses,
+      codec.max_wire_bytes,
+      codec.max_nodes,
+      codec.max_depth,
+      None,
+      geometry.executable_plan,
+    ).unwrap()
+    (compiled, geometry)
+  }
+  let (compiled, geometry) = compile(selection)
   let plan = parse_plan_identity_value(
     compiled.compiled.plan.plan.wire,
     codec.max_wire_bytes,
@@ -337,19 +341,49 @@ test "published STORE binds a prior Result to the original Content operand" {
     ),
   )
   let ordered = select_client_effect_compiler(ordered, None, [], policy).unwrap()
-  guard ordered.content is CompilerContent(selected) else {
-    fail("Missing checked ordered Content output")
-  }
+  let (ordered_compiled, ordered_geometry) = compile(ordered)
+  let content = ordered_compiled.compiled.serialization.unwrap()
+  let receiver = content.result_receiver.unwrap()
+  assert_eq(content.step, 0)
+  assert_eq(receiver.slot, 0)
+  assert_true(content.input.wire.contains("REL.orderByStable"))
+  assert_false(content.input.wire.contains("REL.values"))
+  assert_false(content.input.wire.contains("Content.serialize"))
+  let plan = parse_plan_identity_value(
+    ordered_compiled.compiled.plan.plan.wire,
+    codec.max_wire_bytes,
+    codec.max_nodes,
+    codec.max_depth,
+  ).unwrap()
+  let edges = @canonical.object_field(plan, "data_edges").unwrap()
+  assert_compilation_geometry_covers(ordered_geometry.edges, edges)
+  let edges = @canonical.stringify_value(
+    edges,
+    codec.max_wire_bytes,
+    codec.max_nodes,
+    codec.max_depth,
+  )
   assert_true(
-    issue_client_serialization_effect_component(
-      ordered.program,
-      selected,
-      sequence,
-      codec.max_wire_bytes,
-      codec.max_nodes,
-      codec.max_depth,
+    edges.contains(
+      "\"to\":{\"node_id\":\"" +
+      content.input.node_id +
+      "\",\"port\":\"input_0\"}",
+    ),
+  )
+  assert_true(
+    edges.contains(
+      "\"to\":{\"node_id\":\"" +
+      content.output.node_id +
+      "\",\"port\":\"input_0\"}",
+    ),
+  )
+  assert_true(
+    select_client_task_plan_input(
+      client_effect_program_view(prepare(document)).graph,
+      0,
+      Some(receiver),
     )
-    is Err(Generation(Input(ExternalInput))),
+    is Err(InvalidEdge),
   )
 }
 

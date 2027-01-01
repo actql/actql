@@ -107,7 +107,7 @@ fn measure_client_serialization_graph_construction_owned(
     is Some(input_selection) else {
     return Err(UnsupportedGraph)
   }
-  let prefix = if input_selection is ConstructPrefix {
+  let prefix = if input_selection.constructs_prefix() {
     Some(
       match
         measure_prepared_client_serialization_prefix_construction(
