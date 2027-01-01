@@ -22,6 +22,8 @@ struct InstalledArenaOriginalReadConsumer {
   initial_execution_bytes : Int64
   mut retained_bytes : Int64
   mut execution_bytes : Int64
+  mut reusable_bytes : Int64
+  mut reusable_read_proof : Int64
   // A control relocation duty, never a physical retirement acknowledgement.
   mut working_snapshot_pending : Bool
   mut scope : InstalledArenaOriginalReadConsumerScope
@@ -66,6 +68,8 @@ pub fn InstalledArenaHost::prepare_domain_original_read_consumer(
     initial_execution_bytes: execution_bytes,
     retained_bytes: read.funded_retained_bytes,
     execution_bytes: read.funded_execution_bytes,
+    reusable_bytes: 0L,
+    reusable_read_proof: 0L,
     working_snapshot_pending: false,
     scope: ConsumerScopeNew,
   }
@@ -321,14 +325,17 @@ pub fn InstalledArenaHost::prepare_domain_original_read_construction(
     execution_bytes <= 9223372036854775807L - view.initial_execution_bytes else {
     return Err(Read(@resources.Resource(@resources.InvalidCharge)))
   }
-  let retained = Int64::max(
-    view.retained_bytes,
-    view.initial_retained_bytes + retained_bytes,
-  )
-  let execution = Int64::max(
-    view.execution_bytes,
-    view.initial_execution_bytes + execution_bytes,
-  )
+  let retained_peak = view.initial_retained_bytes + retained_bytes
+  let execution_peak = view.initial_execution_bytes + execution_bytes
+  // Proof charged with reusable work remains live after the work returns.
+  // The regular constructor's metadata argument does not include that proof.
+  let alongside = view.reusable_bytes + view.reusable_read_proof
+  guard retained_peak <= 9223372036854775807L - alongside &&
+    execution_peak <= 9223372036854775807L - alongside else {
+    return Err(Read(@resources.Resource(@resources.InvalidCharge)))
+  }
+  let retained = Int64::max(view.retained_bytes, retained_peak + alongside)
+  let execution = Int64::max(view.execution_bytes, execution_peak + alongside)
   self.prepare_original_read_absolute_construction(
     read,
     retained,
@@ -368,6 +375,46 @@ pub fn InstalledArenaHost::prepare_domain_original_read_retained_construction(
     contiguous_bytes,
     optional_limit~,
   )
+}
+
+///|
+/// Reserve a reusable part of the original Read alongside its ordinary
+/// constructors and retained proof. The caller accounts for every live loan
+/// in live_bytes. Only the high-water mark stays reserved in the Read.
+pub fn InstalledArenaHost::prepare_domain_original_read_reusable_construction(
+  self : Self,
+  read : InstalledArenaOriginalRead,
+  live_bytes : Int64,
+  retained_proof : Int64,
+  contiguous_bytes : Int64,
+) -> Result[Unit, InstalledArenaOriginalReadIssue] {
+  guard read.consumer is Some(view) &&
+    live_bytes >= 0L &&
+    retained_proof >= 0L &&
+    @resources.valid_working_placement(contiguous_bytes) else {
+    return Err(Read(@resources.Resource(@resources.InvalidCharge)))
+  }
+  let peak = Int64::max(view.reusable_bytes, live_bytes)
+  let increase = peak - view.reusable_bytes
+  guard retained_proof <= 9223372036854775807L - increase else {
+    return Err(Read(@resources.Resource(@resources.InvalidCharge)))
+  }
+  let added = increase + retained_proof
+  guard added <= 9223372036854775807L - view.retained_bytes &&
+    added <= 9223372036854775807L - view.execution_bytes else {
+    return Err(Read(@resources.Resource(@resources.InvalidCharge)))
+  }
+  self
+  .prepare_original_read_absolute_construction(
+    read,
+    view.retained_bytes + added,
+    view.execution_bytes + added,
+    contiguous_bytes,
+  )
+  .map(_ => {
+    view.reusable_bytes = peak
+    view.reusable_read_proof += retained_proof
+  })
 }
 
 ///|

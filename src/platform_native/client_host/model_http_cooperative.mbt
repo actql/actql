@@ -65,6 +65,8 @@ priv struct NativeModelCooperativeCall {
   mut dispatch_refusal : @local.LocalModelDispatchRefusal?
   mut interrupted_response : Bool
   mut raw : NativeClientModelRawCapture?
+  mut scratch : NativeModelReadScratch?
+  mut next_scratch : NativeModelCooperativeCall?
 }
 
 ///|
@@ -98,17 +100,17 @@ fn prepare_cooperative_model_http_call(
       // closure and its paired handoff, coexist with the original Entry.
       // A partial receipt uses the same response body buffer as a full one.
       record_headers: 19L,
-      reference_slots: 48L,
+      reference_slots: 50L,
       scalar_words: 17L,
       owned_utf16_units: 0L,
-      owned_wire_bytes: maximum + 1L,
+      owned_wire_bytes: 0L,
     })
-    is Some(copy) else {
+    is Some(proof) else {
     return Err(Original(ConfigurationLimit))
   }
   installation.capture
-  .fund_model_http_material_in_original_read(copy, block)
-  .map(_ => {
+  .fund_model_read_scratch(maximum + 1L, proof, block)
+  .map(scratch => {
     let call : NativeModelCooperativeCall = {
       plan,
       registration,
@@ -121,6 +123,8 @@ fn prepare_cooperative_model_http_call(
       dispatch_refusal: None,
       interrupted_response: false,
       raw: None,
+      scratch: Some(scratch),
+      next_scratch: None,
     }
     plan.attempted = true
     plan.start = Some(entry => call.register(entry))
@@ -157,6 +161,9 @@ fn NativeModelCooperativeCall::register(
     },
     _ => self.stopped(),
   )
+  if self.scratch is Some(scratch) {
+    scratch.call = call
+  }
   self.call = call
   self.entry = call.map(_ => entry)
   call
@@ -499,10 +506,13 @@ async fn NativeClientMockModelWork::finish_waiting_cooperative_model_receipt(
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Result[@model.ModelPhysicalCallPoll, @local.LocalValuesExecutionIssue] noraise {
+  guard call.scratch is Some(scratch) else {
+    return Err(model_issue(ForeignOriginal))
+  }
   let retain = raw => call.raw = Some(raw)
   let store = () => {
     self.persist_cooperative_model_http_receipt_in_original_read(
-      physical, receipt, transport_eof, retain,
+      physical, receipt, transport_eof, scratch, retain,
     )
   }
   match call.transport {
@@ -649,4 +659,40 @@ async fn NativeLocalTargetReadClaim::wait_for_target_model(
     _ => request_return()
   }
   observed.val
+}
+
+///|
+/// The indexed call remains as the original cancellation proof. Only its
+/// returned transport and decoding storage can be used by the next call.
+fn NativeClientModelHttpWork::retire_settled_cooperative_scratch(
+  self : Self,
+) -> Unit {
+  let mut previous : NativeModelCooperativeCall? = None
+  let mut pending = self.unreturned_scratch
+  while pending is Some(call) {
+    let next = call.next_scratch
+    // A partial response still carries the original Unknown observation.
+    // A durable settlement is evidence of persistence, not full transport.
+    if call.io is Stopped &&
+      !call.interrupted_response &&
+      !(call.outcome is Some(@model.PhysicalUnknown(_))) &&
+      call.raw is None &&
+      call.call is Some(physical) &&
+      call.scratch is Some(scratch) &&
+      scratch.return_settled(self.installation.capture, physical) {
+      // A cancelled result is also used by the final stop proof.
+      if !(call.outcome is Some(@model.PhysicalRejected(@model.Cancelled, _))) {
+        call.outcome = None
+      }
+      call.scratch = None
+      call.next_scratch = None
+      match previous {
+        Some(older) => older.next_scratch = next
+        None => self.unreturned_scratch = next
+      }
+    } else {
+      previous = pending
+    }
+    pending = next
+  }
 }

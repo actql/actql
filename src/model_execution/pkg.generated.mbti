@@ -286,6 +286,8 @@ pub fn model_physical_call(ModelCallEntry, ModelPreparedCallSet, () -> ModelPhys
 
 pub fn model_physical_call_for_request(ModelCallEntry, ModelRequest, () -> ModelPhysicalCallPoll, () -> Unit, (Bool) -> Bool) -> ModelPhysicalCall?
 
+pub fn model_physical_call_settled_and_retired(ModelPhysicalCall) -> Bool
+
 pub fn model_physical_observation_facts(ModelPhysicalObservation) -> (Int32, String, String, String)
 
 pub fn model_physical_request_plan(ModelRequest, Int64, @physical_resources.QuantityAmounts, () -> Result[ModelResponse, ModelProviderFailure], evidence? : ModelPhysicalRequestEvidence, attachments? : Array[ModelContentAdmission]) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue]

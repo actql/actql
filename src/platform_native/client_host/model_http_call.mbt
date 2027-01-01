@@ -80,6 +80,7 @@ struct NativeClientModelHttpCall {
   request : @model.ModelRequest
   prepared : @model.PreparedModelHttpChatRequest
   raw_registration : @host.ClientModelRawCaptureRegistration
+  scratch : NativeModelReadScratch
   endpoint : String
   post_headers : @http.ProjectedJsonPostHeaders
   credential : @filesystem.PrivateFileProjection
@@ -1439,7 +1440,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  loaded.retire_settled_call_aliases()
+  loaded.retire_settled_calls()
   let maximum_body = @environment.model_response_profile_limits(profile).response_bytes.to_int64()
   // The server trust path can be live both as temporary UTF-8 and as the
   // Client's native copy. The later managed body can overlap the native
@@ -1454,7 +1455,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
     is Some(block) &&
     @execution.preparation_representation_cost({
       record_headers: 14L,
-      reference_slots: 36L,
+      reference_slots: 37L,
       scalar_words: 15L,
       owned_utf16_units: 0L,
       owned_wire_bytes: maximum_body + 1L + 2L * ca_bytes,
@@ -1463,13 +1464,14 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
     return Err(Original(ConfigurationLimit))
   }
   self
-  .fund_model_http_material_in_original_read(copy, block)
-  .bind(_ => {
+  .fund_model_read_scratch(copy, 0L, block)
+  .bind(scratch => {
     let call : NativeClientModelHttpCall = {
       capture: self,
       request: handoff.request,
       prepared: original,
       raw_registration,
+      scratch,
       endpoint,
       post_headers,
       credential,
@@ -1569,6 +1571,7 @@ fn NativeClientModelHttpCall::start_for_entry(
     _ => self.client is None && !self.stop_scope_pending,
   )
   self.original = original
+  self.scratch.call = original
   original
 }
 
@@ -1773,8 +1776,8 @@ fn NativeClientModelHttpCall::retire_client_in_original_cleanup_read(
 ///|
 // Called in the original HostRead before the next Call is prepared. Core's
 // settlement and retirement are separate facts and both must be present.
-// Dropping these duplicate references does not refund the Read reservation.
-fn NativeLocalLoadedModelHttp::retire_settled_call_aliases(
+// The retired call returns its scratch for reuse inside the original Read.
+fn NativeLocalLoadedModelHttp::retire_settled_calls(
   self : NativeLocalLoadedModelHttp,
 ) -> Unit {
   let mut previous : NativeClientModelHttpCall? = None
@@ -1782,11 +1785,12 @@ fn NativeLocalLoadedModelHttp::retire_settled_call_aliases(
   while pending is Some(call) {
     let next = call.next_in_runtime
     if call.original is Some(original) &&
-      original.settlement_acknowledged &&
-      original.retired &&
       call.client is None &&
+      call.client_create_failure is None &&
       call.raw_store is None &&
-      !call.stop_scope_pending {
+      !call.stop_scope_pending &&
+      !(call.outcome is Some(@model.PhysicalUnknown(_))) &&
+      call.scratch.return_settled(call.capture, original) {
       match previous {
         Some(older) => older.next_in_runtime = next
         None => self.calls = next
@@ -1925,6 +1929,7 @@ fn NativeClientModelHttpCall::prepare_raw_save_in_original_read(
     raw,
     response.body,
     call,
+    self.scratch,
     child => self.raw_store = Some(child),
   )
   .map_err(issue => RawStore(issue))

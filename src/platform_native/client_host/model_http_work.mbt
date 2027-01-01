@@ -33,6 +33,7 @@ priv struct NativeClientModelHttpWork {
   account_source : NativeOriginalModelAccount
   plans : Array[NativeClientModelHttpPlan?]
   cooperative_calls : Array[NativeModelCooperativeCall?]
+  mut unreturned_scratch : NativeModelCooperativeCall?
   output_used : Bool
   mut registration : @host.ClientModelRawCaptureRegistration?
 }
@@ -387,7 +388,7 @@ fn prepare_owned_native_client_model_http_work(
       {
         ..array,
         record_headers: array.record_headers + 1L,
-        reference_slots: array.reference_slots + 6L,
+        reference_slots: array.reference_slots + 7L,
         scalar_words: array.scalar_words + 1L,
       },
     ])
@@ -419,6 +420,7 @@ fn prepare_owned_native_client_model_http_work(
     } else {
       []
     },
+    unreturned_scratch: None,
     output_used: output_receivers
     .map(receivers => {
       native_model_http_output_is_used(installation, graph, receivers)
@@ -653,12 +655,15 @@ fn NativeClientMockModelWork::prepare_http_entry_in_original_read(
       .raw_registration(self, scope, dispatch, account, at)
       .bind(registration => {
         if work.installation.cooperative is Some(transport) {
+          work.retire_settled_cooperative_scratch()
           return prepare_cooperative_model_http_call(
               plan, registration, transport,
             )
             .map_err(issue => Transport(issue))
             .map(call => {
               work.cooperative_calls[slot] = Some(call)
+              call.next_scratch = work.unreturned_scratch
+              work.unreturned_scratch = Some(call)
               work.plans[slot] = None
             })
         }

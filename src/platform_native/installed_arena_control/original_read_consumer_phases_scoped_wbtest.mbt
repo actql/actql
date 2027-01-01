@@ -210,3 +210,64 @@ test "optional capacity cannot resume a Read when physical placement is unconfir
   )
   original_read_consumer_finish(fixture)
 }
+
+///|
+test "original Read admits a second live scratch frame and reuses returned capacity" {
+  let fixture = original_read_consumer_fixture("consumer-serial")
+  let host = fixture.host
+  let read = fixture.read
+  let consumer = host
+    .prepare_domain_original_read_consumer(read, 16384L, 32768L)
+    .unwrap()
+  host.enter_domain_original_read_consumer(consumer).unwrap()
+  let ledger = read.ledger.unwrap()
+  let initial = @resources.ledger_usage(ledger)
+  let retained = 8192L
+  let scratch = 16384L
+  host
+  .prepare_domain_original_read_reusable_construction(
+    read, scratch, retained, 1L,
+  )
+  .unwrap()
+  let first = @resources.ledger_usage(ledger)
+  assert_eq(
+    first.reserved_execution_bytes,
+    initial.reserved_execution_bytes + retained + scratch,
+  )
+  for _ in 0..<8 {
+    host
+    .prepare_domain_original_read_reusable_construction(read, scratch, 0L, 1L)
+    .unwrap()
+    assert_eq(@resources.ledger_usage(ledger), first)
+  }
+  // The second call has live scratch while the first is still pending.
+  host
+  .prepare_domain_original_read_reusable_construction(
+    read,
+    2L * scratch,
+    0L,
+    1L,
+  )
+  .unwrap()
+  let overlapped = @resources.ledger_usage(ledger)
+  assert_eq(
+    overlapped.reserved_execution_bytes,
+    first.reserved_execution_bytes + scratch,
+  )
+  let limits = @resources.ledger_limits(ledger)
+  let spare = limits.retained_bytes -
+    overlapped.held_bytes -
+    overlapped.reserved_retention_bytes
+  assert_true(
+    host.prepare_domain_original_read_reusable_construction(
+      read,
+      scratch,
+      spare + 1L,
+      1L,
+    )
+    is Err(Domain(Accounting(@resources.Resource(@resources.RetentionLimit)))),
+  )
+  assert_eq(@resources.ledger_usage(ledger), overlapped)
+  host.leave_domain_original_read_consumer(consumer).unwrap()
+  original_read_consumer_finish(fixture)
+}

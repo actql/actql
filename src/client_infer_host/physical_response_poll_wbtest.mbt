@@ -477,6 +477,7 @@ test "async unknown keeps partial usage and original cleanup retry without anoth
   let cleaned : Array[Bool] = []
   let ready = Ref(false)
   let release = Ref(false)
+  let original_call : Ref[@model.ModelPhysicalCall?] = Ref(None)
   let (active, prefix) = async_response_fixture(
     calls,
     polls,
@@ -485,6 +486,7 @@ test "async unknown keeps partial usage and original cleanup retry without anoth
     ready,
     release,
     @model.PhysicalUnknown({ input_tokens: Some(7L), output_tokens: None, }),
+    observe_call=call => original_call.val = Some(call),
   )
   guard fixture_finish(active, initial_work=prefix) is AwaitIo(work~) else {
     abort("pending original")
@@ -521,6 +523,9 @@ test "async unknown keeps partial usage and original cleanup retry without anoth
   assert_eq(calls.val, 1)
   assert_eq(cancels.val, 1)
   assert_eq(cleaned, [false, false])
+  assert_false(
+    @model.model_physical_call_settled_and_retired(original_call.val.unwrap()),
+  )
   assert_eq(
     @model.model_execution_resource_usage(model).reserved_retention_bytes,
     0L,
@@ -893,6 +898,7 @@ test "original proof returns only measured construction backing after settlement
   let cancels = Ref(0)
   let cleanup_calls : Array[Bool] = []
   let released = Ref(false)
+  let first_call : Ref[@model.ModelPhysicalCall?] = Ref(None)
   let quantities = fixture_quantity_capacity(65536L, 129000L)
   // The 129-item Task and profile are independently pinned in their
   // canonical admission domains. The two-item profile cannot prepare it.
@@ -938,6 +944,11 @@ test "original proof returns only measured construction backing after settlement
     capacity=quantities,
     profile~,
     prepare_for_entry=original_129_finish,
+    observe_call=call => {
+      if first_call.val is None {
+        first_call.val = Some(call)
+      }
+    },
   )
   let (ledger, consumer) = original.val.unwrap()
   let ready_poll = () => {
@@ -953,6 +964,8 @@ test "original proof returns only measured construction backing after settlement
     abort("the first original attempt must reach settlement")
   }
   let proof = attempt_evidence(active, 0).unwrap()
+  let initial_call = first_call.val.unwrap()
+  assert_false(@model.model_physical_call_settled_and_retired(initial_call))
   let before = @resources.ledger_usage(ledger)
   let ceiling = @resources.ledger_limits(ledger).retained_bytes
   let spare = ceiling - before.held_bytes - before.reserved_retention_bytes
@@ -966,11 +979,13 @@ test "original proof returns only measured construction backing after settlement
   )
   async_assert_wait(active, settled)
   assert_eq(cleanup_calls, [true])
+  assert_false(@model.model_physical_call_settled_and_retired(initial_call))
   assert_eq(@resources.ledger_usage(ledger), before)
   released.val = true
   guard ready_poll() is Settling(1, ..) else {
     abort("the same transport must return before the next settlement")
   }
+  assert_true(@model.model_physical_call_settled_and_retired(initial_call))
   let after = @resources.ledger_usage(ledger)
   let returned = before.reserved_retention_bytes -
     after.reserved_retention_bytes

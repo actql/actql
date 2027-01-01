@@ -7,6 +7,8 @@ priv struct NativeLocalJournalOriginalResources {
   pair : @arena.InstalledArenaLocalHostResources
   read : @arena.InstalledArenaOriginalRead
   mut host_metadata_retained : Int64
+  mut model_scratch_live : Int64
+  mut model_scratch_changing : Bool
   metadata_owners : Array[NativeLocalReadMetadata]
   mut metadata_read : NativeLocalReadMetadata?
   mut mock_project : NativeLocalSdkMockProject?
@@ -38,6 +40,8 @@ fn native_local_journal_original_resources(
     read,
     // The existing caller's held Account/settings prefix uses this Read.
     host_metadata_retained: metadata_retained,
+    model_scratch_live: 0L,
+    model_scratch_changing: false,
     metadata_owners: [],
     metadata_read: None,
     mock_project: None,

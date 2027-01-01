@@ -115,6 +115,18 @@ pub struct ModelPhysicalCall {
 }
 
 ///|
+/// Observe the original Call's durable settlement and completed transport,
+/// Raw, and accounting cleanup. A terminal response alone cannot prove this.
+pub fn model_physical_call_settled_and_retired(
+  call : ModelPhysicalCall,
+) -> Bool {
+  call.settlement_acknowledged &&
+  call.cleanup_acknowledged &&
+  call.retired &&
+  call.raw_capture is None
+}
+
+///|
 /// The original consumed Entry registers custody before the fixed transport
 /// starts. Registration is not permission to send or proof of any transmission.
 pub fn model_physical_call(

@@ -29,6 +29,7 @@ struct NativeClientModelRawCapture {
   definition : @publication.PublicationContract
   binding : String
   view : @model.ModelRawCaptureSave
+  scratch : NativeModelReadScratch
   bytes : Bytes
   mut child : @publication_store.ModelEvidenceCustody?
   mut phase : NativeModelRawCapturePhase
@@ -99,9 +100,12 @@ fn NativeLocalJournalCapture::prepare_model_raw_capture_in_original_read(
   view : @model.ModelRawCaptureSave,
   bytes : Bytes,
   call : @model.ModelPhysicalCall,
+  scratch : NativeModelReadScratch,
   retain : (NativeClientModelRawCapture) -> Unit,
 ) -> Result[NativeClientModelRawCapture, NativeClientModelRawIssue] {
-  guard view.belongs_to_call(call) &&
+  guard scratch.call is Some(bound) &&
+    physical_equal(bound, call) &&
+    view.belongs_to_call(call) &&
     @model.model_raw_capture_save_matches_run(view, compiled, definition) else {
     return Err(ForeignOriginal)
   }
@@ -124,7 +128,7 @@ fn NativeLocalJournalCapture::prepare_model_raw_capture_in_original_read(
         // The receiver, retain closure (code plus two captures) and the two
         // optional aliases stay live through the original Store return.
         record_headers: 4L,
-        reference_slots: 14L,
+        reference_slots: 15L,
         scalar_words: 1L,
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
@@ -182,6 +186,7 @@ fn NativeLocalJournalCapture::prepare_model_raw_capture_in_original_read(
     definition,
     binding,
     view,
+    scratch,
     bytes,
     child: None,
     phase: Prepared,
@@ -335,7 +340,8 @@ fn NativeClientModelRawCapture::prepare_saved_model_decode(
     return Err(Original(ConfigurationLimit))
   }
   self.phase = DecodeAttempted
-  if self.capture.fund_model_http_material_in_original_read(
+  if self.scratch.grow(
+      self.capture,
       decoded,
       Int64::max(text, @resources.managed_byte_buffer_placement(40L)),
     )
@@ -377,6 +383,7 @@ fn NativeClientMockModelWork::persist_cooperative_model_http_receipt_in_original
   physical : @model.ModelOriginalHttpDispatch,
   receipt : @connector_io.Receipt,
   transport_eof : Bool,
+  scratch : NativeModelReadScratch,
   retain : (NativeClientModelRawCapture) -> Unit,
 ) -> Result[NativeClientModelRawCapture, NativeClientMockModelIssue] {
   guard self.provider_role is PortableHttp(http) &&
@@ -399,6 +406,7 @@ fn NativeClientMockModelWork::persist_cooperative_model_http_receipt_in_original
       view,
       bytes,
       call,
+      scratch,
       retain,
     )
     .map_err(issue => Transport(RawStore(issue)))

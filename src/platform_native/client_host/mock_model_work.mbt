@@ -1832,6 +1832,7 @@ pub fn NativeClientMockModelWork::close(
           // Its Raw/current callbacks retain this Work. Cut the Work's
           // own edge only after the Model confirms retirement. Any pending
           // Store child still owns its exact registration and cleanup.
+          work.retire_settled_cooperative_scratch()
           work.registration = None
         }
         self.retire_output_dependencies()
