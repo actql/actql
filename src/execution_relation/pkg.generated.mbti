@@ -289,6 +289,8 @@ pub fn borrow_generated_task_interval(GeneratedSequence, @lowering_relation.Boun
 
 pub fn borrow_serialization_input_read(@lowering_relation.PreparedSerialization, ProducerRead, GeneratedSequence) -> SerializationInputRead?
 
+pub fn borrowed_graph_constructor_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits) -> ExecutionCapacity?
+
 pub fn bound_producer_read_demand(@lowering_relation.BoundPrepared, BoundProducerInput) -> ProducerReadDemand?
 
 pub fn bounded_analytic_borrows_input(@lowering_relation.PreparedKernel) -> Bool

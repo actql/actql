@@ -1481,10 +1481,9 @@ test "snapshot policy is installed and charged before constructor input access" 
     task_test_generated(owner),
     0,
   ).unwrap()
+  let { local_execution: execution, guards: measurement, .. } = dispatch_test_limits()
   let base = @execution.generated_sequence_capacity(
-    generated,
-    dispatch_test_limits().local_execution,
-    dispatch_test_limits().guards,
+    generated, execution, measurement,
   ).unwrap()
   let policy : @local_sga_provider.SnapshotPolicy = {
     serialization: snapshot_caps(),
@@ -1519,6 +1518,81 @@ test "snapshot policy is installed and charged before constructor input access" 
     @execution.execution_capacity_retained_bytes(after),
     @execution.execution_capacity_retained_bytes(before),
   )
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let installed = @local_connector.prepare_local_compute_module(
+    registry,
+    @connector.capability_registration_at(registry, 0).unwrap(),
+    [generated],
+    execution,
+    measurement,
+    10000,
+    1,
+    managed_providers=[persistent],
+  ).unwrap()
+  let inputs = keyed_bridge_inputs(owner, nodes, edges)
+  let bindings = inputs.mapi((port, read) => {
+    @execution.managed_input_binding_for_operation(
+      @execution.ordinary_relation_input_binding(read),
+      owner,
+      0,
+      port,
+    ).unwrap()
+  })
+  let capacity = @local_connector.local_module_managed_capacity(installed)
+  let obligations = @execution.prepare_managed_obligations(
+    owner,
+    [],
+    ManagedUse,
+    MaterialBinding,
+    0,
+  ).unwrap()
+  let origins = [
+    @execution.OperationOperand(0, 0),
+    @execution.OperationOperand(0, 1),
+  ]
+  let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+    owner,
+    origins[:],
+    bindings,
+    capacity,
+    obligations,
+  ).unwrap()
+  let (quote, output_nodes) = @local_connector.local_module_prepaid_capacity(
+    installed, 0, generated, request,
+  ).unwrap()
+  let holding = @execution.execution_capacity_retained_bytes(after)
+  let copied_input = @execution.execution_capacity_inventory_bytes([
+    {
+      unit: ValueNodeSlots,
+      count: execution.rows.input_values.max_nodes.to_int64(),
+      copies: 1,
+    },
+    {
+      unit: DecodedTextBytes,
+      count: execution.rows.input_values.max_text_bytes.to_int64(),
+      copies: 1,
+    },
+  ]).unwrap()
+  assert_true(copied_input > 0L)
+  assert_eq(output_nodes, None)
+  assert_eq(quote.retained_bytes, holding)
+  assert_eq(quote.execution_bytes + copied_input, after.execution_bytes)
+  let missing : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+    owner,
+    origins[:1],
+    [bindings[0]],
+    capacity,
+    obligations,
+  ).unwrap()
+  let (fallback, _) = @local_connector.local_module_prepaid_capacity(
+    installed, 0, generated, missing,
+  ).unwrap()
+  assert_eq(fallback.retained_bytes, holding)
+  assert_eq(fallback.execution_bytes, after.execution_bytes)
   let invalid = @local_sga_provider.provider(
     carrier_graph_storage_limits(),
     4096L,
@@ -1542,9 +1616,7 @@ test "snapshot policy is installed and charged before constructor input access" 
   let active = @local_connector.start_managed_provider_with_inputs_and_execution(
     persistent,
     generated,
-    keyed_bridge_inputs(owner, nodes, edges).map(
-      @local_connector.managed_provider_relation_input,
-    ),
+    inputs.map(@local_connector.managed_provider_relation_input),
     10,
     1000,
     dispatch_test_limits().local_execution,
@@ -2180,6 +2252,31 @@ test "keyed constructor admits exact control work and workspace and refuses one 
   let owner = keyed_bridge_owner(nodes, edges)
   let sequence = prepared_sequence(owner)
   let inputs = keyed_bridge_inputs(owner, nodes, edges)
+  guard @lower.sequence_step(sequence, 0)
+    is Some(@lower.GraphConstructionStep(construction)) else {
+    fail("expected the checked Graph constructor")
+  }
+  let limits = carrier_graph_storage_limits()
+  let counts = inputs.map(@execution.producer_read_row_count)
+  let exact = @local_bridge.graph_construction_input_limits(
+    construction,
+    counts.length(),
+    index => Ok(counts[index]),
+    limits,
+  ).unwrap()
+  assert_eq(exact.max_input_rows, 6)
+  assert_eq(exact.max_nodes, 2)
+  assert_eq(exact.max_edges, 4)
+  assert_eq(exact.max_retained_value_bytes, limits.max_retained_value_bytes)
+  assert_true(
+    @local_bridge.graph_construction_input_limits(
+      construction,
+      1,
+      _ => Ok(2),
+      limits,
+    )
+    is Err(@local_bridge.InvalidGraphKernel),
+  )
   // Independent fixture accounting: 16 fixed slots, 2 input handles,
   // node binding (3 columns + 7 metadata), edge binding (5 + 7),
   // and 5 maximum live row slots = 45. The separate storage ceiling stays

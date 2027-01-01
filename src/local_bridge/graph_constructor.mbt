@@ -251,6 +251,43 @@ fn bounded_graph_step(
 }
 
 ///|
+/// Count original receiving occurrences in Graph role order. This narrows the
+/// builder's row, node and edge limits while preserving its storage policy.
+pub fn graph_construction_input_limits(
+  prepared : @lower.PreparedGraphConstruction,
+  ports : Int32,
+  row_count : (Int32) -> Result[Int32, GraphBridgeIssue],
+  limits : @graph_storage.Limits,
+) -> Result[@graph_storage.Limits, GraphBridgeIssue] {
+  let node_ports = @lower.graph_construction_node_count(prepared)
+  let edge_ports = @lower.graph_construction_edge_count(prepared)
+  guard ports >= node_ports && ports - node_ports == edge_ports else {
+    return Err(InvalidGraphKernel)
+  }
+  let mut received = 0
+  let mut nodes = 0
+  for index in 0..<ports {
+    let count = match row_count(index) {
+      Ok(count) => count
+      Err(issue) => return Err(issue)
+    }
+    if count < 0 || count > 2147483647 - received {
+      return Err(GraphWorkspaceLimit)
+    }
+    received += count
+    if index < node_ports {
+      nodes += count
+    }
+  }
+  Ok({
+    ..limits,
+    max_input_rows: Int32::min(limits.max_input_rows, received),
+    max_nodes: Int32::min(limits.max_nodes, nodes),
+    max_edges: Int32::min(limits.max_edges, received - nodes),
+  })
+}
+
+///|
 /// Interpret only a checked new-profile construction. Exact use-site bindings
 /// are mandatory; externally supplied rows cannot claim another occurrence.
 pub fn start_rows_to_graph(
@@ -280,25 +317,19 @@ pub fn start_rows_to_graph(
   if max_workspace_slots < 16 {
     return Err(GraphWorkspaceLimit)
   }
-  let mut received = 0
-  let mut nodes = 0
-  for index, input in inputs {
-    if !@execution.producer_read_matches_operation_input(
-        input, owner, step, index,
-      ) {
-      return Err(InvalidGraphKernel)
-    }
-    if !@execution.producer_read_available(input) {
-      return Err(GraphInputUnavailable)
-    }
-    let count = @execution.producer_read_row_count(input)
-    if count < 0 || count > 2147483647 - received {
-      return Err(GraphWorkspaceLimit)
-    }
-    received += count
-    if index < n {
-      nodes += count
-    }
+  let bounded_limits = match
+    graph_construction_input_limits(prepared, inputs.length(), index => {
+      let input = inputs[index]
+      if !@execution.producer_read_matches_operation_input(input, owner, step, index) {
+        return Err(InvalidGraphKernel)
+      }
+      if !@execution.producer_read_available(input) {
+        return Err(GraphInputUnavailable)
+      }
+      Ok(@execution.producer_read_row_count(input))
+    }, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   // Account for the copied column maps and the maximum live row buffers. The
   // Graph builder separately accounts for its retained indexes and values.
@@ -360,12 +391,7 @@ pub fn start_rows_to_graph(
       owner,
       @pipeline.Step(step),
       @graph_storage.DeclaredNodes,
-      {
-        ..limits,
-        max_input_rows: Int32::min(limits.max_input_rows, received),
-        max_nodes: Int32::min(limits.max_nodes, nodes),
-        max_edges: Int32::min(limits.max_edges, received - nodes),
-      },
+      bounded_limits,
       storage_bytes,
       available,
     ) {

@@ -49,6 +49,8 @@ pub fn completed_graph_snapshot_material(@bounded_execution.Control, @lowering_r
 
 pub fn events_to_rows_cleanup_pending(EventsToRowsExecution) -> Bool
 
+pub fn graph_construction_input_limits(@lowering_relation.PreparedGraphConstruction, Int32, (Int32) -> Result[Int32, GraphBridgeIssue], @managed_graph_storage.Limits) -> Result[@managed_graph_storage.Limits, GraphBridgeIssue]
+
 pub fn graph_snapshot_handoff_cleanup_pending(GraphSnapshotHandoff) -> Bool
 
 pub fn prepare_graph_snapshot_handoff(@bounded_execution.Control, @lowering_relation.BoundPrepared, @pipeline_typing.Target, @managed_graph_runtime.Completed, @managed_graph_storage.Limits, @bounded_graph_snapshot.Limits, Int32, () -> Bool) -> Result[GraphSnapshotHandoff, GraphBridgeIssue]

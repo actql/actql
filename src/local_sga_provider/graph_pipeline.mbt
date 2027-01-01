@@ -1639,7 +1639,7 @@ pub fn provider(
       (mean_policy is Some(policy) && valid_mean_policy(policy))
     )
   }
-  let capacity_for = fn(sequence) {
+  let capacity_for = fn(sequence, base) {
     if eligible(sequence) &&
       (
         snapshot_policy is None ||
@@ -1732,7 +1732,7 @@ pub fn provider(
         return None
       }
       provider_capacity(
-        capacity,
+        base,
         storage_bytes,
         generations + (if union_accumulator { 1 } else { 0 }),
         private_workspace + union_workspace,
@@ -1741,9 +1741,9 @@ pub fn provider(
       None
     }
   }
-  @local.managed_provider_with_inputs(
+  @local.managed_provider_with_priced_relation_inputs(
     eligible,
-    sequence => capacity_for(sequence),
+    sequence => capacity_for(sequence, capacity),
     fn(sequence, inputs, max_rows, max_value_bytes, execution) {
       let value_work_limit = limits.max_work
       let control_work_limit = Int32::min(value_work_limit, execution.max_work)
@@ -1756,7 +1756,7 @@ pub fn provider(
             delta_diff_material(sequence) ||
             mean_material(sequence)
           ) &&
-          capacity_for(sequence) is None
+          capacity_for(sequence, capacity) is None
         ) ||
         (snapshot_policy is Some(policy) && !valid_snapshot_policy(policy)) {
         return Err(@connector.InvalidLimits)
@@ -1845,12 +1845,12 @@ pub fn provider(
       }
       let limits = if direct_mean_inputs is Some(_) &&
         mean_policy is Some(policy) {
-        guard capacity_for(sequence) is Some(_) else {
+        guard capacity_for(sequence, capacity) is Some(_) else {
           return Err(@connector.InvalidLimits)
         }
         { ..limits, max_workspace_slots: policy.max_workspace_slots, }
       } else if direct_union_inputs is Some(_) && union_policy is Some(policy) {
-        guard capacity_for(sequence) is Some(_) else {
+        guard capacity_for(sequence, capacity) is Some(_) else {
           return Err(@connector.InvalidLimits)
         }
         { ..limits, max_workspace_slots: policy.max_workspace_slots, }
@@ -2009,6 +2009,36 @@ pub fn provider(
           fn() { cleanup_execution(state) },
         ),
       )
+    },
+    (sequence, execution, measurement, received) => {
+      guard @execution.generated_sequence_step_count(sequence) == 1 &&
+        @execution.generated_sequence_step_at(sequence, 0)
+        is Some(@lower.GraphConstructionStep(construction)) &&
+        received is Some(received) &&
+        @bridge.graph_construction_input_limits(
+          construction, received.ports.length(), index => Ok(received.ports[index]), limits,
+        ) is Ok(input_limits) &&
+        input_limits.max_input_rows == received.total &&
+        input_limits.max_nodes + input_limits.max_edges == received.total &&
+        @execution.generated_sequence_capacity(sequence, execution, measurement)
+        is Some(original) &&
+        original.retained_bytes <= capacity.retained_bytes &&
+        original.execution_bytes <= capacity.execution_bytes &&
+        @execution.borrowed_graph_constructor_capacity(sequence, execution, measurement)
+        is Some(borrowed) &&
+        borrowed.execution_bytes <= original.execution_bytes else {
+        return None
+      }
+      // The constructor reads each field through its original ProducerRead.
+      // Discharge the generic copied input forest only. Its graph generation,
+      // measured values, snapshot and all other workspace keep their quote.
+      // The installed base can be the maximum of several task envelopes.
+      // Preserve its surplus over this task's original envelope.
+      let copied_inputs = original.execution_bytes - borrowed.execution_bytes
+      @execution.execution_capacity(
+        capacity.retained_bytes,
+        capacity.execution_bytes - copied_inputs,
+      ).bind(base => capacity_for(sequence, base))
     },
   )
 }

@@ -30,6 +30,7 @@ pub fn[T] local_module_prepaid_capacity(
 
   let bindings = @connector.managed_fixed_compute_request_bindings(request)
   let limits = installed.execution
+  let measurement = installed.measurement
   let rows = limits.rows
   let output = rows.output_values
   guard local_prepaid_relation_demand(sequence, output, original_input_text, (
@@ -38,11 +39,22 @@ pub fn[T] local_module_prepaid_capacity(
       target,
     ) => local_received_rows(bindings, owner, step, port, target))
     is Some(demand) else {
+    // A Carrier may have exact Relation inputs without a Relation-shaped
+    // output. Only its selected provider can price that borrowed input.
+    if provider is Some(provider) &&
+      local_initial_received_rows(sequence, bindings) is Some(received) &&
+      managed_provider_relation_quote(
+        provider, sequence, limits, measurement,
+        observed_output=false, received_rows=Some(received),
+      ) is Some(bound) &&
+      bound.retained_bytes == full.retained_bytes &&
+      bound.execution_bytes <= full.execution_bytes {
+      return Some((bound, None))
+    }
     return Some((full, None))
   }
 
   let input = rows.input_values
-  let measurement = installed.measurement
   let live_nodes = demand.input_nodes
   let priced = {
     ..limits,
@@ -96,6 +108,27 @@ pub fn[T] local_module_prepaid_capacity(
     return Some((full, None))
   }
   Some((bound, Some(priced.rows.output_values.max_nodes)))
+}
+
+///|
+fn local_initial_received_rows(
+  sequence : @execution.GeneratedSequence,
+  bindings : Array[@execution.ManagedInputBinding],
+) -> ManagedInputRowBounds? {
+  let owner = @execution.generated_sequence_owner(sequence)
+  guard @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) else {
+    return None
+  }
+  let inputs = []
+  for port in 0..<@lower.node_input_count(node) {
+    guard @lower.node_input_target(node, port) is Some(target) &&
+      local_received_rows(bindings, owner, step, port, target) is Some(rows) else {
+      return None
+    }
+    inputs.push(rows)
+  }
+  managed_input_row_bounds(inputs)
 }
 
 ///|
