@@ -1171,12 +1171,28 @@ pub fn NativeLocalResidentSourceBinding::physical_source(
   store_path : String,
   fragment_contract_body : String,
 ) -> @resident.ResidentSourceConfiguration {
+  self.physical_source_with_database(
+    settings,
+    physical,
+    self.database_in_root(store_path),
+    fragment_contract_body,
+  )
+}
+
+///|
+fn NativeLocalResidentSourceBinding::physical_source_with_database(
+  self : Self,
+  settings : NativeLocalResidentSourceSettings,
+  physical : @resident.ResidentSourcePhysical,
+  database_path : String,
+  fragment_contract_body : String,
+) -> @resident.ResidentSourceConfiguration {
   {
     source_ref: self.source_ref,
     source_contract_cid: self.source_contract_cid,
     physical,
     retained_output_root: None,
-    database_path: store_path + "/" + self.database_file,
+    database_path,
     memory_bytes: self.memory_bytes,
     database_schema: self.database_schema,
     table: self.table,
@@ -1185,6 +1201,14 @@ pub fn NativeLocalResidentSourceBinding::physical_source(
     fragment_contract_body,
     ledger: settings.ledger,
   }
+}
+
+///|
+fn NativeLocalResidentSourceBinding::database_in_root(
+  self : Self,
+  store_path : String,
+) -> String {
+  store_path + "/" + self.database_file
 }
 
 ///|

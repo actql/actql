@@ -47,30 +47,47 @@ pub(all) enum RegisteredNativeQueryIssue {
 }
 
 ///|
+pub(all) struct RegisteredNativeQueryTarget {
+  database : String
+  schema : String
+  table : String
+  contracts : (String, String)
+}
+
+///|
+/// A checked provider choice and its receiving budget, before any physical
+/// reader is supplied. The receiving port borrows this exact choice.
+pub struct RegisteredNativeQueryDecision {
+  priv target : RegisteredNativeQueryTarget
+  priv requirement : @planning.QueryRequirement
+  priv selected : @physical.CaptureConfiguration
+  priv capacity : @local.ClientInstalledCaptureCapacity
+}
+
+///|
+pub fn RegisteredNativeQueryDecision::database_path(self : Self) -> String {
+  self.target.database
+}
+
+///|
 fn select_registered_native_query(
-  task : Int32,
-  source : @source.ResidentSourceConfiguration,
+  target : RegisteredNativeQueryTarget,
   requirement : @planning.QueryRequirement,
   contracts : @planning.QueryEvidenceContracts,
   planning : RegisteredNativeQueryPlanning?,
   receive : RegisteredNativeQueryReceive,
-) -> Result[
-  (@local.ClientInstalledCaptureCapacity, @source.ResidentPhysicalSourceInput),
-  RegisteredNativeQueryIssue,
-] {
+) -> Result[RegisteredNativeQueryDecision, RegisteredNativeQueryIssue] {
   let profile : @physical.ClientInstalledDuckDBProfile = {
-    database_schema: source.database_schema,
-    table: source.table,
-    query_contract_body: source.query_contract_body,
-    evidence_contract_body: source.evidence_contract_body,
+    database_schema: target.schema,
+    table: target.table,
+    query_contract_body: target.contracts.0,
+    evidence_contract_body: target.contracts.1,
   }
   let selected = match
     @physical.prepare_client_resident_duckdb_acquisition(
       requirement,
       profile,
-      installed_planning?=planning.map(plan => {
-        (source.database_path, plan.original)
-      }),
+      installed_planning?=planning.map(plan => (target.database, plan.original)),
       admitted=contracts,
       receive=receive.original,
     ) {
@@ -86,12 +103,36 @@ fn select_registered_native_query(
       quote.retained_bytes,
       quote.execution_bytes,
     )
-    is Some(capacity) &&
-    @source.prepare_resident_catalog_query(
-      task, source, requirement, capacity, selected,
-    )
-    is Ok(physical) else {
+    is Some(capacity) else {
     return Err(Selection)
   }
-  Ok((capacity, physical))
+  Ok({ target, requirement, selected, capacity, })
+}
+
+///|
+pub fn RegisteredNativeQueryDecision::bind(
+  self : Self,
+  task : Int32,
+  source : @source.ResidentSourceConfiguration,
+) -> Result[
+  (@local.ClientInstalledCaptureCapacity, @source.ResidentPhysicalSourceInput),
+  RegisteredNativeQueryIssue,
+] {
+  let target = self.target
+  guard source.database_path == target.database &&
+    source.database_schema == target.schema &&
+    source.table == target.table &&
+    source.query_contract_body == target.contracts.0 &&
+    source.evidence_contract_body == target.contracts.1 else {
+    return Err(Selection)
+  }
+  @source.prepare_resident_catalog_query(
+    task,
+    source,
+    self.requirement,
+    self.capacity,
+    self.selected,
+  )
+  .map(physical => (self.capacity, physical))
+  .map_err(_ => Selection)
 }

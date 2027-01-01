@@ -360,6 +360,7 @@ priv struct NativeLocalSelectedReader {
 ///|
 priv struct NativeRegisteredInput {
   original : NativeLocalResidentSourceSettingsOriginal
+  root : Result[String?, NativeLocalAdoptionIssue]
   physical : (() -> Result[
     (@resident.ResidentSourcePhysical, String),
     NativeLocalFilePreparationIssue,
@@ -475,14 +476,14 @@ fn registered_request_reader(
   let physical = Ref(None)
   installed_engine_reader({
     original,
+    root,
     physical: Some(() => {
       if physical.val is Some(ready) {
         return Ok(ready)
       }
-      let path = match root {
-        Ok(Some(path)) => path
-        Ok(None) => return Err(Installation)
-        Err(issue) => return Err(Authority(issue))
+      let path = match registered_request_source_root(root) {
+        Ok(path) => path
+        Err(issue) => return Err(issue)
       }
       let read = cooperative.map(lend => lend(original.engine_registration()))
       resident_whole_source_physical(original.settings, read).map(port => {
@@ -492,6 +493,17 @@ fn registered_request_reader(
       })
     }),
   })
+}
+
+///|
+fn registered_request_source_root(
+  root : Result[String?, NativeLocalAdoptionIssue],
+) -> Result[String, NativeLocalFilePreparationIssue] {
+  match root {
+    Ok(Some(path)) => Ok(path)
+    Ok(None) => Err(Installation)
+    Err(issue) => Err(Authority(issue))
+  }
 }
 
 ///|
@@ -510,7 +522,9 @@ fn NativeLocalModelSource::readers(
     match access {
       AcquireInputs(engine) => engine
       RestoreInputs =>
-        original => installed_engine_reader({ original, physical: None, })
+        original => {
+          installed_engine_reader({ original, root: Ok(None), physical: None, })
+        }
     },
   )
   { ..readers, selected: Some((self, access)), }
@@ -840,6 +854,40 @@ fn NativeLocalRequestSourceReaders::select_query_occurrence(
 ///|
 // The same installed engine supplies the selection, capture quote, and
 // physical input on any current Request that uses this Catalog.
+fn NativeRegisteredInput::plan_query(
+  self : Self,
+  binding : NativeLocalResidentSourceBinding,
+  requirement : @planning.QueryRequirement,
+  protocols : @planning.QueryEvidenceContracts,
+  protocol_bodies : (String, String),
+  receive : @native_engine.RegisteredNativeQueryReceive,
+) -> @native_engine.RegisteredNativeQueryDecision raise LocalFilePreparationStop {
+  let root = native_local_file_preparation_result(
+    registered_request_source_root(self.root),
+  )
+  let target : @native_engine.RegisteredNativeQueryTarget = {
+    database: binding.database_in_root(root),
+    schema: binding.database_schema,
+    table: binding.table,
+    contracts: protocol_bodies,
+  }
+  match
+    (self.original.settings.source_engine.select_query)(
+      target,
+      requirement,
+      protocols,
+      binding.acquisition_planning,
+      receive,
+    ) {
+    Ok(selection) => selection
+    Err(Deferred) => raise FilePreparationStop(AcquisitionDeferred)
+    Err(Unsupported) => raise FilePreparationStop(AcquisitionUnsupported)
+    Err(InvalidContracts) => raise FilePreparationStop(MissingQueryContracts)
+    Err(Selection) => raise FilePreparationStop(Selection)
+  }
+}
+
+///|
 fn NativeRegisteredInput::prepare_query(
   self : Self,
   binding : NativeLocalResidentSourceBinding,
@@ -861,11 +909,17 @@ fn NativeRegisteredInput::prepare_query(
   guard fragment is Some(fragment) else {
     raise FilePreparationStop(MissingQueryContracts)
   }
+  let decision = self.plan_query(
+    binding, requirement, protocols, protocol_bodies, receive,
+  )
   let (physical, root) = native_local_file_preparation_result(open())
-  let original = binding.physical_source(
+  guard self.root is Ok(Some(expected_root)) && root == expected_root else {
+    raise FilePreparationStop(Selection)
+  }
+  let original = binding.physical_source_with_database(
     self.original.settings,
     physical,
-    root,
+    decision.database_path(),
     fragment,
   )
   let installation : NativeLocalResidentSourceInstallation = {
@@ -882,20 +936,9 @@ fn NativeRegisteredInput::prepare_query(
     query_contract_body: protocol_bodies.0,
     evidence_contract_body: protocol_bodies.1,
   }
-  let (capacity, physical) = match
-    (self.original.settings.source_engine.select_query)(
-      task,
-      source,
-      requirement,
-      protocols,
-      binding.acquisition_planning,
-      receive,
-    ) {
+  let (capacity, physical) = match decision.bind(task, source) {
     Ok(selection) => selection
-    Err(Deferred) => raise FilePreparationStop(AcquisitionDeferred)
-    Err(Unsupported) => raise FilePreparationStop(AcquisitionUnsupported)
-    Err(InvalidContracts) => raise FilePreparationStop(MissingQueryContracts)
-    Err(Selection) => raise FilePreparationStop(Selection)
+    Err(_) => raise FilePreparationStop(Selection)
   }
   let amounts = @local.installed_capture_capacity_values(capacity)
   (

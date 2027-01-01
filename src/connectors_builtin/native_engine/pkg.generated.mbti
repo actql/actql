@@ -103,6 +103,12 @@ pub fn RegisteredNativeComputeSettings::resident_configuration(Self, @remote_res
 pub fn RegisteredNativeComputeSettings::whole_input_limits(Self, Int64) -> InstalledNativeWholeInputLimits
 pub fn RegisteredNativeComputeSettings::whole_transport(Self, Int32, Int64, Int32) -> InstalledNativeWholeTransport
 
+pub struct RegisteredNativeQueryDecision {
+  // private fields
+}
+pub fn RegisteredNativeQueryDecision::bind(Self, Int32, @remote_resident_host.ResidentSourceConfiguration) -> Result[(@client_local_host.ClientInstalledCaptureCapacity, @remote_resident_host.ResidentPhysicalSourceInput), RegisteredNativeQueryIssue]
+pub fn RegisteredNativeQueryDecision::database_path(Self) -> String
+
 pub(all) enum RegisteredNativeQueryIssue {
   Deferred
   Unsupported
@@ -121,6 +127,13 @@ pub struct RegisteredNativeQueryReceive {
 pub fn RegisteredNativeQueryReceive::limits(Self) -> @host.ClientQueryReceiveLimits
 pub fn RegisteredNativeQueryReceive::max_rows(Self) -> Int32
 
+pub(all) struct RegisteredNativeQueryTarget {
+  database : String
+  schema : String
+  table : String
+  contracts : (String, String)
+}
+
 pub struct RegisteredNativeSourceEngine {
   registration : String
   connector_id : String
@@ -129,7 +142,7 @@ pub struct RegisteredNativeSourceEngine {
   query_receive : (RegisteredNativeComputeSettings) -> RegisteredNativeQueryReceive
   load : (String) -> @remote_resident_host.ResidentSourcePhysical?
   admit_query_planning : (@json.Json) -> RegisteredNativeQueryPlanning?
-  select_query : (Int32, @remote_resident_host.ResidentSourceConfiguration, @query_planning.QueryRequirement, @query_planning.QueryEvidenceContracts, RegisteredNativeQueryPlanning?, RegisteredNativeQueryReceive) -> Result[(@client_local_host.ClientInstalledCaptureCapacity, @remote_resident_host.ResidentPhysicalSourceInput), RegisteredNativeQueryIssue]
+  select_query : (RegisteredNativeQueryTarget, @query_planning.QueryRequirement, @query_planning.QueryEvidenceContracts, RegisteredNativeQueryPlanning?, RegisteredNativeQueryReceive) -> Result[RegisteredNativeQueryDecision, RegisteredNativeQueryIssue]
 }
 
 // Type aliases

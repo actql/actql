@@ -14,16 +14,12 @@ pub struct RegisteredNativeSourceEngine {
   load : (String) -> @source.ResidentSourcePhysical?
   admit_query_planning : (Json) -> RegisteredNativeQueryPlanning?
   select_query : (
-    Int32,
-    @source.ResidentSourceConfiguration,
+    RegisteredNativeQueryTarget,
     @planning.QueryRequirement,
     @planning.QueryEvidenceContracts,
     RegisteredNativeQueryPlanning?,
     RegisteredNativeQueryReceive,
-  ) -> Result[
-    (@local.ClientInstalledCaptureCapacity, @source.ResidentPhysicalSourceInput),
-    RegisteredNativeQueryIssue,
-  ]
+  ) -> Result[RegisteredNativeQueryDecision, RegisteredNativeQueryIssue]
 }
 
 ///|
