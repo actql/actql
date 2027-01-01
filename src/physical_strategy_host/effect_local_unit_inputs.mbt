@@ -331,9 +331,29 @@ pub fn captured_effect_local_unit_result_reaches_task(
       captured_any_result_borrow_occurrence(borrow),
     ),
   ) &&
+  captured_effect_result_operand_matches(
+    run, original, edge, consumer, output, max_depth, max_work,
+  )
+}
+
+///|
+// The exact receiving operand already proves a direct Result loan. Only
+// an inherited Result needs committed edges through an earlier receiver.
+fn captured_effect_result_operand_matches(
+  run : CapturedDAG,
+  original : @graph.CheckedOperandProvenance,
+  edge : Int32,
+  consumer : Int32,
+  output : @execution.CompletedOutput,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Bool {
   captured_operand_completion_matches(run, original, consumer, output) &&
-  captured_result_input_reaches_task(
-    run, original, edge, consumer, max_depth, max_work,
+  (
+    original.operand_edge(run.graph, consumer) == Some(edge) ||
+    captured_result_input_reaches_task(
+      run, original, edge, consumer, max_depth, max_work,
+    )
   )
 }
 

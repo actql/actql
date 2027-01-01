@@ -1085,6 +1085,11 @@ test "a pending operand proves its original Result import despite a staged sibli
   assert_true(
     captured_result_input_reaches_task(run, original, edge, 3, 4, work),
   )
+  assert_true(
+    captured_effect_result_operand_matches(
+      run, original, edge, 3, receive, 4, work,
+    ),
+  )
   assert_true(captured_operand_completion_matches(run, original, 3, receive))
   assert_false(
     captured_operand_completion_matches(run, original, 3, equal_values),
@@ -1106,6 +1111,11 @@ test "a pending operand proves its original Result import despite a staged sibli
   )
   assert_false(
     captured_result_input_reaches_task(run, original, edge, 3, 4, work),
+  )
+  assert_false(
+    captured_effect_result_operand_matches(
+      run, original, edge, 3, receive, 4, work,
+    ),
   )
 
   run.lifetimes[1].completion = committed_import
@@ -1194,6 +1204,12 @@ test "a managed Result uses the same checked loan before and after commit" {
   let left = @graph.checked_operand_provenance(graph, 1, 0, 0).unwrap()
   let right = @graph.checked_operand_provenance(graph, 1, 0, 1).unwrap()
   let left_edge = left.operand_edge(graph, 1).unwrap()
+  let right_edge = right.operand_edge(graph, 1).unwrap()
+  let proves_effect_result = (port, edge, view) => {
+    captured_effect_result_operand_matches(
+      run, port, edge, 1, view, 4, graph_data_count(graph),
+    )
+  }
   let matches = (port, view) => {
     captured_operand_completion_matches(run, port, 1, view)
   }
@@ -1201,6 +1217,7 @@ test "a managed Result uses the same checked loan before and after commit" {
   // has no admitted loan yet and supplies no operand proof.
   assert_true(captured_operand_state(run, 1, left_edge) is None)
   assert_false(matches(left, lent))
+  assert_false(proves_effect_result(left, left_edge, lent))
   let active = task_completion_fixture_register(run, 1, inputs, retained=64L)
   assert_true(
     captured_operand_state(run, 1, left_edge) is Some((_, LoanedRelation(_, _))),
@@ -1228,6 +1245,11 @@ test "a managed Result uses the same checked loan before and after commit" {
   assert_false(matches(left, sibling_view))
   assert_false(matches(right, lent))
   assert_false(matches(left, replacement_view))
+  assert_true(proves_effect_result(left, left_edge, lent))
+  assert_true(proves_effect_result(right, right_edge, sibling_view))
+  assert_false(proves_effect_result(left, right_edge, lent))
+  assert_false(proves_effect_result(left, left_edge, sibling_view))
+  assert_false(proves_effect_result(left, left_edge, replacement_view))
   ignore(
     task_completion_fixture_managed_relation(
       load,
@@ -1246,8 +1268,10 @@ test "a managed Result uses the same checked loan before and after commit" {
   assert_true(matches(right, sibling_view))
   assert_false(matches(left, sibling_view))
   assert_false(matches(right, lent))
+  assert_true(proves_effect_result(left, left_edge, lent))
   stop_captured_dag(run)
   assert_false(matches(left, lent))
+  assert_false(proves_effect_result(left, left_edge, lent))
   assert_true(retire_captured_task_outputs(run))
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
