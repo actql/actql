@@ -105,7 +105,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--pure-project-mock-infer' || selection === '--read-only-effect' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
-    selection === '--static-source-explanation' ||
+    selection === '--static-source-explanation' || selection === '--duckdb-source-start-order' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-listing-capacity' || selection === '--empty-result-consumers' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
@@ -1212,10 +1212,47 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 const observeSiblingResultReaders = ${observeSiblingResultReaders.toString()};
 const observeTwoSourceProvider = ${observeTwoSourceProvider.toString()};
 ${sourceRegistrationCheck}
-const [state, sourceDirectory, operation, input, names, journal, databasePaths] = process.argv.slice(1);
-const provider = databasePaths === undefined ? undefined : observeTwoSourceProvider(
-  createRequire(join(process.cwd(), 'node_modules/@actql/local-node/package.json'))('@duckdb/node-api'),
-  JSON.parse(databasePaths));
+const [state, sourceDirectory, action, input, names, journal, databasePaths] = process.argv.slice(1);
+const observeStartOrder = action === 'submit-source-start-order';
+const operation = observeStartOrder ? 'submit' : action;
+const databases = databasePaths === undefined ? undefined : JSON.parse(databasePaths);
+const duckdb = databases === undefined ? undefined :
+  createRequire(join(process.cwd(), 'node_modules/@actql/local-node/package.json'))('@duckdb/node-api');
+const sourceOrder = [];
+const observeOriginalStart = (event, path) => {
+  const stage = Object.values(databases).indexOf(path);
+  let database;
+  try {
+    database = new DatabaseSync(journal, {readOnly: true});
+    const originals = database.prepare("SELECT revision, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'client_runs'").all();
+    const row = originals.length === 1 ? originals[0] : undefined;
+    const saved = row === undefined ? undefined : JSON.parse(row.body);
+    const definition = saved === undefined ? undefined : JSON.parse(saved.run_definition);
+    const progress = saved?.source_progress === undefined ? undefined :
+      JSON.parse(saved.source_progress).find(([ordinal, input, lookup]) => ordinal === stage && input === 0 && lookup === null);
+    sourceOrder.push({
+      event, stage, runRows: originals.length, revision: row?.revision ?? null,
+      runStarted: saved?.physical_start_claimed === true,
+      runDefinitionCid: definition?.run_definition_cid ?? null,
+      sourceStart: progress === undefined ? null : {
+        phase: progress[3], revision: progress[4] ?? null,
+      },
+    });
+  } catch {
+    sourceOrder.push({event, stage, observation: 'journal_read_failed'});
+  } finally {
+    database?.close();
+  }
+};
+const provider = duckdb === undefined ? undefined : observeTwoSourceProvider(
+  duckdb, databases, observeStartOrder ? async ({database}) => observeOriginalStart('read', database) : undefined);
+if (observeStartOrder) {
+  const open = duckdb.DuckDBInstance.create;
+  duckdb.DuckDBInstance.create = function (path, ...args) {
+    if (Object.values(databases).includes(path)) observeOriginalStart('open', path);
+    return Reflect.apply(open, this, [path, ...args]);
+  };
+}
 const account = await readFile(join(sourceDirectory, 'account.json'));
 let currentAccount = account;
 let observeReadAccount;
@@ -1678,9 +1715,28 @@ try {
       ? await observeSiblingResultReaders(assert, run.result('earlier'), rows.earlier)
       : undefined;
     assert.deepEqual(starts, operation === 'submit' ? [run.ref] : []);
-    console.log(JSON.stringify({ref: run.ref, rows, siblingReaders, provider: provider?.snapshot()}));
+    if (observeStartOrder) {
+      assert.equal(sourceOrder.length, 4);
+      for (const stage of [0, 1]) {
+        const points = sourceOrder.filter(point => point.stage === stage);
+        assert.deepEqual(points.map(point => point.event), ['open', 'read']);
+        assert(points.every(point =>
+          point.runRows === 1 && point.runStarted &&
+          point.runDefinitionCid === run.ref.runDefinitionCid && point.revision > 0));
+        assert(points[1].revision >= points[0].revision);
+        if (points[0].sourceStart !== null || points[1].sourceStart !== null) {
+          assert.equal(points[0].sourceStart?.phase, 'started_unconfirmed');
+          assert.match(points[0].sourceStart?.revision, /^[1-9][0-9]*$/u);
+          assert(BigInt(points[0].sourceStart.revision) <= BigInt(points[0].revision));
+          assert.deepEqual(points[1].sourceStart, points[0].sourceStart);
+        }
+      }
+    }
+    console.log(JSON.stringify({ref: run.ref, rows, siblingReaders, provider: provider?.snapshot(),
+      sourceOrder: observeStartOrder ? sourceOrder : undefined}));
   }
 } finally {
+  if (observeStartOrder) process.stderr.write('SourceStartOrder ' + JSON.stringify(sourceOrder) + '\\n');
   await client?.close();
   server.closeAllConnections();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
@@ -1710,6 +1766,20 @@ function httpsSourceCaller(installed: Awaited<ReturnType<typeof fixture>>, env: 
     child(['--input-type=module', '-e', remoteOperation, root, sourceDirectory, phase, program,
       JSON.stringify(names), journal, ...(databases === undefined ? [] : [JSON.stringify(databases)])],
     consumer, env, 'https-' + phase);
+}
+
+async function checkDuckDbSourceStartOrder() {
+  const {sourceFiles: [left, right], remote} = await prepareHttpsSourceFixture('duckdb-source-start-order', true);
+  assert(left && right && left !== right);
+  const databases = {left, right};
+  const submitted = remote('submit-source-start-order', databases);
+  const restored = remote('read', databases);
+  assert.notEqual(restored.pid, submitted.pid);
+  const started = JSON.parse(submitted.stdout);
+  const read = JSON.parse(restored.stdout);
+  assert.deepEqual(read.ref, started.ref);
+  assert.deepEqual(read.provider.sourceProviderOpens, []);
+  assert.equal(read.provider.sourceReads, 0);
 }
 
 async function checkHttpsSourceReplay() {
@@ -9211,6 +9281,8 @@ try {
     await checkOrderedMockFileEffect(3);
   } else if (selection === '--adopted-source-namespace') {
     await checkAdoptedSourceNamespace();
+  } else if (selection === '--duckdb-source-start-order') {
+    await checkDuckDbSourceStartOrder();
   } else if (selection === '--static-source-explanation') {
     await checkLocalSourceRegistrationVisibility();
     await checkProjectModelHttpParity();
