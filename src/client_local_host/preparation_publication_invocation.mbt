@@ -271,51 +271,29 @@ pub fn issue_program_captured_publication_invocation(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let issued = if plan.whole_sources.is_empty() {
-    @publication_host.issue_client_compiled_captured_invocation(
-      compiled,
-      definition,
-      captures,
-      identities,
-      requirements,
-      sources,
-      inputs,
-      keyed,
-      authority_scope_cid,
-      data_policy_cid,
-      capture_started_at,
-      capture_completed_at,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      retained_source_metadata~,
-    )
-  } else {
-    guard plan.direct_occurrences is Some(occurrences) &&
-      captured_publication_source_originals(plan, captures, requirements)
-      is Some(originals) else {
-      return Err(ForeignOriginal)
-    }
-    @publication_host.issue_client_compiled_direct_sources_invocation(
-      compiled,
-      definition,
-      occurrences,
-      captures,
-      identities,
-      originals,
-      sources,
-      inputs,
-      authority_scope_cid,
-      data_policy_cid,
-      capture_started_at,
-      capture_completed_at,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      retained_source_metadata~,
-      keyed~,
-    )
+  guard plan.direct_occurrences is Some(occurrences) &&
+    captured_publication_source_originals(plan, requirements) is Some(originals) else {
+    return Err(ForeignOriginal)
   }
+  let issued = @publication_host.issue_client_compiled_direct_sources_invocation(
+    compiled,
+    definition,
+    occurrences,
+    captures,
+    identities,
+    originals,
+    sources,
+    inputs,
+    authority_scope_cid,
+    data_policy_cid,
+    capture_started_at,
+    capture_completed_at,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata~,
+    keyed~,
+  )
   match issued {
     Err(issue) => Err(PublicationInvocation(issue))
     Ok((evidence, invocation)) => {
@@ -333,16 +311,12 @@ pub fn issue_program_captured_publication_invocation(
 ///|
 fn captured_publication_source_originals(
   plan : ClientInstalledManagedCapturePlan,
-  captures : Array[@query.CapturedInputSource],
   requirements : Array[@planning.QueryRequirement],
 ) -> Array[@publication_host.ClientDirectSourceOriginal]? {
-  guard captures.length() == installed_plan_source_count(plan) &&
-    requirements.length() == plan.captures.length() else {
-    return None
-  }
+  guard requirements.length() == plan.captures.length() else { return None }
   let originals = []
   let mut packed = 0
-  for index in 0..<captures.length() {
+  for index in 0..<installed_plan_source_count(plan) {
     if prepared_installed_managed_whole_source_capacity(plan, index)
       is Some(source) {
       originals.push(@publication_host.WholeSourceOriginal(source.original))
@@ -393,8 +367,7 @@ pub fn prepare_program_captured_serialization_sources(
     is Some(original) &&
     physical_equal(original, component) &&
     plan.direct_occurrences is Some(occurrences) &&
-    captured_publication_source_originals(plan, captures, requirements)
-    is Some(originals) else {
+    captured_publication_source_originals(plan, requirements) is Some(originals) else {
     return Err(ForeignOriginal)
   }
   begin_program_publication_invocation(owner, prepared, compiled, definition).bind(_ => {

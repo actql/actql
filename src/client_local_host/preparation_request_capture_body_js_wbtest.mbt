@@ -942,6 +942,7 @@ test "captured publication foreign definition leaves slot intact but semantic fa
     64,
   ).unwrap()
   let before = calls.val
+  let original_requirement = installed_plan_query_capacity(plan, 0).unwrap().requirement
   let issue = definition => {
     issue_program_captured_publication_invocation(
       run,
@@ -950,7 +951,7 @@ test "captured publication foreign definition leaves slot intact but semantic fa
       definition,
       [],
       [],
-      [],
+      [original_requirement],
       [],
       [],
       None,
@@ -1132,10 +1133,10 @@ test "captured Event Program reserves its original first task on the same finite
       }).unwrap()
       assert_eq(@execution.managed_completed_output_row_count(completed), 1)
       assert_eq(
-        (operations.output_row)(0).unwrap(),
+        @json.parse((operations.output_row)(0).unwrap()),
         // The exact Step(0) derives clock_ms=id and the literal label before
         // the later Events barrier. It has not produced a windowed Result.
-        "{\"clock_ms\":3,\"id\":3,\"label\":\"event\"}",
+        @json.parse("{\"clock_ms\":3,\"id\":3,\"label\":\"event\"}"),
       )
       output_live.val = false
       (operations.close)()
