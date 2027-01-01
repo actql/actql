@@ -49,6 +49,16 @@ test "policy-only continuation retains checked facts and propagates through impo
     )
     assert_true(physical_equal(subject.authority, check.subject.authority))
     assert_true(subject.request_value_policy is Some(_))
+    guard unit_input_completeness(selected, 0, 0).unwrap().binding
+      is Source(receiver) &&
+      unit_input_completeness(original, 0, 0).unwrap().binding
+      is Source(original_receiver) else {
+      fail("the checked Source must remain the input's original binding")
+    }
+    assert_true(receiver.kind is CarrierResponse)
+    assert_true(physical_equal(receiver.subject, subject))
+    assert_false(physical_equal(receiver, original_receiver))
+    assert_true(original_receiver.subject.request_value_policy is None)
     for index, unit in selected.units {
       let before = original.units[index]
       assert_true(physical_equal(unit.pipeline, before.pipeline))

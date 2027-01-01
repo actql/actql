@@ -100,7 +100,11 @@ fn supplement_checked_request_value_policies(
     }
     { ..proof, execution, }
   })
-  { ..original, units: completed, keyed_input_proofs, }
+  // The checked receiving ports must borrow the same policy-bearing Source
+  // execution as the new Unit. The old input table still points to its prior
+  // CarrierResponse, which no longer owns this admission.
+  let input_completeness = prepare_input_completeness(completed, budget)
+  { ..original, units: completed, keyed_input_proofs, input_completeness, }
 }
 
 ///|
