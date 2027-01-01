@@ -913,7 +913,6 @@ fn check_combined_unit_model_request(
   for
     (field, changed, fault) in [
       ("extra", Json::null(), "unknown field"),
-      ("sources", Json::array([]), "missing Source originals"),
       ("result_inputs", Json::null(), "non-array Result imports"),
       ("result_inputs", Json::array([]), "missing Result imports"),
       ("result_inputs", Json::array([imported]), "foreign import alias"),
@@ -929,6 +928,32 @@ fn check_combined_unit_model_request(
     if !(read_saved(wire, () => true) is Err(ForeignInput)) {
       fail("saved Model Scope must refuse " + fault)
     }
+  }
+  assert_true(!originals.is_empty())
+  let missing_sources = snapshot.copy()
+  missing_sources["sources"] = Json::array([])
+  let missing_sources_wire = @canonical.stringify_value(
+    @canonical.from_json(Json::object(missing_sources), 100000, 100, 1000000),
+    1000000,
+    100000,
+    100,
+  )
+  // A bound all-Result Scope can carry its ancestry in the producer manifest.
+  // Restoring this Scope must still match the actual nonempty Source custody.
+  match read_saved(missing_sources_wire, () => true) {
+    Err(ForeignInput) => ()
+    Ok(incomplete) =>
+      assert_true(
+        restore_client_infer_call_scope(
+          incomplete,
+          completed,
+          receipt,
+          sources=Some(ancestry),
+          result_inputs=[restored_input],
+        )
+        is Err(ForeignInput),
+      )
+    Err(_) => fail("unexpected refusal for missing Source originals")
   }
   if originals.length() > 1 {
     let out_of_order = snapshot.copy()
