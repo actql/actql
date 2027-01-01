@@ -1456,19 +1456,80 @@ fn captured_graph_local(
       @strategy.captured_task_join_output_at(run, task, index).unwrap(),
     )
   }
-  let compute = match
-    @local_connector.prepare_local_compute_execution(
-      choice,
-      prepared,
-      limits,
-      { max_work: 10000, max_bytes: 10000, max_nodes: 10000, max_depth: 100, },
-      join_output_ceilings~,
-    ) {
-    Ok(value) => value
-    Err(InvalidLimits) => return Err(Physical(InvalidLimits))
-    Err(issue) => return Err(Compute(issue))
+  let measurement : @execution.FixedInputGuardMeasureLimits = {
+    max_work: 10000,
+    max_bytes: 10000,
+    max_nodes: 10000,
+    max_depth: 100,
   }
-  @strategy.execute_captured_synchronous_task(run, task, compute)
+  let issue = (failure : @local_connector.LocalMaterializingIssue) => {
+    match failure {
+      Candidate(cause) => @strategy.RunIssue::Compute(cause)
+      Capacity => @strategy.RunIssue::Physical(InvalidLimits)
+      _ => @strategy.RunIssue::Compute(InvalidLimits)
+    }
+  }
+  let compute = @local_connector.prepare_local_materializing_execution(
+    choice,
+    prepared,
+    limits,
+    measurement,
+    @local_connector.local_default_import_limits(limits, measurement),
+    issue,
+    join_output_ceilings~,
+  ).map_err(issue)
+  let compute = match compute {
+    Ok(value) => value
+    Err(failure) => return Err(failure)
+  }
+  execute_captured_local_materializing(run, task, compute)
+}
+
+///|
+fn execute_captured_local_materializing(
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  compute : @connector.PreparedExecution[
+    @local_connector.LocalMaterializingAttempt,
+    @strategy.RunIssue,
+  ],
+) -> Result[Unit, @strategy.RunIssue] {
+  let (attempt, ticket) = match
+    @strategy.start_captured_materializing_execution(run, task, compute) {
+    Ok(value) => value
+    Err(failure) => return Err(failure)
+  }
+  let result = @strategy.begin_task_execution_use(run, ticket)
+    .map_err(failure => @strategy.RunIssue::Physical(failure))
+    .bind(_ => {
+      @local_connector.execute_local_materializing_attempt(attempt).map_err(failure => {
+        match failure {
+          Candidate(cause) => @strategy.RunIssue::Compute(cause)
+          _ => @strategy.RunIssue::Compute(InvalidLimits)
+        }
+      })
+    })
+    .bind(_ => {
+      @strategy.settle_task_execution(run, ticket, true).map_err(failure => {
+        @strategy.RunIssue::Physical(failure)
+      })
+    })
+    .bind(_ => {
+      match @local_connector.local_materializing_completed_output(attempt) {
+        Some(output) =>
+          @strategy.complete_materializing_task_execution(run, ticket, output)
+        None => Err(MissingOutput)
+      }
+    })
+  if result is Err(failure) {
+    @strategy.fail_task_execution(run, ticket, failure) |> ignore
+    @strategy.close_task_execution(run, ticket)
+    @strategy.reclaim_closed_task_execution(run, ticket, () => {
+      @local_connector.local_materializing_stopped(attempt)
+    })
+    |> ignore
+  }
+  result
 }
 
 ///|

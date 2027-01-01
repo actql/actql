@@ -8,7 +8,7 @@ fn materializing_funded_growth_fixture(
   @strategy.TaskExecution,
 ) raise {
   let (run, _) = captured_graph_fixture(original_ledger=ledger)
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let prepared = @connector.bind_prepared_materializing_execution(
     choice,
     candidate,

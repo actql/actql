@@ -80,30 +80,21 @@ test "only an evaluated dispatch authorization yields an activation grant" {
 }
 
 ///|
-test "synchronous start refuses a required activation without a grant" {
+test "materializing start consumes the exact Account activation grant once" {
   let (run, _) = captured_graph_fixture()
-  let (_, choice, prepared) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let ledger = @strategy.captured_dag_ledger(run)
   let calls = Ref(0)
-  let compute = @connector.bind_synchronous_compute(
-    choice,
-    prepared,
-    { retained_bytes: 100L, execution_bytes: 100L, },
-    [],
-    fn(_) {
-      calls.val += 1
-      Err(Compute(ComputeUnsupported))
-    },
-  ).unwrap()
+  let prepared = activation_test_prepared(choice, candidate, calls)
   @strategy.require_captured_task_activation(run)
   let before = @resources.ledger_usage(ledger)
   assert_true(
-    @strategy.execute_captured_synchronous_task(run, 1, compute)
+    @strategy.start_captured_materializing_execution(run, 1, prepared)
     is Err(ActivationNotAuthorized),
   )
   assert_eq(calls.val, 0)
   assert_eq(@resources.ledger_usage(ledger), before)
-  assert_true(@connector.synchronous_compute_available(compute))
+  assert_true(@connector.prepared_execution_available(prepared))
   let grant = @strategy.task_activation_authorized(
     activation_account_action(Allow),
   ).unwrap()
@@ -113,18 +104,18 @@ test "synchronous start refuses a required activation without a grant" {
   )
   @strategy.authorize_captured_task_activation(run, 1, grant).unwrap()
   assert_true(@strategy.captured_task_activation_granted(run, 1))
-  assert_true(
-    @strategy.execute_captured_synchronous_task(run, 1, compute)
-    is Err(Compute(ComputeUnsupported)),
-  )
+  let (_, execution) = @strategy.start_captured_materializing_execution(
+    run, 1, prepared,
+  ).unwrap()
   assert_eq(calls.val, 1)
   assert_false(@strategy.captured_task_activation_granted(run, 1))
+  @strategy.close_task_execution(run, execution)
 }
 
 ///|
 test "materializing start refuses a required activation without a grant" {
   let (run, _) = captured_graph_fixture()
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let ledger = @strategy.captured_dag_ledger(run)
   let calls = Ref(0)
   let prepared = activation_test_prepared(choice, candidate, calls)
@@ -162,7 +153,7 @@ test "materializing start refuses a required activation without a grant" {
 ///|
 test "a stopped Run neither accepts nor keeps an activation grant" {
   let (run, _) = captured_graph_fixture()
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let calls = Ref(0)
   let prepared = activation_test_prepared(choice, candidate, calls)
   @strategy.require_captured_task_activation(run)

@@ -336,8 +336,6 @@ pub fn strategy_fixture_join_create(String, String, String, String, String, Stri
 
 pub fn strategy_fixture_ledger(StrategyFixture) -> @physical_resources.Ledger
 
-pub fn strategy_fixture_local(StrategyFixture, Int32) -> Bool
-
 pub fn strategy_fixture_managed_after_first_dispatch(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 pub fn strategy_fixture_managed_candidate_accepts(StrategyFixture, @connector_sdk.ManagedFixedComputeRequest[Int32], @connector_sdk.ManagedFixedComputeRequest[Int32]) -> Bool

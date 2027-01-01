@@ -939,57 +939,6 @@ pub fn strategy_fixture_compute(
 }
 
 ///|
-#export_name("strategyFixtureLocal")
-pub fn strategy_fixture_local(f : StrategyFixture, task : Int32) -> Bool {
-  try {
-    let request = strategy_fixture_request(f, task)
-    let registry = f.registry
-    let generated = fixture_generated(
-      @execution.fixed_relation_read_receiver(
-        @connector.fixed_compute_request_input(request, 0).unwrap(),
-      ),
-      f.registry_json,
-      f.values_json,
-      f.fragment_json,
-      true,
-    )
-    let candidate = @local_connector.local_fixed_compute_candidate(
-      @connector.capability_registration_at(registry, 0).unwrap(),
-      request,
-      generated,
-      [{ work_slots: [0, 1, 2, 3, 4], milliseconds: Some(1L), }],
-      { transfer_bytes: None, retained_bytes: None, money_units: None, },
-      100,
-    ).unwrap()
-    guard @connector.choose_fixed_compute_candidate(
-        registry,
-        request,
-        [@connector.prepared_compute_candidate(candidate)],
-        None,
-        100,
-      ).unwrap()
-      is Proposed(choice) else {
-      return false
-    }
-    let compute = @local_connector.prepare_local_compute_execution(
-      choice,
-      candidate,
-      issued_execution_limits(100),
-      issued_native_measure_limits(),
-      join_output_ceiling=@strategy.captured_task_join_output_at(
-        f.run.unwrap(),
-        task,
-        0,
-      ),
-    ).unwrap()
-    @strategy.execute_captured_synchronous_task(f.run.unwrap(), task, compute)
-    is Ok(_)
-  } catch {
-    _ => false
-  }
-}
-
-///|
 #export_name("strategyFixtureCid")
 pub fn strategy_fixture_cid(f : StrategyFixture, task : Int32) -> String {
   guard f.run is Some(run) &&

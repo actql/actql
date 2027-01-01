@@ -30,42 +30,21 @@ by this adapter. See [design](design/local-compute-attempt.md).
 
 ## Compute inside a physical task graph
 
-The Local connector (`connectors/local`) provides
-`prepare_local_compute_execution(choice, prepared, limits, measurement, ...)` for
-an exactly selected Local candidate. It returns an opaque SDK
-`SynchronousCompute`; it neither runs the calculation nor reserves resources.
-Pass the handle to `physical_strategy.execute_captured_synchronous_task(run,
-task, compute)`. The common driver checks selection and input ownership, reserves
-the declared capacity, and installs a verified result with its holding atomically.
-For a join task, bind the exact `(step, ceiling)` returned by
-`captured_task_join_output_at(run, task, index)`; never substitute step zero.
-The managed Local dispatch driver reads this checked task-owned ceiling itself
-and passes the same occurrence to common execution admission and the evaluator.
-The Local engine currently supports one selected join ceiling per invocation.
-Its driver rejects multiple such obligations before candidate comparison.
+The Local connector runs captured tasks through its bounded dispatch driver.
+`prepare_local_dispatch` stages the selected Local task and its exact input
+ports. For cell-readable data, `execute_local_dispatch` runs the same bounded
+materializing attempt as Hosts that advance through the lifecycle methods.
+The common driver owns the reservation, activation, input validation,
+settlement and result holding. A revoked input cannot start the provider, and
+a failure cannot publish a partial result. The driver reads checked join and
+aggregate obligations from the selected task at their original coordinates.
 
-The common DAG accepts finite checked sequences rather than named operation
-templates. Existing Local sort followed by take can use the same standard Host,
-completion and downstream consumer path. Supply generated sequence contexts for
-the actual expression kernels and retain the final node ID, not a hardcoded
-`select_1`. Static DuckDB incompatibility excludes only that connector's offer;
-it does not reject Local or cause an execution-time fallback.
-
-The execution handle is one-shot. Revoked inputs are rejected before the
-implementation is called, and failure cannot publish a partial task result.
-The common DAG no longer has a Local-specific execution entry point. Its SDK
-contract is for trusted synchronous **no-I/O** implementations; it is not a way
-to register arbitrary execution callbacks through ordinary Host request options.
-This task-level entry does not authorize formal Program publication.
-
-For repeated Host dispatch, `prepare_local_compute_module` installs a bounded
-snapshot of sequence handles and Local execution settings against one exact
-capability registration. `prepare_local_module_compute` prepares the selected
-configuration slot for an actual fixed-input request and returns the same opaque
-SDK execution handle. It rejects an out-of-range slot or a request with another
-checked owner. Altering the caller's sequence array cannot replace an installed
-entry. This is Local's preparation implementation, not the final cross-connector
-bundle assembly API or a dynamic loader.
+For repeated dispatch, `prepare_local_compute_module` installs a bounded
+snapshot of the sequence handles and execution settings for one capability
+registration. `prepare_local_module_materializing_compute` checks the selected
+slot and the request owner against that snapshot. The prepared attempt must be
+admitted by the common Host before it can read inputs. Formal publication
+requires the captured Run's own result and authority checks.
 
 ## Acquisition-internal residual building block
 

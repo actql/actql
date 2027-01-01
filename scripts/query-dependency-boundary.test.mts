@@ -95,7 +95,7 @@ test('Connector SDK exposes opaque author contracts rather than concrete executi
   noPublic('connector_sdk', /DuckDB|NativeQueryIssue|query_planning/u);
   opaque('connector_sdk', ['CapabilityRegistry', 'CapabilityRegistration',
     'FixedComputeRequest', 'FixedComputeCandidate', 'CapabilityImplementations',
-    'PreparedExecution', 'SynchronousCompute']);
+    'PreparedExecution', 'PreparedManagedExecution']);
   noPublic('connector_sdk', /^pub\(all\) struct ExecutionOperations\b|^pub fn[^\n]*\b(?:bind_prepared_execution|start_prepared_execution)\(/mu);
 });
 
@@ -149,9 +149,12 @@ test('execution lifecycle uses opaque preparations and completions, not backend 
   const materializing = publicFunction(strategy, 'start_captured_materializing_execution');
   assert.match(materializing, /PreparedExecution/u);
   assert.doesNotMatch(materializing, /DuckDB|GeneratedSequence|Bool|-> Result.*->/u);
-  const synchronous = publicFunction(strategy, 'execute_captured_synchronous_task');
-  assert.match(synchronous, /SynchronousCompute/u);
-  assert.doesNotMatch(synchronous, /GeneratedSequence|SequenceExecutionLimits|Local/u);
+  const managed = publicFunction(strategy, 'start_captured_managed_execution');
+  assert.match(managed, /PreparedManagedExecution/u);
+  assert.doesNotMatch(managed, /DuckDB|GeneratedSequence|SequenceExecutionLimits/u);
+  for (const owner of ['connector_sdk', 'physical_strategy_host', 'connectors/local']) {
+    noPublic(owner, /\bSynchronousCompute\b/u);
+  }
   noPublic('physical_strategy_host', /CapturedDuckDBTask|DuckDBComputeAttempt|TaskPublication|pub fn (?:start_captured_execution|complete_task_execution|publish_task_completion|execute_captured_local_task|charge_captured_duckdb_transfer|settle_captured_duckdb_native|complete_captured_duckdb_task|close_captured_duckdb_task)\b/u);
 });
 

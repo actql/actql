@@ -1,7 +1,7 @@
 ///|
 test "DuckDB preparation preserves exact candidate request and is bound only once" {
   let (run, _) = captured_graph_fixture()
-  let (registry, _, existing) = synchronous_test_choice(run)
+  let (registry, _, existing) = fixed_execution_test_choice(run)
   let request = @connector.fixed_compute_candidate_request(
     @connector.prepared_compute_candidate(existing),
   )

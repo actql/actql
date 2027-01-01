@@ -407,18 +407,23 @@ test "split JOIN retains checked step ceiling and both shared producer ports" {
   let calls = Ref(0)
   let before = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   for ceilings in [[], [(0, 1L)], [(3, 10001L)]] {
-    let compute = @connector.bind_synchronous_compute(
+    let compute : @connector.PreparedExecution[Unit, @strategy.RunIssue] = @connector.bind_prepared_materializing_execution(
       choice,
       prepared,
-      { retained_bytes: 0L, execution_bytes: 0L, },
+      {
+        transfer_bytes: 0L,
+        retained_bytes: 0L,
+        scratch_bytes: 0L,
+        execution_bytes: 0L,
+      },
       ceilings,
       _ => {
         calls.val += 1
-        Err(MissingOutput)
+        Err(@strategy.RunIssue::MissingOutput)
       },
     ).unwrap()
     assert_true(
-      @strategy.execute_captured_synchronous_task(run, 4, compute)
+      @strategy.start_captured_materializing_execution(run, 4, compute)
       is Err(ForeignCandidate),
     )
     assert_eq(calls.val, 0)

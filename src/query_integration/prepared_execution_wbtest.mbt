@@ -1,8 +1,57 @@
 ///|
+fn fixed_execution_test_choice(
+  run : @strategy.CapturedDAG,
+) -> (
+  @connector.CapabilityRegistry,
+  @connector.FixedComputeChoice,
+  @connector.PreparedCompute[Int32],
+) {
+  let input = @strategy.captured_task_input(run, 1, 100, 10000).unwrap()
+  let request = fixture_declared_fixed_request([input], {
+    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+    max_rows: 100,
+    max_value_bytes: 10000,
+    common_fragment: None,
+  }).unwrap()
+  let registry = @connector.prepare_capability_registry(
+    [
+      {
+        name: "synchronous-test",
+        acquisition: false,
+        fixed_compute: true,
+        effect: false,
+      },
+    ],
+    1,
+    100,
+  ).unwrap()
+  let prepared = @connector.bind_compute_candidate(
+    @connector.capability_registration_at(registry, 0).unwrap(),
+    request,
+    17,
+    1,
+    [{ work_slots: [0], milliseconds: Some(1L), }],
+    { transfer_bytes: Some(0L), retained_bytes: None, money_units: None, },
+    100,
+  ).unwrap()
+  guard @connector.choose_fixed_compute_candidate(
+      registry,
+      request,
+      [@connector.prepared_compute_candidate(prepared)],
+      None,
+      100,
+    ).unwrap()
+    is Proposed(choice) else {
+    abort("expected finite fixed execution choice")
+  }
+  (registry, choice, prepared)
+}
+
+///|
 test "confirmed retention is bounded and never substitutes for completion or cleanup" {
   for amount in [-1L, 101L, 40L] {
     let (run, _) = captured_graph_fixture()
-    let (_, choice, candidate) = synchronous_test_choice(run)
+    let (_, choice, candidate) = fixed_execution_test_choice(run)
     let ledger = @strategy.captured_dag_ledger(run)
     let cleaned = Ref(false)
     let finishes = Ref(0)
@@ -89,9 +138,10 @@ test "confirmed retention is bounded and never substitutes for completion or cle
 ///|
 test "prepared asynchronous execution reserves before calling installed payload" {
   let (run, _) = captured_graph_fixture()
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let ledger = @strategy.captured_dag_ledger(run)
   let calls = Ref(0)
+  let entry = Ref(None)
   let cancelled = Ref(0)
   let disposed = Ref(0)
   let settled = Ref(0)
@@ -108,6 +158,8 @@ test "prepared asynchronous execution reserves before calling installed payload"
     [],
     fn(payload) {
       calls.val += 1
+      let usage = @resources.ledger_usage(ledger)
+      entry.val = Some((usage.attempts, usage.reserved_attempts))
       let operations : @connector.ExecutionLifecycleOperations[
         @strategy.RunIssue,
       ] = {
@@ -144,6 +196,11 @@ test "prepared asynchronous execution reserves before calling installed payload"
     @connector.start_prepared_execution_lifecycle(prepared)
     is Err(Candidate(NotSelected)),
   )
+  assert_eq(entry.val, Some((0, 1)))
+  @strategy.begin_task_execution_use(run, execution).unwrap()
+  let used = @resources.ledger_usage(ledger)
+  assert_eq(used.attempts, 1)
+  assert_eq(used.reserved_attempts, 0)
   @strategy.charge_task_execution_transfer(run, execution, 23L).unwrap()
   assert_true(
     @strategy.complete_deferred_materializing_task_execution(run, execution, fn() {
@@ -168,6 +225,11 @@ test "prepared asynchronous execution reserves before calling installed payload"
   assert_eq(after.reserved_execution_bytes, 0L)
   assert_eq(after.reserved_retention_bytes, 0L)
   assert_eq(after.transferred_bytes, 23L)
+  assert_eq(after.attempts, 1)
+  assert_eq(after.reserved_attempts, 0)
+  assert_eq(after.live_reservations, 0)
+  assert_eq(after.held_bytes, 0L)
+  assert_eq(calls.val, 1)
   assert_false(@strategy.captured_task_completed(run, 1))
 }
 
@@ -175,8 +237,8 @@ test "prepared asynchronous execution reserves before calling installed payload"
 test "prepared execution rejects foreign task and revoked input without preparation" {
   let (run, issuer) = captured_graph_fixture()
   let (other, _) = captured_graph_fixture()
-  let (_, choice, candidate) = synchronous_test_choice(run)
-  let (_, foreign_choice, _) = synchronous_test_choice(other)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
+  let (_, foreign_choice, _) = fixed_execution_test_choice(other)
   let calls = Ref(0)
   let prepare = fn(
     _payload : Int32,
@@ -225,6 +287,10 @@ test "prepared execution rejects foreign task and revoked input without preparat
   )
   assert_eq(calls.val, 0)
   let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
+  assert_true(@strategy.captured_task_output(run, 1, Step(1)) is None)
+  assert_eq(usage.attempts, 0)
+  assert_eq(usage.reserved_attempts, 0)
+  assert_eq(usage.held_bytes, 0L)
   assert_eq(usage.reserved_retention_bytes, 0L)
   assert_eq(usage.reserved_execution_bytes, 0L)
   assert_false(@connector.prepared_execution_available(prepared))
@@ -237,7 +303,7 @@ test "prepared execution still rejects foreign completed output and keeps holdin
   let (other, _) = captured_graph_fixture()
   captured_graph_local(other, 1).unwrap()
   let foreign = @strategy.captured_task_output(other, 1, Step(1)).unwrap()
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let prepared = @connector.bind_prepared_materializing_execution(
     choice,
     candidate,
@@ -273,11 +339,13 @@ test "prepared execution still rejects foreign completed output and keeps holdin
     is Err(ForeignCandidate),
   )
   assert_true(@strategy.captured_task_output(run, 1, Step(1)) is None)
+  assert_false(@strategy.captured_task_completed(run, 1))
   let ledger = @strategy.captured_dag_ledger(run)
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 40L)
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 60L)
   @strategy.close_task_execution(run, execution)
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
+  assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
   assert_true(@strategy.captured_task_output(other, 1, Step(1)) is Some(_))
 }
 
@@ -301,7 +369,7 @@ test "non-Model task wrapper keeps same configured parent and consumes no Model 
   }).unwrap()
   let (run, _) = captured_graph_fixture(original_ledger=Some(ledger))
   assert_true(physical_equal(@strategy.captured_dag_ledger(run), ledger))
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let calls = Ref(0)
   let prepared = @connector.bind_prepared_materializing_execution(
     choice,
@@ -355,7 +423,7 @@ test "non-Model task wrapper keeps same configured parent and consumes no Model 
 ///|
 test "completed original execution returns witnessed scratch while preserving live output and holding" {
   let (run, _) = captured_graph_fixture()
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let ledger = @strategy.captured_dag_ledger(run)
   let owner = @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 1).unwrap()
   let input = @strategy.captured_task_input(run, 1, 100, 10000).unwrap()
@@ -443,4 +511,127 @@ test "completed original execution returns witnessed scratch while preserving li
   @strategy.close_task_execution(run, execution)
   assert_eq(disposed.val, 1)
   assert_eq(released.val, 1)
+}
+
+///|
+test "prepared execution binds immutable per-step ceiling declarations to the selected owner" {
+  let (run, _) = captured_graph_fixture()
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
+  let ceilings = [(0, 10L), (1, 3L)]
+  let aggregate_ceilings = [
+    @connector.aggregate_output_ceiling(
+      1,
+      "items",
+      @connector.array_items_output_unit(),
+      4L,
+    ).unwrap(),
+  ]
+  let prepare = fn(
+    _payload : Int32,
+  ) -> Result[(Unit, @connector.ExecutionLifecycleOperations[Unit]), Unit] {
+    Err(())
+  }
+  let capacity : @connector.ExecutionCapacity = {
+    transfer_bytes: 0L,
+    retained_bytes: 100L,
+    scratch_bytes: 0L,
+    execution_bytes: 100L,
+  }
+  let prepared = @connector.bind_prepared_materializing_execution(
+    choice,
+    candidate,
+    capacity,
+    ceilings,
+    prepare,
+    aggregate_output_ceilings=aggregate_ceilings,
+  ).unwrap()
+  ceilings[0] = (0, 999L)
+  ceilings.clear()
+  aggregate_ceilings.clear()
+  for (step, expected) in [(0, Some(10L)), (1, Some(3L)), (2, None)] {
+    assert_eq(
+      @connector.prepared_execution_join_output_ceiling(prepared, step),
+      expected,
+    )
+  }
+  assert_eq(
+    @connector.prepared_execution_aggregate_output_ceiling(
+      prepared,
+      1,
+      "items",
+      @connector.array_items_output_unit(),
+    ),
+    Some(4L),
+  )
+  for bad in [[(0, 1L), (0, 2L)], [(2, 1L)]] {
+    assert_true(
+      @connector.bind_prepared_materializing_execution(
+        choice, candidate, capacity, bad, prepare,
+      )
+      is Err(InvalidLimits),
+    )
+  }
+  assert_true(@connector.prepared_execution_available(prepared))
+  assert_eq(
+    @resources.ledger_usage(@strategy.captured_dag_ledger(run)).attempts,
+    0,
+  )
+}
+
+///|
+test "materializing preparations reject exchanged choice and closed implementation" {
+  let (run, _) = captured_graph_fixture()
+  let (other, _) = captured_graph_fixture()
+  let (registry, choice, prepared) = fixed_execution_test_choice(run)
+  let (_, foreign_choice, _) = fixed_execution_test_choice(other)
+  let calls = Ref(0)
+  let invoke = fn(_payload) {
+    calls.val += 1
+    let result : Result[
+      (Unit, @connector.ExecutionLifecycleOperations[@strategy.RunIssue]),
+      @strategy.RunIssue,
+    ] = Err(MissingOutput)
+    result
+  }
+  let capacity : @connector.ExecutionCapacity = {
+    transfer_bytes: 0L,
+    retained_bytes: 1L,
+    scratch_bytes: 0L,
+    execution_bytes: 1L,
+  }
+  assert_true(
+    @connector.bind_prepared_materializing_execution(
+      foreign_choice,
+      prepared,
+      capacity,
+      [],
+      invoke,
+    )
+    is Err(NotSelected),
+  )
+  assert_true(
+    @connector.bind_prepared_materializing_execution(
+      choice,
+      prepared,
+      { ..capacity, retained_bytes: -1L, },
+      [],
+      invoke,
+    )
+    is Err(InvalidLimits),
+  )
+  let compute = @connector.bind_prepared_materializing_execution(
+    choice,
+    prepared,
+    capacity,
+    [],
+    invoke,
+  ).unwrap()
+  let before = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
+  @connector.close_capability_registry(registry)
+  assert_true(
+    @strategy.start_captured_materializing_execution(run, 1, compute)
+    is Err(Compute(NotSelected)),
+  )
+  assert_eq(@resources.ledger_usage(@strategy.captured_dag_ledger(run)), before)
+  assert_eq(calls.val, 0)
 }

@@ -1306,38 +1306,7 @@ pub fn local_module_max_work(installed : LocalComputeModule) -> Int32 {
 }
 
 ///|
-/// The slot is this module's bounded configuration index, not a semantic task
-/// identity. Candidate preparation still verifies the exact request owner.
-pub fn prepare_local_module_compute(
-  installed : LocalComputeModule,
-  slot : Int32,
-  request : @connector.FixedComputeRequest,
-  join_output_ceiling : (Int32, Int64)?,
-  join_output_ceilings~ : Array[(Int32, Int64)] = [],
-) -> Result[@connector.SynchronousCompute, LocalModuleIssue] {
-  let (candidate, choice) = match
-    local_module_candidate(installed, slot, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  match
-    prepare_local_compute_execution(
-      choice,
-      candidate,
-      installed.execution,
-      installed.measurement,
-      join_output_ceiling~,
-      join_output_ceilings~,
-    ) {
-    Ok(compute) => Ok(compute)
-    Err(InvalidLimits) => Err(Capacity)
-    Err(issue) => Err(Execution(issue))
-  }
-}
-
-///|
-/// Both execution forms select the exact installed sequence and request. A
-/// conversion changes representation, never the selected computation or owner.
+/// Select the exact installed sequence and request for bounded materialization.
 fn local_module_candidate(
   installed : LocalComputeModule,
   slot : Int32,

@@ -46,8 +46,6 @@ pub fn[I, T, E, P] bind_prepared_managed_execution(ManagedFixedComputeChoice[I],
 
 pub fn[T, E, U] bind_prepared_materializing_execution(FixedComputeChoice, PreparedCompute[U], ExecutionCapacity, Array[(Int32, Int64)], (U) -> Result[(T, ExecutionLifecycleOperations[E]), E], retained_bytes? : () -> Result[Int64, E], aggregate_output_ceilings? : Array[AggregateOutputCeiling], analytic_envelopes? : Array[AnalyticEnvelope]) -> Result[PreparedExecution[T, E], FixedComputeIssue]
 
-pub fn[T] bind_synchronous_compute(FixedComputeChoice, PreparedCompute[T], SynchronousComputeCapacity, Array[(Int32, Int64)], (T) -> Result[@execution_relation.CompletedOutput, SynchronousComputeFailure], aggregate_output_ceilings? : Array[AggregateOutputCeiling], analytic_envelopes? : Array[AnalyticEnvelope]) -> Result[SynchronousCompute, FixedComputeIssue]
-
 pub fn capability_description(CapabilityRegistration) -> CapabilityDescription
 
 pub fn[T] capability_implementation(CapabilityImplementations[T], CapabilityRegistration) -> T?
@@ -71,8 +69,6 @@ pub fn choose_fixed_compute_candidate(CapabilityRegistry, FixedComputeRequest, A
 pub fn[T] choose_managed_fixed_compute_candidate(CapabilityRegistry, ManagedFixedComputeRequest[T], Array[ManagedFixedComputeCandidate[T]], Array[Int32]?, Int32) -> Result[ManagedFixedComputeSelection[T], FixedComputeIssue]
 
 pub fn close_capability_registry(CapabilityRegistry) -> Unit
-
-pub fn execute_synchronous_compute(SynchronousCompute, enter? : () -> Bool) -> Result[@execution_relation.CompletedOutput, SynchronousComputeFailure]
 
 pub fn fixed_compute_candidate_duration(FixedComputeCandidate) -> @physical_cost.DurationEstimate
 
@@ -213,18 +209,6 @@ pub fn[T, E] start_prepared_execution_lifecycle(PreparedExecution[T, E]) -> Resu
 pub fn[I, T, E] start_prepared_managed_execution(PreparedManagedExecution[I, T, E]) -> Result[(T, ExecutionLifecycleOperations[E]), ExecutionPreparationIssue[E]]
 
 pub fn string_bytes_output_unit() -> AggregateOutputUnit
-
-pub fn synchronous_compute_aggregate_output_ceiling(SynchronousCompute, Int32, String, AggregateOutputUnit) -> Int64?
-
-pub fn synchronous_compute_analytic_envelope(SynchronousCompute, Int32) -> AnalyticEnvelope?
-
-pub fn synchronous_compute_available(SynchronousCompute) -> Bool
-
-pub fn synchronous_compute_candidate(SynchronousCompute) -> FixedComputeCandidate
-
-pub fn synchronous_compute_capacity(SynchronousCompute) -> SynchronousComputeCapacity
-
-pub fn synchronous_compute_join_output_ceiling(SynchronousCompute, Int32) -> Int64?
 
 pub fn valid_content_cid(String) -> Bool
 
@@ -464,18 +448,6 @@ pub(all) struct QueryQuantities {
 }
 
 type ResourceBinding
-
-type SynchronousCompute
-
-pub(all) struct SynchronousComputeCapacity {
-  retained_bytes : Int64
-  execution_bytes : Int64
-}
-
-pub(all) enum SynchronousComputeFailure {
-  Compute(FixedComputeIssue)
-  MissingOutput
-}
 
 // Type aliases
 

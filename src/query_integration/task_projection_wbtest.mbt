@@ -363,19 +363,24 @@ test "common start checks every selected aggregate output ceiling" {
       [items("items", 6L), text(17L)],
       [items("items", 5L), text(18L)],
     ] {
-    let compute = @connector.bind_synchronous_compute(
+    let compute : @connector.PreparedExecution[Unit, @strategy.RunIssue] = @connector.bind_prepared_materializing_execution(
       choice,
       prepared,
-      { retained_bytes: 0L, execution_bytes: 0L, },
+      {
+        transfer_bytes: 0L,
+        retained_bytes: 0L,
+        scratch_bytes: 0L,
+        execution_bytes: 0L,
+      },
       [],
       _ => {
         calls.val += 1
-        Err(MissingOutput)
+        Err(@strategy.RunIssue::MissingOutput)
       },
       aggregate_output_ceilings=ceilings,
     ).unwrap()
     assert_true(
-      @strategy.execute_captured_synchronous_task(run, 1, compute)
+      @strategy.start_captured_materializing_execution(run, 1, compute)
       is Err(ForeignCandidate),
     )
     assert_eq(
@@ -384,19 +389,24 @@ test "common start checks every selected aggregate output ceiling" {
     )
   }
   assert_eq(calls.val, 0)
-  let valid = @connector.bind_synchronous_compute(
+  let valid : @connector.PreparedExecution[Unit, @strategy.RunIssue] = @connector.bind_prepared_materializing_execution(
     choice,
     prepared,
-    { retained_bytes: 0L, execution_bytes: 0L, },
+    {
+      transfer_bytes: 0L,
+      retained_bytes: 0L,
+      scratch_bytes: 0L,
+      execution_bytes: 0L,
+    },
     [],
     _ => {
       calls.val += 1
-      Err(MissingOutput)
+      Err(@strategy.RunIssue::MissingOutput)
     },
     aggregate_output_ceilings=[items("items", 4L), text(16L)],
   ).unwrap()
   assert_true(
-    @strategy.execute_captured_synchronous_task(run, 1, valid) is Err(_),
+    @strategy.start_captured_materializing_execution(run, 1, valid) is Err(_),
   )
   assert_eq(calls.val, 1)
   assert_false(@strategy.captured_task_completed(run, 1))
@@ -444,18 +454,23 @@ test "common start checks every selected join ceiling before spending an attempt
   let before = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   for
     ceilings in [[], [(0, 1L)], [(1, 10001L), (2, 2L)], [(1, 1L), (2, 10001L)]] {
-    let compute = @connector.bind_synchronous_compute(
+    let compute : @connector.PreparedExecution[Unit, @strategy.RunIssue] = @connector.bind_prepared_materializing_execution(
       choice,
       prepared,
-      { retained_bytes: 0L, execution_bytes: 0L, },
+      {
+        transfer_bytes: 0L,
+        retained_bytes: 0L,
+        scratch_bytes: 0L,
+        execution_bytes: 0L,
+      },
       ceilings,
       _ => {
         calls[0] += 1
-        Err(MissingOutput)
+        Err(@strategy.RunIssue::MissingOutput)
       },
     ).unwrap()
     assert_true(
-      @strategy.execute_captured_synchronous_task(run, 3, compute)
+      @strategy.start_captured_materializing_execution(run, 3, compute)
       is Err(ForeignCandidate),
     )
     assert_eq(
@@ -466,18 +481,23 @@ test "common start checks every selected join ceiling before spending an attempt
   assert_eq(calls[0], 0)
   // Distinct stricter ceilings are valid declarations for the two occurrences;
   // the callback still cannot manufacture an owned completed result.
-  let valid = @connector.bind_synchronous_compute(
+  let valid : @connector.PreparedExecution[Unit, @strategy.RunIssue] = @connector.bind_prepared_materializing_execution(
     choice,
     prepared,
-    { retained_bytes: 0L, execution_bytes: 0L, },
+    {
+      transfer_bytes: 0L,
+      retained_bytes: 0L,
+      scratch_bytes: 0L,
+      execution_bytes: 0L,
+    },
     [(1, 1L), (2, 2L)],
     _ => {
       calls[0] += 1
-      Err(MissingOutput)
+      Err(@strategy.RunIssue::MissingOutput)
     },
   ).unwrap()
   assert_true(
-    @strategy.execute_captured_synchronous_task(run, 3, valid) is Err(_),
+    @strategy.start_captured_materializing_execution(run, 3, valid) is Err(_),
   )
   assert_eq(calls[0], 1)
   assert_false(@strategy.captured_task_completed(run, 3))

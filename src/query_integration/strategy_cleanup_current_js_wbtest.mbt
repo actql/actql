@@ -37,7 +37,7 @@ test "Strategy keeps settled holding stage when actual Common reservation settle
   let identity = @resources.begin_original_ledger_inventory(
     ledger, bootstrap, 16, 16, 0,
   ).unwrap()
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let cleaned = Ref(false)
   let releases = Ref(0)
   let prepared = @connector.bind_prepared_materializing_execution(

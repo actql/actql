@@ -184,19 +184,6 @@ owners and receiving ports. It charges planning work and obtains exact completed
 predecessor bindings without consulting a connector's generated sequence, SQL or
 payload. Selected common consumer capacity is carried into the resulting request.
 
-Synchronous no-I/O Compute is supplied through the connector SDK's opaque
-`SynchronousCompute`. A trusted installed connector binds the exact selected
-candidate, typed private payload, physical capacity, join ceiling where needed,
-and executable operation. Binding does not evaluate inputs or grant task success.
-The common DAG checks candidate/input ownership and the selected envelope, then
-reserves capacity and a holding before invoking it. The operation is single-use
-and checks current input availability before calling the connector. Local owns
-its generated-sequence limits and execution; the common synchronous driver does
-not import Local or interpret its payload. Returned data must be an engine-owned
-`CompletedOutput`, not a success Bool, row array or caller-supplied CID.
-The installed preparation entry supplies this handle before dispatch is staged;
-the Host's synchronous execution operation does not interpret Local limits or
-construct a generated-sequence executor.
 Local's installed preparation entry is an opaque connector-owned configuration:
 it retains the exact capability registration, a bounded snapshot of sequence
 handles, and its execution/measurement settings. Candidate construction, selected
@@ -217,12 +204,11 @@ selection, and all task reservations and completion checks still apply.
 
 This is trusted connector-author wiring, not a callback accepted from a Program
 or an ordinary Host execution request. It cannot sandbox an arbitrary plugin in
-the same process. The no-I/O contract excludes network, DB, asynchronous cleanup
-and fresh reads; those require the asynchronous execution lifecycle. Conservative
+the same process. Conservative
 capacity declarations do not replace the request's logical guards or completion
 evidence checks.
 
-The common asynchronous task lifecycle owns the exact task reservation,
+The common task lifecycle owns the exact task reservation,
 and exposes transfer charging, settlement, completion and close through an opaque
 `TaskExecution`. The handle is created only by common start admission; it cannot
 be constructed from a task number, raw transport attempt, output or callback.
@@ -238,9 +224,9 @@ inputs and produce an already verified engine completion; they cannot settle
 the common ledger by returning success alone. The common completion boundary
 also checks the output's exact bound owner, retained port, fixed-input binding
 identities and current liveness.
-Installed asynchronous implementations bind their typed selected payload into
-the SDK's opaque `PreparedExecution`. Its preparation is single-use and rechecks
-registration and fixed-input availability. `start_captured_execution` validates
+Installed implementations bind their typed selected payload into the SDK's opaque
+`PreparedExecution` or `PreparedManagedExecution`. Preparation is single-use and
+rechecks registration and fixed-input availability. Common start validates
 the exact candidate, checked inputs, join ceiling and required capacity before
 invoking that preparation under a common reservation. The returned transport
 handle remains implementation-typed; the DAG retains only common lifecycle
@@ -266,11 +252,9 @@ and returning successful operations cannot itself settle reservations or create
 a DAG completion. Scoped `TaskPublication` has no public constructor or output
 getter; it is issued only after output and holding verification and expires on
 return from the publication operation.
-Synchronous Local and asynchronous realizations use the same private output
-installation operation. It validates the completed port and input identities
-before implementation-specific publication, then attaches the owned holding and
-records task success together. Allocation timing and failure cleanup remain with
-the respective execution lifecycle; neither path exposes a holding-less success.
+Materializing and managed realizations use common output installation. It
+validates the completed port and input identities before publication, then
+attaches the owned holding and records task success together.
 This port check supplements, rather than replaces, the implementation's exact
 input/attempt/transport evidence validation. Cancellation alone never releases
 execution reservations. Confirmed execution cleanup may release execution

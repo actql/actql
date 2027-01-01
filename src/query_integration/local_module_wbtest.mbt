@@ -17,8 +17,8 @@ fn local_module_test_provider(
 test "Local module snapshots its owned preparations without admitting or executing input" {
   let (run, _) = captured_graph_fixture()
   let (other, _) = captured_graph_fixture()
-  let (registry, _, prepared) = synchronous_test_choice(run)
-  let (_, _, foreign) = synchronous_test_choice(other)
+  let (registry, _, prepared) = fixed_execution_test_choice(run)
+  let (_, _, foreign) = fixed_execution_test_choice(other)
   let request = @connector.fixed_compute_candidate_request(
     @connector.prepared_compute_candidate(prepared),
   )
@@ -42,43 +42,39 @@ test "Local module snapshots its owned preparations without admitting or executi
   sequences[0] = query_generated(
     @connector.fixed_compute_request_owner(foreign_request),
   )
-  let compute = @local_connector.prepare_local_module_compute(
-    installed,
-    0,
-    request,
-    None,
-  ).unwrap()
+  let limits = compute_test_limits()
+  let imports = @local_connector.local_default_import_limits(limits, {
+    max_work: 10000,
+    max_bytes: 10000,
+    max_nodes: 10000,
+    max_depth: 100,
+  })
+  let prepare = (slot, input) => {
+    @local_connector.prepare_local_module_materializing_compute(
+      installed,
+      slot,
+      input,
+      imports,
+      _ => @strategy.RunIssue::Compute(InvalidLimits),
+      None,
+    )
+  }
+  let compute = prepare(0, request).unwrap()
   assert_eq(@resources.ledger_usage(@strategy.captured_dag_ledger(run)), before)
   assert_false(@strategy.captured_task_completed(run, 1))
   assert_true(
     physical_equal(
       @connector.fixed_compute_candidate_registration(
-        @connector.synchronous_compute_candidate(compute),
+        @connector.prepared_execution_candidate(compute),
       ),
       registration,
     ),
   )
-  assert_true(
-    @local_connector.prepare_local_module_compute(
-      installed,
-      0,
-      foreign_request,
-      None,
-    )
-    is Err(Candidate(ForeignPreparation)),
-  )
+  assert_true(prepare(0, foreign_request) is Err(Candidate(ForeignPreparation)))
   for slot in [-1, 1] {
-    assert_true(
-      @local_connector.prepare_local_module_compute(
-        installed,
-        slot,
-        request,
-        None,
-      )
-      is Err(Candidate(ForeignPreparation)),
-    )
+    assert_true(prepare(slot, request) is Err(Candidate(ForeignPreparation)))
   }
-  @strategy.execute_captured_synchronous_task(run, 1, compute).unwrap()
+  execute_captured_local_materializing(run, 1, compute).unwrap()
   assert_eq(@strategy.captured_dag_generation(run), 1)
   assert_false(
     @strategy.configure_captured_managed_identity_policy(
@@ -88,10 +84,7 @@ test "Local module snapshots its owned preparations without admitting or executi
   let output = @strategy.captured_task_output(run, 1, Step(1)).unwrap()
   assert_eq(@execution.completed_row_count(output), 1)
   @connector.close_capability_registry(registry)
-  assert_true(
-    @local_connector.prepare_local_module_compute(installed, 0, request, None)
-    is Err(Candidate(CapabilityClosed)),
-  )
+  assert_true(prepare(0, request) is Err(Candidate(CapabilityClosed)))
   // Disabling new preparation is not revocation of an independent completion.
   assert_eq(@execution.completed_row_count(output), 1)
 }
@@ -99,7 +92,7 @@ test "Local module snapshots its owned preparations without admitting or executi
 ///|
 test "Local module rejects ambiguous or unbounded managed providers" {
   let (run, _) = captured_graph_fixture()
-  let (registry, _, prepared) = synchronous_test_choice(run)
+  let (registry, _, prepared) = fixed_execution_test_choice(run)
   let request = @connector.fixed_compute_candidate_request(
     @connector.prepared_compute_candidate(prepared),
   )
@@ -149,8 +142,8 @@ test "Local module rejects ambiguous or unbounded managed providers" {
 test "Local module installation rejects foreign registration and unbounded configuration" {
   let (run, _) = captured_graph_fixture()
   let (other, _) = captured_graph_fixture()
-  let (registry, _, prepared) = synchronous_test_choice(run)
-  let (foreign_registry, _, _) = synchronous_test_choice(other)
+  let (registry, _, prepared) = fixed_execution_test_choice(run)
+  let (foreign_registry, _, _) = fixed_execution_test_choice(other)
   let request = @connector.fixed_compute_candidate_request(
     @connector.prepared_compute_candidate(prepared),
   )

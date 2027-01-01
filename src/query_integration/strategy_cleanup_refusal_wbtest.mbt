@@ -8,7 +8,7 @@ test "real Common park preserves disposed Strategy cleanup custody" {
   let identity = @resources.begin_original_ledger_inventory(
     ledger, bootstrap, 16, 16, 0,
   ).unwrap()
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let cleaned = Ref(false)
   let releases = Ref(0)
   let prepared = @connector.bind_prepared_materializing_execution(
@@ -137,7 +137,7 @@ test "Strategy retention refuses only its own holding and does not repeat a rele
 test "Strategy cleanup releases once with reentrant predicates and completion observation" {
   let (run, _) = captured_graph_fixture()
   let ledger = @strategy.captured_dag_ledger(run)
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let cleaned = Ref(false)
   let releases = Ref(0)
   let original : Ref[@strategy.TaskExecution?] = Ref(None)
@@ -223,7 +223,7 @@ test "Strategy Unit close preserves accounting refusal beside original execution
   let identity = @resources.begin_original_ledger_inventory(
     ledger, bootstrap, 16, 16, 0,
   ).unwrap()
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let cleaned = Ref(false)
   let releases = Ref(0)
   let prepared = @connector.bind_prepared_materializing_execution(

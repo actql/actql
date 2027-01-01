@@ -704,8 +704,6 @@ pub fn data_edge_target(@physical_strategy.DataEdge) -> @pipeline_typing.Target
 
 pub async fn[Contribution, Failure] drive_host_execution(@ref.Ref[Failure?], FixedArray[Contribution], HostExecutionPorts[Contribution, Failure]) -> Unit noraise
 
-pub fn execute_captured_synchronous_task(CapturedDAG, Int32, @connector_sdk.SynchronousCompute) -> Result[Unit, RunIssue]
-
 pub fn execute_task_numeric_reduction_for_slot(CapturedDAG, TaskExecution, Int32, String, Int32, Array[Double], Int32, Int32) -> Result[@numeric_reduction.Outcome, @numeric_reduction.ReductionIssue]?
 
 pub fn expand_internal_carrier_tasks(@physical_strategy.CheckedDAG, Int32, Int32) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.GraphIssue]

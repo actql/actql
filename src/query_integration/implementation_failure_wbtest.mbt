@@ -6,7 +6,7 @@ suberror IndependentPreparationFailure {
 ///|
 test "common execution preserves independent connector errors and releases unstarted reservations" {
   let (run, _) = captured_graph_fixture()
-  let (_, choice, candidate) = synchronous_test_choice(run)
+  let (_, choice, candidate) = fixed_execution_test_choice(run)
   let prepared = @connector.bind_prepared_materializing_execution(
     choice,
     candidate,
