@@ -551,7 +551,8 @@ pub fn start_managed_provider_with_execution(
   max_value_bytes : Int32,
   execution : @execution.SequenceExecutionLimits,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
-  (provider.start)(
+  start_managed_provider_with_inputs_and_execution(
+    provider,
     sequence,
     inputs.map(input => RelationInput(input)),
     max_rows,
@@ -570,6 +571,16 @@ pub fn start_managed_provider_with_inputs_and_execution(
   execution : @execution.SequenceExecutionLimits,
   numeric~ : @execution.NumericAggregateExecution? = None,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
+  let execution = {
+    ..execution,
+    rows: {
+      ..execution.rows,
+      output_values: @execution.generated_prepaid_output_values(
+        sequence,
+        execution.rows.output_values,
+      ),
+    },
+  }
   match provider.start_extension {
     Some(Numeric(start)) =>
       start(sequence, inputs, max_rows, max_value_bytes, execution, numeric)

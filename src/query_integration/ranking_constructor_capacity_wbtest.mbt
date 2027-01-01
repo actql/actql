@@ -305,6 +305,7 @@ test "Local Ranking chain uses complete received rows when its default startup q
         },
       }
     }
+    let writer_values = Ref(None)
     let family = @local_connector.managed_provider_with_priced_relation_inputs(
       selected => {
         @execution.generated_sequence_step_count(selected) == 1 &&
@@ -312,7 +313,10 @@ test "Local Ranking chain uses complete received rows when its default startup q
         is Some(@lower.VectorStep(_))
       },
       _ => Some(family_ceiling),
-      (_, _, _, _, _) => Err(@connector.InvalidLimits),
+      (_, _, _, _, active) => {
+        writer_values.val = Some(active.rows.output_values)
+        Err(@connector.InvalidLimits)
+      },
       (_, priced, _, received) => {
         if received is Some(2) {
           let output_nodes = priced.rows.output_values.max_nodes.to_int64()
@@ -372,10 +376,30 @@ test "Local Ranking chain uses complete received rows when its default startup q
       assert_true(full.retained_bytes > 536870912L)
       assert_true(known.capacity.retained_bytes < 536870912L)
       assert_true(known.capacity.execution_bytes < 536870912L)
-      assert_true(
-        known.prepaid_output_nodes is Some(nodes) &&
-        nodes < execution.rows.output_values.max_nodes,
+      let nodes = known.prepaid_output_nodes.unwrap()
+      let limits = execution.rows.output_values
+      assert_true(nodes < limits.max_nodes)
+      let completion = @execution.generated_task_completion_preparation(
+        sequence,
+        owner,
+        [],
+      ).unwrap()
+      let priced = @execution.bind_generated_task_completion_inputs(
+        sequence,
+        completion,
+        Some(nodes),
+      ).unwrap()
+      // A standalone provider sees the same written-node bound as a child.
+      @local_connector.start_managed_provider_with_inputs_and_execution(
+        family,
+        priced,
+        [],
+        1,
+        1024,
+        execution,
       )
+      |> ignore
+      assert_eq(writer_values.val, Some({ ..limits, max_nodes: nodes, }))
     }
     let ceiling = default.unwrap_or(full)
     assert_true(known.capacity.execution_bytes < ceiling.execution_bytes)
