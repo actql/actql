@@ -602,7 +602,7 @@ fn InstalledLocalSubmission::original_model_execution(
           yield_turn,
         )
         if evaluated is Err(ModelWork(Model(Model(UnknownCalls)))) {
-          self.model.submitted_returned_reply = Some(ready_reply())
+          self.model.retain_cancelled_model_admission(ready_reply())
         }
         evaluated.bind(outcome => {
           if outcome is ModelStateObserved(state) {

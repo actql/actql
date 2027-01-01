@@ -213,13 +213,19 @@ test "return failure preserves the original refusal and never publishes success"
 ///|
 test "an unknown Model submission needs its own returned cancellation" {
   let model = installed_local_model_ownership()
-  model.submitted_returned_reply = Some(Ok("original admission"))
   model.acknowledged_capacity_failure = true
   let unknown = Err(
     InstalledLocalRuntimeIssue::Submission(
       ModelWork(Model(Model(UnknownCalls))),
     ),
   )
+  model.retain_cancelled_model_admission(Err(PublicationUnavailable))
+  assert_true(model.submitted_returned_reply is None)
+  assert_true(
+    model.reply_after_return(unknown, None)
+    is Err(Submission(ModelWork(Model(Model(UnknownCalls))))),
+  )
+  model.retain_cancelled_model_admission(Ok("original admission"))
   assert_true(
     model.reply_after_return(unknown, None)
     is Err(Submission(ModelWork(Model(Model(UnknownCalls))))),
@@ -227,6 +233,11 @@ test "an unknown Model submission needs its own returned cancellation" {
   assert_true(
     model.reply_after_return(Err(Submission(PublicationUnavailable)), None)
     is Ok("original admission"),
+  )
+  model.submitted_returned_reply = Some(Err(PublicationUnavailable))
+  assert_true(
+    model.reply_after_return(Err(Submission(InvalidInput)), None)
+    is Err(Submission(PublicationUnavailable)),
   )
 }
 

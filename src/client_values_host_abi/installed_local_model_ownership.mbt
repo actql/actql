@@ -58,6 +58,16 @@ fn InstalledLocalModelOwnership::has_work(self : Self) -> Bool {
 }
 
 ///|
+fn InstalledLocalModelOwnership::retain_cancelled_model_admission(
+  self : Self,
+  admission : Result[String, InstalledLocalSubmissionIssue],
+) -> Unit {
+  if admission is Ok(_) {
+    self.submitted_returned_reply = Some(admission)
+  }
+}
+
+///|
 /// Release the original admission after cleanup has confirmed its stop.
 /// Unknown transport outcomes stay unknown in the Run state.
 fn InstalledLocalModelOwnership::reply_after_return(
