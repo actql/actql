@@ -219,9 +219,34 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   guard installed_local_run_ref(parsed) is Some(reference) else {
     return Err(Adoption(InvalidInput))
   }
-  let connection = match answer_origin {
-    @installed_host.AdoptedLocalCheckpointAnswer => Some(self.connection)
-    @installed_host.ConfiguredHttpsCheckpointAnswer(_, _, _) => None
+  let (connection, realization) = match answer_origin {
+    @installed_host.AdoptedLocalCheckpointAnswer => (Some(self.connection), None)
+    @installed_host.ConfiguredHttpsCheckpointAnswer(_, _, realization) =>
+      (None, Some(realization))
+  }
+  async fn project(
+    observation : @installed_host.NativeSavedRunStatusObservation,
+  ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
+    if observation
+      is (@installed_host.ReadPublishedStatus(_)
+      | @installed_host.ReadModelTerminalStatus) &&
+      self.original.select_status_store_loan(reference)
+      is StatusStoreOwnerPending &&
+      self.original.journal is Some(journal) &&
+      wait_for_saved_status_store_return(self.original, journal, reference)
+      is Err(issue) {
+      return Err(issue)
+    }
+    project_installed_status_observation(
+      self.original,
+      connection,
+      owner,
+      reference,
+      now,
+      observation,
+    )
+    .map(value => value.0)
+    .map_err(failure => failure.1)
   }
   async fn reply(
     saved : Result[
@@ -230,36 +255,17 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
     ],
   ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
     match @installed_host.native_saved_run_status_observation(saved) {
-      Ok(observation) => {
-        if observation
-          is (@installed_host.ReadPublishedStatus(_)
-          | @installed_host.ReadModelTerminalStatus) &&
-          self.original.select_status_store_loan(reference)
-          is StatusStoreOwnerPending &&
-          self.original.journal is Some(journal) &&
-          wait_for_saved_status_store_return(self.original, journal, reference)
-          is Err(issue) {
-          return Err(issue)
-        }
-        project_installed_status_observation(
-          self.original,
-          connection,
-          owner,
-          reference,
-          now,
-          observation,
-        )
-        .map(value => value.0)
-        .map_err(failure => failure.1)
-      }
+      Ok(observation) => project(observation)
       Err(issue) => Err(SavedState(issue))
     }
   }
   async fn status(
     reconcile_unobserved_start : Bool,
   ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
-    match owner.saved_status(reference, now(), reconcile_unobserved_start~) {
-      Ok(saved) => reply(saved)
+    match owner.observe_saved_model_status(
+      reference, now, realization, reconcile_unobserved_start~,
+    ) {
+      Ok((observation, _)) => project(observation)
       Err(issue) => Err(issue)
     }
   }

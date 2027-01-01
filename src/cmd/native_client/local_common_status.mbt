@@ -64,7 +64,9 @@ fn select_common_status_in_original_read(
         )
     }
     let scope = authority.run_read_scope()
-    if operation != "status" {
+    // A reobservation already has the exact authenticated reference even
+    // when the first status selected it by Run ID or Submission reference.
+    if admitted_reference is Some(_) || operation != "status" {
       let reference = match admitted_reference {
         Some(reference) => reference
         None => json_file(input_root, required(child, "ref-file"), 8192L)
@@ -282,15 +284,14 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
               value
             }
           }
-          ignore(
-            self.complete_observed_model(
-              configuration, original, input_root, operation, child,
-            ),
+          let observed = self.complete_observed_model(
+            configuration, original, input_root, operation, child,
           )
+          selected.val = Some(observed)
           let (sample, _) = self.common_status_sample(
             configuration,
             runtime,
-            original,
+            observed,
             by_reference=local_status_uses_reference_files(child),
           )
           sample
@@ -309,11 +310,12 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
         },
       )
     } else {
-      let selected = select()
-      ignore(
-        self.complete_observed_model(
-          configuration, selected, input_root, operation, child,
-        ),
+      let selected = self.complete_observed_model(
+        configuration,
+        select(),
+        input_root,
+        operation,
+        child,
       )
       let (sample, control) = self.common_status_sample(
         configuration,

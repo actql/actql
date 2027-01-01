@@ -201,6 +201,21 @@ fn NativeLocalJournalCapture::unpublished_initial_model(
 }
 
 ///|
+/// Reobserve the selected original only after acknowledged Model completion.
+/// The reader observes the same Run through its own current authorization.
+pub fn[T, Issue] reobserve_after_model_completion(
+  first : Result[T, Issue],
+  completed : Result[Bool, Issue],
+  read : () -> Result[T, Issue],
+) -> Result[T, Issue] {
+  match completed {
+    Ok(true) => read()
+    Ok(false) => first
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 /// A Run observation can only select an existing initial Model scope. The
 /// writer must independently admit publication and verify the complete
 /// inventory in its own Store before it can use any saved response.

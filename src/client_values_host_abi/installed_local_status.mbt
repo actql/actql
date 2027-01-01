@@ -479,16 +479,40 @@ async fn read_installed_status_step(
 }
 
 ///|
-fn[T, Issue] status_after_model_completion(
-  first : Result[T, Issue],
-  completed : Result[Bool, Issue],
-  read : () -> Result[T, Issue],
-) -> Result[T, Issue] {
-  match completed {
-    Ok(true) => read()
-    Ok(false) => first
-    Err(issue) => Err(issue)
+async fn InstalledPublicationStatusOwner::observe_saved_model_status(
+  self : Self,
+  reference : InstalledLocalRunRef,
+  now : () -> Double,
+  realization : String?,
+  reconcile_unobserved_start~ : Bool = false,
+) -> Result[
+  (
+    @installed_host.NativeSavedRunStatusObservation,
+    @installed_host.NativeClientOriginalRunSelection?,
+  ),
+  InstalledLocalRuntimeIssue,
+] noraise {
+  let read = () => {
+    let selected = Ref(None)
+    self
+    .saved_status(
+      reference,
+      now(),
+      reconcile_unobserved_start~,
+      observe_selection=Some(run => selected.val = Some(run)),
+    )
+    .bind(saved => {
+      @installed_host.native_saved_run_status_observation(saved)
+      .map(observation => (observation, selected.val))
+      .map_err(issue => SavedState(issue))
+    })
   }
+  let first = read()
+  guard first is Ok((@installed_host.RetainedStatus(_), Some(original))) else {
+    return first
+  }
+  let completed = self.complete_observed_model(original, realization)
+  @installed_host.reobserve_after_model_completion(first, completed, read)
 }
 
 ///|
@@ -500,33 +524,8 @@ async fn observe_installed_original_status(
   now : () -> Double,
   realization~ : String? = None,
 ) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
-  let selected = Ref(None)
-  let read = () => {
-    let at = now()
-    owner
-    .saved_status(
-      reference,
-      at,
-      observe_selection=Some(run => selected.val = Some(run)),
-    )
-    .bind(saved => {
-      @installed_host.native_saved_run_status_observation(saved).map_err(issue => {
-        SavedState(issue)
-      })
-    })
-  }
-  let first = read()
-  let observation = if first is Ok(@installed_host.RetainedStatus(_)) &&
-    selected.val is Some(run) {
-    status_after_model_completion(
-      first,
-      owner.complete_observed_model(run, realization),
-      read,
-    )
-  } else {
-    first
-  }
-  let observation = match observation {
+  let observation = owner.observe_saved_model_status(reference, now, realization)
+  let (observation, selected) = match observation {
     Ok(value) => value
     Err(SavedState(Unavailable) as issue) =>
       return Err(("journal_selection", issue))
@@ -541,7 +540,7 @@ async fn observe_installed_original_status(
         original,
         reference,
         fact,
-        selected.val.bind(run => run.selected_rows()),
+        selected.bind(run => run.selected_rows()),
       )
     }
     wire

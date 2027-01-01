@@ -68,19 +68,22 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
         child,
         settled_only=true,
       )
-      guard command == "attach" && result is Some(_) else {
-        return Ok(selected)
-      }
-      // Reauthorize the admitted reference before returning this Read and
-      // its writer. Never reopen the caller's file to select the new revision.
-      select_common_status_in_original_read(
-        capture,
-        configuration,
-        input_root,
-        command,
-        child,
-        failure,
-        admitted_reference=Some(selected.reference),
+      @local_host.reobserve_after_model_completion(
+        Ok(selected),
+        Ok(result is Some(_)),
+        () => {
+          // Reauthorize the admitted reference before returning its writer.
+          // Do not reopen the caller's file to select the new revision.
+          select_common_status_in_original_read(
+            capture,
+            configuration,
+            input_root,
+            command,
+            child,
+            failure,
+            admitted_reference=Some(selected.reference),
+          )
+        },
       )
     },
     (_, completed) => completed,

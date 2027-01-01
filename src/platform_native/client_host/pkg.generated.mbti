@@ -629,6 +629,8 @@ pub fn read_native_local_packaged_product_reply(NativeLocalPackagedRuntime) -> N
 
 pub fn registered_sdk_secret_limit(String, String, Double?) -> Int32?
 
+pub fn[T, Issue] reobserve_after_model_completion(Result[T, Issue], Result[Bool, Issue], () -> Result[T, Issue]) -> Result[T, Issue]
+
 pub fn report_native_local_effect_proposal_issue(Result[Unit, NativeLocalEffectProposalIssue], (NativeLocalEffectProposalIssue) -> Unit) -> Bool
 
 pub fn retained_cancellation_reply(NativeRetainedCancellationRequest, @run_publication_host.ClientCancellationIdentity, Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue]) -> Result[String, NativeLocalAdoptionIssue]

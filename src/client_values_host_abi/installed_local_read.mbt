@@ -136,16 +136,14 @@ async fn attach_installed_original(
         observe_revision=value => revision.val = value,
       )
     }
-    let (selected, durability) = match select() {
+    let first = match select() {
       Ok(value) => value
       Err(issue) => return Err(denied(issue))
     }
-    match owner.complete_observed_model(selected, realization) {
-      Ok(true) => if select() is Err(issue) { return Err(denied(issue)) }
-      Ok(false) => ()
-      Err(issue) => return Err(denied(issue))
-    }
-    reference.attach_reply(revision.val, durability).map_err(denied)
+    let completed = owner.complete_observed_model(first.0, realization)
+    @installed_host.reobserve_after_model_completion(Ok(first), completed, select)
+    .bind(value => reference.attach_reply(revision.val, value.1))
+    .map_err(denied)
   })
 }
 
