@@ -678,6 +678,8 @@ pub fn client_check_environment_wrapper_construction_extent(Bool) -> @check_envi
 
 pub fn client_check_retained_run_plan_limits(ClientRunObservationPlan, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[Unit, ClientStoredRunPlanIssue]
 
+pub fn client_checked_source_publication_policy_available(@program_check.CheckedProgram) -> Bool
+
 pub fn client_checkpoint_installation_resume_binding(ClientCheckpointInstallationBinding) -> @checkpoint_runtime.ResumeBinding?
 
 pub fn client_checkpoint_journal_companion_row_body(ClientCheckpointJournalRecord, progress? : ClientEffectLedgerProgress?) -> Result[String, ClientCheckpointJournalIssue]

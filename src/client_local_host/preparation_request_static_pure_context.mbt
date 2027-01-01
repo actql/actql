@@ -241,6 +241,11 @@ fn[I, T] with_request_static_pure_view(
   if bytes < 1 || nodes < 1 || depth < 1 || max_work < 1 {
     return Err(Preparation(Policy))
   }
+  if !@publication_host.client_checked_source_publication_policy_available(
+      @strategy.graph_program(@publication_host.prepared_client_graph(prepared)),
+    ) {
+    return Err(Preparation(CheckedPlanUnsupported))
+  }
   owner.phase = Selecting
   let original_current = () => {
     owner.phase == Selecting &&

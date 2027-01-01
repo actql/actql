@@ -6961,8 +6961,10 @@ async function runPhase() {
       ? 'model-send-cancellation' : 'project-model-approval'})));
     return;
   }
-  if (phase === 'protected-lookup-submit') {
-    const check = protectedLookupCheck(await client.check(original, {kind: 'text', format, scope: 'bound_input'}));
+  if (phase === 'protected-lookup-submit' || phase === 'result-policy-submit') {
+    const checked = await client.check(original, {kind: format ? 'text' : 'program', format, scope: 'bound_input'});
+    const check = phase === 'protected-lookup-submit' ? protectedLookupCheck(checked) : checked.report.runnable;
+    if (phase === 'result-policy-submit') requireAdoptedModelCheck(checked, journal, false);
     assertNoAdoptedModelRun(journal);
     const submissionRef = client.newSubmission({nonce: document});
     await writeFile(document + '.submission.json', JSON.stringify(submissionRef), {flag: 'wx'});
@@ -7960,6 +7962,17 @@ function selectedSiblingModelProgram(selected: keyof typeof selectedSiblingValue
         step.serialize ? {...step, serialize: {...step.serialize, fields: ['id', 'outcome']}} : step)],
     }],
   };
+}
+
+// The temporary adoption probe needs an existing policy covering both Sources.
+function coveringSiblingPolicyProbe(selected: keyof typeof selectedSiblingValues) {
+  const original = selectedSiblingModelProgram(selected);
+  const [seed, consumer] = original.stages;
+  const fields = ['id', 'text'];
+  return {...original, stages: [{...seed,
+    steps: [...seed.steps, {from: 'events_projection', append: {with: 'labels_projection'}, as: 'both'}],
+    results: {...seed.results, both: {from: 'both', fields}},
+  }, {...consumer, inputs: {chosen: {result: {stage: 'seed', result: 'both'}}}}]};
 }
 
 function repeatedSourceResultModelProgram() {
@@ -8994,7 +9007,6 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const settlementInputs = new Set<string>();
   const expectedSettlementInputs = settlementCutPaths.flatMap(path => [path, path + ':second']);
   const expectedContent = independentLookup ? independentLookupRows.map(canonicalText).join('\n') + '\n'
-    : sibling ? canonicalText({id: selectedSiblingValues[sibling], outcome: 'ok'}) + '\n'
     : engineResultContent(acceptance);
   const sourceEvidenceCount = acceptance?.sourceAfterInfer ? 2 : 1;
   const expectedContentCid = 'sha256:' + createHash('sha256').update(expectedContent).digest('hex');
@@ -9118,7 +9130,6 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : variant === 'unused-declared' ? 'declared' : sdkOpen || signed64 ? 'csv-file-store' : variant;
         const before = modelSends;
         modelInput = repeatedSourceResult ? 'first/first/first/first'
-          : sibling ? selectedSiblingValues[sibling]
           : twoDirectLookup ? 'label-for-first' : variant === 'values-file-store' ? 'alpha' : 'first';
         const csvSuffix = typeof csvVariant === 'number' ? `-text-${csvVariant}x`
           : csvVariant === 'structure' ? '-structure' : '';
@@ -9233,7 +9244,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : canonicalText(adoptedDirectModelProgram);
         const policyInput = project + '.policy-program.json';
         const storeReview = entry === 'cli' ? 'initial-local' : 'external-signature';
-        await writeFile(policyInput, canonicalText({file: basename(program), format, source,
+        const policySource = sibling ? canonicalText(coveringSiblingPolicyProbe(sibling)) : source;
+        await writeFile(policyInput, canonicalText({file: basename(program), format, source: policySource,
           ...(signedStore || acceptance || sharedPureLookup || independentLookup || sibling ? {fixture: {
             modelItems: expectedModelSends, ...(signedStore || acceptance && store ? {storeReview} : {}),
             ...(lookupAuthority === undefined ? {} : {lookupAuthority: {
@@ -9260,6 +9272,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const runtime = await realpath(runtimeArguments[0] ?? join(localNode, '_build/local-runtime'));
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
           sources, runtime, csv && !filteredCsv ? '--eight-row-source' : '--match-model-policy', policyInput], {cwd: consumer, env, timeout: 30000});
+        if (sibling) await writeFile(program, source);
         const observeStoreReview = acceptance && !engineStopped && signedStore ? observeEffectRetirement(project) : undefined;
         if (twoRowSource) assert.deepEqual((await readdir(join(project, 'data'))).sort(), ['events.csv', 'first']);
         if (filteredCsv) {
@@ -9323,21 +9336,6 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert(original && deferred, 'The two states must belong to their authored Direct Source occurrences');
           return {progress, original, deferred, revision};
         };
-        const selectedSiblingProgress = (runId: string) => {
-          const {run, revision} = retainedRun(runId);
-          assert(typeof run.source_progress === 'string');
-          const progress: unknown[][] = JSON.parse(run.source_progress);
-          assert(Array.isArray(progress) && progress.length === 2 && progress.every(Array.isArray));
-          const bySource = [0, 1].map(slot => {
-            const matches = progress.filter(row => row[0] === 0 && row[1] === slot && row[2] === null);
-            assert.equal(matches.length, 1, 'Each authored Source must have its own received occurrence');
-            assert(assertSourceReceived(matches[0]) <= revision);
-            return matches[0];
-          });
-          assert.notEqual(bySource[0][4], bySource[1][4]);
-          return bySource;
-        };
-        let siblingBeforeApproval: ReturnType<typeof selectedSiblingProgress> | undefined;
         let repeatedSourceReceipt: unknown[] | undefined;
         let repeatedSourceAtPublication: unknown[] | undefined;
         const singleSourceReceipt = (runId: string) => {
@@ -9363,13 +9361,6 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               report.push({projectModelApprovalWaiting: name, predicateBytes,
                 savedMaterialBytes, modelSends: modelSends - before});
             } finally {db.close();}
-          }
-          if (sibling) {
-            assert.equal(modelSends, before);
-            assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
-            assert(!storeEvidence().some(([namespace]) => namespace === 'public_index'));
-            siblingBeforeApproval = selectedSiblingProgress(runId);
-            await rename(join(project, 'data/labels.csv'), join(project, 'held-labels'));
           }
           if (repeatedSourceResult) {
             assert.equal(modelSends, before);
@@ -9551,6 +9542,57 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             settlementFixture: new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href}) : ''];
         const sdk = (phase: string, document: string, checkpoint = '') =>
           invoke(sdkArguments(phase, document, checkpoint), consumer, acceptance?.internalResult ? 600000 : 30000);
+        if (sibling) {
+          const original = basename(program);
+          const selector = original + '.submission.json';
+          const input = ['--format', format, '--program-file', original, '--json'];
+          const problem = {code: 'ClientProgramUnsupported', classification: 'implementation_limit'};
+          const beforeStore = storeEvidence();
+          let firstPid: number;
+          let coldPid: number;
+          if (entry === 'cli') {
+            const check = await native('check', ...input);
+            requireAdoptedModelCheck(check.value, journal, false);
+            const reference = (await native('new-submission', '--request-id', original)).value;
+            await writeFile(join(project, selector), canonicalText(reference), {flag: 'wx'});
+            const submitted = execFileAsync(process.execPath, [cli, ...nativeArguments(
+              'run', ...input, '--submission-ref-file', selector, '--operation-attempt-id', original,
+            )], {cwd: project, env, timeout: 90000});
+            await assert.rejects(submitted, (error: {code: number; stdout: string; stderr: string}) => {
+              assert.equal(error.code, 1);
+              assert.equal(error.stdout, '');
+              const lines = error.stderr.trim().split('\n').filter(line => !line.startsWith('ACTQL_PROFILE '));
+              assert.equal(JSON.parse(lines.join('\n')).code, problem.code);
+              return true;
+            });
+            assert(submitted.child.pid);
+            firstPid = submitted.child.pid;
+            const cold = await native('lookup-submission', '--submission-ref-file', selector);
+            coldPid = cold.pid;
+            assert.deepEqual(cold.value.submissionRef, reference);
+            assert.equal(cold.value.phase, 'not_accepted');
+            assert.equal(cold.value.admission, undefined);
+            assert.deepEqual(cold.value.problem, problem);
+          } else {
+            const first = await sdk('result-policy-submit', original);
+            const cold = await sdk('protected-lookup-cold', selector);
+            firstPid = first.pid;
+            coldPid = cold.pid;
+            assert.deepEqual(first.value.outcome, cold.value.outcome);
+            assert.equal(cold.value.outcome.admission, undefined);
+            assert.deepEqual(cold.value.outcome.problem, problem);
+            assert.equal(first.value.physicalStarts, 0);
+            assert.equal(cold.value.physicalStarts, 0);
+          }
+          assert.notEqual(firstPid, coldPid);
+          assertNoAdoptedModelRun(journal);
+          assert.deepEqual(storeEvidence(), beforeStore);
+          assert.equal(modelSends, before);
+          assert.equal(restGets, 0);
+          report.push({case: 'selected-sibling-result', sourceSha, selectedSource: sibling,
+            entry, firstPid, coldPid, outcome: {kind: 'not_accepted', problem}, modelSends: 0});
+          continue;
+        }
         if (lookupAuthority?.denied) {
           const contentName = declared ? 'drive.contents' : 'local.contents';
           const missingProgram = join(project, 'absent.' + format);
@@ -10700,8 +10742,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
         }
         const terminalSourceRetirement = deferredSourceStage === undefined ? undefined : assertSourceRetired(runId);
-        const beforeColdStore = signedStore || acceptance || lookupResult || independentLookup || sibling ||
-          repeatedSourceResult ? storeEvidence() : undefined;
+        const beforeColdStore = signedStore || acceptance || lookupResult || independentLookup || repeatedSourceResult ? storeEvidence() : undefined;
         if (repeatedSourceResult) {
           assert(repeatedSourceReceipt && beforeColdStore);
           repeatedSourceAtPublication = singleSourceReceipt(runId);
@@ -10710,13 +10751,6 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert.deepEqual(repeatedSourceAtPublication, repeatedSourceReceipt);
           }
           assert.deepEqual(modelWork(), {entries: 1, settlements: 1});
-          assert.equal(beforeColdStore.filter(([namespace]) => namespace === 'public_index').length, 1);
-          await checkUnwritten();
-        }
-        if (sibling) {
-          assert(beforeColdStore && siblingBeforeApproval);
-          assert.deepEqual(modelWork(), {entries: 1, settlements: 1});
-          assert.deepEqual(selectedSiblingProgress(runId), siblingBeforeApproval);
           assert.equal(beforeColdStore.filter(([namespace]) => namespace === 'public_index').length, 1);
           await checkUnwritten();
         }
@@ -10787,11 +10821,6 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         if (beforeColdStore) assert.deepEqual(storeEvidence(), beforeColdStore);
         if (terminalSourceRetirement) {
           assert.deepEqual(sourceRetirement(runId), terminalSourceRetirement);
-        }
-        if (sibling) {
-          assert.deepEqual(selectedSiblingProgress(runId), siblingBeforeApproval);
-          assert.equal(modelSends - before, 1);
-          assert.equal(restGets, 0);
         }
         if (repeatedSourceAtPublication) assert.deepEqual(singleSourceReceipt(runId), repeatedSourceAtPublication);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
@@ -10914,9 +10943,6 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           ...(planPid === undefined ? {} : {planPid}),
           ...(repeatedSourceResult ? {case: 'repeated-source-result', sourceSha, originalSource: repeatedSourceReceipt,
             publicationSource: repeatedSourceAtPublication, resultCid: expectedContentCid,
-            modelEntries: 1, settlements: 1, publications: 1, additionalAcquisitions: 0} : {}),
-          ...(sibling ? {case: 'selected-sibling-result', sourceSha, selectedSource: sibling,
-            originalSources: siblingBeforeApproval, resultCid: expectedContentCid,
             modelEntries: 1, settlements: 1, publications: 1, additionalAcquisitions: 0} : {}),
         };
         report.push(verified);

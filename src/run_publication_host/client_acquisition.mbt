@@ -343,43 +343,67 @@ pub fn prepared_client_publication_data_policy_cid(
 ) -> String? {
   let graph = value.graph
   let program = @strategy.graph_program(graph)
-  let count = @strategy.graph_result_count(graph)
-  if count == 0 {
-    return None
+  select_client_publication_data_policy(
+    program,
+    @strategy.graph_result_count(graph),
+    result => {
+      guard @strategy.graph_result_task(graph, result) is Some(task) &&
+        @strategy.graph_task_unit_index(graph, task) is Some(unit) &&
+        @strategy.graph_result_occurrence(graph, result) is Some(occurrence) &&
+        @strategy.graph_task_owner(graph, task) is Some(owner) &&
+        physical_equal(
+          @execution.managed_result_occurrence_owner(occurrence),
+          owner,
+        ) else {
+        return None
+      }
+      Some((unit, @execution.managed_result_occurrence_port(occurrence)))
+    },
+  )
+}
+
+///|
+/// Bound Check can decide whether the original exports have a covering Source
+/// policy before allocating physical Tasks. Publication still binds each
+/// physical Result occurrence to its nominal owner.
+pub fn client_checked_source_publication_policy_available(
+  program : @checked.CheckedProgram,
+) -> Bool {
+  if @checked.checked_program_has_effects(program) ||
+    @checked.source_execution_count(program) == 0 {
+    return true
   }
+  let incoming = @context.incoming_links_requirements(
+    @context.program_incoming_gates_owner(@checked.incoming_gates(program)),
+  )
+  let wiring = @context.program_incoming_wiring(incoming)
+  let count = @stage_results.export_count(wiring)
+  if count == 0 {
+    return true
+  }
+  select_client_publication_data_policy(program, count, index => {
+    @stage_results.export_at(wiring, index).map(exported => {
+      let unit = @stage_parameters.stage_index(
+        @stage_results.stage_port_source(@stage_results.export_stage(exported)),
+      )
+      (unit, @stage_results.export_port(exported))
+    })
+  })
+  is Some(_)
+}
+
+///|
+fn select_client_publication_data_policy(
+  program : @checked.CheckedProgram,
+  count : Int32,
+  exported_port : (Int32) -> (Int32, @results.ResultPort)?,
+) -> String? {
   let policies : Array[@checked.PublicationSourcePolicy] = []
   for result in 0..<count {
-    guard @strategy.graph_result_task(graph, result) is Some(task) &&
-      @strategy.graph_task_unit_index(graph, task) is Some(unit) &&
-      @strategy.graph_result_occurrence(graph, result) is Some(occurrence) &&
-      @strategy.graph_task_owner(graph, task) is Some(owner) &&
-      physical_equal(
-        @execution.managed_result_occurrence_owner(occurrence),
-        owner,
-      ) &&
-      @checked.unit_publication_count(program, unit) is Some(publications) else {
+    guard exported_port(result) is Some((unit, port)) &&
+      client_checked_result_source_policy(program, unit, port) is Some(policy) else {
       return None
     }
-    let port = @execution.managed_result_occurrence_port(occurrence)
-    let mut found : @checked.PublicationSourcePolicy? = None
-    for index in 0..<publications {
-      let publication = @checked.unit_publication_at(program, unit, index).unwrap()
-      let resolution = @context.publication_row_limit_result(
-        @checked.publication_selection(publication),
-      )
-      if resolution.stage == unit &&
-        physical_equal(resolution.port, port) &&
-        physical_equal(
-          @results.port_result(resolution.port),
-          @results.port_result(port),
-        ) {
-        if found is Some(_) {
-          return None
-        }
-        found = @checked.publication_source_policy(publication)
-      }
-    }
-    guard found is Some(policy) else { return None }
     policies.push(policy)
   }
   let mut selected : @checked.PublicationSourcePolicy? = None
@@ -396,6 +420,36 @@ pub fn prepared_client_publication_data_policy_cid(
     }
   }
   selected.map(policy => policy.cid)
+}
+
+///|
+fn client_checked_result_source_policy(
+  program : @checked.CheckedProgram,
+  unit : Int32,
+  port : @results.ResultPort,
+) -> @checked.PublicationSourcePolicy? {
+  guard @checked.unit_publication_count(program, unit) is Some(publications) else {
+    return None
+  }
+  let mut found : @checked.PublicationSourcePolicy? = None
+  for index in 0..<publications {
+    let publication = @checked.unit_publication_at(program, unit, index).unwrap()
+    let resolution = @context.publication_row_limit_result(
+      @checked.publication_selection(publication),
+    )
+    if resolution.stage == unit &&
+      physical_equal(resolution.port, port) &&
+      physical_equal(
+        @results.port_result(resolution.port),
+        @results.port_result(port),
+      ) {
+      if found is Some(_) {
+        return None
+      }
+      found = @checked.publication_source_policy(publication)
+    }
+  }
+  found
 }
 
 ///|

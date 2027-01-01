@@ -25,6 +25,7 @@ test "mixed Result policies select the existing complete policy independent of r
       prepared_client_publication_data_policy_cid(prepared),
       Some(complete.cid),
     )
+    assert_true(client_checked_source_publication_policy_available(program))
     let bodies = prepared_client_publication_policy_bodies(
       prepared, 100000, 10000, 100,
     ).unwrap()
@@ -40,6 +41,11 @@ test "mixed Result policies without an existing complete representative stay ref
     ),
   )
   assert_eq(prepared_client_publication_data_policy_cid(prepared), None)
+  assert_false(
+    client_checked_source_publication_policy_available(
+      @strategy.graph_program(prepared.graph),
+    ),
+  )
 }
 
 ///|

@@ -202,6 +202,7 @@ pub fn client_program_project_original_check_outcome(
       @checked.Checked(checked) => {
         runtime_available = source_runtime_available &&
           @host.client_program_model_runtime_available(checked, model_installed) &&
+          @host.client_checked_source_publication_policy_available(checked) &&
           !@host.client_program_requires_staged_direct_sources(checked)
         Report
       }

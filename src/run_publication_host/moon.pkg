@@ -62,6 +62,7 @@ import {
   "actql/actql/graph_contract",
   "actql/actql/relation_results" @results,
   "actql/actql/stage_results",
+  "actql/actql/stage_parameters",
   "actql/actql/check_environment" @environment,
   "actql/actql/numeric_reduction" @numeric,
   "actql/actql/order_key" @order,
