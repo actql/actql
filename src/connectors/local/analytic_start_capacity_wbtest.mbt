@@ -64,3 +64,68 @@ test "borrowed analytic chain keeps metered retention and all staged Text within
   )
   @connector.close_capability_registry(registry)
 }
+
+///|
+test "Local row constructors meter output independently of their bounded quote" {
+  let (analytic, _, _) = chain_lifetime_fixture(
+    (
+      #|[{"from":"source","analytic":{"partition_by":[],"order_by":[{"id":"asc"}],"functions":{"n":{"fn":"row_number"}}},"as":"numbered"},{"from":"numbered","select":["id","n"]},{"sort":[{"id":"asc"}]}]
+    ),
+  )
+  let (group, _, _) = chain_lifetime_fixture(
+    (
+      #|[{"from":"source","group":{"by":["id"],"aggregates":{"n":{"fn":"count"}}},"as":"grouped"},{"from":"grouped","sort":[{"id":"asc"}]}]
+    ),
+  )
+  let (distinct, _, _) = chain_lifetime_fixture(
+    (
+      #|[{"from":"source","distinct":["id"],"as":"unique"},{"from":"unique","sort":[{"id":"asc"}]}]
+    ),
+  )
+  let (join, _, _) = borrowed_join_fixture(2, true)
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let limits = chain_lifetime_limits()
+  let measurement = chain_lifetime_measurement()
+  let sequences = [analytic, group, distinct, join]
+  let installed = prepare_local_compute_module(
+    registry, registration, sequences, limits, measurement, 100000, 4,
+  ).unwrap()
+  let external_capacity = @execution.execution_capacity(10000L, 20000L).unwrap()
+  let external = managed_provider_with_inputs(
+    _ => true,
+    _ => Some(external_capacity),
+    (_, _, _, _, _) => Err(@connector.InvalidLimits),
+    bounded_relation_capacity=Some((_, _, _, _) => {
+      @execution.execution_capacity(100L, 200L)
+    }),
+  )
+  let injected = prepare_local_compute_module(
+    registry,
+    registration,
+    sequences,
+    limits,
+    measurement,
+    100000,
+    4,
+    managed_providers=[external],
+  ).unwrap()
+  for slot, sequence in sequences {
+    let full = local_module_capacity_for_sequence(installed, slot, sequence).unwrap()
+    let startup = local_module_managed_start_capacity(installed, slot, sequence).unwrap().0
+    assert_true(startup.retained_bytes < full.retained_bytes)
+    assert_true(startup.execution_bytes <= full.execution_bytes)
+    assert_true(
+      local_module_managed_start_capacity(injected, slot, sequence) is None,
+    )
+    assert_eq(
+      local_module_capacity_for_sequence(injected, slot, sequence).unwrap().retained_bytes,
+      external_capacity.retained_bytes,
+    )
+  }
+  @connector.close_capability_registry(registry)
+}

@@ -6,8 +6,8 @@ fn chain_lifetime_child_capacity(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> @execution.ExecutionCapacity {
-  let provider = bounded_relation_step_provider(selected, limits, measurement, family=[]).unwrap()
-  managed_provider_capacity(provider, selected).unwrap()
+  let child = bounded_relation_step_provider(selected, limits, measurement, family=[]).unwrap()
+  managed_provider_capacity(child.provider, selected).unwrap()
 }
 
 ///|

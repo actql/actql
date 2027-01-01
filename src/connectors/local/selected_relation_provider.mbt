@@ -192,6 +192,18 @@ fn selected_binding_rows_execution(
 }
 
 ///|
+priv enum LocalRelationStepFunding {
+  MeterBeforeRow
+  PrepayFamilyOutput
+}
+
+///|
+priv struct LocalRelationStepProvider {
+  provider : ManagedProvider
+  funding : LocalRelationStepFunding
+}
+
+///|
 /// A selected step keeps the same typed owner and operation input as the
 /// original sequence. Only already bounded Relation providers may join a
 /// multi-step chain.
@@ -200,7 +212,7 @@ fn bounded_relation_step_provider(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   family~ : Array[ManagedProvider] = [],
-) -> ManagedProvider? {
+) -> LocalRelationStepProvider? {
   // Only these Relation-valued family operations use this row-chain owner.
   // A Carrier constructor is not a private Relation output.
   let family_step = match @execution.generated_sequence_step_at(selected, 0) {
@@ -233,7 +245,7 @@ fn bounded_relation_step_provider(
     }
     for provider in family {
       if managed_provider_accepts(provider, selected) {
-        return Some(provider)
+        return Some({ provider, funding: PrepayFamilyOutput, })
       }
     }
     return None
@@ -253,7 +265,7 @@ fn bounded_relation_step_provider(
       values_provider(execution, measurement),
     ] {
     if managed_provider_accepts(provider, selected) {
-      return Some(provider)
+      return Some({ provider, funding: MeterBeforeRow, })
     }
   }
   None
@@ -272,7 +284,7 @@ fn start_bounded_relation_step(
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
   guard remaining_work > 0 &&
     bounded_relation_step_provider(selected, execution, measurement, family~)
-    is Some(provider) else {
+    is Some(child) else {
     return Err(@connector.Execution(@execution.InputSet))
   }
   let limited : @execution.SequenceExecutionLimits = {
@@ -281,7 +293,7 @@ fn start_bounded_relation_step(
     max_frames: execution.max_frames,
   }
   start_managed_provider_with_inputs_and_execution(
-    provider,
+    child.provider,
     selected,
     inputs,
     execution.rows.max_rows,
@@ -370,9 +382,12 @@ fn relation_chain_reclaimed_prefix(
           @execution.select_generated_sequence_step(sequence, step)
           is Some(selected) &&
           bounded_relation_step_provider(selected, limits, measurement, family~)
-          is Some(provider) &&
+          is Some(child) &&
           managed_provider_bounded_relation_capacity(
-            provider, selected, limits, measurement,
+            child.provider,
+            selected,
+            limits,
+            measurement,
           )
           is Some(_) else {
           return index
@@ -441,9 +456,10 @@ fn bounded_relation_chain_capacity(
       @execution.select_generated_sequence_step(sequence, step)
       is Some(selected) &&
       bounded_relation_step_provider(selected, limits, measurement, family~)
-      is Some(provider) else {
+      is Some(receiving) else {
       return None
     }
+    let provider = receiving.provider
     let bounded = managed_provider_relation_quote(
       provider,
       selected,

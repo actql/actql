@@ -93,11 +93,12 @@ pub fn local_module_provider_field_inventory(
 // each result is a two-word capacity record and its Some (2H/1R/2W).
 // The Relation and Group candidates each add a Numeric start header and
 // reference to the original four headers and thirteen references.
+// The selected child carries its original provider and output funding tag.
 // Runtime row chains reserve this transient peak once, not once per child.
 let local_provider_selection_recipe_field_bytes : Int64 = @execution.preparation_representation_cost({
-    record_headers: 6L,
-    reference_slots: 15L,
-    scalar_words: 4L,
+    record_headers: 7L,
+    reference_slots: 16L,
+    scalar_words: 5L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   },
@@ -553,7 +554,7 @@ fn local_module_default_output_start_capacity(
   let mut pending_scratch = 0L
   let mut fixed = 0L
   let mut coheld_prefix_peak = 0L
-  let mut bounded_family_chain = false
+  let mut prepays_family_output = false
   for index in 0..<count {
     guard @execution.generated_sequence_step_index_at(sequence, index)
       is Some(step) &&
@@ -565,22 +566,20 @@ fn local_module_default_output_start_capacity(
         installed.measurement,
         family=installed.managed_providers,
       )
-      is Some(provider) else {
+      is Some(receiving) else {
       return None
     }
+    let provider = receiving.provider
     let bounded = managed_provider_bounded_relation_capacity(
       provider,
       selected,
       installed.execution,
       installed.measurement,
     )
-    if bounded is Some(_) {
-      bounded_family_chain = true
-    } else if installed.managed_providers.any(original => {
-        physical_equal(original, provider)
-      }) {
-      // An injected child without a bounded quote owns its entire recipe.
-      return None
+    // An injected child without a bounded quote owns its entire recipe.
+    if receiving.funding is PrepayFamilyOutput {
+      guard bounded is Some(_) else { return None }
+      prepays_family_output = true
     }
     let child = match bounded {
       Some(value) => value
@@ -593,9 +592,10 @@ fn local_module_default_output_start_capacity(
     // A literal Values child may already quote less DATA than the general
     // output allowance. Preserve its WHOLE original recipe; subtract no
     // hypothetical maximum from its fixed metadata or real input storage.
-    let deferred_data = match
-      @execution.generated_sequence_step_at(sequence, index) {
-      Some(@lower.ValuesStep(_)) => {
+    let deferred_data = match receiving.funding {
+      PrepayFamilyOutput => 0L
+      MeterBeforeRow if @execution.generated_sequence_step_at(sequence, index)
+        is Some(@lower.ValuesStep(_)) => {
         let prepared = @lower.bound_preparation(
           @execution.generated_sequence_owner(sequence),
         )
@@ -610,9 +610,7 @@ fn local_module_default_output_start_capacity(
           _ => data
         }
       }
-      // A bounded family receipt retains its whole output holding. It has
-      // no before-commit DATA attachment; do not subtract a policy maximum.
-      _ => if bounded is Some(_) { 0L } else { data }
+      MeterBeforeRow => data
     }
     guard child.retained_bytes >= deferred_data &&
       child.execution_bytes >= deferred_data &&
@@ -690,7 +688,7 @@ fn local_module_default_output_start_capacity(
     total <= full.execution_bytes else {
     return None
   }
-  let retained = if !bounded_family_chain && full.retained_bytes >= data {
+  let retained = if !prepays_family_output && full.retained_bytes >= data {
     let prepaid = full.retained_bytes - data
     if count > 1 {
       // The reclaimed built-in chain retains the quoted child completions
