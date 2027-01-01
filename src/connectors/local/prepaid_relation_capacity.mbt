@@ -54,11 +54,7 @@ pub fn[T] local_module_prepaid_capacity(
         .map(nodes => Int64::min(input.max_nodes.to_int64(), nodes).to_int())
         .unwrap_or(input.max_nodes),
       },
-      output_values: {
-        ..output,
-        max_nodes: Int64::min(output.max_nodes.to_int64(), demand.nodes).to_int(),
-        max_text_bytes: demand.text_bytes,
-      },
+      output_values: local_prepaid_output_values(output, demand),
     },
   }
   let priced_measurement = {
@@ -100,6 +96,18 @@ pub fn[T] local_module_prepaid_capacity(
     return Some(full)
   }
   Some(bound)
+}
+
+///|
+fn local_prepaid_output_values(
+  limits : @execution.ValueLimits,
+  demand : LocalPrepaidRelationDemand,
+) -> @execution.ValueLimits {
+  {
+    ..limits,
+    max_nodes: Int64::min(limits.max_nodes.to_int64(), demand.nodes).to_int(),
+    max_text_bytes: demand.text_bytes,
+  }
 }
 
 ///|

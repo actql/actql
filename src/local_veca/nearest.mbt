@@ -1441,8 +1441,8 @@ fn start_nearest_producers(
     return Err(NearestWorkLimit)
   }
   let output = match
-    @execution.prepare_admitted_output(
-      owner,
+    @execution.prepare_admitted_completion_output(
+      preparation,
       @pipeline.Step(step),
       max_rows,
       limits,

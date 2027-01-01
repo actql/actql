@@ -347,18 +347,23 @@ test "captured row roots price matching inputs and proven expansion" {
         @execution.ordinary_relation_input_binding(read),
       ]).unwrap()
     }
-    let (priced, slots) = price(read)
-    assert_eq(slots, original.1)
-    assert_eq(priced.retained_bytes, original.0.retained_bytes)
-    assert_true(priced.execution_bytes < original.0.execution_bytes)
-    assert_eq(price(other).0.execution_bytes, original.0.execution_bytes)
+    let priced = price(read)
+    assert_eq(priced.operation_entries, original.operation_entries)
+    assert_eq(priced.capacity.retained_bytes, original.capacity.retained_bytes)
+    assert_true(
+      priced.capacity.execution_bytes < original.capacity.execution_bytes,
+    )
+    assert_eq(
+      price(other).capacity.execution_bytes,
+      original.capacity.execution_bytes,
+    )
     assert_eq(
       local_module_execution_limits(installed).rows.max_rows,
       limits.rows.max_rows,
     )
     assert_eq(@execution.producer_read_row_count(read), seed.length())
-    assert_true(original.0.execution_bytes > 536870912L)
-    assert_true(priced.execution_bytes < 536870912L)
+    assert_true(original.capacity.execution_bytes > 536870912L)
+    assert_true(priced.capacity.execution_bytes < 536870912L)
   }
   let (expanded, read, _) = chain_lifetime_fixture(
     (
@@ -407,9 +412,9 @@ test "typed source bindings grow persistent DATA at row commit through projectio
     1,
   ).unwrap()
   let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
-  let (start, _) = local_module_managed_start_capacity(installed, 0, sequence, inputs=[
-    @execution.ordinary_relation_input_binding(read),
-  ]).unwrap()
+  let start = local_module_managed_start_capacity(installed, 0, sequence, inputs=[
+      @execution.ordinary_relation_input_binding(read),
+    ]).unwrap().capacity
   assert_true(full.retained_bytes > 536870912L)
   assert_true(start.execution_bytes < 536870912L)
   assert_true(start.retained_bytes < full.retained_bytes)

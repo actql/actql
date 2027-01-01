@@ -417,7 +417,6 @@ pub fn start_graph_view_to_rows(
   start_storage_to_rows(
     control,
     preparation,
-    owner,
     @pipeline.Step(step),
     GraphRows(source),
     fn() { graph_rows_count(source) is Some(_) },
@@ -512,7 +511,6 @@ pub fn start_graph_to_rows(
   start_storage_to_rows(
     control,
     preparation,
-    owner,
     @pipeline.Step(step),
     GraphRows(source),
     fn() { @graph.producer_read_available(input) },

@@ -257,7 +257,7 @@ pub fn bind_generated_numeric_execution(GeneratedSequence, NumericAggregateExecu
 
 pub fn bind_generated_sequence_query_time(GeneratedSequence, @run_publication.QueryEvaluationTime, Int32, Int32) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn bind_generated_task_completion_inputs(GeneratedSequence, CompletionPreparation) -> GeneratedSequence?
+pub fn bind_generated_task_completion_inputs(GeneratedSequence, CompletionPreparation, Int32?) -> GeneratedSequence?
 
 pub fn bind_generated_workspace_growth(GeneratedSequence, SequenceExecutionLimits, Int64, (Int64) -> Result[Unit, WorkspaceGrowthIssue], meter_retained_outputs? : Bool, reserve_retained? : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])?, prepaid_operation_slots? : Int32?, track_output_origin? : Bool) -> Result[GeneratedSequence, SequenceRunIssue]
 
@@ -971,6 +971,8 @@ pub fn generated_output_workspace_matches(GeneratedSequence, @lowering_relation.
 
 pub fn generated_output_workspace_original(GeneratedSequence) -> OutputWorkspaceOriginal?
 
+pub fn generated_prepaid_output_values(GeneratedSequence, ValueLimits) -> ValueLimits
+
 pub fn generated_prepared_sequence(GeneratedSequence) -> @lowering_relation.PreparedSequence
 
 pub fn generated_retained_at(GeneratedSequence, Int32) -> String?
@@ -1396,6 +1398,8 @@ pub fn preparation_value_storage(Array[@value_admission.ParameterValuePhaseConst
 pub fn preparation_workspace_capacity(PreparationRepresentationUnits, Array[PreparationRepresentationUnits]) -> ExecutionCapacity?
 
 pub fn preparation_writer_bound(Int32, Array[(Int64, Int64)], escaped_utf16? : Array[(Int64, Int64)]) -> Int32?
+
+pub fn prepare_admitted_completion_output(CompletionPreparation, @pipeline_typing.Target, Int32, ValueLimits) -> Result[AdmittedOutput, CaptureIssue]
 
 pub fn prepare_admitted_input(@lowering_relation.BoundPrepared, Int32, Int32, ValueLimits, funded_columns? : Bool) -> Result[AdmittedInput, CaptureIssue]
 

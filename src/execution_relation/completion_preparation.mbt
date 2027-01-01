@@ -9,6 +9,7 @@ struct CompletionPreparation {
   input_origins : ArrayView[TaskInputOrigin]
   selected_step : Int32?
   selected_terminal_step : Int32?
+  prepaid_output_nodes : Int32?
   // The checked byte-generation verifier, not the internal sort, completes
   // the logical metadata output at this coordinate.
   serialization_output : Int32?
@@ -57,6 +58,7 @@ pub fn prepare_completion(
     ),
     selected_step: None,
     selected_terminal_step: None,
+    prepaid_output_nodes: None,
     serialization_output: None,
   })
 }
@@ -102,6 +104,7 @@ fn completion_preparation_with_origins(
       Some(steps) => steps.get(steps.length() - 1)
       None => generated.selected_prefix_end
     },
+    prepaid_output_nodes: generated.prepaid_output_nodes,
     serialization_output: None,
   }
 }
@@ -141,6 +144,7 @@ fn completion_interval_input_origins(
 pub fn bind_generated_task_completion_inputs(
   generated : GeneratedSequence,
   completion : CompletionPreparation,
+  prepaid_output_nodes : Int32?,
 ) -> GeneratedSequence? {
   guard physical_equal(generated.sequence, completion.sequence) &&
     physical_equal(generated.contracts, completion.contracts) &&
@@ -150,7 +154,28 @@ pub fn bind_generated_task_completion_inputs(
   Some({
     ..generated,
     completion_scope: CheckedTaskInputs(completion.input_origins),
+    prepaid_output_nodes,
   })
+}
+
+///|
+fn prepaid_output_values_within(
+  prepaid : Int32?,
+  original : ValueLimits,
+) -> ValueLimits {
+  match prepaid {
+    None => original
+    Some(nodes) =>
+      { ..original, max_nodes: Int32::min(original.max_nodes, nodes), }
+  }
+}
+
+///|
+pub fn generated_prepaid_output_values(
+  sequence : GeneratedSequence,
+  original : ValueLimits,
+) -> ValueLimits {
+  prepaid_output_values_within(sequence.prepaid_output_nodes, original)
 }
 
 ///|

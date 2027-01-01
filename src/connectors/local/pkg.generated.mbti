@@ -151,7 +151,7 @@ pub fn local_module_managed_provider(LocalComputeModule, Int32, @execution_relat
 
 pub fn local_module_managed_sequence_supported(LocalComputeModule, Int32) -> Bool
 
-pub fn local_module_managed_start_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence, inputs? : Array[@execution_relation.ManagedInputBinding]) -> (@execution_relation.ExecutionCapacity, Int32)?
+pub fn local_module_managed_start_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence, inputs? : Array[@execution_relation.ManagedInputBinding]) -> LocalManagedStartCapacity?
 
 pub fn local_module_materializing_start_capacity(LocalComputeModule, Int32) -> (@execution_relation.ExecutionCapacity, Bool?)?
 
@@ -319,6 +319,12 @@ pub(all) struct LocalImportLimits {
   wire : @execution_relation.RowWireLimits
   row : @execution_relation.RetainedRowDecodeLimits
   max_batch_bytes : Int32
+}
+
+pub(all) struct LocalManagedStartCapacity {
+  capacity : @execution_relation.ExecutionCapacity
+  operation_entries : Int32
+  prepaid_output_nodes : Int32?
 }
 
 pub(all) struct LocalMaterializingAdvance {

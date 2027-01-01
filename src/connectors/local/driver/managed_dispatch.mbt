@@ -78,6 +78,7 @@ struct LocalManagedDispatchConfiguration[T] {
   metadata : LocalManagedMetadataLimits
   capacity : @connector.ExecutionCapacity
   output_funding : ManagedOutputFunding
+  prepaid_output_nodes : Int32?
   metered_retention : Bool
   join_output_ceilings : Array[(Int32, Int64)]
   interval_search_ceilings : Array[(Int32, Int64)]
@@ -947,15 +948,20 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     sequence, relation_inputs,
   )
   let slot = local_task_slot(installed, task)
-  let (metered_start, original_funding) = match
+  let (metered_start, original_funding, prepaid_output_nodes) = match
     @local.local_module_managed_start_capacity(
       installed.implementation,
       slot,
       sequence,
       inputs=completion_inputs,
     ) {
-    Some((capacity, slots)) => (Some(capacity), MeteredRows(slots))
-    None => (None, Prepaid)
+    Some(start) =>
+      (
+        Some(start.capacity),
+        MeteredRows(start.operation_entries),
+        start.prepaid_output_nodes,
+      )
+    None => (None, Prepaid, None)
   }
   let metered_retention = metered_start is Some(start) &&
     @local.local_module_capacity_for_sequence(
@@ -1190,6 +1196,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
       installation: installed,
       metadata,
       output_funding,
+      prepaid_output_nodes,
       metered_retention,
       capacity: {
         transfer_bytes: if installed.preparation.meters_input_transfers() {
@@ -2516,6 +2523,7 @@ pub fn[T] start_local_managed_dispatch(
             guard @execution.bind_generated_task_completion_inputs(
                 constrained,
                 setup.completion,
+                setup.prepaid_output_nodes,
               )
               is Some(constrained) else {
               execution_finished.val = true

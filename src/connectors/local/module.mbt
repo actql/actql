@@ -529,12 +529,19 @@ fn local_relation_row_bound(
 }
 
 ///|
+pub(all) struct LocalManagedStartCapacity {
+  capacity : @execution.ExecutionCapacity
+  operation_entries : Int32
+  prepaid_output_nodes : Int32?
+}
+
+///|
 pub fn local_module_managed_start_capacity(
   installed : LocalComputeModule,
   slot : Int32,
   sequence : @execution.GeneratedSequence,
   inputs~ : Array[@execution.ManagedInputBinding] = [],
-) -> (@execution.ExecutionCapacity, Int32)? {
+) -> LocalManagedStartCapacity? {
   let start = local_module_metered_output_start_capacity(
     installed, slot, sequence,
   )
@@ -546,11 +553,34 @@ pub fn local_module_managed_start_capacity(
     local_received_row_bound(sequence, inputs) is Some((rows, received)) &&
     rows <= limits.rows.max_rows {
     let quote = { ..limits, rows: { ..limits.rows, max_rows: rows, }, }
-    // Unknown input geometry may leave the original startup quote absent.
-    // The selected provider still supplies the original complete envelope.
-    let ceiling = match start {
-      Some(_) => start
-      None => local_module_capacity_for_sequence(installed, slot, sequence)
+    // A missing startup receipt can only use a reduced family holding when
+    // the same checked ports prove its output size before it writes.
+    let priced_output = if start is None {
+      local_prepaid_relation_demand(
+        sequence,
+        limits.rows.output_values,
+        () => None,
+        (step, port, target) => {
+          local_received_rows(
+            inputs,
+            @execution.generated_sequence_owner(sequence),
+            step,
+            port,
+            target,
+          )
+        },
+      ).map(demand => {
+        local_prepaid_output_values(limits.rows.output_values, demand).max_nodes
+      })
+    } else {
+      None
+    }
+    let ceiling = if start is Some(_) {
+      start
+    } else if priced_output is Some(_) {
+      local_module_capacity_for_sequence(installed, slot, sequence)
+    } else {
+      None
     }
     if ceiling is Some(ceiling) &&
       local_module_default_output_start_capacity(
@@ -558,15 +588,27 @@ pub fn local_module_managed_start_capacity(
         slot,
         sequence,
         received=Some(received),
+        priced_output~,
       )
       is Some(priced) &&
-      priced.retained_bytes <= ceiling.retained_bytes &&
-      (start is None || priced.retained_bytes == ceiling.retained_bytes) &&
+      (if start is None {
+        priced.retained_bytes < ceiling.retained_bytes
+      } else {
+        priced.retained_bytes == ceiling.retained_bytes
+      }) &&
       priced.execution_bytes <= ceiling.execution_bytes {
-      return Some((priced, entries))
+      return Some({
+        capacity: priced,
+        operation_entries: entries,
+        prepaid_output_nodes: priced_output,
+      })
     }
   }
-  start.map(capacity => (capacity, entries))
+  start.map(capacity => {
+    capacity,
+    operation_entries: entries,
+    prepaid_output_nodes: None,
+  })
 }
 
 ///|
@@ -575,6 +617,7 @@ fn local_module_default_output_start_capacity(
   slot : Int32,
   sequence : @execution.GeneratedSequence,
   received~ : Map[Int32, Int32]? = None,
+  priced_output~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   let count = @execution.generated_sequence_step_count(sequence)
   guard installed.selected_default.get(slot) is Some(OriginalDefault(_)) &&
@@ -624,12 +667,29 @@ fn local_module_default_output_start_capacity(
       return None
     }
     let provider = receiving.provider
+    let child_output = match receiving.funding {
+      PrepayFamilyOutput => priced_output
+      MeterBeforeRow => None
+    }
+    let child_execution = match child_output {
+      Some(nodes) => {
+        let rows = installed.execution.rows
+        {
+          ..installed.execution,
+          rows: {
+            ..rows,
+            output_values: { ..rows.output_values, max_nodes: nodes, },
+          },
+        }
+      }
+      None => installed.execution
+    }
     let bounded = managed_provider_relation_quote(
       provider,
       selected,
-      installed.execution,
+      child_execution,
       installed.measurement,
-      observed_output=false,
+      observed_output=child_output is Some(_),
       received_rows=received.bind(rows => rows.get(step)),
     )
     // An injected child without a bounded quote owns its entire recipe.
@@ -744,7 +804,10 @@ fn local_module_default_output_start_capacity(
     total <= full.execution_bytes else {
     return None
   }
-  let retained = if !prepays_family_output && full.retained_bytes >= data {
+  let retained = if priced_output is Some(_) && prepays_family_output {
+    guard fixed <= full.retained_bytes else { return None }
+    fixed
+  } else if !prepays_family_output && full.retained_bytes >= data {
     let prepaid = full.retained_bytes - data
     if count > 1 {
       // The reclaimed built-in chain retains the quoted child completions

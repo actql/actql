@@ -34,6 +34,7 @@ fn serialization_completion_preparation(
     input_origins: completion_interval_input_origins(owner, step, step + 1),
     selected_step: Some(step),
     selected_terminal_step: Some(step),
+    prepaid_output_nodes: None,
     serialization_output: Some(step),
   })
 }

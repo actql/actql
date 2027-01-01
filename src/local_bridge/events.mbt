@@ -927,7 +927,6 @@ fn cleanup_events_to_rows_state(state : EventsToRowsState) -> Bool {
 fn start_storage_to_rows(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
-  owner : @lower.BoundPrepared,
   target : @pipeline.Target,
   source : EventsToRowsSource,
   available : () -> Bool,
@@ -955,7 +954,9 @@ fn start_storage_to_rows(
     max_entries
   }
   let output = match
-    @execution.prepare_admitted_output(owner, target, max_rows, limits) {
+    @execution.prepare_admitted_completion_output(
+      preparation, target, max_rows, limits,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(RelationOutput(issue))
   }
@@ -1085,7 +1086,6 @@ fn start_records_to_rows(
   start_storage_to_rows(
     control,
     preparation,
-    owner,
     @pipeline.Step(step),
     Stored(source),
     fn() { @records.producer_read_available(input) },
@@ -1140,7 +1140,6 @@ pub fn start_completed_relation_to_rows(
   start_storage_to_rows(
     control,
     preparation,
-    owner,
     @pipeline.Step(step),
     Stored(source),
     fn() { @records.completed_available(input) },
@@ -1193,7 +1192,6 @@ pub fn start_events_view_to_rows(
   start_storage_to_rows(
     control,
     preparation,
-    owner,
     @pipeline.Step(step),
     Viewed(input),
     fn() { @lifecycle.producer_view_record_count(input) is Some(_) },

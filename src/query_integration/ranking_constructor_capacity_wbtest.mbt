@@ -293,6 +293,18 @@ test "Local Ranking chain uses complete received rows when its default startup q
   let output = ranking_name_output(source, "id", "rank", false)
   let family_ceiling = @execution.execution_capacity(4096L, 1073741824L).unwrap()
   for has_default in [true, false] {
+    let execution = if has_default {
+      execution
+    } else {
+      let rows = execution.rows
+      {
+        ..execution,
+        rows: {
+          ..rows,
+          output_values: { ..rows.output_values, max_nodes: 167772160, },
+        },
+      }
+    }
     let family = @local_connector.managed_provider_with_priced_relation_inputs(
       selected => {
         @execution.generated_sequence_step_count(selected) == 1 &&
@@ -301,9 +313,13 @@ test "Local Ranking chain uses complete received rows when its default startup q
       },
       _ => Some(family_ceiling),
       (_, _, _, _, _) => Err(@connector.InvalidLimits),
-      (_, _, _, received) => {
+      (_, priced, _, received) => {
         if received is Some(2) {
-          @execution.execution_capacity(4096L, 16384L)
+          let output_nodes = priced.rows.output_values.max_nodes.to_int64()
+          @execution.execution_capacity(
+            Int64::min(4096L, output_nodes * 64L),
+            16384L,
+          )
         } else if has_default && received is None {
           @execution.execution_capacity(4096L, 536870912L)
         } else {
@@ -337,9 +353,9 @@ test "Local Ranking chain uses complete received rows when its default startup q
       0,
       sequence,
       inputs=[inputs[0]],
-    ).map(pair => pair.0.execution_bytes)
+    ).map(start => start.capacity.execution_bytes)
     assert_eq(unknown, default.map(capacity => capacity.execution_bytes))
-    let (known, slots) = @local_connector.local_module_managed_start_capacity(
+    let known = @local_connector.local_module_managed_start_capacity(
       installed,
       0,
       sequence,
@@ -348,10 +364,21 @@ test "Local Ranking chain uses complete received rows when its default startup q
     let full = @local_connector.local_module_capacity_for_sequence(
       installed, 0, sequence,
     ).unwrap()
-    assert_eq(known.retained_bytes, full.retained_bytes)
-    assert_eq(slots, execution.rows.operation_entries)
+    assert_eq(known.operation_entries, execution.rows.operation_entries)
+    if has_default {
+      assert_eq(known.capacity.retained_bytes, full.retained_bytes)
+      assert_true(known.prepaid_output_nodes is None)
+    } else {
+      assert_true(full.retained_bytes > 536870912L)
+      assert_true(known.capacity.retained_bytes < 536870912L)
+      assert_true(known.capacity.execution_bytes < 536870912L)
+      assert_true(
+        known.prepaid_output_nodes is Some(nodes) &&
+        nodes < execution.rows.output_values.max_nodes,
+      )
+    }
     let ceiling = default.unwrap_or(full)
-    assert_true(known.execution_bytes < ceiling.execution_bytes)
+    assert_true(known.capacity.execution_bytes < ceiling.execution_bytes)
   }
   @connector.close_capability_registry(registry)
 }

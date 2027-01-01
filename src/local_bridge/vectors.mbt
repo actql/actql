@@ -150,7 +150,6 @@ pub fn start_vectors_view_to_rows(
   start_storage_to_rows(
     control,
     preparation,
-    owner,
     @pipeline.Step(step),
     Viewed(input),
     fn() { @lifecycle.producer_view_record_count(input) is Some(_) },

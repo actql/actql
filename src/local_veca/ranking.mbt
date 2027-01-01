@@ -1622,8 +1622,8 @@ pub fn start_ranking_inputs(
     return Err(RankingWorkLimit)
   }
   let output = match
-    @execution.prepare_admitted_output(
-      owner,
+    @execution.prepare_admitted_completion_output(
+      preparation,
       @pipeline.Step(step),
       max_rows,
       limits,

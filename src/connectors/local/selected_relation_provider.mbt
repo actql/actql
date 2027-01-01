@@ -327,7 +327,13 @@ fn start_bounded_relation_step(
     return Err(@connector.Execution(@execution.InputSet))
   }
   let limited : @execution.SequenceExecutionLimits = {
-    rows: execution.rows,
+    rows: {
+      ..execution.rows,
+      output_values: @execution.generated_prepaid_output_values(
+        selected,
+        execution.rows.output_values,
+      ),
+    },
     max_work: remaining_work,
     max_frames: execution.max_frames,
   }

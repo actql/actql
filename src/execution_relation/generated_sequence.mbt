@@ -7,6 +7,7 @@ struct GeneratedSequence {
   selected_steps : Array[Int32]?
   selected_prefix_end : Int32?
   completion_scope : GeneratedCompletionScope
+  prepaid_output_nodes : Int32?
   contexts : Array[FragmentRuntimeContext]
   retained_ids : Array[String]
   join_ceilings : Array[(Int32, Int64)]
@@ -106,6 +107,7 @@ pub fn prepare_generated_sequence(
         selected_steps: None,
         selected_prefix_end: None,
         completion_scope: AuthoredSequence,
+        prepaid_output_nodes: None,
         contexts,
         retained_ids,
         join_ceilings: [],

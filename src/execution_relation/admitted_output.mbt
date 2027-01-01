@@ -53,6 +53,23 @@ pub fn prepare_admitted_output(
 }
 
 ///|
+/// A lowered reservation must also limit the original writer before a row is
+/// accepted. Keep the provider's existing value work and depth limits.
+pub fn prepare_admitted_completion_output(
+  completion : CompletionPreparation,
+  target : @pipeline.Target,
+  max_rows : Int32,
+  limits : ValueLimits,
+) -> Result[AdmittedOutput, CaptureIssue] {
+  prepare_admitted_output(
+    completion_preparation_owner(completion),
+    target,
+    max_rows,
+    prepaid_output_values_within(completion.prepaid_output_nodes, limits),
+  )
+}
+
+///|
 fn prepare_admitted_output_with_schema(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,

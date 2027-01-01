@@ -1713,7 +1713,9 @@ test "existing Graph provider retains keyed constructor material and cleanup cus
     [@execution.OperationOperand(0, 0), @execution.OperationOperand(0, 1)][:],
   ).unwrap()
   let generated = @execution.bind_generated_task_completion_inputs(
-    authored, completion,
+    authored,
+    completion,
+    None,
   ).unwrap()
   assert_true(
     @execution.completion_preparation_selected_step(completion) is None,

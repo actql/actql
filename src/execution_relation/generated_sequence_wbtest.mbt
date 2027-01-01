@@ -164,7 +164,7 @@ test "checked completion uses interval boundary ports without marking a whole se
       owner,
       origins[:],
     ).unwrap()
-    let task = bind_generated_task_completion_inputs(generated, checked).unwrap()
+    let task = bind_generated_task_completion_inputs(generated, checked, None).unwrap()
     assert_true(task.selected_steps is None)
     let completion = generated_completion_preparation(task)
     let selected = select_generated_sequence_range(generated, 0, end - 1).unwrap()

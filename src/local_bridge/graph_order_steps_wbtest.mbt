@@ -106,7 +106,6 @@ fn graph_order_fixture(work~ : Int32 = 10000) -> GraphOrderFixture raise {
   let active = start_storage_to_rows(
     control,
     graph_order_task_test_completion(owner),
-    owner,
     @pipeline.Step(0),
     GraphRows(source),
     fn() { @graph.producer_read_available(input) },

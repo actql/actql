@@ -128,7 +128,7 @@ test "Local row constructors meter output independently of their bounded quote" 
   ).unwrap()
   for slot, sequence in sequences {
     let full = local_module_capacity_for_sequence(installed, slot, sequence).unwrap()
-    let startup = local_module_managed_start_capacity(installed, slot, sequence).unwrap().0
+    let startup = local_module_managed_start_capacity(installed, slot, sequence).unwrap().capacity
     assert_true(startup.retained_bytes < full.retained_bytes)
     assert_true(startup.execution_bytes <= full.execution_bytes)
     assert_true(

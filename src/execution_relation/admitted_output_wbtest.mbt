@@ -35,6 +35,61 @@ test "output cell readers cannot seal reentrantly or append after cancellation" 
 }
 
 ///|
+test "prepaid completion rejects a row beyond the reserved node count before writing" {
+  let owner = capture_fixture()
+  let terminal = @lower.node_at(@lower.bound_preparation(owner), 1).unwrap()
+  let generated = prepare_generated_sequence(
+    registered_relation_contracts(),
+    prepared_sequence(owner),
+    [],
+    [@lower.node_id(terminal)],
+    10000,
+    1000,
+  ).unwrap()
+  let completion = generated_task_completion_preparation(
+    generated,
+    owner,
+    [][:],
+  ).unwrap()
+  let limits : ValueLimits = {
+    max_nodes: 100,
+    max_text_bytes: 10,
+    max_depth: 2,
+    max_work: 16,
+  }
+  for nodes in [6, 2] {
+    let priced = bind_generated_task_completion_inputs(
+      generated,
+      completion,
+      Some(nodes),
+    ).unwrap()
+    let step = select_generated_sequence_step(priced, 1).unwrap()
+    let output = prepare_admitted_completion_output(
+      generated_completion_preparation(step),
+      Step(1),
+      2,
+      limits,
+    ).unwrap()
+    let first = append_admitted_output(output, output_fixture_row(owner, 0))
+    if nodes == 6 {
+      first.unwrap()
+      append_admitted_output(output, output_fixture_row(owner, 1)).unwrap()
+      let rows = finish_admitted_output(output).unwrap()
+      assert_eq(admitted_output_usage(rows), {
+        nodes: 6,
+        text_bytes: 10,
+        work: 16,
+      })
+      assert_eq(admitted_output_row_count(rows), 2)
+    } else {
+      assert_true(first is Err(CaptureLimit))
+      assert_eq(output.buffer.rows.length(), 0)
+      assert_true(finish_admitted_output(output) is Err(ClosedCapture))
+    }
+  }
+}
+
+///|
 fn output_fixture_row(
   owner : @lower.BoundPrepared,
   row : Int32,
