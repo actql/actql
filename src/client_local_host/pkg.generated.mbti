@@ -1776,6 +1776,8 @@ pub fn retain_installed_effect_captured_input_inventory(ClientInstalledManagedRu
 
 pub fn[I] retain_installed_effect_debug_map(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientSubmittedIntent, ClientRequestEffectRunExplanation[I], Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
 
+pub fn retain_installed_effect_model_unit_result_input(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt, Int32) -> Result[Unit, ClientEffectUnitPreparationIssue]
+
 pub fn retain_installed_effect_operation_construction(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32, Bool, Int32, Int32, String) -> Result[ClientInstalledEffectOperationBorrow, ClientInstalledManagedRunIssue]
 
 pub fn retain_installed_effect_operation_controls_before_construction(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue]

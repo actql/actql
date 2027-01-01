@@ -360,6 +360,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
                   |> ignore
                 })
             }
+            ports.with_request(journal, () => {
+              self.stage_effect_model_result_input(
+                run,
+                captured,
+                unit,
+                import_edge,
+                ports.report_proposal,
+              )
+            })
           }
         }
         for index, work in models {

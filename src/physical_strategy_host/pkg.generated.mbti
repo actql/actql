@@ -1090,7 +1090,7 @@ pub fn retain_captured_completed_unit_result_input(CapturedCompletedUnitResultHa
 
 pub fn retain_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation) -> Result[Unit, CapturedEffectCommandKeyIssue]
 
-pub fn retain_captured_effect_local_unit_result_pending_inputs(CapturedEffectLocalResultExport, Int32, Int32) -> Result[Unit, CapturedEffectLocalResultExportIssue]
+pub fn retain_captured_effect_local_unit_result_pending_input(CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32, (@execution_relation.ExecutionCapacity) -> Bool) -> Result[Unit, CapturedEffectLocalResultExportIssue]
 
 pub fn[T] retain_captured_managed_result_view(CapturedDAG, TaskExecution, Int32, @execution_relation.ManagedProducerBridge[T], @execution_relation.ProducerRead) -> Bool
 

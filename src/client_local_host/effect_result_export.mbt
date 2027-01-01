@@ -133,35 +133,17 @@ pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export
     Err(MissingOutput) => return Err(MissingOutput)
     Err(Bridge(issue)) => return Err(Bridge(issue))
   }
-  let exported = match
-    bind_effect_result_export(
-      available,
-      captured,
-      Preconsumer(inputs),
-      index,
-      result,
-      producer.completed,
-      bridge,
-      output,
-      limits,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // The next receiver borrows this same completed output. Use the checked
-  // dispatch mapping budget, independently of the export's row workspace.
-  match
-    @strategy.retain_captured_effect_local_unit_result_pending_inputs(
-      exported.exported,
-      plan.capacity_plan.dispatch_entries,
-      plan.capacity_plan.dispatch_name_bytes,
-    ) {
-    Ok(_) => Ok(exported)
-    Err(issue) => {
-      exported.close()
-      Err(Binding(issue))
-    }
-  }
+  bind_effect_result_export(
+    available,
+    captured,
+    Preconsumer(inputs),
+    index,
+    result,
+    producer.completed,
+    bridge,
+    output,
+    limits,
+  )
 }
 
 ///|

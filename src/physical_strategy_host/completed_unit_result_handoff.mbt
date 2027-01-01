@@ -412,10 +412,34 @@ pub fn retain_captured_completed_unit_result_input(
     !captured_task_activation_pending(run) &&
     (value.retained)()
   }
+  retain_captured_result_input_view(
+    run,
+    edge,
+    port,
+    value.source,
+    pending,
+    max_entries,
+    max_name_bytes,
+  ).map(read => (edge.input, read))
+}
+
+///|
+// Admit the finished, ordered Result view once at its actual receiving edge.
+// Whole and Effect pins retain their own export while the Task owns the read.
+fn retain_captured_result_input_view(
+  run : CapturedDAG,
+  edge : DataEdge,
+  port : @ports.ResultPort,
+  source : @execution.CompletedOutput,
+  pending : () -> Bool,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[@execution.ProducerRead, RunIssue] {
+  let task = edge.consumer
   guard pending() else { return Err(NotReady) }
   if run.inputs[task][edge.input] is Some(read) {
     guard @execution.producer_read_original_output(read) is Some(original) &&
-      physical_equal(original, value.source) &&
+      physical_equal(original, source) &&
       pending() &&
       run.inputs[task][edge.input] is Some(current) &&
       physical_equal(current, read) else {
@@ -428,13 +452,13 @@ pub fn retain_captured_completed_unit_result_input(
       OrdinaryResultRead(@execution.producer_read_binding_identity(read)),
       read,
     )
-    return Ok((edge.input, read))
+    return Ok(read)
   }
   let read = match
     prepare_captured_pending_data_edge_read(
       run,
       edge,
-      value.source,
+      source,
       max_entries,
       max_name_bytes,
     ) {
@@ -452,5 +476,5 @@ pub fn retain_captured_completed_unit_result_input(
     OrdinaryResultRead(@execution.producer_read_binding_identity(read)),
     read,
   )
-  Ok((edge.input, read))
+  Ok(read)
 }

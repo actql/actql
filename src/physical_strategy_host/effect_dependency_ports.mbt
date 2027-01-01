@@ -236,6 +236,14 @@ struct CapturedEffectLocalResultExport {
   result : CapturedEffectLocalResult
   preparation : @execution.CompletedResultRelationExportPreparation
   derived_retained : (() -> Bool)?
+  mut receiving_view : CapturedEffectResultReceivingView
+}
+
+///|
+priv enum CapturedEffectResultReceivingView {
+  ViewUnprepared
+  ViewPreparing
+  ViewReady(@execution.CompletedOutput)
 }
 
 ///|
@@ -290,6 +298,7 @@ pub fn start_captured_effect_local_result_export(
     result,
     preparation,
     derived_retained: None,
+    receiving_view: ViewUnprepared,
   })
 }
 
@@ -325,6 +334,7 @@ pub fn[T] bind_captured_effect_local_result_managed_export(
     derived_retained: Some(() => {
       @execution.managed_publication_bridge_retained(bridge)
     }),
+    receiving_view: ViewUnprepared,
   })
 }
 

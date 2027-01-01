@@ -440,10 +440,7 @@ fn check_combined_unit_receiving_ports(
     source,
   ).unwrap()
   let replacement = @execution.prepare_producer_read(
-    owner,
-    rebuilt,
-    10000,
-    20000,
+    owner, rebuilt, 10000, 20000,
   ).unwrap()
   assert_false(@execution.producer_read_same_binding(reads[0], replacement))
   fixed[0] = @execution.fixed_completed_relation_read(replacement)
@@ -797,6 +794,7 @@ fn combined_source_unit_completed_fixture(
   listing_extent~ : Bool = false,
   preconsumer_sources~ : Bool = false,
   preconsumer_other_run~ : Bool = false,
+  finished_result_loan~ : Bool = false,
 ) -> Unit raise {
   let consumer_model = !(model_boundary is NoModel)
   let model_columns = model_boundary is ModelRequest
@@ -1686,6 +1684,107 @@ fn combined_source_unit_completed_fixture(
       1000,
     ).unwrap()
     let (stream, receipt) = combined_unit_finish_export(exported)
+    if finished_result_loan {
+      let dag = @strategy.captured_effect_run_dag(run)
+      let graph = @strategy.captured_dag_graph(dag)
+      let receiver = @strategy.next_captured_task(dag).unwrap()
+      let edge = client_graph_unit_result_import_edge(graph, receiver, 0).unwrap()
+      let data = @strategy.graph_data_at(graph, edge).unwrap()
+      let input_slot = @strategy.data_edge_input(data)
+      let port = @strategy_view.graph_result_input_port(graph, edge)
+        .unwrap()
+        .unwrap()
+      assert_true(@results.port_order_term_count(port) > 0)
+      let funded = Ref(0)
+      let stage = (edge, fund) => {
+        @strategy.retain_captured_effect_local_unit_result_pending_input(
+          exported, receipt, edge, 10000, 20000, fund,
+        )
+      }
+      let reentry_refused = Ref(false)
+      let fund = _ => {
+        funded.val += 1
+        reentry_refused.val = stage(edge, _ => {
+            funded.val += 100
+            true
+          })
+          is Err(ForeignOutput)
+        true
+      }
+      assert_true(stage(-1, fund) is Err(ForeignOutput))
+      assert_eq(funded.val, 0)
+      assert_true(
+        stage(edge, _ => false) is Err(Export(Admission(CaptureLimit))),
+      )
+      assert_false(
+        @strategy.captured_next_task_has_prepared_input(dag, input_slot),
+      )
+      stage(edge, fund).unwrap()
+      stage(edge, fund).unwrap()
+      assert_eq(funded.val, 1)
+      assert_true(reentry_refused.val)
+      let read = @strategy.captured_task_input(
+        dag,
+        receiver,
+        10000,
+        20000,
+        input_index=input_slot,
+        data_index=edge,
+      ).unwrap()
+      let lent = @execution.producer_read_original_output(read).unwrap()
+      let upstream = @execution.completed_relation_export_original_source(
+        receipt,
+      ).unwrap()
+      assert_false(physical_equal(lent, upstream))
+      assert_eq(
+        @execution.completed_row_count(lent),
+        @execution.completed_row_count(upstream),
+      )
+      let receiver_interval = @strategy_view.graph_task_interval(
+        graph, receiver,
+      ).unwrap()
+      let provenance = @strategy_view.checked_operand_provenance(
+        graph,
+        receiver,
+        receiver_interval.first,
+        0,
+      ).unwrap()
+      let borrow = @strategy.captured_effect_local_result_borrow(
+        @strategy.captured_effect_local_unit_result_at(unit, 0).unwrap(),
+      )
+      let proves = view => {
+        @strategy.captured_effect_local_unit_result_reaches_task(
+          unit,
+          borrow,
+          provenance,
+          edge,
+          receiver,
+          view,
+          64,
+          @strategy.graph_data_count(graph),
+        )
+      }
+      assert_true(proves(lent))
+      assert_false(proves(upstream))
+      let independent = @execution.borrow_completed_result_export_input(
+        @strategy.captured_effect_local_result_export_preparation(exported),
+        receipt,
+        upstream,
+        () => true,
+      ).unwrap()
+      assert_false(proves(independent))
+      @execution.cancel_completed_relation_export_receipt(receipt)
+      assert_false(@execution.completed_output_available(lent))
+      assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
+      assert_false(proves(lent))
+      @strategy.stop_captured_dag(dag)
+      assert_true(@strategy.retire_captured_task_outputs(dag))
+      if child is Some(provider) {
+        @local.cancel_managed_provider(provider) |> ignore
+        assert_true(@local.cleanup_managed_provider(provider) is Ok(true))
+      }
+      return
+    }
     let metadata_geometry = if artifact_geometry {
       Some(
         client_effect_source_unit_artifact_construction_geometry(
@@ -4006,6 +4105,16 @@ test "a directly acquired Result uses its exact receipt and receiving read for M
     early_unit=true,
     model_boundary=AfterModel,
     direct_source=true,
+  )
+}
+
+///|
+test "Effect stages a completed ordered Result receipt as the exact pre-Model loan" {
+  combined_source_unit_completed_fixture(
+    early_unit=true,
+    model_boundary=AfterModel,
+    direct_source=true,
+    finished_result_loan=true,
   )
 }
 

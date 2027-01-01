@@ -241,7 +241,13 @@ pub fn start_captured_effect_local_unit_result_export(
     Ok(value) => value
     Err(issue) => return Err(Export(issue))
   }
-  Ok({ owner: LocalUnit(inputs), result, preparation, derived_retained: None, })
+  Ok({
+    owner: LocalUnit(inputs),
+    result,
+    preparation,
+    derived_retained: None,
+    receiving_view: ViewUnprepared,
+  })
 }
 
 ///|
@@ -276,6 +282,7 @@ pub fn[T] bind_captured_effect_local_unit_result_managed_export(
     derived_retained: Some(() => {
       @execution.managed_publication_bridge_retained(bridge)
     }),
+    receiving_view: ViewUnprepared,
   })
 }
 
@@ -380,73 +387,102 @@ pub fn captured_effect_local_unit_source_ancestor_matches(
 /// captured managed completion remains in outputs; no task is replayed or
 /// relabelled as a materialized producer. Repeated input occurrences retain
 /// their distinct receiving bindings in the existing Run input inventory.
-pub fn retain_captured_effect_local_unit_result_pending_inputs(
+pub fn retain_captured_effect_local_unit_result_pending_input(
   value : CapturedEffectLocalResultExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  edge_index : Int32,
   max_entries : Int32,
   max_name_bytes : Int32,
+  fund_view : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[Unit, CapturedEffectLocalResultExportIssue] {
+  let cached = value.receiving_view
+  if cached is ViewPreparing {
+    return Err(ForeignOutput)
+  }
+  // Receipt availability and funding can reenter the same Result owner.
+  // Keep the previously issued view while the checked receiver borrows it.
+  value.receiving_view = ViewPreparing
+  defer (if value.receiving_view is ViewPreparing {
+    value.receiving_view = cached
+  })
   guard value.owner is LocalUnit(inputs) &&
     captured_effect_local_unit_result_export_retained(inputs, value) &&
-    captured_effect_local_result_export_derived_retained(value) &&
-    @execution.completed_result_export_preparation_source(value.preparation)
-    is Some(output) else {
+    @execution.completed_result_export_preparation_matches_receipt(
+      value.preparation,
+      receipt,
+    ) else {
     return Err(ForeignOutput)
   }
   let run = inputs.run.captured
-  guard next_captured_task(run) is Some(task) &&
-    run.managed_selections[task] is None &&
-    !captured_task_activation_pending(run) else {
+  let borrow = value.result.borrow
+  let port = @execution.managed_result_occurrence_port(
+    captured_any_result_borrow_occurrence(borrow),
+  )
+  guard @graph.graph_data_at(run.graph, edge_index) is Some(edge) &&
+    edge.producer == value.result.task &&
+    @graph.graph_result_input_port(run.graph, edge_index) is Ok(Some(original)) &&
+    physical_equal(original, port) else {
     return Err(ForeignOutput)
   }
-  let source = @execution.restrict_completed_output(output, fn() {
+  let derived = value.derived_retained
+  let current = () => {
     inputs.live &&
     inputs.pins.live &&
     !run.stopped &&
-    captured_any_result_borrow_retained(value.result.borrow) &&
-    captured_effect_local_result_export_derived_retained(value)
-  })
-  let port = @execution.managed_result_occurrence_port(
-    captured_any_result_borrow_occurrence(value.result.borrow),
-  )
-  for index in 0..<@graph.graph_data_count(run.graph) {
-    guard @graph.graph_data_at(run.graph, index) is Some(edge) &&
-      edge.consumer == task &&
-      edge.producer == value.result.task &&
-      @graph.graph_result_input_port(run.graph, index) is Ok(Some(receiving)) &&
-      physical_equal(port, receiving) else {
-      continue
-    }
-    let read = if run.inputs[task][edge.input] is Some(original) {
-      if !@execution.producer_read_matches_completed_output(original, source) {
+    captured_any_result_borrow_retained(borrow) &&
+    derived.map(available => available()).unwrap_or(true)
+  }
+  let pending = () => {
+    next_captured_task(run) == Some(edge.consumer) &&
+    run.managed_selections[edge.consumer] is None &&
+    !captured_task_activation_pending(run) &&
+    current()
+  }
+  guard pending() else { return Err(ForeignOutput) }
+  let source = match cached {
+    ViewReady(source) => source
+    ViewPreparing => return Err(ForeignOutput)
+    ViewUnprepared => {
+      let capacity = @execution.completed_result_export_input_view_capacity(
+        value.preparation,
+      ).bind(view => {
+        @execution.preparation_representation_cost({
+          record_headers: 1L,
+          reference_slots: 1L,
+          scalar_words: 0L,
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        })
+        .bind(bytes => @execution.execution_capacity(bytes, bytes))
+        .bind(state => @execution.add_execution_capacity(view, state))
+      })
+      guard capacity is Some(capacity) && fund_view(capacity) else {
+        return Err(Export(Admission(CaptureLimit)))
+      }
+      guard pending() &&
+        @execution.completed_relation_export_original_source(receipt)
+        is Some(producer) &&
+        @execution.borrow_completed_result_export_input(
+          value.preparation,
+          receipt,
+          producer,
+          current,
+        )
+        is Some(source) else {
         return Err(ForeignOutput)
       }
-      original
-    } else {
-      match
-        prepare_captured_pending_data_edge_read(
-          run, edge, source, max_entries, max_name_bytes,
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(ForeignOutput)
-      }
-    }
-    guard next_captured_task(run) == Some(task) &&
-      run.managed_selections[task] is None &&
-      !captured_task_activation_pending(run) &&
-      captured_effect_local_unit_result_export_retained(inputs, value) &&
-      captured_effect_local_result_export_derived_retained(value) else {
-      return Err(ForeignOutput)
-    }
-    run.inputs[task][edge.input] = Some(read)
-    if @ports.port_order_term_count(port) == 0 {
-      record_captured_result_input(
-        run,
-        edge,
-        port,
-        OrdinaryResultRead(@execution.producer_read_binding_identity(read)),
-        read,
-      )
+      source
     }
   }
-  Ok(())
+  let staged = retain_captured_result_input_view(
+    run, edge, port, source, pending, max_entries, max_name_bytes,
+  )
+  if staged is Ok(_) {
+    value.receiving_view = if cached is ViewReady(_) {
+      cached
+    } else {
+      ViewReady(source)
+    }
+  }
+  staged.map(_ => ()).map_err(_ => ForeignOutput)
 }

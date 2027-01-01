@@ -1438,6 +1438,44 @@ pub fn prepare_installed_effect_model_unit_result_export(
 }
 
 ///|
+/// Stage the finished export under the same original Effect publication
+/// owner before entering the checked consumer.
+pub fn retain_installed_effect_model_unit_result_input(
+  value : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  edge : Int32,
+) -> Result[Unit, ClientEffectUnitPreparationIssue] {
+  guard effect_unit_publication_body(value, plan, request) is Ok(_) else {
+    return Err(Run(Retired))
+  }
+  let funding_issue = Ref(None)
+  let staged = @strategy.retain_captured_effect_local_unit_result_pending_input(
+    exported,
+    receipt,
+    edge,
+    plan.capacity_plan.dispatch_entries,
+    plan.capacity_plan.dispatch_name_bytes,
+    capacity => {
+      match
+        reserve_effect_unit_publication_capacity(value, plan, request, capacity) {
+        Ok(_) => true
+        Err(issue) => {
+          funding_issue.val = Some(issue)
+          false
+        }
+      }
+    },
+  )
+  match funding_issue.val {
+    Some(issue) => Err(Run(issue))
+    None => staged.map_err(issue => Export(issue))
+  }
+}
+
+///|
 /// Issue only after growing this same adopted parent for the original Result
 /// Definition and three semantic bodies. The existing issuer still validates
 /// exact Unit/export/receipt/admission; numerical geometry cannot replace it.

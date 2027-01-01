@@ -449,6 +449,98 @@ fn NativeLocalFileEffectWork::retain_effect_model_unit_exports(
 }
 
 ///|
+// Keep stream and receipt on the producer's existing Result owner. A
+// consumer can demand the ordered view before the Manifest is issued.
+fn NativeLocalEffectUnitResult::finish_model_export(
+  self : Self,
+  wire : @execution.RowWireLimits,
+  work : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> @execution.CompletedRelationExportReceipt raise Error {
+  let exported = self.exported.require_original_effect_model_source_input()
+  if self.receipt is Some(receipt) {
+    guard self.stream is Some(_) &&
+      @execution.completed_result_export_preparation_matches_receipt(
+        @strategy.captured_effect_local_result_export_preparation(exported),
+        receipt,
+      ) else {
+      refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+    }
+    return receipt
+  }
+  guard self.stream is None else {
+    refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+  }
+  let (_, receipt) = finish_original_effect_source_result_export(
+    exported,
+    256,
+    wire,
+    work,
+    stream => self.stream = Some(stream),
+    receipt => self.receipt = Some(receipt),
+    report,
+  )
+  receipt
+}
+
+///|
+fn NativeLocalFileEffectWork::stage_effect_model_result_input(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  unit : Int32,
+  edge : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> Unit raise Error {
+  let graph = @strategy.captured_dag_graph(
+    @strategy.captured_effect_run_dag(captured),
+  )
+  guard self.retained_model_source_unit(unit) is Some(selected) &&
+    @strategy.captured_effect_local_unit_inputs_match_run(
+      selected.inputs,
+      captured,
+    ) &&
+    @strategy_view.graph_result_input_port(graph, edge) is Ok(Some(port)) else {
+    refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+  }
+  let entry = selected.results
+    .iter()
+    .find_first(entry => {
+      guard @strategy.captured_effect_local_unit_result_at(
+          selected.inputs,
+          entry.index,
+        )
+        is Some(result) else {
+        return false
+      }
+      let occurrence = @strategy.captured_any_result_borrow_occurrence(
+        @strategy.captured_effect_local_result_borrow(result),
+      )
+      physical_equal(
+        @execution.managed_result_occurrence_port(occurrence),
+        port,
+      )
+    })
+    .require_original_effect_model_source_input()
+  let limits = self.first._retained_models[0]._retained_limits
+  let receipt = entry.finish_model_export(
+    limits.identity.wire,
+    limits.output_work,
+    report,
+  )
+  @local.retain_installed_effect_model_unit_result_input(
+    run,
+    self._retained_plan,
+    self.first.request,
+    entry.exported.require_original_effect_model_source_input(),
+    receipt,
+    edge,
+  )
+  .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+  .require_native_local_effect_proposal(report)
+}
+
+///|
 // All issuers use the same checked Task pin, Result receipt and Unit manifest.
 fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
   self : Self,
@@ -481,7 +573,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
   if preparation is ComputedUnit(_, _, _) {
     guard selected.original is None &&
       selected.results.all(entry => {
-        entry.exported is Some(_) && entry.stream is None
+        entry.exported is Some(_) && entry.artifact is None
       }) else {
       refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
     }
@@ -491,15 +583,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
   let computed_results = []
   for entry in selected.results {
     let exported = entry.exported.require_original_effect_model_source_input()
-    let (_, receipt) = finish_original_effect_source_result_export(
-      exported,
-      256,
-      wire,
-      limits.output_work,
-      stream => entry.stream = Some(stream),
-      receipt => entry.receipt = Some(receipt),
-      report,
-    )
+    let receipt = entry.finish_model_export(wire, limits.output_work, report)
     let issued = match preparation {
       AcquiredUnit(combined) =>
         @local.prepare_installed_effect_model_source_unit_artifact(
