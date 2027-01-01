@@ -157,6 +157,60 @@ test "local Model semantic projection preserves non-success outcomes across dist
 }
 
 ///|
+// The named Result projects the completed Model through its own checked Task.
+fn fixture_project_model_result(
+  active : Execution,
+  completed : @relation.CompletedOutput,
+) -> (@local.ManagedProviderExecution, @relation.CompletedOutput) {
+  let occurrence = active.occurrence
+  let prepared = occurrence.owner
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let (producer, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let consumer = @strategy.graph_result_task(graph, 0).unwrap()
+  let edges = Array::makei(@strategy.graph_data_count(graph), index => {
+    @strategy.graph_data_at(graph, index).unwrap()
+  }).filter(edge => @strategy.data_edge_consumer(edge) == consumer)
+  guard producer != consumer &&
+    edges is [edge] &&
+    @strategy.data_edge_producer(edge) == producer &&
+    @strategy.data_edge_input(edge) == 0 &&
+    @strategy.graph_task_input_count(graph, consumer) == Some(1) &&
+    @strategy.data_edge_operation_input(edge) is Some((step, operand)) else {
+    abort("the checked Result consumes the original Model through one operand")
+  }
+  let sequences = @input.prepare_client_local_sequences(
+    prepared,
+    infer_fixture_installed_contracts(),
+    infer_fixture_values,
+    None,
+    None,
+  ).unwrap()
+  let sequence = sequences[consumer]
+  let owner = @relation.generated_sequence_owner(sequence)
+  let bound = @relation.bind_completed_operation_input(
+    owner,
+    step,
+    operand,
+    @publication_host.client_infer_occurrence_preparation(occurrence),
+    completed,
+  ).unwrap()
+  let limits = active.limits
+  let read = @relation.prepare_producer_read(
+    owner,
+    bound,
+    limits.input.rows.metadata_entries,
+    @publication_host.client_standard_values_sequence_limits().max_name_bytes,
+  ).unwrap()
+  fixture_complete_checked_relation(
+    sequence,
+    [@local.managed_provider_relation_input(read)],
+    limits,
+  )
+}
+
+///|
 test "local Model observation binds original complete relations before Result suffix and retires with its issuer" {
   let source = infer_fixture_program
     .replace(
@@ -168,23 +222,6 @@ test "local Model observation binds original complete relations before Result su
       new="\"from\":\"projected\",\"fields\":[\"id\",\"outcome\"]",
     )
   let (active, ledger, _) = original_observation_test_start(source~)
-  let sequence = @input.prepare_client_local_sequences(
-      active.occurrence.owner,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      None,
-      None,
-    ).unwrap()[0]
-  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
-    active.occurrence,
-  )
-  let last = @publication_host.client_infer_occurrence_output_step(
-    active.occurrence,
-  ).unwrap()
-  bind_compute_suffix(
-    active,
-    @relation.select_generated_sequence_range(sequence, step + 1, last).unwrap(),
-  ).unwrap()
   assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let held = acquire_output(active).unwrap()
   let binding = active.run_binding.unwrap()
@@ -194,13 +231,15 @@ test "local Model observation binds original complete relations before Result su
     binding.definition,
     active.plan.unwrap(),
   ).unwrap()
-  assert_eq(@relation.completed_column_count(output(held).unwrap()), 2)
+  let (projection, filtered) = fixture_project_model_result(
+    active,
+    output(held).unwrap(),
+  )
+  assert_eq(@relation.completed_column_count(filtered), 2)
   assert_eq(@relation.completed_column_count(outcomes), 3)
   let input_receipt = local_model_observation_test_export(input)
   let outcome_receipt = local_model_observation_test_export(outcomes)
-  let filtered_receipt = local_model_observation_test_export(
-    output(held).unwrap(),
-  )
+  let filtered_receipt = local_model_observation_test_export(filtered)
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
   let issued = start_complete_original_observation_issuance(
     [active],
@@ -306,6 +345,7 @@ test "local Model observation binds original complete relations before Result su
   @relation.cancel_completed_relation_export_receipt(input_receipt)
   @relation.cancel_completed_relation_export_receipt(outcome_receipt)
   @relation.cancel_completed_relation_export_receipt(filtered_receipt)
+  assert_true(@local.cleanup_managed_provider(projection).unwrap())
   assert_true(release_output(held))
   assert_false(@relation.completed_output_available(input))
   assert_false(@relation.completed_output_available(outcomes))

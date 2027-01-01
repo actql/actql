@@ -22,14 +22,29 @@ fn original_129_finish(active : Execution) -> Poll raise {
 }
 
 ///|
+fn acknowledge_original_129_settlements(
+  active : Execution,
+  count : Int32,
+) -> Unit raise {
+  for _ in 0..<count {
+    guard original_129_finish(active) is Settling(_, ..) else {
+      abort("the original Model slot must settle before the next send")
+    }
+    assert_true(
+      @model.acknowledge_model_call_settlement(call_settlement(active).unwrap()),
+    )
+  }
+}
+
+///|
 // Same real prepared129 inventory, configured Task/attempt/token policy and
 // deterministic Core provider. No actual installed or real-LLM acceptance.
 test "original same Model publication capacity issues all129 completed slots within the exact reservation" {
   let (active, ledger, consumer, calls, _) = original_129_snapshot_fixture(
-    durable_calls=false,
     token_reservation=65536L,
     duration_ms=129000L,
   )
+  acknowledge_original_129_settlements(active, 129)
   assert_true(original_129_finish(active) is Complete(_, ..))
   assert_eq(calls.val, 129)
   let capture = acquire_capture(active).unwrap()
@@ -143,19 +158,14 @@ test "original same Model publication capacity issues all129 completed slots wit
 ///|
 test "cancelled129 retains pre-send proof funding until actual stopped traces and cleanup" {
   let (active, ledger, consumer, calls, _) = original_129_snapshot_fixture(
-    durable_calls=false,
     token_reservation=65536L,
     duration_ms=129000L,
   )
   assert_eq(funded_stopped_attempt_count(active), None)
-  for _ in 0..<200000 {
-    if calls.val == 129 {
-      break
-    }
-    guard advance(active, 1).unwrap() is Continue(..) else {
-      abort("all actual129 provider entries must precede cancellation")
-    }
-  }
+  acknowledge_original_129_settlements(active, 128)
+  // The final physical call has returned. Keep its settlement pending across
+  // cancellation so the stopped Work still owns the last original trace.
+  assert_true(original_129_finish(active) is Settling(_, ..))
   assert_eq(calls.val, 129)
   assert_true(cancel(active))
   assert_true(original_129_finish(active) is Stopped(..))

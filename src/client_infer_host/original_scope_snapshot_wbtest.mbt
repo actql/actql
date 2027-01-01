@@ -222,7 +222,6 @@ fn original_129_snapshot_start(
 
 ///|
 fn original_129_snapshot_fixture(
-  durable_calls~ : Bool = true,
   token_reservation~ : Int64 = 128L,
   duration_ms~ : Int64 = 1000L,
 ) -> (
@@ -239,59 +238,19 @@ fn original_129_snapshot_fixture(
     duration_ms,
     None,
   )
-  active.durable_calls = durable_calls
-  let original = active.run_binding.unwrap()
-  let compiled = original.compiled
-  let definition = original.definition
-  let configuration = evidence_account(@authorization.Allow)
-  let permit = @publication_host.issue_client_infer_dispatch_admission(
-    compiled,
-    definition,
-    configuration,
-    "fixture-principal",
-    "2026-10-12T00:00:00.000Z",
-    observe_clock=() => "2026-10-12T00:00:00.000Z",
-    observe_current=() => Ok((configuration, "2026-10-12T00:00:00.000Z")),
-  ).unwrap()
-  bind_dispatch_admission(active, permit).unwrap()
-  let mut selected = None
-  let mut requests_ready = false
-  for _ in 0..<200000 {
-    if active.model is Some(model) &&
-      @model.prepared_model_call_set(model) is Some(prepared) {
-      selected = Some(prepared)
-      break
-    }
-    if !durable_calls &&
-      active.model is Some(model) &&
-      @model.model_execution_prepared_request_bytes(model, 128) is Some(_) {
-      requests_ready = true
-      break
-    }
-    let polled = advance(active, 1).unwrap()
-    guard polled is Continue(..) || active.phase is Model else {
-      match polled {
-        Failed(Model(issue), ..) => {
-          println(
-            "129 preparation Model: " + @debug.Debug::to_repr(issue).to_string(),
-          )
-          abort("129 preparation Model")
-        }
-        Failed(Input(_), ..) => abort("129 preparation Input")
-        Failed(IdentityExport(_), ..) => abort("129 preparation IdentityExport")
-        Failed(CallScope(_), ..) => abort("129 preparation CallScope")
-        Failed(OriginalCapacity(_), ..) =>
-          abort("129 preparation OriginalCapacity")
-        Failed(InvalidAdvance, ..) => abort("129 preparation InvalidAdvance")
-        _ => abort("actual129 input must reach prepared calls before any send")
-      }
-    }
-  }
-  if durable_calls {
-    assert_eq(@model.prepared_model_call_count(selected.unwrap()), Some(129))
-  } else {
-    assert_true(requests_ready)
-  }
+  let now = Ref("2026-10-12T00:00:00.000Z")
+  let (active, prepared, admission, _) = entry_gate_fixture(
+    calls,
+    Ref(evidence_account(@authorization.Allow)),
+    now,
+    Ref(Some(egress_fixture_observation())),
+    start_original=Some(() => active),
+    slots=129,
+    prepare_for_entry=original_129_finish,
+  )
+  bind_model_dispatch(active, prepared, admission, entry => {
+    @model.acknowledge_model_call_entry(entry, prepared) is Some(_)
+  }).unwrap()
   assert_eq(calls.val, 0)
   assert_eq(
     call_scope_snapshot(active).unwrap(),

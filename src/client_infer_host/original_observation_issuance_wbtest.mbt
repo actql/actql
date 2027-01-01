@@ -45,6 +45,7 @@ fn original_observation_test_started(
 ///|
 fn original_observation_test_cold_setup(
   exported : @input.ClientInferRetainedInputExport,
+  occurrence : @publication_host.ClientInferOccurrence,
   sequence : @relation.GeneratedSequence,
 ) -> (Int64, Int64) {
   let wire = @input.client_infer_retained_input_export_descriptor(exported)
@@ -116,8 +117,11 @@ fn original_observation_test_cold_setup(
   }).unwrap()
   let observed = @input.read_client_infer_retained_input_descriptor(wire).unwrap()
   let rows = @input.client_infer_retained_input_export_rows(exported)
+  let (_, completion) = @publication_host.prepare_client_infer_retained_producer_completion(
+    occurrence, sequence,
+  ).unwrap()
   let facts = @relation.prepare_retained_readmission_facts(
-    @relation.generated_completion_preparation(sequence),
+    completion,
     observed,
     rows.length(),
     { producer_inputs: None, schema_columns: None, name_bytes: Some(10000), },
@@ -221,9 +225,9 @@ fn original_observation_test_attempt(
   let selected_retained = match short_restored_import {
     None => input_read_ceiling.unwrap_or(limits.model.ledger.retained_bytes)
     Some(observed) => {
-      let (_, prefix, _, exported) = restored.unwrap()
+      let (occurrence, prefix, _, exported) = restored.unwrap()
       let (descriptor, importing) = original_observation_test_cold_setup(
-        exported, prefix,
+        exported, occurrence, prefix,
       )
       let selected = original_input_body_zero_spare_setup() +
         descriptor +
@@ -993,7 +997,7 @@ fn check_two_original_model_observations(
       occurrence,
       plans[index],
       prefix,
-      [],
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,

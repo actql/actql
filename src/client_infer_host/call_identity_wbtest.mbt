@@ -130,7 +130,15 @@ fn fixture_completed_model_predecessor(
     None,
     None,
   ).unwrap()
-  let sequence = sequences[producer]
+  fixture_complete_checked_relation(sequences[producer], [], limits).1
+}
+
+///|
+fn fixture_complete_checked_relation(
+  sequence : @relation.GeneratedSequence,
+  inputs : Array[@local.ManagedProviderInput],
+  limits : Limits,
+) -> (@local.ManagedProviderExecution, @relation.CompletedOutput) {
   let provider = @local.local_bounded_relation_provider(
     limits.input,
     limits.measurement,
@@ -139,7 +147,7 @@ fn fixture_completed_model_predecessor(
   let execution = @local.start_managed_provider_with_inputs_and_execution(
     provider,
     sequence,
-    [],
+    inputs,
     limits.input.rows.max_rows,
     limits.measurement.max_bytes,
     limits.input,
@@ -157,7 +165,7 @@ fn fixture_completed_model_predecessor(
     let total = @local.managed_provider_cumulative_work(execution).unwrap()
     match poll {
       @local.Continue(..) if total > used => ()
-      @local.Complete(output, ..) => return output
+      @local.Complete(output, ..) => return (execution, output)
       _ => abort("original fixture producer failed")
     }
   }

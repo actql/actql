@@ -26,23 +26,6 @@ test "original Model observation keeps unfiltered outcomes distinct from its Res
         current.val
       },
     )
-    let sequence = @input.prepare_client_local_sequences(
-        active.occurrence.owner,
-        infer_fixture_installed_contracts(),
-        infer_fixture_values,
-        None,
-        None,
-      ).unwrap()[0]
-    let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
-      active.occurrence,
-    )
-    let last = @publication_host.client_infer_occurrence_output_step(
-      active.occurrence,
-    ).unwrap()
-    bind_compute_suffix(
-      active,
-      @relation.select_generated_sequence_range(sequence, step + 1, last).unwrap(),
-    ).unwrap()
     if restored_input {
       // Use the existing actual entry/Scope/Account and persistence controls,
       // rather than disabling the restored constructor's durable-call gate.
@@ -125,7 +108,10 @@ test "original Model observation keeps unfiltered outcomes distinct from its Res
     }
     let start = start_capacity().unwrap()
     let (_, outcomes) = borrow().unwrap()
-    let filtered = output(held).unwrap()
+    let (projection, filtered) = fixture_project_model_result(
+      active,
+      output(held).unwrap(),
+    )
     assert_eq(@relation.completed_column_count(outcomes), 3)
     assert_true(@relation.completed_output_available(outcomes))
     assert_eq(@relation.completed_column_count(filtered), 2)
@@ -278,6 +264,7 @@ test "original Model observation keeps unfiltered outcomes distinct from its Res
       is None,
     )
     @relation.cancel_completed_relation_export_receipt(filtered_receipt)
+    assert_true(@local.cleanup_managed_provider(projection).unwrap())
     assert_true(cleanup_observation_issuance(issued).unwrap())
     assert_true(release_original_infer_publication_capacity(capacity).unwrap())
     assert_true(cleanup(active).unwrap())

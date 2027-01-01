@@ -35,12 +35,10 @@ fn publication_result_limits() -> @publication_host.PublicationOutputExportLimit
 test "checked Infer Result exports keep independent output custody" {
   let calls = Ref(0)
   let (active, _) = original_observation_failure_fixture(calls)
-  assert_eq(
-    @publication_host.prepared_client_terminal_infer_step(
-      active.prepared.unwrap(),
-    ),
-    Some(2),
+  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    active.occurrence,
   )
+  assert_eq(step, 2)
   assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 0L).unwrap()
   let issued = start_complete_original_observation_issuance(
@@ -51,8 +49,9 @@ test "checked Infer Result exports keep independent output custody" {
   ).unwrap()
   issuance_finish(issued)
   let limits = publication_result_limits()
-  let selection = @publication_host.prepare_client_result_transformation(
-    active.prepared.unwrap(),
+  let compiled = active.run_binding.unwrap().compiled
+  let selection = @publication_host.prepare_client_compiled_result_transformation(
+    compiled,
     0,
     limits.schema.max_bytes,
     limits.schema.max_nodes,
@@ -62,9 +61,12 @@ test "checked Infer Result exports keep independent output custody" {
     @publication_host.client_result_transformation_name(selection),
     "answer",
   )
-  assert_eq(@publication_host.client_result_transformation_task(selection), 0)
+  assert_eq(
+    @publication_host.client_result_transformation_task(selection),
+    task,
+  )
   let expected = @publication.prepare_result_definition(
-    @publication_host.prepared_client_identity(active.prepared.unwrap()).program_definition_cid,
+    @publication_host.prepared_client_identity(active.occurrence.owner).program_definition_cid,
     "answer",
   ).unwrap()
   assert_eq(
@@ -143,10 +145,10 @@ test "Infer Result selection and cancellation do not invent a task or release an
   let held = acquire_output(active).unwrap()
   let uses = active.output_uses
   let limits = publication_result_limits()
-  let prepared = active.prepared.unwrap()
+  let compiled = active.run_binding.unwrap().compiled
   assert_true(
-    @publication_host.prepare_client_result_transformation(
-      prepared,
+    @publication_host.prepare_client_compiled_result_transformation(
+      compiled,
       1,
       limits.schema.max_bytes,
       limits.schema.max_nodes,
@@ -155,8 +157,8 @@ test "Infer Result selection and cancellation do not invent a task or release an
     is Err(MissingResult),
   )
   assert_eq(active.output_uses, uses)
-  let selection = @publication_host.prepare_client_result_transformation(
-    prepared,
+  let selection = @publication_host.prepare_client_compiled_result_transformation(
+    compiled,
     0,
     limits.schema.max_bytes,
     limits.schema.max_nodes,
