@@ -246,7 +246,7 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
     )
     if document == original_two_unit {
       let graph = @strategy.checked_effect_computation_graph(original.graph)
-      let (model_task, model_unit, _) = client_infer_occurrence_coordinates(
+      let (model_task, model_unit, model_step) = client_infer_occurrence_coordinates(
         occurrence,
       )
       assert_eq(model_unit, 0)
@@ -273,15 +273,29 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
         let edge = @strategy.graph_data_at(graph, index).unwrap()
         (index, edge)
       })
-      let (index, _) = imports
+      let (index, imported) = imports
         .iter()
         .find_first(entry => {
-          entry.1.consumer == projected && entry.1.producer == model_task
+          entry.1.consumer == projected &&
+          @strategy_view.graph_result_input_port(graph, entry.0) is Ok(Some(_))
         })
         .unwrap()
-      assert_true(
-        @strategy_view.graph_result_input_port(graph, index) is Ok(Some(_)),
+      let port = @strategy_view.graph_result_input_port(graph, index)
+        .unwrap()
+        .unwrap()
+      assert_eq(@results.name(@results.port_result(port)), "rows")
+      assert_eq(
+        @strategy.graph_task_unit_index(graph, imported.producer),
+        Some(model_unit),
       )
+      assert_eq(imported.target, @pipeline.Step(3))
+      let suffix_input = graph
+        .data_iter()
+        .find_first(edge => {
+          edge.consumer == imported.producer && edge.producer == model_task
+        })
+        .unwrap()
+      assert_eq(suffix_input.target, @pipeline.Step(model_step))
     }
     let cid = @publication.publication_contract_identity(
       client_effect_compilation_compiled_plan(compiled),
