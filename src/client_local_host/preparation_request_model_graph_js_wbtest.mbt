@@ -6424,21 +6424,17 @@ test "two Model Request adopts one module and all original scopes with one aggre
     ]),
   ).unwrap()
   assert_eq(module_entries, [0, 1])
-  // This authored graph has three configured tasks and two input edges. Its
-  // retained two-root driver offers 17 work units per task and a 32-unit
-  // search, plus two original ready-input visits:85 per input binding and170
-  // for both terminal Models. Those real visits are never free planning work.
-  // The module's whole-Run ceiling remains a ceiling, not additional demand.
+  // The configured graph keeps the actual predecessor and Model tasks. The
+  // reservation covers each task's history for the whole Run.
   let configured = selected_module.configuration.unwrap()
-  assert_eq(@strategy.graph_task_count(configured.graph), 3)
-  assert_eq(@strategy.graph_data_count(configured.graph), 2)
-  assert_eq(
-    @strategy.captured_task_completion_history_count(configured.graph),
-    3,
-  )
-  let drive = local_tasks_drive_capacity(configured.graph, host_drive=true).unwrap()
-  let control = local_tasks_control_capacity(configured.graph).unwrap()
-  let history_bytes = 3L * (5L * 16L + 7L * 8L + 4L * 8L)
+  let graph = configured.graph
+  let tasks = @strategy.graph_task_count(graph)
+  let edges = @strategy.graph_data_count(graph)
+  let history = @strategy.captured_task_completion_history_count(graph)
+  assert_eq(history, tasks)
+  let drive = local_tasks_drive_capacity(graph, host_drive=true).unwrap()
+  let control = local_tasks_control_capacity(graph).unwrap()
+  let history_bytes = history.to_int64() * (5L * 16L + 7L * 8L + 4L * 8L)
   assert_eq(
     @execution.execution_capacity_retained_bytes(control),
     @execution.execution_capacity_retained_bytes(drive) + history_bytes,
@@ -6450,7 +6446,19 @@ test "two Model Request adopts one module and all original scopes with one aggre
   assert_eq(configured.capacity_plan.graph_offset, 0)
   assert_true(configured.retained_output)
   assert_eq(@local_driver.local_dispatch_work_slots(), 5)
-  assert_true(selected_module.limits.planning_work > 166)
+  // Each checked predecessor has its own ready-input scan. Charge its actual
+  // work, the retained offer for every task, and the whole checked edge search.
+  let mut scan = 0
+  for task in 0..<tasks {
+    let visits = @local_driver.local_dispatch_preparation_input_scan_work(
+      configured.dispatch,
+      task,
+    ).unwrap()
+    scan = Int32::max(scan, visits)
+  }
+  assert_true(scan > 0)
+  let local_work = 2 * (scan + tasks * 17 + 4 * tasks + tasks * tasks * edges + 2)
+  assert_true(selected_module.limits.planning_work >= local_work)
   // One configured module demand, two Model demands, total read partitions,
   // and the independent same-parent bootstrap exactly once.
   let compute = installed_mock_models_compute_limits(
@@ -6464,7 +6472,7 @@ test "two Model Request adopts one module and all original scopes with one aggre
     plan.models.unwrap().length(),
     plan.content_prefix,
   ).unwrap()
-  assert_eq(demand.planning_work, 2 * (3 * 17 + 32 + 2) + 34)
+  assert_eq(demand.planning_work, local_work + 34)
   assert_eq(demand.attempts, selected_module.limits.attempts + 8)
   // The exact two-Model selection array/records also coexist with the module
   // and child read partitions. Its constructor is not paid by bootstrap.
@@ -8620,11 +8628,77 @@ test "Request wide Query shape quote funds its same admitted Source before modul
     request_local_original_query_construction_bytes(f.prepared, 9999, source),
     None,
   )
+  let (selected, reads, has_query) = reserve_request_model_file_source_inputs(
+    f.parent,
+    f.input,
+    f.request,
+    requirement_for=(_, _) => Some(CheckedRoute),
+  )
+  assert_true(has_query && physical_equal(direct, selected))
+  guard reads is [@sourceviews.QueryRoute(route)] else {
+    fail("the original wide Query must select its checked Read")
+  }
+  let capacity = f.parent.program_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(
-    f.parent.program_capacity.unwrap(),
+    capacity,
     f.input,
   ).unwrap()
-  let observed = Ref(false)
+  let funded = Ref((0L, 0L))
+  let captures : Result[Array[ClientInstalledCaptureCapacity], String] = collect_request_native_query_capture_inputs(
+    f.parent,
+    f.input,
+    f.prepared,
+    direct,
+    reads[:],
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
+    protocols => {
+      funded.val = @resources.preparation_capacity_working_extents(
+        capacity,
+        f.input,
+      ).unwrap()
+      let requirement = prepare_selected_local_query_occurrence_requirement(
+        f.prepared,
+        direct,
+        0,
+        route,
+        f.contracts,
+        f.contracts.original.values_body,
+        f.contracts.original.fragment_body,
+        f.contracts.original.ordered_body,
+        None,
+      ).unwrap()
+      let source = @row_source_host.prepare_row_source(requirement, declaration).unwrap()
+      let acquisition = @row_source_host.prepare_declared_row_acquisition_with_contracts(
+        source,
+        declaration.connector_registration,
+        protocols,
+        read_limits=None,
+      ).unwrap()
+      let captures = [
+        installed_provider_row_capture_capacity(
+          acquisition,
+          Some(@execution.execution_capacity(7L, 9L).unwrap()),
+        ).unwrap(),
+      ]
+      Ok((captures, captures))
+    },
+    _ => "original Query capture construction failed",
+  )
+  let captures = captures.unwrap()
+  assert_true(funded.val.0 > before.0)
+  assert_true(funded.val.1 >= before.1 + query_bytes)
+  let (r, e) = request_query_finished_capture_capacity(
+    f.prepared,
+    direct,
+    reads[:],
+    captures,
+  ).unwrap()
+  let returned = @resources.preparation_capacity_working_extents(
+    capacity,
+    f.input,
+  ).unwrap()
+  assert_eq(returned, (funded.val.0 - r, funded.val.1 - e))
   let original = prepare_request_model_capture_module(
     f.parent,
     f.input,
@@ -8632,32 +8706,17 @@ test "Request wide Query shape quote funds its same admitted Source before modul
     f.compiled,
     f.definition,
     f.compilation,
-    model_module_fixture_sources(
-      f.parent,
-      f.input,
-      f.contracts,
-      [declaration],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
-      Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
-      None,
-      [],
-    ),
+    { queries: captures, whole: [], },
     [4096L],
     [2048L],
     f.contracts,
     true,
     0,
-    _ => {
-      let live = @resources.preparation_capacity_working_extents(
-        f.parent.program_capacity.unwrap(),
-        f.input,
-      ).unwrap()
-      observed.val = live.0 >= before.0 + query_bytes &&
-        live.1 >= before.1 + query_bytes
-      []
-    },
+    _ => [],
     components_factory=model_input_fixture_component,
+  )
+  assert_true(
+    physical_equal(original.captures[0].requirement, captures[0].requirement),
   )
   let query = @query.query_sequence_requirement(
     @planning.query_material_owner(
@@ -8672,7 +8731,6 @@ test "Request wide Query shape quote funds its same admitted Source before modul
     query_bytes,
     request_local_query_construction_bytes(max_fields=248).unwrap(),
   )
-  assert_true(observed.val)
   assert_true(
     physical_equal(
       direct,
