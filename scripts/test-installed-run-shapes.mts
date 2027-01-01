@@ -20,7 +20,7 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest} from './fixtures/direct-model-physical.fixture.mjs';
 import {installedCaseNormalizationCases} from './fixtures/installed-case-normalization.fixture.mjs';
 import {readCommittedEffectReceipts} from './fixtures/committed-effect-approval.fixture.mjs';
-import {readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
+import {readModelResponseCommits, readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
 import {readJoinedModelLease} from './fixtures/installed-dependent-model.fixture.mjs';
 import {modelObservationPolicy} from './fixtures/native-file-model-effect-policy.mjs';
 import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
@@ -338,6 +338,10 @@ try {
           ? await run.reconcile({signal: signal()})
           : await run.wait({...(phase.endsWith('approve') && nextCheckpoint === 'false' ? {until: 'terminal'} : {}),
             signal: signal()});
+        if (phase === 'cut-before-effect-review') {
+          const {run_id: runId, status, control, terminal_error: terminal} = state;
+          console.error(JSON.stringify({missingSettlementCut: {runId, status, control, terminalCode: terminal?.code}}));
+        }
         assert(!['cut-after-settlement', 'cut-before-effect-review'].includes(phase),
           'The child must stop at the first durable settlement');
         await verifyReplacedCheckpoint?.(state);
@@ -393,6 +397,12 @@ const terminalCases = [
 ] as const;
 type TerminalCase = typeof terminalCases[number];
 type EffectRecoveryOperation = 'attach' | 'status' | 'wait' | 'reconcile';
+type EffectRecoveryObservation = {
+  revision: number;
+  checkpointKind: string | null;
+  requests: number;
+  storage: ReturnType<typeof journalCounts>;
+};
 type CrossCheck = TerminalCase | {cause: 'saved-response'; recoverWith: 'cli' | 'sdk'}
   | {cause: 'checkpointless-effect-recovery'; recoverWith: 'cli' | 'sdk'; operation: EffectRecoveryOperation}
   | {cause: 'preparation'; code: string}
@@ -400,7 +410,8 @@ type CrossCheck = TerminalCase | {cause: 'saved-response'; recoverWith: 'cli' | 
   | {cause: 'public-run-naming'};
 type State = {run_id: string; revision: number; status: string;
   control?: {revision: number; physical_stop: string};
-  checkpoint?: {id?: string; checkpoint_id?: string; kind?: string};
+  checkpoint?: {id?: string; checkpoint_id?: string; checkpoint_cid?: string; kind?: string};
+  next_action?: {kind: string; checkpoint_id?: string};
   result_available: boolean; terminal_error?: {code: string; message: string}};
 type Ref = RunReference;
 type Lookup = {kind?: string; phase?: string; requestId?: string; ref?: Ref;
@@ -411,6 +422,17 @@ type Report = {name: string; phase: string; pids: Record<string, number>; reques
   check?: Check['report']; failure?: unknown; lastState?: ReturnType<typeof terminal>; coldFailure?: unknown;
   coldObservation?: {startedAt: number; finishedAt: number; storedAt: string; observedAt: string};
   storage?: ReturnType<typeof journalCounts>;
+  effectRecovery?: {
+    entry: 'cli' | 'sdk';
+    firstOperation: EffectRecoveryOperation;
+    beforeResponse?: ReturnType<typeof readModelResponseCommits>;
+    missingCut?: ReturnType<typeof readModelResponseCommits>;
+    missingCutReadIssue?: unknown;
+    before?: EffectRecoveryObservation;
+    after?: EffectRecoveryObservation;
+    producerStop?: {revision: number; status: string; stop: string};
+    observed?: ReturnType<typeof terminal>;
+  };
   failedModelApproval?: {before: ReturnType<typeof observeModelApproval>; after: ReturnType<typeof observeModelApproval>};
   namingControls?: {stopped: {ref: Ref; state: State}[]; revoked?: string};
   modelHandoff?: {
@@ -765,6 +787,10 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     const issued = entry === 'cli' ? await native('issue', 'new-submission', '--request-id', 'installed-shape') : await sdk('issue');
     await writeFile(refFile, canonicalText(issued), {flag: 'wx'});
     if (effectRecovery) {
+      const recoveryReport: NonNullable<Report['effectRecovery']> = {
+        entry: effectRecovery.recoverWith, firstOperation: effectRecovery.operation,
+      };
+      report.effectRecovery = recoveryReport;
       const processLifetime = new AbortController();
       const original = sdk('cut-before-effect-review', undefined, undefined, sdkConnection, processLifetime.signal);
       let observer: Promise<{ref: Ref; state?: State; physicalStarts: number}> | undefined;
@@ -783,19 +809,43 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
             observer.then(() => assert.fail('Observer completed before the producer stopped')),
           ]);
         }
+        const beforeResponse = readModelResponseCommits(journal, ref.runDefinitionCid);
+        assert.equal(beforeResponse.calls.length, 1);
+        const [originalEntry] = beforeResponse.calls;
+        assert(originalEntry && originalEntry.slot === 0 && originalEntry.saved === null);
+        assert.equal(report.requests, 1);
+        recoveryReport.beforeResponse = beforeResponse;
         allowResponse();
-        const cut = await original;
+        const cut = await original.catch(error => {
+          // The recovery operation has not been released. Keep the producer's
+          // original failure and identify how far its admitted call progressed.
+          try {
+            recoveryReport.missingCut = readModelResponseCommits(journal, ref.runDefinitionCid);
+          } catch (readIssue) {
+            recoveryReport.missingCutReadIssue = diagnostic(readIssue);
+          }
+          throw error;
+        });
         assert.equal(cut.boundary, 'infer_model_settlement_committed');
         assert.equal(cut.runDefinitionCid, ref.runDefinitionCid);
+        assert.equal(cut.runId, beforeResponse.runId);
+        assert.equal(cut.attemptCid, originalEntry.attempt);
         const before = effectRecoveryRunOriginal(journal, ref.runDefinitionCid);
         assert(before.checkpoint == null);
         assert.equal(typeof before.body.effect_material_originals, 'string');
         const source = readOriginalModelCalls(journal, ref.runDefinitionCid, 1);
         assert.equal(source.runId, cut.runId);
         assert(source.calls[0]?.kind === 'saved' && source.calls[0]?.attemptCid === cut.attemptCid);
-        assert.equal(journalCounts(journal).public_index, 0);
-        assert.equal(journalCounts(journal).client_effect_row_receipt, 0);
+        const beforeStorage = journalCounts(journal);
+        assert.equal(beforeStorage.client_runs, 1);
+        assert.equal(beforeStorage.client_model_call_originals, 1);
+        assert.equal(beforeStorage.client_model_call_settlements, 1);
+        assert.equal(beforeStorage.public_index, 0);
+        assert.equal(beforeStorage.client_effect_row_receipt, 0);
         assert.equal(report.requests, 1);
+        report.runId = cut.runId;
+        recoveryReport.before = {revision: before.revision, checkpointKind: null,
+          requests: report.requests, storage: beforeStorage};
         await rename(join(project, 'data', 'events.csv'), join(project, 'data', 'withheld-events.csv'));
         let pending: State | undefined;
         if (effectRecovery.recoverWith === 'cli') {
@@ -810,28 +860,62 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
           pending = reply.state;
         }
         const after = effectRecoveryRunOriginal(journal, ref.runDefinitionCid);
+        const checkpoint = typeof after.checkpoint?.checkpoint === 'string'
+          ? JSON.parse(after.checkpoint.checkpoint) : after.checkpoint?.checkpoint;
+        const afterStorage = journalCounts(journal);
+        recoveryReport.after = {revision: after.revision, checkpointKind: checkpoint?.kind ?? null,
+          requests: report.requests, storage: afterStorage};
         assert(after.revision > before.revision);
         assert(after.checkpoint);
-        const checkpoint = typeof after.checkpoint.checkpoint === 'string'
-          ? JSON.parse(after.checkpoint.checkpoint) : after.checkpoint.checkpoint;
-        assert.equal(checkpoint.kind, 'effect_set');
+        assert.equal(checkpoint?.kind, 'effect_set');
         assert(after.checkpoint.resolution_cid == null);
-        const stored = savedRunState(journal, cut.runId);
-        assert.equal(stored.status, 'waiting_checkpoint');
-        assert.equal(stored.control?.physical_stop, 'confirmed');
-        if (pending) assert.deepEqual(terminal(pending), terminal(stored));
+        assert.equal(checkpoint.run_id, cut.runId);
+        assert.equal(checkpoint.run_definition_cid, ref.runDefinitionCid);
+        const storedCheckpoint: State = JSON.parse(after.checkpoint.state);
+        assert.equal(storedCheckpoint.run_id, cut.runId);
+        assert.equal(storedCheckpoint.status, 'waiting_checkpoint');
+        assert.equal(storedCheckpoint.checkpoint?.checkpoint_id, checkpoint.checkpoint_id);
+        assert.equal(storedCheckpoint.checkpoint?.checkpoint_cid, checkpoint.checkpoint_cid);
+        // The retained Submission records the stopped producer. The public
+        // status operation restores the Checkpoint's lifecycle and stop jointly.
+        const producer = savedRunState(journal, cut.runId);
+        assert.equal(producer.status, 'running');
+        assert.equal(producer.control?.revision, after.revision);
+        assert.equal(producer.control.physical_stop, 'confirmed');
+        recoveryReport.producerStop = {revision: producer.control.revision, status: producer.status,
+          stop: producer.control.physical_stop};
+        if (effectRecovery.operation === 'attach') {
+          assert.equal(pending, undefined);
+          const cold = effectRecovery.recoverWith === 'cli'
+            ? await native('observe-after-attach', 'status', '--ref-file', runFile, '--json')
+            : await sdk('cold', 'observe-after-attach');
+          assert.deepEqual(cold.ref, ref);
+          assert.notEqual(report.pids['observe-after-attach'], report.pids['first-recovery']);
+          assert.notEqual(report.pids['observe-after-attach'], report.pids['cut-before-effect-review']);
+          pending = cold.state;
+        }
+        assert(pending, 'The authorized recovery observation must return a Run state');
+        recoveryReport.observed = terminal(pending);
+        assert.deepEqual(terminal(pending), {...terminal(storedCheckpoint), stop: 'confirmed'});
+        assert.equal(pending.control?.revision, after.revision);
+        assert.equal(pending.checkpoint?.kind, checkpoint.kind);
+        assert.equal(pending.checkpoint?.id ?? pending.checkpoint?.checkpoint_id, checkpoint.checkpoint_id);
+        assert.equal(pending.checkpoint?.checkpoint_cid, checkpoint.checkpoint_cid);
+        assert.deepEqual(pending.next_action, storedCheckpoint.next_action);
+        assert.deepEqual(effectRecoveryRunOriginal(journal, ref.runDefinitionCid), after);
+        assert.deepEqual(journalCounts(journal), afterStorage);
         assert.deepEqual(readOriginalModelCalls(journal, ref.runDefinitionCid, 1), source);
-        assert.equal(report.requests, 1);
-        assert.equal(journalCounts(journal).client_effect_row_receipt, 0);
-        assert.equal(journalCounts(journal).public_index, 0);
+        const extraSends = report.requests - recoveryReport.before.requests;
+        assert.equal(extraSends, 0);
+        assert.deepEqual(afterStorage, beforeStorage);
         assert.deepEqual(await readdir(destination), []);
         assert.notEqual(report.pids['cut-before-effect-review'], report.pids['first-recovery']);
         assert.ifError(peerError);
-        report.runId = cut.runId;
-        report.storage = journalCounts(journal);
-        report.crossCheck = {kind: effectRecovery.cause, status: 'waiting_checkpoint',
-          stop: stored.control.physical_stop, revision: after.revision,
-          sent: 1, entries: 1, settlements: 1, extraSends: 0};
+        report.storage = afterStorage;
+        report.crossCheck = {kind: effectRecovery.cause, status: pending.status,
+          stop: pending.control?.physical_stop, revision: after.revision, sent: report.requests,
+          entries: Number(afterStorage.client_model_call_originals),
+          settlements: Number(afterStorage.client_model_call_settlements), extraSends};
         report.phase = 'complete';
         return;
       } finally {
