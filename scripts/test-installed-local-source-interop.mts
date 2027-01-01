@@ -5987,6 +5987,24 @@ async function runPhase() {
     console.log(JSON.stringify({physicalStarts}));
     return;
   }
+  if (phase === 'explain-adopted-source') {
+    const explanation = await client.explain(original, {format});
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify(explanation));
+    return;
+  }
+  if (phase === 'read-explained-source-cold') {
+    const outcome = await client.lookupSubmission(JSON.parse(await readFile(acceptance.reference, 'utf8')));
+    assert.equal(outcome.kind, 'ready');
+    const run = await client.attach(outcome.admission.ref);
+    const status = await run.status();
+    assert.equal(status.status, 'succeeded');
+    assert.equal(status.control.physical_stop, 'confirmed');
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({ref: run.ref, rows: await run.result('answer').all(), physicalStarts},
+      (_, value) => typeof value === 'bigint' ? String(value) : value));
+    return;
+  }
   if (phase === 'check-http-selected' || phase === 'check-http-unselected') {
     const checked = await client.check(original, {kind: 'program', scope: 'bound_input'});
     requireAdoptedModelCheck(checked, journal, phase === 'check-http-selected');
@@ -7124,16 +7142,18 @@ function issueProjectModelTestCertificate(root: string) {
 }
 
 async function prepareProjectModelHttpCheck(root: string, endpoint: string, certificate: string,
-  selected: boolean, scenario: Parameters<typeof adoptedDirectModelProfile>[0]) {
+  selected: boolean, scenario: Parameters<typeof adoptedDirectModelProfile>[0],
+  sources: 'file' | 'csv-file-store' = 'file') {
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
-  const name = selected ? 'selected-execution' : 'unselected-execution';
+  const name = sources === 'csv-file-store' ? 'adopted-csv-explanation' :
+    selected ? 'selected-execution' : 'unselected-execution';
   const project = join(root, name);
   const home = join(root, 'home-' + name);
   const env = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
     ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
   await mkdir(home, {mode: 0o700});
   await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
-    'file', platformPackage, ...(selected ? [] : ['--omit-execution-selection'])],
+    sources, platformPackage, ...(selected ? [] : ['--omit-execution-selection'])],
   {cwd: consumer, env, timeout: 30000});
   const program = join(project, 'original.json');
   const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
@@ -7190,6 +7210,58 @@ const contentBeforeModelCheckProgram = {
   ], results: {answer: {from: 'classified', fields: ['name', 'outcome', 'value']}}}],
   results: {answer: {from: {stage: 'main', result: 'answer'}}},
 };
+
+async function checkAdoptedCsvExplanation(root: string, origin: string, key: string, certificate: string) {
+  const scenario = 'direct-project-https';
+  const {project, env, journal, native} = await prepareProjectModelHttpCheck(root,
+    origin + adoptedDirectModelProfile(scenario).path, certificate, true, scenario, 'csv-file-store');
+  const program = join(project, 'csv-explanation.sql');
+  const csv = join(project, 'data/events.csv');
+  const programArgs = ['--format', 'sql', '--program-file', basename(program)];
+  const reference = join(project, 'csv-explanation-ref.json');
+  await writeFile(program, "SELECT name FROM local.events WHERE id = 1 |> RESULT answer\n");
+  const sdk = async (phase: string, transport: 'local' | 'https') => {
+    const result = await execFileAsync(process.execPath, ['--input-type=module', '-e', projectModelApprovalClient,
+      project, phase, program, journal, '0', 'csv-file-store', '', '',
+      JSON.stringify({transport, key, certificate, reference})], {cwd: consumer, env, timeout: 30000});
+    return JSON.parse(result.stdout);
+  };
+  await rename(csv, csv + '.explain-held');
+  let choices: ReturnType<typeof staticSourceChoices>;
+  try {
+    const planned = JSON.parse((await native('explain', ...programArgs, '--explanation-json')).stdout);
+    const local = await sdk('explain-adopted-source', 'local');
+    const https = await sdk('explain-adopted-source', 'https');
+    choices = staticSourceChoices(planned);
+    for (const result of [planned, local, https]) {
+      assert.equal(result.plan.provider_io, 0);
+      assert.deepEqual(staticSourceChoices(result), choices);
+    }
+    assert.deepEqual(choices.map(item => [item.view?.connector, item.view?.resource, item.acquisition]),
+      [['local', 'events', 'whole']]);
+    assert.equal(typeof choices[0].reason, 'string');
+    const db = new DatabaseSync(journal, {readOnly: true});
+    try {
+      assert.equal(db.prepare(`SELECT 1 FROM actql_records WHERE
+        namespace IN ('client_runs','client_run_execution_decisions') LIMIT 1`).get(), undefined);
+    } finally {db.close();}
+  } finally {await rename(csv + '.explain-held', csv);}
+  const submission = await native('new-submission', '--request-id', 'adopted-csv-explanation');
+  await writeFile(reference, submission.stdout, {flag: 'wx'});
+  const run = JSON.parse((await native('run', ...programArgs, '--json', '--submission-ref-file', basename(reference),
+    '--operation-attempt-id', 'adopted-csv-explanation')).stdout);
+  assert.deepEqual([run.status, run.control.physical_stop], ['succeeded', 'confirmed']);
+  await rename(csv, csv + '.explain-held');
+  try {
+    const cold = await sdk('read-explained-source-cold', 'https');
+    const receipts = readCommittedRunSourceEvidence(project, cold.ref.runDefinitionCid, [csv]);
+    assert.deepEqual(receipts.map(value => [value.source_contract_cid, value.completeness]),
+      [[choices[0].view?.contract_cid, 'complete']]);
+    assert.deepEqual([cold.ref.runId, cold.rows, cold.physicalStarts], [run.run_id, [{name: 'first'}], 0]);
+    report.push({case: 'adopted-csv-explanation', sourceSha, choices, run: cold.ref,
+      explained: ['cli', 'sdk-local', 'https'], physicalStarts: cold.physicalStarts});
+  } finally {await rename(csv + '.explain-held', csv);}
+}
 
 async function checkProjectModelHttpParity() {
   const root = join(scratch.path, 'http-check-parity');
@@ -7257,6 +7329,10 @@ async function checkProjectModelHttpParity() {
         report.push(evidence);
         console.log(JSON.stringify(evidence));
       }
+    }
+    if (selection === '--static-source-explanation') {
+      await checkAdoptedCsvExplanation(root, `https://localhost:${(provider.address() as AddressInfo).port}`, key, certificate);
+      assert.deepEqual({requests, modelSends, restGets}, {requests: 0, modelSends: 0, restGets: 0});
     }
   } finally {
     provider.closeAllConnections();

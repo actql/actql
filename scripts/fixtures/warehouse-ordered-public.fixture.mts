@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
-import {copyFile, readFile, writeFile} from 'node:fs/promises';
+import {once} from 'node:events';
+import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
+import type {AddressInfo} from 'node:net';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {workflowWorkObservation} from '../../adapters/host-node/fixtures/work-observation.fixture.mjs';
-import {openHttpsExchangeFixture} from '../../adapters/site-node/https-exchange-fixture.mjs';
+import {fixtureCertificates, openHttpsExchangeFixture} from '../../adapters/site-node/https-exchange-fixture.mjs';
 import {metadataBody as bigQueryMetadata, jobBody} from '../../adapters/connectors/bigquery/test/bigquery-provider-data.fixture.mjs';
 import {metadataBody as snowflakeMetadata, pending} from '../../adapters/connectors/snowflake/test/snowflake-response.fixture.mjs';
 import bigQueryDeclarations from '../../adapters/connectors/bigquery/test/warehouse-order-declaration.fixture.json' with {type: 'json'};
@@ -154,7 +158,8 @@ async function unusedDuckDbFixture(directory: string) {
 }
 
 async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nullRequiredColumn = false,
-  observe?: {unrelatedDuckDb: boolean; connection: ReturnType<typeof workflowWorkObservation>['connection']}) {
+  observe?: {unrelatedDuckDb: boolean; connection: ReturnType<typeof workflowWorkObservation>['connection']},
+  configuredHttps = false) {
   const data = await warehouse(t, rows);
   const execute = async (statement: string) => {
     const returned = await data.execute(statement);
@@ -282,14 +287,14 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nu
     queryAliases: [{name: queryTable, sourceRef: view.source_ref,
       sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}]};
   const body = metadata().toString('base64');
-  await adoptHttpsSiteForTest({directory, artifactDirectory: runtime,
+  const account = await adoptHttpsSiteForTest({directory, artifactDirectory: runtime,
     environment: unrelated ? combineSourceFixtureEnvironments(environment, environment, unrelated.environment) : environment,
     ...(unrelated ? {prepareOperator: unrelated.prepareOperator} : {}), profile, siteFile, site,
     realization: 'row-source-acquired', sourceConnection, resources: [resource], results: [results],
     selectedConfiguration: {[metadataFile]: JSON.stringify({
       version: 'actql-' + providerName + '-read-metadata/0.1', ...target, apiOrigin: provider.origin,
       ...(bigQuery ? {body} : {bodies: [body]}),
-    })}, sourceInOperatorConfig: true});
+    })}, sourceInOperatorConfig: true, configuredHttps});
   if (!bigQuery) {
     const saved = process.env[tokenEnvironment];
     process.env[tokenEnvironment] = token;
@@ -305,8 +310,47 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nu
     assert(identity && statement && physicalRows);
     identity = statement = physicalRows = undefined;
   }
-  return {client, scratch, directory, configuration, provider, data, nextStatement, get statement() {return statement;},
+  return {client, scratch, directory, configuration, account, provider, data, nextStatement, get statement() {return statement;},
     get identity() {return identity;}, get physicalRows() {return physicalRows;}};
+}
+
+async function explainWarehouseOverHttps(original: Awaited<ReturnType<typeof fixture>>,
+  sql: string, format: 'sql' | 'aql-text', signal: AbortSignal) {
+  const hostModule: typeof import('@actql/local-node/http-host') =
+    await import(pathToFileURL(resolve('@actql/local-node/http-host')).href);
+  const tlsRoot = join(original.scratch.path, 'explanation-tls');
+  await mkdir(tlsRoot, {recursive: true, mode: 0o700});
+  const {ca, key, cert} = await fixtureCertificates(tlsRoot);
+  const trusted = getCACertificates('default');
+  let starts = 0;
+  const host = await hostModule.openInstalledRemoteHttpHost({directory: original.directory,
+    authenticate: header => header === 'Bearer warehouse-explanation' ? 'operator' : undefined,
+    authorization: {principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
+      currentAccount: principal => principal === 'operator' ? original.account : undefined,
+      observe(event) {if (event === 'physical_start_reserved') starts++;}},
+  });
+  const server = createServer({key, cert}, host.handler);
+  try {
+    setDefaultCACertificates([...trusted, ca.toString('utf8')]);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const client = await connect({mode: 'remote', durability: 'durable', token: 'warehouse-explanation',
+      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`});
+    try {
+      const explanation = await client.explain(sql, {format, signal});
+      assert.equal(starts, 0, 'HTTPS Explain reserves no physical start');
+      return explanation;
+    } finally {await client.close();}
+  } finally {
+    try {
+      server.closeAllConnections();
+      if (server.listening) await new Promise<void>((done, reject) =>
+        server.close(error => error ? reject(error) : done()));
+    } finally {
+      setDefaultCACertificates(trusted);
+      await host.close();
+    }
+  }
 }
 
 async function checkTextOrder(
@@ -316,6 +360,7 @@ async function checkTextOrder(
   format: 'sql' | 'aql-text',
   expected: unknown,
   delegatedStatement?: string,
+  explainOverHttps = false,
 ) {
   const {client, provider} = original;
   original.nextStatement();
@@ -347,6 +392,11 @@ async function checkTextOrder(
     assert.deepEqual(acquisition(cli), planned);
     assert.equal(sdk.plan.provider_io, 0);
     assert.equal(cli.plan.provider_io, 0);
+    if (explainOverHttps) {
+      const https = await explainWarehouseOverHttps(original, sql, format, signal);
+      assert.deepEqual(acquisition(https), planned);
+      assert.equal(https.plan.provider_io, 0);
+    }
     assert.equal(accepted(), priorRuns);
     assert.equal(provider.seen().length, before);
     assert.equal(planned.method, delegatedStatement === undefined ? 'whole' : 'ordered_candidate');
@@ -478,7 +528,8 @@ const scenarios = [
 
 for (const scenario of scenarios) {
   test('warehouse order ' + providerName + ' ' + scenario.name, async t => {
-    const value = await fixture(t, scenario.keyed, scenario.rows);
+    const explainOverHttps = scenario.name === 'first tied row' || scenario.name === 'residual WHERE';
+    const value = await fixture(t, scenario.keyed, scenario.rows, false, undefined, explainOverHttps);
     const {client, provider} = value;
     const signal = AbortSignal.timeout(30_000);
     const residual = 'residual' in scenario;
@@ -594,7 +645,7 @@ for (const scenario of scenarios) {
           const suffix = ' LIMIT 1 |> RESULT ' + results;
           await checkTextOrder(t, value,
             'SELECT ID, SCORE FROM ' + queryTable + ' ' + order + suffix,
-            'sql', expected, statement);
+            'sql', expected, statement, explainOverHttps);
           await checkTextOrder(t, value,
             'FROM ' + queryTable + ' |> SELECT ID, SCORE |> ' + order + ' |>' + suffix,
             'aql-text', expected, statement);
@@ -612,7 +663,7 @@ for (const scenario of scenarios) {
             .map(row => ({ID: cellWire(row.ID), SCORE: cellWire(row.SCORE)}));
           await checkTextOrder(t, value,
             'SELECT ID, SCORE AS GRADE FROM ' + queryTable + ' ORDER BY GRADE ASC NULLS LAST LIMIT 1 |> RESULT ' + results,
-            'sql', [{ID: first.ID, GRADE: first.SCORE}]);
+            'sql', [{ID: first.ID, GRADE: first.SCORE}], undefined, explainOverHttps);
           await checkTextOrder(t, value,
             'FROM ' + queryTable + ' |> SELECT ID, SCORE, SCORE IS NULL AS MARK |> ' + order + ' |> LIMIT 1 |> RESULT ' + results,
             'aql-text', [{...first, MARK: first.SCORE === null}]);
