@@ -2617,89 +2617,24 @@ async fn run_installed_local_submission(
           installation,
           physical.site,
         )
-        let checked_site_visibility = () => {
-          if context.source.bind(source => source.https_site()) is Some(_) {
-            physical.site.map(site => {
-              policy.site_diagnostic_visibility(journal, publication, site)
-            })
-          } else {
-            None
-          }
-        }
         let confirmed = match prepared {
-          Err(Preparation(issue)) => {
-            let installed_keyed_sources = submission.file.checked_keyed_source_availability(
-              context.source,
-              physical.site,
+          Err(Preparation(issue)) if submission.parent is Some(owner) =>
+            issue.confirmed_problem(
+              owner,
+              input,
+              journal,
+              policy,
+              submission.file,
+              {
+                source: context.source,
+                environment,
+                publication,
+                publication_wire,
+                site: physical.site,
+                scope,
+              },
+              () => original.check_observation_key(),
             )
-            issue.confirmed_problem(context, {
-              checked_input_visible: structured => {
-                guard submission.parent is Some(parent) else { return false }
-                @client.original_checked_input_visible(
-                  parent,
-                  checked_site_visibility(),
-                  structured_order=structured,
-                )
-              },
-              structural_report: structure => {
-                original.structural_submit_refusal_report(
-                  submission,
-                  input,
-                  scope,
-                  environment,
-                  publication_wire,
-                  structure,
-                  installed_keyed_sources~,
-                )
-              },
-              authored_report: (terminal, code, for_reply) => {
-                original.authored_submit_refusal_report(
-                  submission,
-                  input,
-                  scope,
-                  environment,
-                  publication_wire,
-                  terminal,
-                  code,
-                  installed_keyed_sources~,
-                  for_reply~,
-                )
-              },
-              original_file_input_visible: (terminal, code) => {
-                submission.parent is Some(owner) &&
-                submission.file.declared_sources() is Some(_) &&
-                @client.reserve_request_native_static_observation(
-                  owner, input, publication_wire, 0L,
-                )
-                is Ok(_) &&
-                submission.file.file_diagnostic_publication(
-                  journal, policy, environment,
-                )
-                is Some(visible_wire) &&
-                original.authored_submit_refusal_report(
-                  submission,
-                  input,
-                  scope,
-                  environment,
-                  visible_wire,
-                  terminal,
-                  code,
-                  installed_keyed_sources~,
-                )
-                is Some(_)
-              },
-              current_order_visible: () => {
-                policy.site_diagnostic_visibility_current(journal, scope)
-              },
-              current_source_aliases_visible: () => {
-                guard context.source is Some(source) else { return false }
-                let visible = policy.source_diagnostic_visibility(journal)
-                source.catalog_aliases_visible(reference => {
-                  visible(connection, reference)
-                })
-              },
-            })
-          }
           _ => None
         }
         if prepared is Err(_) ||

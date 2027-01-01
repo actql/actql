@@ -210,6 +210,43 @@ test "write target refusals expose the same decision for unresolved and ambiguou
 }
 
 ///|
+test "confirmed submission refusal keeps read-only policy separate from missing authority" {
+  let evidence : NativeLocalPreparationProblemEvidence = {
+    checked_input_visible: _ => {
+      abort("Read-only refusal must not inspect input visibility")
+    },
+    structural_report: _ => {
+      abort("Read-only refusal must not prepare a structural report")
+    },
+    authored_report: (_, _, _) => {
+      abort("Read-only refusal must not inspect authored content")
+    },
+    original_file_input_visible: (_, _) => {
+      abort("Read-only refusal must not inspect File visibility")
+    },
+    current_order_visible: () => {
+      abort("Read-only refusal must not inspect order visibility")
+    },
+    current_source_aliases_visible: () => {
+      abort("Read-only refusal must not inspect Source aliases")
+    },
+  }
+  let read_only = NativeClientSubmittedPreparationIssue::ReadOnlyEffect
+  let project = read_only
+    .confirmed_problem_from_evidence(None, evidence)
+    .unwrap()
+  let (problem, report) = project()
+  assert_eq(problem, ("ACTQL_E_READ_ONLY_EFFECT", "operation_failed"))
+  assert_true(report is None)
+  let unconfirmed = NativeClientSubmittedPreparationIssue::RequestPreparation(
+    ForeignOriginal,
+  )
+  assert_true(
+    unconfirmed.confirmed_problem_from_evidence(None, evidence) is None,
+  )
+}
+
+///|
 fn checked_source_policy_compilation_mismatch() -> NativeLocalEffectCompilationIssue raise {
   let (_, _, prepared) = source_policy_preparation()
   let program = @strategy.graph_program(@host.prepared_client_graph(prepared))

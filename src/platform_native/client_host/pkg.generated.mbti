@@ -1510,7 +1510,7 @@ pub(all) enum NativeClientSubmittedPreparationIssue {
   RequestBranchUnavailable
 }
 pub fn NativeClientSubmittedPreparationIssue::checked_plan_refusal(Self) -> (String, String)?
-pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(Self, NativeLocalAdoptedRequestEnvironment, NativeLocalPreparationProblemEvidence) -> (() -> ((String, String), @json.Json?))?
+pub fn[I] NativeClientSubmittedPreparationIssue::confirmed_problem(Self, @client_local_host.ClientRequestPreparation[I], I, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, NativeLocalFileRun, NativeLocalSubmissionRefusalContext, () -> Bytes?) -> (() -> ((String, String), @json.Json?))?
 
 pub enum NativeClientSubmittedRequestBody {
   Program(@physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientProgram])
@@ -3907,15 +3907,6 @@ pub(all) enum NativeLocalPreparationIssue {
   Journal(NativeClientRunJournalIssue)
 }
 
-pub(all) struct NativeLocalPreparationProblemEvidence {
-  checked_input_visible : (Bool) -> Bool
-  structural_report : (@client_local_host.ClientRequestStructuralRefusal) -> @json.Json?
-  authored_report : (@client_local_host.ClientRequestTerminalIssue, String, Bool) -> @json.Json?
-  original_file_input_visible : (@client_local_host.ClientRequestTerminalIssue, String) -> Bool
-  current_order_visible : () -> Bool
-  current_source_aliases_visible : () -> Bool
-}
-
 pub(all) enum NativeLocalPreparationRawReadIssue {
   UnavailableOriginalGrant
   UnavailableOriginalTarget
@@ -4942,6 +4933,15 @@ pub(all) enum NativeLocalSubmissionRecordPhase {
   AlreadyAdmitted(NativeClientSubmittedRunAdmission)
   HeldPreparation
   AwaitingAdmission
+}
+
+pub(all) struct NativeLocalSubmissionRefusalContext {
+  source : NativeLocalInstalledSources?
+  environment : @program_check.CheckEnvironment
+  publication : @client_source_publication.PreparedPublishedQueryEnvironment
+  publication_wire : String
+  site : NativeLocalSiteInventory?
+  scope : String
 }
 
 type NativeLocalTargetReadPreparation

@@ -131,6 +131,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--static-source-explanation' || selection === '--duckdb-source-start-order' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--cli-pre-plan-refusal' ||
+    selection === '--confirmed-submission-refusal-parity' ||
     selection === '--project-file-listing-capacity' || selection === '--empty-result-consumers' ||
     selection === '--serialized-csv-model-refusal' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
@@ -5088,6 +5089,21 @@ async function checkReadOnlyMockEffect(name: 'mock' | 'adopted-mock') {
       configuration: join(project, 'actql.config.json'), stateDirectory: installation,
     })], project, env, 'read-only-effect-adopt-mock');
   }
+  if (name === 'adopted-mock') {
+    const statement = await readFile(join(project, 'deal-review.aql'), 'utf8');
+    const command = child([cli, 'aql', '--json', statement], project, env, 'cli-read-only-effect', 1);
+    assert.equal(command.stdout, '');
+    assert.equal(JSON.parse(command.stderr).code, 'ACTQL_E_READ_ONLY_EFFECT');
+    const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+    const journal = new DatabaseSync(join(installation, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      assert.equal(journal.prepare(`SELECT 1 FROM actql_records WHERE namespace IN
+        ('client_submitted_intents', 'client_runs', 'client_run_execution_decisions',
+         'client_checkpoint_id_index', 'client_lookup_activation_originals', 'physical_objects',
+         'client_model_call_originals', 'client_effect_row_receipt', 'public_index') LIMIT 1`).get(), undefined);
+    } finally { journal.close(); }
+    report.push({case: 'cli-read-only-effect', pid: command.pid, accepted: 0, starts: 0, writes: 0});
+  }
   await checkReadOnlyEffect(project, installation, 'mock', join(project, 'deal-review.aql'), name, env);
   assert.deepEqual(await readFile(data), original);
 }
@@ -5114,7 +5130,7 @@ const effectMappingRefusalCases = [
     runnable: {verdict: 'no', reasons: [{code: protectedTarget ? 'unresolved_protected' : 'implementation_limit'}]},
   };
 });
-const effectMappingRefusalSdk = String.raw`
+const installedPrePlanRefusalSdk = String.raw`
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -5125,16 +5141,18 @@ let starts = 0;
 globalThis.fetch = () => assert.fail('Refused mock Effect tried to use the network');
 const client = await connect({mode: 'local', profile: 'mock', installation: {directory: join(project, '.actql'),
   authorization: {observe(event) { if (event === 'physical_start_reserved') starts++; }}}});
-const {problem, runnable} = JSON.parse(expectedJson);
+const {problem, runnable, format = 'aql', parameters} = JSON.parse(expectedJson);
 let original;
 try {
   const ref = phase === 'submit' ? client.newSubmission({nonce: 'effect-mapping-sdk'}) :
     JSON.parse(await readFile(selector, 'utf8'));
   if (phase === 'submit') {
     const input = await readFile(program, 'utf8');
-    const checked = await client.check(input, {kind: 'text', scope: 'bound_input', format: 'aql'});
-    assert.deepEqual(checked.report?.runnable, runnable);
-    await assert.rejects(client.run(input, {format: 'aql', submissionRef: ref}), error => {
+    if (runnable) {
+      const checked = await client.check(input, {kind: 'text', scope: 'bound_input', format, parameters});
+      assert.deepEqual(checked.report?.runnable, runnable);
+    }
+    await assert.rejects(client.run(input, {format, parameters, submissionRef: ref}), error => {
       assert.equal(error.code, 'SubmissionNotAccepted');
       original = error.outcome;
       return true;
@@ -5143,7 +5161,7 @@ try {
   }
   const saved = await client.lookupSubmission(ref);
   assert.equal(saved.kind, 'not_accepted');
-  assert.deepEqual(saved.problem, problem);
+  if (problem) assert.deepEqual(saved.problem, problem);
   assert.deepEqual(saved.submissionRef, ref);
   assert.equal(saved.admission, undefined);
   if (phase === 'submit') assert.deepEqual(saved, original);
@@ -5189,7 +5207,7 @@ async function checkEffectMappingRefusal(entry: 'cli' | 'sdk',
     assert.deepEqual(saved.submissionRef, ref);
     assert.equal(saved.ref, undefined);
   } else {
-    const sdk = (phase: string) => child(['--input-type=module', '-e', effectMappingRefusalSdk,
+    const sdk = (phase: string) => child(['--input-type=module', '-e', installedPrePlanRefusalSdk,
       project, input, selector, phase, JSON.stringify(scenario)], consumer, env, label + '-' + phase);
     const initial = sdk('submit'), cold = sdk('cold');
     assert.notEqual(initial.pid, cold.pid);
@@ -5206,6 +5224,95 @@ async function checkEffectMappingRefusal(entry: 'cli' | 'sdk',
     journal.close();
   }
   assert.deepEqual(await readFile(data), before);
+}
+
+async function checkConfirmedSubmissionRefusalParity() {
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  const cases = [
+    {name: 'syntax', source: 'SELECT ('},
+    {name: 'parameters', source: 'SELECT 1 AS n', parameters: {unbound: 'invalid'}},
+    {name: 'relation', source: 'SELECT id FROM missing.unregistered'},
+  ] as const;
+  const failures: Error[] = [];
+  for (const selected of cases) {
+    const label = 'confirmed-submission-refusal-' + selected.name;
+    try {
+      const project = join(scratch.path, label);
+      const home = join(scratch.path, label + '-home');
+      await mkdir(home, {mode: 0o700});
+      const env: NodeJS.ProcessEnv = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+      child([cli, 'init', '--template', 'deal-review-mock', project], scratch.path, env, label + '-init');
+      const native = (phase: string, args: readonly string[], status = 0): ReturnType<typeof child> =>
+        child([cli, ...args], project, env, label + '-' + phase, status);
+      const installation = join(project, '.actql');
+      const data = join(project, 'mock/data.json');
+      const originalData = await readFile(data);
+      native('adopt', projectInitialAdoptionArguments({
+        configuration: join(project, 'actql.config.json'), stateDirectory: installation,
+      }));
+      const document = 'rejected.sql';
+      await writeFile(join(project, document), selected.source, {flag: 'wx'});
+      const parameters = 'parameters' in selected ? selected.parameters : undefined;
+      const parameterArgs = parameters ? ['--parameters-file', 'invalid-parameters.json'] : [];
+      if (parameters) await writeFile(join(project, parameterArgs[1]), canonicalText(parameters), {flag: 'wx'});
+      const command = ['run', '--program-file', document, '--format', 'sql', '--json', ...parameterArgs];
+      const noReference = native('submit-without-reference', command, 1);
+      assert.equal(noReference.stdout, '');
+      const oldDiagnostic = JSON.parse(noReference.stderr);
+      const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+      const journal = join(installation, stateDirectory, journalDatabaseFile);
+      const records = () => {
+        const db = new DatabaseSync(journal, {readOnly: true});
+        try {
+          assert.equal(db.prepare(`SELECT 1 FROM actql_records
+            WHERE namespace IN ('client_runs', 'client_run_execution_decisions', 'client_lookup_activation_originals',
+              'client_lookup_page_originals', 'physical_objects', 'client_model_call_originals',
+              'client_effect_row_receipt', 'public_index', 'client_checkpoint_id_index') LIMIT 1`).get(), undefined);
+          return db.prepare(`SELECT revision FROM actql_records
+            WHERE namespace = 'client_submitted_intents' ORDER BY revision`).all();
+        } finally { db.close(); }
+      };
+      assert.deepEqual(records(), []);
+      const cliRef = 'cli-submission.json';
+      const issued = native('issue', ['new-submission', '--request-id', label]);
+      await writeFile(join(project, cliRef), issued.stdout, {flag: 'wx'});
+      const reference = ['--submission-ref-file', cliRef];
+      const attempt = [...command, ...reference, '--operation-attempt-id', label];
+      const first = native('submit', attempt, 1);
+      assert.equal(first.stdout, '');
+      const observation = native('lookup', ['lookup-submission', ...reference]);
+      assert.notEqual(observation.pid, first.pid);
+      const saved = JSON.parse(observation.stdout);
+      assert.equal(saved.phase, 'not_accepted');
+      assert.deepEqual(saved.submissionRef, JSON.parse(issued.stdout));
+      assert.equal(saved.ref, undefined);
+      assert.equal(JSON.parse(first.stderr).code, saved.problem.code);
+      const replay = native('replay', attempt, 1);
+      assert.notEqual(replay.pid, first.pid);
+      assert.equal(replay.stdout, '');
+      assert.deepEqual(JSON.parse(replay.stderr), JSON.parse(first.stderr));
+      assert.deepEqual(records().map(row => row.revision), [0]);
+
+      const sdk = (phase: 'submit' | 'cold') => child(['--input-type=module', '-e',
+        installedPrePlanRefusalSdk, project, document, 'sdk-submission.json', phase,
+        JSON.stringify({format: 'sql', parameters})], consumer, env, label + '-sdk-' + phase);
+      const sdkFirst = sdk('submit');
+      const sdkCold = sdk('cold');
+      assert.notEqual(sdkFirst.pid, sdkCold.pid);
+      assert.deepEqual(JSON.parse(sdkFirst.stdout), JSON.parse(sdkCold.stdout));
+      const sdkState = JSON.parse(sdkCold.stdout).saved;
+      assert.deepEqual({kind: saved.phase, problem: saved.problem}, {kind: sdkState.kind, problem: sdkState.problem});
+      assert.deepEqual(records().map(row => row.revision), [0, 0]);
+      assert.deepEqual(await readFile(data), originalData);
+      report.push({case: label, noReferenceCode: oldDiagnostic.code,
+        outcome: {kind: saved.phase, problem: saved.problem}, cli: {firstPid: first.pid, coldPid: observation.pid},
+        sdk: {firstPid: sdkFirst.pid, coldPid: sdkCold.pid}});
+    } catch (cause) {
+      failures.push(new Error(label, {cause}));
+    }
+  }
+  if (failures.length > 0) throw new AggregateError(failures, 'Confirmed submission refusal parity');
 }
 
 async function checkCliPrePlanRefusal() {
@@ -9334,9 +9441,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               assert.equal(requestId, original);
               assert.match(intentCid, /^sha256:[0-9a-f]{64}$/u);
               assert.equal(disclosure.history, 'retained');
-              assert.equal(disclosure.phase, 'preparation_failed');
+              assert.equal(disclosure.phase, 'not_accepted');
               assert.equal(disclosure.problem.code, diagnostic.code);
-              disclosures.push({check, diagnostic, disclosure});
+              disclosures.push({check, diagnostic, disclosure,
+                publicOutcome: {kind: disclosure.phase, problem: disclosure.problem}});
               processes.push({firstPid: operation.child.pid, coldPid: cold.pid});
             } else {
               const first = await sdk('protected-lookup-submit', original);
@@ -9348,7 +9456,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               const {submissionRef, intentCid, ...disclosure} = first.value.outcome;
               assert.deepEqual(submissionRef, JSON.parse(await readFile(join(project, savedReference), 'utf8')));
               assert.match(intentCid, /^sha256:[0-9a-f]{64}$/u);
-              disclosures.push({check: first.value.check, disclosure});
+              disclosures.push({check: first.value.check, disclosure,
+                publicOutcome: {kind: disclosure.kind, problem: disclosure.problem}});
               processes.push({firstPid: first.pid, coldPid: cold.pid});
             }
             assertNoAdoptedModelRun(journal);
@@ -9363,8 +9472,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               WHERE namespace IN ('client_lookup_activation_originals','client_lookup_page_originals',
                 'committed_result','public_index','client_effect_row_receipt') LIMIT 1`).get(), undefined);
           } finally { db.close(); }
-          report.push({case: name, sourceSha, lookup: lookupAuthority.lookup, denied: true,
+          report.push({case: name, sourceSha, entry, lookup: lookupAuthority.lookup, denied: true,
             phase: 'before-admission', protectedDisclosure: disclosures[0],
+            publicOutcome: disclosures[0].publicOutcome,
             processes: {denied: processes[0], absent: processes[1]},
             modelSends: 0, effectReceipts: 0, lookupActivations: 0});
           continue;
@@ -11305,6 +11415,15 @@ try {
           }
         }
     if (failures.length) throw new AggregateError(failures, 'Lookup occurrence authority');
+    const outcome = (entry: 'cli' | 'sdk', lookup: 'declared' | 'site') => {
+      const match = report.filter(record => 'publicOutcome' in record && 'entry' in record &&
+        record.entry === entry && 'lookup' in record && record.lookup === lookup);
+      assert.equal(match.length, 1);
+      return 'publicOutcome' in match[0] ? match[0].publicOutcome : assert.fail('Missing protected Lookup refusal');
+    };
+    for (const lookup of ['declared', 'site'] as const) {
+      assert.deepEqual(outcome('cli', lookup), outcome('sdk', lookup));
+    }
   } else if (selection === '--project-file-model-approval') {
     const failures: unknown[] = [];
     for (const entry of ['cli', 'sdk'] as const) {
@@ -11369,6 +11488,8 @@ try {
     await checkTerminalSerializationCapacity();
   } else if (selection === '--cli-pre-plan-refusal') {
     await checkCliPrePlanRefusal();
+  } else if (selection === '--confirmed-submission-refusal-parity') {
+    await checkConfirmedSubmissionRefusalParity();
   } else if (selection === '--effect-mapping-refusal') {
     const failures = [];
     for (const scenario of effectMappingRefusalCases) {

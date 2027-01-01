@@ -421,34 +421,21 @@ async fn LocalCommandPreparationOriginal::execute_original_quick_query(
   let crypto = self.inner_library.unwrap_or_else(() => {
     stop("LocalBusinessOriginalUnavailable")
   })
-  let preflight = if optional(child, "request-name") is Some(_) {
-    self.local_explicit_submission_preflight(
-      host, capture, configuration, crypto, input_root, operation, child,
+  guard self.prepare_business_submission(
+      host, capture, configuration, runtime, input_root, operation, child,
     )
-  } else {
-    FreshSubmissionInput
+    is Ok(prepared) else {
+    stop("LocalSubmissionAcceptanceUnknown")
   }
-  let (preflight, publication) = self.prepare_initial_business_submission(
-    host, capture, configuration, runtime, input_root, operation, child, preflight,
+  let original = local_submission_start(
+    host,
+    settings,
+    crypto,
+    sqlite,
+    prepared.environment,
+    child,
+    prepared,
   )
-  let original = match preflight {
-    RetainedPreparation(wire) => return PresentedCommand(wire)
-    RetainedSubmissionRun(reply, _) => reply.state().wire()
-    _ => {
-      guard publication is Some(prepared) else {
-        stop("LocalSubmissionAcceptanceUnknown")
-      }
-      local_submission_start(
-        host,
-        settings,
-        crypto,
-        sqlite,
-        prepared.environment,
-        child,
-        prepared,
-      )
-    }
-  }
   if self.run_reply is Some(HeldRequest) {
     return PresentedCommand(original)
   }
@@ -466,7 +453,7 @@ async fn LocalCommandPreparationOriginal::execute_original_quick_query(
       runtime,
       sqlite,
       result,
-      publication~,
+      publication=Some(prepared),
       configuration=Some(configuration),
       adopted=configuration.adopted_sdk(),
       preparation=if output is Some(_) {

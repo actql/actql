@@ -432,9 +432,9 @@ fn NativeLocalJournalCapture::record_checked_local_submission(
 
 ///|
 fn native_local_query_input_problem(
-  environment : NativeLocalAdoptedRequestEnvironment,
+  source : NativeLocalInstalledSources?,
 ) -> (String, String) {
-  let code = if environment.source is None {
+  let code = if source is None {
     @host.client_authored_query_input_problem
   } else {
     "ClientProgramInvalidInput"
@@ -466,7 +466,7 @@ pub fn NativeClientSubmittedPreparationIssue::checked_plan_refusal(
 /// No Source or Run has been acquired at this point.
 fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
   self : NativeClientSubmittedPreparationIssue,
-  environment : NativeLocalAdoptedRequestEnvironment,
+  source : NativeLocalInstalledSources?,
   checked_input_visible~ : () -> Bool = () => false,
 ) -> (String, String)? {
   match self {
@@ -512,7 +512,7 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
           ),
         ),
       ),
-    ) => Some(native_local_query_input_problem(environment))
+    ) => Some(native_local_query_input_problem(source))
     Request(
       QueryLowering(
         Publication(
@@ -526,7 +526,7 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
           ),
         ),
       ),
-    ) if environment.source is None &&
+    ) if source is None &&
       @checked.pipeline_diagnostic_category(kind) is InvalidInput =>
       Some((@host.client_authored_query_input_problem, "invalid_input"))
     Request(
@@ -542,7 +542,7 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
           ),
         ),
       ),
-    ) if environment.source is None =>
+    ) if source is None =>
       Some((@host.client_authored_query_input_problem, "invalid_input"))
     Request(CheckOutcome(Rejected(diagnostic))) if @local_input.client_is_authored_timestamp_pattern_failure(
         diagnostic,
@@ -562,7 +562,7 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
       )
       is Some({ kind: ParameterValue(_), .. }) =>
       Some(("ClientProgramNeedsInputs", "requirements"))
-    Request(CheckOutcome(Rejected(diagnostic))) if environment.source.bind(source => {
+    Request(CheckOutcome(Rejected(diagnostic))) if source.bind(source => {
         source.resident()
       })
       is Some(_) &&
@@ -575,7 +575,7 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
       )
       is Some(_) =>
       Some((@host.client_authored_query_parameter_problem, "invalid_input"))
-    Request(CheckOutcome(Rejected(diagnostic))) if environment.source is None &&
+    Request(CheckOutcome(Rejected(diagnostic))) if source is None &&
       @checked.diagnostic_supplied_parameter_undeclared(diagnostic) =>
       Some(
         (
@@ -593,7 +593,7 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
               Program(Pipeline(_, { kind: Operation(PresenceRequired(_)), .. })),
             ),
           ),
-        ) if environment.source is None =>
+        ) if source is None =>
           Some((@host.client_authored_field_presence_problem, "invalid_input"))
         // A task outside the admitted Check Environment is a terminal Check
         // refusal. Retain the generic public decision before any Run exists.
@@ -607,14 +607,14 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
           ),
         ) => Some(("ClientProgramRejected", "operation_failed"))
         _ if @checked.diagnostic_category(diagnostic) is InvalidInput =>
-          if environment.source is None || checked_input_visible() {
+          if source is None || checked_input_visible() {
             Some((@host.client_authored_query_input_problem, "invalid_input"))
           } else {
-            Some(native_local_query_input_problem(environment))
+            Some(native_local_query_input_problem(source))
           }
         _ => None
       }
-    Request(QueryLowering(Request(SourceInput(Source(Frontend(issue)))))) if environment.source.bind(source => {
+    Request(QueryLowering(Request(SourceInput(Source(Frontend(issue)))))) if source.bind(source => {
           source.resident()
         },
       )
@@ -632,14 +632,13 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
         Some(("ClientProgramInvalidInput", "invalid_input")) if issue
           is QueryLowering(ExpressionTyping({ kind: UnknownParameter(_), .. })) =>
           Some((@host.client_authored_query_parameter_problem, "invalid_input"))
-        Some(("ClientProgramInvalidInput", "invalid_input")) if environment.source
-          is None ||
+        Some(("ClientProgramInvalidInput", "invalid_input")) if source is None ||
           issue
           is (QuerySyntax(_)
           | WrongQueryForm
           | QueryLowering(InvalidAnalyticFrame)) =>
           Some((@host.client_authored_query_input_problem, "invalid_input"))
-        Some((code, classification)) if environment.source is None =>
+        Some((code, classification)) if source is None =>
           Some((@host.client_authored_query_refusal_code(code), classification))
         original => original
       }
@@ -648,7 +647,7 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
 }
 
 ///|
-pub(all) struct NativeLocalPreparationProblemEvidence {
+priv struct NativeLocalPreparationProblemEvidence {
   checked_input_visible : (Bool) -> Bool
   structural_report : (@local.ClientRequestStructuralRefusal) -> Json?
   authored_report : (@local.ClientRequestTerminalIssue, String, Bool) -> Json?
@@ -661,9 +660,9 @@ pub(all) struct NativeLocalPreparationProblemEvidence {
 /// Select the saved problem and the first reply from the rejected original.
 /// Reports used to prove Source visibility never become public diagnostics.
 /// The returned projection must run after the caller restores the same Read.
-pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
+fn NativeClientSubmittedPreparationIssue::confirmed_problem_from_evidence(
   self : Self,
-  environment : NativeLocalAdoptedRequestEnvironment,
+  source : NativeLocalInstalledSources?,
   evidence : NativeLocalPreparationProblemEvidence,
 ) -> (() -> ((String, String), Json?))? {
   if self is Request(CheckOutcome(Rejected(_))) &&
@@ -682,7 +681,7 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       (problem, None)
     })
   }
-  guard self.problem_from_checked_input(environment, checked_input_visible=() => {
+  guard self.problem_from_checked_input(source, checked_input_visible=() => {
       (evidence.checked_input_visible)(false)
     })
     is Some((code, _) as problem) else {
@@ -698,7 +697,7 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
     !(@host.client_submission_problem_evidence(code) is NoneRequired) else {
     return Some(() => (problem, None))
   }
-  if environment.source is None {
+  if source is None {
     let report = (evidence.authored_report)(terminal, code, true)
     return Some(() => (problem, report))
   }
@@ -708,7 +707,7 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       ((@host.client_authored_query_input_problem, "invalid_input"), None)
     })
   }
-  if environment.source.bind(source => source.resident()) is Some(_) &&
+  if source.bind(source => source.resident()) is Some(_) &&
     @host.client_submission_problem_after_source_visibility(problem)
     is Some(disclosed) &&
     (evidence.authored_report)(terminal, code, false) is Some(_) {

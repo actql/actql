@@ -206,7 +206,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let selected = local_host_result(
     capture.project_source_selection_in_original_read(),
   )
-  let ((environment, publication, _), _, authored) = self.command_source_context(
+  let ((environment, publication, publication_wire), _, authored) = self.command_source_context(
     capture, configuration, registered, scope, selected,
   )
   let http_ports = if authored is Some(original) {
@@ -252,9 +252,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       environment,
       publication,
       run_installation.source_free.bind(values => values.values_max_rows),
+      original_input is Some(_),
     ) {
     Ok(prepared) => prepared
-    Err(problem) => {
+    Err(issue) => {
       guard capture.local_submission_current_in_original_read(
         settings.principal,
         settings.connection,
@@ -263,8 +264,42 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         stop("LocalSubmissionAuthorizationDenied")
       }
       if original_input is Some((selected, _)) {
-        self.return_refused_business_preparation(capture)
         let policy = local_run_policy_binding(self, capture, configuration)
+        guard self.business is Some(business) &&
+          business.request_parent is Some(owner) &&
+          business.request_input is Some(input) &&
+          self.inner_library is Some(crypto) else {
+          stop("LocalBusinessOriginalUnavailable")
+        }
+        let projection = self.with_business_request(capture, () => {
+          let key = Ref(None)
+          issue.confirmed_problem(
+            owner,
+            input,
+            capture,
+            policy,
+            self.file,
+            {
+              source: Some(configuration.sources),
+              environment,
+              publication,
+              publication_wire,
+              site: http_ports,
+              scope,
+            },
+            () => {
+              if key.val is None {
+                key.val = crypto.random_bytes(32).to_option()
+              }
+              key.val
+            },
+          )
+        })
+        guard projection is Some(project) else {
+          local_stop_submitted_preparation(issue)
+        }
+        self.return_refused_business_preparation(capture)
+        let (problem, _) = project()
         let record = match
           capture.record_rejected_local_submission_in_original_read(
             policy,
@@ -290,6 +325,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
           HeldPreparation | AlreadyAdmitted(_) => return Err(record)
           AwaitingAdmission => stop("LocalSubmissionAcceptanceUnknown")
         }
+      }
+      guard issue.checked_plan_refusal() is Some(problem) else {
+        local_stop_submitted_preparation(issue)
       }
       let ClientStop(message) as refusal = local_preparation_problem_stop(
         problem.0,

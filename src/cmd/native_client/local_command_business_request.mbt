@@ -233,13 +233,14 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   values_max_rows : Int32?,
+  retain_refusal : Bool,
 ) -> Result[
   (
     @local_host.NativeClientSubmittedPreparation,
     @run_host.ClientLocalNormalization?,
     @run_host.ClientAuthoringContextPreparation?,
   ),
-  (String, String),
+  @local_host.NativeClientSubmittedPreparationIssue,
 ] raise ClientStop {
   guard self.business is Some(business) &&
     business.request_input is Some(input) &&
@@ -281,8 +282,8 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
             })
         },
       ) {
-      Err(issue) if issue.checked_plan_refusal() is Some(problem) =>
-        Err(problem)
+      Err(issue) if retain_refusal || issue.checked_plan_refusal() is Some(_) =>
+        Err(issue)
       Err(issue) => local_stop_submitted_preparation(issue)
       Ok((preparation, holder, authoring)) => {
         business.request_body = Some(holder)

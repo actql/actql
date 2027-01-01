@@ -153,6 +153,14 @@ fn InstalledLocalCheckWork::close(self : Self) -> Result[Unit, String] {
 }
 
 ///|
+fn InstalledLocalRuntime::check_observation_key(self : Self) -> Bytes? {
+  if self.check_context_key is None {
+    self.check_context_key = self.crypto.random_bytes(32).to_option()
+  }
+  self.check_context_key
+}
+
+///|
 fn InstalledLocalRuntime::check_observation(
   self : Self,
   input : InstalledLocalCheckInput,
@@ -162,10 +170,7 @@ fn InstalledLocalRuntime::check_observation(
   namespace_evidence~ : @installed_host.NativeLocalCheckNamespaceEvidence? = None,
   registered_mappings~ : @local.RegisteredEffectCheckMappings = @local.RegisteredEffectCheckMappings::empty(),
 ) -> @client.LocalBoundCheckObservation? {
-  if self.check_context_key is None {
-    self.check_context_key = self.crypto.random_bytes(32).to_option()
-  }
-  guard self.check_context_key is Some(key) else { return None }
+  guard self.check_observation_key() is Some(key) else { return None }
   @installed_host.native_local_check_observation(
     self.crypto,
     key,
@@ -181,117 +186,6 @@ fn InstalledLocalRuntime::check_observation(
     publication_wire,
     namespace_evidence~,
     registered_mappings~,
-  )
-}
-
-///|
-fn InstalledLocalRuntime::authored_submit_refusal_report(
-  self : Self,
-  submission : InstalledLocalSubmission,
-  input : InstalledLocalSubmissionInput,
-  scope : String,
-  environment : @checked.CheckEnvironment,
-  publication_wire : String,
-  issue : @client.ClientRequestTerminalIssue,
-  code : String,
-  installed_keyed_sources~ : (@checked.CheckedProgram) -> Bool,
-  for_reply~ : Bool = false,
-) -> Json? {
-  // JSON and YAML source text has a structured checker report. The SDK can
-  // bind structured locations only to a submitted Program value. Keep the
-  // saved refusal, without an observation it cannot bind to the source text.
-  guard submission.parent is Some(owner) &&
-    @client.original_failed_query_documents(owner, input, publication_wire)
-    is Some({ document, format, declarations, parameters, }) &&
-    (!for_reply || format == @frontend.Text || format == @frontend.Sql) &&
-    self.check_observation(
-      { document, format, scope: "bound_input", declarations, parameters, },
-      scope,
-      environment,
-      publication_wire,
-    )
-    is Some(observation) &&
-    @client.project_local_bound_check(
-      owner,
-      input,
-      Err(issue),
-      document,
-      format,
-      parameters,
-      declarations,
-      observation,
-      installed_keyed_sources~,
-    )
-    is Ok(wire) else {
-    return None
-  }
-  @client.authored_query_refusal_report(wire, code)
-}
-
-///|
-fn InstalledLocalRuntime::structural_submit_refusal_report(
-  self : Self,
-  submission : InstalledLocalSubmission,
-  input : InstalledLocalSubmissionInput,
-  scope : String,
-  environment : @checked.CheckEnvironment,
-  publication_wire : String,
-  refusal : @client.ClientRequestStructuralRefusal,
-  installed_keyed_sources~ : (@checked.CheckedProgram) -> Bool,
-) -> Json? {
-  let { issue, document, parameters, } = refusal
-  let parameter_bytes = parameters.map(body => body.length()).unwrap_or(0)
-  guard submission.parent is Some(owner) &&
-    @client.reserve_request_native_static_observation(
-      owner,
-      input,
-      publication_wire,
-      document.length().to_int64() + parameter_bytes.to_int64(),
-    )
-    is Ok(_) else {
-    return None
-  }
-  let documents = (
-    @utf8.decode(document),
-    parameters.map(body => @utf8.decode(body)),
-  ) catch {
-    _ => return None
-  }
-  guard self.check_observation(
-      {
-        document: documents.0,
-        format: @frontend.Json,
-        scope: "bound_input",
-        declarations: None,
-        parameters: documents.1,
-      },
-      scope,
-      environment,
-      publication_wire,
-    )
-    is Some(observation) &&
-    @client.project_request_check_outcome(
-      owner,
-      input,
-      issue,
-      publication_wire,
-      observation.reference,
-      "program",
-      observation.revision,
-      document.length(),
-      None,
-      0,
-      observation.parameters_revision,
-      parameter_bytes,
-      observation.correlation,
-      None,
-      installed_keyed_sources~,
-    )
-    is Ok(Some(wire)) else {
-    return None
-  }
-  @client.authored_query_refusal_report(
-    wire, @host.client_authored_program_structure_problem,
   )
 }
 
