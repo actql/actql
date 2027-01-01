@@ -148,10 +148,14 @@ test "acquired Serialize Plan retains its complete checked policy without source
     Some(CaptureTask(source_task)),
   )
   let source_owner = @strategy.graph_task_owner(owner.graph, source_task).unwrap()
+  let source_preparation = @lower.bound_preparation(source_owner)
   assert_eq(
-    @lower.input_id(@lower.bound_preparation(source_owner), 0),
+    @pipeline.input_at(@lower.pipeline(source_preparation), 0).map(input => {
+      input.0
+    }),
     Some("remote"),
   )
+  assert_eq(@lower.input_id(source_preparation, 0), Some("input_0"))
   assert_true(component.input.wire.contains("REL.orderByStable"))
   assert_false(component.input.wire.contains("REL.values"))
   let intermediate = issue_prepared_client_acquired_serialization_plan_component(
