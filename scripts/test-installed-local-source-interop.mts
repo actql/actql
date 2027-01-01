@@ -7113,6 +7113,27 @@ async function checkProjectModelHttpParity() {
         ['--input-type=module', '-e', projectModelApprovalClient, project, phase, program, journal],
         {cwd: consumer, env, timeout: 30000})).stdout);
       assert.deepEqual(sdk.runnable, checked.report.runnable);
+      if (selection === '--static-source-explanation' && selected) {
+        const adoptedPlan = JSON.parse((await native('explain', ...input)).stdout);
+        assert.equal(adoptedPlan.provider_io, 0);
+        assert(adoptedPlan.logical_map.steps.some((step: {operator: string}) => step.operator === 'infer'));
+        const source = join(project, 'source');
+        const standalone = join(root, 'model-check-environment-only');
+        await mkdir(standalone, {mode: 0o700});
+        const {version, native: {check_environment}} = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
+        await writeFile(join(standalone, 'config.json'), canonicalText({version, native: {check_environment}}));
+        await writeFile(join(standalone, check_environment.file), await readFile(join(source, check_environment.file)));
+        await assert.rejects(execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
+          standalone, '--config-file', 'config.json', '--input-root', project, 'explain', ...input],
+        {cwd: project, env, timeout: 90000}), (error: {code: number; stdout: string; stderr: string}) => {
+          assert.equal(error.code, 1);
+          assert.equal(error.stdout, '');
+          assert.match(error.stderr, /LocalOriginalModelUnavailable/u);
+          return true;
+        });
+        assert.deepEqual((await readdir(standalone)).sort(), ['config.json', check_environment.file].sort());
+        requireAdoptedModelCheck(checked, journal, true);
+      }
       assert.deepEqual({physicalStarts: sdk.physicalStarts, requests, modelSends, restGets},
         {physicalStarts: 0, requests: 0, modelSends: 0, restGets: 0});
       const evidence = {case: phase, sourceSha,
@@ -9023,6 +9044,7 @@ try {
     await checkAdoptedSourceNamespace();
   } else if (selection === '--static-source-explanation') {
     await checkLocalSourceRegistrationVisibility();
+    await checkProjectModelHttpParity();
   } else if (selection === '--file-create-from-model') {
     await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
   } else if (selection === '--signed64-sum') {
