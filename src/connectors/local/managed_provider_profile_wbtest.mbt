@@ -40,8 +40,12 @@ test "bounded family recipe borrows actual module profile and preserves legacy h
   let measurement = chain_lifetime_measurement()
   let calls = Ref(0)
   let same_profile = Ref(false)
+  let selections = Ref(0)
   let provider = managed_provider_with_inputs(
-    selected => physical_equal(selected, sequence),
+    input => {
+      selections.val += 1
+      physical_equal(input, sequence)
+    },
     selected => {
       if physical_equal(selected, sequence) {
         @execution.execution_capacity(1000L, 2000L)
@@ -87,6 +91,7 @@ test "bounded family recipe borrows actual module profile and preserves legacy h
     1,
     100,
   ).unwrap()
+  let before_selection = selections.val
   let installed = prepare_local_compute_module(
     registry,
     @connector.capability_registration_at(registry, 0).unwrap(),
@@ -108,6 +113,15 @@ test "bounded family recipe borrows actual module profile and preserves legacy h
   assert_eq(cached.retained_bytes, selected.retained_bytes)
   assert_eq(cached.execution_bytes, selected.execution_bytes)
   assert_eq(calls.val, 2)
+  assert_eq(selections.val, before_selection + 1)
+  let same_provider = local_module_managed_provider(installed, 0, sequence).unwrap()
+  assert_true(
+    selected_managed_provider_capacity(
+      same_provider, sequence, execution, measurement,
+    )
+    is Some(_),
+  )
+  assert_eq(selections.val, before_selection + 1)
   // The generic Local importer/exporter owns its own growth independently
   // of this injected compute provider. Preserve the complete selected family
   // quote and expose NO permission to meter the provider's constructor.

@@ -24,7 +24,7 @@ fn nest_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> ManagedProvider {
-  managed_provider_with_inputs(
+  managed_provider_input_ports(
     sequence => {
       guard @execution.generated_sequence_step_index_at(sequence, 0)
         is Some(step) &&
@@ -39,9 +39,9 @@ fn nest_provider(
       )
       is Some(_)
     },
-    sequence => {
-      @execution.generated_sequence_capacity(sequence, limits, measurement)
-    },
+    RelationCapacity(limits, measurement, (sequence, execution, measure, _) => {
+      @execution.generated_sequence_capacity(sequence, execution, measure)
+    }),
     (sequence, inputs, _max_rows, max_value_bytes, execution) => {
       guard inputs is [parent, child] &&
         managed_provider_trusted_relation(parent) is Some(parent) &&

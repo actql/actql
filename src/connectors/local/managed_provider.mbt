@@ -20,21 +20,33 @@ priv enum ManagedProviderStartExtension {
 }
 
 ///|
+type ManagedRelationCapacity = (
+  @execution.GeneratedSequence,
+  @execution.SequenceExecutionLimits,
+  @execution.FixedInputGuardMeasureLimits,
+  Int32?,
+) -> @execution.ExecutionCapacity?
+
+///|
+priv enum ManagedProviderCapacity {
+  InstalledCapacity(
+    (@execution.GeneratedSequence) -> @execution.ExecutionCapacity?,
+    ManagedRelationCapacity?,
+  )
+  RelationCapacity(
+    @execution.SequenceExecutionLimits,
+    @execution.FixedInputGuardMeasureLimits,
+    ManagedRelationCapacity,
+  )
+}
+
+///|
 /// One family execution selected before runtime data access. The common Local
 /// driver owns selection and lifecycle; the provider owns only typed bounded
 /// kernel progress for the exact prepared sequence.
 struct ManagedProvider {
   accepts : (@execution.GeneratedSequence) -> Bool
-  capacity : (@execution.GeneratedSequence) -> @execution.ExecutionCapacity?
-  // A fixed family constructor may quote its actual bounded Relation recipe.
-  // Accepted output survives scratch cleanup; the common owner still waits
-  // for the same child's stop and physical cleanup acknowledgement.
-  bounded_relation_capacity : ((
-    @execution.GeneratedSequence,
-    @execution.SequenceExecutionLimits,
-    @execution.FixedInputGuardMeasureLimits,
-    Int32?,
-  ) -> @execution.ExecutionCapacity?)?
+  capacity : ManagedProviderCapacity
   start : (
     @execution.GeneratedSequence,
     Array[ManagedProviderInput],
@@ -226,10 +238,28 @@ pub fn managed_provider_with_inputs(
     Int32?,
   ) -> @execution.ExecutionCapacity?)? = None,
 ) -> ManagedProvider {
+  managed_provider_input_ports(
+    accepts,
+    InstalledCapacity(capacity, bounded_relation_capacity),
+    start,
+  )
+}
+
+///|
+fn managed_provider_input_ports(
+  accepts : (@execution.GeneratedSequence) -> Bool,
+  capacity : ManagedProviderCapacity,
+  start : (
+    @execution.GeneratedSequence,
+    Array[ManagedProviderInput],
+    Int32,
+    Int32,
+    @execution.SequenceExecutionLimits,
+  ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
+) -> ManagedProvider {
   {
     accepts,
     capacity,
-    bounded_relation_capacity,
     start,
     start_extension: None,
     infer_relation_prefix: None,
@@ -253,10 +283,29 @@ pub fn managed_provider_with_numeric(
     @execution.NumericAggregateExecution?,
   ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
 ) -> ManagedProvider {
+  managed_provider_numeric_ports(
+    accepts,
+    InstalledCapacity(capacity, None),
+    start,
+  )
+}
+
+///|
+fn managed_provider_numeric_ports(
+  accepts : (@execution.GeneratedSequence) -> Bool,
+  capacity : ManagedProviderCapacity,
+  start : (
+    @execution.GeneratedSequence,
+    Array[ManagedProviderInput],
+    Int32,
+    Int32,
+    @execution.SequenceExecutionLimits,
+    @execution.NumericAggregateExecution?,
+  ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
+) -> ManagedProvider {
   {
     accepts,
     capacity,
-    bounded_relation_capacity: None,
     start: (sequence, inputs, rows, bytes, execution) => {
       start(sequence, inputs, rows, bytes, execution, None)
     },
@@ -359,7 +408,19 @@ pub fn managed_provider_capacity(
   provider : ManagedProvider,
   sequence : @execution.GeneratedSequence,
 ) -> @execution.ExecutionCapacity? {
-  (provider.capacity)(sequence)
+  match provider.capacity {
+    InstalledCapacity(capacity, _) => capacity(sequence)
+    RelationCapacity(execution, measurement, quote) =>
+      quote(sequence, execution, measurement, None)
+  }
+}
+
+///|
+fn managed_provider_has_relation_quote(provider : ManagedProvider) -> Bool {
+  match provider.capacity {
+    RelationCapacity(_, _, _) | InstalledCapacity(_, Some(_)) => true
+    InstalledCapacity(_, None) => false
+  }
 }
 
 ///|
@@ -373,13 +434,17 @@ pub fn managed_provider_bounded_relation_capacity(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> @execution.ExecutionCapacity? {
-  managed_provider_relation_quote(
-    provider,
-    sequence,
-    execution,
-    measurement,
-    observed_output=false,
-  )
+  if managed_provider_accepts(provider, sequence) {
+    managed_provider_relation_quote(
+      provider,
+      sequence,
+      execution,
+      measurement,
+      observed_output=false,
+    )
+  } else {
+    None
+  }
 }
 
 ///|
@@ -391,9 +456,14 @@ fn managed_provider_relation_quote(
   observed_output~ : Bool,
   received_rows~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
-  guard provider.bounded_relation_capacity is Some(quote) &&
-    managed_provider_accepts(provider, sequence) &&
-    (provider.capacity)(sequence) is Some(original) &&
+  guard provider.capacity is InstalledCapacity(capacity, Some(quote)) else {
+    return match provider.capacity {
+      RelationCapacity(_, _, quote) =>
+        quote(sequence, execution, measurement, received_rows)
+      InstalledCapacity(_, _) => None
+    }
+  }
+  guard capacity(sequence) is Some(original) &&
     quote(sequence, execution, measurement, received_rows) is Some(selected) &&
     selected.retained_bytes <= original.retained_bytes else {
     return None
@@ -430,6 +500,27 @@ pub fn managed_provider_capacity_for_execution(
   match
     managed_provider_bounded_relation_capacity(
       provider, sequence, execution, measurement,
+    ) {
+    Some(value) => Some(value)
+    None => managed_provider_capacity(provider, sequence)
+  }
+}
+
+///|
+// Callers already hold the selected provider for this original interval.
+fn selected_managed_provider_capacity(
+  provider : ManagedProvider,
+  sequence : @execution.GeneratedSequence,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+) -> @execution.ExecutionCapacity? {
+  match
+    managed_provider_relation_quote(
+      provider,
+      sequence,
+      execution,
+      measurement,
+      observed_output=false,
     ) {
     Some(value) => Some(value)
     None => managed_provider_capacity(provider, sequence)

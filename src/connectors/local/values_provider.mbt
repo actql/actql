@@ -23,18 +23,16 @@ fn values_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> ManagedProvider {
-  managed_provider_with_inputs(
+  managed_provider_input_ports(
     sequence => {
       @execution.generated_sequence_step_index_at(sequence, 0) is Some(_) &&
       @execution.generated_sequence_step_index_at(sequence, 1) is None &&
       @execution.generated_sequence_step_at(sequence, 0)
       is Some(@lower.ValuesStep(_))
     },
-    sequence => {
-      @execution.generated_bounded_sequence_capacity(
-        sequence, limits, measurement,
-      )
-    },
+    RelationCapacity(
+      limits, measurement, @execution.generated_bounded_sequence_capacity_for_input,
+    ),
     (sequence, inputs, max_rows, max_value_bytes, execution) => {
       guard inputs is [] &&
         @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) else {

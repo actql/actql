@@ -450,7 +450,7 @@ test "startup propagates each received JOIN occurrence and rejects an absent or 
     let (sequence, reads, _) = borrowed_join_fixture(count, false)
     let inputs = reads.map(@execution.ordinary_relation_input_binding)
     assert_eq(
-      local_received_row_bound(sequence, inputs),
+      local_received_row_bound(sequence, inputs).map(geometry => geometry.0),
       Some(if count == 2 { 4 } else { 8 }),
     )
     assert_true(local_received_row_bound(sequence, [inputs[0]]) is None)
@@ -463,7 +463,7 @@ test "startup propagates each received JOIN occurrence and rejects an absent or 
     local_received_row_bound(
       limited,
       reads.map(@execution.ordinary_relation_input_binding),
-    ),
+    ).map(geometry => geometry.0),
     Some(2),
   )
 }

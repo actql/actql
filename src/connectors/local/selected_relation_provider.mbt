@@ -421,11 +421,12 @@ fn selected_relation_chain_reclaimed_prefix(
           @execution.select_generated_sequence_step(sequence, step)
           is Some(selected) &&
           children.get(index) is Some(child) &&
-          managed_provider_bounded_relation_capacity(
+          managed_provider_relation_quote(
             child.provider,
             selected,
             limits,
             measurement,
+            observed_output=false,
           )
           is Some(_) else {
           return index
@@ -444,6 +445,28 @@ priv struct LocalPrepaidRelationPricing {
 }
 
 ///|
+fn selected_relation_interval_capacity(
+  sequence : @execution.GeneratedSequence,
+  limits : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  received_rows : Int32?,
+) -> @execution.ExecutionCapacity? {
+  let bounded_single = @execution.generated_sequence_step_count(sequence) == 1 &&
+    (match @execution.generated_sequence_step_at(sequence, 0) {
+      Some(@lower.RowStep(kernel)) => selected_binding_rows_supported(kernel)
+      Some(@lower.JoinStep(_)) | Some(@lower.SetStep(_)) => true
+      _ => false
+    })
+  if bounded_single {
+    @execution.generated_bounded_sequence_capacity_for_input(
+      sequence, limits, measurement, received_rows,
+    )
+  } else {
+    @execution.generated_sequence_capacity(sequence, limits, measurement)
+  }
+}
+
+///|
 /// Completed output remains held for every exact downstream edge. An eligible
 /// built-in-only chain confirms child cleanup and drops its execution before
 /// the next child starts, so only one scratch envelope can be live at a time.
@@ -454,19 +477,12 @@ fn selected_relation_chain_capacity(
   children : Array[LocalRelationStepProvider],
   pricing~ : LocalPrepaidRelationPricing? = None,
 ) -> @execution.ExecutionCapacity? {
-  let bounded_single = @execution.generated_sequence_step_count(sequence) == 1 &&
-    (match @execution.generated_sequence_step_at(sequence, 0) {
-      Some(@lower.RowStep(kernel)) => selected_binding_rows_supported(kernel)
-      Some(@lower.JoinStep(_)) | Some(@lower.SetStep(_)) => true
-      _ => false
-    })
-  let quoted = if bounded_single {
-    @execution.generated_bounded_sequence_capacity(
-      sequence, limits, measurement,
-    )
-  } else {
-    @execution.generated_sequence_capacity(sequence, limits, measurement)
-  }
+  let quoted = selected_relation_interval_capacity(
+    sequence,
+    limits,
+    measurement,
+    None,
+  )
   guard quoted is Some(base) else { return None }
   let count = @execution.generated_sequence_step_count(sequence)
   if count < 2 {
@@ -1208,15 +1224,25 @@ fn selected_relation_provider(
   measurement : @execution.FixedInputGuardMeasureLimits,
   children~ : Array[LocalRelationStepProvider] = [],
 ) -> ManagedProvider {
-  let provider = managed_provider_with_numeric(
+  let capacity = if children.is_empty() {
+    RelationCapacity(limits, measurement, selected_relation_interval_capacity)
+  } else {
+    InstalledCapacity(
+      sequence => {
+        selected_relation_chain_capacity(
+          sequence, limits, measurement, children,
+        )
+      },
+      None,
+    )
+  }
+  let provider = managed_provider_numeric_ports(
     sequence => {
       let count = @execution.generated_sequence_step_count(sequence)
       (count < 2 || count == children.length()) &&
       selected_relation_ports_supported(sequence)
     },
-    sequence => {
-      selected_relation_chain_capacity(sequence, limits, measurement, children)
-    },
+    capacity,
     (sequence, inputs, _max_rows, max_value_bytes, execution, numeric) => {
       if @execution.generated_sequence_step_count(sequence) == 0 {
         guard inputs is [input] else {

@@ -23,15 +23,13 @@ fn row_window_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> ManagedProvider {
-  managed_provider_with_inputs(
+  managed_provider_input_ports(
     sequence => {
       single_managed_relation_step(sequence) is Some(@lower.WindowStep(_))
     },
-    sequence => {
-      @execution.generated_bounded_sequence_capacity(
-        sequence, limits, measurement,
-      )
-    },
+    RelationCapacity(
+      limits, measurement, @execution.generated_bounded_sequence_capacity_for_input,
+    ),
     (sequence, inputs, _max_rows, max_value_bytes, execution) => {
       guard inputs is [input] &&
         @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) else {

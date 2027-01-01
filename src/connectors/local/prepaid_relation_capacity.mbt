@@ -20,9 +20,8 @@ pub fn[T] local_module_prepaid_capacity(
   ) else {
     return Some(full)
   }
-  let provider = local_module_managed_provider(installed, slot, sequence).filter(value => {
-      value.bounded_relation_capacity is Some(_)
-    },
+  let provider = local_module_managed_provider(installed, slot, sequence).filter(
+    managed_provider_has_relation_quote,
   )
   guard provider is Some(_) ||
     installed.selected_default.get(slot) is Some(OriginalDefault(_)) else {

@@ -23,7 +23,7 @@ fn unpivot_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> ManagedProvider {
-  managed_provider_with_inputs(
+  managed_provider_input_ports(
     sequence => {
       guard @execution.generated_sequence_step_index_at(sequence, 0)
         is Some(step) &&
@@ -40,11 +40,9 @@ fn unpivot_provider(
       .map(node => @lower.node_accepts_managed_relation_view(node, 0))
       .unwrap_or(false)
     },
-    sequence => {
-      @execution.generated_bounded_sequence_capacity(
-        sequence, limits, measurement,
-      )
-    },
+    RelationCapacity(
+      limits, measurement, @execution.generated_bounded_sequence_capacity_for_input,
+    ),
     (sequence, inputs, _max_rows, max_value_bytes, execution) => {
       guard inputs is [input] &&
         @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) else {

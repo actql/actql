@@ -368,7 +368,7 @@ test "captured row roots price matching inputs and proven expansion" {
   assert_eq(
     local_received_row_bound(expanded, [
       @execution.ordinary_relation_input_binding(read),
-    ]),
+    ]).map(geometry => geometry.0),
     Some(2 * @execution.producer_read_row_count(read)),
   )
 }

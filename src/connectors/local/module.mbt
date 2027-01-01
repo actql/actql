@@ -207,7 +207,7 @@ pub fn prepare_local_compute_module(
     }
     let capacity = match selected {
       Some(provider) =>
-        managed_provider_capacity_for_execution(
+        selected_managed_provider_capacity(
           provider, sequence, execution, measurement,
         )
       None =>
@@ -413,7 +413,7 @@ pub fn local_module_capacity_for_sequence(
   }
   guard local_module_managed_provider(installed, slot, sequence)
     is Some(provider) &&
-    managed_provider_capacity_for_execution(
+    selected_managed_provider_capacity(
       provider,
       sequence,
       installed.execution,
@@ -478,10 +478,11 @@ fn local_received_rows(
 fn local_received_row_bound(
   sequence : @execution.GeneratedSequence,
   bindings : Array[@execution.ManagedInputBinding],
-) -> Int32? {
+) -> (Int32, Map[Int32, Int32])? {
   let owner = @execution.generated_sequence_owner(sequence)
   let prepared = @lower.bound_preparation(owner)
   let known : Map[Int32, Int32] = Map([])
+  let received : Map[Int32, Int32] = Map([])
   let mut maximum = 0
   for index in 0..<@execution.generated_sequence_step_count(sequence) {
     guard @execution.generated_sequence_step_index_at(sequence, index)
@@ -490,6 +491,7 @@ fn local_received_row_bound(
       return None
     }
     let inputs = []
+    let mut received_rows = 0L
     for port in 0..<@lower.node_input_count(node) {
       guard @lower.node_input_target(node, port) is Some(target) else {
         return None
@@ -500,7 +502,11 @@ fn local_received_row_bound(
       }
       guard value is Some(rows) && rows >= 0 else { return None }
       inputs.push(rows)
+      received_rows += rows.to_int64()
       maximum = Int32::max(maximum, rows)
+    }
+    if received_rows <= 2147483647L {
+      received.set(step, received_rows.to_int())
     }
     guard local_relation_row_bound(node, inputs) is Some(rows) else {
       return None
@@ -508,7 +514,7 @@ fn local_received_row_bound(
     known.set(step, rows)
     maximum = Int32::max(maximum, rows)
   }
-  Some(maximum)
+  Some((maximum, received))
 }
 
 ///|
@@ -537,13 +543,14 @@ pub fn local_module_managed_start_capacity(
   let entries = limits.rows.operation_entries
   if installed.sequences.get(slot) is Some(original) &&
     physical_equal(original, sequence) &&
-    local_received_row_bound(sequence, inputs) is Some(rows) &&
-    rows < limits.rows.max_rows {
+    local_received_row_bound(sequence, inputs) is Some((rows, received)) &&
+    rows <= limits.rows.max_rows {
     let quote = { ..limits, rows: { ..limits.rows, max_rows: rows, }, }
     if local_module_default_output_start_capacity(
         { ..installed, execution: quote, },
         slot,
         sequence,
+        received=Some(received),
       )
       is Some(priced) &&
       priced.retained_bytes == start.retained_bytes &&
@@ -559,6 +566,7 @@ fn local_module_default_output_start_capacity(
   installed : LocalComputeModule,
   slot : Int32,
   sequence : @execution.GeneratedSequence,
+  received~ : Map[Int32, Int32]? = None,
 ) -> @execution.ExecutionCapacity? {
   let count = @execution.generated_sequence_step_count(sequence)
   guard installed.selected_default.get(slot) is Some(OriginalDefault(_)) &&
@@ -608,11 +616,13 @@ fn local_module_default_output_start_capacity(
       return None
     }
     let provider = receiving.provider
-    let bounded = managed_provider_bounded_relation_capacity(
+    let bounded = managed_provider_relation_quote(
       provider,
       selected,
       installed.execution,
       installed.measurement,
+      observed_output=false,
+      received_rows=received.bind(rows => rows.get(step)),
     )
     // An injected child without a bounded quote owns its entire recipe.
     if receiving.funding is PrepayFamilyOutput {
