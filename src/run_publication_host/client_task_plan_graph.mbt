@@ -311,6 +311,15 @@ fn client_task_plan_inputs_plannable(
 }
 
 ///|
+/// The early Pure Plan quote can decide only when no Model component is
+/// needed. With Model tasks the compiler still checks its actual components.
+pub fn prepared_client_pure_plan_inputs_unsupported(
+  value : PreparedClientProgram,
+) -> Bool {
+  value.infer_inputs.is_empty() && !client_task_plan_inputs_plannable(value, [])
+}
+
+///|
 /// The original Lookup task, expanded once in checked Model order.
 priv struct ClientTaskLookupExpansion {
   joined : ClientTaskFragmentNode

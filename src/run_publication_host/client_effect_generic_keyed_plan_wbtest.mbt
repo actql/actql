@@ -379,7 +379,9 @@ test "a Pure Result with two checked Lookups refuses installed acquisition befor
       client_standard_program_preparation_limits(),
     ).unwrap()
   }
-  assert_true(select_client_installed_keyed_source(prepare()) is Ok(Some(_)))
+  let single = prepare()
+  assert_true(select_client_installed_keyed_source(single) is Ok(Some(_)))
+  assert_false(prepared_client_pure_plan_inputs_unsupported(single))
   let earlier = Map::from_iter(original.iter())
   earlier["id"] = "earlier"
   published["previous"] = { "from": { "stage": "earlier", "result": "out" } }
@@ -387,6 +389,16 @@ test "a Pure Result with two checked Lookups refuses installed acquisition befor
   let prepared = prepare()
   let graph = prepared_client_graph(prepared)
   assert_eq(@strategy.graph_result_count(graph), 2)
+  assert_true(prepared_client_pure_plan_inputs_unsupported(prepared))
+  assert_true(
+    measure_prepared_client_pure_compilation_construction(
+      prepared,
+      run_materials_manifests(),
+      prepared_client_values_sequence_limits(prepared),
+      client_standard_pure_compilation_limits(),
+    )
+    is Err(TaskGraph(UnsupportedGraph)),
+  )
   assert_true(
     select_client_installed_keyed_source(prepared) is Err(AmbiguousKeyedJoin),
   )

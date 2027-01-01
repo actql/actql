@@ -176,6 +176,9 @@ fn[I] request_program_plan_quote(
       is Some(model_count) else {
       return Err(CheckedPlanUnsupported)
     }
+    if @publication_host.prepared_client_pure_plan_inputs_unsupported(program) {
+      return Err(CheckedSourcePlanUnsupported)
+    }
     guard installed_model_selection_layout(model_count)
       is Some((model_r, model_e)) &&
       @execution.checked_preparation_add_product(r, model_r, 1L) is Some(r) &&

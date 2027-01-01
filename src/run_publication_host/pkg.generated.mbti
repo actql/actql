@@ -3684,6 +3684,8 @@ pub fn prepared_client_publication_policy_bodies(PreparedClientProgram, Int32, I
 
 pub fn prepared_client_pure_measurement_storage(PreparedClientProgram, ClientPureCompilationLimits) -> Result[@execution_relation.PreparationRepresentationUnits, ClientValuesExecutablePlanIssue]
 
+pub fn prepared_client_pure_plan_inputs_unsupported(PreparedClientProgram) -> Bool
+
 pub fn prepared_client_requires_query_time(PreparedClientProgram, max_work? : Int32, max_expressions_per_task? : Int32) -> Result[Bool, ClientQueryTimeIssue]
 
 pub fn prepared_client_result_count(PreparedClientProgram) -> Int32
