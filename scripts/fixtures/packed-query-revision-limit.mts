@@ -13,7 +13,6 @@ type RevisionLimitCase = {
   directory: string;
   database: string;
   realization: string;
-  text: string;
 };
 type RetainedFailure = {
   pid: number;
@@ -22,7 +21,33 @@ type RetainedFailure = {
   state: RunState;
 };
 
-async function checkRevisionLimit({mode, directory, realization, text}: RevisionLimitCase,
+// Separate Result producers require two compute selections after the Source
+// acquisition. The one-revision policy must stop before the final Unit.
+const revisionLimitProgram = {
+  version: 'actql/0.1', id: 'query-revision-two-units',
+  stages: [{
+    id: 'producer',
+    inputs: {records: {connector: 'crm/main', resource: 'r'}},
+    steps: [{from: 'records', filter: {gte: [{field: 'amount'}, {literal: 20}]}, as: 'filtered'},
+      {select: ['id'], as: 'producer_rows'}],
+    results: {selected: {from: 'producer_rows', fields: ['id']}},
+  }, {
+    id: 'consumer',
+    inputs: {prior: {result: {stage: 'producer', result: 'selected'}}},
+    steps: [{from: 'prior', filter: {gte: [{field: 'id'}, {literal: 2}]}},
+      {select: ['id'], as: 'ordered'}],
+    results: {result: {from: 'ordered', fields: ['id']}},
+  }, {
+    id: 'finish',
+    inputs: {prior: {result: {stage: 'consumer', result: 'result'}}},
+    steps: [{from: 'prior', derive: {tag: {add: [{field: 'id'}, {literal: 1}]}}},
+      {sort: [{field: 'id', dir: 'asc', nulls: 'last'}], as: 'ordered'}],
+    results: {out: {from: 'ordered', fields: ['id', 'tag']}},
+  }],
+  results: {main: {from: {stage: 'finish', result: 'out'}}},
+};
+
+async function checkRevisionLimit({mode, directory, realization}: RevisionLimitCase,
     saved?: RetainedFailure): Promise<RetainedFailure> {
   if (saved !== undefined) assert.notEqual(process.pid, saved.pid);
   const starts: string[] = [];
@@ -31,8 +56,8 @@ async function checkRevisionLimit({mode, directory, realization, text}: Revision
   }, async options => {
     const client = await connect(options);
     try {
-      const submissionRef = saved?.submissionRef ?? client.newSubmission({nonce: 'packed-revision-limit-four'});
-      const run = await client.run(text, {format: 'sql', submissionRef});
+      const submissionRef = saved?.submissionRef ?? client.newSubmission({nonce: 'packed-revision-limit-one'});
+      const run = await client.run(revisionLimitProgram, {submissionRef});
       const lookup = await client.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready');
       assert.deepEqual(lookup.submissionRef, submissionRef);
@@ -82,7 +107,7 @@ export async function exercisePackedQueryRevisionLimit(input: RevisionLimitCase)
   execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--replay-revision-limit'], {
     input: JSON.stringify({input, saved}), stdio: ['pipe', 'inherit', 'inherit'], timeout: 30_000,
   });
-  console.log(`Packed query four-revision refusal retained across processes (${input.mode})`);
+  console.log(`Packed query revision-limit refusal retained across processes (${input.mode})`);
 }
 
 if (process.argv[2] === '--replay-revision-limit') {

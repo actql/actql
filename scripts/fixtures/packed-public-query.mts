@@ -1393,7 +1393,7 @@ async function exerciseAdoptedDuckDb(mode: Mode, root: string, cohort: Cohort) {
   for (const [index, batch] of batches.entries()) {
     const directory = index === 0 ? root : `${root}-refusals-${index}`;
     // Ordinary search is bounded by planning work, including in multi-stage DAGs.
-    // The explicit four-revision refusal control is adopted separately.
+    // The explicit revision-limit refusal control is adopted separately.
     const installedDatabase = adoptPackedDuckDb(mode, directory, resultNames,
       {max_offers: null, max_strategies: null, max_work: null, max_revisions: null});
     await withPackedAdoptedQueryHost(mode, directory, realization, (event, detail) => {
@@ -1487,12 +1487,9 @@ try {
     const root = mode === 'local' ? localDirectory : remoteDirectory;
     if (fullQueryCorpus && profileName === 'standard' &&
         (portablePart === undefined || portablePart === 2)) {
-      const control = queryCompositionSuccesses.find(item => item.name === 'set-reuses-cte');
-      assert.ok(control, 'The ordinary corpus retains the same query as the four-revision control');
       const directory = `${root}-revision-limit`;
-      const installedDatabase = adoptPackedDuckDb(mode, directory, ['main'], {max_revisions: 4}, true);
-      await exercisePackedQueryRevisionLimit({mode, directory, database: installedDatabase,
-        realization, text: control.text});
+      const installedDatabase = adoptPackedDuckDb(mode, directory, ['main'], {max_revisions: 1}, true);
+      await exercisePackedQueryRevisionLimit({mode, directory, database: installedDatabase, realization});
     }
     let totalAccepted = 0;
     const submissionCause = await observePackedSubmissionCause({
