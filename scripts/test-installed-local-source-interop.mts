@@ -110,7 +110,8 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' ||
     selection === '--project-csv-bindings' || selection === '--project-csv-sets' ||
-    selection === '--project-bounded-sql-operators' || selection === '--project-check-environment' ||
+    selection === '--project-bounded-sql-operators' || selection === '--project-window-group-startup' ||
+    selection === '--project-check-environment' ||
     selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
     selection === '--project-shared-lookup-model-imports' ||
@@ -2533,7 +2534,7 @@ async function checkProjectCheckEnvironment() {
   if (failures.length) throw new AggregateError(failures, 'Project registration preserves the installed checker');
 }
 
-async function checkProjectBoundedSqlOperators() {
+async function checkProjectBoundedSqlOperators(mode: 'full' | 'window-group-startup') {
   const layout = {local: ['orders', 'payments']} as const;
   const base = projectCsvBindingInputs(layout);
   const sourceRefs = layout.local.map(table => `connector://local/${table}#records`);
@@ -2551,7 +2552,7 @@ async function checkProjectBoundedSqlOperators() {
     .replace('ROW_NUMBER() OVER(ORDER BY id) AS row_no',
       'CAST(ROW_NUMBER() OVER(ORDER BY id) AS DOUBLE) AS row_no');
   const id = (prefix: string, index: number) => prefix + String(index).padStart(4, '0');
-  for (const rows of [1, 5, 1000]) {
+  for (const rows of mode === 'full' ? [1, 5, 1000] : [1000]) {
     const directory = join(scratch.path, `bounded-sql-reference-${rows}`);
     await mkdir(directory);
     const payments = Array.from({length: rows}, (_, index) => {
@@ -2659,7 +2660,15 @@ async function checkProjectBoundedSqlOperators() {
             cases.push({...paymentsOnly, name: 'sum-int64-' + name, sql, reference: sql.replaceAll('AS INT64', 'AS BIGINT')});
           }
         }
-        for (const {name, sql, reference: contrast, sources, layout: chosen, inputs} of cases) {
+        const startupWindow = 'SELECT id, ROW_NUMBER() OVER(ORDER BY id) AS row_no FROM local.payments ORDER BY id';
+        const startupGroup = 'SELECT id, COUNT(*) AS n FROM local.payments GROUP BY id ORDER BY id';
+        const selectedCases = mode === 'full' ? cases : [
+          {...paymentsOnly, name: 'row-number', sql: startupWindow, reference: startupWindow.replace(
+            'ROW_NUMBER() OVER(ORDER BY id)', 'CAST(ROW_NUMBER() OVER(ORDER BY id) AS DOUBLE)')},
+          {...paymentsOnly, name: 'group-by-id', sql: startupGroup,
+            reference: startupGroup.replace('COUNT(*)', 'CAST(COUNT(*) AS DOUBLE)')},
+        ];
+        for (const {name, sql, reference: contrast, sources, layout: chosen, inputs} of selectedCases) {
           try {
             const result = (await reference.runAndReadAll(contrast)).getRowObjects();
             const expected = JSON.parse(JSON.stringify(result, (_, value) =>
@@ -9049,7 +9058,9 @@ try {
   } else if (selection === '--project-csv-sets') {
     await checkProjectCsvSets();
   } else if (selection === '--project-bounded-sql-operators') {
-    await checkProjectBoundedSqlOperators();
+    await checkProjectBoundedSqlOperators('full');
+  } else if (selection === '--project-window-group-startup') {
+    await checkProjectBoundedSqlOperators('window-group-startup');
   } else if (selection === '--project-check-environment') {
     await checkProjectCheckEnvironment();
   } else if (selection === '--project-listing-union-content') {
