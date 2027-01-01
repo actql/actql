@@ -189,7 +189,7 @@ const namedBindings = [{
 }, {
   owner: 'src/platform_native/remote_resident_host/effect_source_fixture_wbtest.mbt',
   name: 'resident_effect_source_environment',
-  consumers: ['effect_source_wbtest.mbt', 'source_dispatch_wbtest.mbt', 'effect_source_dispatch_wbtest.mbt']
+  consumers: ['effect_source_wbtest.mbt', 'source_dispatch_wbtest.mbt']
     .map(name => 'src/platform_native/remote_resident_host/' + name),
 }, {
   owner: 'src/client_local_host/resident_source_query_regression_wbtest.mbt',
@@ -280,7 +280,7 @@ for (const binding of namedBindings) {
   const cid = (JSON.parse(wire) as Pick<QueryEnvironment, 'evidence_bundle_cid'>).evidence_bundle_cid;
   for (const path of binding.consumers) {
     let text = texts.get(path)!;
-    const pattern = new RegExp('((?:@publication_host\\.)?admit_client_check_environment\\(\\s*' + binding.name + ',\\s*")([^"]+)(")', 'g');
+    const pattern = new RegExp('((?:@(?:publication_host|host)\\.)?admit_client_check_environment\\(\\s*' + binding.name + ',\\s*")([^"]+)(")', 'g');
     const matches = [...text.matchAll(pattern)];
     assert(matches.length > 0, path + ': exact environment argument');
     text = text.replace(pattern, (_, prefix: string, _prior: string, suffix: string) => prefix + cid + suffix);
