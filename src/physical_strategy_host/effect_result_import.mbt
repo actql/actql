@@ -4,6 +4,7 @@
 struct CapturedEffectResultImport {
   custody : EffectResultImportCustody
   consumer : Int32
+  ordinal : Int32
   interface : @checked.BuiltResultInterface
   producer : CapturedEffectLocalResult
 }
@@ -112,7 +113,7 @@ fn capture_original_effect_result_import(
       if !captured_any_result_borrow_available(producer.borrow) {
         return Err(NotReady)
       }
-      return Ok({ custody, consumer, interface, producer, })
+      return Ok({ custody, consumer, ordinal: index, interface, producer, })
     }
   }
   Err(MissingOutput)
@@ -130,6 +131,14 @@ pub fn captured_effect_result_import_consumer(
   value : CapturedEffectResultImport,
 ) -> Int32 {
   value.consumer
+}
+
+///|
+/// The original import coordinate survives projection to the reached inputs.
+pub fn captured_effect_result_import_ordinal(
+  value : CapturedEffectResultImport,
+) -> Int32 {
+  value.ordinal
 }
 
 ///|

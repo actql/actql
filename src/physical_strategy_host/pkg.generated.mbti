@@ -342,6 +342,8 @@ pub fn captured_effect_result_import_local_unit_producer(CapturedEffectResultImp
 
 pub fn captured_effect_result_import_matches(CapturedEffectResultImport, CapturedEffectInputs, Int32, CapturedEffectLocalResult) -> Bool
 
+pub fn captured_effect_result_import_ordinal(CapturedEffectResultImport) -> Int32
+
 pub fn captured_effect_result_import_producer(CapturedEffectResultImport) -> CapturedEffectLocalResult
 
 pub fn captured_effect_run_dag(CapturedEffectRunDAG) -> CapturedDAG

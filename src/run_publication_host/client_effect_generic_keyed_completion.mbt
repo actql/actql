@@ -40,6 +40,22 @@ priv struct ClientEffectKeyedGenericState {
 }
 
 ///|
+// Both keyed completions bind the observed original Request value. The
+// protocol's attempt, activation and transport have separate CIDs.
+fn client_keyed_observed_request_cids(
+  lookup : ClientKeyedLookupInput,
+) -> Array[String]? {
+  let cids = Array(capacity=lookup.known.length())
+  for (wire, _, _) in lookup.known {
+    match @sha.text_hex(wire) {
+      Ok(value) => cids.push("sha256:" + value)
+      Err(_) => return None
+    }
+  }
+  Some(cids)
+}
+
+///|
 fn client_effect_keyed_generic_metadata_phase(
   parent : ClientEffectKeyedOriginal,
   lookup : ClientKeyedLookupInput,
@@ -528,12 +544,9 @@ fn prepare_client_effect_keyed_generic_completion(
     max_nodes,
     max_depth,
     fn(_) {
-      let response_request_cids = Array(capacity=lookup.known.length())
-      for (wire, _, _) in lookup.known {
-        match @sha.text_hex(wire) {
-          Ok(value) => response_request_cids.push("sha256:" + value)
-          Err(_) => return Err(Dependency(Dependency(InvalidBody)))
-        }
+      guard client_keyed_observed_request_cids(lookup)
+        is Some(response_request_cids) else {
+        return Err(Dependency(Dependency(InvalidBody)))
       }
       let rows = @execution.output_stream_identity(
           @execution.completed_relation_export_content(receipt),

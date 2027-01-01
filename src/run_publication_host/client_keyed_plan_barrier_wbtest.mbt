@@ -1176,6 +1176,7 @@ test "Lookup evidence follows the reached Result alias through direct and projec
     #|   "steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],
     #|   "results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},
     #|  {"id":"joined","inputs":{"left":{"result":{"stage":"capture","result":"rows"}},
+    #|       "discarded":{"result":{"stage":"capture","result":"rows"}},
     #|       "remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},
     #|   "steps":[{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],
     #|       "select":{"id":"left.id","text":"right.text"}},"as":"matched"},
@@ -1199,6 +1200,33 @@ test "Lookup evidence follows the reached Result alias through direct and projec
     None,
     client_standard_program_preparation_limits(),
   ).unwrap()
+  let graph = prepared.graph
+  let task = @strategy.graph_stage_operation_task(graph, 1, 1).unwrap()
+  let result = @strategy.graph_task_output_ports(graph, task)
+    .unwrap()
+    .iter()
+    .find_first(port => port is @strategy_view.TaskNamedOutput(_))
+  guard result is Some(@strategy_view.TaskNamedOutput(result)) else {
+    fail("the joined Unit must own its checked named Result")
+  }
+  let producer = @strategy_view.checked_result_provenance(graph, task, result).unwrap()
+  guard producer.result_imports() is [imported] else {
+    fail("the output must depend on one original import")
+  }
+  let program = @strategy.graph_program(graph)
+  assert_eq(@checked.unit_result_import_count(program, 1), Some(2))
+  assert_eq(imported.interface.input_name, "left")
+  assert_eq(
+    @checked.unit_result_import_at(program, 1, imported.ordinal).map(value => {
+      value.input_name
+    }),
+    Some("left"),
+  )
+  let pipeline = @checked.unit_pipeline(program, 1).unwrap()
+  for input in 0..<@pipeline.input_count(pipeline) {
+    let name = @pipeline.input_at(pipeline, input).unwrap().0
+    assert_eq(producer.receives_input(1, input), name != "discarded")
+  }
   guard prepared_client_composed_infer_occurrences(prepared)
     is Some([first, second]) else {
     fail("both Model receivers must belong to the checked graph")

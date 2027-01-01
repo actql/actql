@@ -153,36 +153,198 @@ fn checked_preconsumer_source_free_effect_result_policy(
 }
 
 ///|
-/// Select the original completed predecessor before the consumer's Artifact
-/// is published. The producer's opaque Artifact lends its existing pin.
-pub fn issue_client_effect_preconsumer_imports(
+pub struct ClientEffectPreconsumerInputProvenance {
+  priv owner : PreparedClientEffectComputation
+  priv inputs : @strategy.CapturedEffectLocalUnitInputs
+  priv captured : @strategy.CapturedEffectRunDAG
+  priv unit : Int32
+  result_ordinals : ArrayView[Int32]
+  priv source_inputs : ArrayView[Int32]
+}
+
+///|
+pub(all) enum ClientEffectPreconsumerInput {
+  OriginalResult(
+    Int32,
+    ClientEffectLocalResultArtifact,
+    ClientEffectLocalManifest,
+  )
+  OriginalLookup(ClientKeyedLookupInput)
+}
+
+///|
+/// Classify the actual inputs of the completed Result occurrences. A Result
+/// may borrow a Source through its producer, but only declarations reached in
+/// this Unit can contribute new Source evidence here.
+pub fn client_effect_preconsumer_input_provenance(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
+  captured : @strategy.CapturedEffectRunDAG,
   unit : Int32,
-  originals : Array[
-    (ClientEffectLocalResultArtifact, ClientEffectLocalManifest),
-  ],
+) -> Result[
+  ClientEffectPreconsumerInputProvenance,
+  ClientEffectLocalInvocationIssue,
+] {
+  let run = @strategy.captured_effect_run_dag(captured)
+  let graph = @strategy.captured_dag_graph(run)
+  let program = @strategy.graph_program(graph)
+  guard @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured) &&
+    @strategy.captured_effect_local_unit_inputs_match_unit(
+      inputs,
+      owner.graph,
+      unit,
+    ) &&
+    @checked.unit_pipeline(program, unit) is Some(pipeline) &&
+    client_effect_source_unit_without_model(pipeline) else {
+    return Err(ForeignCapturedInput)
+  }
+  let imports = Set([])
+  let sources = Set([])
+  let result_count = @strategy.captured_effect_local_unit_result_count(inputs)
+  for index in 0..<result_count {
+    guard @strategy.captured_effect_local_unit_result_at(inputs, index)
+      is Some(result) &&
+      @strategy_view.checked_result_provenance(
+        graph,
+        @strategy.captured_effect_local_result_task(result),
+        @strategy.captured_any_result_borrow_occurrence(
+          @strategy.captured_effect_local_result_borrow(result),
+        ),
+      )
+      is Ok(provenance) else {
+      return Err(ForeignCapturedInput)
+    }
+    for ordinal in provenance.result_import_ordinals() {
+      imports.insert(ordinal)
+    }
+    for input in 0..<@pipeline.input_count(pipeline) {
+      if provenance.receives_input(unit, input) &&
+        @checked.unit_input_completeness(program, unit, input)
+        is Some({ binding: @checked.Source(_), .. }) {
+        sources.insert(input)
+      }
+    }
+  }
+  let import_order = imports.to_array()
+  import_order.sort()
+  let source_order = sources.to_array()
+  source_order.sort()
+  Ok({
+    owner,
+    inputs,
+    captured,
+    unit,
+    result_ordinals: import_order[:],
+    source_inputs: source_order[:],
+  })
+}
+
+///|
+fn checked_preconsumer_lookup_original(
+  original : ClientEffectPreconsumerInputProvenance,
+  lookup : ClientKeyedLookupInput,
+  source : Int32,
+) -> (ClientKeyedNativeCompletion, ClientEffectImportedLookupCustody)? {
+  let run = @strategy.captured_effect_run_dag(original.captured)
+  let graph = @strategy.captured_dag_graph(run)
+  let keyed = lookup.left.acquisition
+  guard keyed.program is KeyedEffect(owner) &&
+    physical_equal(owner, original.owner) &&
+    client_keyed_acquisition_coordinates(keyed) is Some((unit, task, _)) &&
+    unit == original.unit &&
+    bound_client_keyed_source_port(keyed, graph) is Some((_, slot, _)) &&
+    slot.source_input == source &&
+    slot.consumer == task &&
+    client_keyed_lookup_native_completion(lookup) is Some(completed) else {
+    return None
+  }
+  let custody = ClientEffectImportedLookupCustody::PreconsumerLookup(
+    original.captured,
+    lookup,
+    task,
+    slot.input,
+    completed,
+  )
+  if custody.current() {
+    Some((completed, custody))
+  } else {
+    None
+  }
+}
+
+///|
+/// Issue a computed predecessor using the original Result edges and the
+/// acquired Sources retained in the same captured Run.
+pub fn issue_client_effect_preconsumer_unit_evidence(
+  original : ClientEffectPreconsumerInputProvenance,
+  originals : Array[ClientEffectPreconsumerInput],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   max_work : Int32,
   fund : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
-  let program = @checked.effect_program_static_checked_computation(
-    owner.candidate,
-  )
-  guard @checked.unit_pipeline(program, unit) is Some(pipeline) &&
-    client_effect_source_unit_without_model(pipeline) &&
-    @pipeline.input_count(pipeline) == originals.length() &&
+  let { owner, inputs, captured, unit, result_ordinals, source_inputs, } = original
+  guard @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured) &&
     originals.length() <= max_nodes else {
     return Err(Invocation(IncompleteResultImports))
   }
+  // Snapshot the supplied originals before the first reservation callback.
+  let originals = originals.copy()
+  let lookup = match source_inputs {
+    [] => None
+    [source] => {
+      let mut selected = None
+      for input in originals {
+        guard input is OriginalLookup(candidate) else { continue }
+        if checked_preconsumer_lookup_original(original, candidate, source)
+          is Some((completed, custody)) {
+          guard selected is None else {
+            return Err(Invocation(ForeignSourceObservation))
+          }
+          selected = Some((candidate, completed, custody))
+        }
+      }
+      guard selected is Some(_) else {
+        return Err(Invocation(MissingCapturedInput))
+      }
+      selected
+    }
+    _ => return Err(Invocation(MissingCapturedInput))
+  }
+  let keyed : ClientEffectImportedLookupEvidence? = match lookup {
+    None => None
+    Some((selected, completed, custody)) => {
+      guard selected.publication_identity is Some(identity) &&
+        selected.known.length() <= max_nodes &&
+        client_keyed_observed_request_cids(selected)
+        is Some(response_request_cids) else {
+        return Err(Invocation(ForeignSourceObservation))
+      }
+      Some({
+        source: completed.source,
+        scope: identity.scope,
+        relation: completed.relation,
+        response_request_cids,
+        custody,
+      })
+    }
+  }
+  let original_fund = (name, geometry) => {
+    fund(name, geometry) &&
+    @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured) &&
+    keyed.map(value => value.custody.current()).unwrap_or(true)
+  }
   let custody = AcquiredUnit(inputs)
-  let observations = Array(capacity=originals.length())
-  for index, (artifact, manifest) in originals {
-    guard artifact.custody is AcquiredUnit(producer) &&
+  let evidence = Array(
+    capacity=Int32::min(originals.length(), result_ordinals.length() + 1),
+  )
+  for input in originals {
+    guard input is OriginalResult(ordinal, artifact, manifest) else { continue }
+    guard result_ordinals.iter().any(expected => expected == ordinal) &&
+      artifact.custody is AcquiredUnit(producer) &&
       @strategy.capture_effect_local_unit_result_import(
-        inputs, producer, index, max_work,
+        inputs, producer, ordinal, max_work,
       )
       is Ok(captured) &&
       @strategy.captured_effect_result_import_consumer(captured) == unit else {
@@ -198,23 +360,26 @@ pub fn issue_client_effect_preconsumer_imports(
         max_bytes,
         max_nodes,
         max_depth,
-        Some(fund),
+        Some(original_fund),
       ) {
-      Ok(value) => observations.push(value)
+      Ok(value) => evidence.push(ResultImportEvidence(value))
       Err(Encoding) => return Err(Invocation(Encoding))
       Err(_) => return Err(Invocation(ForeignResultImport))
     }
+  }
+  if keyed is Some(completed) {
+    evidence.push(KeyedLookupEvidence(completed))
   }
   issue_original_effect_imported_evidence(
     owner,
     custody,
     unit,
-    observations,
+    evidence,
     max_bytes,
     max_nodes,
     max_depth,
-    Some(fund),
-    None,
+    Some(original_fund),
+    Some(original),
   )
 }
 

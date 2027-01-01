@@ -1121,6 +1121,8 @@ pub fn client_effect_observation_wire_bytes(String, Int32) -> Int32?
 
 pub fn client_effect_owner_inventory(ArrayView[@effect_application.EffectLedgerEntry], Int32) -> ClientEffectOwnerInventory
 
+pub fn client_effect_preconsumer_input_provenance(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectRunDAG, Int32) -> Result[ClientEffectPreconsumerInputProvenance, ClientEffectLocalInvocationIssue]
+
 pub fn client_effect_publication_originals_match(PreparedClientEffectRun, PreparedClientEffectComputation, ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool
 
 pub fn client_effect_published_store_target_matches(@check_environment.WireEnvironment, @stage_results.EffectCommandTargetBinding, @query_program.ResolvedStoreTarget) -> Bool
@@ -2855,7 +2857,7 @@ pub fn issue_client_effect_local_source_artifact(ClientEffectRunMaterials, @phys
 
 pub fn issue_client_effect_model_unit_result_artifact(ClientEffectModelUnitResultEvidence, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, (@run_publication.PublicationContract, @run_publication.RunEvidenceValue)?, Int32, Int32, Int32, funding? : ClientEffectModelArtifactFunding?) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
-pub fn issue_client_effect_preconsumer_imports(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32, Array[(ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest)], Int32, Int32, Int32, Int32, (String, @encode_core.EncodingConstructionGeometry) -> Bool) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue]
+pub fn issue_client_effect_preconsumer_unit_evidence(ClientEffectPreconsumerInputProvenance, Array[ClientEffectPreconsumerInput], Int32, Int32, Int32, Int32, (String, @encode_core.EncodingConstructionGeometry) -> Bool) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue]
 
 pub fn issue_client_effect_result_import_observation(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectResultImport, ClientEffectLocalManifest, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectResultImportObservation, ClientEffectResultImportIssue]
 
@@ -5392,6 +5394,16 @@ pub(all) struct ClientEffectOwnerStream {
 }
 pub fn ClientEffectOwnerStream::history(Self, @json.Json, Int32, Int32) -> @json.Json
 pub fn ClientEffectOwnerStream::snapshot(Self) -> @json.Json
+
+pub(all) enum ClientEffectPreconsumerInput {
+  OriginalResult(Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest)
+  OriginalLookup(ClientKeyedLookupInput)
+}
+
+pub struct ClientEffectPreconsumerInputProvenance {
+  result_ordinals : ArrayView[Int32]
+  // private fields
+}
 
 type ClientEffectProducerArtifact
 

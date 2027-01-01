@@ -244,7 +244,7 @@ pub fn client_effect_result_import_observation_retained_capacity(
   @execution.preparation_representation_cost({
     record_headers: 4L,
     reference_slots: 10L,
-    scalar_words: 1L,
+    scalar_words: 2L,
     owned_utf16_units: value.cid.length().to_int64() +
     value.wire.length().to_int64(),
     owned_wire_bytes: 0L,
@@ -256,12 +256,12 @@ fn issue_imported_client_effect_local_invocation_body(
   owner : PreparedClientEffectComputation,
   custody : ClientEffectLocalArtifactCustody,
   unit : Int32,
-  observations : Array[ClientEffectResultImportObservation],
+  inputs : Array[ClientEffectUnitInputEvidence],
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
-  source_observation~ : @publication.RunEvidenceValue? = None,
+  original : ClientEffectPreconsumerInputProvenance?,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   if !effect_result_import_custody_matches(custody, custody, owner) {
     return Err(ForeignCapturedInput)
@@ -275,20 +275,26 @@ fn issue_imported_client_effect_local_invocation_body(
     @checked.unit_result_import_count(program, unit) is Some(count) else {
     return Err(MissingUnit)
   }
-  if count == 0 ||
-    count != observations.length() ||
-    @checked.unit_import_cid_count(program, unit) != Some(count) {
+  if @checked.unit_import_cid_count(program, unit) != Some(count) {
     return Err(IncompleteResultImports)
   }
-  let seen : Map[String, Bool] = Map([])
+  let seen = Set([])
   let cids : Array[String] = []
-  for index, observation in observations {
+  for input in inputs {
+    let observation = match input {
+      ResultImportEvidence(value) => value
+      KeyedLookupEvidence(value) => {
+        cids.push(@publication.run_evidence_value_identity(value.source))
+        continue
+      }
+    }
     guard observation.artifact.source is ResultSource(borrow, _) else {
       return Err(ForeignResultImport)
     }
     let captured = observation.captured
     let producer = @strategy.captured_effect_result_import_producer(captured)
     let interface = @strategy.captured_effect_result_import_interface(captured)
+    let ordinal = @strategy.captured_effect_result_import_ordinal(captured)
     if !physical_equal(observation.owner, owner) ||
       !effect_result_import_custody_matches(observation.custody, custody, owner) ||
       @strategy.captured_effect_result_import_consumer(captured) != unit ||
@@ -308,21 +314,24 @@ fn issue_imported_client_effect_local_invocation_body(
         observation.artifact.invocation,
         observation.manifest.artifacts,
       ) ||
-      seen.contains(interface.input_name) ||
-      (
-        custody is AcquiredUnit(_) &&
-        !(@checked.unit_result_import_at(program, unit, index) is Some(checked) &&
-        physical_equal(checked, interface))
-      ) {
+      seen.contains(ordinal) ||
+      !(@checked.unit_result_import_at(program, unit, ordinal) is Some(checked) &&
+      physical_equal(checked, interface)) {
       return Err(ForeignResultImport)
     }
     // The captured proof already binds the checked interface and input
     // position. No ordering or name supplied by the caller can relabel it.
-    seen[interface.input_name] = true
+    seen.insert(ordinal)
     cids.push(observation.cid)
   }
-  if source_observation is Some(observation) {
-    cids.push(@publication.run_evidence_value_identity(observation))
+  let complete = match original {
+    Some(original) =>
+      seen.length() == original.result_ordinals.length() &&
+      original.result_ordinals.iter().all(ordinal => seen.contains(ordinal))
+    None => count > 0 && seen.length() == count
+  }
+  if !complete || cids.is_empty() {
+    return Err(IncompleteResultImports)
   }
   cids.sort_by(@canonical_value.compare_utf16)
   issue_client_local_unit_invocation(

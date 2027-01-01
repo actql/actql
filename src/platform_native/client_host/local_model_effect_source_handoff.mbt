@@ -114,10 +114,19 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
       selected.manifest is None else {
       continue
     }
-    let count = @checked.unit_result_import_count(program, unit).require_original_effect_model_source_input()
-    if count > 0 {
-      let originals = Array(capacity=count)
-      for index in 0..<count {
+    let provenance = match
+      @host.client_effect_preconsumer_input_provenance(
+        self._retained_prepared,
+        selected.inputs,
+        captured,
+        unit,
+      ) {
+      Ok(value) => value
+      Err(issue) => raise NativeLocalFileEffectModelIssue::UnitInvocation(issue)
+    }
+    if !provenance.result_ordinals.is_empty() {
+      let originals = Array(capacity=provenance.result_ordinals.length())
+      for index in provenance.result_ordinals {
         let (producer, name) = @host.client_unit_result_import_at(
           program, unit, index,
         ).require_original_effect_model_source_input()
@@ -126,11 +135,17 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
           .require_original_effect_model_source_input()
         let result = retained_effect_model_unit_result(captured, previous, name).require_original_effect_model_source_input()
         originals.push(
-          (
+          @host.OriginalResult(
+            index,
             result.artifact.require_original_effect_model_source_input(),
             previous.manifest.require_original_effect_model_source_input(),
           ),
         )
+      }
+      for lookup in self.model_lookups {
+        if lookup.at.0 == unit && lookup.holding.val is Some(held) {
+          originals.push(@host.OriginalLookup(held))
+        }
       }
       let fund = (name, shape) => {
         @local.installed_effect_imported_model_evidence_body_capacity(
@@ -147,10 +162,8 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
         })
         .unwrap_or(false)
       }
-      let prepared = @host.issue_client_effect_preconsumer_imports(
-        self._retained_prepared,
-        selected.inputs,
-        unit,
+      let prepared = @host.issue_client_effect_preconsumer_unit_evidence(
+        provenance,
         originals,
         wire.max_bytes,
         wire.max_nodes,

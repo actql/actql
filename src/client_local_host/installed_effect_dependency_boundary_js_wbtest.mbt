@@ -1006,10 +1006,10 @@ fn dependency_boundary_complete_inventory(
         observed,
       ).unwrap()
       // Observation and capture records, their retained references and
-      // consumer coordinate, plus the two owned Strings and their text.
+      // consumer and import ordinal, plus the two owned Strings and their text.
       let expected = 4L * 16L +
         10L * 8L +
-        8L +
+        2L * 8L +
         2L * (cid.length().to_int64() + wire.length().to_int64())
       assert_eq(
         @execution.execution_capacity_retained_bytes(capacity),

@@ -167,6 +167,15 @@ pub fn CheckedOperandProvenance::reaches_step(
 }
 
 ///|
+pub fn CheckedOperandProvenance::receives_input(
+  self : Self,
+  unit : Int32,
+  input : Int32,
+) -> Bool {
+  self.lineage.receives(unit, input)
+}
+
+///|
 pub fn CheckedOperandProvenance::receiving_edges(
   self : Self,
   graph : CheckedDAG,
@@ -225,6 +234,61 @@ pub fn checked_operand_provenance(
     @lower.node_input_target(node, operand) is Some(target) else {
     return Err(foreign)
   }
+  let slot = graph_task_operation_receiving_slot(
+    graph, task, owner, step, operand,
+  )
+  checked_operand_provenance_from_target(
+    graph,
+    task,
+    interval,
+    owner,
+    target,
+    Some((step, operand, slot)),
+  )
+}
+
+///|
+/// Read the same operand provenance for a Task's checked named output.
+/// Match the actual occurrence before following its target through the graph.
+pub fn checked_result_provenance(
+  graph : CheckedDAG,
+  task : Int32,
+  result : @execution.ManagedResultOccurrence,
+) -> Result[CheckedOperandProvenance, GraphIssue] {
+  guard graph_task_interval(graph, task) is Some(interval) &&
+    graph_task_owner(graph, task) is Some(owner) &&
+    graph_task_output_ports(graph, task) is Some(outputs) &&
+    outputs
+    .iter()
+    .any(output => {
+      output is TaskNamedOutput(original) &&
+      @execution.managed_result_occurrence_same(original, result)
+    }) else {
+    return Err(ForeignPort(task, 0))
+  }
+  let target = @ports.port_target(
+    @execution.managed_result_occurrence_port(result),
+  )
+  checked_operand_provenance_from_target(
+    graph,
+    task,
+    interval,
+    owner,
+    target,
+    None,
+  )
+}
+
+///|
+fn checked_operand_provenance_from_target(
+  graph : CheckedDAG,
+  task : Int32,
+  interval : TaskInterval,
+  owner : @lower.BoundPrepared,
+  target : @pipeline.Target,
+  operand : (Int32, Int32, Int32?)?,
+) -> Result[CheckedOperandProvenance, GraphIssue] {
+  let foreign = ForeignPort(task, operand.map(value => value.1).unwrap_or(0))
   let unit = interval.unit
   let lineage = match checked_plan_source_lineage(graph, unit, target) {
     Ok(value) => value
@@ -240,17 +304,14 @@ pub fn checked_operand_provenance(
   let imports = []
   let reached = Set([])
   let receiving_edges = []
-  let slot = graph_task_operation_receiving_slot(
-    graph, task, owner, step, operand,
-  )
   let mut operand_edge = None
   for edge_index, receiver in graph.data {
     guard receiver.consumer <= task &&
       graph_task_unit_index(graph, receiver.consumer) == Some(unit) &&
       (match receiver.operation_input {
         Some((receiving_step, receiving_operand)) =>
-          if receiving_step == step {
-            receiving_operand == operand
+          if operand is Some((step, position, _)) && receiving_step == step {
+            receiving_operand == position
           } else {
             lineage.reaches_step(unit, receiving_step)
           }
@@ -261,7 +322,7 @@ pub fn checked_operand_provenance(
     }
     if receiver.consumer == task {
       receiving_edges.push(edge_index)
-      if slot == Some(receiver.input) {
+      if operand is Some((_, _, slot)) && slot == Some(receiver.input) {
         guard operand_edge is None else { return Err(foreign) }
         operand_edge = Some(edge_index)
       }

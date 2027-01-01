@@ -15,8 +15,61 @@ struct ClientEffectImportedEvidence {
   custody : ClientEffectLocalArtifactCustody
   invocation : ClientEffectLocalInvocation
   observations : Array[ClientEffectResultImportObservation]
+  lookup : ClientEffectImportedLookupCustody?
   relations : Array[@publication.PublicationContract]
   scope : @publication.PublicationContract
+}
+
+///|
+priv enum ClientEffectUnitInputEvidence {
+  ResultImportEvidence(ClientEffectResultImportObservation)
+  KeyedLookupEvidence(ClientEffectImportedLookupEvidence)
+}
+
+///|
+priv struct ClientEffectImportedLookupEvidence {
+  source : @publication.RunEvidenceValue
+  scope : @publication.PublicationContract
+  relation : @publication.PublicationContract
+  response_request_cids : Array[String]
+  custody : ClientEffectImportedLookupCustody
+}
+
+///|
+priv enum ClientEffectImportedLookupCustody {
+  PreviewLookup(
+    ClientEffectKeyedOriginal,
+    ClientKeyedLookupInput,
+    @strategy.CapturedEffectRunDAG,
+  )
+  PreconsumerLookup(
+    @strategy.CapturedEffectRunDAG,
+    ClientKeyedLookupInput,
+    Int32,
+    Int32,
+    ClientKeyedNativeCompletion,
+  )
+}
+
+///|
+fn ClientEffectImportedLookupCustody::current(self : Self) -> Bool {
+  match self {
+    PreviewLookup(parent, lookup, host) =>
+      client_effect_keyed_source_host_matches(parent, lookup, host)
+    PreconsumerLookup(host, lookup, task, slot, completed) =>
+      client_composed_keyed_lookup_matches_host(lookup, host) &&
+      lookup.read is Some(read) &&
+      @strategy.captured_effect_completed_input_matches(
+        host,
+        task,
+        slot,
+        read,
+        custody_current=() => {
+          client_keyed_lookup_native_completion(lookup) is Some(current) &&
+          physical_equal(current, completed)
+        },
+      )
+  }
 }
 
 ///|
@@ -35,50 +88,16 @@ pub fn issue_client_effect_imported_evidence(
     @strategy.CapturedEffectRunDAG,
   )? = None,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
-  issue_original_effect_imported_evidence(
-    owner,
-    EffectInputs(inputs),
-    unit,
-    observations,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    before_body,
-    keyed,
-  )
-}
-
-///|
-fn issue_original_effect_imported_evidence(
-  owner : PreparedClientEffectComputation,
-  custody : ClientEffectLocalArtifactCustody,
-  unit : Int32,
-  observations : Array[ClientEffectResultImportObservation],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
-  keyed : (
-    ClientEffectKeyedOriginal,
-    ClientKeyedLookupInput,
-    @strategy.CapturedEffectRunDAG,
-  )?,
-) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
-  // Construction callbacks may re-enter their caller. Keep the originally
-  // validated observation sequence identical through issuance and retention.
-  let original_observations = if before_body is Some(_) {
-    if observations.length() > max_nodes {
-      return Err(Invocation(IncompleteResultImports))
-    }
-    observations.copy()
-  } else {
-    observations
+  guard observations.length() <= max_nodes else {
+    return Err(Invocation(IncompleteResultImports))
   }
+  let evidence = observations.map(observation => {
+    ClientEffectUnitInputEvidence::ResultImportEvidence(observation)
+  })
   let keyed_completion = match keyed {
     None => None
     Some((parent, lookup, host)) => {
-      guard custody is EffectInputs(inputs) &&
-        physical_equal(owner, parent.prepared) &&
+      guard physical_equal(owner, parent.prepared) &&
         @strategy.captured_effect_inputs_match_captured_run(
           inputs,
           @strategy.captured_effect_run_dag(host),
@@ -91,20 +110,49 @@ fn issue_original_effect_imported_evidence(
         state.completed is Some(completed) else {
         return Err(Invocation(ForeignResultImport))
       }
-      Some(completed)
+      Some({
+        source: completed.observation.source,
+        scope: completed.scope,
+        relation: completed.lookup_relation,
+        response_request_cids: completed.response_request_cids,
+        custody: PreviewLookup(parent, lookup, host),
+      })
     }
   }
+  if keyed_completion is Some(completed) {
+    evidence.push(KeyedLookupEvidence(completed))
+  }
+  issue_original_effect_imported_evidence(
+    owner,
+    EffectInputs(inputs),
+    unit,
+    evidence,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    before_body,
+    None,
+  )
+}
+
+///|
+fn issue_original_effect_imported_evidence(
+  owner : PreparedClientEffectComputation,
+  custody : ClientEffectLocalArtifactCustody,
+  unit : Int32,
+  inputs : Array[ClientEffectUnitInputEvidence],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  preconsumer : ClientEffectPreconsumerInputProvenance?,
+) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
+  // Each caller built this list from the original ports. The construction
+  // callback receives geometry without access to the evidence list.
   let invocation = match
     issue_imported_client_effect_local_invocation_body(
-      owner,
-      custody,
-      unit,
-      original_observations,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      before_body,
-      source_observation=keyed_completion.map(value => value.observation.source),
+      owner, custody, unit, inputs, max_bytes, max_nodes, max_depth, before_body,
+      preconsumer,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
@@ -114,24 +162,38 @@ fn issue_original_effect_imported_evidence(
   // not a union of access permissions or a caller-supplied source list.
   let scopes : Array[@publication.PublicationContract] = []
   let relations : Array[@publication.PublicationContract] = []
-  for observation in original_observations {
-    let artifact = observation.artifact
-    guard artifact.scope is Some(input_scope) else { return Err(MissingScope) }
-    scopes.push(input_scope)
-    match
-      append_effect_import_relation(
-        relations, artifact, input_scope, max_bytes, max_nodes, max_depth, before_body,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(Relation(issue))
+  let observations = []
+  let mut keyed_completion = None
+  for input in inputs {
+    match input {
+      ResultImportEvidence(observation) => {
+        observations.push(observation)
+        let artifact = observation.artifact
+        guard artifact.scope is Some(input_scope) else {
+          return Err(MissingScope)
+        }
+        scopes.push(input_scope)
+        match
+          append_effect_import_relation(
+            relations, artifact, input_scope, max_bytes, max_nodes, max_depth, before_body,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(Relation(issue))
+        }
+      }
+      KeyedLookupEvidence(completed) => {
+        guard keyed_completion is None && completed.custody.current() else {
+          return Err(Invocation(ForeignSourceObservation))
+        }
+        keyed_completion = Some(completed)
+        scopes.push(completed.scope)
+        relations.push(completed.relation)
+      }
     }
   }
   let (scope_bytes, scope_nodes, scope_depth) = match keyed_completion {
     None => (max_bytes, max_nodes, max_depth)
-    Some(completed) => {
-      scopes.push(completed.scope)
-      // The lookup Relation retains the Barrier and both original operands.
-      relations.push(completed.lookup_relation)
+    Some(_) => {
       // This combined inventory also names each actual RowRun Request. Use
       // the existing Effect dependency limits and the same body reservation.
       let limits = client_standard_effect_computation_limits().effects
@@ -166,20 +228,12 @@ fn issue_original_effect_imported_evidence(
     owner,
     custody,
     invocation,
-    observations: if before_body is Some(_) {
-      original_observations
-    } else {
-      observations.copy()
-    },
+    observations,
+    lookup: keyed_completion.map(completed => completed.custody),
     relations,
     scope,
   }
-  if before_body is Some(_) &&
-    !client_effect_imported_evidence_current(original, owner, custody) {
-    return Err(Invocation(ForeignResultImport))
-  }
-  if keyed is Some((parent, lookup, host)) &&
-    !client_effect_keyed_source_host_matches(parent, lookup, host) {
+  if !client_effect_imported_evidence_current(original, owner, custody) {
     return Err(Invocation(ForeignResultImport))
   }
   Ok(original)
@@ -251,6 +305,11 @@ pub fn client_effect_imported_evidence_retained_bytes(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Int64? {
+  let (lookup_headers, lookup_refs, lookup_words) = match value.lookup {
+    None => (0L, 0L, 0L)
+    Some(PreviewLookup(_, _, _)) => (2L, 4L, 0L)
+    Some(PreconsumerLookup(_, _, _, _, _)) => (2L, 4L, 2L)
+  }
   guard @shape.reference_array_retained_extent(
       2L,
       value.observations.capacity().to_int64() +
@@ -258,11 +317,10 @@ pub fn client_effect_imported_evidence_retained_bytes(
     )
     is Some(arrays) &&
     @execution.preparation_representation_cost({
-      // Evidence (6 refs), invocation (4 refs and the Unit coordinate),
-      // and the invocation's two owned Strings. The Unit CID is borrowed.
-      record_headers: 4L + arrays.record_headers,
-      reference_slots: 10L + arrays.reference_slots,
-      scalar_words: 1L + arrays.scalar_words,
+      // The optional Lookup retains its original custody handles only.
+      record_headers: 4L + lookup_headers + arrays.record_headers,
+      reference_slots: 11L + lookup_refs + arrays.reference_slots,
+      scalar_words: 1L + lookup_words + arrays.scalar_words,
       owned_utf16_units: value.invocation.cid.length().to_int64() +
       value.invocation.wire.length().to_int64(),
       owned_wire_bytes: 0L,
@@ -394,7 +452,8 @@ fn client_effect_imported_evidence_current(
       observed.artifact,
     )
     is Ok(_)
-  })
+  }) &&
+  imported.lookup.map(lookup => lookup.current()).unwrap_or(true)
 }
 
 ///|

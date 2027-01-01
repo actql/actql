@@ -48,6 +48,8 @@ pub fn checked_effect_table_input_task(CheckedEffectTableInputPort) -> Int32
 
 pub fn checked_operand_provenance(CheckedDAG, Int32, Int32, Int32) -> Result[CheckedOperandProvenance, GraphIssue]
 
+pub fn checked_result_provenance(CheckedDAG, Int32, @execution_relation.ManagedResultOccurrence) -> Result[CheckedOperandProvenance, GraphIssue]
+
 pub fn checked_task_identity(CheckedTaskReference) -> CheckedTaskIdentity
 
 pub fn checked_task_identity_snapshot(CheckedTaskReference) -> CheckedTaskIdentitySnapshot
@@ -314,6 +316,7 @@ pub fn CheckedOperandProvenance::operand_edge(Self, CheckedDAG, Int32) -> Int32?
 pub fn CheckedOperandProvenance::operand_slot(Self) -> Int32?
 pub fn CheckedOperandProvenance::operand_target(Self) -> @pipeline_typing.Target
 pub fn CheckedOperandProvenance::reaches_step(Self, Int32, Int32) -> Bool
+pub fn CheckedOperandProvenance::receives_input(Self, Int32, Int32) -> Bool
 pub fn CheckedOperandProvenance::receiving_edges(Self, CheckedDAG, Int32) -> ArrayView[Int32]?
 pub fn CheckedOperandProvenance::result_import_ordinals(Self) -> ArrayView[Int32]
 pub fn CheckedOperandProvenance::result_imports(Self) -> ArrayView[CheckedOperandResultImport]
