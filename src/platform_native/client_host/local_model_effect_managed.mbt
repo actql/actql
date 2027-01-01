@@ -459,6 +459,8 @@ fn managed_effect_model_failure_reason(
     ModelDispatchRefused(_) => 8
     Estimate(_) => 9
     Compute(_) => 10
+    ReturnAfterFailure(original, _) =>
+      managed_effect_model_failure_reason(original)
     Driver(original) =>
       @local_driver.local_dispatch_failure_diagnostic(original).1
   }

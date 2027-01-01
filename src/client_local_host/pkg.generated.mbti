@@ -3888,7 +3888,9 @@ pub(all) enum LocalValuesExecutionIssue {
   FinalizationLimit
   MissingOutput
   Compute(Error)
+  ReturnAfterFailure(LocalValuesExecutionIssue, Error)
 }
+pub fn LocalValuesExecutionIssue::primary(Self) -> Self
 
 pub struct LocalValuesResultExport {
   stream : @run_publication_host.PublicationOutputExport

@@ -53,10 +53,6 @@ struct NativeClientMockModelWork {
   mut file_stop_notice : NativeFileModelStopNotice?
   mut entry_refusal : ModelEntryRefusal?
   mut entry_issue : NativeLocalAdoptionIssue?
-  mut cancelled_stop_failure : (
-    @local.LocalValuesExecutionIssue,
-    NativeClientMockModelIssue,
-  )?
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
   mut settlement : NativeMockModelSettlement?
   mut has_new_model_entry : Bool
@@ -213,7 +209,6 @@ fn prepare_native_client_model_work(
     file_stop_notice: None,
     entry_refusal: None,
     entry_issue: None,
-    cancelled_stop_failure: None,
     settlement_raw_funding: None,
     settlement: None,
     has_new_model_entry: false,

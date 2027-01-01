@@ -113,6 +113,17 @@ pub(all) enum LocalValuesExecutionIssue {
   FinalizationLimit
   MissingOutput
   Compute(Error)
+  ReturnAfterFailure(LocalValuesExecutionIssue, Error)
+}
+
+///|
+/// Keep the original classification while the execution result retains the
+/// secondary return failure for its owning caller.
+pub fn LocalValuesExecutionIssue::primary(self : Self) -> Self {
+  match self {
+    ReturnAfterFailure(original, _) => original.primary()
+    _ => self
+  }
 }
 
 ///|

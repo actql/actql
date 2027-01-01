@@ -36,6 +36,8 @@ pub fn native_local_effect_execution_diagnostic(
     Estimate(_) => "EffectHostEstimate"
     FinalizationLimit => "EffectHostFinalization"
     MissingOutput => "EffectHostOutput"
+    ReturnAfterFailure(original, _) =>
+      return native_local_effect_execution_diagnostic(original)
   }
   (family, family)
 }

@@ -1026,6 +1026,7 @@ fn whole_source_result_publication_fixture(
         ModelActivationRefused => "Model activation refused"
         ModelDispatchRefused(_) => "Model dispatch refused"
         Compute(_) => "Compute"
+        ReturnAfterFailure(_, _) => "ReturnAfterFailure"
         UnsupportedGraph => "UnsupportedGraph"
         MissingLocalModule => "MissingLocalModule"
         Driver(Configuration(InputUnavailable)) =>

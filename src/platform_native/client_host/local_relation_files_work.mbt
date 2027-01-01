@@ -1204,6 +1204,8 @@ fn original_source_compute_refusal(
   issue : NativeClientSourceWorkIssue,
 ) -> NativeLocalSourceReadFailure? {
   match issue {
+    LocalExecution(@local.ReturnAfterFailure(original, _)) =>
+      original_source_compute_refusal(LocalExecution(original))
     SiteReadFailure(ModelUnitInvocation(issue)) =>
       model_unit_invocation_refusal(issue)
     // The limit is a diagnostic. The original Work and Journal must

@@ -598,10 +598,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
                 initial_publication(),
                 observe_terminal,
                 issue,
-                model_issue,
-                operation_issue,
               )
-              issue
             })
             .bind(refusal => {
               self.finish_returned_model_dispatch(
@@ -635,10 +632,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
             initial_publication(),
             observe_terminal,
             issue,
-            model_issue,
-            operation_issue,
           )
-          issue
         })
         .bind(progress => {
           if progress is @local.ModelComplete &&
@@ -724,12 +718,10 @@ fn NativeClientMockModelWork::finish_cancelled_native_model_turn(
   initial : (NativeClientSubmittedIntentRecord, NativeLocalPublisherBinding)?,
   observe_terminal : () -> Unit,
   primary : @local.LocalValuesExecutionIssue,
-  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
-  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
-) -> Unit {
+) -> @local.LocalValuesExecutionIssue {
   guard self.provider_role is PortableHttp(http) &&
     http.installation.cooperative is None else {
-    return
+    return primary
   }
   let owner = match self.resumption {
     Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), connection, }) =>
@@ -739,11 +731,12 @@ fn NativeClientMockModelWork::finish_cancelled_native_model_turn(
         self.matches_model_publisher(publisher) {
         NativeModelCancellationTurnOwner::Initial(accepted, publisher)
       } else {
-        return
+        return primary
       }
-    _ => return
+    _ => return primary
   }
-  let returned = self.with_scheduled_model_original_read(
+  let mut confirmed = false
+  let returned : Result[Bool, NativeModelCancellationReturnIssue] = self.with_scheduled_model_original_read(
     operation,
     () => {
       let at = (self.current_time)()
@@ -802,11 +795,12 @@ fn NativeClientMockModelWork::finish_cancelled_native_model_turn(
         },
       )
       original
-      .map_err(issue => model_issue(Original(issue)))
+      .map_err(issue => CancellationReturnAdoption(issue))
       .bind(cancelled => {
         if !cancelled {
           return Ok(false)
         }
+        confirmed = true
         call.cancelled = true
         if call.outcome is None {
           call.observe_unknown()
@@ -814,16 +808,41 @@ fn NativeClientMockModelWork::finish_cancelled_native_model_turn(
         call
         .retire_client_in_original_cleanup_read()
         .map(_ => true)
-        .map_err(issue => model_issue(Transport(issue)))
+        .map_err(issue => CancellationReturnTransport(issue))
       })
     },
-    operation_issue,
+    issue => CancellationReturnRead(issue),
   )
-  if returned is Ok(true) &&
-    self.observe_returned_model_stop(observe_terminal) is Err(stop) &&
-    self.cancelled_stop_failure is None {
-    self.cancelled_stop_failure = Some((primary, stop))
+  match returned {
+    Err(issue) if confirmed => cancelled_model_stop_result(primary, Err(issue))
+    Ok(true) =>
+      cancelled_model_stop_result(
+        primary,
+        self
+        .observe_returned_model_stop(observe_terminal)
+        .map_err(issue => ObserveStop(issue)),
+      )
+    _ => primary
   }
+}
+
+///|
+fn cancelled_model_stop_result(
+  primary : @local.LocalValuesExecutionIssue,
+  returned : Result[Unit, NativeModelCancellationReturnIssue],
+) -> @local.LocalValuesExecutionIssue {
+  match returned {
+    Ok(_) => primary
+    Err(issue) => @local.ReturnAfterFailure(primary, issue)
+  }
+}
+
+///|
+priv suberror NativeModelCancellationReturnIssue {
+  CancellationReturnAdoption(NativeLocalAdoptionIssue)
+  CancellationReturnTransport(NativeClientModelHttpIssue)
+  CancellationReturnRead(NativeLocalStoreOperationIssue)
+  ObserveStop(NativeClientMockModelIssue)
 }
 
 ///|

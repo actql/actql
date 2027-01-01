@@ -4,6 +4,10 @@
 fn local_values_command_diagnostic(
   issue : @local_host.NativeClientValuesWorkIssue,
 ) -> Unit {
+  if issue is Execution(@local_values.ReturnAfterFailure(original, _)) {
+    local_values_command_diagnostic(Execution(original))
+    return
+  }
   match issue {
     Execution(Driver(driver)) if @local_host.native_local_driver_row_limit(
         driver,
@@ -25,6 +29,8 @@ fn local_values_capacity_message(
   issue : @local_host.NativeClientValuesWorkIssue,
 ) -> String {
   match issue {
+    Execution(@local_values.ReturnAfterFailure(original, _)) =>
+      local_values_capacity_message(message, Execution(original))
     Execution(Driver(original)) =>
       local_driver_capacity_message(message, original)
     OriginalOperation(Some(original), _) =>
@@ -106,23 +112,7 @@ fn local_values_failure_tags(
       6L
     }
     Execution(original) => {
-      emit(
-        12,
-        match original {
-          ModelApprovalPending(_) => 9L
-          ModelActivationRefused => 10L
-          ModelDispatchRefused(_) => 12L
-          InvalidLimits => 1L
-          Fenced => 2L
-          UnsupportedGraph => 3L
-          MissingLocalModule => 4L
-          Driver(_) => 5L
-          Compute(_) => 11L
-          Estimate(_) => 6L
-          FinalizationLimit => 7L
-          MissingOutput => 8L
-        },
-      )
+      emit(12, local_values_execution_issue_tag(original))
       7L
     }
     Export(original) => {
@@ -165,4 +155,26 @@ fn local_values_failure_tags(
     }
   }
   emit(11, 7000L + family)
+}
+
+///|
+fn local_values_execution_issue_tag(
+  issue : @local_values.LocalValuesExecutionIssue,
+) -> Int64 {
+  match issue {
+    ModelApprovalPending(_) => 9L
+    ModelActivationRefused => 10L
+    ModelDispatchRefused(_) => 12L
+    InvalidLimits => 1L
+    Fenced => 2L
+    UnsupportedGraph => 3L
+    MissingLocalModule => 4L
+    Driver(_) => 5L
+    Compute(_) => 11L
+    Estimate(_) => 6L
+    FinalizationLimit => 7L
+    MissingOutput => 8L
+    ReturnAfterFailure(original, _) =>
+      local_values_execution_issue_tag(original)
+  }
 }

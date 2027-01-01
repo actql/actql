@@ -878,7 +878,7 @@ fn selected_local_task_failed(
   task : Int32?,
   primary : (Int32, @strategy.RunIssue)?,
 ) -> Bool {
-  match issue {
+  match issue.primary() {
     ModelApprovalPending(_) | Fenced | Driver(CarrierSnapshot(_)) => false
     Driver(
       Execution(
@@ -972,12 +972,12 @@ fn NativeLocalValuesTerminalFailure::diagnostic(
 fn original_values_terminal_failure(
   failure : NativeClientValuesWorkIssue,
 ) -> NativeLocalValuesTerminalFailure {
-  let issue = match failure {
-    Execution(ModelActivationRefused) =>
+  guard failure is Execution(original) else { return UnclassifiedValuesFailure }
+  let issue = match original.primary() {
+    ModelActivationRefused =>
       return UnpublishedValues(Some("The Host refused Model activation"))
-    Execution(ModelDispatchRefused(refusal)) =>
-      return ModelDispatchFailure(refusal)
-    Execution(Driver(issue)) => issue
+    ModelDispatchRefused(refusal) => return ModelDispatchFailure(refusal)
+    Driver(issue) => issue
     _ => return UnclassifiedValuesFailure
   }
   // A logical input count identifies the exhausted resource. Generic RowLimit
@@ -1047,7 +1047,8 @@ fn confirmed_values_work_diagnostic(
   issue : NativeClientValuesWorkIssue,
 ) -> NativeLocalValuesTerminalFailure {
   match original_values_terminal_failure(issue) {
-    UnclassifiedValuesFailure if issue is Execution(Driver(driver)) =>
+    UnclassifiedValuesFailure if issue is Execution(original) &&
+      original.primary() is Driver(driver) =>
       UnpublishedValues(@local_driver.local_managed_failure_cause(driver))
     original => original
   }
@@ -1061,7 +1062,8 @@ fn original_values_budget_event(
   publisher : NativeLocalPublisherBinding,
   start : NativeClientWorkFirstStart,
 ) -> String? {
-  guard failure.issue is Execution(Driver(issue)) &&
+  guard failure.issue is Execution(original) &&
+    original.primary() is Driver(issue) &&
     failure.task is Some(task) &&
     @local_driver.local_managed_failure_budget(issue) is Some(budget_failure) else {
     return None

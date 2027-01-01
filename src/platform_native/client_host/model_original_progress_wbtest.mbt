@@ -12,6 +12,28 @@ test "Model terminal observation defers held File children and retains no stop p
 }
 
 ///|
+test "cancelled Model execution returns the original failure and the rejected stop" {
+  let original = @local.LocalValuesExecutionIssue::Fenced
+  let returned = cancelled_model_stop_result(
+    original,
+    Err(ObserveStop(ForeignOriginal)),
+  )
+  assert_true(
+    returned
+    is @local.ReturnAfterFailure(
+      @local.Fenced,
+      NativeModelCancellationReturnIssue::ObserveStop(ForeignOriginal),
+    ),
+  )
+  assert_true(returned.primary() is @local.Fenced)
+  assert_eq(
+    native_local_effect_execution_diagnostic(returned),
+    native_local_effect_execution_diagnostic(original),
+  )
+  assert_true(cancelled_model_stop_result(original, Ok(())) is @local.Fenced)
+}
+
+///|
 test "the selected Model task returns its original Entry before physical wait" {
   let events : Array[String] = []
   let confirmed = Ref(false)
