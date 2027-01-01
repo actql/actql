@@ -22,7 +22,8 @@ fn failed_outcome_start(
     source
   }
   let prepared = fixture_prepared(source~)
-  let plan = call_identity_plan(prepared)
+  let (occurrence, sequence) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let reference : Ref[Execution?] = Ref(None)
   let provider = @model.install_model_provider("models/fixture", request => {
     calls.val += 1
@@ -45,15 +46,13 @@ fn failed_outcome_start(
       Err(failure)
     }
   }).unwrap()
-  let active = start(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
+  let active = start_composed(
+    occurrence,
+    plan,
+    sequence,
+    fixture_checked_model_input(prepared, occurrence, limits),
     provider,
-    @publication_host.client_infer_plan_graph_request_cid(plan),
     limits,
-    plan=Some(plan),
   ).unwrap()
   reference.val = Some(active)
   active

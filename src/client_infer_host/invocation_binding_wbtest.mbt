@@ -16,7 +16,7 @@ fn invocation_fixture_compiled(
 ) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
   let prepared = active.occurrence.owner
   let plan = if alternate_plan {
-    call_identity_plan(prepared)
+    fixture_checked_model_plan(active.occurrence)
   } else {
     active.plan.unwrap()
   }
