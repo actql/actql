@@ -1,4 +1,17 @@
 ///|
+/// Read the checked position carried by a single Model boundary.
+pub fn generated_sequence_infer_boundary(
+  sequence : GeneratedSequence,
+) -> Int32? {
+  guard generated_sequence_step_count(sequence) == 1 &&
+    generated_sequence_step_at(sequence, 0) is Some(@lower.InferBoundary(step)) &&
+    generated_sequence_step_index_at(sequence, 0) == Some(step) else {
+    return None
+  }
+  Some(step)
+}
+
+///|
 /// Bind the acquisition output contract to the selected completed prefix.
 /// Infer remains outside AoA: this selects only its checked output target and
 /// grants no success authority. A retained sequence can include later checked
@@ -11,11 +24,18 @@ pub fn prepare_infer_completion(
 ) -> CompletionPreparation? {
   let owner = generated_sequence_owner(prefix)
   if rows.input.source is ReceivingRead(_) {
-    let selected = generated_completion_preparation(prefix)
-    guard selected.selected_step == Some(step) &&
-      infer_completion_matches_rows(selected, rows) else {
+    guard generated_sequence_infer_boundary(prefix) == Some(step) else {
       return None
     }
+    // A complete one-step sequence and a one-step interval carry the same
+    // boundary. The original sequence still supplies the retained output ID
+    // and receiving origins.
+    let selected = {
+      ..generated_completion_preparation(prefix),
+      selected_step: Some(step),
+      selected_terminal_step: Some(step),
+    }
+    guard infer_completion_matches_rows(selected, rows) else { return None }
     return Some(selected)
   }
   let count = generated_sequence_step_count(prefix)

@@ -994,6 +994,8 @@ pub fn generated_sequence_all_steps(GeneratedSequence, (@lowering_relation.Prepa
 
 pub fn generated_sequence_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits) -> ExecutionCapacity?
 
+pub fn generated_sequence_infer_boundary(GeneratedSequence) -> Int32?
+
 pub fn generated_sequence_is_projection_only(GeneratedSequence) -> Bool
 
 pub fn generated_sequence_logical_work_limit(GeneratedSequence, Int32) -> Int64?

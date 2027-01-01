@@ -413,6 +413,127 @@ test "completed inference input preserves exact completion and current liveness"
 }
 
 ///|
+test "direct Result Infer completes on the live checked boundary without an interval wrapper" {
+  let producer = bound_pipeline(
+    (
+      #|[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"one","text":"input"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}}]
+    ),
+  )
+  let contracts = registered_relation_contracts()
+  let source = evaluate_sequence_components(
+    contracts,
+    prepared_sequence(producer),
+    [],
+    [
+      @lower.node_id(
+        @lower.node_at(@lower.bound_preparation(producer), 1).unwrap(),
+      ),
+    ],
+    run_limits(),
+    { remaining: 10000, max_frames: 100, },
+  ).unwrap()
+  let live = Ref(true)
+  let output = restrict_completed_output(
+    completed_output(source, Step(1)).unwrap(),
+    () => live.val,
+  )
+  let produced = @pipeline.produced_input(
+    @lower.pipeline(@lower.bound_preparation(producer)),
+    Step(1),
+  ).unwrap()
+  let checked = @pipeline.check_with_evidence(
+    input_cursor(
+      (
+        #|[{"from":"rows","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"answer"}]
+      ),
+    ),
+    [("rows", @pipeline.ProducedInput(produced))],
+    None,
+    None,
+    {
+      max_steps: 10,
+      max_work: 10000,
+      max_text_bytes: 10000,
+      max_nodes: 1000,
+      max_tokens: 1000,
+      max_depth: 100,
+    },
+    model_tasks=Some(infer_fixture_tasks()),
+  ).unwrap()
+  let preparation = @lower.prepare(checked, {
+    max_nodes: 1000,
+    max_references: 1000,
+    max_work: 10000,
+    max_identifier_bytes: 10000,
+  }).unwrap()
+  let owner = @lower.bind_parameters(
+    preparation,
+    None,
+    max_parameters=0,
+    max_name_bytes=0,
+  ).unwrap()
+  let node = @lower.node_at(preparation, 0).unwrap()
+  guard @lower.payload(node) is @lower.Infer(checked_infer) else {
+    fail("expected the checked Model boundary")
+  }
+  let sequence = @lower.prepare_sequence_with_infer_boundary(owner, 0, {
+    max_steps: 10,
+    max_rows: 100,
+    max_cells: 10000,
+    max_bindings: 10,
+    max_name_bytes: 10000,
+    expressions: infer_fixture_expression_limits(),
+  }).unwrap()
+  let generated = prepare_generated_sequence(
+    contracts,
+    sequence,
+    [],
+    [@lower.node_id(node)],
+    10000,
+    1000,
+  ).unwrap()
+  let read = prepare_producer_read(
+    owner,
+    bind_completed_input(owner, 0, producer, output).unwrap(),
+    100,
+    10000,
+  ).unwrap()
+  let inputs = @lower.prepare_infer_inputs(
+    checked_infer,
+    None,
+    infer_fixture_expression_limits(),
+  ).unwrap()
+  let bound = bind_infer_producer_read(inputs, owner, 0, read).unwrap()
+  let mapping = start_infer_rows_preparation(
+    @bounded.control(),
+    bound,
+    infer_preflight_limits(),
+  ).unwrap()
+  let rows = infer_preflight_drain(mapping).unwrap()
+  assert_eq(prepared_infer_rows_count(rows), 1)
+  assert_true(
+    prepared_infer_rows_value(rows, 0, 0).unwrap().value
+    is @admitted.Text("input"),
+  )
+  assert_true(
+    prepared_infer_rows_producer_read(rows) is Some(actual) &&
+    physical_equal(actual, read),
+  )
+  let selected = select_generated_sequence_step(generated, 0).unwrap()
+  for original in [generated, selected] {
+    let completion = prepare_infer_completion(original, rows, 0).unwrap()
+    assert_eq(completion_preparation_terminal_step(completion), 0)
+    assert_true(infer_completion_matches_rows(completion, rows))
+    assert_true(prepare_infer_completion(original, rows, 1) is None)
+  }
+  live.val = false
+  assert_true(prepare_infer_completion(generated, rows, 0) is None)
+  assert_true(cleanup_prepared_infer_rows(rows))
+  assert_true(cleanup_infer_rows_preparation(mapping).unwrap())
+  assert_eq(infer_rows_preparation_usage(mapping).1, 0)
+}
+
+///|
 test "null inference key is a barrier admission error not a provider outcome" {
   let (input, source) = infer_preflight_fixture(
     (

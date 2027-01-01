@@ -290,16 +290,12 @@ pub fn client_infer_boundary_sequence_matches(
   occurrence : ClientInferOccurrence,
   sequence : @execution.GeneratedSequence,
 ) -> Bool {
-  let step = occurrence.input.step
   physical_equal(
     occurrence.preparation,
     @execution.generated_sequence_owner(sequence),
   ) &&
-  @execution.generated_sequence_step_count(sequence) == 1 &&
-  @execution.generated_sequence_step_index_at(sequence, 0) == Some(step) &&
-  @execution.generated_sequence_step_at(sequence, 0)
-  is Some(@lower.InferBoundary(actual)) &&
-  actual == step
+  @execution.generated_sequence_infer_boundary(sequence) ==
+  Some(occurrence.input.step)
 }
 
 ///|
