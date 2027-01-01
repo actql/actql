@@ -1802,6 +1802,7 @@ async function checkHttpsSourceReplay() {
   assert.deepEqual(JSON.parse(remotePlan.stdout), JSON.parse(localPlan.stdout));
   for (const file of sourceFiles) await rename(file, file + '.plan-held');
   let choices: ReturnType<typeof staticSourceChoices>;
+  let compiledPlanCid: string;
   try {
     const planned = JSON.parse(remote('explain-source', databases).stdout);
     assert.deepEqual(planned.provider, {
@@ -1815,6 +1816,9 @@ async function checkHttpsSourceReplay() {
       'explain', '--format', 'aql-json', '--program-file', basename(program), '--explanation-json'],
     root, env, 'cli-explain-source');
     const nativeExplanation = JSON.parse(native.stdout);
+    compiledPlanCid = planned.explanation.plan.compiled_plan_cid;
+    assert.match(compiledPlanCid, /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(nativeExplanation.plan.compiled_plan_cid, compiledPlanCid);
     const operators = (steps: readonly {operator: string | null}[]) => steps.map(step => step.operator);
     const logicalOperators = operators(planned.explanation.plan.logical_map.steps);
     assert.equal(nativeExplanation.plan.provider_io, 0);
@@ -1827,7 +1831,8 @@ async function checkHttpsSourceReplay() {
       'The native Query delegates its filter and the explicit Broad priority leaves the other filter on the Host');
     const db = new DatabaseSync(journal, {readOnly: true});
     try {
-      assert.equal(db.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(), undefined);
+      assert.equal(db.prepare(`SELECT 1 FROM actql_records WHERE
+        namespace IN ('client_runs','client_run_execution_decisions') LIMIT 1`).get(), undefined);
     } finally { db.close(); }
   } finally {
     for (const file of sourceFiles) await rename(file + '.plan-held', file);
@@ -1845,6 +1850,15 @@ async function checkHttpsSourceReplay() {
   assert.doesNotMatch(broad, /\bWHERE\b/iu);
   const original = await stat(journal);
   const committed = inspectCommittedSourceRun(journal);
+  const db = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const saved = db.prepare(`SELECT json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'),
+        '$.compiled_plan_cid') AS plan FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .all(ref.runDefinitionCid);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].plan, compiledPlanCid);
+  } finally { db.close(); }
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
   const receipt = inspectSourceReceipt(journal);
   const sources = readCommittedRunSourceEvidence(root, ref.runDefinitionCid, sourceFiles);
@@ -1870,7 +1884,8 @@ async function checkHttpsSourceReplay() {
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
   assert.deepEqual(inspectSourceReceipt(journal), receipt);
   const evidence = {case: 'duckdb-static-source-explanation', sourceSha,
-    explained: ['cli', 'sdk-local', 'https'], providerIo: 0, runsDuringExplain: 0, coldSourceOpens: 0};
+    explained: ['cli', 'sdk-local', 'https'], compiledPlanCid, providerIo: 0, runsDuringExplain: 0,
+    submitPid: submitted.pid, coldPid: restored.pid, coldSourceOpens: 0};
   report.push({...evidence, choices, run: ref});
   console.log(JSON.stringify({...evidence, runDefinitionCid: ref.runDefinitionCid,
     choices: choices.map(({acquisition, reason}) => ({acquisition, reason}))}));
