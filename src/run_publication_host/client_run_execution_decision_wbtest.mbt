@@ -316,10 +316,13 @@ test "execution attempt refresh rejects cancellation and changed compiler origin
 test "a restored Query receipt reads only the original Filter and Select decision" {
   let parent = worker_key_test_retained()
   let operations : @strategy.QueryReceiptOperations = { filter: 0, select: 1, }
+  let filter_id = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  let select_id = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  let later_id = "sha256:3333333333333333333333333333333333333333333333333333333333333333"
   let steps : Array[ClientAttemptOriginalStep] = [
-    { ordinal: 0, id: "original-filter", },
-    { ordinal: 1, id: "original-select", },
-    { ordinal: 2, id: "later-step", },
+    { ordinal: 0, id: filter_id, },
+    { ordinal: 1, id: select_id, },
+    { ordinal: 2, id: later_id, },
   ]
   let wire = client_managed_execution_attempt_wire(
     3,
@@ -331,7 +334,7 @@ test "a restored Query receipt reads only the original Filter and Select decisio
     16,
   ).unwrap()
   let expected =
-    #|{"attempt":1,"candidates":[{"registration":"installed-row-reader","state":"selected"}],"logical_step_ids":["original-filter","original-select"],"quantities":[],"site":"local","strategy_revision":0,"task":3}
+    $|{"attempt":1,"candidates":[{"registration":"installed-row-reader","state":"selected"}],"logical_step_ids":["\{filter_id}","\{select_id}"],"quantities":[],"site":"local","strategy_revision":0,"task":3}
   assert_eq(wire, expected)
   let action = prepare_client_run_execution_decision_write(
     parent, wire, 4096, 128, 16,

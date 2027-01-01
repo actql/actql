@@ -61,15 +61,18 @@ async test "a selected Model wait resumes the same admitted task and currentness
     let completion_needs_request = Ref(false)
     let boundaries : Array[Int32] = []
     let completions : Array[Int32] = []
-    let scope = open_source_free_local_tasks_guarded(
+    let scope = prepare_local_tasks_guarded(
       setup,
       64,
       100000,
       () => {
         admitted.val && (!completion_needs_request.val || inside_boundary.val)
       },
+      finish_local_values_execution,
+      first=0,
+      prepare_source_receipt=(_, _) => Ok(None),
       cleanup_ready=Some(() => returned.val),
-      prepare_task=Some((task, original) => {
+      prepare_source_predecessors=Some((task, original) => {
         guard !inside_boundary.val &&
           local_task_preparation_matches(original, run, task) &&
           !local_task_preparation_matches(original, run, task + 1) &&
