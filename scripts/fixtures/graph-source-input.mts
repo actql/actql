@@ -35,6 +35,45 @@ const boundedControl = {
   ], results: {paths: {from: 'depths', fields: ['depth']}}}],
   results: {paths: {from: {stage: 'main', result: 'paths'}}},
 };
+
+// The constructor borrows n twice, once per definition. The other two
+// Stage inputs belong to later operations and cannot satisfy either port.
+const constructorPortControl = {
+  version: 'actql/0.1', id: 'fixture.graph_constructor_ports',
+  stages: [
+    ...[
+      {id: 'keys', rows: [{node_key: 1, value: 7}]},
+      {id: 'tags', rows: [{tag: 20}, {tag: 10}]},
+      {id: 'reference', rows: [{marker: 42}]},
+    ].map(({id, rows}) => ({
+      id, inputs: {},
+      steps: [{values: {schema: Object.fromEntries(Object.keys(rows[0]).map(field => [field, number(field).contract])),
+        rows}, as: 'rows'}],
+      results: {out: {from: 'rows', fields: Object.keys(rows[0])}},
+    })),
+    {id: 'main', inputs: {
+      n: {result: {stage: 'keys', result: 'out'}},
+      t: {result: {stage: 'tags', result: 'out'}},
+      r: {result: {stage: 'reference', result: 'out'}},
+    }, steps: [
+      {graph: {version: 'actql-graph-constructor/0.1',
+        nodes: [{name: 'N', from: 'n', key: ['node_key'],
+          labels: [{name: 'Node', properties: {mode: 'no_properties'}}]}],
+        edges: [{name: 'E', from: 'n', key: ['node_key'],
+          source: {definition: 'N', key: ['node_key']},
+          target: {definition: 'N', key: ['node_key']},
+          labels: [{name: 'Edge', properties: {mode: 'columns', columns: [{from: 'value', to: 'value'}]}}]}]}, as: 'g'},
+      {from: 'g', match_edges: {definition: 'E', fields: ['value']}, as: 'selected'},
+      {from: 'selected', cross_join: {with: 't', max_output_rows: 2,
+        select: {value: 'left.value', tag: 'right.tag'}}, as: 'tagged'},
+      {from: 'tagged', cross_join: {with: 'r', max_output_rows: 2,
+        select: {value: 'left.value', tag: 'left.tag', marker: 'right.marker'}}, as: 'marked'},
+      {from: 'marked', sort: [{field: 'tag', dir: 'asc', nulls: 'first'}], as: 'sorted'},
+    ], results: {out: {from: 'sorted', fields: ['value', 'tag', 'marker']}}},
+  ],
+  results: {answer: {from: {stage: 'main', result: 'out'}}},
+};
+
 export const graphSourceSuccesses = [
   {name: 'data-set-order-reuses-hidden-slot', format: 'aql-text',
     text: 'WITH n AS (SELECT 2 AS id UNION ALL SELECT 1 AS other ORDER BY id + 1, id + 1 DESC LIMIT 1) FROM n |> SELECT id |> RESULT nodes',
@@ -49,6 +88,10 @@ export const graphSourceSuccesses = [
   {name: 'keyed-bounded-independent-json', format: 'json', text: JSON.stringify(boundedControl),
     results: {paths: {rows: [{depth: 2}, {depth: 2}, {depth: 2}, {depth: 2}],
       columns: [number('depth')]}}, sourceReadCount: 0},
+  {name: 'keyed-constructor-checked-receiving-ports', format: 'json',
+    text: JSON.stringify(constructorPortControl),
+    results: {answer: {rows: [{value: 7, tag: 10, marker: 42}, {value: 7, tag: 20, marker: 42}],
+      columns: [number('value'), number('tag'), number('marker')]}}, sourceReadCount: 0},
   ...([['WALK', 4], ['', 4], ['TRAIL', 2], ['ACYCLIC', 0]] as const).flatMap(([mode, count]) => [
     {name: 'keyed-bounded-two-hop-' + (mode ? mode.toLowerCase() : 'default-walk'), format: 'aql-text',
       text: parallel + 'FROM GRAPH g |> MATCH p = ' + mode +
