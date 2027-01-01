@@ -544,7 +544,7 @@ test "a pending operand proves its original Result import despite a staged sibli
   let load = task_completion_fixture_require(task_completion_fixture_url())
   let ledger = @resources.create_ledger({
     planning_work: 10000,
-    attempts: 4,
+    attempts: 5,
     holdings: 4,
     transfer_bytes: 4096L,
     retained_bytes: 262144L,
@@ -616,14 +616,19 @@ test "a pending operand proves its original Result import despite a staged sibli
   let work = graph_data_count(graph)
   let right = foreign.receiving_edges(graph, 3).unwrap()[0]
   let left = original.receiving_edges(graph, 3).unwrap()[0]
-  ignore(
-    captured_task_input(run, 3, 16, 4096, input_index=1, data_index=right).unwrap(),
-  )
+  let staged_right = captured_task_input(
+    run,
+    3,
+    16,
+    4096,
+    input_index=1,
+    data_index=right,
+  ).unwrap()
   assert_false(
     captured_result_input_reaches_task(run, original, edge, 3, 4, work),
   )
   assert_false(captured_operand_completion_matches(run, original, 3, receive))
-  ignore(captured_task_input(run, 3, 16, 4096, data_index=left).unwrap())
+  let staged_left = captured_task_input(run, 3, 16, 4096, data_index=left).unwrap()
   assert_true(
     captured_result_input_reaches_task(run, original, edge, 3, 4, work),
   )
@@ -637,6 +642,7 @@ test "a pending operand proves its original Result import despite a staged sibli
   )
   // A live Reader proves the direct operand without requiring history for a
   // consumer that has not yet committed. An ancestry query still needs it.
+  let committed_import = run.lifetimes[1].completion
   run.lifetimes[1].completion = None
   assert_true(captured_operand_completion_matches(run, original, 3, receive))
   assert_false(
@@ -649,6 +655,51 @@ test "a pending operand proves its original Result import despite a staged sibli
     captured_result_input_reaches_task(run, original, edge, 3, 4, work),
   )
 
+  run.lifetimes[1].completion = committed_import
+  let reservation = @resources.reserve_attempt(ledger, 0L, 0L, 0L).unwrap()
+  @resources.consume_reserved_attempt(ledger, reservation).unwrap()
+  let bindings = [staged_left, staged_right].map(
+    @execution.ordinary_relation_input_binding,
+  )
+  let active = register_captured_managed_execution(
+    run,
+    3,
+    "lineage-fixture",
+    reservation,
+    0L,
+    bindings,
+    [],
+    {
+      cancel: () => (),
+      dispose: () => (),
+      settled: () => (),
+      retention_released: () => true,
+      scratch_released: () => true,
+      released: () => (),
+      ready: () => Ok(()),
+    },
+    () => Ok(0L),
+  )
+  assert_true(captured_completed_edge_matches(run, edge) is Some(_))
+  guard captured_operand_state(run, 3, left) is Some((_, Loaned(loan))) else {
+    fail("missing active operand in the original slot")
+  }
+  assert_true(physical_equal(loan, staged_left))
+  assert_true(
+    captured_result_input_reaches_task(run, original, edge, 3, 4, work),
+  )
+
+  // The import was committed by task 1, independently of task 3's loan.
+  active.admitted_managed_inputs = Some([bindings[1], bindings[0]])
+  assert_true(captured_completed_edge_matches(run, edge) is Some(_))
+  assert_true(captured_operand_state(run, 3, left) is None)
+  assert_false(
+    captured_result_input_reaches_task(run, original, edge, 3, 4, work),
+  )
+  active.admitted_managed_inputs = Some(bindings)
+
+  close_task_execution(run, active)
+  settle_task_execution(run, active, true).unwrap()
   assert_true(retire_captured_task_outputs(run))
   assert_true(retire_captured_task_outputs(other_run))
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
