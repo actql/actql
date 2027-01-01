@@ -492,3 +492,96 @@ test "startup propagates each received JOIN occurrence and rejects an absent or 
     Some(2),
   )
 }
+
+///|
+test "startup finds operation inputs by checked edge across two JOINs" {
+  for second_right in ["r1", "r2"] {
+    let values =
+      #|{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1},{"id":2}]}
+    let joins =
+      #|{"from":"l","join":{"with":"r1","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}},"as":"joined"},
+    let right_prefix =
+      #|{"from":"joined","join":{"with":"
+    let right_suffix =
+      #|","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}}
+    let program = "[{\"values\":" +
+      values +
+      ",\"as\":\"l\"}," +
+      "{\"values\":" +
+      values +
+      ",\"as\":\"r1\"}," +
+      "{\"values\":" +
+      values +
+      ",\"as\":\"r2\"}," +
+      joins +
+      right_prefix +
+      second_right +
+      right_suffix +
+      "]"
+    let owner = chain_lifetime_bind(
+      @pipeline.check(chain_lifetime_cursor(program), [], None, None, {
+        max_steps: 10,
+        max_work: 10000,
+        max_text_bytes: 10000,
+        max_nodes: 1000,
+        max_tokens: 1000,
+        max_depth: 100,
+      }).unwrap(),
+    )
+    let prepared = @lower.bound_preparation(owner)
+    let full = @execution.prepare_generated_sequence(
+      chain_lifetime_contracts(),
+      @execution.generated_prepared_sequence(chain_lifetime_generated(owner)),
+      [],
+      Array::makei(3, step => {
+        @lower.node_id(@lower.node_at(prepared, step).unwrap())
+      }),
+      100000,
+      10000,
+    ).unwrap()
+    let completed = @execution.execute_generated_sequence(
+      full,
+      [],
+      chain_lifetime_limits(),
+    ).unwrap()
+    let sequence = @execution.select_generated_sequence_range(full, 3, 4).unwrap()
+    let second_original = if second_right == "r1" { 1 } else { 2 }
+    let inputs = [(3, 0, 0), (3, 1, 1), (4, 1, second_original)].map(edge => {
+      let (step, port, producer) = edge
+      let output = @execution.completed_output(
+        completed,
+        @pipeline.Step(producer),
+      ).unwrap()
+      @execution.ordinary_relation_input_binding(
+        @execution.prepare_producer_read(
+          owner,
+          @execution.bind_completed_operation_input(
+            owner, step, port, owner, output,
+          ).unwrap(),
+          100,
+          10000,
+        ).unwrap(),
+      )
+    })
+    assert_eq(
+      local_received_row_bound(sequence, inputs).map(geometry => geometry.0),
+      Some(8),
+    )
+    assert_true(
+      local_received_row_bound(sequence, [inputs[0], inputs[1]]) is None,
+    )
+    assert_true(
+      local_received_row_bound(sequence, [inputs[0], inputs[1], inputs[1]])
+      is None,
+    )
+    assert_true(
+      local_received_row_bound(sequence, [
+        inputs[0],
+        inputs[1],
+        inputs[2],
+        inputs[2],
+      ])
+      is None,
+    )
+  }
+}

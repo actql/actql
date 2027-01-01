@@ -458,10 +458,18 @@ fn local_received_rows(
   port : Int32,
   target : @pipeline.Target,
 ) -> Int32? {
-  if bindings.get(port) is Some(binding) &&
-    @execution.managed_input_binding_matches_operation_input(
-      binding, owner, step, port,
-    ) {
+  let mut operation = None
+  for binding in bindings {
+    if @execution.managed_input_binding_matches_operation_input(
+        binding, owner, step, port,
+      ) {
+      if operation is Some(_) {
+        return None
+      }
+      operation = Some(binding)
+    }
+  }
+  if operation is Some(binding) {
     return @execution.managed_input_binding_captured_rows(
       binding, owner, step, port,
     )
