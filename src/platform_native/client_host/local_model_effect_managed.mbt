@@ -508,7 +508,14 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
       advance_original_model_task_turn(
         () => self.observe_step_in_original_read().map_err(model_issue),
         () => {
-          ports.with_request(journal, () => (operations.advance)(quantum)) catch {
+          ports.with_request(journal, () => {
+            self.advance_with_original_model_input(
+              operations.advance,
+              quantum,
+              initial_input.map(input => input.submitted),
+              model_issue,
+            )
+          }) catch {
             issue => {
               report(issue)
               Err(Configuration(ComputeUnsupported))
@@ -520,6 +527,7 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
             step => step().map_err(model_issue),
             () => (),
             model_issue,
+            initial_input.map(input => input.submitted),
           )
         },
         () => {

@@ -538,6 +538,11 @@ fn NativeClientMockModelWork::retain_empty_model_input_in_original_read(
   guard self.scope is Some(scope) && physical_equal(publisher.store, store) else {
     return Err(ForeignOriginal)
   }
+  let fixed = match self.seal_model_input_in_original_read(submitted) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  self.captured_input = Some(Sealed(fixed))
   let scope_cid = @publication.model_invocation_scope_cid(scope)
   let boundary = @publication.model_invocation_scope_boundary(scope)
   self.capture
@@ -676,14 +681,8 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
     }
     (receipt, None)
   } else {
-    guard @infer.prepare_original_model_captured_input(
-        active,
-        prepared,
-        submitted.intent,
-        fund,
-      )
-      is Ok(input) &&
-      @infer.prepared_input_export_matches(active, prepared, input.input_export) else {
+    guard self.captured_input is Some(Sealed(input)) &&
+      input.matches(active, prepared, submitted.intent) else {
       return Err(CustodyLost)
     }
     let index = match

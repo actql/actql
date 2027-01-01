@@ -73,6 +73,8 @@ test "original129 retained input roundtrip keeps legacy100 and foreign current s
     "strategy_revision": boundary.2,
   })
   let exported = export_prepared_input(fresh, prepared, binding).unwrap()
+  assert_true(prepared_input_export_matches(fresh, prepared, exported))
+  assert_true(export_prepared_input(fresh, prepared, binding) is Err(_))
   let rows = @input.client_infer_retained_input_export_rows(exported)
   assert_eq(rows.length(), 129)
   let descriptor = @input.client_infer_retained_input_export_descriptor(

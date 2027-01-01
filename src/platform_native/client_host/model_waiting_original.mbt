@@ -4,7 +4,8 @@
 priv struct NativeModelWaitingOriginal {
   scope : @publication.BoundModelInvocationScope
   authorization : @host.ClientEffectCheckpointAuthorization
-  input : @infer.DeferredModelInput
+  input : @infer.CapturedModelInput
+  submitted : NativeClientSubmittedIntentRecord
   checkpoint : @host.ClientPreparedModelWaitingMaterial
   source_captures : Array[@publication_store.NativeModelWaitingSourceCapture]
 }
@@ -81,21 +82,21 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
       Ok(value) => value
       Err(issue) => return Err(Evidence(issue))
     }
-    let fixed = match
-      @infer.prepare_deferred_model_input(
-        active,
-        prepared,
-        submitted.intent,
-        fund,
-      ) {
+    let fixed = match self.seal_model_input_in_original_read(submitted) {
       Ok(value) => value
-      Err(issue) => return Err(Model(@infer.Input(@local.RetainedInput(issue))))
+      Err(issue) => return Err(issue)
+    }
+    self.captured_input = Some(Sealed(fixed))
+    let continuation = match
+      fixed.continuation(active, prepared, submitted.intent, fund) {
+      Ok(value) => value
+      Err(issue) => return Err(model_captured_input_issue(issue))
     }
     let cids = source_captures.map(source => source.cid)
     @host.prepare_client_model_waiting_material(
       scope,
       review,
-      fixed.continuation_wire,
+      continuation,
       at,
       expires_at,
       installed_limits.max_review_bytes(),
@@ -107,6 +108,7 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
       scope,
       authorization,
       input: fixed,
+      submitted,
       checkpoint,
       source_captures,
     })
@@ -145,11 +147,7 @@ fn NativeClientMockModelWork::owns_waiting_original(
     self.prepared is Some(prepared) else {
     return false
   }
-  @infer.prepared_input_export_matches(
-    active,
-    prepared,
-    original.input.input_export,
-  )
+  original.input.matches(active, prepared, original.submitted.intent)
 }
 
 ///|

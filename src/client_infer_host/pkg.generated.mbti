@@ -122,6 +122,8 @@ pub fn execution_quantity_usage(Execution) -> @physical_resources.QuantityUsage?
 
 pub fn execution_stopped(Execution) -> Bool
 
+pub fn export_original_model_captured_input(Execution, @model_execution.ModelPreparedCallSet) -> Result[@client_local_host.ClientInferRetainedInputExport, @client_local_host.ClientInferRetainedInputIssue]
+
 pub fn export_prepared_input(Execution, @model_execution.ModelPreparedCallSet, String) -> Result[@client_local_host.ClientInferRetainedInputExport, @client_local_host.ClientInferRetainedInputIssue]
 
 pub fn funded_stopped_attempt_count(Execution) -> Int32?
@@ -246,8 +248,6 @@ pub fn prepare_call_settlement_original(Execution, @model_execution.ModelPrepare
 
 pub fn prepare_client_model_evaluation_input(@model_execution.ModelPreparedCallSet, @run_publication_host.ClientModelEvaluationAudience) -> ClientPreparedModelEvaluationInput?
 
-pub fn prepare_deferred_model_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool) -> Result[DeferredModelInput, @client_local_host.ClientInferRetainedInputIssue]
-
 pub fn prepare_installed_effect_model_unit_artifact(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientEffectComputation, PreconsumerModelUnitEvidence, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @client_local_host.ClientEffectUnitPreparationIssue]
 
 pub fn prepare_installed_effect_model_unit_evidence(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, Array[PreconsumerModelUnitInput], @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[PreconsumerModelUnitEvidence, @client_local_host.ClientEffectUnitPreparationIssue]
@@ -255,8 +255,6 @@ pub fn prepare_installed_effect_model_unit_evidence(@client_local_host.ClientIns
 pub fn prepare_original_infer_capture_usage(Execution, @model_execution.OriginalModelPublicationCapacity, @model_execution.VerifiedModelCapture, Int64, Int64) -> Result[(Int64, Int64), Issue]
 
 pub fn prepare_original_local_model_unit_observation(LocalModelObservation, Array[LocalModelObservation], Int32) -> Result[LocalModelUnitObservation, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
-
-pub fn prepare_original_model_captured_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool, evaluation? : ClientPreparedModelEvaluationInput?) -> Result[CapturedModelInput, @client_local_host.ClientInferRetainedInputIssue]
 
 pub fn prepare_preconsumer_model_unit_observation(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> @run_publication.CapturedEffectDependencyBody?
 
@@ -297,6 +295,8 @@ pub fn reserve_original_infer_publication_capacity(Execution, Int64, Int64) -> R
 pub fn restoring(Execution) -> Bool
 
 pub fn restrict_model_send_slots(Execution, @model_execution.ModelCallRecoveryInventory) -> Result[Unit, Issue]
+
+pub fn seal_original_model_captured_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, @client_local_host.ClientInferRetainedInputExport, (Int32, Int32, Int32) -> Bool, evaluation? : ClientPreparedModelEvaluationInput?) -> Result[CapturedModelInput, @client_local_host.ClientInferRetainedInputIssue]
 
 pub fn sealing_observation(Execution) -> Bool
 
@@ -359,7 +359,10 @@ pub struct CapturedModelInput {
   input_export : @client_local_host.ClientInferRetainedInputExport
   receipt : @run_publication_host.ClientModelCapturedInputReceipt
   body : Bytes
+  // private fields
 }
+pub fn CapturedModelInput::continuation(Self, Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool) -> Result[String, @client_local_host.ClientInferRetainedInputIssue]
+pub fn CapturedModelInput::matches(Self, Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent) -> Bool
 
 pub struct ClientPreparedModelEvaluationInput {
   // private fields
@@ -369,13 +372,6 @@ pub fn ClientPreparedModelEvaluationInput::emit(Self, @run_publication.BoundMode
 pub(all) enum ComposedModelFunding {
   PrepaidModel
   OriginalRunModel((Execution) -> Result[Unit, @connector_sdk.FixedComputeIssue], (Execution, Bool) -> Result[Unit, @connector_sdk.FixedComputeIssue])
-}
-
-pub struct DeferredModelInput {
-  input_export : @client_local_host.ClientInferRetainedInputExport
-  receipt : @run_publication_host.ClientModelCapturedInputReceipt
-  body : Bytes
-  continuation_wire : String
 }
 
 pub struct Execution {

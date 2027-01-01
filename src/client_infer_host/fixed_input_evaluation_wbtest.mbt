@@ -102,13 +102,30 @@ test "fixed input Evidence quotes the original physical call set before any send
     4096,
     64,
   ).unwrap()
-  let captured = prepare_original_model_captured_input(
+  let exported = export_original_model_captured_input(active, prepared).unwrap()
+  let largest_funded = Ref(0)
+  let captured = seal_original_model_captured_input(
     active,
     prepared,
     intent,
-    (_, _, _) => true,
+    exported,
+    (bytes, _, _) => {
+      largest_funded.val = Int32::max(largest_funded.val, bytes)
+      true
+    },
     evaluation=Some(evidence),
   ).unwrap()
+  assert_eq(largest_funded.val, captured.body.length())
+  assert_true(captured.matches(active, prepared, intent))
+  let other_intent = @publication_host.prepare_client_submitted_intent(
+    (
+      #|{"kind":"aql","input":{"format":"sql","text":"SELECT 2"},"parameters":null}
+    ),
+    65536,
+    4096,
+    64,
+  ).unwrap()
+  assert_false(captured.matches(active, prepared, other_intent))
   let scope_cid = @publication.model_invocation_scope_cid(scope)
   let original = @publication_host.read_client_retained_model_input(
     captured.body,
@@ -150,10 +167,11 @@ test "fixed input Evidence quotes the original physical call set before any send
     )
     is Err(_),
   )
-  let omitted = prepare_original_model_captured_input(
+  let omitted = seal_original_model_captured_input(
     active,
     prepared,
     intent,
+    exported,
     (_, _, _) => true,
   ).unwrap()
   let ordinary = @publication_host.read_client_retained_model_input(
@@ -188,11 +206,12 @@ test "fixed input Evidence quotes the original physical call set before any send
   assert_eq(without_limit.input_binding, original.input_binding)
   assert_eq(without_limit.rows, original.rows)
   assert_true(
-    prepare_original_model_captured_input(
+    seal_original_model_captured_input(
       active,
       prepared,
       intent,
-      (bytes, _, _) => bytes < captured.body.length(),
+      exported,
+      (bytes, _, _) => bytes < largest_funded.val,
       evaluation=Some(evidence),
     )
     is Err(_),

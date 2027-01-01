@@ -327,6 +327,7 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
           () => Ok(@local.ModelYield),
           () => (),
           entry_issue=model_issue,
+          initial_submission=() => None,
         ),
       )
     } else {

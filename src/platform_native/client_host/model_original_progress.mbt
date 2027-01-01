@@ -183,6 +183,7 @@ fn NativeClientMockModelWork::pending_scheduled_model_entry(
   ],
   observe_terminal : () -> Unit,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  submitted : NativeClientSubmittedIntentRecord?,
 ) -> (() -> Result[Unit, @local.LocalValuesExecutionIssue])? {
   guard self.needs_entry_persistence() && self.entry is Some(entry) else {
     return None
@@ -190,7 +191,11 @@ fn NativeClientMockModelWork::pending_scheduled_model_entry(
   Some(() => {
     persist_scheduled_model_entry(
       with_read,
-      () => self.persist_entry_in_original_read(),
+      () => {
+        self
+        .retain_initial_model_input_before_entry(submitted)
+        .bind(_ => self.persist_entry_in_original_read())
+      },
       () => {
         if self.entry is Some(original) && physical_equal(original, entry) {
           self.entry_refusal
@@ -327,6 +332,7 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
   ],
   observe_terminal : () -> Unit,
   entry_issue~ : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  initial_submission~ : () -> NativeClientSubmittedIntentRecord?,
   before_entry~ : () -> Result[
     @local.LocalScheduledModelStep?,
     @local.LocalValuesExecutionIssue,
@@ -340,10 +346,20 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
     Some(quantum => {
       advance_original_model_task_turn(
         () => with_read(() => self.observe_step_in_original_read()),
-        () => (operations.advance)(quantum),
+        () => {
+          self.advance_with_original_model_input(
+            operations.advance,
+            quantum,
+            initial_submission(),
+            entry_issue,
+          )
+        },
         () => {
           self.pending_scheduled_model_entry(
-            with_read, observe_terminal, entry_issue,
+            with_read,
+            observe_terminal,
+            entry_issue,
+            initial_submission(),
           )
         },
         settle,
@@ -616,6 +632,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
     waiting,
     observe_terminal,
     entry_issue=model_issue,
+    initial_submission=() => initial_publication().map(pair => pair.0),
     before_entry=() => {
       self.prepare_evaluation_before_entry(
         operation,

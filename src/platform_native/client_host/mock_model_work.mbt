@@ -41,6 +41,7 @@ struct NativeClientMockModelWork {
   mut first_start : NativeClientWorkFirstStart?
   mut active : @infer.Execution?
   mut prepared : @model.ModelPreparedCallSet?
+  mut captured_input : NativeModelCapturedInput?
   mut admission : @host.ClientInferDispatchAdmission?
   mut scope : @publication.BoundModelInvocationScope?
   mut model_waiting_enabled : Bool
@@ -197,6 +198,7 @@ fn prepare_native_client_model_work(
     first_start: None,
     active: None,
     prepared: None,
+    captured_input: None,
     admission: None,
     scope: None,
     model_waiting_enabled: false,
@@ -1869,6 +1871,7 @@ pub fn NativeClientMockModelWork::close(
         self.lookup_entries = None
         self.active = None
         self.prepared = None
+        self.captured_input = None
         self.admission = None
         self.scope = None
         self.entry = None
@@ -1910,7 +1913,7 @@ pub fn native_client_mock_model_work_construction() -> @execution.PreparationRep
     // Include the provider arm, pre-entry refusal, physical wait state and
     // the bound source-free cancellation stage.
     record_headers: 16L,
-    reference_slots: 72L,
+    reference_slots: 73L,
     scalar_words: 23L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,

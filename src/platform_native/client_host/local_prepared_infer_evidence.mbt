@@ -16,6 +16,131 @@ priv struct NativeModelEvaluationPreparation {
 }
 
 ///|
+priv enum NativeModelCapturedInput {
+  Exported(@local.ClientInferRetainedInputExport)
+  Sealed(@infer.CapturedModelInput)
+}
+
+///|
+fn NativeClientMockModelWork::advance_with_original_model_input(
+  self : Self,
+  advance : (Int32) -> Result[
+    @local_driver.LocalManagedAdvance,
+    @local_driver.LocalDispatchIssue,
+  ],
+  quantum : Int32,
+  submitted : NativeClientSubmittedIntentRecord?,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+) -> Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue] {
+  advance(quantum).bind(progress => {
+    self
+    .export_model_input_in_request(submitted)
+    .map_err(issue => {
+      model_issue(issue) |> ignore
+      @local_driver.LocalDispatchIssue::Configuration(ComputeUnsupported)
+    })
+    .map(_ => progress)
+  })
+}
+
+///|
+fn NativeClientMockModelWork::export_model_input_in_request(
+  self : Self,
+  submission : NativeClientSubmittedIntentRecord?,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard (
+      self.awaiting_model_approval() ||
+      (
+        submission is Some(_) &&
+        (
+          self.resumption is None ||
+          (self.resumption is Some(resumed) && resumed.direct_successor())
+        )
+      )
+    ) &&
+    self.captured_input is None &&
+    self.active is Some(active) &&
+    self.prepared is Some(prepared) &&
+    self.scope is Some(scope) else {
+    return Ok(())
+  }
+  if !self.awaiting_model_approval() &&
+    self.saved_preflight_evaluation_input(scope) is Some(_) {
+    return Ok(())
+  }
+  @infer.export_original_model_captured_input(active, prepared)
+  .map_err(model_captured_input_issue)
+  .map(exported => self.captured_input = Some(Exported(exported)))
+}
+
+///|
+fn model_captured_input_issue(
+  issue : @local.ClientInferRetainedInputIssue,
+) -> NativeClientMockModelIssue {
+  Model(@infer.Input(@local.RetainedInput(issue)))
+}
+
+///|
+fn NativeClientMockModelWork::seal_model_input_in_original_read(
+  self : Self,
+  submitted : NativeClientSubmittedIntentRecord,
+  evaluation~ : @infer.ClientPreparedModelEvaluationInput? = None,
+) -> Result[@infer.CapturedModelInput, NativeClientMockModelIssue] {
+  guard self.active is Some(active) && self.prepared is Some(prepared) else {
+    return Err(ForeignOriginal)
+  }
+  match self.captured_input {
+    Some(Sealed(input)) if input.matches(active, prepared, submitted.intent) =>
+      Ok(input)
+    Some(Exported(exported)) =>
+      @infer.seal_original_model_captured_input(
+        active,
+        prepared,
+        submitted.intent,
+        exported,
+        (bytes, nodes, depth) => {
+          self.capture.prepare_model_entry_construction(
+            Some(bytes),
+            nodes~,
+            depth~,
+            retain_output=true,
+          )
+          is Ok(_)
+        },
+        evaluation~,
+      ).map_err(model_captured_input_issue)
+    _ => Err(ForeignOriginal)
+  }
+}
+
+///|
+fn NativeClientMockModelWork::retain_initial_model_input_before_entry(
+  self : Self,
+  submitted : NativeClientSubmittedIntentRecord?,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard submitted is Some(submitted) &&
+    (
+      self.resumption is None ||
+      (self.resumption is Some(resumed) && resumed.direct_successor())
+    ) &&
+    self.scope is Some(scope) &&
+    self.entry is Some(entry) &&
+    self.prepared is Some(prepared) &&
+    self.admission is Some(admission) &&
+    @model.model_call_entry_persistence_originals(entry, prepared, admission)
+    is Some((_, 0, _, _, _, entry_scope)) &&
+    physical_equal(scope, entry_scope) else {
+    return Ok(())
+  }
+  if self.saved_preflight_evaluation_input(scope) is Some(_) {
+    return Ok(())
+  }
+  self
+  .seal_model_input_in_original_read(submitted)
+  .map(input => self.captured_input = Some(Sealed(input)))
+}
+
+///|
 fn NativeClientMockModelWork::prepare_evaluation_before_entry(
   self : Self,
   operation : NativeLocalStoreOperation,
@@ -175,23 +300,11 @@ fn NativeClientMockModelWork::retain_original_evaluation_input(
   evaluation : @infer.ClientPreparedModelEvaluationInput,
 ) -> Result[@host.ClientModelCapturedInputReceipt?, NativeLocalAdoptionIssue] {
   let capture = self.capture
-  let fund = (bytes, nodes, depth) => {
-    capture.prepare_model_entry_construction(
-      Some(bytes),
-      nodes~,
-      depth~,
-      retain_output=true,
-    )
-    is Ok(_)
-  }
   let fund_physical = bytes => capture.fund_model_captured_input_store(bytes)
   guard self.active is Some(active) &&
     self.prepared is Some(prepared) &&
-    @infer.prepare_original_model_captured_input(
-      active,
-      prepared,
-      submitted.intent,
-      fund,
+    self.seal_model_input_in_original_read(
+      submitted,
       evaluation=Some(evaluation),
     )
     is Ok(input) else {
@@ -212,11 +325,7 @@ fn NativeClientMockModelWork::retain_original_evaluation_input(
       _ => {
         guard self.needs_entry_persistence() &&
           self.evaluation_scope_current(scope) &&
-          @infer.prepared_input_export_matches(
-            active,
-            prepared,
-            input.input_export,
-          ) &&
+          input.matches(active, prepared, submitted.intent) &&
           host.journal.retained(self.request, reads=Some(reads))
           is Ok(Some(record)) &&
           self.matches_model_call_journal_run(record) &&
@@ -270,7 +379,12 @@ fn NativeClientMockModelWork::retain_original_evaluation_input(
         Err(issue) => return Err(Journal(PublicationObservation(issue)))
       }
     }
-    confirm_optional_model_evaluation_input(input.receipt, committed)
+    confirm_optional_model_evaluation_input(input.receipt, committed).map(receipt => {
+      if receipt is Some(_) {
+        self.captured_input = Some(Sealed(input))
+      }
+      receipt
+    })
   })
 }
 

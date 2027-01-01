@@ -156,6 +156,9 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
         },
         () => self.observe_configured_model_terminal(business, work, reference),
         entry_issue=model_issue,
+        // This driver commits the configured transport settlement only; it
+        // owns no submitted input for a fresh captured-input holding.
+        initial_submission=() => None,
       ),
     )
   })

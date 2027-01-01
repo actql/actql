@@ -466,9 +466,17 @@ test "Model waiting requires the exact original Run and commits the scoped index
   // A Review can exceed the Checkpoint envelope while keeping the same
   // invocation scope. Exercise the saved Review reader with that envelope
   // unchanged, and use the authenticated original fixed input.
-  let fixed = prepare_deferred_model_input(active, prepared, intent, (_, _, _) => {
-    true
-  }).unwrap()
+  let exported = export_original_model_captured_input(active, prepared).unwrap()
+  let fixed = seal_original_model_captured_input(
+    active,
+    prepared,
+    intent,
+    exported,
+    (_, _, _) => true,
+  ).unwrap()
+  let fixed_continuation_wire = fixed
+    .continuation(active, prepared, intent, (_, _, _) => true)
+    .unwrap()
   let large_review = @publication.seal_run_evidence_value(
     "run_review_projection",
     review_body.replace(
@@ -495,7 +503,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
     @publication_host.prepare_client_model_waiting_material(
       scope,
       large_review,
-      fixed.continuation_wire,
+      fixed_continuation_wire,
       at,
       expires_at,
       maximum,
