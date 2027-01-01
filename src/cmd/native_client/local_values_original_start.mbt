@@ -76,6 +76,12 @@ fn local_original_publication_issue(
     Preparation(Limits) if business.terminal_content_selected =>
       "LocalContentPublicationLimit"
     Preparation(Limits) => "LocalValuesPublicationLimit"
+    ReturnedWorkStopPending => {
+      selection.original.run_reply = Some(
+        AwaitingFailure("LocalRunStateNeedsReconciliation"),
+      )
+      "LocalRunStateNeedsReconciliation"
+    }
     ValuesWork(None) => "LocalValuesExecutionProfileNotSupported"
     ValuesWork(Some(original)) => {
       local_values_command_diagnostic(original)
@@ -401,6 +407,7 @@ async fn local_run_prepared_computation(
   )
   match saved {
     Ok(value) => value
+    Err(_) if selection.original.run_reply is Some(AwaitingFailure(_)) => ""
     Err(issue) => raise issue
   }
 }

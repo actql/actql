@@ -4980,6 +4980,7 @@ pub(all) enum NativeLocalValuesExecutionPublicationIssue {
   BusinessReturn(NativeLocalStoreOperationIssue)
   Preparation(NativeOriginalValuesPublicationPreparationIssue)
   ValuesWork(NativeClientValuesWorkIssue?)
+  ReturnedWorkStopPending
   ConfirmedIndexOnly
   CancelUnconfirmed
   Commit(@actql/actql/platform_native/run_publication.NativeRunPublicationIssue)

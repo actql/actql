@@ -23,6 +23,7 @@ pub(all) enum NativeLocalValuesExecutionPublicationIssue {
   BusinessReturn(NativeLocalStoreOperationIssue)
   Preparation(NativeOriginalValuesPublicationPreparationIssue)
   ValuesWork(NativeClientValuesWorkIssue?)
+  ReturnedWorkStopPending
   ConfirmedIndexOnly
   CancelUnconfirmed
   Commit(@native_publication.NativeRunPublicationIssue)
@@ -207,7 +208,8 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_pure(
   }
   if returned is Err(issue) {
     return match saved {
-      PureRefused(primary) if !primary.cancelled_save() => Err(refuse(primary))
+      PureRefused(primary) if !primary.cancelled_save() &&
+        !(primary is ReturnedWorkStopPending) => Err(refuse(primary))
       _ => Err(refuse(issue))
     }
   }
@@ -431,19 +433,20 @@ async fn[E] NativePurePublication::stage_values(
           )
         } else {
           (input.retain_work)(opened)
-          self.journal.defer_returned_work_failure(
-            operation,
-            FirstValuesStart(start),
-            publisher,
-            reference,
-            @host.client_compiled_run_result_names(compiled),
-            None,
-            ValuesRefusal(reason),
-            now,
-            Some(state => retain(ObservedCapacityFailure(state))),
-            [],
-          )
-          |> ignore
+          if self.journal.defer_returned_work_failure(
+              operation,
+              FirstValuesStart(start),
+              publisher,
+              reference,
+              @host.client_compiled_run_result_names(compiled),
+              None,
+              ValuesRefusal(reason),
+              now,
+              Some(state => retain(ObservedCapacityFailure(state))),
+              [],
+            ) {
+            return Ok(PureRefused(ReturnedWorkStopPending))
+          }
         }
       } else {
         (input.retain_work)(opened)
@@ -571,6 +574,7 @@ async fn[E] NativePurePublication::stage_acquired(
             reference,
             run.compiled,
             now,
+            retain,
             model_reads=None,
             returned_models=None,
           )
@@ -683,6 +687,17 @@ async fn[E] NativePurePublication::stage_acquired(
   }
   match saved {
     Ok((pending, entries)) => PureReady(pending, terminal, entries)
+    Err(_) if self.stopped is None &&
+      original.acquisition_failure
+      is Some(
+        {
+          source: {
+            exit: ReturnedSourceFailure(ConfirmedWorkFailure, _, _),
+            ..
+          },
+          ..
+        },
+      ) => PureRefused(ReturnedWorkStopPending)
     Err(issue) => PureRefused(issue)
   }
 }

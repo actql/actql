@@ -1351,6 +1351,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           reference,
           reads.compiled,
           clock,
+          retain_stage,
           model_reads=match stopped.start {
             FirstValuesStart(_) => Some(reads)
             // A resume retains its Model Read under the original checkpoint

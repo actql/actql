@@ -636,6 +636,7 @@ fn NativeLocalFileRun::retain_source_failure(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
   model_reads~ : NativeLocalModelReadOwnership?,
   returned_models~ : NativeReturnedWorkModelScopes?,
 ) -> Unit {
@@ -649,6 +650,9 @@ fn NativeLocalFileRun::retain_source_failure(
         now,
         model_reads~,
         returned_models~,
+        observe_capacity_failure=Some(state => {
+          retain(ObservedCapacityFailure(state))
+        }),
       ),
     )
     failed.failed_acquisition = None

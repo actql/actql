@@ -1931,6 +1931,7 @@ fn InstalledLocalSubmission::publication_issue(
     Generation(_)
     | Preparation(Limits)
     | SourceGeometry
+    | ReturnedWorkStopPending
     | ConfirmedIndexOnly
     | TerminalMissing => PublicationUnavailable
   }
