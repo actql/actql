@@ -66,12 +66,17 @@ fn serialization_effect_run_for(
 }
 
 ///|
-test "Whole serialization retains the original direct Source without a Query requirement" {
-  let owner = multi_source_prepared(serialization_whole_capture_document(false))
+fn serialization_captured_test_component(
+  owner : PreparedClientProgram,
+) -> (ClientSerializationPlanGraph, Int32, Int32) raise {
+  guard prepared_client_serialization_occurrences(owner) is [(task, step)] else {
+    fail("expected the checked Content occurrence")
+  }
+  assert_eq(step, 1)
   let component = issue_prepared_client_acquired_serialization_plan_graph(
     owner,
-    1,
-    1,
+    task,
+    step,
     2,
     128,
     10000,
@@ -80,6 +85,13 @@ test "Whole serialization retains the original direct Source without a Query req
     100000,
     100,
   ).unwrap()
+  (component, task, step)
+}
+
+///|
+test "Whole serialization retains the original direct Source without a Query requirement" {
+  let owner = multi_source_prepared(serialization_whole_capture_document(false))
+  let (component, task, step) = serialization_captured_test_component(owner)
   let captured = mixed_whole_infer_capture(owner, 0, Ref(true))
   let admitted = admit_client_serialization_whole_captured_input(
     owner,
@@ -96,7 +108,7 @@ test "Whole serialization retains the original direct Source without a Query req
   assert_true(physical_equal(admitted.owner, owner))
   assert_true(physical_equal(admitted.source, captured.0))
   assert_true(physical_equal(admitted.identity, captured.1))
-  assert_eq((admitted.task, admitted.step), (1, 1))
+  assert_eq((admitted.task, admitted.step), (task, step))
   assert_eq(admitted.named_sources.length(), 1)
   assert_eq(admitted.named_sources[0].0, "remote")
   assert_true(admitted.keyed is None)
@@ -230,18 +242,7 @@ test "Query serialization still retains its genuine Query capture and cannot bec
       new="\"steps\":[{\"filter\":\"id >= 0\"},{\"select\":[\"id\",\"amount\"]",
     ),
   )
-  let component = issue_prepared_client_acquired_serialization_plan_graph(
-    owner,
-    1,
-    1,
-    2,
-    128,
-    10000,
-    run_materials_limits().sequence,
-    1000000,
-    100000,
-    100,
-  ).unwrap()
+  let (component, task, step) = serialization_captured_test_component(owner)
   let captured = pure_three_source_capture(owner, 0, Ref(true))
   let admitted = admit_client_serialization_captured_input(
     owner,
@@ -256,6 +257,7 @@ test "Query serialization still retains its genuine Query capture and cannot bec
     "2026-11-11T00:00:02.000Z",
   ).unwrap()
   assert_true(physical_equal(admitted.source, captured.0))
+  assert_eq((admitted.task, admitted.step), (task, step))
   assert_eq(admitted.named_sources[0].0, "remote")
   assert_true(
     admit_client_serialization_whole_captured_input(
@@ -609,9 +611,9 @@ test "Effect Content joins checked Values and shared producer ports under the or
   let apply =
     #|{"id":"apply","inputs":{"attachment":{"result":{"stage":"content","result":"file"}}},"steps":[{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}
   for
-    (other, prefix, expected_producers, expected_source) in [
-      ("seed", seed + ",", [0, 1], SupplyPort(1, 0)),
-      ("capture", "", [0, 0], CaptureTask(0)),
+    (other, prefix, capture_stage, other_step, expected_source) in [
+      ("seed", seed + ",", 1, 0, SupplyPort(1, 0)),
+      ("capture", "", 0, 1, CaptureTask(0)),
     ] {
     let content = content.replace(old="other_stage", new=other)
     let document = "{\"version\":\"actql/0.1\",\"id\":\"mixed-content\",\"stages\":[" +
@@ -625,19 +627,29 @@ test "Effect Content joins checked Values and shared producer ports under the or
     let (owner, run) = serialization_effect_run_for(document)
     let component = client_compiled_run_serialization(run).unwrap()
     let graph = run.owner.graph
-    let producer_edges = []
-    for index in 0..<@strategy.graph_data_count(graph) {
-      let edge = @strategy.graph_data_at(graph, index).unwrap()
-      if @strategy.data_edge_consumer(edge) == component.task {
-        producer_edges.push(
-          (@strategy.data_edge_input(edge), @strategy.data_edge_producer(edge)),
-        )
-      }
+    let stage = @strategy.graph_task_unit_index(graph, component.task).unwrap()
+    let join_task = @strategy.graph_stage_operation_task(graph, stage, 0).unwrap()
+    let imports = @strategy_view.checked_operand_provenance(
+        graph,
+        component.task,
+        component.step,
+        0,
+      )
+      .unwrap()
+      .result_imports()
+    guard imports is [left, right] else {
+      fail("expected the two checked JOIN imports")
     }
-    assert_eq(producer_edges.length(), 2)
-    assert_not_eq(producer_edges[0].0, producer_edges[1].0)
-    let producers = producer_edges.map(pair => pair.1)
+    assert_eq(left.receiver.consumer, join_task)
+    assert_eq(right.receiver.consumer, join_task)
+    assert_not_eq(left.receiver.input, right.receiver.input)
+    let producers = [left.receiver.producer, right.receiver.producer]
     producers.sort()
+    let expected_producers = [
+      @strategy.graph_stage_target_task(graph, capture_stage, @pipeline.Step(1)).unwrap(),
+      @strategy.graph_stage_target_task(graph, 0, @pipeline.Step(other_step)).unwrap(),
+    ]
+    expected_producers.sort()
     assert_eq(producers, expected_producers)
     let direct = client_serialization_plan_direct_occurrences(
       component,
@@ -648,7 +660,6 @@ test "Effect Content joins checked Values and shared producer ports under the or
       Some(expected_source),
     )
     let program = @strategy.graph_program(graph)
-    let stage = @strategy.graph_task_unit_index(graph, component.task).unwrap()
     let policy = @checked.prepare_serialization_output_source_policy(
       program,
       stage,
