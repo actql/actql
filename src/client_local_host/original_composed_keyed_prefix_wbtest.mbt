@@ -1520,6 +1520,7 @@ async fn original_composed_keyed_consumer(
     let configured = original_keyed_fixture_compute_host(
       host,
       original_plan.sequences,
+      model,
       execution,
       measurement,
     )
@@ -2078,7 +2079,7 @@ async fn original_composed_keyed_consumer(
       let host = open_bound().unwrap()
       (
         original_keyed_fixture_compute_host(
-          host, sequences, execution, measurement,
+          host, sequences, model, execution, measurement,
         ),
         host,
       )
@@ -4768,9 +4769,29 @@ async fn original_composed_keyed_consumer(
 }
 
 ///|
+// The fixture lends the admitted Model dimensions up to its checked input
+// boundary. Any attempt to execute the Model still fails without a send.
+fn original_keyed_fixture_model_provider(
+  model : ClientInstalledEffectModelDemand,
+  capacity : @execution.ExecutionCapacity,
+) -> @local.ManagedProvider {
+  let graphs = @publication_host.client_compiled_run_infers(model.compiled)
+  @local.managed_provider_with_inputs(
+    sequence => graphs.any(graph => {
+      @publication_host.client_infer_boundary_sequence_matches(
+        graph.occurrence, sequence,
+      )
+    }),
+    _ => Some(capacity),
+    (_, _, _, _, _) => Err(@connector.ComputeUnsupported),
+  )
+}
+
+///|
 fn original_keyed_fixture_compute_host(
   captured : @strategy.CapturedEffectRunDAG,
   sequences : Array[@execution.GeneratedSequence],
+  model : ClientInstalledEffectModelDemand,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
@@ -4796,6 +4817,9 @@ fn original_keyed_fixture_compute_host(
     },
     max_batch_bytes: input.max_batch_bytes,
   }
+  let model_capacity = @execution.execution_capacity(
+    model.model_limits.retained_bytes, model.model_limits.execution_bytes,
+  ).unwrap()
   let (registry, dispatch) = prepare_local_compute_dispatch(
     graph,
     sequences[first:].to_owned(),
@@ -4803,6 +4827,9 @@ fn original_keyed_fixture_compute_host(
     measurement,
     capacity,
     10000,
+    managed_providers=[
+      original_keyed_fixture_model_provider(model, model_capacity),
+    ],
     inputs=Some((input, Some(0L))),
     output=Some((output, Some(0L))),
   ).unwrap()
@@ -4903,18 +4930,9 @@ fn original_composed_keyed_installed_plan(
     None,
     [operation],
     model=Some(model),
-    provider_factory=capacity => {
-      [
-        @local.managed_provider_with_inputs(
-          sequence => {
-            @execution.generated_sequence_step_at(sequence, 0)
-            is Some(@lower.InferBoundary(_))
-          },
-          _ => Some(capacity),
-          (_, _, _, _, _) => Err(@connector.ComputeUnsupported),
-        ),
-      ]
-    },
+    provider_factory=capacity => [
+      original_keyed_fixture_model_provider(model, capacity),
+    ],
   ).unwrap()
 }
 
