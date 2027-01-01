@@ -126,7 +126,12 @@ pub fn bind_local_compute_host(
 ] {
   let driver = @host_driver.open_dispatch_driver(run)
   let binding = match captured_effect {
-    None => @local_driver.bind_local_dispatch_plan(driver, dispatch)
+    None =>
+      @local_driver.bind_local_dispatch_plan(
+        driver,
+        dispatch,
+        offer=MaterializedOffer,
+      )
     Some(effect) =>
       @local_driver.bind_local_effect_dispatch_plan(driver, dispatch, effect)
   }

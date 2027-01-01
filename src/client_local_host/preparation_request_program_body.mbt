@@ -1585,6 +1585,7 @@ fn request_plan_provider_inventory(
     }
   }
   guard @local.local_module_provider_field_inventory(tasks) is Some(providers) &&
+    @local_driver.local_dispatch_task_start_capacity(tasks) is Some(starts) &&
     @local.local_relation_child_inventory(chains, steps) is Some(children) &&
     @execution.checked_preparation_add_product(
       providers.retained_bytes,
@@ -1593,8 +1594,20 @@ fn request_plan_provider_inventory(
     )
     is Some(retained) &&
     @execution.checked_preparation_add_product(
+      retained,
+      starts.retained_bytes,
+      1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(
       providers.execution_bytes,
       children.execution_bytes,
+      1L,
+    )
+    is Some(execution) &&
+    @execution.checked_preparation_add_product(
+      execution,
+      starts.execution_bytes,
       1L,
     )
     is Some(execution) else {

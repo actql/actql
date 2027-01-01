@@ -161,7 +161,7 @@ struct StrategyDispatchPreparation {
   local_registration : @connector.CapabilityRegistration
   native_registration : @connector.CapabilityRegistration
   local_preparation : @local_driver.LocalDispatchPreparation
-  managed_local : Bool
+  local_offer : @local_driver.LocalDispatchOffer
   native : @duckdb_driver.DuckDBDispatchPreparation
   limits : TaskDispatchLimits
 }
@@ -294,7 +294,10 @@ pub fn prepare_strategy_dispatch(
     local_registration,
     native_registration,
     local_preparation,
-    managed_local: local_prepared is Some(_),
+    local_offer: match local_prepared {
+      Some(_) => ManagedOffer
+      None => MaterializedOffer
+    },
     native,
     limits,
   })
@@ -334,7 +337,7 @@ pub fn bind_strategy_dispatch(
     @local_driver.bind_local_dispatch_plan(
       driver,
       original.local_preparation,
-      managed_offers=original.managed_local,
+      offer=original.local_offer,
     ) {
     Ok(value) => value
     Err(issue) => return Err(local_dispatch_issue(issue))

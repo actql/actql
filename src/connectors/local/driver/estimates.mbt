@@ -106,7 +106,7 @@ fn estimate_local_configuration(
   if configuration.eligible.get(local_task_slot(installed, task)) is Some(false) {
     return Ok([])
   }
-  if !local_dispatch_offer_supported(installed, task) {
+  if local_dispatch_start_rejection(installed, task, installed.offer) is Some(_) {
     return Ok([])
   }
   let lines = match

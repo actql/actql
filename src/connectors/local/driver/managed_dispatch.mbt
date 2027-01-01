@@ -701,8 +701,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     installed.import_metadata is Some(metadata) else {
     return Ok(None)
   }
-  if !local_dispatch_policy_eligible(installed, task) ||
-    !local_dispatch_preparation_owns_task(installed.preparation, task) {
+  if local_dispatch_start_rejection(installed, task, ManagedOffer) is Some(_) {
     return Ok(None)
   }
   let relation_inputs = []

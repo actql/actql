@@ -13,7 +13,7 @@ struct LocalDispatchModule {
   mut import_metadata : LocalManagedMetadataLimits?
   mut output_policy : (@local.LocalExportLimits, Int64?)?
   mut policy_sealed : Bool
-  managed_offers : Bool
+  offer : LocalDispatchOffer
 }
 
 ///|
@@ -108,7 +108,7 @@ pub fn prepare_local_dispatch_module(
   }
   // First-time configuration may still install its policies before any quote
   // escapes. Both paths retain the same selected module, not another calculator.
-  bind_local_dispatch_original(driver, original, false)
+  bind_local_dispatch_original(driver, original, false, offer=MaterializedOffer)
 }
 
 ///|
@@ -251,10 +251,10 @@ pub fn estimate_local_dispatch_offer(
   lines : Array[@cost.SerialEstimateLine],
   max_work : Int32,
 ) -> Result[@strategy.TaskOffer, LocalDispatchIssue] {
-  if !local_dispatch_offer_supported(installed, task) {
+  if local_dispatch_start_rejection(installed, task, installed.offer) is Some(_) {
     return Err(Configuration(ComputeUnsupported))
   }
-  let capacity = if installed.managed_offers {
+  let capacity = if installed.offer is ManagedOffer {
     guard local_dispatch_preparation_managed_task_capacity(
         installed.preparation,
         task,
@@ -308,7 +308,8 @@ pub fn prepare_local_dispatch(
   revision : @strategy.StrategyRevision,
   request : @connector.FixedComputeRequest,
 ) -> Result[@host.DispatchWork, LocalDispatchIssue] {
-  if local_dispatch_rejection(installed, task) is Some(_) {
+  if !(installed.offer is MaterializedOffer) ||
+    local_dispatch_rejection(installed, task) is Some(_) {
     return Err(Configuration(ComputeUnsupported))
   }
   guard local_task_join_output_ceilings(installed.run, task)

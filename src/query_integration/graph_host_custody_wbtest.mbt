@@ -222,6 +222,21 @@ fn run_current_host_graph_relation_path(
     @local_driver.local_managed_relation_output(values)
   })
   let construction_rows = Array::makei(2, _ => values_rows)
+  // The same checked Graph Task starts below through its managed owner.
+  // A materializing contribution must never offer that Task to a row reader.
+  assert_eq(
+    @local_driver.local_dispatch_rejection(installed, 2),
+    Some("unsupported_output_representation"),
+  )
+  assert_true(
+    @local_driver.estimate_local_dispatch_offer(
+      installed,
+      2,
+      [{ work_slots: [0, 1, 2, 3, 4], milliseconds: Some(1L), }],
+      limits.candidate_work,
+    )
+    is Err(Configuration(ComputeUnsupported)),
+  )
   let (construction_ops, construction, construction_material) = run_local_managed_carrier_test_task(
     installed,
     run,

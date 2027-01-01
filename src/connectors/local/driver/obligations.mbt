@@ -1,18 +1,47 @@
 ///|
-/// Eligibility for the existing Local engine, not a language or DAG limit.
+/// Eligibility for the existing Local materializing engine.
 pub fn local_dispatch_rejection(
   installed : LocalDispatchModule,
   task : Int32,
 ) -> String? {
+  local_dispatch_start_rejection(installed, task, MaterializedOffer)
+}
+
+///|
+fn local_dispatch_start_rejection(
+  installed : LocalDispatchModule,
+  task : Int32,
+  start : LocalDispatchOffer,
+) -> String? {
   if !local_dispatch_policy_eligible(installed, task) {
     return Some("policy_ineligible")
   }
-  if !local_dispatch_preparation_owns_task(installed.preparation, task) {
-    return Some("unsupported_compute")
+  match
+    (installed.preparation.tasks.get(local_task_slot(installed, task)), start) {
+    (None, _) => Some("invalid_task")
+    (Some(UnownedTask(_)), _) => Some("unsupported_compute")
+    (Some(ManagedCarrierTask(_)), MaterializedOffer) =>
+      Some("unsupported_output_representation")
+    (Some(ManagedObligationTask(_)), MaterializedOffer) =>
+      Some("unsupported_execution_obligation")
+    (Some(_), ManagedOffer) if installed.import_metadata is None =>
+      Some("unsupported_output_representation")
+    (Some(_), _) => None
   }
-  let graph = @strategy.captured_dag_graph(installed.run)
+}
+
+///|
+/// Check the original provider and its obligations once, before a materializing
+/// offer can be made. A managed start continues to enforce its own checked input
+/// and completion obligations.
+fn local_materializing_obligations_supported(
+  graph : @strategy.CheckedDAG,
+  implementation : @local.LocalComputeModule,
+  task : Int32,
+  slot : Int32,
+) -> Bool {
   guard @strategy.graph_task_operation_count(graph, task) is Some(count) else {
-    return Some("invalid_task")
+    return false
   }
   for index in 0..<count {
     let requirement = @strategy.graph_task_operation_at(graph, task, index).unwrap()
@@ -24,160 +53,160 @@ pub fn local_dispatch_rejection(
         | JoinIdentity(_) => ()
         GroupExecution(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.Group,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         AnalyticExecution(_) | AnalyticEnvelope(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.Analytic,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         PivotExecution(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.Pivot,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         WindowExecution(_) | WindowMembershipLimit(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.RowWindow,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         TopKExecution(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.TopK,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         LagExecution(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.Lag,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         JsonPickExecution(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.JsonPick,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         WatermarkExecution(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.Watermark,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         DedupeTopTie(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.Dedupe,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         RowAssertion(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.Assertion,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         ValuesPublication(_) =>
           if !@local.local_module_bounded_values_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         CalendarExecution(_) =>
           if !@local.local_module_bounded_temporal_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.CalendarSeries,
             ) &&
             !@local.local_module_bounded_temporal_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.CalendarBucket,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         SeriesExecution(_) =>
           if !@local.local_module_bounded_temporal_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.TimeSeries,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         IntervalExecution(_) | IntervalSearch(_) =>
           if !@local.local_module_bounded_temporal_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.IntervalJoin,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         AsOfExecution(_) | AsOfSearch(_) =>
           if !@local.local_module_bounded_temporal_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.AsOfJoin,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         SequenceExecution(_) | SequenceMatch(_) | SequenceLimits(_) =>
           if !@local.local_module_bounded_temporal_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.SequenceMatch,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         SessionExecution(_) | EventEnvelope(_) =>
           if !@local.local_module_bounded_session_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         EventExecution(check) => {
           // The Relation session child admits its role values, converts the
@@ -185,78 +214,78 @@ pub fn local_dispatch_rejection(
           let session_check = match check.rule {
             AdmitEventValues | ValidateEventIdentities | ConvertEventClock =>
               @local.local_module_bounded_session_relation_obligation(
-                installed.implementation,
-                local_task_slot(installed, task),
+                implementation,
+                slot,
                 requirement.site.step,
               )
             _ => false
           }
           if !session_check {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         }
         RankingExecution(_) =>
           if !@local.local_module_bounded_ranking_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         NearestExecution(_) =>
           if !@local.local_module_bounded_nearest_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         AppendRows(_) =>
           if !@local.local_module_bounded_append_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         SetRows(_) =>
           if !@local.local_module_bounded_set_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         CrossJoinRows(_) | CrossJoinIdentity(_) =>
           if !@local.local_module_bounded_cross_join_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         ExpansionExecution(_) =>
           if !@local.local_module_bounded_relation_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
               @local.Expansion,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
         NestExecution(_) | NestItems(_) | NestValues(_) =>
           if !@local.local_module_bounded_nest_obligation(
-              installed.implementation,
-              local_task_slot(installed, task),
+              implementation,
+              slot,
               requirement.site.step,
             ) {
-            return Some("unsupported_execution_obligation")
+            return false
           }
-        _ => return Some("unsupported_execution_obligation")
+        _ => return false
       }
     }
   }
-  None
+  true
 }
 
 ///|
@@ -402,24 +431,6 @@ fn local_task_constrain_traversal(
     }
   }
   Some(constrained)
-}
-
-///|
-/// A row-only retained-output offer requires the file-capable implementation.
-/// A Carrier path can instead retain its typed managed generations, including
-/// Relation views produced by a formal Bridge. Policy ineligibility is never
-/// overridden by that alternative representation.
-fn local_dispatch_offer_supported(
-  installed : LocalDispatchModule,
-  task : Int32,
-) -> Bool {
-  local_dispatch_preparation_owns_task(installed.preparation, task) &&
-  local_dispatch_policy_eligible(installed, task) &&
-  (
-    local_dispatch_rejection(installed, task) is None ||
-    installed.output_policy is None ||
-    local_dispatch_carrier_path(installed, task)
-  )
 }
 
 ///|

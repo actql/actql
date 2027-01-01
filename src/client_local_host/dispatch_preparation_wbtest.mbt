@@ -133,7 +133,11 @@ test "pre-Run Local preparation supplies the exact quote module and execution wi
   }).unwrap()
   let run = @strategy.open_source_free_dag(graph, ledger).unwrap()
   let driver = @host_driver.open_dispatch_driver(run)
-  let installed = @local_driver.bind_local_dispatch_plan(driver, original).unwrap()
+  let installed = @local_driver.bind_local_dispatch_plan(
+    driver,
+    original,
+    offer=MaterializedOffer,
+  ).unwrap()
   assert_true(
     physical_equal(
       original,
@@ -237,6 +241,7 @@ test "pre-Run Local plan refuses an equal foreign graph without replacing its Le
     @local_driver.bind_local_dispatch_plan(
       @host_driver.open_dispatch_driver(run),
       original,
+      offer=MaterializedOffer,
     )
     is Err(Configuration(ForeignPreparation)),
   )
@@ -277,6 +282,7 @@ test "pre-Run Local retention one short remains typed refusal without spending a
   let installed = @local_driver.bind_local_dispatch_plan(
     @host_driver.open_dispatch_driver(run),
     original,
+    offer=MaterializedOffer,
   ).unwrap()
   @strategy.configure_strategy_search(run, {
     max_offers: 6,
@@ -408,6 +414,7 @@ test "original Local estimate eligibility uses slot zero for a source-free first
   let installed = @local_driver.bind_local_dispatch_plan(
     @host_driver.open_dispatch_driver(run),
     original,
+    offer=MaterializedOffer,
   ).unwrap()
   let slots = @local_driver.local_dispatch_work_slots()
   let schedule = @cost.prepare_rate_schedule(

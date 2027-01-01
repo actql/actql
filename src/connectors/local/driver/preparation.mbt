@@ -19,13 +19,57 @@ priv enum LocalDispatchPolicy {
 }
 
 ///|
+/// The contribution's offer must pay for the same start it will use.
+pub(all) enum LocalDispatchOffer {
+  MaterializedOffer
+  ManagedOffer
+}
+
+///|
+priv enum LocalPreparedTask {
+  UnownedTask(@execution.ExecutionCapacity?)
+  ManagedCarrierTask(@execution.ExecutionCapacity?)
+  ManagedObligationTask(@execution.ExecutionCapacity?)
+  MaterializableTask(@execution.ExecutionCapacity?)
+}
+
+///|
+fn LocalPreparedTask::quote(self : Self) -> @execution.ExecutionCapacity? {
+  match self {
+    UnownedTask(value)
+    | ManagedCarrierTask(value)
+    | ManagedObligationTask(value)
+    | MaterializableTask(value) => value
+  }
+}
+
+///|
+/// A Task's retained start classification wraps its existing quotation once.
+pub fn local_dispatch_task_start_capacity(
+  tasks : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard tasks >= 0 &&
+    @execution.preparation_representation_cost({
+      record_headers: tasks.to_int64(),
+      reference_slots: tasks.to_int64(),
+      scalar_words: tasks.to_int64(),
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(bytes) else {
+    return None
+  }
+  @execution.execution_capacity(bytes, bytes)
+}
+
+///|
 struct LocalDispatchPreparation {
   graph : @strategy.CheckedDAG
   registry : @connector.CapabilityRegistry
   registration : @connector.CapabilityRegistration
   implementation : @local.LocalComputeModule
   carrier_paths : Array[Bool]
-  capacities : Array[@execution.ExecutionCapacity?]
+  tasks : Array[LocalPreparedTask]
   input_counts : Array[Int32]
   import_policy : (@local.LocalImportLimits, Int64?)?
   import_metadata : LocalManagedMetadataLimits?
@@ -208,18 +252,27 @@ pub fn prepare_local_dispatch_plan(
       input_counts[slot] += 1
     }
   }
-  let capacities = Array::makei(physical_sequences.length(), index => {
-    // The same selected default constructor funds variable output before
-    // commit on this Task. Retain its actual startup quote for the offer,
-    // rather than requiring the unrelated full future DATA maximum first.
-    match
+  let tasks = Array::makei(physical_sequences.length(), slot => {
+    let task = first + slot
+    let quote = match
       @local.local_module_metered_output_start_capacity(
         implementation,
-        index,
-        physical_sequences[index],
+        slot,
+        physical_sequences[slot],
       ) {
-      Some(original) => Some(original)
-      None => @local.local_module_capacity(implementation, index)
+      Some(value) => Some(value)
+      None => @local.local_module_capacity(implementation, slot)
+    }
+    if !@local.local_module_managed_sequence_supported(implementation, slot) {
+      UnownedTask(quote)
+    } else if carrier_paths[task] {
+      ManagedCarrierTask(quote)
+    } else if !local_materializing_obligations_supported(
+        graph, implementation, task, slot,
+      ) {
+      ManagedObligationTask(quote)
+    } else {
+      MaterializableTask(quote)
     }
   })
   let original : LocalDispatchPreparation = {
@@ -228,7 +281,7 @@ pub fn prepare_local_dispatch_plan(
     registration,
     implementation,
     carrier_paths,
-    capacities,
+    tasks,
     input_counts,
     import_policy: None,
     import_metadata: None,
@@ -278,9 +331,11 @@ pub fn local_dispatch_preparation_owns_task(
 ) -> Bool {
   let first = @strategy.graph_captured_prefix(original.graph)
   task >= first &&
-  @local.local_module_managed_sequence_supported(
-    original.implementation,
-    task - first,
+  original.tasks.get(task - first)
+  is Some(
+    ManagedCarrierTask(_)
+    | ManagedObligationTask(_)
+    | MaterializableTask(_),
   )
 }
 
@@ -348,7 +403,7 @@ fn local_dispatch_preparation_policies(
   }
   let metadata_bytes = metadata.map(value => value.retained_bytes).unwrap_or(0L)
   let task_capacity : Array[@strategy.PhysicalEnvelope?] = Array::makei(
-    original.capacities.length(),
+    original.tasks.length(),
     slot => {
       let startup = @local.local_module_materializing_start_capacity(
         original.implementation,
@@ -374,7 +429,7 @@ fn local_dispatch_preparation_policies(
       }
       let base = match startup {
         Some((value, _)) => Some(value)
-        None => original.capacities[slot]
+        None => original.tasks[slot].quote()
       }
       guard base is Some(base) &&
         import_bytes is Some(imported) &&
@@ -526,9 +581,9 @@ pub fn local_dispatch_original_preparation(
 pub fn bind_local_dispatch_plan(
   driver : @host.DispatchDriver,
   original : LocalDispatchPreparation,
-  managed_offers~ : Bool = false,
+  offer~ : LocalDispatchOffer,
 ) -> Result[LocalDispatchModule, LocalDispatchIssue] {
-  bind_local_dispatch_original(driver, original, true, managed_offers~)
+  bind_local_dispatch_original(driver, original, true, offer~)
 }
 
 ///|
@@ -543,6 +598,7 @@ pub fn bind_local_effect_dispatch_plan(
     driver,
     original,
     true,
+    offer=MaterializedOffer,
     captured_effect=Some(captured),
   )
 }
@@ -553,7 +609,7 @@ fn bind_local_dispatch_original(
   original : LocalDispatchPreparation,
   freeze_policy : Bool,
   captured_effect~ : @strategy.CapturedEffectRunDAG? = None,
-  managed_offers~ : Bool = false,
+  offer~ : LocalDispatchOffer,
 ) -> Result[LocalDispatchModule, LocalDispatchIssue] {
   let run = @host.dispatch_driver_run(driver)
   let same = match captured_effect {
@@ -589,7 +645,7 @@ fn bind_local_dispatch_original(
     import_metadata: original.import_metadata,
     output_policy: original.output_policy,
     policy_sealed: freeze_policy,
-    managed_offers,
+    offer,
   })
 }
 
