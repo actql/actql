@@ -106,6 +106,7 @@ pub fn[T] local_module_prepaid_capacity(
 priv struct LocalPrepaidRelationStepRows {
   input : Int32?
   output : Int32
+  output_text_bytes : Int32
 }
 
 ///|
@@ -136,6 +137,7 @@ fn local_prepaid_relation_demand(
   let proof_work = Ref(limits.max_work)
   let mut nodes = 1L
   let mut input_nodes : Int64? = Some(0L)
+  let mut checked_text = 0
   let mut text = 0L
   let mut cell_text : Int32? = None
   let mut previous = -1
@@ -148,7 +150,7 @@ fn local_prepaid_relation_demand(
       local_prepaid_scalar_width(schema) is Some(width) else {
       return None
     }
-    let has_decimal = local_prepaid_has_decimal(schema)
+    let has_encoded_scalar = local_prepaid_has_encoded_scalar(schema)
     let ports = @lower.node_input_count(node)
     let inputs = []
     let mut input_rows = Some(0)
@@ -189,13 +191,19 @@ fn local_prepaid_relation_demand(
     let declared = @lower.node_input_independent_row_count_bound(node)
     let bound = local_relation_row_bound(node, inputs)
     guard bound is Some(rows) else { return None }
-    step_rows.set(step, { input: input_rows, output: rows, })
+    let output_text_bytes = local_prepaid_scalar_output_text(
+      schema,
+      rows,
+      limits.max_text_bytes,
+    )
+    step_rows.set(step, { input: input_rows, output: rows, output_text_bytes, })
+    checked_text = Int32::max(checked_text, output_text_bytes)
     nodes = Int64::max(nodes, local_prepaid_scalar_nodes(rows, width))
 
     // Preserve the existing stricter quote for Text borrowed or constructed
     // after a literal, checked INNER JOIN. Unsupported expressions retain the
     // standing text budget independently of the scalar node proof.
-    if has_decimal {
+    if has_encoded_scalar {
       cell_text = None
     } else if index == 0 {
       if count > 1 &&
@@ -252,11 +260,45 @@ fn local_prepaid_relation_demand(
       @execution.checked_preparation_add_product(total, nodes, 1L)
     }),
     text_bytes: if cell_text is Some(_) {
-      text.to_int()
+      Int32::min(checked_text, text.to_int())
     } else {
-      limits.max_text_bytes
+      checked_text
     },
   })
+}
+
+///|
+/// Price the stored scalar payload of one checked output. Field names and
+/// value slots have their own inventory. Unknown String bounds and encoded
+/// scalar text preserve the original text allowance.
+fn local_prepaid_scalar_output_text(
+  schema : @schema.Schema,
+  rows : Int32,
+  limit : Int32,
+) -> Int32 {
+  if limit <= 0 {
+    return limit
+  }
+  if rows == 0 {
+    return 0
+  }
+  let per_row_limit = limit.to_int64() / rows.to_int64()
+  let mut per_row = 0L
+  for index in 0..<@schema.field_count(schema) {
+    let bytes = match @schema.field_at(schema, index).unwrap().contract.shape {
+      @contract.Text({ max_utf8_bytes: Some(bytes), .. }) => bytes
+      @contract.Text(_)
+      | @contract.Decimal(..)
+      | @contract.Date
+      | @contract.Timestamp => return limit
+      _ => 0L
+    }
+    if bytes > per_row_limit - per_row {
+      return limit
+    }
+    per_row += bytes
+  }
+  (per_row * rows.to_int64()).to_int()
 }
 
 ///|
@@ -279,12 +321,11 @@ fn local_prepaid_scalar_width(schema : @schema.Schema) -> Int32? {
 }
 
 ///|
-// The literal-join Text shortcut counts only Text columns. Decimal nodes can
-// be priced by row count, but their coefficients keep the full text budget.
-fn local_prepaid_has_decimal(schema : @schema.Schema) -> Bool {
+// The literal-join Text proof covers only the evaluated String fields.
+fn local_prepaid_has_encoded_scalar(schema : @schema.Schema) -> Bool {
   for column in 0..<@schema.field_count(schema) {
     if @schema.field_at(schema, column).unwrap().contract.shape
-      is @contract.Decimal(..) {
+      is (@contract.Decimal(..) | @contract.Date | @contract.Timestamp) {
       return true
     }
   }

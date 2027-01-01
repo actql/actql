@@ -119,3 +119,91 @@ test "one selected Relation chain reprices every child on the same receiving row
   ).unwrap()
   assert_true(small_chain.execution_bytes < large_chain.execution_bytes)
 }
+
+///|
+test "prepaid Relation quotes retain each checked output independently of child scratch" {
+  let limits = scalar_count_text_chain_limits()
+  let measurement = scalar_count_text_chain_measurement()
+  let text_limit = limits.rows.output_values.max_text_bytes
+  for
+    (constraint, expected) in [(",\"max_utf8_bytes\":4", 16), ("", text_limit)] {
+    let (sequence, read, _) = chain_lifetime_fixture(
+      (
+        #|[{"from":"source","append":{"with":"source"},"as":"both"},
+        #|{"from":"both","select":["id"],"as":"numeric"},
+        #|{"from":"numeric","sort":[{"field":"id","dir":"asc","nulls":"last"}]}]
+      ),
+      source_steps=(
+          #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"label":{"type":"string","nullable":false
+        ) +
+        constraint +
+        (
+          #|}},"rows":[{"id":1,"label":"😀"},{"id":2,"label":"é"}]},"as":"seed"}]
+        ),
+    )
+    let source_rows = @execution.producer_read_row_count(read)
+    assert_eq(source_rows, 2)
+    let demand = local_prepaid_relation_demand(
+      sequence,
+      limits.rows.output_values,
+      () => None,
+      (_, _, _) => Some(source_rows),
+    ).unwrap()
+    assert_eq(demand.text_bytes, expected)
+    let selected = prepare_relation_children(sequence, limits, measurement, [])
+      .unwrap()
+      .unwrap()
+    let pricing : LocalPrepaidRelationPricing = {
+      original_limits: limits,
+      original_measurement: measurement,
+      step_rows: demand.step_rows,
+    }
+    let mut earlier_holdings = 0L
+    let mut execution_peak = 0L
+    for index, child in selected {
+      let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
+      let interval = @execution.select_generated_sequence_step(sequence, step).unwrap()
+      let occurrence = demand.step_rows.get(step).unwrap()
+      let text = if index == 0 { expected } else { 0 }
+      assert_eq(occurrence.output, 4)
+      assert_eq(occurrence.output_text_bytes, text)
+      let child_limits = {
+        ..limits,
+        rows: {
+          ..limits.rows,
+          output_values: { ..limits.rows.output_values, max_text_bytes: text, },
+        },
+      }
+      let capacity = managed_provider_relation_quote(
+        child.provider,
+        interval,
+        child_limits,
+        measurement,
+        observed_output=true,
+        received_rows=Some(4),
+      ).unwrap()
+      execution_peak = Int64::max(
+        execution_peak,
+        earlier_holdings + capacity.execution_bytes,
+      )
+      earlier_holdings += capacity.retained_bytes
+    }
+    let capacity = selected_relation_chain_capacity(
+      sequence,
+      limits,
+      measurement,
+      selected,
+      pricing=Some(pricing),
+    ).unwrap()
+    let controls = 3L * 256L +
+      512L +
+      local_provider_selection_recipe_field_bytes
+    assert_eq(
+      capacity.execution_bytes,
+      Int64::max(
+        capacity.retained_bytes,
+        Int64::max(execution_peak, earlier_holdings) + controls,
+      ),
+    )
+  }
+}

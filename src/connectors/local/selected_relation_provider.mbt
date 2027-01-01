@@ -513,15 +513,34 @@ fn selected_relation_chain_capacity(
       return None
     }
     let provider = receiving.provider
+    let occurrence = pricing.bind(proof => proof.step_rows.get(step))
+    let child_limits = match occurrence {
+      Some(occurrence) => {
+        let rows = limits.rows
+        let output = rows.output_values
+        {
+          ..limits,
+          rows: {
+            ..rows,
+            output_values: {
+              ..output,
+              max_text_bytes: Int32::min(
+                output.max_text_bytes,
+                occurrence.output_text_bytes,
+              ),
+            },
+          },
+        }
+      }
+      None => limits
+    }
     let bounded = managed_provider_relation_quote(
       provider,
       selected,
-      limits,
+      child_limits,
       measurement,
       observed_output=pricing is Some(_),
-      received_rows=pricing
-        .bind(proof => proof.step_rows.get(step))
-        .bind(rows => rows.input),
+      received_rows=occurrence.bind(rows => rows.input),
     )
     let child = match bounded {
       Some(value) => value
