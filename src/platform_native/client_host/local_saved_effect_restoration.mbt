@@ -1337,7 +1337,7 @@ fn NativeLocalSavedEffectReview::restore_saved_result_payloads(
         match
           read.read_effect_result_payload(
             original.materials.run_definition,
-            original.captured,
+            original.captured_contract(),
             snapshot,
             original.orderings[index],
             original.codec_cids[index],

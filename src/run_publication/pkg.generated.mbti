@@ -164,7 +164,7 @@ pub fn admit_result_material_row(ResultMaterialSchema, String) -> Result[ResultM
 
 pub fn admit_retained_effectful_computation(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, Int32, Int32, Int32, prepared? : PreparedCapturedEffectRun?) -> Result[RetainedEffectfulComputation, RunEvidenceChainIssue]
 
-pub fn admit_retained_effectful_final_run_evidence(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], String, Int32, Int32, Int32, computation? : RetainedEffectfulComputation?) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue]
+pub fn admit_retained_effectful_final_run_evidence(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], String, Int32, Int32, Int32, prepared_capture~ : PreparedCapturedEffectRun, computation? : RetainedEffectfulComputation?) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue]
 
 pub fn admit_run_evidence_value(String, String, Int32, Int32, Int32) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
@@ -886,9 +886,9 @@ pub fn issue_effect_table_input_artifact(PublicationContract, PublicationContrac
 
 pub fn issue_effectful_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[CapturedEffectSourceArtifact], Array[CapturedLocalEffectSourceEvidence], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], EffectPreviewIdentity, Array[(String, String)], Int32, Int32, Int32, dependency_inventory? : CapturedEffectDependencyInventory?) -> Result[PublicationContract, CapturedRunIssuanceIssue]
 
-pub fn issue_effectful_final_run_receipt(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32, prepared_capture? : PreparedCapturedEffectRun?) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue]
+pub fn issue_effectful_final_run_receipt(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue]
 
-pub fn issue_effectful_final_run_receipt_view(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, ArrayView[String], Int32, Int32, Int32, prepared_capture? : PreparedCapturedEffectRun?) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue]
+pub fn issue_effectful_final_run_receipt_view(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, ArrayView[String], Int32, Int32, Int32) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue]
 
 pub fn issue_empty_acquisition_scope(Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry, Int32, Int32) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
@@ -927,6 +927,8 @@ pub fn issue_native_file_lookup_transport(PublicationContract, @encode_core.Enco
 pub fn issue_pre_checkpoint_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool, effect_authorization_expired? : Bool, publication_failure? : (String, String)?) -> Result[String, RunStateIssue]
 
 pub fn issue_prepared_captured_effect_dependency_inventory(PreparedCapturedEffectDependencyInventory, (Int32) -> Bool) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue]
+
+pub fn issue_prepared_effectful_final_run_receipt(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32, prepared_capture~ : PreparedCapturedEffectRun) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue]
 
 pub fn issue_public_index_entry(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Array[PublicationContract], PublicationContract, PublicationContract, String, Int32, Int32, Int32) -> Result[PublicationContract, PublicationCommitIssuanceIssue]
 

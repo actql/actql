@@ -94,7 +94,7 @@ priv struct NativeFileEffectFinalMaterials {
   retentions : Array[@publication.PublicationContract]
   manifest : @publication.PublicationContract
   computation_receipt : @publication.PublicationContract
-  captured : @publication.PublicationContract
+  captured : @publication.PreparedCapturedEffectRun
   preview : @publication.EffectPreviewIdentity
   computation : @publication.RetainedEffectfulComputation
   limits : @checkpoint.WireLimits
@@ -203,7 +203,7 @@ fn NativeLocalJournalCapture::prepare_direct_effect_final_materials(
         retentions,
         manifest: original.manifest,
         computation_receipt: original.receipt,
-        captured: original.captured_contract(),
+        captured: original.captured,
         preview: original.preview_identity,
         computation: value,
         limits,
@@ -242,16 +242,17 @@ fn NativeFileEffectPublication::prepare_effect_final_evidence(
   let set_wire = @publication.publication_contract_json(set_receipt)
   let member_wires = saved.members.map(@publication.publication_contract_json)
   let receipt = match
-    @publication.issue_effectful_final_run_receipt(
+    @publication.issue_prepared_effectful_final_run_receipt(
       material.run_definition,
       material.computation_receipt,
-      material.captured,
+      @publication.prepared_captured_effect_run_contract(material.captured),
       material.preview,
       set_wire,
       member_wires,
       limits.max_wire_bytes,
       limits.max_nodes,
       limits.max_depth,
+      prepared_capture=material.captured,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Final(issue))
@@ -284,7 +285,9 @@ fn NativeFileEffectPublication::final_publication_evidence(
     binding_schema_wires: saved.schemas,
     manifest: material.manifest,
     receipt,
-    captured_run: material.captured,
+    captured_run: @publication.prepared_captured_effect_run_contract(
+      material.captured,
+    ),
   }
 }
 
@@ -358,7 +361,7 @@ fn NativeFileEffectFinalMaterials::admit_file_effect_final(
     self.retentions,
     self.manifest,
     self.computation_receipt,
-    self.captured,
+    @publication.prepared_captured_effect_run_contract(self.captured),
     self.preview,
     set_wire,
     member_wires,
@@ -366,6 +369,7 @@ fn NativeFileEffectFinalMaterials::admit_file_effect_final(
     limits.max_wire_bytes,
     limits.max_nodes,
     limits.max_depth,
+    prepared_capture=self.captured,
     computation=Some(self.computation),
   )
 }

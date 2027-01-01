@@ -2070,6 +2070,9 @@ test "retained public Effect evidence snapshots the admitted chain without reiss
   let chain = captured_run_test_chain()
   let preview = final_test_preview(chain)
   let captured = final_test_captured(chain)
+  let prepared_capture = @run_publication.prepare_saved_captured_effect_run(
+    captured, 65536, 4096, 32,
+  ).unwrap()
   let (set_wire, members, set_cid) = final_test_receipts(preview)
   let final_wire = final_test_receipt_wire(
     chain.receipt,
@@ -2104,6 +2107,7 @@ test "retained public Effect evidence snapshots the admitted chain without reiss
     65536,
     4096,
     32,
+    prepared_capture~,
   ).unwrap()
   assert_eq(
     @run_publication.publication_contract_json(
@@ -2179,6 +2183,7 @@ test "retained public Effect evidence snapshots the admitted chain without reiss
       65536,
       4096,
       32,
+      prepared_capture~,
     )
     is Err(ResultEvidence(_)),
   )
@@ -2189,6 +2194,9 @@ test "retained Effectful computation transfers SAME checked Result before final 
   let chain = captured_run_test_chain()
   let preview = final_test_preview(chain)
   let captured = final_test_captured(chain)
+  let prepared_capture = @run_publication.prepare_saved_captured_effect_run(
+    captured, 65536, 4096, 32,
+  ).unwrap()
   let original = @run_publication.admit_retained_effectful_computation(
     chain.run,
     chain.invocation,
@@ -2297,6 +2305,7 @@ test "retained Effectful computation transfers SAME checked Result before final 
     65536,
     4096,
     32,
+    prepared_capture~,
     computation=Some(original),
   ).unwrap()
   // Legitimately re-admitted canonical DATA need not be pointer-identical.
@@ -2355,6 +2364,7 @@ test "retained Effectful computation transfers SAME checked Result before final 
       65536,
       4095,
       32,
+      prepared_capture~,
       computation=Some(original),
     )
     is Err(_),
@@ -2459,6 +2469,9 @@ test "retained Effectful commit loans the existing observed state protocol and r
   let chain = captured_run_test_chain(schema_cid=schema)
   let preview = final_test_preview(chain)
   let captured = final_test_captured(chain)
+  let prepared_capture = @run_publication.prepare_saved_captured_effect_run(
+    captured, 65536, 4096, 32,
+  ).unwrap()
   let (set_wire, members, set_cid) = final_test_receipts(preview)
   let final_wire = final_test_receipt_wire(
     chain.receipt,
@@ -2487,6 +2500,7 @@ test "retained Effectful commit loans the existing observed state protocol and r
     65536,
     4096,
     32,
+    prepared_capture~,
   ).unwrap()
   let binding = @run_publication.issue_durable_result_binding(
     chain.run,
@@ -2698,7 +2712,7 @@ test "final Receipt codec extent is independent of its already captured computat
   let prepared = @run_publication.prepare_saved_captured_effect_run(
     captured, 65536, 4096, 32,
   ).unwrap()
-  let issued = @run_publication.issue_effectful_final_run_receipt(
+  let issued = @run_publication.issue_prepared_effectful_final_run_receipt(
     chain.run,
     chain.receipt,
     captured,
@@ -2708,7 +2722,7 @@ test "final Receipt codec extent is independent of its already captured computat
     receipt_bytes,
     4096,
     32,
-    prepared_capture=Some(prepared),
+    prepared_capture=prepared,
   ).unwrap()
   assert_eq(@run_publication.publication_contract_json(issued), final_wire)
   let (computation_bytes, computation_nodes, computation_depth) = @run_publication.publication_contract_wire_usage(
@@ -2758,6 +2772,52 @@ test "final Receipt codec extent is independent of its already captured computat
     )
   }
   assert_true(admit_final(receipt_bytes, 4096, 32) is Ok(_))
+  let computation = @run_publication.admit_retained_effectful_computation(
+    chain.run,
+    chain.invocation,
+    [chain.definition],
+    [chain.artifact],
+    chain.manifest,
+    chain.receipt,
+    captured,
+    preview,
+    receipt_bytes,
+    4096,
+    32,
+    prepared=Some(prepared),
+  ).unwrap()
+  let admit_retained = (
+    original_capture : @run_publication.PreparedCapturedEffectRun,
+  ) => {
+    @run_publication.admit_retained_effectful_final_run_evidence(
+      chain.run,
+      chain.invocation,
+      [chain.definition],
+      [chain.artifact],
+      [@run_publication.result_ordering_derivation_contract(chain.evidence)],
+      [@run_publication.result_ordering_evidence_contract(chain.evidence)],
+      [chain.retention],
+      chain.manifest,
+      chain.receipt,
+      captured,
+      preview,
+      set_wire,
+      members,
+      @run_publication.publication_contract_json(issued),
+      receipt_bytes,
+      4096,
+      32,
+      prepared_capture=original_capture,
+      computation=Some(computation),
+    )
+  }
+  let retained = admit_retained(prepared).unwrap()
+  assert_eq(
+    @run_publication.publication_contract_json(
+      @run_publication.effectful_final_run_evidence_receipt(retained),
+    ),
+    final_wire,
+  )
   assert_true(prepare_holding(receipt_bytes, 4096, 32) is Ok(_))
   assert_true(
     admit_final(receipt_bytes - 1, 4096, 32)
@@ -2780,12 +2840,19 @@ test "final Receipt codec extent is independent of its already captured computat
     assert_eq(final_failure, holding_failure)
   }
   let equal_body_foreign = final_test_captured(chain)
+  let foreign_capture = @run_publication.prepare_saved_captured_effect_run(
+    equal_body_foreign, 65536, 4096, 32,
+  ).unwrap()
+  assert_true(
+    admit_retained(foreign_capture)
+    is Err(FinalChain(FinalReferences(ForeignComputation))),
+  )
   assert_eq(
     @run_publication.publication_contract_json(equal_body_foreign),
     @run_publication.publication_contract_json(captured),
   )
   assert_true(
-    @run_publication.issue_effectful_final_run_receipt(
+    @run_publication.issue_prepared_effectful_final_run_receipt(
       chain.run,
       chain.receipt,
       equal_body_foreign,
@@ -2795,12 +2862,12 @@ test "final Receipt codec extent is independent of its already captured computat
       receipt_bytes,
       4096,
       32,
-      prepared_capture=Some(prepared),
+      prepared_capture=prepared,
     )
     is Err(References(ForeignComputation)),
   )
   assert_true(
-    @run_publication.issue_effectful_final_run_receipt(
+    @run_publication.issue_prepared_effectful_final_run_receipt(
       chain.run,
       chain.receipt,
       captured,
@@ -2810,7 +2877,7 @@ test "final Receipt codec extent is independent of its already captured computat
       receipt_bytes - 1,
       4096,
       32,
-      prepared_capture=Some(prepared),
+      prepared_capture=prepared,
     )
     is Err(References(FinalReceipt(_))),
   )

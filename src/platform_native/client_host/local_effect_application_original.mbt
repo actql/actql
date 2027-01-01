@@ -600,7 +600,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_row_in_original
     return Err(HostAttestationRow(Basis(Preview)))
   }
   guard @publication.captured_run_effect_source_retention_cid(
-      original.captured,
+      original.captured_contract(),
       effect_id,
     )
     is Some(retention) else {
@@ -732,7 +732,7 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
         )
         is Some(derived_holding) &&
         @publication.captured_content_generation_storage_fixed(
-          original.captured,
+          original.captured_contract(),
           definition,
           store_authority,
           0,
@@ -978,7 +978,7 @@ pub fn NativeLocalSavedEffectApprovalOriginal::computation_publication_originals
     self.invocation,
     self.manifest,
     self.receipt,
-    self.captured,
+    self.captured_contract(),
     self.computation,
   )
 }

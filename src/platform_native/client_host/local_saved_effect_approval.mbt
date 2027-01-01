@@ -16,7 +16,7 @@ struct NativeLocalSavedEffectApprovalOriginal {
   wire_limits : @checkpoint.WireLimits
   manifest : @publication.PublicationContract
   receipt : @publication.PublicationContract
-  captured : @publication.PublicationContract
+  captured : @publication.PreparedCapturedEffectRun
   preview : @publication.EffectPreviewIdentity
   preview_wire : String
   preview_original : @canonical.CanonicalValue
@@ -26,6 +26,13 @@ struct NativeLocalSavedEffectApprovalOriginal {
   unit_definition_cid : String
   authority : String
   connector_recovery : Array[@host.EffectConnectorRecovery]
+}
+
+///|
+fn NativeLocalSavedEffectApprovalOriginal::captured_contract(
+  self : Self,
+) -> @publication.PublicationContract {
+  @publication.prepared_captured_effect_run_contract(self.captured)
 }
 
 ///|
@@ -547,7 +554,7 @@ fn saved_effect_approval_original_from_fields(
     wire_limits,
     manifest,
     receipt,
-    captured,
+    captured: prepared_capture,
     preview,
     preview_wire,
     preview_original,

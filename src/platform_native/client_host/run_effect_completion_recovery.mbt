@@ -300,7 +300,7 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
         @publication.public_index_run_observation_cids(index)
         is Ok((receipt_cid, captured_cid)) &&
         captured_cid ==
-        @publication.publication_contract_identity(original.captured) else {
+        @publication.publication_contract_identity(original.captured_contract()) else {
         return Err(Construction)
       }
       let receipt = match
@@ -407,7 +407,7 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
     binding_schema_wires: schemas,
     manifest: original.manifest,
     receipt,
-    captured_run: original.captured,
+    captured_run: original.captured_contract(),
   }
   let intent : @native_publication.NativeRunPublicationIntent = {
     namespace_id: publisher.namespace_id,
@@ -432,7 +432,7 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
         original.invocation,
         original.manifest,
         receipt,
-        original.captured,
+        original.captured_contract(),
         bindings,
         request,
         attempt,

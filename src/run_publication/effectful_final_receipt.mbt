@@ -78,8 +78,12 @@ pub fn admit_retained_effectful_final_run_evidence(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun,
   computation~ : RetainedEffectfulComputation? = None,
 ) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue] {
+  if !physical_equal(captured_run, prepared_capture.captured) {
+    return Err(FinalChain(FinalReferences(ForeignComputation)))
+  }
   let definitions = definitions.copy()
   let artifacts = artifacts.copy()
   let derivations = derivations.copy()
@@ -96,9 +100,21 @@ pub fn admit_retained_effectful_final_run_evidence(
     None =>
       match
         admit_effectful_final_run_evidence_with_outcomes(
-          run_definition, invocation, definitions, artifacts, manifest, computation_receipt,
-          captured_run, preview, set_receipt_wire, member_receipt_wires, final_receipt_wire,
-          max_wire_bytes, max_nodes, max_depth,
+          run_definition,
+          invocation,
+          definitions,
+          artifacts,
+          manifest,
+          computation_receipt,
+          captured_run,
+          preview,
+          set_receipt_wire,
+          member_receipt_wires,
+          final_receipt_wire,
+          max_wire_bytes,
+          max_nodes,
+          max_depth,
+          prepared_capture=Some(prepared_capture),
         ) {
         Err(issue) => return Err(FinalChain(issue))
         Ok(value) => value
@@ -124,6 +140,7 @@ pub fn admit_retained_effectful_final_run_evidence(
           max_wire_bytes,
           max_nodes,
           max_depth,
+          prepared_capture=Some(prepared_capture),
         ) {
         Err(issue) => return Err(FinalChain(FinalReferences(issue)))
         Ok(value) => value
@@ -148,7 +165,7 @@ pub fn admit_retained_effectful_final_run_evidence(
     manifest,
     declared_results,
     captured_run,
-    captured_extent: computation.bind(value => value.captured_extent),
+    captured_extent: Some(prepared_captured_effect_run_limits(prepared_capture)),
     final_receipt,
     outcomes,
   })
@@ -860,7 +877,6 @@ pub fn issue_effectful_final_run_receipt(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
   issue_effectful_final_run_receipt_view(
     run_definition,
@@ -872,7 +888,6 @@ pub fn issue_effectful_final_run_receipt(
     max_wire_bytes,
     max_nodes,
     max_depth,
-    prepared_capture~,
   )
 }
 
@@ -887,7 +902,62 @@ pub fn issue_effectful_final_run_receipt_view(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  prepared_capture~ : PreparedCapturedEffectRun? = None,
+) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
+  issue_effectful_final_run_receipt_with_capture(
+    run_definition,
+    computation_receipt,
+    captured_run,
+    preview,
+    set_receipt_wire,
+    member_receipt_wires,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    None,
+  )
+}
+
+///|
+/// Use the original prepared capture for native retained publication. Receipt
+/// and outcome codecs still have their original independent wire budgets.
+pub fn issue_prepared_effectful_final_run_receipt(
+  run_definition : PublicationContract,
+  computation_receipt : PublicationContract,
+  captured_run : PublicationContract,
+  preview : EffectPreviewIdentity,
+  set_receipt_wire : String,
+  member_receipt_wires : Array[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun,
+) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
+  issue_effectful_final_run_receipt_with_capture(
+    run_definition,
+    computation_receipt,
+    captured_run,
+    preview,
+    set_receipt_wire,
+    member_receipt_wires[:],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    Some(prepared_capture),
+  )
+}
+
+///|
+fn issue_effectful_final_run_receipt_with_capture(
+  run_definition : PublicationContract,
+  computation_receipt : PublicationContract,
+  captured_run : PublicationContract,
+  preview : EffectPreviewIdentity,
+  set_receipt_wire : String,
+  member_receipt_wires : ArrayView[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture : PreparedCapturedEffectRun?,
 ) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
   if prepared_capture is Some(original) &&
     !physical_equal(captured_run, original.captured) {
