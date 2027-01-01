@@ -58,9 +58,11 @@ async test "Project Model start and recovery keep File and HTTP originals beside
   }
   let normal = NativeLocalFileRun::new()
   let start = NativeLocalFileRun::new()
+  let static_original = NativeLocalFileRun::new()
   let restored = NativeLocalFileRun::new()
   defer normal.retire_declarations()
   defer start.retire_declarations()
+  defer static_original.retire_declarations()
   defer restored.retire_declarations()
   let (cid, scope, normal_check, mixed_check, static_check) = journal
     .with_original_read(_ => {
@@ -107,7 +109,7 @@ async test "Project Model start and recovery keep File and HTTP originals beside
         )
         .unwrap()
       guard mixed_file else { abort("missing File catalog in submission") }
-      let (static_check, static_file, _) = NativeLocalFileRun::new()
+      let (static_check, static_file, _) = static_original
         .prepare_adopted_source_context(
           journal,
           base,
@@ -189,6 +191,30 @@ async test "Project Model start and recovery keep File and HTTP originals beside
     start.selected_project_model_source(live.model_inputs(directory_owner)),
     Some(cid),
   )
+  let static_catalog = static_original.input_catalog(
+    None,
+    static_original.recovered_request_sites(None),
+    engine,
+  )
+  let csv = @planning.selected_source_evidence_facts(
+    source_policy_subject(directory_owner).source,
+  ).unwrap()
+  guard live.resolve(csv.source_ref, csv.source_contract_cid)
+    is Some({ view: Some({ owner: Project, profile: live_csv, .. }), .. }) &&
+    static_catalog.resolve(csv.source_ref, csv.source_contract_cid)
+    is Some({ view: Some({ owner: Project, profile: static_csv, .. }), .. }) else {
+    fail("static and live requests must borrow the same admitted CSV View")
+  }
+  assert_eq(live_csv.input_limits.max_rows, static_csv.input_limits.max_rows)
+  assert_eq(
+    live_csv.account.map(account => account.configuration_cid()),
+    static_csv.account.map(account => account.configuration_cid()),
+  )
+  assert_eq(static_original.selected_project_cid(), Some(cid))
+  guard static_catalog.resolve(csv.source_ref, "sha256:" + "f".repeat(64))
+    is Some({ view: None, position: MissingOriginal, .. }) else {
+    fail("a different CSV View CID must not borrow the selected reader")
+  }
 
   let ((binding, readers), directory) = journal
     .with_original_read(_ => {

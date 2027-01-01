@@ -215,6 +215,7 @@ type BroadHostSourceCapture
 pub struct CaptureConfiguration {
   owner : CaptureConfigurationOwner
 }
+pub fn CaptureConfiguration::query_placement(Self) -> @query_planning.SourceQueryPlacement?
 
 pub enum CaptureConfigurationOwner {
   Native(NativeHostConfiguration)

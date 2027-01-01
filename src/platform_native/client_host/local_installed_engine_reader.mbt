@@ -86,7 +86,7 @@ fn installed_engine_reader(
       query: (task, requirement, protocols, bodies, fragment) => {
         // Recovery keeps the already checked Query envelope. The saved
         // receipt funds the receiver and never admits a new physical read.
-        if port.physical is None {
+        if port.access is RestoreRegisteredSource {
           guard @local.installed_pending_query_capture_capacity(
               requirement, 0L, 0L,
             )

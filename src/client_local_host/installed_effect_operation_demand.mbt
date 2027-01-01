@@ -752,30 +752,17 @@ pub fn prepare_installed_effect_managed_source_plan(
   }
   let (graph, (source_retained, source_execution)) = match direct_occurrences {
     None => (graph, (0L, 0L))
-    Some(direct) =>
-      match
-        installed_capture_source_decisions(
-          Effect(prepared),
-          direct,
-          bindings
-          .iter()
-          .map(input => {
-            match input {
-              EffectQueryInput(requirement) =>
-                InstalledQueryMaterial(requirement)
-              EffectWholeInput(input) =>
-                InstalledWholeMaterial(
-                  input.stage,
-                  input.original,
-                  input.input_limits,
-                  input.reader,
-                )
-            }
-          }),
-        ) {
+    Some(direct) => {
+      let selected = match
+        plan_installed_effect_source_decisions(prepared, direct, bindings) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
+      match selected.bind().map_err(installed_source_decision_issue) {
+        Ok(value) => (value, selected.extent())
+        Err(issue) => return Err(issue)
+      }
+    }
   }
   let whole_inputs = bindings
     .iter()

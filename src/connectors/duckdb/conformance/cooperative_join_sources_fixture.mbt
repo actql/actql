@@ -150,6 +150,7 @@ pub fn cooperative_join_sources_fixture(
         requirement,
         quote.retained_bytes,
         quote.execution_bytes,
+        chosen.query_placement().unwrap(),
       ).unwrap()
       let physical = @resident_host.prepare_resident_catalog_query(
         task, source, requirement, capacity, chosen,

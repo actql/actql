@@ -36,6 +36,7 @@ pub struct SourceDecision {
   original : @checked.SourceExecution
   delivery : SourceDelivery
   priv read : BoundSourceRead
+  query_placement : @query.SourceQueryPlacement
   stopped_by : @query.SourceDecisionStop
 }
 
@@ -56,7 +57,11 @@ priv enum BoundSourceRead {
 /// The original execution requirements, independent of the delivery port.
 /// The RowRun's verified receipt and attempt are separate from this plan.
 pub(all) enum PlannedSourceRead {
-  QueryRead(@acquisition.QueryAcquisition, @query.CheckedSourcePushdown)
+  QueryRead(
+    @acquisition.QueryAcquisition,
+    @query.CheckedSourcePushdown,
+    @query.SourceQueryPlacement,
+  )
   OriginalRead(@acquisition.SourceAcquisition, @query.CheckedSourcePushdown)
   KeyedRead
 }
@@ -101,6 +106,7 @@ priv enum SourceDecisionState {
 struct BoundSourceDecisions {
   entries : Array[SourceDecision]
   by_direct : FixedArray[Int32]
+  by_subject : Map[(Int32, Int32), Int32]
   by_task : Map[Int32, Array[Int32]]
   lookup_left : Map[Int32, Array[Int32]]
 }
@@ -122,6 +128,24 @@ pub fn CheckedDAG::bound_source_decisions(
 ///|
 pub fn BoundSourceDecisions::at(self : Self, index : Int32) -> SourceDecision? {
   self.entries.get(index)
+}
+
+///|
+/// Borrow the bound decision for a structural Source item. Several Lookup
+/// steps may share that item, and their individual decisions remain in entries.
+pub fn BoundSourceDecisions::for_subject(
+  self : Self,
+  subject : @checked.SourceExecutionSubject,
+) -> SourceDecision? {
+  guard self.by_subject.get((subject.stage, subject.input)) is Some(index) &&
+    self.entries.get(index) is Some(decision) &&
+    physical_equal(
+      @checked.source_execution_subject(decision.original),
+      subject,
+    ) else {
+    return None
+  }
+  Some(decision)
 }
 
 ///|
@@ -253,7 +277,7 @@ pub fn source_decision_binding_extent(
   let mut ordered = 0L
   for input in inputs {
     match input.read_plan {
-      QueryRead(_, assessment) | OriginalRead(_, assessment) => {
+      QueryRead(_, assessment, _) | OriginalRead(_, assessment) => {
         chains += 1L
         chain_steps += assessment.original_unary_steps().length().to_int64()
         assessed_steps += assessment.operations.length().to_int64()
@@ -292,27 +316,24 @@ pub fn source_decision_binding_extent(
     (graph.owners.length().to_int64(), graph.data.length().to_int64())
   }
   let temporary_keys = 2L * entries + ports + lookups + 2L * result_edges
+  // At most one retained coordinate per decision; shared Lookups reuse it.
+  let indexed = receivers + lookups + entries
   guard @shape.reference_array_retained_extent(arrays, 8L * arrays + 2L * items)
     is Some(array) &&
-    @shape.map_retained_extent(
-      2L,
-      16L + 4L * (receivers + lookups),
-      receivers + lookups,
-    )
-    is Some(map) &&
+    @shape.map_retained_extent(3L, 24L + 4L * indexed, indexed) is Some(map) &&
     @shape.add_collection_construction_extents(array, map) is Some(retained) &&
     @shape.collection_construction_extent({
-      records: 1L + sites + edges + temporary_keys,
+      records: 1L + sites + edges + temporary_keys + entries,
       record_references: 0L,
-      record_words: 2L * (1L + sites + edges + temporary_keys),
+      record_words: 2L * (1L + sites + edges + temporary_keys + entries),
       reference_arrays: arrays + 1L,
       reference_items: items + edges + 1L,
       scalar_arrays: 1L,
       scalar_items: tasks,
-      maps: 8L + (if lookups == 0L { 0L } else { 1L }),
+      maps: 9L + (if lookups == 0L { 0L } else { 1L }),
       map_entries: receivers +
       (if lookups == 0L { 0L } else { chains }) +
-      3L * entries +
+      4L * entries +
       2L * lookups +
       sites +
       result_edges +
@@ -328,23 +349,24 @@ pub fn source_decision_binding_extent(
   // ordered recipe, output and planned prefix.
   // Each Direct also holds a read record and a route wrapper borrowing
   // the supplied acquisition. The declaration and its owners aren't copied.
-  // The fixed Direct index holds only ordinals into the same decision array.
+  // Both occurrence indexes hold only ordinals into the same decision array.
+  // The subject index retains a two-word coordinate key per entry.
   // The bound observations retain the step, operation and outcome, not
   // the expression and request construction scratch from assessment.
   let headers = 4L +
-    9L * entries +
+    10L * entries +
     2L * chains +
     3L * ports +
     3L * ordered +
     assessed_steps
-  let references = 19L +
-    14L * entries +
+  let references = 20L +
+    15L * entries +
     3L * chains +
     4L * ports +
     7L * ordered +
     2L * assessed_steps
   let words = 4L +
-    9L * entries +
+    11L * entries +
     4L * chains +
     6L * ports +
     4L * ordered +
@@ -440,6 +462,7 @@ pub fn bind_source_decisions(
   let by_read : Map[(Int32, Int32), Int32] = Map([])
   let entries : Array[SourceDecision] = []
   let by_direct = FixedArray::make(direct_reads.length(), -1)
+  let by_subject : Map[(Int32, Int32), Int32] = Map([])
   let by_task : Map[Int32, Array[Int32]] = Map([])
   let supplied : Map[(Int32, Int32), Unit] = Map([])
   let mut direct_count = 0
@@ -488,12 +511,15 @@ pub fn bind_source_decisions(
         return Err(ForeignSourcePort(index))
       }
       let entry = entries.length()
-      let selected = match input.read_plan {
-        QueryRead(query, assessment) =>
-          Some((@acquisition.QueryRoute(query), assessment))
+      let (selected, query_placement) = match input.read_plan {
+        QueryRead(query, assessment, placement) =>
+          (Some((@acquisition.QueryRoute(query), assessment)), placement)
         OriginalRead(source, assessment) =>
-          Some((@acquisition.WholeInputRoute(source), assessment))
-        KeyedRead => None
+          (
+            Some((@acquisition.WholeInputRoute(source), assessment)),
+            UnspecifiedQueryPlacement,
+          )
+        KeyedRead => (None, UnspecifiedQueryPlacement)
       }
       let read = match selected {
         None => BoundLookup
@@ -513,7 +539,23 @@ pub fn bind_source_decisions(
           )
         }
       }
-      entries.push({ original, delivery, read, stopped_by, })
+      let subject = @checked.source_execution_subject(original)
+      let coordinates = (subject.stage, subject.input)
+      if by_subject.get(coordinates) is Some(prior) {
+        // Only repeated Lookup uses share one CarrierResponse. Each still
+        // owns its own acquiring step and the same structural Lookup reason.
+        guard read is BoundLookup &&
+          entries[prior].read is BoundLookup &&
+          physical_equal(
+            @checked.source_execution_subject(entries[prior].original),
+            subject,
+          ) else {
+          return Err(ForeignSourceDecision(index))
+        }
+      } else {
+        by_subject[coordinates] = entry
+      }
+      entries.push({ original, delivery, read, stopped_by, query_placement, })
       match delivery {
         Completed(port, _) => index_source_receiver(by_task, port.task, entry)
         Supply(slots) | OrderedCandidate({ supply: slots, .. }) =>
@@ -547,6 +589,7 @@ pub fn bind_source_decisions(
       source_decisions: SourceDecisionsReady({
         entries,
         by_direct,
+        by_subject,
         by_task,
         lookup_left,
       }),
@@ -612,7 +655,7 @@ fn bind_source_delivery(
   }
   match
     (@checked.source_execution_kind(selected.original), selected.read_plan) {
-    (@checked.CarrierResponse, QueryRead(query, assessment)) => {
+    (@checked.CarrierResponse, QueryRead(query, assessment, _)) => {
       guard physical_equal(
           requests,
           @acquisition.query_acquisition_owner(query),

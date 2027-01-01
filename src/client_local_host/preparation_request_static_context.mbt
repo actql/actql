@@ -137,6 +137,7 @@ fn[I] construct_static_effect_context_working(
   original : @publication_host.ClientStaticEffectExplanationOriginal,
   prepared : @publication_host.PreparedClientEffectComputation,
   compiled : @publication_host.ClientEffectCompilation,
+  source_details : @publication_host.ClientExplanationSourceDetails,
   original_current : () -> Bool,
   limits : (Int32, Int32, Int32),
   max_work : Int32,
@@ -145,6 +146,7 @@ fn[I] construct_static_effect_context_working(
     capacity,
     input,
     EffectProjection(original, prepared, compiled),
+    source_details,
     original_current,
     limits,
     max_work,
@@ -156,6 +158,7 @@ fn[I, P] construct_static_context_working(
   capacity : @resources.PreparationCapacity[I, P],
   input : I,
   projection : StaticExplanationProjection,
+  source_details : @publication_host.ClientExplanationSourceDetails,
   original_current : () -> Bool,
   limits : (Int32, Int32, Int32),
   max_work : Int32,
@@ -172,7 +175,10 @@ fn[I, P] construct_static_context_working(
   }
   let measured = try {
     let writer = @encode.construction_measuring_writer(bytes, nodes, depth)
-    match write_static_context_projection(projection, writer, max_work) {
+    match
+      write_static_context_projection(
+        projection, source_details, writer, max_work,
+      ) {
       Err(issue) => Err(issue)
       Ok(_) => Ok(@encode.finish_construction_measurement(writer))
     }
@@ -209,7 +215,10 @@ fn[I, P] construct_static_context_working(
   }
   let wire = try {
     let writer = @encode.writer(bytes, nodes, depth)
-    match write_static_context_projection(projection, writer, max_work) {
+    match
+      write_static_context_projection(
+        projection, source_details, writer, max_work,
+      ) {
       Err(issue) => return Err(Context(issue))
       Ok(_) => ()
     }
@@ -230,17 +239,18 @@ fn[I, P] construct_static_context_working(
 ///|
 fn write_static_context_projection(
   projection : StaticExplanationProjection,
+  source_details : @publication_host.ClientExplanationSourceDetails,
   writer : @encode.Writer,
   max_work : Int32,
 ) -> Result[Unit, @publication_host.ClientStaticExplanationSourceIssue] {
   match projection {
     EffectProjection(original, prepared, compiled) =>
       @publication_host.write_client_static_effect_explanation_context(
-        original, prepared, compiled, writer, max_work,
+        original, prepared, compiled, source_details, writer, max_work,
       )
     PureProjection(original) =>
       @publication_host.write_client_static_pure_explanation_context(
-        original, writer, max_work,
+        original, source_details, writer, max_work,
       )
   }
 }
@@ -269,7 +279,15 @@ pub fn[I] construct_request_static_effect_context(
     max_work,
     (capacity, prepared, current, limits) => {
       construct_static_effect_context_working(
-        capacity, input, original, prepared, compiled, current, limits, max_work,
+        capacity,
+        input,
+        original,
+        prepared,
+        compiled,
+        ProjectCheckedAcquisitions(static_explanation_effect_graph(prepared)),
+        current,
+        limits,
+        max_work,
       )
     },
   )
@@ -283,6 +301,15 @@ priv enum StaticExplanationProjection {
     @publication_host.ClientEffectCompilation,
   )
   PureProjection(@publication_host.ClientStaticPureExplanationOriginal)
+}
+
+///|
+fn static_explanation_effect_graph(
+  prepared : @publication_host.PreparedClientEffectComputation,
+) -> @strategy.CheckedDAG {
+  @strategy.checked_effect_computation_graph(
+    @publication_host.prepared_client_effect_computation_graph(prepared),
+  )
 }
 
 ///|
@@ -389,7 +416,15 @@ pub fn[I] construct_request_static_effect_explanation(
     max_work,
     (capacity, prepared, current, limits) => {
       construct_static_effect_explanation_working(
-        capacity, input, original, prepared, compiled, current, limits, max_work,
+        capacity,
+        input,
+        original,
+        prepared,
+        compiled,
+        ProjectCheckedAcquisitions(static_explanation_effect_graph(prepared)),
+        current,
+        limits,
+        max_work,
       )
     },
   )
@@ -402,13 +437,15 @@ fn[I] construct_static_effect_explanation_working(
   original : @publication_host.ClientStaticEffectExplanationOriginal,
   prepared : @publication_host.PreparedClientEffectComputation,
   compiled : @publication_host.ClientEffectCompilation,
+  source_details : @publication_host.ClientExplanationSourceDetails,
   current : () -> Bool,
   limits : (Int32, Int32, Int32),
   max_work : Int32,
 ) -> Result[(String, String), ClientRequestStaticContextIssue] {
   let context = match
     construct_static_effect_context_working(
-      capacity, input, original, prepared, compiled, current, limits, max_work,
+      capacity, input, original, prepared, compiled, source_details, current, limits,
+      max_work,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -522,6 +559,50 @@ pub(all) struct ClientRequestStaticReadOptions {
   model_content_policy_wire : String?
   infers : Array[@publication_host.ClientInferPlanGraph]
   debug_entry_installed : Bool
+  sources : ClientStaticSourcePlanning
+}
+
+///|
+/// A borrowed catalog plans the original acquisitions without acquiring a
+/// physical reader. Configuration-only requests have no installed catalog.
+pub(all) enum ClientStaticSourcePlanning {
+  StaticSourcesUnavailable
+  StaticInstalledSources(ClientStaticSourcePlanner)
+}
+
+///|
+pub type ClientStaticPureSourcePlanner = (
+  @publication_host.PreparedClientProgram,
+  @publication_host.ClientDirectAcquisitionOccurrences,
+  ArrayView[@sourceviews.SourceAcquisitionRoute],
+  @planning.QueryEvidenceContracts?,
+) -> Result[ClientInstalledCapturePlanSources, ClientInstalledManagedRunIssue]
+
+///|
+pub(all) struct ClientStaticModelSourcePlanner {
+  requirement : (
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> ModelSourceRequirement?
+  select : ClientStaticPureSourcePlanner
+}
+
+///|
+pub(all) struct ClientStaticSourcePlanner {
+  protocols : (String, String)?
+  pure : ClientStaticPureSourcePlanner
+  model : (@publication_host.PreparedClientProgram) -> ClientStaticModelSourcePlanner?
+  effect : (
+    @publication_host.PreparedClientEffectComputation,
+    @publication_host.ClientDirectAcquisitionOccurrences,
+  ) -> Result[
+    (
+      Array[ClientInstalledEffectSourceInput],
+      Array[Int64],
+      ClientInstalledSequenceContracts,
+    ),
+    ClientInstalledManagedRunIssue,
+  ]
 }
 
 ///|
@@ -560,6 +641,132 @@ pub fn[I] request_prepared_static_view(
 }
 
 ///|
+fn[I] plan_request_static_effect_sources(
+  capacity : @resources.PreparationCapacity[I, ClientInstalledEffectManagedPlan],
+  input : I,
+  prepared : @publication_host.PreparedClientEffectComputation,
+  planner : ClientStaticSourcePlanner,
+) -> Result[@strategy.CheckedDAG, ClientRequestStaticContextIssue] {
+  let original = static_explanation_effect_graph(prepared)
+  if @strategy.graph_source_free_inputs_complete(original) {
+    return Ok(original)
+  }
+  guard planner.protocols is Some((query, evidence)) else {
+    return Ok(original)
+  }
+  guard @publication_host.client_effect_direct_acquisition_count(
+      prepared, 1000000,
+    )
+    is Ok(count) &&
+    installed_direct_occurrences_layout(count) is Some((_, selectors)) else {
+    return Err(Preparation(Policy))
+  }
+  reserve_static_context_construction(capacity, input, selectors).bind(_ => {
+    let direct = match installed_direct_occurrences_owned(Effect(prepared)) {
+      Ok(value) => value
+      Err(InsufficientCapacity) => return Err(Preparation(Policy))
+      Err(_) => return Ok(original)
+    }
+    guard static_effect_source_workspace(prepared, direct, query, evidence)
+      is Some(workspace) else {
+      return Err(Preparation(Policy))
+    }
+    match reserve_static_context_construction(capacity, input, workspace) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+    let (inputs, execution, contracts) = match
+      (planner.effect)(prepared, direct) {
+      Ok(value) => value
+      Err(InsufficientCapacity) => return Err(Preparation(Policy))
+      Err(_) => return Ok(original)
+    }
+    let (values, fragment, ordered) = installed_sequence_bodies(contracts)
+    let (_, _, _, bindings) = match
+      prepare_installed_effect_source_inputs(
+        prepared,
+        inputs,
+        query,
+        evidence,
+        contracts,
+        values,
+        fragment,
+        ordered,
+        Some(direct),
+        execution,
+        None,
+      ) {
+      Ok(value) => value
+      Err(ForeignOriginal) => return Err(Preparation(ForeignOriginal))
+      Err(InsufficientCapacity) => return Err(Preparation(Policy))
+      Err(_) => return Ok(original)
+    }
+    let plan = match
+      plan_installed_effect_source_decisions(prepared, direct, bindings) {
+      Ok(value) => value
+      Err(ForeignOriginal) => return Err(Preparation(ForeignOriginal))
+      Err(InsufficientCapacity) => return Err(Preparation(Policy))
+      Err(_) => return Ok(original)
+    }
+    reserve_static_context_construction(capacity, input, plan.extent().1).bind(_ => {
+      match plan.bind().map_err(installed_source_decision_issue) {
+        Ok(value) => Ok(value)
+        Err(ForeignOriginal) => Err(Preparation(ForeignOriginal))
+        Err(InsufficientCapacity) => Err(Preparation(Policy))
+        Err(_) => Ok(original)
+      }
+    })
+  })
+}
+
+///|
+fn static_effect_source_workspace(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  query : String,
+  evidence : String,
+) -> Int64? {
+  let graph = static_explanation_effect_graph(prepared)
+  let count = @publication_host.client_direct_acquisition_occurrence_count(
+    direct,
+  )
+  guard request_whole_source_observer_bytes() is Some(observer) &&
+    @row_source_host.row_acquisition_contracts_construction_capacity(
+      query.length(),
+      evidence.length(),
+    )
+    is Some(protocols) else {
+    return None
+  }
+  let protocol_bytes = @execution.execution_capacity_execution_bytes(protocols)
+  let mut total = observer
+  for index in 0..<count {
+    guard @publication_host.client_direct_acquisition_occurrence_at(
+        direct, index,
+      )
+      is Some((stage, source, _)) else {
+      return None
+    }
+    let quote = if @publication_host.client_direct_acquisition_binding_at(
+        direct, index,
+      )
+      is Some(@publication_host.CaptureTask(_)) {
+      request_checked_query_construction_bytes(graph, stage, source).bind(bytes => {
+        @execution.checked_preparation_add_product(bytes, protocol_bytes, 1L)
+      })
+    } else {
+      Some(observer)
+    }
+    guard quote is Some(bytes) &&
+      @execution.checked_preparation_add_product(total, bytes, 1L) is Some(next) else {
+      return None
+    }
+    total = next
+  }
+  Some(total)
+}
+
+///|
 fn[I] project_request_static_effect(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -583,9 +790,7 @@ fn[I] project_request_static_effect(
     depth,
     options.max_work,
     (capacity, prepared, current, bounded) => {
-      let graph = @strategy.checked_effect_computation_graph(
-        @publication_host.prepared_client_effect_computation_graph(prepared),
-      )
+      let graph = static_explanation_effect_graph(prepared)
       match
         reserve_native_static_plan_capacity(
           capacity,
@@ -633,6 +838,18 @@ fn[I] project_request_static_effect(
             delivery.2,
           ).map_err(_ => Preparation(Policy))
         StaticExplanation(_, language) => {
+          let acquisitions = if options.sources
+            is StaticInstalledSources(selection) {
+            match
+              plan_request_static_effect_sources(
+                capacity, input, prepared, selection,
+              ) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+          } else {
+            graph
+          }
           guard static_effect_plan_capture_construction(bounded)
             is Some(capture) else {
             return Err(Preparation(Policy))
@@ -663,6 +880,7 @@ fn[I] project_request_static_effect(
               capacity,
               input,
               EffectProjection(original, prepared, compiled),
+              acquisitions,
               plan,
               current,
               bounded,
@@ -685,6 +903,7 @@ fn[I, P] construct_static_explanation_facets_working(
   capacity : @resources.PreparationCapacity[I, P],
   input : I,
   projection : StaticExplanationProjection,
+  acquisitions : @strategy.CheckedDAG,
   plan : String,
   current : () -> Bool,
   limits : (Int32, Int32, Int32),
@@ -695,7 +914,13 @@ fn[I, P] construct_static_explanation_facets_working(
 ] {
   let context = match
     construct_static_context_working(
-      capacity, input, projection, current, limits, max_work,
+      capacity,
+      input,
+      projection,
+      ProjectCheckedAcquisitions(acquisitions),
+      current,
+      limits,
+      max_work,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value

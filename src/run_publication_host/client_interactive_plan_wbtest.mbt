@@ -212,8 +212,23 @@ test "task Static Explanation shares the existing Plan and Map without a Run" {
     nodes,
     depth,
   ).unwrap()
+  let refused = @encode.writer(65536, 8192, 64)
+  assert_true(
+    write_client_static_pure_explanation_context(
+      original,
+      ProjectCheckedAcquisitions(foreign.graph),
+      refused,
+      10000,
+    )
+    is Err(ForeignOriginal),
+  )
   let writer = @encode.writer(65536, 8192, 64)
-  write_client_static_pure_explanation_context(original, writer, 10000).unwrap()
+  write_client_static_pure_explanation_context(
+    original,
+    ProjectCheckedAcquisitions(prepared.graph),
+    writer,
+    10000,
+  ).unwrap()
   let context = @publication.parse_interactive_run_control_shape(
     "explanation_context",
     @encode.finish(writer),

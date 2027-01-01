@@ -20,6 +20,13 @@ pub(all) enum ClientStaticExplanationSourceIssue {
 }
 
 ///|
+/// Stored contexts retain their prior fields and bytes.
+pub(all) enum ClientExplanationSourceDetails {
+  ProjectCheckedAcquisitions(@strategy_view.CheckedDAG)
+  PreserveStoredContext
+}
+
+///|
 /// Borrow the logical map emitted by the existing static Plan issuer. The
 /// companion and Plan therefore share the same compiler and map issuance.
 pub fn capture_client_static_effect_explanation_original(
@@ -206,6 +213,7 @@ pub fn write_client_static_effect_explanation_context(
   original : ClientStaticEffectExplanationOriginal,
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
+  source_details : ClientExplanationSourceDetails,
   writer : @encode.Writer,
   max_work : Int32,
 ) -> Result[Unit, ClientStaticExplanationSourceIssue] {
@@ -219,6 +227,7 @@ pub fn write_client_static_effect_explanation_context(
     compiled.compiled.compiled_plan,
     Some(compiled.compiled.infers),
     Some(original),
+    source_details,
     writer,
     max_work,
   )
@@ -231,6 +240,7 @@ fn write_client_static_explanation_context(
   compiled_plan : @publication.PublicationContract,
   infers : Array[ClientInferPlanGraph]?,
   effect : ClientStaticEffectExplanationOriginal?,
+  source_details : ClientExplanationSourceDetails,
   writer : @encode.Writer,
   max_work : Int32,
 ) -> Result[Unit, ClientStaticExplanationSourceIssue] {
@@ -241,6 +251,15 @@ fn write_client_static_explanation_context(
     return Err(ForeignOriginal)
   }
   let graph = prepared.graph
+  let decisions = match source_details {
+    ProjectCheckedAcquisitions(selected) => {
+      guard @strategy_view.graph_has_original_task_bindings(selected, graph) else {
+        return Err(ForeignOriginal)
+      }
+      selected.bound_source_decisions().to_option()
+    }
+    PreserveStoredContext => None
+  }
   let checked = @strategy.graph_program(graph)
   let identity = @checked.source_identity(checked)
   let remaining = Ref(max_work)
@@ -279,7 +298,7 @@ fn write_client_static_explanation_context(
           return Err(ForeignOriginal)
         }
         write_static_explanation_source(
-          writer, checked, steps, subject, remaining,
+          writer, checked, steps, subject, decisions, remaining,
         )
       }
     }
@@ -315,6 +334,7 @@ fn write_static_explanation_source(
   checked : @checked.CheckedProgram,
   steps : @canonical.FrozenArray[@canonical.CanonicalValue],
   subject : @checked.SourceExecutionSubject,
+  decisions : @strategy_view.BoundSourceDecisions?,
   remaining : Ref[Int32],
 ) -> Unit raise {
   let source = subject.source
@@ -347,7 +367,13 @@ fn write_static_explanation_source(
     @environment.source_request_reference(contract),
   )
   let (_, _, catalog_cid) = @environment.catalog_identity(catalog)
+  let selection = decisions
+    .bind(bound => bound.for_subject(subject))
+    .bind(static_source_decision_fields)
   @encode.begin_object(writer)
+  if selection is Some((acquisition, _)) {
+    explanation_text(writer, "acquisition_method", acquisition)
+  }
   @encode.key(writer, "consuming_ports")
   let linked = write_static_explanation_consumers(
     writer,
@@ -366,6 +392,13 @@ fn write_static_explanation_source(
       "not_projected"
     },
   )
+  if selection is Some((_, reason)) {
+    @encode.key(writer, "not_delegated_reason")
+    match reason {
+      None => @encode.null_value(writer)
+      Some(reason) => @encode.string_value(writer, reason)
+    }
+  }
   explanation_text(writer, "request_kind", mode)
   @encode.key(writer, "source_view")
   @encode.begin_object(writer)

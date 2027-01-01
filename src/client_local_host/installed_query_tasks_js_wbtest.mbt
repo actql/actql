@@ -3180,7 +3180,7 @@ test "a catalog receipt stays on its Source Read until the original provider ret
   value.plan.captures[0] = {
     ..selected,
     acquisition: None,
-    query_selected: true,
+    query_placement: SelectedQueryWithoutPlacement,
   }
   let lend = () => {
     let reservation = @resources.reserve_attempt(value.ledger, 0L, 8L, 0L).unwrap()
@@ -3970,6 +3970,7 @@ test "the common Query collector returns workspace for the selected catalog slot
     requirement,
     quote.retained_bytes,
     quote.execution_bytes,
+    SelectedQueryWithoutPlacement,
   ).unwrap()
   let mixed = [plan.captures[0], resident]
   let reads = mixed.map(capture => {

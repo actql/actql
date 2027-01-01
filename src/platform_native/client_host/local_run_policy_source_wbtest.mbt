@@ -253,7 +253,7 @@ test "Model Source selection borrows the same classified Site View" {
   assert_eq(same_facts.source_ref, view.source_ref)
   assert_eq(same_facts.source_contract_cid, view.view_cid)
   for ports in [live, restored, recovered_project] {
-    let (selected, _) = ports.selected.unwrap()
+    let selected = ports.selected.unwrap()
     assert_true(
       selected.requirement_for(subject, same_facts) is Some(@local.CheckedRoute),
     )

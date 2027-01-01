@@ -1,4 +1,89 @@
 ///|
+test "static Effect Explanation borrows the original provider Query without starting it" {
+  let request = Ref(None)
+  let original = effect_operation_source_plan_fixture(
+    prepare_original=Some((text, environment) => {
+      try {
+        let (parent, child, _, input) = registration_parent_fixture(
+          text~,
+          environment=Some(environment),
+          effect_limits=Some(
+            @publication_host.client_standard_effect_computation_limits(),
+          ),
+        )
+        finish_effect_program_check_preparation(child) |> ignore
+        let prepared = compile_effect_program_check_preparation(
+          child,
+          EffectProgram(Unsubmitted),
+        )
+        assert_true(
+          physical_equal(
+            continue_request_effect_preparation(parent, input).unwrap(),
+            prepared,
+          ),
+        )
+        request.val = Some((parent, input))
+        prepared
+      } catch {
+        issue => abort(@debug.to_string(issue))
+      }
+    }),
+  )
+  let (parent, input) = request.val.unwrap()
+  let source = prepare_installed_effect_row_source_input(
+    original.declarations[0],
+    NoRowCapacity,
+  ).unwrap()
+  let selections = Ref(0)
+  let wire = request_prepared_static_view(
+    parent,
+    input,
+    request_program_module_manifests(),
+    StaticExplanation(InspectUnavailable, None),
+    {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: None,
+      infers: [],
+      debug_entry_installed: false,
+      sources: StaticInstalledSources({
+        protocols: Some(
+          (
+            original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+          ),
+        ),
+        pure: (_, _, _, _) => panic(),
+        model: _ => None,
+        effect: (prepared, direct) => {
+          selections.val += 1
+          guard physical_equal(prepared, original.prepared) &&
+            @publication_host.client_direct_acquisition_binding_at(direct, 0)
+            is Some(@publication_host.CaptureTask(0)) else {
+            return Err(ForeignOriginal)
+          }
+          Ok(([source], [0L], request_program_module_contracts()))
+        },
+      }),
+    },
+  )
+  let wire = match wire {
+    Ok(value) => value
+    Err(issue) => fail(@debug.to_string(issue))
+  }
+  assert_eq(selections.val, 1)
+  assert_true(wire.contains("\"acquisition_method\":\"query\""), msg=wire)
+  assert_true(
+    wire.contains("\"not_delegated_reason\":\"implementation_unavailable\""),
+    msg=wire,
+  )
+  assert_true(wire.contains("\"provider_io\":0"), msg=wire)
+  assert_true(parent.phase == EffectCompiled)
+  assert_true(parent.effect_plan is None && parent.submitted_intent is None)
+  abort_request_preparation_after_cleanup(parent).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}
+
+///|
 test "base Source handoff retains the same Plan acquisition and checked input selection" {
   let plan = effect_operation_source_plan_fixture()
   let direct = plan.direct_occurrences.unwrap()
@@ -517,6 +602,7 @@ test "Effect plan retains the registered physical Query selection" {
         requirement,
         foreign.retained_bytes,
         foreign.execution_bytes,
+        SelectedQueryWithoutPlacement,
       )
       issued = capacity
       capacity

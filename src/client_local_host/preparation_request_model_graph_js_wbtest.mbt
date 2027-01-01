@@ -6234,7 +6234,7 @@ fn test_model_source_plan_reads(
     reads.push(
       match route {
         @sourceviews.QueryRoute(original) =>
-          @graph.QueryRead(original, assessment)
+          @graph.QueryRead(original, assessment, UnspecifiedQueryPlacement)
         @sourceviews.WholeInputRoute(original) =>
           @graph.OriginalRead(original, assessment)
       },
@@ -6681,7 +6681,10 @@ fn request_captured_models_original_case(
       assert_true(installed_bound_task_query(saved_physical, 0) is None)
     }
     let query_capacity = installed_selected_query_capture_capacity(
-      requirement, 1024L, 2048L,
+      requirement,
+      1024L,
+      2048L,
+      SelectedQueryWithoutPlacement,
     ).unwrap()
     let whole_capacity = prepare_installed_whole_source_capacity(
       prepared,
@@ -8245,6 +8248,7 @@ test "static Model Plan consumes only the same original graph and retains its in
     model_content_policy_wire: None,
     infers: [graph],
     debug_entry_installed: false,
+    sources: StaticSourcesUnavailable,
   }
   for graphs in [[], [foreign_graph]] {
     for
@@ -8361,6 +8365,7 @@ test "static Model inventory keeps the ordinary non-Model Effect path" {
       model_content_policy_wire: None,
       infers: [],
       debug_entry_installed: false,
+      sources: StaticSourcesUnavailable,
     },
   )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))

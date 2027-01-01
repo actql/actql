@@ -230,6 +230,16 @@ fn explain_narrative_context(
       text.quote(explanation_narrative_string(view, "resource"))
       text.say(" through view ", "、ビュー ")
       text.quote(explanation_narrative_string(view, "view"))
+      if @canonical.object_field(item, "acquisition_method")
+        is Some(@canonical.String(acquisition)) {
+        text.say(" · Acquisition: ", " · 取得方法: ")
+        text.append(acquisition)
+        if @canonical.object_field(item, "not_delegated_reason")
+          is Some(@canonical.String(reason)) {
+          text.say(" · Stays on Host: ", " · Hostで処理する理由: ")
+          text.append(reason)
+        }
+      }
       if explanation_narrative_string(item, "link_state") == "not_projected" {
         text.say(" (consumer not projected)", "（利用先は未提供）")
       }

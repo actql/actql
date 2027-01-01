@@ -419,6 +419,15 @@ pub(all) struct SourcePushdownLimits {
   expression : @lowering_relation.ExpressionLimits
 }
 
+pub(all) enum SourceQueryPlacement {
+  UnspecifiedQueryPlacement
+  SelectedQueryWithoutPlacement
+  QueryUsesDeclaredRows
+  QueryAtSource
+  QueryAtHostPreferred
+  QueryAtHostEstimatedFastest
+}
+
 type TrustedCapturePort[P]
 
 pub(all) struct VerifiedOrderedSourceOutput {

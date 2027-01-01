@@ -2025,7 +2025,7 @@ pub fn client_pure_compilation_static_plan_view(ClientRunCompilation, PreparedCl
 
 pub fn client_query_requirement_matches_effect_program(PreparedClientEffectComputation, Int32, Int32, @query_planning.QueryRequirement) -> Bool
 
-pub fn client_query_requirement_matches_original_query_time(PreparedClientProgram, Int32, Int32, @query_planning.QueryRequirement, ClientQueryTimePreparation?, ClientRequestIdentity) -> Bool
+pub fn client_query_requirement_matches_original_query_time(PreparedClientProgram, Int32, Int32, @query_planning.QueryRequirement, (ClientQueryTimePreparation, ClientRequestIdentity)?) -> Bool
 
 pub fn client_query_requirement_matches_program(PreparedClientProgram, Int32, Int32, @query_planning.QueryRequirement) -> Bool
 
@@ -3177,6 +3177,8 @@ pub fn plan_client_content_evidence_startup(String, Bool, Bool) -> String?
 
 pub fn plan_client_content_key_directory(String, String, Bool, Bool, String) -> ClientContentKeyDirectoryPlan
 
+pub fn plan_client_source_decisions(ClientDirectAcquisitionOccurrences, ArrayView[@physical_strategy.PlannedSourceRead], Int32) -> Result[ClientPlannedSourceDecisions, @physical_strategy.SourceDecisionIssue]
+
 pub fn plan_fact_manifest_identity_cid(PlanFactManifestIdentity) -> String
 
 pub fn plan_fact_manifest_identity_wire(PlanFactManifestIdentity) -> String
@@ -4147,9 +4149,9 @@ pub fn[E] write_client_run_observation_plan(ClientRunObservationPlan, ClientRunO
 
 pub async fn[Cause] write_client_serialization_input(ClientSerializationInput, Int32, () -> Bool, async (BytesView) -> Result[Unit, Cause] noraise) -> (Result[@run_publication.ContentByteCompletion, ClientSerializationWriteIssue[Cause]], Int32) noraise
 
-pub fn write_client_static_effect_explanation_context(ClientStaticEffectExplanationOriginal, PreparedClientEffectComputation, ClientEffectCompilation, @encode_core.Writer, Int32) -> Result[Unit, ClientStaticExplanationSourceIssue]
+pub fn write_client_static_effect_explanation_context(ClientStaticEffectExplanationOriginal, PreparedClientEffectComputation, ClientEffectCompilation, ClientExplanationSourceDetails, @encode_core.Writer, Int32) -> Result[Unit, ClientStaticExplanationSourceIssue]
 
-pub fn write_client_static_pure_explanation_context(ClientStaticPureExplanationOriginal, @encode_core.Writer, Int32) -> Result[Unit, ClientStaticExplanationSourceIssue]
+pub fn write_client_static_pure_explanation_context(ClientStaticPureExplanationOriginal, ClientExplanationSourceDetails, @encode_core.Writer, Int32) -> Result[Unit, ClientStaticExplanationSourceIssue]
 
 // Errors
 #derive(@debug.Debug)
@@ -5939,6 +5941,11 @@ pub(all) enum ClientExplanationProjectionIssue {
   InvalidReadLimits
   MalformedCheckedExpression
   Encoding(@encode_core.EncodeFailure)
+}
+
+pub(all) enum ClientExplanationSourceDetails {
+  ProjectCheckedAcquisitions(@physical_strategy.CheckedDAG)
+  PreserveStoredContext
 }
 
 pub struct ClientExplanationSummaryClause {
@@ -7759,6 +7766,12 @@ pub struct ClientOriginalModelRetirementPreimage {
   policy : ClientLocalRunPolicyOriginal
 }
 pub fn ClientOriginalModelRetirementPreimage::deletion_due(Self, String) -> Bool
+
+pub struct ClientPlannedSourceDecisions {
+  // private fields
+}
+pub fn ClientPlannedSourceDecisions::bind(Self) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.SourceDecisionIssue]
+pub fn ClientPlannedSourceDecisions::extent(Self) -> (Int64, Int64)
 
 #derive(Eq)
 pub struct ClientPreparationCheckpoint {

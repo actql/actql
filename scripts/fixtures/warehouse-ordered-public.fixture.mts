@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {copyFile, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {promisify} from 'node:util';
 import {workflowWorkObservation} from '../../adapters/host-node/fixtures/work-observation.fixture.mjs';
 import {openHttpsExchangeFixture} from '../../adapters/site-node/https-exchange-fixture.mjs';
 import {metadataBody as bigQueryMetadata, jobBody} from '../../adapters/connectors/bigquery/test/bigquery-provider-data.fixture.mjs';
@@ -17,8 +20,11 @@ import {canonicalJson} from './configuration-wire.mjs';
 import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
 import {writeNativeDuckDbSources} from './native-duckdb-query-adoption.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
+import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
+import {readCommittedRunSourceEvidence} from './two-source-public-query.mjs';
 
 const providerName = process.env.ACTQL_TEST_ORDERED_WAREHOUSE;
+const execFileAsync = promisify(execFile);
 assert(providerName === 'bigquery' || providerName === 'snowflake');
 const bigQuery = providerName === 'bigquery';
 const consumer = process.env.ACTQL_TEST_WAREHOUSE_CONSUMER;
@@ -30,6 +36,7 @@ const {getSubmissionOutcome}: typeof import('@actql/sdk') = await import(pathToF
 const {DuckDBInstance}: typeof import('@duckdb/node-api') = await import(pathToFileURL(resolve('@duckdb/node-api')).href);
 const local = new URL('.', pathToFileURL(resolve('@actql/local-node')));
 const runtime = dirname(dirname(binary));
+const cliRuntime = await nativeLocalAdoptionRuntimeForTest(runtime);
 const [native, node] = await Promise.all([
   readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
   readFile(new URL('_build/local-runtime/artifact.json', local), 'utf8').then(JSON.parse),
@@ -298,7 +305,7 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nu
     assert(identity && statement && physicalRows);
     identity = statement = physicalRows = undefined;
   }
-  return {client, scratch, provider, data, nextStatement, get statement() {return statement;},
+  return {client, scratch, directory, configuration, provider, data, nextStatement, get statement() {return statement;},
     get identity() {return identity;}, get physicalRows() {return physicalRows;}};
 }
 
@@ -317,6 +324,37 @@ async function checkTextOrder(
   const checked = await client.check(sql, {kind: 'text', scope: 'bound_input', format, signal});
   assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
   assert.equal(provider.seen().length, before);
+  const journal = new DatabaseSync(join(original.directory, 'state/client.sqlite3'), {readOnly: true});
+  const accepted = () => journal.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get()?.n;
+  let contract: string;
+  try {
+    const priorRuns = accepted();
+    await writeFile(join(original.configuration, 'read-only-explain.aql'), sql);
+    const cli = JSON.parse((await execFileAsync(binary!, ['--mode', 'local', '--config-root', original.configuration,
+      '--config-file', 'config.json', 'explain', '--format', format, '--program-file', 'read-only-explain.aql',
+      '--explanation-json'], {cwd: original.directory, encoding: 'utf8', timeout: 30_000,
+      env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: cliRuntime}})).stdout);
+    const sdk = await client.explain(sql, {format, signal});
+    const acquisition = (report: {context: {items: ReadonlyArray<{kind: string; acquisition_method?: string;
+      not_delegated_reason?: string | null; source_view?: {contract_cid: string}}>}}) => {
+      const candidates = report.context.items.filter(item => item.kind === 'source');
+      assert.equal(candidates.length, 1);
+      const [source] = candidates;
+      return {method: source.acquisition_method, reason: source.not_delegated_reason,
+        contract: source.source_view?.contract_cid};
+    };
+    const planned = acquisition(sdk);
+    assert.deepEqual(acquisition(cli), planned);
+    assert.equal(sdk.plan.provider_io, 0);
+    assert.equal(cli.plan.provider_io, 0);
+    assert.equal(accepted(), priorRuns);
+    assert.equal(provider.seen().length, before);
+    assert.equal(planned.method, delegatedStatement === undefined ? 'whole' : 'ordered_candidate');
+    if (delegatedStatement === undefined) assert.equal(typeof planned.reason, 'string');
+    else assert.equal(planned.reason, null);
+    assert(planned.contract);
+    contract = planned.contract;
+  } finally {journal.close();}
   const run = await client.run(sql, {format, signal});
   const state = await run.wait({until: 'terminal', signal});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -326,6 +364,9 @@ async function checkTextOrder(
   assert(original.statement && original.identity && original.physicalRows);
   const actual = canonicalRows(await run.result(results).all({signal}));
   assert.deepEqual(actual, expected);
+  const receipt = readCommittedRunSourceEvidence(original.directory, run.ref.runDefinitionCid, []);
+  assert.deepEqual(receipt.map(source => source.source_contract_cid), [contract]);
+  assert.equal(receipt[0].completeness, 'complete');
   const explanation = await run.explain({signal});
   assert.deepEqual(explanation.run_ref, run.ref);
   const decisions = explanation.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []) ?? [];

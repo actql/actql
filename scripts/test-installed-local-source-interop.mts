@@ -1741,6 +1741,15 @@ async function checkHttpsSourceReplay() {
     assert.equal(nativeExplanation.plan.provider_io, 0);
     assert.deepEqual(operators(nativeExplanation.plan.logical_map.steps), logicalOperators);
     assert(logicalOperators.includes('join'));
+    const choices = staticSourceChoices(planned.explanation);
+    assert.deepEqual(staticSourceChoices(nativeExplanation), choices);
+    assert.deepEqual(choices.map(choice => choice.acquisition), ['query', 'query']);
+    assert.equal(choices[0].reason, null, 'Native query delegates the checked filter');
+    assert.equal(typeof choices[1].reason, 'string', 'Broad query evaluates the checked filter on the Host');
+    const db = new DatabaseSync(journal, {readOnly: true});
+    try {
+      assert.equal(db.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(), undefined);
+    } finally { db.close(); }
   } finally {
     for (const file of sourceFiles) await rename(file + '.plan-held', file);
   }
@@ -1778,6 +1787,19 @@ async function checkHttpsSourceReplay() {
   assert.equal(inspectCommittedSourceRun(journal), committed);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
   assert.deepEqual(inspectSourceReceipt(journal), receipt);
+}
+
+function staticSourceChoices(view: {context: {items: Array<{
+  kind: string; stage_input?: {stage_ordinal: number; input_port_ordinal: number};
+  source_view?: {connector: string; resource: string; contract_cid: string};
+  acquisition_method?: string; not_delegated_reason?: string | null;
+}>}}) {
+  return view.context.items.filter(item => item.kind === 'source').map(item => ({
+    input: item.stage_input,
+    view: item.source_view,
+    acquisition: item.acquisition_method,
+    reason: item.not_delegated_reason,
+  }));
 }
 
 // The same adopted LIST_FILES input is valid for CSV. Selecting Iceberg in
@@ -2292,6 +2314,11 @@ try {
     assert.deepEqual([content.metadata.media_type, content.metadata.size_bytes, content.metadata.content_cid],
       [media_type, size, cid]);
     assert.equal(starts, 0);
+  } else if (action === 'explain-source') {
+    const sql = await readFile(program, 'utf8');
+    const explanation = await client.explain(sql, {format: 'sql'});
+    assert.equal(starts, 0);
+    console.log(JSON.stringify(explanation));
   } else if (action === 'cold') {
     const originals = JSON.parse(await readFile(handoff, 'utf8'));
     for (const original of originals) {
@@ -2735,6 +2762,31 @@ async function checkInstalledProjectQuery(
     const checked = JSON.parse(native('check', '--format', 'sql', '--program-file', basename(program), '--json').stdout);
     assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
   }
+  let explainedSources: ReturnType<typeof staticSourceChoices> | undefined;
+  if (selection === '--static-source-explanation') {
+    for (const file of Object.keys(files)) await rename(join(data, file), join(data, file + '.explain-held'));
+    try {
+      const cliExplanation = JSON.parse(native('explain', '--format', 'sql', '--program-file', basename(program),
+        '--explanation-json').stdout);
+      const sdkExplanation = JSON.parse(sdk('explain-source', handoff).stdout);
+      const choices = staticSourceChoices(cliExplanation);
+      assert.deepEqual(choices, staticSourceChoices(sdkExplanation));
+      assert.deepEqual(choices.map(item => item.acquisition), ['whole', 'whole']);
+      assert(choices.every(item => typeof item.reason === 'string'));
+      assert.deepEqual(choices.map(item => item.view?.resource).sort(), ['orders', 'payments']);
+      explainedSources = choices;
+      for (const result of [cliExplanation, sdkExplanation]) assert.equal(result.plan.provider_io, 0);
+      const journal = new DatabaseSync(join(directory, localSqliteFormat.storeLocation.stateDirectory,
+        localSqliteFormat.storeLocation.journalDatabaseFile), {readOnly: true});
+      try {
+        assert.equal(journal.prepare(`SELECT 1 FROM actql_records
+          WHERE namespace IN ('client_runs','client_run_execution_decisions') LIMIT 1`).get(), undefined);
+      } finally {journal.close();}
+      assert.deepEqual(countSourceCredentialJournalEntries(directory), {grants: 0, uses: 0, claims: 0});
+    } finally {
+      for (const file of Object.keys(files)) await rename(join(data, file + '.explain-held'), join(data, file));
+    }
+  }
   const issued = native('new-submission', '--request-id', name);
   const refArgs = ['--submission-ref-file', 'submission.json'];
   await writeFile(join(project, 'submission.json'), issued.stdout, {flag: 'wx'});
@@ -2764,7 +2816,14 @@ async function checkInstalledProjectQuery(
       WHERE namespace = 'client_run_execution_decisions' ORDER BY record_key`);
     const before = decisions.all();
     assert(before.length > 0, name);
-    const acquisitions = expectedSources ? sourceEvidence() : undefined;
+    const acquisitions = expectedSources || explainedSources ? sourceEvidence() : undefined;
+    if (explainedSources && acquisitions) {
+      const contracts = explainedSources.map(value => value.view?.contract_cid).sort();
+      for (const evidence of acquisitions) {
+        assert.deepEqual(evidence.map(value => value.source_contract_cid).sort(), contracts);
+        assert(evidence.every(value => value.completeness === 'complete'));
+      }
+    }
     if (expectedSources && acquisitions) {
       for (const evidence of acquisitions) {
         assert.deepEqual(evidence.map(value => value.source_ref).sort(), [...expectedSources].sort(),
@@ -2785,6 +2844,7 @@ async function checkInstalledProjectQuery(
   if (checkCli) {
     report.push({case: name, layout, runs: originals.map(({runId}) => runId),
       rows: expected.length, physicalStop: 'confirmed', coldAddedStarts: 0,
+      ...(explainedSources ? {explainedSources} : {}),
       ...(expectedSources ? {sourcesPerRun: expectedSources.length} : {})});
   }
 }
@@ -9078,6 +9138,12 @@ try {
   } else if (selection === '--static-source-explanation') {
     await checkLocalSourceRegistrationVisibility();
     await checkProjectModelHttpParity();
+    await checkHttpsSourceReplay();
+    await checkInstalledProjectQuery('csv-static-source-explanation',
+      'SELECT o.id AS oid,p.id AS pid,p.amount FROM local.orders o ' +
+      'LEFT JOIN local.payments p ON o.customer_id=p.customer_id AND o.region=p.region ORDER BY oid,pid',
+      projectCsvJoinRows.map(({oid, pid, amount}) => ({oid, pid, amount})),
+      {local: ['orders', 'payments']}, true);
   } else if (selection === '--file-create-from-model') {
     await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
   } else if (selection === '--signed64-sum') {

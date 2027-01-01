@@ -5,6 +5,7 @@ pub using @query {
   type CheckedSourcePushdown,
   type CheckedOrderedSourceTake,
   type SourceDecisionStop,
+  type SourceQueryPlacement,
   type CompletedPrefix,
   type FilterSelectReceiptIssue,
   type PushdownRequirement,

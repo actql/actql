@@ -374,11 +374,6 @@ test "terminal Content uses the installed original Query occurrence" {
     100000,
     100,
   ).unwrap()
-  let request = @publication_host.prepare_source_free_client_request_identity(
-    prepared,
-    "sha256:" + "a".repeat(64),
-    "query-content-capture",
-  ).unwrap()
   let direct = @publication_host.client_serialization_plan_direct_occurrences(
     component, prepared,
   ).unwrap()
@@ -425,7 +420,6 @@ test "terminal Content uses the installed original Query occurrence" {
       ordinal,
       capacity.requirement,
       None,
-      request,
     ),
   )
   assert_true(
@@ -453,7 +447,6 @@ test "terminal Content uses the installed original Query occurrence" {
       ordinal,
       foreign_requirement,
       None,
-      request,
     ),
   )
   assert_true(

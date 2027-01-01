@@ -212,7 +212,7 @@ async fn check_registered_rest_pages(
     let approval = checked_effect_approval_sources(owner, catalog).unwrap()
     assert_true(approval is ProjectInput)
     let rows = catalog
-      .request_readers(_ => _ => panic())
+      .request_readers(ExecutionSourcePlanning, _ => _ => panic())
       .registered_effect_rows(direct, None, contracts)
       .unwrap()
     guard rows is [(SiteRows(row), ProjectInput)] else {

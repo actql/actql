@@ -1620,7 +1620,7 @@ fn check_recovered_query_before_snapshot(
   if saved_registered {
     assert_true(
       captures.queries.all(capture => {
-        !capture.query_selected && capture.acquisition is None
+        !capture.query_selected() && capture.acquisition is None
       }),
     )
   }

@@ -1535,7 +1535,7 @@ fn combined_source_unit_completed_fixture(
     ).unwrap()
     match route {
       @acquisition.QueryRoute(query) =>
-        @strategy_view.QueryRead(query, assessment)
+        @strategy_view.QueryRead(query, assessment, UnspecifiedQueryPlacement)
       @acquisition.WholeInputRoute(whole) =>
         @strategy_view.OriginalRead(whole, assessment)
     }

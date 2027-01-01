@@ -69,6 +69,14 @@ pub struct RegisteredNativeQueryDecision {
 }
 
 ///|
+/// Borrow the capacity and placement retained by the checked choice.
+pub fn RegisteredNativeQueryDecision::capacity(
+  self : Self,
+) -> @local.ClientInstalledCaptureCapacity {
+  self.capacity
+}
+
+///|
 fn select_registered_native_query(
   target : RegisteredNativeQueryTarget,
   requirement : @planning.QueryRequirement,
@@ -97,10 +105,12 @@ fn select_registered_native_query(
     Err(_) => return Err(Selection)
   }
   guard @physical.configured_capture_capacity(selected) is Some(quote) &&
+    selected.query_placement() is Some(placement) &&
     @local.installed_selected_query_capture_capacity(
       requirement,
       quote.retained_bytes,
       quote.execution_bytes,
+      placement,
     )
     is Some(capacity) else {
     return Err(Selection)
@@ -115,11 +125,7 @@ pub fn RegisteredNativeQueryDecision::bind(
   physical : @source.ResidentSourcePhysical,
   fragment_contract_body : String,
 ) -> Result[
-  (
-    @local.ClientInstalledCaptureCapacity,
-    @source.ResidentPhysicalSourceInput,
-    @source.ResidentSourceConfiguration,
-  ),
+  (@source.ResidentPhysicalSourceInput, @source.ResidentSourceConfiguration),
   RegisteredNativeQueryIssue,
 ] {
   let target = self.target
@@ -144,6 +150,6 @@ pub fn RegisteredNativeQueryDecision::bind(
     self.capacity,
     self.selected,
   )
-  .map(input => (self.capacity, input, source))
+  .map(input => (input, source))
   .map_err(_ => Selection)
 }

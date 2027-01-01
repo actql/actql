@@ -1973,7 +1973,11 @@ async fn original_composed_keyed_consumer(
           )
         })
       } else {
-        requirements.map(requirement => InstalledQueryMaterial(requirement))
+        requirements.map(requirement => {
+          InstalledQueryMaterial(
+            installed_pending_query_capture_capacity(requirement, 0L, 0L).unwrap(),
+          )
+        })
       }
       installed_capture_source_decisions(owner, direct, materials.iter()).unwrap().0
     }

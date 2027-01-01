@@ -52,6 +52,19 @@ pub(all) enum SourceDecisionStop {
 }
 
 ///|
+/// The provider selected for the original Query receipt. Declared-row
+/// acquisitions keep the checked residual; a resident provider also retains
+/// the reason it placed the Query at the Source or the Host.
+pub(all) enum SourceQueryPlacement {
+  UnspecifiedQueryPlacement
+  SelectedQueryWithoutPlacement
+  QueryUsesDeclaredRows
+  QueryAtSource
+  QueryAtHostPreferred
+  QueryAtHostEstimatedFastest
+}
+
+///|
 pub fn CheckedSourcePushdown::matches_owner(
   self : Self,
   owner : @lower.BoundPrepared,

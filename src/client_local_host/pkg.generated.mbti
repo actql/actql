@@ -962,7 +962,7 @@ pub fn installed_sample_journal_read_bytes(String, Int32) -> Int64
 
 pub fn installed_sample_proof_limits(String, String) -> (Int64, Int32, Int32)?
 
-pub fn installed_selected_query_capture_capacity(@query_planning.QueryRequirement, Int64, Int64) -> ClientInstalledCaptureCapacity?
+pub fn installed_selected_query_capture_capacity(@query_planning.QueryRequirement, Int64, Int64, @execution_query.SourceQueryPlacement) -> ClientInstalledCaptureCapacity?
 
 pub fn installed_selected_query_matches(ClientInstalledCaptureCapacity, @query_planning.QueryRequirement) -> Bool
 
@@ -2742,6 +2742,7 @@ pub(all) struct ClientRequestStaticReadOptions {
   model_content_policy_wire : String?
   infers : Array[@run_publication_host.ClientInferPlanGraph]
   debug_entry_installed : Bool
+  sources : ClientStaticSourcePlanning
 }
 
 pub(all) struct ClientRequestStructuralRefusal {
@@ -2828,6 +2829,11 @@ pub(all) enum ClientSourceCaptureIssue {
   Original(@client_row_source_host.RowOriginalCaptureIssue)
 }
 
+pub(all) struct ClientStaticModelSourcePlanner {
+  requirement : (@program_check.SourceExecutionSubject, @execution_query.QuerySourceEvidenceFacts) -> ModelSourceRequirement?
+  select : (@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ArrayView[@sourceview_resolution.SourceAcquisitionRoute], @query_planning.QueryEvidenceContracts?) -> Result[ClientInstalledCapturePlanSources, ClientInstalledManagedRunIssue]
+}
+
 #derive(Eq)
 pub(all) struct ClientStaticPlanCarrierMeasurementLayout {
   execution_cost : Int64
@@ -2857,6 +2863,18 @@ pub(all) struct ClientStaticPlanProjectionLayout {
   reference_array_slots : Int64
   map_bucket_slots : Int64
   scalar_array_items : Int64
+}
+
+pub(all) struct ClientStaticSourcePlanner {
+  protocols : (String, String)?
+  pure : (@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ArrayView[@sourceview_resolution.SourceAcquisitionRoute], @query_planning.QueryEvidenceContracts?) -> Result[ClientInstalledCapturePlanSources, ClientInstalledManagedRunIssue]
+  model : (@run_publication_host.PreparedClientProgram) -> ClientStaticModelSourcePlanner?
+  effect : (@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientDirectAcquisitionOccurrences) -> Result[(Array[ClientInstalledEffectSourceInput], Array[Int64], ClientInstalledSequenceContracts), ClientInstalledManagedRunIssue]
+}
+
+pub(all) enum ClientStaticSourcePlanning {
+  StaticSourcesUnavailable
+  StaticInstalledSources(ClientStaticSourcePlanner)
 }
 
 pub(all) struct ClientTerminalModelContentPorts {
@@ -3946,6 +3964,8 @@ pub type ClientInstalledCaptureInventory = (ClientInstalledCapturePlanSources, A
 pub type ClientInstalledCapturePlanInvocation = (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)
 
 pub type ClientInstalledCaptureRun = (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)
+
+pub type ClientStaticPureSourcePlanner = (@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, ArrayView[@sourceview_resolution.SourceAcquisitionRoute], @query_planning.QueryEvidenceContracts?) -> Result[ClientInstalledCapturePlanSources, ClientInstalledManagedRunIssue]
 
 pub type InstalledHttpAsyncQueryRecord = (InstalledHttpAsyncQueryObservation) -> Bool
 

@@ -453,7 +453,7 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
         inputs.push({
           occurrence,
           original,
-          read_plan: QueryRead(query, assessment),
+          read_plan: QueryRead(query, assessment, UnspecifiedQueryPlacement),
         })
       }
       @checked.KeyedRequest(binding) => {
@@ -519,11 +519,19 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
   assert_eq(primary.direct_read_index(), Some(0))
   assert_eq(decisions.at(lookup).unwrap().direct_read_index(), None)
   assert_eq(late.direct_read_index(), Some(1))
+  let lookup_decision = decisions.at(lookup).unwrap()
+  assert_eq(
+    decisions
+    .for_subject(@checked.source_execution_subject(lookup_decision.original))
+    .bind(static_source_decision_fields),
+    Some(("lookup", Some("lookup_boundary"))),
+  )
   assert_true(physical_equal(bound.direct_source_decision(0).unwrap(), primary))
   assert_true(physical_equal(bound.direct_source_decision(1).unwrap(), late))
   assert_true(bound.direct_source_decision(2) is Err(ForeignDirectSourceReads))
   assert_true(bound.direct_source_decision(-1) is Err(ForeignDirectSourceReads))
   let subject = @checked.source_execution_subject(primary.original)
+  assert_true(physical_equal(decisions.for_subject(subject).unwrap(), primary))
   let requests = @context.program_identity_stage_requests(
     subject.owner,
     subject.stage,
@@ -711,7 +719,7 @@ test "Direct input routes keep each receiving port distinct from query completio
         selections.push({
           occurrence: index,
           original,
-          read_plan: QueryRead(capture, query_assessment),
+          read_plan: QueryRead(capture, query_assessment, QueryAtHostPreferred),
         })
       }
       if physical_equal(original, direct.checks[whole]) {
@@ -761,6 +769,73 @@ test "Direct input routes keep each receiving port distinct from query completio
       assert_true(decisions.receiving(2) is None)
       let query_plan = decisions.at(query).unwrap()
       let whole_plan = decisions.at(whole).unwrap()
+      assert_eq(
+        static_source_decision_fields(query_plan),
+        Some(("query", Some("host_preferred"))),
+      )
+      assert_eq(
+        static_source_decision_fields(whole_plan),
+        Some(("whole", Some("implementation_unavailable"))),
+      )
+      if physical_equal(input_order, selections) {
+        let compilation = issue_prepared_client_task_compilation(
+          prepared,
+          run_materials_manifests(),
+          run_materials_limits().sequence,
+          1000,
+          1000,
+          65536,
+          8192,
+          64,
+        ).unwrap()
+        let (explanation, _) = capture_client_static_pure_explanation_original(
+          prepared,
+          Tasks(compilation),
+          65536,
+          8192,
+          64,
+          InspectInstalled,
+        ).unwrap()
+        let writer = @encode.writer(65536, 8192, 64)
+        write_client_static_pure_explanation_context(
+          explanation,
+          ProjectCheckedAcquisitions(bound),
+          writer,
+          10000,
+        ).unwrap()
+        guard @json.parse(@encode.finish(writer)) is Object(context) &&
+          context.get("items") is Some(Array(items)) else {
+          fail("expected the preserved Context envelope")
+        }
+        let acquisitions = items.filter_map(item => {
+          guard item is Object(fields) &&
+            fields.get("kind") is Some(String("source")) else {
+            return None
+          }
+          Some(
+            (
+              fields.get("acquisition_method"),
+              fields.get("not_delegated_reason"),
+            ),
+          )
+        })
+        let query_fields = (
+          Some(Json::string("query")),
+          Some(Json::string("host_preferred")),
+        )
+        let whole_fields = (
+          Some(Json::string("whole")),
+          Some(Json::string("implementation_unavailable")),
+        )
+        assert_eq(
+          acquisitions,
+          if query == 0 {
+            [query_fields, whole_fields]
+          } else {
+            [whole_fields, query_fields]
+          },
+        )
+      }
       assert_true(physical_equal(query_plan.original, direct.checks[query]))
       assert_true(physical_equal(whole_plan.original, direct.checks[whole]))
       assert_true(query_plan.matches_query_read(capture))
@@ -846,7 +921,7 @@ test "Direct input routes keep each receiving port distinct from query completio
     )
     let query_selection = selections
       .iter()
-      .find_first(entry => entry.read_plan is QueryRead(_, _))
+      .find_first(entry => entry.read_plan is QueryRead(_, _, _))
       .unwrap()
     let duplicates = [query_selection, query_selection]
     assert_true(
@@ -1111,7 +1186,7 @@ test "the source plan refuses a Lookup that needs an earlier Lookup output" {
   assert_true(
     bind_client_source_decisions(
       direct,
-      [QueryRead(query, assessment)],
+      [QueryRead(query, assessment, UnspecifiedQueryPlacement)],
       1000000,
     )
     is Err(UnsupportedLookupDependency(2)),
@@ -1221,7 +1296,7 @@ test "fused and split Units retain unused Source declarations without receiving 
     ).unwrap()
     let (bound, _) = bind_client_source_decisions(
       direct,
-      [QueryRead(query, pushdown)],
+      [QueryRead(query, pushdown, UnspecifiedQueryPlacement)],
       1000000,
     ).unwrap()
     let decisions = bound.bound_source_decisions().unwrap()

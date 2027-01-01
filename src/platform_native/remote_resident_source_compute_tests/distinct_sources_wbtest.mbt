@@ -155,6 +155,7 @@ async fn check_resident_distinct_sources(
       requirement,
       quote.retained_bytes,
       quote.execution_bytes,
+      choice.query_placement().unwrap(),
     ).unwrap()
     let physical = @resident.prepare_resident_catalog_query(
       task, source, requirement, capacity, choice,

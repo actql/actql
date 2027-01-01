@@ -96,6 +96,7 @@ pub fn seal_client_static_pure_explanation_facts(
 ///|
 pub fn write_client_static_pure_explanation_context(
   original : ClientStaticPureExplanationOriginal,
+  source_details : ClientExplanationSourceDetails,
   writer : @encode.Writer,
   max_work : Int32,
 ) -> Result[Unit, ClientStaticExplanationSourceIssue] {
@@ -105,6 +106,7 @@ pub fn write_client_static_pure_explanation_context(
     original.plan,
     original.infers,
     None,
+    source_details,
     writer,
     max_work,
   )

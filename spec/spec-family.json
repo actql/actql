@@ -2030,7 +2030,7 @@
         {
           "path": "spec/contracts/actql-interactive-run-control.json",
           "pointer": "",
-          "cid": "sha256:2b2cdaf9e78a2b5c7fe4294f3132d5dfd96f2df6d4d9056d46f6b22d293f3495",
+          "cid": "sha256:135c0d1d062d46530128b0e955990935d11e9ad076399aa2ecd00c5edc8afa6d",
           "version": "actql-interactive-run-control-registry/0.1"
         },
         {
@@ -2108,7 +2108,7 @@
         {
           "path": "spec/contracts/actql-interactive-run-control.json",
           "pointer": "/schemas/explanation_context",
-          "cid": "sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f",
+          "cid": "sha256:2d47c6cd6eb54d5cd7e07ac2ebe58a0ca98f472b07802409dcd351cbdf13383c",
           "version": "actql-interactive-run-control-registry/0.1"
         },
         {

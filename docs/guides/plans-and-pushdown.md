@@ -121,6 +121,14 @@ structural Explanation on an installed Native Local Host, use
 `actql explain <program> --explanation-json` instead of `--json`. It returns
 `actql-static-explanation/0.1`, which contains a compiler Plan and
 structural Explanation Facts, not observed rows or actual provider work.
+When the original checked Plan has selected an acquisition, each Source
+item reports its `acquisition_method` (`query`, `whole`, `lookup`, or
+`ordered_candidate`)
+and `not_delegated_reason`. An exact Query delegated to the Source has a
+`null` reason. When the planner selects a broad scan and evaluates the
+Query on the Host, it reports `host_preferred` or `estimated_fastest` from
+that choice. A Source without an original bound decision omits both
+fields. These fields describe the plan before execution.
 For `SERIALIZE`, the Logical Map and Explanation Facts retain the checked
 operation tag `serialize` and its original input and output ports. Use a
 consumer from the same release to read this explanation. Older consumers

@@ -92,13 +92,13 @@ export function explanationFactSchemas({logicalOperators, effectDeclaration, res
       reason: choice('not_installed', 'unsupported', 'fixed_registration', 'site_not_allowed')}),
   ]};
   const pushdownStep = {step_id: cid, operation: choice('projection', 'filter', 'order_by', 'limit')};
+  const residualReasons = ['operation_undeclared', 'implementation_unavailable', 'column_capability_unknown',
+    'column_capability_unsupported', 'operator_capability_unknown', 'operator_capability_unsupported',
+    'semantic_mismatch', 'earlier_residual'];
   schemas.source_pushdown_step = {oneOf: [
     object({...pushdownStep, decision: {const: 'exact'}}),
     object({...pushdownStep, decision: {const: 'prefilter'}, reason: {const: 'host_rechecks'}}),
-    object({...pushdownStep, decision: {const: 'residual'}, reason: choice(
-      'operation_undeclared', 'implementation_unavailable', 'column_capability_unknown',
-      'column_capability_unsupported', 'operator_capability_unknown', 'operator_capability_unsupported',
-      'semantic_mismatch', 'earlier_residual')}),
+    object({...pushdownStep, decision: {const: 'residual'}, reason: choice(...residualReasons)}),
   ]};
   const pushdown = list(ref('source_pushdown_step'));
   schemas.run_execution_attempt = object({
@@ -152,10 +152,19 @@ export function explanationFactSchemas({logicalOperators, effectDeclaration, res
       source_view: object({catalog_cid: cid, connector: text, contract_cid: cid,
         resource: text, selection: choice('explicit', 'sole_view'), view: text}),
       request_kind: choice('direct', 'keyed'), link_state: choice('linked', 'not_projected'),
-      consuming_ports: list(consumer)}),
+      consuming_ports: list(consumer),
+      acquisition_method: choice('query', 'whole', 'lookup', 'ordered_candidate'),
+      not_delegated_reason: {oneOf: [{type: 'null'}, choice(
+        'shared_input', 'host_operation', 'host_rechecks', 'lookup_boundary', 'host_preferred', 'estimated_fastest',
+        ...residualReasons,
+      )]},
+    }, ['acquisition_method', 'not_delegated_reason']),
       allOf: [{if: {type: 'object', properties: {link_state: {const: 'linked'}}, required: ['link_state']},
         then: {type: 'object', properties: {consuming_ports: {...list(consumer), minItems: 1}}},
-        else: {type: 'object', properties: {consuming_ports: {...list(consumer), maxItems: 0}}}}]},
+        else: {type: 'object', properties: {consuming_ports: {...list(consumer), maxItems: 0}}}},
+      {if: {type: 'object', required: ['acquisition_method']},
+        then: {type: 'object', required: ['not_delegated_reason']},
+        else: {type: 'object', not: {type: 'object', required: ['not_delegated_reason']}}}]},
     object({kind: {const: 'model_task'}, task_id: text, task_version: text, contract_cid: cid,
       dispatch_unit: {const: 'input_row'}, producer,
       input_bindings: list(object({role: text, binding: modelBinding, type: ref('explanation_type')})),

@@ -116,6 +116,27 @@ fn[I] reserve_request_source_routes(
   guard installed_source_request_matches(prepared, request) else {
     raise Preparation(ForeignOriginal)
   }
+  select_funded_request_source_routes(
+    owner, input, prepared, requirement_for, phase,
+  )
+}
+
+///|
+// A caller already in Selecting can borrow a checked route before any
+// reader is attached. The caller still owns the Request and its reservation.
+fn[I] select_funded_request_source_routes(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  prepared : @publication_host.PreparedClientProgram,
+  requirement_for : ((
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> ModelSourceRequirement?)?,
+  phase : ClientRequestPreparationPhase,
+) -> (
+  @publication_host.ClientDirectAcquisitionOccurrences,
+  Array[@sourceviews.SourceAcquisitionRoute],
+) raise ClientRequestProgramPlanIssue {
   let graph = @publication_host.prepared_client_graph(prepared)
   // Complete-input occurrences need not form a captured prefix or own
   // distinct compute tasks. The existing selector visits every checked Source

@@ -5123,6 +5123,41 @@
                       }
                     },
                     "minItems": 0
+                  },
+                  "acquisition_method": {
+                    "type": "string",
+                    "enum": [
+                      "query",
+                      "whole",
+                      "lookup",
+                      "ordered_candidate"
+                    ]
+                  },
+                  "not_delegated_reason": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "shared_input",
+                          "host_operation",
+                          "host_rechecks",
+                          "lookup_boundary",
+                          "host_preferred",
+                          "estimated_fastest",
+                          "operation_undeclared",
+                          "implementation_unavailable",
+                          "column_capability_unknown",
+                          "column_capability_unsupported",
+                          "operator_capability_unknown",
+                          "operator_capability_unsupported",
+                          "semantic_mismatch",
+                          "earlier_residual"
+                        ]
+                      }
+                    ]
                   }
                 },
                 "allOf": [
@@ -5191,6 +5226,29 @@
                           "minItems": 0,
                           "maxItems": 0
                         }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "type": "object",
+                      "required": [
+                        "acquisition_method"
+                      ]
+                    },
+                    "then": {
+                      "type": "object",
+                      "required": [
+                        "not_delegated_reason"
+                      ]
+                    },
+                    "else": {
+                      "type": "object",
+                      "not": {
+                        "type": "object",
+                        "required": [
+                          "not_delegated_reason"
+                        ]
                       }
                     }
                   }
@@ -6305,7 +6363,7 @@
     "source_pushdown_step": "sha256:e190938f647457836caa744f91d3106edaf74f22e2b1d4ca09efae71715f18c6",
     "run_execution_attempt": "sha256:bb6c0f57cbabdd880a869704b43f4008a0724a049271904e6e352c921a70ca7b",
     "run_explanation_view": "sha256:f135769e27d706667b727dbb460524cda7165b1c168c5ccd0f0ded8b71b07aba",
-    "explanation_context": "sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f",
+    "explanation_context": "sha256:2d47c6cd6eb54d5cd7e07ac2ebe58a0ca98f472b07802409dcd351cbdf13383c",
     "static_explanation_view": "sha256:4ef5925b41f5d0989fb3b1d45f8b6c8169118a874578fefa6a2b7e12c5a7f169",
     "run_explanation_context_view": "sha256:3cec5b8c56eea51ad6f570a730a7921725b1d98247c7c34b8792b5dc57e3959d",
     "sample_source_generation": "sha256:b5603e21c94f2aceacb6b2ca74783379e0cdbce58b3ae1ca36a62cd5c0e5dbb8",
@@ -6440,5 +6498,5 @@
     "observation": "non_atomic_owner_local",
     "schema_registration": "does_not_advertise_runtime_capabilities"
   },
-  "registry_cid": "sha256:d127f815011a45b4c03ba3ecbbadb5eb56c2b2f54c86445fe156e0fc4034e73b"
+  "registry_cid": "sha256:0c506da97e1b9f7a28c4e386721e85555619f236a34b50d3bcb14554f48aefb7"
 }

@@ -278,6 +278,132 @@ fn[I, T] with_request_static_pure_view(
 }
 
 ///|
+fn[I] plan_request_static_pure_sources(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  prepared : @publication_host.PreparedClientProgram,
+  planner : ClientStaticSourcePlanner,
+  phase : ClientRequestPreparationPhase,
+) -> Result[@strategy.CheckedDAG, ClientRequestStaticContextIssue] {
+  let original = @publication_host.prepared_client_graph(prepared)
+  defer (if owner.phase == Selecting { owner.program_domain_quote = None })
+  let captures = @strategy.graph_captured_prefix(original)
+  guard installed_direct_occurrences_layout(captures) is Some((r, e)) &&
+    @execution.checked_preparation_add_product(
+      r, request_whole_source_initial_quotation_bytes, 1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(
+      e, request_whole_source_initial_quotation_bytes, 1L,
+    )
+    is Some(execution) else {
+    return Err(Preparation(Policy))
+  }
+  let inventory = try {
+    reserve_request_domain_graph_construction(
+      owner,
+      input,
+      prepared,
+      execution,
+      retained_bytes=retained,
+    )
+    let model = if phase == ModelPlanReserved {
+      (planner.model)(prepared)
+    } else {
+      None
+    }
+    if phase == ModelPlanReserved && model is None {
+      return Ok(original)
+    }
+    let (direct, routes) = select_funded_request_source_routes(
+      owner,
+      input,
+      prepared,
+      model.map(selected => selected.requirement),
+      if phase == ModelPlanReserved {
+        ModelPlanReserved
+      } else {
+        ProgramPlanReserved
+      },
+    )
+    reserve_request_selected_whole_source_inputs(
+      owner,
+      input,
+      routes,
+      Selecting,
+    )
+    let protocols = if routes.any(route => route is @sourceviews.QueryRoute(_)) {
+      guard planner.protocols is Some((query, evidence)) else {
+        return Ok(original)
+      }
+      let (admitted, _) = admit_request_query_acquisition_contracts_for_original(
+        owner,
+        input,
+        prepared,
+        direct,
+        routes[:],
+        query,
+        evidence,
+      )
+      Some(admitted)
+    } else {
+      None
+    }
+    Ok(
+      (
+        direct,
+        routes,
+        protocols,
+        model.map(selected => selected.select).unwrap_or(planner.pure),
+      ),
+    )
+  } catch {
+    issue => Err(issue)
+  }
+  let (direct, routes, protocols, select) = match inventory {
+    Ok(value) => value
+    Err(Preparation(issue)) => return Err(Preparation(issue))
+    Err(_) => return Ok(original)
+  }
+  let selected = match select(prepared, direct, routes[:], protocols) {
+    Ok(value) => value
+    Err(ForeignOriginal) => return Err(Preparation(ForeignOriginal))
+    Err(InsufficientCapacity) => return Err(Preparation(Policy))
+    Err(_) => return Ok(original)
+  }
+  let plan = match
+    plan_installed_pure_source_inventory(
+      prepared,
+      direct,
+      selected.queries,
+      selected.whole,
+      None,
+    ) {
+    Ok(value) => value
+    Err(ForeignOriginal) => return Err(Preparation(ForeignOriginal))
+    Err(InsufficientCapacity) => return Err(Preparation(Policy))
+    Err(_) => return Ok(original)
+  }
+  let (retained, execution) = plan.extent()
+  reserve_request_domain_graph_construction(
+    owner,
+    input,
+    prepared,
+    execution,
+    retained_bytes=retained,
+  ) catch {
+    Preparation(issue) => return Err(Preparation(issue))
+    _ => return Err(Preparation(Policy))
+  }
+  match plan.bind().map_err(installed_source_decision_issue) {
+    Ok(graph) => Ok(graph)
+    Err(ForeignOriginal) => Err(Preparation(ForeignOriginal))
+    Err(InsufficientCapacity) => Err(Preparation(Policy))
+    Err(_) => Ok(original)
+  }
+}
+
+///|
 fn[I] project_request_static_pure(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -290,6 +416,7 @@ fn[I] project_request_static_pure(
   let limits = (65536, nodes, depth)
   let max_work = options.max_work
   let infers = options.infers
+  let original_phase = owner.phase
   guard owner.program_data is Some(data) else {
     return Err(Preparation(WrongPhase))
   }
@@ -406,6 +533,19 @@ fn[I] project_request_static_pure(
           debug_entry~,
         ).map_err(_ => Preparation(Policy))
       StaticExplanation(inspection, language) => {
+        let acquisitions = if options.sources
+          is StaticInstalledSources(selected) &&
+          @publication_host.prepared_client_has_checked_sources(prepared) {
+          match
+            plan_request_static_pure_sources(
+              owner, input, prepared, selected, original_phase,
+            ) {
+            Ok(bound) => bound
+            Err(issue) => return Err(issue)
+          }
+        } else {
+          graph
+        }
         // Plan emission has its own writer reservation. Account for its
         // coexisting typed validation, Map and opaque projection record.
         guard explanation_read_codec_cost("plan_view", bytes, nodes, depth)
@@ -452,6 +592,7 @@ fn[I] project_request_static_pure(
             capacity,
             input,
             PureProjection(original),
+            acquisitions,
             plan,
             current,
             bounded,

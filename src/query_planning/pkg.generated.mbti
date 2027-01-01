@@ -429,4 +429,6 @@ pub using @execution_query {type SourcePushdownCapability}
 
 pub using @execution_query {type SourcePushdownLimits}
 
+pub using @execution_query {type SourceQueryPlacement}
+
 // Traits

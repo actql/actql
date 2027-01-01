@@ -20324,6 +20324,41 @@ const schemas = {
                                         }
                                     },
                                     "minItems": 0
+                                },
+                                "acquisition_method": {
+                                    "type": "string",
+                                    "enum": [
+                                        "query",
+                                        "whole",
+                                        "lookup",
+                                        "ordered_candidate"
+                                    ]
+                                },
+                                "not_delegated_reason": {
+                                    "oneOf": [
+                                        {
+                                            "type": "null"
+                                        },
+                                        {
+                                            "type": "string",
+                                            "enum": [
+                                                "shared_input",
+                                                "host_operation",
+                                                "host_rechecks",
+                                                "lookup_boundary",
+                                                "host_preferred",
+                                                "estimated_fastest",
+                                                "operation_undeclared",
+                                                "implementation_unavailable",
+                                                "column_capability_unknown",
+                                                "column_capability_unsupported",
+                                                "operator_capability_unknown",
+                                                "operator_capability_unsupported",
+                                                "semantic_mismatch",
+                                                "earlier_residual"
+                                            ]
+                                        }
+                                    ]
                                 }
                             },
                             "allOf": [
@@ -20392,6 +20427,29 @@ const schemas = {
                                                 "minItems": 0,
                                                 "maxItems": 0
                                             }
+                                        }
+                                    }
+                                },
+                                {
+                                    "if": {
+                                        "type": "object",
+                                        "required": [
+                                            "acquisition_method"
+                                        ]
+                                    },
+                                    "then": {
+                                        "type": "object",
+                                        "required": [
+                                            "not_delegated_reason"
+                                        ]
+                                    },
+                                    "else": {
+                                        "type": "object",
+                                        "not": {
+                                            "type": "object",
+                                            "required": [
+                                                "not_delegated_reason"
+                                            ]
                                         }
                                     }
                                 }
@@ -23526,6 +23584,41 @@ const schemas = {
                                                 }
                                             },
                                             "minItems": 0
+                                        },
+                                        "acquisition_method": {
+                                            "type": "string",
+                                            "enum": [
+                                                "query",
+                                                "whole",
+                                                "lookup",
+                                                "ordered_candidate"
+                                            ]
+                                        },
+                                        "not_delegated_reason": {
+                                            "oneOf": [
+                                                {
+                                                    "type": "null"
+                                                },
+                                                {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "shared_input",
+                                                        "host_operation",
+                                                        "host_rechecks",
+                                                        "lookup_boundary",
+                                                        "host_preferred",
+                                                        "estimated_fastest",
+                                                        "operation_undeclared",
+                                                        "implementation_unavailable",
+                                                        "column_capability_unknown",
+                                                        "column_capability_unsupported",
+                                                        "operator_capability_unknown",
+                                                        "operator_capability_unsupported",
+                                                        "semantic_mismatch",
+                                                        "earlier_residual"
+                                                    ]
+                                                }
+                                            ]
                                         }
                                     },
                                     "allOf": [
@@ -23594,6 +23687,29 @@ const schemas = {
                                                         "minItems": 0,
                                                         "maxItems": 0
                                                     }
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "if": {
+                                                "type": "object",
+                                                "required": [
+                                                    "acquisition_method"
+                                                ]
+                                            },
+                                            "then": {
+                                                "type": "object",
+                                                "required": [
+                                                    "not_delegated_reason"
+                                                ]
+                                            },
+                                            "else": {
+                                                "type": "object",
+                                                "not": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "not_delegated_reason"
+                                                    ]
                                                 }
                                             }
                                         }
@@ -25979,6 +26095,41 @@ const schemas = {
                                                                         }
                                                                     },
                                                                     "minItems": 0
+                                                                },
+                                                                "acquisition_method": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "query",
+                                                                        "whole",
+                                                                        "lookup",
+                                                                        "ordered_candidate"
+                                                                    ]
+                                                                },
+                                                                "not_delegated_reason": {
+                                                                    "oneOf": [
+                                                                        {
+                                                                            "type": "null"
+                                                                        },
+                                                                        {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "shared_input",
+                                                                                "host_operation",
+                                                                                "host_rechecks",
+                                                                                "lookup_boundary",
+                                                                                "host_preferred",
+                                                                                "estimated_fastest",
+                                                                                "operation_undeclared",
+                                                                                "implementation_unavailable",
+                                                                                "column_capability_unknown",
+                                                                                "column_capability_unsupported",
+                                                                                "operator_capability_unknown",
+                                                                                "operator_capability_unsupported",
+                                                                                "semantic_mismatch",
+                                                                                "earlier_residual"
+                                                                            ]
+                                                                        }
+                                                                    ]
                                                                 }
                                                             },
                                                             "allOf": [
@@ -26047,6 +26198,29 @@ const schemas = {
                                                                                 "minItems": 0,
                                                                                 "maxItems": 0
                                                                             }
+                                                                        }
+                                                                    }
+                                                                },
+                                                                {
+                                                                    "if": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                            "acquisition_method"
+                                                                        ]
+                                                                    },
+                                                                    "then": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                            "not_delegated_reason"
+                                                                        ]
+                                                                    },
+                                                                    "else": {
+                                                                        "type": "object",
+                                                                        "not": {
+                                                                            "type": "object",
+                                                                            "required": [
+                                                                                "not_delegated_reason"
+                                                                            ]
                                                                         }
                                                                     }
                                                                 }
@@ -26776,7 +26950,7 @@ const schemas = {
         }
     }
 };
-export const interactiveControlRegistryCid = "sha256:d127f815011a45b4c03ba3ecbbadb5eb56c2b2f54c86445fe156e0fc4034e73b";
+export const interactiveControlRegistryCid = "sha256:0c506da97e1b9f7a28c4e386721e85555619f236a34b50d3bcb14554f48aefb7";
 export const interactiveControlErrors = Object.freeze(["RunControlCapabilityRequired", "RunStateVersionUnsupported", "RunNotPaused", "CheckpointPending", "ControlRevisionConflict", "ControlOperationConflict", "ControlRevisionExhausted", "BreakpointUnresolved", "BreakpointAmbiguous", "BreakpointPlanMismatch", "BreakpointUnsupported", "BoundaryUnsupported", "InitialPauseUnsupported", "InspectionRetentionUnsupported", "SampleCaptureRequiredFailed", "GuardExceeded", "GuardUnavailable", "InvalidCostAmount", "ExecutionProfileConflict", "CLIOptionConflict", "InteractiveTTYRequired"]);
 const valid = structuralWireValidator({ schemas, extended: true });
 export function validWireControlQuantityShape(value) {

@@ -30,7 +30,7 @@ struct ClientInstalledManagedCapturePlan {
 /// The material differs by how it was admitted, but its Source owner, route
 /// assessment and delivery are all checked once against the same graph.
 priv enum InstalledSourceReadMaterial {
-  InstalledQueryMaterial(@planning.QueryRequirement)
+  InstalledQueryMaterial(ClientInstalledCaptureCapacity)
   InstalledWholeMaterial(
     Int32,
     @sourceviews.SourceAcquisition,
@@ -40,12 +40,12 @@ priv enum InstalledSourceReadMaterial {
 }
 
 ///|
-fn installed_capture_source_decisions(
+fn plan_installed_capture_source_decisions(
   owner : ClientLocalSequenceOwner,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
   materials : Iter[InstalledSourceReadMaterial],
 ) -> Result[
-  (@strategy.CheckedDAG, (Int64, Int64)),
+  @publication_host.ClientPlannedSourceDecisions,
   ClientInstalledManagedRunIssue,
 ] {
   guard installed_direct_occurrences_match_owner(direct, owner) else {
@@ -54,8 +54,9 @@ fn installed_capture_source_decisions(
   let graph = installed_managed_owner_graph(owner)
   let reads : Array[@graph.PlannedSourceRead] = []
   for material in materials {
-    let (route, task_owner, limits, capability) = match material {
-      InstalledQueryMaterial(requirement) => {
+    let (route, task_owner, limits, capability, placement) = match material {
+      InstalledQueryMaterial(capture) => {
+        let requirement = capture.requirement
         let sequence = @planning.query_material_owner(
           @planning.query_requirement_material(requirement),
         )
@@ -71,6 +72,7 @@ fn installed_capture_source_decisions(
             expression: original.expressions,
           },
           None,
+          capture.query_placement,
         )
       }
       InstalledWholeMaterial(stage, source, limits, reader) => {
@@ -93,6 +95,7 @@ fn installed_capture_source_decisions(
               )
             WholeRows => None
           },
+          UnspecifiedQueryPlacement,
         )
       }
     }
@@ -106,24 +109,30 @@ fn installed_capture_source_decisions(
     }
     reads.push(
       match route {
-        @sourceviews.QueryRoute(query) => @graph.QueryRead(query, assessment)
+        @sourceviews.QueryRoute(query) =>
+          @graph.QueryRead(query, assessment, placement)
         @sourceviews.WholeInputRoute(source) =>
           @graph.OriginalRead(source, assessment)
       },
     )
   }
-  @publication_host.bind_client_source_decisions(
+  @publication_host.plan_client_source_decisions(
     direct,
     reads[:],
     installed_local_query_material_limits().max_work,
-  ).map_err(issue => {
-    match issue {
-      SourceDecisionWorkLimit | SourceDecisionInvalidLimits =>
-        InsufficientCapacity
-      ForeignDirectSourceReads | MissingSourceDecision(_) => ForeignOriginal
-      _ => Unsupported
-    }
-  })
+  ).map_err(installed_source_decision_issue)
+}
+
+///|
+fn installed_source_decision_issue(
+  issue : @graph.SourceDecisionIssue,
+) -> ClientInstalledManagedRunIssue {
+  match issue {
+    SourceDecisionWorkLimit | SourceDecisionInvalidLimits =>
+      InsufficientCapacity
+    ForeignDirectSourceReads | MissingSourceDecision(_) => ForeignOriginal
+    _ => Unsupported
+  }
 }
 
 ///|
@@ -195,52 +204,23 @@ pub fn prepare_installed_managed_capture_plan(
 }
 
 ///|
-fn prepare_installed_managed_capture_plan_owned(
+/// Validate the same selected reader inventory for its original graph. The
+/// optional retained clock and its request are one loan. Checking a plan
+/// without a retained clock cannot use a clock from a Run.
+fn plan_installed_pure_source_inventory(
   prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
   captures : Array[ClientInstalledCaptureCapacity],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  models : ClientInstalledModelShape,
-  source_capacities : Array[(Int64, Int64)],
-  retained_output~ : Bool,
-  prepare_providers~ : PrepareInstalledSequenceProviders,
-  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
-  content~ : ClientInstalledContentShape,
-  direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
-  whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
-  compute_engine~ : @connector.CapabilityDescription? = None,
-) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
-  let identity = @publication_host.prepared_client_identity(prepared)
-  if identity.program_definition_cid !=
-    @publication_host.client_request_program_cid(request) ||
-    identity.parameter_values_cid !=
-    @publication_host.client_request_parameters_cid(request) {
-    return Err(ForeignOriginal)
-  }
-  let graph = @publication_host.prepared_client_graph(prepared)
-  let whole = !whole_sources.is_empty()
+  whole_sources : Array[ClientInstalledWholeSourceCapacity],
+  query_time : (
+    @publication_host.ClientQueryTimePreparation,
+    @publication_host.ClientRequestIdentity,
+  )?,
+) -> Result[
+  @publication_host.ClientPlannedSourceDecisions,
+  ClientInstalledManagedRunIssue,
+] {
   let count = whole_sources.length() + captures.length()
-  if !installed_managed_owner_shape_supported(Pure(prepared), models, content) ||
-    count < 1 ||
-    (!whole && captures.length() != @strategy.graph_captured_prefix(graph)) ||
-    source_capacities.length() != count ||
-    transport_bytes.length() != count ||
-    transport_execution_bytes.length() != count {
-    return Err(Unsupported)
-  }
-  let direct = match direct_occurrences {
-    Some(value) => value
-    None =>
-      match installed_direct_occurrences_owned(Pure(prepared)) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-  }
   if !installed_direct_occurrences_match_owner(direct, Pure(prepared)) ||
     @publication_host.client_direct_acquisition_occurrence_count(direct) !=
     count {
@@ -297,11 +277,10 @@ fn prepare_installed_managed_capture_plan_owned(
         input,
         original.requirement,
         query_time,
-        request,
       ) {
       return Err(ForeignOriginal)
     }
-    materials.push(InstalledQueryMaterial(original.requirement))
+    materials.push(InstalledQueryMaterial(original))
     if original.original_input {
       guard original.acquisition is Some(acquisition) &&
         physical_equal(
@@ -321,11 +300,77 @@ fn prepare_installed_managed_capture_plan_owned(
   if query_index != captures.length() {
     return Err(ForeignOriginal)
   }
-  let (physical_graph, (source_retained, source_execution)) = match
-    installed_capture_source_decisions(Pure(prepared), direct, materials.iter()) {
+  plan_installed_capture_source_decisions(
+    Pure(prepared),
+    direct,
+    materials.iter(),
+  )
+}
+
+///|
+fn prepare_installed_managed_capture_plan_owned(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  captures : Array[ClientInstalledCaptureCapacity],
+  transport_bytes : Array[Int64],
+  transport_execution_bytes : Array[Int64],
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  models : ClientInstalledModelShape,
+  source_capacities : Array[(Int64, Int64)],
+  retained_output~ : Bool,
+  prepare_providers~ : PrepareInstalledSequenceProviders,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  content~ : ClientInstalledContentShape,
+  direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
+  whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  compute_engine~ : @connector.CapabilityDescription? = None,
+) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
+  let identity = @publication_host.prepared_client_identity(prepared)
+  if identity.program_definition_cid !=
+    @publication_host.client_request_program_cid(request) ||
+    identity.parameter_values_cid !=
+    @publication_host.client_request_parameters_cid(request) {
+    return Err(ForeignOriginal)
+  }
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let whole = !whole_sources.is_empty()
+  let count = whole_sources.length() + captures.length()
+  if !installed_managed_owner_shape_supported(Pure(prepared), models, content) ||
+    count < 1 ||
+    (!whole && captures.length() != @strategy.graph_captured_prefix(graph)) ||
+    source_capacities.length() != count ||
+    transport_bytes.length() != count ||
+    transport_execution_bytes.length() != count {
+    return Err(Unsupported)
+  }
+  let direct = match direct_occurrences {
+    Some(value) => value
+    None =>
+      match installed_direct_occurrences_owned(Pure(prepared)) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+  }
+  let selected = match
+    plan_installed_pure_source_inventory(
+      prepared,
+      direct,
+      captures,
+      whole_sources,
+      query_time.map(original => (original, request)),
+    ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
+  let physical_graph = match
+    selected.bind().map_err(installed_source_decision_issue) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  let (source_retained, source_execution) = selected.extent()
   let rows = installed_capture_rows(
     prepared, physical_graph, captures, whole_sources,
   )
@@ -971,7 +1016,7 @@ pub fn prepared_installed_catalog_query_capacity(
   occurrence : Int32,
 ) -> ClientInstalledCaptureCapacity? {
   guard installed_plan_query_capacity(plan, occurrence) is Some(capacity) &&
-    capacity.query_selected &&
+    capacity.query_selected() &&
     capacity.acquisition is None else {
     return None
   }

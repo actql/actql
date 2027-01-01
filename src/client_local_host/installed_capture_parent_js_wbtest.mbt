@@ -726,6 +726,7 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
     requirement,
     actual.retained_bytes,
     actual.execution_bytes,
+    SelectedQueryWithoutPlacement,
   ).unwrap()
   let foreign = original_row_requirement(
     installed_source_read_prepared_fixture(),

@@ -472,8 +472,7 @@ test "captured QueryTime requirement preserves the same invocation original with
       0,
       0,
       requirement,
-      Some(original),
-      request,
+      Some((original, request)),
     ),
   )
   assert_false(
@@ -483,7 +482,6 @@ test "captured QueryTime requirement preserves the same invocation original with
       0,
       requirement,
       None,
-      request,
     ),
   )
   assert_false(
@@ -492,8 +490,7 @@ test "captured QueryTime requirement preserves the same invocation original with
       1,
       0,
       requirement,
-      Some(original),
-      request,
+      Some((original, request)),
     ),
   )
   let copied = @publication_host.prepare_source_free_client_request_identity(
@@ -507,8 +504,7 @@ test "captured QueryTime requirement preserves the same invocation original with
       0,
       0,
       requirement,
-      Some(original),
-      copied,
+      Some((original, copied)),
     ),
   )
   let other = @publication_host.prepare_client_query_time(
@@ -524,8 +520,7 @@ test "captured QueryTime requirement preserves the same invocation original with
       0,
       0,
       requirement,
-      Some(other),
-      request,
+      Some((other, request)),
     ),
   )
   let capacity = installed_row_capture_capacity(

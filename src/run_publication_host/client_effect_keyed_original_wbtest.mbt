@@ -359,7 +359,7 @@ test "Source-only keyed DAG retains the actual supplied binding and refuses fore
   ).unwrap()
   let (graph, _) = bind_client_source_decisions(
     direct,
-    [@strategy_view.QueryRead(query, assessment)][:],
+    [@strategy_view.QueryRead(query, assessment, UnspecifiedQueryPlacement)][:],
     1000000,
   ).unwrap()
   let (acquisition, _, _) = bound_client_keyed_source_port(keyed, graph).unwrap()

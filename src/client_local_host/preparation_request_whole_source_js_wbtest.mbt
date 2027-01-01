@@ -2120,7 +2120,9 @@ test "Native file Request keeps both Whole inputs sharing one Compute" {
 
 ///|
 test "static JOIN Plan describes the original Sources without preparing a Run" {
-  let (parent, input, prepared, _) = request_whole_source_fixture()
+  let (parent, input, prepared, _) = request_whole_source_fixture(
+    reserve_plan=false,
+  )
   assert_eq(
     @publication_host.prepared_client_captured_prefix_count(prepared),
     2,
@@ -2137,11 +2139,79 @@ test "static JOIN Plan describes the original Sources without preparing a Run" {
       model_content_policy_wire: None,
       infers: [],
       debug_entry_installed: false,
+      sources: StaticSourcesUnavailable,
     },
   )
   assert_true(wire.contains("actql-plan-view/0.1"), msg=wire)
   assert_true(wire.contains("\"compiled_plan_cid\""), msg=wire)
   assert_true(!wire.contains("\"run_ref\""), msg=wire)
+  assert_true(parent.phase == before)
+  let configured = Ref(0)
+  let contracts = request_program_module_contracts()
+  let declaration = pure_provider_declaration()
+  let explanation = request_prepared_static_view(
+    parent,
+    input,
+    request_program_module_manifests(),
+    StaticExplanation(InspectUnavailable, None),
+    {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: None,
+      infers: [],
+      debug_entry_installed: false,
+      sources: StaticInstalledSources({
+        protocols: None,
+        pure: fn(selected, direct, routes, protocols) {
+          configured.val += 1
+          guard physical_equal(selected, prepared) &&
+            protocols is None &&
+            @publication_host.client_direct_acquisition_occurrence_count(direct) ==
+            2 &&
+            routes.length() == 2 else {
+            return Err(ForeignOriginal)
+          }
+          let whole = []
+          for route in routes {
+            guard route is @sourceviews.WholeInputRoute(source) else {
+              return Err(ForeignOriginal)
+            }
+            match
+              prepare_installed_whole_source_capacity(
+                selected,
+                source,
+                declaration,
+                contracts,
+                installed_row_input_policy(4, 4096, 256, 16, 4),
+                None,
+              ) {
+              Ok(capacity) => whole.push(capacity)
+              Err(issue) => return Err(issue)
+            }
+          }
+          Ok({ queries: [], whole, })
+        },
+        model: _ => None,
+        effect: (_, _) => panic(),
+      }),
+    },
+  )
+  let explanation = match explanation {
+    Ok(value) => value
+    Err(issue) => fail(@debug.to_string(issue))
+  }
+  assert_eq(configured.val, 1)
+  assert_true(
+    explanation.contains("\"acquisition_method\":\"whole\""),
+    msg=explanation,
+  )
+  assert_true(
+    explanation.contains(
+      "\"not_delegated_reason\":\"implementation_unavailable\"",
+    ),
+    msg=explanation,
+  )
+  assert_true(!explanation.contains("\"run_ref\""), msg=explanation)
   assert_true(parent.phase == before)
   assert_true(parent.submitted_intent is None)
   assert_true(!parent.program_body_attempted)

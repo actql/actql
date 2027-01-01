@@ -107,7 +107,8 @@ pub fn RegisteredNativeComputeSettings::whole_transport(Self, Int32, Int64, Int3
 pub struct RegisteredNativeQueryDecision {
   // private fields
 }
-pub fn RegisteredNativeQueryDecision::bind(Self, Int32, @remote_resident_host.ResidentSourcePhysical, String) -> Result[(@client_local_host.ClientInstalledCaptureCapacity, @remote_resident_host.ResidentPhysicalSourceInput, @remote_resident_host.ResidentSourceConfiguration), RegisteredNativeQueryIssue]
+pub fn RegisteredNativeQueryDecision::bind(Self, Int32, @remote_resident_host.ResidentSourcePhysical, String) -> Result[(@remote_resident_host.ResidentPhysicalSourceInput, @remote_resident_host.ResidentSourceConfiguration), RegisteredNativeQueryIssue]
+pub fn RegisteredNativeQueryDecision::capacity(Self) -> @client_local_host.ClientInstalledCaptureCapacity
 
 pub(all) enum RegisteredNativeQueryIssue {
   Deferred

@@ -54,7 +54,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/resolved_control_profile sha256:6c2bb8de6b1f74fc37ecd43a3b3b667ff660e46e09c32846d34544dcace804f9 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/control_operation_query sha256:411c0a6ceb270757a5ded2334285827387b9a67257e2b62bcc29fb28c4bd32ca -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_selector sha256:345ec8f736c15213fc6c312f010cccf9146ec43c0033221d1f3b385a0f74f269 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:2b2cdaf9e78a2b5c7fe4294f3132d5dfd96f2df6d4d9056d46f6b22d293f3495 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:135c0d1d062d46530128b0e955990935d11e9ad076399aa2ecd00c5edc8afa6d -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_plan_view sha256:113e82a21de1061dfb8a59a8d97d45b7c8b9d35af9964b5ed1a7c974cdb902a5 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/effectful_static_plan_view sha256:962844ac133c132601bcd969dec30a73085d601b00adf85e8304b92b695c3e54 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_type sha256:3695d05cd5c60f600347cbe1eb2589a23374966eb9b3c681f9971b743b9417e3 -->
@@ -65,7 +65,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_step sha256:257803cb5077cfd670cd4b44cabe0321b6df1cfc62c20ec1093cb013f7321ffa -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_facts sha256:0bd17264c5c1efa5e2fa2984a5052e3ebace93ba3a66bcbe0c3a60ffca01b2a2 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_view sha256:f135769e27d706667b727dbb460524cda7165b1c168c5ccd0f0ded8b71b07aba -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_context sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_context sha256:2d47c6cd6eb54d5cd7e07ac2ebe58a0ca98f472b07802409dcd351cbdf13383c -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/static_explanation_view sha256:4ef5925b41f5d0989fb3b1d45f8b6c8169118a874578fefa6a2b7e12c5a7f169 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_context_view sha256:3cec5b8c56eea51ad6f570a730a7921725b1d98247c7c34b8792b5dc57e3959d -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_source_generation sha256:b5603e21c94f2aceacb6b2ca74783379e0cdbce58b3ae1ca36a62cd5c0e5dbb8 -->
@@ -1253,6 +1253,15 @@ remote read. The saved attempt projects the decision retained by that
 attempt. The projections carry Step identities, operation names,
 classifications and reason codes. The SQL, Plan and structural Facts retain
 their existing identity preimages.
+
+A static Context Source item with a bound acquisition reports the checked
+`acquisition_method` and `not_delegated_reason`. An exact Query delegated
+to the Source has a `null` reason. A broad Query evaluated by the Host
+reports the selected planner's `host_preferred` or `estimated_fastest`
+reason. For other acquisition methods, the reason is `null` if no
+operation remains at the boundary. Both fields are absent without an
+original bound decision. The fields neither report provider work nor
+substitute for the execution attempt's original receipt.
 
 <!-- requirement-block: explanation-context-original-binding explanation-context-structural-scope explanation-context-current-and-egress explanation-context-saved-custody -->
 The structural `actql-explanation-context/0.1` companion MUST bind the

@@ -214,6 +214,7 @@ pub fn visit_graph_task_units(CheckedDAG, (Int32, Int32) -> Unit) -> Unit
 type BoundSourceDecisions
 pub fn BoundSourceDecisions::at(Self, Int32) -> SourceDecision?
 pub fn BoundSourceDecisions::direct_acquisitions(Self) -> Iter[Int32]
+pub fn BoundSourceDecisions::for_subject(Self, @program_check.SourceExecutionSubject) -> SourceDecision?
 pub fn BoundSourceDecisions::lookup_left_acquisitions(Self, Int32) -> ArrayView[Int32]?
 pub fn BoundSourceDecisions::receiving(Self, Int32) -> ArrayView[Int32]?
 
@@ -452,7 +453,7 @@ pub struct OrderedSourceCandidate {
 }
 
 pub(all) enum PlannedSourceRead {
-  QueryRead(@sourceview_resolution.QueryAcquisition, @execution_query.CheckedSourcePushdown)
+  QueryRead(@sourceview_resolution.QueryAcquisition, @execution_query.CheckedSourcePushdown, @execution_query.SourceQueryPlacement)
   OriginalRead(@sourceview_resolution.SourceAcquisition, @execution_query.CheckedSourcePushdown)
   KeyedRead
 }
@@ -472,6 +473,7 @@ pub(all) enum RetainedTaskProjectionIssue {
 pub struct SourceDecision {
   original : @program_check.SourceExecution
   delivery : SourceDelivery
+  query_placement : @execution_query.SourceQueryPlacement
   stopped_by : @execution_query.SourceDecisionStop
   // private fields
 }

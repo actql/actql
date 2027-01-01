@@ -63,14 +63,23 @@ fn request_local_original_query_construction_bytes(
   stage : Int32,
   source_index : Int32,
 ) -> Int64? {
+  request_checked_query_construction_bytes(
+    @publication_host.prepared_client_graph(prepared),
+    stage,
+    source_index,
+  )
+}
+
+///|
+fn request_checked_query_construction_bytes(
+  graph : @strategy.CheckedDAG,
+  stage : Int32,
+  source_index : Int32,
+) -> Int64? {
   guard stage >= 0 &&
     source_index >= 0 &&
     @context.program_identity_stage_requests(
-      @checked.source_identity(
-        @strategy.graph_program(
-          @publication_host.prepared_client_graph(prepared),
-        ),
-      ),
+      @checked.source_identity(@strategy.graph_program(graph)),
       stage,
     )
     is Some(requests) &&

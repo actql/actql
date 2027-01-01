@@ -160,7 +160,11 @@ priv struct NativeLocalRegisteredWholePlan {
 fn NativeLocalRegisteredWholePlan::bind(
   self : Self,
 ) -> Result[NativeRelationFileWholeSource, NativeLocalFilePreparationIssue] {
-  guard self.port.physical is Some(open) else { return Ok(self.input) }
+  let open = match self.port.access {
+    OpenRegisteredSource(open) => open
+    RestoreRegisteredSource => return Ok(self.input)
+    InspectRegisteredSource => return Err(Selection)
+  }
   let (physical, root) = match open() {
     Ok(value) => value
     Err(issue) => return Err(issue)

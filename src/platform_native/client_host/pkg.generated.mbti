@@ -2899,6 +2899,7 @@ pub fn NativeLocalFileRun::retain_placed_transfer_cleanup(Self, async () -> Bool
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
 pub fn NativeLocalFileRun::selected_project_model_source(Self, NativeLocalModelSource?) -> String?
+pub fn NativeLocalFileRun::static_source_planning(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalInstalledSources?, NativeLocalSiteInventory?) -> @client_local_host.ClientStaticSourcePlanning
 
 pub struct NativeLocalFileSiteInstallation {
   site : NativeLocalExecutionSite

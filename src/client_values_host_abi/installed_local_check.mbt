@@ -488,6 +488,7 @@ fn InstalledLocalCheckWork::run(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   publication_wire : String,
+  sources : @client.ClientStaticSourcePlanning,
   namespace_evidence~ : @installed_host.NativeLocalCheckNamespaceEvidence? = None,
   debug_entry_installed~ : Bool = false,
   static_read~ : InstalledLocalStaticRead? = None,
@@ -615,6 +616,7 @@ fn InstalledLocalCheckWork::run(
         model_content_policy_wire,
         infers,
         debug_entry_installed,
+        sources,
       },
     ).map_err(issue => {
       match (presentation, issue) {
@@ -1033,6 +1035,16 @@ fn InstalledLocalRuntime::check_installed_request(
     } else {
       None
     }
+    let sources = if explaining {
+      check.file.static_source_planning(
+        journal,
+        runtime,
+        context.source,
+        original.site_source_ports(),
+      )
+    } else {
+      @client.StaticSourcesUnavailable
+    }
     guard journal.suspend_original_read_for_preparation() is Ok(_) else {
       return original
         .return_static_check(check)
@@ -1047,6 +1059,7 @@ fn InstalledLocalRuntime::check_installed_request(
       environment,
       publication,
       publication_wire,
+      sources,
       namespace_evidence~,
       static_read~,
       debug_entry_installed~,

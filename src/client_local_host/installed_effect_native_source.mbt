@@ -102,7 +102,7 @@ priv struct InstalledWholeBinding {
 
 ///|
 priv enum InstalledEffectSourceBinding {
-  EffectQueryInput(@planning.QueryRequirement)
+  EffectQueryInput(ClientInstalledCaptureCapacity)
   EffectWholeInput(InstalledWholeBinding)
 }
 
@@ -263,7 +263,7 @@ fn prepare_installed_effect_source_inputs(
         declarations.push(declaration)
         acquisitions.push(acquisition)
         captures.push(capacity)
-        source_materials.push(EffectQueryInput(requirement))
+        source_materials.push(EffectQueryInput(capacity))
       }
       InstalledEffectRegisteredQuerySource(source) => {
         guard @planning.query_requirement_source(requirement).0 ==
@@ -275,11 +275,40 @@ fn prepare_installed_effect_source_inputs(
           return Err(Unsupported)
         }
         captures.push(capacity)
-        source_materials.push(EffectQueryInput(requirement))
+        source_materials.push(EffectQueryInput(capacity))
       }
     }
   }
   Ok((declarations, acquisitions, captures, source_materials))
+}
+
+///|
+fn plan_installed_effect_source_decisions(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  bindings : Array[InstalledEffectSourceBinding],
+) -> Result[
+  @publication_host.ClientPlannedSourceDecisions,
+  ClientInstalledManagedRunIssue,
+] {
+  plan_installed_capture_source_decisions(
+    Effect(prepared),
+    direct,
+    bindings
+    .iter()
+    .map(input => {
+      match input {
+        EffectQueryInput(capacity) => InstalledQueryMaterial(capacity)
+        EffectWholeInput(input) =>
+          InstalledWholeMaterial(
+            input.stage,
+            input.original,
+            input.input_limits,
+            input.reader,
+          )
+      }
+    }),
+  )
 }
 
 ///|

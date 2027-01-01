@@ -241,7 +241,7 @@ async fn check_split_keyed_effect(
         expression: limits.sequence.expressions,
       },
     ).unwrap()
-    @strategy_view.QueryRead(original, assessment)
+    @strategy_view.QueryRead(original, assessment, UnspecifiedQueryPlacement)
   })
   let (graph, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
   let host = @strategy.open_source_inputs_effect_run_dag(

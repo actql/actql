@@ -146,7 +146,15 @@ pub fn[I] capture_request_effect_run_explanation(
       }
       let (facts, context) = match
         construct_static_effect_explanation_working(
-          capacity, input, original, prepared, compiled, current, limits, max_work,
+          capacity,
+          input,
+          original,
+          prepared,
+          compiled,
+          PreserveStoredContext,
+          current,
+          limits,
+          max_work,
         ) {
         Err(issue) => return Err(issue)
         Ok(value) => value

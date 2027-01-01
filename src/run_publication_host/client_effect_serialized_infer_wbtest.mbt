@@ -620,7 +620,14 @@ test "Effect compilation and restoration keep the checked Model output leading t
   )
   let context = @encode.writer(65536, 8192, 64)
   write_client_static_effect_explanation_context(
-    original, owner, compilation, context, 10000,
+    original,
+    owner,
+    compilation,
+    ProjectCheckedAcquisitions(
+      @strategy.checked_effect_computation_graph(owner.graph),
+    ),
+    context,
+    10000,
   ).unwrap()
   assert_true(
     @publication.parse_interactive_run_control_shape(

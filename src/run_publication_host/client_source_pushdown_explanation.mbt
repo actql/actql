@@ -67,3 +67,32 @@ fn client_source_pushdown_residual_reason(
     EarlierResidual => "earlier_residual"
   }
 }
+
+///|
+fn static_source_decision_fields(
+  decision : @strategy_view.SourceDecision,
+) -> (String, String?)? {
+  let acquisition = match decision.delivery {
+    Lookup(_, _, _) => "lookup"
+    Supply(_) => "whole"
+    OrderedCandidate(_) => "ordered_candidate"
+    Completed(_, _) =>
+      match decision.query_placement {
+        QueryAtSource => return Some(("query", None))
+        QueryAtHostPreferred => return Some(("query", Some("host_preferred")))
+        QueryAtHostEstimatedFastest =>
+          return Some(("query", Some("estimated_fastest")))
+        QueryUsesDeclaredRows => "query"
+        UnspecifiedQueryPlacement | SelectedQueryWithoutPlacement => return None
+      }
+  }
+  let reason = match decision.stopped_by {
+    EndOfChain => None
+    SharedInput => Some("shared_input")
+    HostOperation => Some("host_operation")
+    RecheckPrefilter => Some("host_rechecks")
+    LookupBoundary => Some("lookup_boundary")
+    Residual(reason) => Some(client_source_pushdown_residual_reason(reason))
+  }
+  Some((acquisition, reason))
+}

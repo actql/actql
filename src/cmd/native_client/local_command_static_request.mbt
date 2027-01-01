@@ -28,6 +28,7 @@ priv struct LocalAdoptedExplanation {
   publication : @source_publication.PreparedPublishedQueryEnvironment
   contracts : @local_values.ClientInstalledSequenceContracts?
   disclosure : LocalExplainDisclosure
+  sources : @local_values.ClientStaticSourcePlanning
 }
 
 ///|
@@ -338,6 +339,10 @@ fn LocalCommandPreparationOriginal::explain_static_request(
         model_content_policy_wire,
         infers,
         debug_entry_installed: false,
+        sources: match read {
+          ExplanationEnvironment(_, _) => StaticSourcesUnavailable
+          ExplanationInstallation(original) => original.sources
+        },
       },
     )
     let view = match presentation {
@@ -586,6 +591,23 @@ fn LocalCheckContext::project_request(
   )
   let self = { ..self, environment, }
   if projection is ExplainReport(contracts, disclosure) {
+    let sources = match (disclosure, original.runtime) {
+      (StructuredExplanation(_), Some(runtime)) => {
+        let descriptions = @local_host.join_native_local_site_sources(
+          authored_http.map(source => {
+            @local_host.described_sites(source.originals)
+          }),
+          namespace_site,
+        )
+        original.file.static_source_planning(
+          capture,
+          runtime,
+          Some(configuration.sources),
+          descriptions,
+        )
+      }
+      _ => @local_values.StaticSourcesUnavailable
+    }
     return original.explain_static_request(
       ExplanationInstallation({
         context: self,
@@ -594,6 +616,7 @@ fn LocalCheckContext::project_request(
         publication,
         contracts,
         disclosure,
+        sources,
       }),
       input,
     )

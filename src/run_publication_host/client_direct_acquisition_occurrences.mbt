@@ -262,6 +262,45 @@ pub fn bind_client_source_decisions(
   (@strategy_view.CheckedDAG, (Int64, Int64)),
   @strategy_view.SourceDecisionIssue,
 ] {
+  plan_client_source_decisions(direct, reads, max_work).bind(plan => {
+    plan.bind().map(graph => (graph, plan.extent()))
+  })
+}
+
+///|
+/// Exact original inputs and their binding geometry. The Request can fund
+/// the binding before constructing the graph or exposing its decisions.
+pub struct ClientPlannedSourceDecisions {
+  priv graph : @strategy_view.CheckedDAG
+  priv inputs : Array[@strategy_view.SourceDecisionInput]
+  priv direct : ClientDirectAcquisitionOccurrences
+  priv work : Int32
+  priv bytes : (Int64, Int64)
+}
+
+///|
+pub fn ClientPlannedSourceDecisions::extent(self : Self) -> (Int64, Int64) {
+  self.bytes
+}
+
+///|
+pub fn ClientPlannedSourceDecisions::bind(
+  self : Self,
+) -> Result[@strategy_view.CheckedDAG, @strategy_view.SourceDecisionIssue] {
+  @strategy_view.bind_source_decisions(
+    self.graph,
+    self.inputs[:],
+    self.direct.checks[:],
+    self.work,
+  )
+}
+
+///|
+pub fn plan_client_source_decisions(
+  direct : ClientDirectAcquisitionOccurrences,
+  reads : ArrayView[@strategy_view.PlannedSourceRead],
+  max_work : Int32,
+) -> Result[ClientPlannedSourceDecisions, @strategy_view.SourceDecisionIssue] {
   let graph = match direct.program {
     DirectPure(prepared) => prepared.graph
     DirectEffect(prepared) =>
@@ -312,12 +351,13 @@ pub fn bind_client_source_decisions(
     is Some(extent) else {
     return Err(SourceDecisionInvalidLimits)
   }
-  @strategy_view.bind_source_decisions(
+  Ok({
     graph,
-    inputs[:],
-    direct.checks[:],
-    max_work - count - reads.length(),
-  ).map(bound => (bound, extent))
+    inputs,
+    direct,
+    work: max_work - count - reads.length(),
+    bytes: extent,
+  })
 }
 
 ///|

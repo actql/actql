@@ -484,8 +484,7 @@ pub fn client_query_requirement_matches_original_query_time(
   stage : Int32,
   source_index : Int32,
   requirement : @planning.QueryRequirement,
-  selected : ClientQueryTimePreparation?,
-  request : ClientRequestIdentity,
+  selected : (ClientQueryTimePreparation, ClientRequestIdentity)?,
 ) -> Bool {
   if !client_query_requirement_matches_program(
       prepared, stage, source_index, requirement,
@@ -499,7 +498,7 @@ pub fn client_query_requirement_matches_original_query_time(
   )
   match selected {
     None => @acquisition.query_acquisition_query_time(acquisition) is None
-    Some(original) => {
+    Some((original, request)) => {
       guard original.owner is Query(owner) &&
         physical_equal(owner, prepared) &&
         client_query_time_acquisition_context(original, request)

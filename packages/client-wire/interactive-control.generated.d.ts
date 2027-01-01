@@ -2833,6 +2833,8 @@ export type WireExplanationContext = Readonly<{
             "step_id": string;
             "port_id": string;
         }>)[];
+        "acquisition_method"?: "query" | "whole" | "lookup" | "ordered_candidate";
+        "not_delegated_reason"?: null | "shared_input" | "host_operation" | "host_rechecks" | "lookup_boundary" | "host_preferred" | "estimated_fastest" | "operation_undeclared" | "implementation_unavailable" | "column_capability_unknown" | "column_capability_unsupported" | "operator_capability_unknown" | "operator_capability_unsupported" | "semantic_mismatch" | "earlier_residual";
     }> | Readonly<{
         "kind": "model_task";
         "task_id": string;
@@ -3297,6 +3299,8 @@ export type WireStaticExplanationView = Readonly<{
                 "step_id": string;
                 "port_id": string;
             }>)[];
+            "acquisition_method"?: "query" | "whole" | "lookup" | "ordered_candidate";
+            "not_delegated_reason"?: null | "shared_input" | "host_operation" | "host_rechecks" | "lookup_boundary" | "host_preferred" | "estimated_fastest" | "operation_undeclared" | "implementation_unavailable" | "column_capability_unknown" | "column_capability_unsupported" | "operator_capability_unknown" | "operator_capability_unsupported" | "semantic_mismatch" | "earlier_residual";
         }> | Readonly<{
             "kind": "model_task";
             "task_id": string;
@@ -3646,6 +3650,8 @@ export type WireRunExplanationContextView = Readonly<{
                         "step_id": string;
                         "port_id": string;
                     }>)[];
+                    "acquisition_method"?: "query" | "whole" | "lookup" | "ordered_candidate";
+                    "not_delegated_reason"?: null | "shared_input" | "host_operation" | "host_rechecks" | "lookup_boundary" | "host_preferred" | "estimated_fastest" | "operation_undeclared" | "implementation_unavailable" | "column_capability_unknown" | "column_capability_unsupported" | "operator_capability_unknown" | "operator_capability_unsupported" | "semantic_mismatch" | "earlier_residual";
                 }> | Readonly<{
                     "kind": "model_task";
                     "task_id": string;

@@ -340,7 +340,7 @@ pub fn[I, T, E] collect_request_native_query_capture_inputs(
         captures.all(capture => {
           match capture.acquisition {
             Some(_) => installed_query_capture_has_declared_acquisition(capture)
-            None => capture.query_selected
+            None => capture.query_selected()
           }
         }) &&
         request_query_finished_capture_capacity(

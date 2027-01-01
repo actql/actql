@@ -690,7 +690,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     ] {
     let catalog = request.input_catalog(Some(declared), sites, Some(adopted))
     let selected = catalog
-      .request_readers(_ => _ => panic())
+      .request_readers(ExecutionSourcePlanning, _ => _ => panic())
       .registered_effect_rows(direct, None, contracts)
     if physical_equal(adopted, documents) {
       guard selected is Ok([(DeclaredFile(row), Selected(1, _))]) else {
@@ -725,7 +725,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     }
   }
   let rows = shadowed
-    .request_readers(_ => _ => panic())
+    .request_readers(ExecutionSourcePlanning, _ => _ => panic())
     .registered_effect_rows(direct, None, contracts)
     .unwrap()
   guard rows is [(SiteRows(row), ProjectInput)] else {
@@ -814,7 +814,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   assert_true(duplicate.resolve(view.source_ref, view.view_cid) is None)
   let ordinary = NativeLocalFileRun::new()
     .input_catalog(None, sites, Some(overlapping))
-    .request_readers(_ => _ => panic())
+    .request_readers(ExecutionSourcePlanning, _ => _ => panic())
   let subject = source_policy_subject(prepared)
   let input = ordinary
     .select_original_input(subject, view.source_ref, view.view_cid)
@@ -959,7 +959,7 @@ test "selected original requires a unique reference and contract across the whol
   for (inventory, expected) in [(first, true), (ambiguous, false)] {
     let ports = NativeLocalFileRun::new()
       .input_catalog(None, None, Some(inventory))
-      .request_readers(original => {
+      .request_readers(ExecutionSourcePlanning, original => {
         registered_request_reader(original, Ok(None), None)
       })
     let selected = try {
@@ -1034,8 +1034,12 @@ test "one installed engine document selects a unique checked contract before app
     let initial = catalog.model_inputs(prepared)
     let restored = catalog.recovered_model_inputs(prepared)
     let approval = checked_effect_approval_sources(prepared, catalog)
-    let reader = catalog.request_readers(original => {
-      installed_engine_reader({ original, root: Ok(None), physical: None, })
+    let reader = catalog.request_readers(ExecutionSourcePlanning, original => {
+      installed_engine_reader({
+        original,
+        root: Ok(None),
+        access: RestoreRegisteredSource,
+      })
     })
     let measured = Some(
       reader.select(source_policy_subject(prepared), view.source_ref, cid).scratch_bytes,

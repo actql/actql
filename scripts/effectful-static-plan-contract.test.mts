@@ -34,6 +34,18 @@ test('Explanation Context admits structural declarations and refuses leaked or i
     items: [source, model, result, effect]};
   // Retained Context without links remains readable without gaining origins.
   assert.equal(validWireExplanationContextShape(context), true);
+  for (const fields of [
+    {acquisition_method: 'query', not_delegated_reason: null},
+    {acquisition_method: 'query', not_delegated_reason: 'host_preferred'},
+    {acquisition_method: 'query', not_delegated_reason: 'estimated_fastest'},
+    {acquisition_method: 'whole', not_delegated_reason: 'implementation_unavailable'},
+    {acquisition_method: 'ordered_candidate', not_delegated_reason: null},
+  ]) assert.equal(validWireExplanationContextShape({...context, items: [{...source, ...fields}]}), true);
+  for (const fields of [
+    {acquisition_method: 'query'},
+    {not_delegated_reason: 'host_rechecks'},
+    {acquisition_method: 'whole', not_delegated_reason: 'secret endpoint'},
+  ]) assert.equal(validWireExplanationContextShape({...context, items: [{...source, ...fields}]}), false);
   const link = {producer: {step_id: cid('6'), port_id: cid('7')},
     consumer: {step_id: cid('3'), port_id: cid('4')}, result_projection: true};
   assert.equal(validWireExplanationContextShape({...context, stage_result_links: [link]}), true);
@@ -97,7 +109,7 @@ test('versioned static Explanation composes the existing closed schema families'
     explanation_context: contextPin, explanation_expression_node: expressionPin,
     source_pushdown_step: pushdownPin, ...originalPins} = publicPins;
   assert.equal(pushdownPin, 'sha256:e190938f647457836caa744f91d3106edaf74f22e2b1d4ca09efae71715f18c6');
-  assert.equal(contextPin, 'sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f');
+  assert.equal(contextPin, 'sha256:2d47c6cd6eb54d5cd7e07ac2ebe58a0ca98f472b07802409dcd351cbdf13383c');
   assert.equal(expressionPin, 'sha256:94384e11128cb1984bad30bd7f3a8867ab73cdfce8a18ded1dd17e4f0cdc00bd');
   assert.match(added, /^sha256:[0-9a-f]{64}$/u);
   assert.match(saved, /^sha256:[0-9a-f]{64}$/u);

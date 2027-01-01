@@ -253,6 +253,7 @@ test "Native static raw Request keeps compiler and original physical retirement"
       model_content_policy_wire: None,
       infers: [],
       debug_entry_installed: false,
+      sources: StaticSourcesUnavailable,
     },
   )
   let mut view : String? = Some(

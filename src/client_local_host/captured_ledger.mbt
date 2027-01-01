@@ -890,7 +890,7 @@ struct ClientInstalledCaptureCapacity {
   original_input : Bool
   acquisition : @row_source_host.RowAcquisition?
   provider : (@row_source_host.RowAcquisition, @execution.ExecutionCapacity)?
-  query_selected : Bool
+  query_placement : @planning.SourceQueryPlacement
 }
 
 ///|
@@ -945,20 +945,28 @@ pub fn installed_pending_query_capture_capacity(
   execution_bytes : Int64,
 ) -> ClientInstalledCaptureCapacity? {
   installed_query_capture_capacity(
-    requirement, retained_bytes, execution_bytes, false,
+    requirement,
+    retained_bytes,
+    execution_bytes,
+    UnspecifiedQueryPlacement,
   )
 }
 
 ///|
 /// The Source registration retains the concrete physical selection. The common
-/// Plan keeps only the exact checked requirement and the capacity it will lend.
+/// Plan keeps its checked requirement, capacity and public placement evidence.
 pub fn installed_selected_query_capture_capacity(
   requirement : @planning.QueryRequirement,
   retained_bytes : Int64,
   execution_bytes : Int64,
+  placement : @planning.SourceQueryPlacement,
 ) -> ClientInstalledCaptureCapacity? {
+  match placement {
+    UnspecifiedQueryPlacement | QueryUsesDeclaredRows => return None
+    _ => ()
+  }
   installed_query_capture_capacity(
-    requirement, retained_bytes, execution_bytes, true,
+    requirement, retained_bytes, execution_bytes, placement,
   )
 }
 
@@ -967,7 +975,7 @@ fn installed_query_capture_capacity(
   requirement : @planning.QueryRequirement,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  query_selected : Bool,
+  query_placement : @planning.SourceQueryPlacement,
 ) -> ClientInstalledCaptureCapacity? {
   if retained_bytes < 0L || execution_bytes < 0L {
     return None
@@ -979,8 +987,16 @@ fn installed_query_capture_capacity(
     original_input: false,
     acquisition: None,
     provider: None,
-    query_selected,
+    query_placement,
   })
+}
+
+///|
+fn ClientInstalledCaptureCapacity::query_selected(self : Self) -> Bool {
+  match self.query_placement {
+    UnspecifiedQueryPlacement | QueryUsesDeclaredRows => false
+    _ => true
+  }
 }
 
 ///|
@@ -1002,7 +1018,7 @@ pub fn installed_query_capture_capacity_parts(
 pub fn installed_pending_query_requirement(
   envelope : ClientInstalledCaptureCapacity,
 ) -> @planning.QueryRequirement? {
-  guard !envelope.query_selected else { return None }
+  guard !envelope.query_selected() else { return None }
   installed_query_capture_capacity_parts(envelope).map(parts => parts.0)
 }
 
@@ -1010,7 +1026,7 @@ pub fn installed_pending_query_requirement(
 pub fn installed_selected_query_requirement(
   envelope : ClientInstalledCaptureCapacity,
 ) -> @planning.QueryRequirement? {
-  if envelope.query_selected {
+  if envelope.query_selected() {
     Some(envelope.requirement)
   } else {
     None
@@ -1022,7 +1038,7 @@ pub fn installed_selected_query_matches(
   envelope : ClientInstalledCaptureCapacity,
   requirement : @planning.QueryRequirement,
 ) -> Bool {
-  envelope.query_selected && physical_equal(envelope.requirement, requirement)
+  envelope.query_selected() && physical_equal(envelope.requirement, requirement)
 }
 
 ///|
@@ -1115,7 +1131,7 @@ pub fn installed_row_capture_capacity(
     original_input: true,
     acquisition: Some(selected),
     provider: None,
-    query_selected: false,
+    query_placement: QueryUsesDeclaredRows,
   })
 }
 

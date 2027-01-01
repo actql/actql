@@ -316,3 +316,20 @@ pub fn configured_capture_registration(setup : CaptureConfiguration) -> String {
     ),
   )
 }
+
+///|
+/// Project the choice already retained by the capture. Do not compare offers
+/// again or credit a broad receipt's local evaluation to the database.
+pub fn CaptureConfiguration::query_placement(
+  self : Self,
+) -> @planning.SourceQueryPlacement? {
+  match self.owner {
+    Native(_) => Some(QueryAtSource)
+    Broad(value) =>
+      match @planning.acquisition_choice_reason(value.choice) {
+        HostPreferred(_) => Some(QueryAtHostPreferred)
+        EstimatedFastest(_, _) => Some(QueryAtHostEstimatedFastest)
+        NoCandidates | Deferred => None
+      }
+  }
+}
