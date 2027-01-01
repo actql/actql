@@ -41,11 +41,11 @@ export const stableFocusedFiles = Object.freeze([
 // These pins are source classification, NOT
 // cached test/proof results. Unknown fixture revisions fall back to full.
 export const focusedFixtureObjects = Object.freeze({
-  'src/query_integration/duckdb_compute_attempt_wbtest.mbt': '45a1e1c9460d92ade5b31a4d6573de7b22a04a78',
+  'src/query_integration/duckdb_compute_attempt_wbtest.mbt': 'eef5321fa4d743d12569b6ce5b775eaf8a231fdc',
   'src/query_integration/duckdb_fixed_import_wbtest.mbt': '4078103593e63a5f1f5e6c427244a4ea9ffcab2f',
   'src/query_integration/duckdb_native_query_wbtest.mbt': '0141031ae4280a8a3fbe3bbde7aa2ce1cf391fe5',
   'src/query_integration/engine_fixtures_wbtest.mbt': 'df1228da60acbce19fe52f6987d337c3f21dd5f4',
-  'src/query_integration/managed_zero_input_request_wbtest.mbt': 'd34b2433e06929baa87f38d47c195b0432ab198b',
+  'src/query_integration/managed_zero_input_request_wbtest.mbt': '0270db66c8473cdc5310bb38bef0f4996e242a04',
   'src/query_integration/moon.pkg': '2adde40ab5536ccc0c37fee0409207c0c10b2ef6',
   'src/query_integration/pinned_engine_contracts_wbtest.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/query_capture_wbtest.mbt': '4075ab85106806651f9f625575506310d1ce0586',
@@ -65,7 +65,7 @@ export const focusedFixtureObjects = Object.freeze({
 const allowedAliases = new Set(['connector', 'cost', 'duckdb', 'duckdb_compute',
   'execution', 'local_connector', 'numeric', 'pipeline', 'lower', 'mock', 'query']);
 const allowedHelpers = new Set(['compute_test_limits', 'compute_test_sequence',
-  'duckdb_captured_input', 'fixed_compute_attempt_limits', 'input_cursor',
+  'duckdb_captured_input', 'fixed_compute_attempt_limits', 'fixture_declared_fixed_request', 'input_cursor',
   'native_compile_limits', 'prepared_sequence', 'query_capture_limits',
   'query_generated', 'query_issuer_attempt', 'query_issuer_fixture',
   'query_issuer_run', 'query_material_limits', 'registered_relation_contracts',
@@ -74,7 +74,8 @@ const builtins = new Set(['abort', 'assert_eq', 'assert_false', 'assert_true',
   'fail', 'physical_equal', 'for', 'if', 'let', 'match', 'while']);
 const constructors = new Set(['Cost', 'Err', 'EstimatedFastest', 'Execution',
   'ForeignRequest', 'Guard', 'Import', 'Measurement', 'Number', 'Ok', 'Physical',
-  'Proposed', 'Receiving', 'Ref', 'Request', 'Some', 'Step', 'Validation', 'ValueBytes']);
+  'Proposed', 'Receiving', 'Ref', 'Request', 'Some', 'Step', 'Validation', 'ValueBytes',
+  'DeclaredInput', 'OperationOperand']);
 const zero = '0'.repeat(40);
 const object = /^[0-9a-f]{40}$/u;
 const gitDefault: GitRead = args => execFileSync('git', args, {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024});

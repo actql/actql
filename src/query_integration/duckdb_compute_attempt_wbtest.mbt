@@ -306,3 +306,18 @@ fn check_declared_task_completion(
     inputs.map(@execution.fixed_completed_relation_read),
   )
 }
+
+///|
+fn fixture_declared_fixed_request(
+  inputs : Array[@execution.ProducerRead],
+  capacity : @connector.FixedComputeCapacity,
+) -> Result[@connector.FixedComputeRequest, @connector.FixedComputeIssue] {
+  let owner = @execution.producer_read_receiver(inputs[0])
+  let count = @lower.preparation_input_count(@lower.bound_preparation(owner))
+  @connector.prepare_bound_fixed_compute_request(
+    owner,
+    Array::makei(count, slot => @execution.DeclaredInput(slot))[:],
+    inputs.map(@execution.fixed_completed_relation_read),
+    capacity,
+  )
+}
