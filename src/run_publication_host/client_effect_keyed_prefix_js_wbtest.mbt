@@ -127,8 +127,16 @@ fn split_keyed_query_listing(
 }
 
 ///|
+priv enum SplitLocatorSecond {
+  OriginalListing
+  MissingListing
+  ForeignListing
+}
+
+///|
 async fn check_split_keyed_effect(
   named_result : Bool,
+  second_read : SplitLocatorSecond,
   writer_slice~ : Bool = false,
 ) -> Unit {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
@@ -318,6 +326,55 @@ async fn check_split_keyed_effect(
           @row_host.row_capture_original_read(first.1),
           @row_host.row_capture_original_read(second.1),
         ]
+        if !(second_read is OriginalListing) {
+          let reads = [
+            original_reads[0],
+            if second_read is MissingListing {
+              None
+            } else {
+              original_reads[0]
+            },
+          ]
+          let selected = keyed_work_request(lookup, 0)
+          assert_eq(
+            find_client_keyed_lookup_response(lookup, selected).unwrap(),
+            -1,
+          )
+          let locator = start_client_keyed_file_locator(
+            lookup,
+            selected,
+            [first.2, second.2],
+            reads,
+          ).unwrap()
+          let mut refused = false
+          for _ in 0..<10000 {
+            match advance_client_keyed_file_locator(locator) {
+              Ok(None) => ()
+              Err(ForeignLeft) if second_read is MissingListing => {
+                refused = true
+                break
+              }
+              Err(Assembly("file_locator_unavailable")) if second_read
+                is ForeignListing => {
+                refused = true
+                break
+              }
+              _ =>
+                fail(
+                  "the second selected listing must refuse its missing or foreign Read",
+                )
+            }
+          }
+          assert_true(refused)
+          assert_eq(locator.position, 1)
+          assert_true(locator.cursor is None && locator.located is None)
+          assert_eq(
+            client_keyed_lookup_usage(lookup.left),
+            (0L, 0L, 0L, 0L, 0L, 0L),
+          )
+          slot.val = Some(lookup)
+          return Err(@local_query_time.UnsupportedGraph)
+        }
         for index, entry in [first, second] {
           let (_, capture, source, _, acquisition) = entry
           let requirement = @row_host.row_acquisition_requirement(acquisition)
@@ -557,7 +614,7 @@ async fn check_split_keyed_effect(
     check_split_keyed_result_and_writer(
       prepared, compilation, host, executed, execution, row_limits, wire, writer_slice,
     )
-  } else {
+  } else if second_read is OriginalListing {
     let original = executed.unwrap()
     let paths = original
       .rows()
@@ -571,6 +628,8 @@ async fn check_split_keyed_effect(
       })
     assert_eq(paths, ["first.txt", "second.txt"])
     assert_true(original.close())
+  } else {
+    assert_true(executed is Err(_))
   }
   let run = @strategy.captured_effect_run_dag(host)
   @strategy.stop_captured_dag(run)
@@ -826,17 +885,27 @@ fn check_split_keyed_result_and_writer(
 
 ///|
 async test "split keyed Effect reads both original listings through UNION ALL and resolves their own paths" {
-  check_split_keyed_effect(false)
+  check_split_keyed_effect(false, OriginalListing)
+}
+
+///|
+async test "split keyed Effect drops its locator when the second selected Read is missing" {
+  check_split_keyed_effect(false, MissingListing)
+}
+
+///|
+async test "split keyed Effect drops its locator when the second selected Read belongs to another original" {
+  check_split_keyed_effect(false, ForeignListing)
 }
 
 ///|
 async test "split keyed Effect publishes the original JOIN Result and retains one Writer input" {
-  check_split_keyed_effect(true)
+  check_split_keyed_effect(true, OriginalListing)
 }
 
 ///|
 async test "split keyed Effect keeps the original Named Result before Writer WHERE ORDER BY and LIMIT" {
-  check_split_keyed_effect(true, writer_slice=true)
+  check_split_keyed_effect(true, OriginalListing, writer_slice=true)
 }
 
 ///|
