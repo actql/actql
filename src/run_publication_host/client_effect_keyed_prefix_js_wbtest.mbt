@@ -531,6 +531,29 @@ async fn check_split_keyed_effect(
   let executed = outcome.map(value => value.0).map_err(failure => failure.0)
   let lookup = slot.val.unwrap()
   if named_result {
+    let (unit, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
+    let dag = @strategy.captured_effect_run_dag(host)
+    let (_, receiving, _) = bound_client_keyed_source_port(
+      keyed,
+      @strategy.captured_dag_graph(dag),
+    ).unwrap()
+    let original = @strategy.pin_captured_effect_acquired_unit_results(
+      host, unit, 16,
+    ).unwrap()
+    let provenance = client_effect_preconsumer_input_provenance(
+      prepared, original, host, unit,
+    ).unwrap()
+    assert_eq(provenance.result_ordinals.to_owned(), [0, 1])
+    assert_eq(provenance.lookup_inputs.length(), 1)
+    assert_true(physical_equal(provenance.lookup_inputs[0], keyed.check))
+    assert_eq(receiving.consumer, task)
+    assert_eq(receiving.source_input, 2)
+    assert_eq(@checked.source_execution_subject(keyed.check).input, 0)
+    assert_true(@strategy.release_captured_effect_local_unit_inputs(original))
+    assert_true(
+      client_effect_preconsumer_input_provenance(prepared, original, host, unit)
+      is Err(ForeignCapturedInput),
+    )
     check_split_keyed_result_and_writer(
       prepared, compilation, host, executed, execution, row_limits, wire, writer_slice,
     )

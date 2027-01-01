@@ -160,7 +160,7 @@ pub struct ClientEffectPreconsumerInputProvenance {
   priv unit : Int32
   result_ordinals : ArrayView[Int32]
   direct_inputs : ArrayView[@checked.SourceExecution]
-  priv lookup_inputs : ArrayView[Int32]
+  priv lookup_inputs : ArrayView[@checked.SourceExecution]
 }
 
 ///|
@@ -201,7 +201,7 @@ pub fn client_effect_preconsumer_input_provenance(
     return Err(ForeignCapturedInput)
   }
   let imports = Set([])
-  let sources = Set([])
+  let sources : Map[Int32, @checked.SourceExecutionSubject] = Map([])
   let result_count = @strategy.captured_effect_local_unit_result_count(inputs)
   for index in 0..<result_count {
     guard @strategy.captured_effect_local_unit_result_at(inputs, index)
@@ -222,8 +222,14 @@ pub fn client_effect_preconsumer_input_provenance(
     for input in 0..<@pipeline.input_count(pipeline) {
       if provenance.receives_input(unit, input) &&
         @checked.unit_input_completeness(program, unit, input)
-        is Some({ binding: @checked.Source(_), .. }) {
-        sources.insert(input)
+        is Some({ binding: @checked.Source(check), .. }) {
+        let subject = @checked.source_execution_subject(check)
+        guard subject.stage == unit else { return Err(ForeignCapturedInput) }
+        if sources.get(subject.input) is Some(original) &&
+          !physical_equal(original, subject) {
+          return Err(ForeignCapturedInput)
+        }
+        sources[subject.input] = subject
       }
     }
   }
@@ -234,13 +240,15 @@ pub fn client_effect_preconsumer_input_provenance(
   for index in 0..<@checked.source_execution_count(program) {
     let check = @checked.source_execution_at(program, index).unwrap()
     let subject = @checked.source_execution_subject(check)
-    guard subject.stage == unit && sources.contains(subject.input) else {
+    guard subject.stage == unit &&
+      sources.get(subject.input) is Some(reached) &&
+      physical_equal(reached, subject) else {
       continue
     }
     match @checked.source_execution_kind(check) {
       @checked.CarrierResponse if subject.request is @acquisition.Direct(_, _) =>
         direct_inputs.push(check)
-      @checked.KeyedResponse(_) => lookup_inputs.push(subject.input)
+      @checked.KeyedRequest(_) => lookup_inputs.push(check)
       _ => ()
     }
   }
@@ -262,17 +270,17 @@ pub fn client_effect_preconsumer_input_provenance(
 fn checked_preconsumer_lookup_original(
   original : ClientEffectPreconsumerInputProvenance,
   lookup : ClientKeyedLookupInput,
-  source : Int32,
+  source : @checked.SourceExecution,
 ) -> (ClientKeyedNativeCompletion, ClientEffectImportedLookupCustody)? {
   let run = @strategy.captured_effect_run_dag(original.captured)
   let graph = @strategy.captured_dag_graph(run)
   let keyed = lookup.left.acquisition
   guard keyed.program is KeyedEffect(owner) &&
     physical_equal(owner, original.owner) &&
+    physical_equal(keyed.check, source) &&
     client_keyed_acquisition_coordinates(keyed) is Some((unit, task, _)) &&
     unit == original.unit &&
     bound_client_keyed_source_port(keyed, graph) is Some((_, slot, _)) &&
-    slot.source_input == source &&
     slot.consumer == task &&
     client_keyed_lookup_native_completion(lookup) is Some(completed) else {
     return None
