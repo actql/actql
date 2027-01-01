@@ -53,27 +53,26 @@ test "restored Source returns the reservation cause across admission and Work" {
 }
 
 ///|
-test "Source terminal retention requires the running task's Compute failure" {
+test "shared terminal retention requires the selected task or recorded Compute failure" {
   let compute : @connector.FixedComputeIssue = Execution(InputSet)
-  let issue : NativeClientSourceWorkIssue = LocalExecution(
-    Driver(Configuration(compute)),
-  )
+  let issue : @local.LocalValuesExecutionIssue = Driver(Configuration(compute))
   let recorded : (Int32, @strategy.RunIssue) = (1, Compute(compute))
-  assert_true(original_source_compute_failed(issue, Some(recorded)))
-  assert_false(original_source_compute_failed(issue, None))
-  assert_false(original_source_compute_failed(issue, Some((1, Stopped))))
+  assert_true(selected_local_task_failed(issue, None, Some(recorded)))
+  assert_false(selected_local_task_failed(issue, None, None))
+  assert_false(selected_local_task_failed(issue, None, Some((1, Stopped))))
   assert_false(
-    original_source_compute_failed(
-      LocalExecution(Driver(Execution(Stopped))),
+    selected_local_task_failed(
+      Driver(Execution(Stopped)),
+      Some(1),
       Some(recorded),
     ),
   )
-  assert_false(
-    original_source_compute_failed(
-      OriginalOperation(AuthorizationDenied),
-      Some(recorded),
-    ),
+  assert_false(selected_local_task_failed(Fenced, Some(1), Some(recorded)))
+  let unsupported : @local.LocalValuesExecutionIssue = Driver(
+    Configuration(ComputeUnsupported),
   )
+  assert_true(selected_local_task_failed(unsupported, Some(1), None))
+  assert_false(selected_local_task_failed(unsupported, None, None))
 }
 
 ///|
@@ -130,7 +129,11 @@ test "Source terminal retention separates row rejection from unavailable executi
         Driver(Configuration(compute)),
       )
       assert_eq(
-        original_source_compute_failed(issue, Some((1, Compute(compute)))),
+        selected_local_task_failed(
+          Driver(Configuration(compute)),
+          None,
+          Some((1, Compute(compute))),
+        ),
         terminal || row is RowLimit,
       )
       assert_eq(
@@ -160,8 +163,9 @@ test "Source terminal retention separates row rejection from unavailable executi
         terminal,
       )
       assert_false(
-        original_source_compute_failed(
-          issue,
+        selected_local_task_failed(
+          Driver(Configuration(compute)),
+          None,
           Some((1, Physical(ExecutionLimit))),
         ),
       )

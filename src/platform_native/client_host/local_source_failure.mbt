@@ -868,6 +868,12 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
 }
 
 ///|
+priv enum NativeReturnedRunObservation {
+  ReturnedWork(NativeReturnedWorkOutcome)
+  CancellationProbe
+}
+
+///|
 priv enum NativeReturnedRun {
   AlreadyTerminal
   Cancelled
@@ -900,7 +906,7 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
         first,
         publisher,
         reference,
-        outcome~,
+        outcome=ReturnedWork(outcome),
       )
     ResumedModelValuesStart(_) => Ok(Failed)
     ResumedTargetReadValuesStart(_) => Err(Journal(CustodyLost))
@@ -961,7 +967,12 @@ fn NativeLocalJournalCapture::finish_returned_source_cancellation(
     return Err(Journal(CustodyLost))
   }
   self
-  .observe_returned_run_in_original_read(first, publisher, reference)
+  .observe_returned_run_in_original_read(
+    first,
+    publisher,
+    reference,
+    outcome=CancellationProbe,
+  )
   .bind(observation => {
     match observation {
       Cancelled =>
@@ -984,7 +995,7 @@ fn NativeLocalJournalCapture::observe_returned_run_in_original_read(
   start : NativeClientWorkFirstStart,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
-  outcome~ : NativeReturnedWorkOutcome = ExternalOutcomeUnconfirmed,
+  outcome~ : NativeReturnedRunObservation,
 ) -> Result[NativeReturnedRun, NativeLocalAdoptionIssue] {
   self.with_original_journal_queries((host, queries) => {
     let journal = host.journal
@@ -993,7 +1004,7 @@ fn NativeLocalJournalCapture::observe_returned_run_in_original_read(
     .current_original_adoption_material(host, queries)
     .bind(material => {
       guard (
-          outcome is ConfirmedWorkFailure &&
+          outcome is ReturnedWork(ConfirmedWorkFailure) &&
           self.owns_returned_work_record(publisher, FirstValuesStart(start))
         ) ||
         publisher.authority.current_with_material_for(

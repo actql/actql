@@ -1100,7 +1100,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           ReturnedSourceFailure(ExternalOutcomeUnconfirmed, diagnostic, None),
         )
       } else if issue is LocalExecution(local_issue) &&
-        selected_local_task_failed(failure) {
+        selected_local_task_failed(
+          local_issue,
+          @local.local_values_execution_failure_task(failure),
+          @strategy.captured_dag_failure(run),
+        ) {
         let source = original_source_compute_refusal(issue)
         Some(
           ReturnedSourceFailure(
@@ -1115,11 +1119,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         )
       } else if acquisition_failure is Some(_) ||
         issue is SiteReadFailure(_) ||
-        (owner.placed_execution && start is FirstValuesStart(_)) ||
-        original_source_compute_failed(
-          issue,
-          @strategy.captured_dag_failure(run),
-        ) {
+        resident_source_compute_data_rejected(issue) {
         Some(
           ReturnedSourceFailure(
             ConfirmedWorkFailure,
@@ -1243,31 +1243,4 @@ fn original_source_compute_refusal(
       }
     _ => None
   }
-}
-
-///|
-// The running task recorded its Compute failure before cleanup. A refusal
-// during preparation can surface the same driver issue without that record.
-// Terminal retention still waits for the original Source and Compute to close.
-fn original_source_compute_failed(
-  issue : NativeClientSourceWorkIssue,
-  primary : (Int32, @strategy.RunIssue)?,
-) -> Bool {
-  if resident_source_compute_data_rejected(issue) {
-    return true
-  }
-  if issue is LocalExecution(Compute(@native_engine.Strategy(physical))) {
-    return physical.is_data_rejection()
-  }
-  guard issue is LocalExecution(Driver(Configuration(Execution(_)))) else {
-    return false
-  }
-  primary is Some((_, failure)) &&
-  (
-    failure.is_data_rejection() ||
-    (
-      failure is Compute(@connector.Execution(@execution.Rows(_, row))) &&
-      @execution.row_failure_is_row_limit(row)
-    )
-  )
 }

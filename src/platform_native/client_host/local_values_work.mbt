@@ -226,7 +226,11 @@ fn NativeClientValuesWork::execution_failure(
   // The selected local Task can refuse its preparation before dispatch.
   // Its cleanup and the original Run still have to prove a terminal stop.
   let failed_start = if issue is Execution(_) &&
-    selected_local_task_failed(failure) {
+    selected_local_task_failed(
+      execution_issue,
+      @local.local_values_execution_failure_task(failure),
+      @strategy.captured_dag_failure(self.run),
+    ) {
     Some(self.start)
   } else {
     None
@@ -870,9 +874,11 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 // carrier/Model waits do not attest a completed external outcome. The
 // caller still needs an acknowledged return and the original Run census.
 fn selected_local_task_failed(
-  failure : @local.LocalValuesExecutionFailure,
+  issue : @local.LocalValuesExecutionIssue,
+  task : Int32?,
+  primary : (Int32, @strategy.RunIssue)?,
 ) -> Bool {
-  match @local.local_values_execution_failure_issue(failure) {
+  match issue {
     ModelApprovalPending(_) | Fenced | Driver(CarrierSnapshot(_)) => false
     Driver(
       Execution(
@@ -884,7 +890,20 @@ fn selected_local_task_failed(
       ),
     ) => false
     ModelActivationRefused | ModelDispatchRefused(_) | FinalizationLimit => true
-    _ => @local.local_values_execution_failure_task(failure) is Some(_)
+    _ if task is Some(_) => true
+    Compute(@native_engine.Strategy(physical)) => physical.is_data_rejection()
+    Driver(Configuration(Execution(_))) =>
+      // A running DAG can record the original Compute refusal before cleanup
+      // even when the caller has no selected scheduler slot in its error.
+      primary is Some((_, failure)) &&
+      (
+        failure.is_data_rejection() ||
+        (
+          failure is Compute(@connector.Execution(@execution.Rows(_, row))) &&
+          @execution.row_failure_is_row_limit(row)
+        )
+      )
+    _ => false
   }
 }
 
