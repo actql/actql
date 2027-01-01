@@ -990,6 +990,11 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_rows(
     owned_wire_bytes: @resources.managed_reference_array_placement(size) +
     @resources.managed_reference_array_placement(writes),
   }
+  let controls = if delivery is FileRows(_) {
+    native_file_frontier_construction(controls, writes)
+  } else {
+    controls
+  }
   if journal.prepare_model_entry_construction(
       None,
       additional_controls=Some(controls),

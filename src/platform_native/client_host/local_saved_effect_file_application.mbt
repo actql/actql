@@ -307,7 +307,7 @@ fn NativeLocalSavedEffectFileWork::drive_approved_file_target(
   current : () -> Bool,
   retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
   action : NativeFileTargetAction,
-) -> Unit raise {
+) -> NativeFileTargetReturn raise {
   let observe = action is ReadFileGuard(_)
   let ledger = work.ledger.unwrap()
   row.drive_file_target_in_original_scope(
@@ -523,27 +523,29 @@ fn NativeLocalSavedEffectFileWork::check_file_guards(
       stop_saved_effect_application_value("LocalOriginalEffectRowUnavailable")
     }
     let mut observation = None
-    work.drive_approved_file_target(
-      capture,
-      continuation,
-      operation,
-      row,
-      rows.length(),
-      root_primitives,
-      in_business,
-      current,
-      retain,
-      ReadFileGuard(version => {
-        observation = Some(
-          saved_file_guard_observation(
-            preview,
-            row._retained_member_index,
-            row_preview_cid,
-            row.version,
-            version,
-          ),
-        )
-      }),
+    ignore(
+      work.drive_approved_file_target(
+        capture,
+        continuation,
+        operation,
+        row,
+        rows.length(),
+        root_primitives,
+        in_business,
+        current,
+        retain,
+        ReadFileGuard(version => {
+          observation = Some(
+            saved_file_guard_observation(
+              preview,
+              row._retained_member_index,
+              row_preview_cid,
+              row.version,
+              version,
+            ),
+          )
+        }),
+      ),
     )
     // Return the reader and settle its byte reservation before refusing.
     match observation {
@@ -584,7 +586,7 @@ fn NativeLocalSavedEffectFileWork::apply_entered_file_rows_in_original_read(
   in_business : (() -> Unit raise) -> Unit raise,
   current : () -> Bool,
   retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
-) -> Unit raise {
+) -> Array[(Int32, @effect.EffectLedgerEntry)] raise {
   claim_saved_effect_application(operation, continuation, retain)
   let root_primitives = capture.session.retained_product.bind(product => {
     product.root_primitives
@@ -658,7 +660,7 @@ fn NativeLocalSavedEffectFileWork::apply_entered_file_rows_in_original_read(
     // sets its next physical generation. Logical target authority stays with
     // the current row and provider, even when another collection wrote last.
     let selection = row._retained_row_binding._retained_selection
-    work.drive_approved_file_target(
+    let returned = work.drive_approved_file_target(
       capture,
       continuation,
       operation,
@@ -692,6 +694,47 @@ fn NativeLocalSavedEffectFileWork::apply_entered_file_rows_in_original_read(
         })
       }),
     )
+    if returned is FileReplacementUnknownReturned {
+      guard work.child is None &&
+        work.reservation is None &&
+        work.response_pending is None else {
+        stop_saved_effect_application_value(
+          "LocalOriginalEffectTargetCleanupPending",
+        )
+      }
+      let unknown = in_saved_effect_application_journal(
+        operation,
+        () => {
+          require_saved_effect_file_write(capture, continuation, row, retain)
+          guard continuation.action is Some(Claimed(claim)) else {
+            stop_saved_effect_application_value(
+              "LocalOriginalEffectClaimUnavailable",
+            )
+          }
+          capture
+          .with_original_journal_queries((host, queries) => {
+            guard physical_equal(host.journal, dispatch.journal) &&
+              continuation.authority_current(
+                resume_write=true,
+                require_uncancelled=true,
+              ) else {
+              return Err(Journal(AuthorizationDenied))
+            }
+            host.journal
+            .record_effect_row_unknown_with_operations(
+              dispatch,
+              queries.operation_access(),
+              recovered=(claim, () => @env.now().reinterpret_as_int64()),
+            )
+            .map_err(issue => Journal(issue))
+          })
+          .map_err(issue => Resume(HostAttestationOriginal(issue)))
+          |> require_saved_effect_application_admission
+        },
+        retain,
+      )
+      return FileRowUnknown(unknown)
+    }
     if native_acceptance_enabled() {
       native_acceptance_identity(
         8,
@@ -705,6 +748,7 @@ fn NativeLocalSavedEffectFileWork::apply_entered_file_rows_in_original_read(
       ) => work.confirm_pending_file_response(operation, retain)
       issue => raise issue
     }
+    FileRowApplied
   })
 }
 

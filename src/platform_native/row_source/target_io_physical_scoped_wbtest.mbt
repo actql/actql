@@ -381,6 +381,7 @@ fn target_io_fixture_sync_work(directory : String) -> Unit raise {
     fail("expected the original replacement sync failure")
   }
   let original_writer = child.writer.unwrap()
+  assert_true(child.replacement_outcome_unresolved())
   assert_true(child.replacement_attempted)
   assert_true(child.replacement_acknowledgment() is None)
   assert_eq(child.snapshot(), None)
@@ -397,6 +398,7 @@ fn target_io_fixture_sync_work(directory : String) -> Unit raise {
     child.advance() is Err(Filesystem(@files.Write(same))) && same == primary,
   )
   assert_true(child.close() is Err(Filesystem(@files.Cleanup(_))))
+  assert_false(child.replacement_outcome_unresolved())
   assert_true(
     child.writer is Some(retained) && physical_equal(retained, original_writer),
   )
@@ -412,6 +414,26 @@ fn target_io_fixture_sync_work(directory : String) -> Unit raise {
   )
   assert_true(child.close().unwrap())
   assert_eq(child.byte_counts(), observed)
+  // The independent physical File can use its own original version after
+  // the first Writer returns, without borrowing the uncertain generation.
+  let sibling = prepare_native_relation_file_target_io(
+    target_io_fixture_provider(directory, "target-sync-sibling.json"),
+    ["value"],
+    "first",
+    update=Some((version, "{\"value\":8}", "target-sync-sibling-stage")),
+  ).unwrap()
+  assert_eq(sibling.byte_counts(), (0L, 0L))
+  target_io_fixture_run(sibling)
+  let sibling_ack = sibling.replacement_acknowledgment().unwrap()
+  assert_eq(sibling_ack.selection().name, "target-sync-sibling.json")
+  assert_eq(
+    sibling_ack.replacement(),
+    @utf8.encode(
+      target_io_fixture_text.replace_all(old="\"value\":1", new="\"value\":8"),
+    ),
+  )
+  assert_false(sibling.replacement_outcome_unresolved())
+  assert_true(sibling.close().unwrap())
   // Physical cleanup preserves the already replaced business file. This
   // independent read is not a business success or a claim/Journal ACK.
   let fresh = prepare_native_relation_file_target_io(

@@ -124,6 +124,7 @@ function nativeRelationTargetFiles(namespace: string, suffix: string,
   for (const [name, content] of [
     ['target-' + suffix + '.json', input],
     ['target-backing-' + suffix, 384 * 1024 ** 2],
+    ...(suffix === 'sync' ? [['target-sync-sibling.json', input]] as const : []),
     ...(suffix === 'insert' ? [
       ['target-ordered.json', Buffer.from(
         ' {"keys":["site","serial"],"items":[{"site":"west","serial":9223372036854775806,"label":"keep"},{"site":"east","serial":9223372036854775807,"label":null}],"control":["untouched"]}\n',

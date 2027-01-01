@@ -49,6 +49,12 @@ fn NativeLocalSavedEffectFileRow::prepare_file_target(
 }
 
 ///|
+priv enum NativeFileTargetReturn {
+  FileTargetReturned
+  FileReplacementUnknownReturned
+}
+
+///|
 /// Drive one selected child. A guard observation and a replacement borrow
 /// the same scope, fence, transfer accounting and confirmed close. Only the
 /// replacement can present a predecessor or retain a physical ACK.
@@ -64,7 +70,7 @@ fn NativeLocalSavedEffectFileRow::drive_file_target_in_original_scope(
   action : NativeFileTargetAction,
   closed : () -> Unit raise,
   retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
-) -> Unit raise {
+) -> NativeFileTargetReturn raise {
   let holder : Ref[@row_file.NativeRelationFileTargetIO?] = Ref(None)
   in_business(() => {
     reserve()
@@ -89,19 +95,27 @@ fn NativeLocalSavedEffectFileRow::drive_file_target_in_original_scope(
     start(child)
   })
   let mut complete = false
+  let mut unresolved = None
   for _ in 0..<row._retained_row_binding.limits.max_work {
     fence()
     in_business(() => {
       let child = holder.val.unwrap()
       let result = child.advance()
-      // Preserve actual physical failure before any later accounting failure.
+      // Only an attempted mutation with no physical acknowledgment can
+      // complete this turn as unresolved. Scope and accounting still have
+      // to return normally before the Journal may record it.
       if result is Err(issue) {
-        retain(Physical(issue))
+        if action is ReplaceFile(_, _) && child.replacement_outcome_unresolved() {
+          unresolved = Some(issue)
+        } else {
+          retain(Physical(issue))
+        }
       }
       let (received, submitted) = child.byte_counts()
       charge(received, submitted, result is Err(_))
       match result {
         Ok(value) => complete = value
+        Err(_) if unresolved is Some(_) => complete = true
         Err(_) =>
           stop_saved_effect_application_value("LocalOriginalEffectTargetFailed")
       }
@@ -115,8 +129,9 @@ fn NativeLocalSavedEffectFileRow::drive_file_target_in_original_scope(
   }
   in_business(() => {
     let child = holder.val.unwrap()
-    match action {
-      ReadFileGuard(keep) =>
+    match (unresolved, action) {
+      (Some(_), _) => ()
+      (None, ReadFileGuard(keep)) =>
         // Only a completed optional read can prove absence. An unavailable
         // snapshot on its own is never a change of the signed target.
         if child.target_absent() {
@@ -129,7 +144,7 @@ fn NativeLocalSavedEffectFileRow::drive_file_target_in_original_scope(
           }
           keep(Some(version))
         }
-      ReplaceFile(_, acknowledge) => {
+      (None, ReplaceFile(_, acknowledge)) => {
         let ack = child
           .replacement_acknowledgment()
           .unwrap_or_else(() => {
@@ -155,4 +170,8 @@ fn NativeLocalSavedEffectFileRow::drive_file_target_in_original_scope(
     }
     closed()
   })
+  match unresolved {
+    Some(_) => FileReplacementUnknownReturned
+    None => FileTargetReturned
+  }
 }

@@ -227,12 +227,14 @@ fn plan_prepared_effect_ledger_batch(
   if serial is Some(cursor) {
     // Only a freshly prepared File owner lends this cursor. Each step
     // dispatches one row, then appends its outcome before the next send.
-    // A pending dispatch or Unknown must therefore be the global head.
+    // A pending dispatch must be the global head. A returned, durably
+    // unknown row fences its own locator; the File owner also fences its
+    // physical target before the common frontier selects a sibling.
     guard claims.length() == 1 && !entries.is_empty() else {
       return Err(InvalidEffectDispatch)
     }
-    if entries[entries.length() - 1].state
-      is (@effect.Dispatching | @effect.Unknown) {
+    if entries[entries.length() - 1].state is @effect.Dispatching ||
+      cursor.head(first.locator.cid) is Some({ state: @effect.Unknown, .. }) {
       return Err(EffectDispatchNeedsReconciliation)
     }
     // The original Prepared set admitted all four possible slots per row.

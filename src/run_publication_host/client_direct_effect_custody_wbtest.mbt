@@ -331,7 +331,11 @@ async test "Direct Effect records a possibly sent request and refuses another se
 }
 
 ///|
-async test "Direct HTTP advances an independent member after durable uncertainty or proven no send" {
+fn direct_effect_two_member_test_plan() -> (
+  ClientDirectEffectLedgerPlan,
+  Array[ClientEffectDispatchClaim],
+  @publication.EffectPreviewIdentity,
+) raise {
   let (run, original, _, original_preview) = direct_effect_test_plan()
   let fixture = checkpoint_reconciliation_fixture()
   guard @json.parse(fixture.preview_wire) is Object(document) &&
@@ -422,6 +426,12 @@ async test "Direct HTTP advances an independent member after durable uncertainty
     FixedArray::from_array(claims),
     (_, _, _, _) => Ok(()),
   ).unwrap()
+  (prepared, claims, preview)
+}
+
+///|
+async test "Direct HTTP advances an independent member after durable uncertainty or proven no send" {
+  let (prepared, claims, preview) = direct_effect_two_member_test_plan()
   for proven_unsent in [true, false] {
     let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
     rows[("client_runs", prepared.run_row.key)] = prepared.run_row
@@ -897,4 +907,55 @@ test "Direct file Unknown consumes the dispatch and never allows another send" {
     ClientEffectDispatchWriteIssue[Unit],
   ] = active.prepare_unknown([dispatch], fund)
   assert_true(stale is Err(DispatchOriginalChanged))
+}
+
+///|
+test "Direct File requires a durable unknown before an independent member may dispatch" {
+  for confirmed in [false, true] {
+    let (original, claims, _) = direct_effect_two_member_test_plan()
+    let prepared = original
+      .bind_original_file_account(
+        checkpoint_reconciliation_fixture().allowed,
+        "sha256:" + "b".repeat(64),
+      )
+      .unwrap()
+    let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
+    rows[("client_runs", prepared.run_row.key)] = prepared.run_row
+    let fund = (_, _, _) => Ok(())
+    direct_effect_test_commit(rows, prepared.write).unwrap()
+    guard prepared.prepare_dispatch([claims[0]], fund)
+      is Ok(AppendEffectDispatchBatch(active, [first], _)) else {
+      fail("missing original File dispatch")
+    }
+    direct_effect_test_commit(rows, active.write).unwrap()
+    assert_true(
+      active.prepare_dispatch([claims[1]], fund)
+      is Err(EffectDispatchNeedsReconciliation),
+    )
+    let unknown : Result[
+      ClientDirectEffectLedgerPlan?,
+      ClientEffectDispatchWriteIssue[Unit],
+    ] = active.prepare_unknown([first], fund)
+    let unknown = unknown.unwrap().unwrap()
+    if confirmed {
+      direct_effect_test_commit(rows, unknown.write).unwrap()
+    }
+    assert_true(
+      unknown.prepare_dispatch([claims[0]], fund)
+      is Err(EffectDispatchNeedsReconciliation),
+    )
+    guard unknown.prepare_dispatch([claims[1]], fund)
+      is Ok(AppendEffectDispatchBatch(next, [sibling], _)) else {
+      fail("missing the independent File dispatch plan")
+    }
+    assert_eq(sibling.logical_item_locator_cid, claims[1].locator.cid)
+    assert_true(
+      sibling.logical_item_locator_cid != first.logical_item_locator_cid,
+    )
+    let committed = match direct_effect_test_commit(rows, next.write) {
+      Ok(_) => true
+      Err(_) => false
+    }
+    assert_eq(committed, confirmed)
+  }
 }

@@ -345,7 +345,7 @@ fn NativeLocalSavedEffectAnswer::finish(
       is Some(refused) {
       return refused
     }
-    work.apply_entered_file_rows_in_original_read(
+    let unresolved = work.apply_entered_file_rows_in_original_read(
       journal,
       continuation,
       operation,
@@ -389,6 +389,45 @@ fn NativeLocalSavedEffectAnswer::finish(
         return refused
       }
       issue => raise issue
+    }
+    if !unresolved.is_empty() {
+      let original = continuation
+        .application_original_in_original_read()
+        .map_err(issue => SavedEffectAnswerResume(issue))
+        |> require_saved_effect_answer
+      let preview = original.effect_preview()
+      let state = continuation
+        .retain_registered_effect_terminal(operation, (checkpoint, _, now) => {
+          let members = []
+          for (index, observation) in unresolved {
+            let row = rows[index]
+            guard @publication.effect_preview_member_effect_id(
+                preview,
+                row._retained_member_index,
+              )
+              is Some(effect_id) &&
+              checkpoint.effect_ledger
+              .rev_iter()
+              .find_first(entry => {
+                entry.logical_item_locator_cid ==
+                observation.logical_item_locator_cid
+              })
+              is Some(head) &&
+              head.state is @effect.Unknown &&
+              head.cid == observation.cid &&
+              head.wire == observation.wire else {
+              return Err(CustodyLost)
+            }
+            if !members.contains(effect_id) {
+              members.push(effect_id)
+            }
+          }
+          complete_registered_effect_unknown(checkpoint, now, members)
+        })
+        .map_err(issue => SavedEffectAnswerResume(issue))
+        |> require_saved_effect_answer
+      self.registered_terminal = Some(RegisteredTerminalState(state))
+      return state
     }
   }
   let state = continuation.publish_completed_file_effect_in_original_read(

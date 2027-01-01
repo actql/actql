@@ -199,9 +199,41 @@ fn NativeLocalSavedEffectFileRow::request_text_units(self : Self) -> Int64 {
 }
 
 ///|
-/// Only the most recent acknowledged replacement of this exact File lends
-/// its generation to the next row. Other targets keep their own original.
-fn drive_original_file_effect_rows(
+priv enum NativeOriginalFileRowOutcome[Observation] {
+  FileRowApplied
+  FileRowUnknown(Observation)
+}
+
+///|
+fn same_effect_file(
+  left : @row_file.NativeRelationFileSelection,
+  right : @row_file.NativeRelationFileSelection,
+) -> Bool {
+  left.directory == right.directory && left.name == right.name
+}
+
+///|
+/// Bound one fixed backing and one borrowed observation per admitted row.
+/// The observations do not copy a File path, dispatch wire or response body.
+fn native_file_frontier_construction(
+  base : @execution.PreparationRepresentationUnits,
+  rows : Int64,
+) -> @execution.PreparationRepresentationUnits {
+  {
+    ..base,
+    record_headers: base.record_headers + 1L + rows,
+    reference_slots: base.reference_slots + 2L + 2L * rows,
+    scalar_words: base.scalar_words + 2L + rows,
+    owned_wire_bytes: base.owned_wire_bytes +
+    @resources.managed_reference_array_placement(rows),
+  }
+}
+
+///|
+/// A returned and durably recorded unknown stops this physical File. An
+/// independent member on another File may proceed with its own original.
+/// Only an acknowledged replacement lends its generation to a successor.
+fn[Observation] drive_original_file_effect_rows(
   rows : Array[NativeLocalSavedEffectFileRow],
   recent : () -> Iter[
     (
@@ -213,18 +245,27 @@ fn drive_original_file_effect_rows(
     Int32,
     NativeLocalSavedEffectFileRow,
     @row_file.NativeRelationFileReplacementAck?,
-  ) -> Unit raise?,
-) -> Unit raise? {
+  ) -> NativeOriginalFileRowOutcome[Observation] raise?,
+) -> Array[(Int32, Observation)] raise? {
+  let unresolved : Array[(Int32, Observation)] = Array(capacity=rows.length())
   for index, row in rows {
     let target = row._retained_row_binding._retained_selection
+    if unresolved.any(prior => {
+        same_effect_file(
+          rows[prior.0]._retained_row_binding._retained_selection,
+          target,
+        )
+      }) {
+      continue
+    }
     let predecessor = recent()
-      .find_first(pair => {
-        let (prior, _) = pair
-        prior.directory == target.directory && prior.name == target.name
-      })
+      .find_first(pair => same_effect_file(pair.0, target))
       .map(pair => pair.1)
-    apply(index, row, predecessor)
+    if apply(index, row, predecessor) is FileRowUnknown(observation) {
+      unresolved.push((index, observation))
+    }
   }
+  unresolved
 }
 
 ///|

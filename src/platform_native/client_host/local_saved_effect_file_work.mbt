@@ -36,7 +36,8 @@ pub fn saved_effect_file_application_capacity(
     return None
   }
   let count = row_count.to_int64()
-  guard @execution.preparation_representation_cost({
+  let controls = native_file_frontier_construction(
+    {
       // Work, entry/reservation/optional controls and one original child;
       // ACK and receipt backings, and one pending response with borrowed inputs.
       // The registered terminal observation carries the retained Run state.
@@ -46,8 +47,10 @@ pub fn saved_effect_file_application_capacity(
       scalar_words: 30L + 13L * count,
       owned_utf16_units: 0L,
       owned_wire_bytes: retained_ack_bytes,
-    })
-    is Some(extra) &&
+    },
+    count,
+  )
+  guard @execution.preparation_representation_cost(controls) is Some(extra) &&
     @execution.checked_preparation_add_product(
       @execution.execution_capacity_retained_bytes(physical),
       extra,

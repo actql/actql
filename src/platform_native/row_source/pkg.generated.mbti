@@ -189,6 +189,7 @@ pub fn NativeRelationFileTargetIO::byte_counts(Self) -> (Int64, Int64)
 pub fn NativeRelationFileTargetIO::check_update(Self, String) -> Result[Unit, NativeRelationFileIssue]
 pub fn NativeRelationFileTargetIO::close(Self) -> Result[Bool, NativeRelationFileIssue]
 pub fn NativeRelationFileTargetIO::replacement_acknowledgment(Self) -> NativeRelationFileReplacementAck?
+pub fn NativeRelationFileTargetIO::replacement_outcome_unresolved(Self) -> Bool
 pub fn NativeRelationFileTargetIO::snapshot(Self) -> (String, String)?
 pub fn NativeRelationFileTargetIO::target_absent(Self) -> Bool
 

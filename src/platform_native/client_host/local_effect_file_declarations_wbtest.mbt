@@ -93,3 +93,74 @@ test "Project Mock shares one resource across operations and rejects repeats and
     )
   }
 }
+
+///|
+test "an unresolved File result fences that physical target and keeps the independent member" {
+  let entry =
+    #|{"views":[{"resource":"records","resource_kind":"record","schema":{"id":{"type":"string","nullable":false},"label":{"type":"string","nullable":true}},"facts":{"relation_keys":{"candidate_keys":[["id"]]}}}],"data":[{"resource":"records","items_path":["rows"],"key_path":["keys"],"primary_identity":"id"}],"writes":[{"resource":"records","primary_identity":"id","aliases":["target"],"permission":"fixture:write","observe_permission":"fixture:read","writable_fields":["label"]}]}
+  let catalog = "{\"connections\":{\"fixture\":" + entry + "}}"
+  let row = (name : String, member_index : Int32, ordinal : Int32) => {
+    let source = prepare_local_project_file_declaration(
+      "fixture",
+      "local-file",
+      catalog,
+      entry,
+      "/fixed/" + name,
+      previous_writable_sources=Some([]),
+    ).unwrap()
+    let installation = local_project_mock_write_installations(
+        source,
+        "sha256:" + "d".repeat(64),
+        "sha256:" + "8".repeat(64),
+      ).unwrap()[0]
+    NativeLocalSavedEffectFileRow::{
+      _retained_installation: installation,
+      _retained_row_binding: installation.target_row().unwrap(),
+      _retained_member_index: member_index,
+      _retained_row_ordinal: ordinal,
+      request_wire: "",
+      request_cid: "",
+      target_cid: "",
+      outcome_template: "",
+      identity: "",
+      changes_wire: "",
+      version: "",
+    }
+  }
+  let rows = [
+    row("first.json", 0, 0),
+    row("first.json", 0, 1),
+    row("first.json", 1, 0),
+    row("independent.json", 2, 0),
+  ]
+  let visits = []
+  let unknown = drive_original_file_effect_rows(rows, () => [].iter(), (
+    position,
+    _,
+    predecessor,
+  ) => {
+    assert_true(predecessor is None)
+    visits.push(position)
+    if position == 0 {
+      FileRowUnknown("original observation")
+    } else {
+      FileRowApplied
+    }
+  })
+  assert_eq(visits, [0, 3])
+  assert_eq(unknown, [(0, "original observation")])
+
+  let stopped = []
+  let _ : Array[(Int32, Unit)] = drive_original_file_effect_rows(
+    rows,
+    () => [].iter(),
+    (position, _, _) => {
+      stopped.push(position)
+      stop_saved_effect_application_value("PartitionReturnUnavailable")
+    },
+  ) catch {
+    SavedEffectApplicationInterrupted("PartitionReturnUnavailable") => []
+    issue => raise issue
+  }
+  assert_eq(stopped, [0])
+}

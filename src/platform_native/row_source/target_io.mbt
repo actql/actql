@@ -951,6 +951,19 @@ pub fn NativeRelationFileTargetIO::target_absent(self : Self) -> Bool {
 }
 
 ///|
+/// A replacement handed bytes to its original Writer but returned no ACK.
+/// Other construction, ownership and capacity refusals still stop the owner.
+pub fn NativeRelationFileTargetIO::replacement_outcome_unresolved(
+  self : Self,
+) -> Bool {
+  self.same() &&
+  self.phase is TargetFailed &&
+  self.replacement_attempted &&
+  self.replacement_ack is None &&
+  self.issue is Some(Filesystem(Write(_) | Seal(_)))
+}
+
+///|
 /// Preserve the same immutable physical ACK before retiring this child. The
 /// receiving Host must retain/back it before close; it cannot infer success
 /// from replacement_attempted, submitted bytes, current contents or cleanup.
