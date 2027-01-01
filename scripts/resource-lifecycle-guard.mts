@@ -23,25 +23,27 @@ type LifecycleOptions = {
 
 const directory = 'src/run_publication_host/';
 const entry = (file: string, name: string): LifecycleOwner => [directory + file + '.mbt', name];
-export const keyedProtocolConstructionInventory = Object.freeze([
-  entry('client_keyed_declared_file_journal', 'prepare_declared_file_lookup_dependencies'),
-  entry('client_effect_generic_keyed_dependency', 'prepare_client_effect_keyed_generic_dependencies'),
-  entry('client_keyed_native_transport', 'prepare_client_keyed_native_transport'),
-  entry('client_effect_generic_keyed_completion', 'prepare_client_effect_keyed_generic_source_metadata'),
-  entry('client_effect_generic_keyed_completion', 'prepare_client_effect_keyed_generic_completion'),
+const measuredConstructionInventory = [
   entry('client_keyed_captured_source_metadata', 'bind_client_keyed_captured_source_metadata'),
-  entry('client_keyed_declared_file_journal', 'prepare_client_keyed_declared_file_activation_record_original'),
-  entry('client_keyed_declared_file_journal', 'prepare_client_keyed_declared_file_retention'),
-  entry('client_keyed_declared_file_journal', 'prepare_client_keyed_declared_file_page_record_original'),
-  entry('client_keyed_declared_file_journal', 'prepare_client_keyed_declared_file_raw_capture'),
   entry('client_keyed_lookup_identity', 'prepare_keyed_lookup_request_metadata'),
   entry('client_keyed_native_activation', 'prepare_client_keyed_native_activation'),
   entry('client_keyed_native_completion', 'prepare_native_keyed_lookup_completion'),
   entry('client_keyed_native_page', 'build_client_keyed_native_captured_page'),
-  entry('client_keyed_native_raw_response', 'prepare_client_keyed_native_raw_response'),
   entry('client_keyed_native_sources', 'build_client_keyed_native_source_evidence'),
   entry('client_keyed_native_sources', 'prepare_client_keyed_native_left_relation'),
+  entry('client_keyed_native_transport', 'prepare_client_keyed_native_transport'),
   entry('client_keyed_request_plan', 'prepare_client_keyed_native_batch_plan'),
+];
+export const keyedProtocolConstructionInventory = Object.freeze([
+  ...measuredConstructionInventory,
+  entry('client_keyed_declared_file_journal', 'prepare_declared_file_lookup_dependencies'),
+  entry('client_effect_generic_keyed_dependency', 'prepare_client_effect_keyed_generic_dependencies'),
+  entry('client_effect_generic_keyed_completion', 'prepare_client_effect_keyed_generic_source_metadata'),
+  entry('client_effect_generic_keyed_completion', 'prepare_client_effect_keyed_generic_completion'),
+  entry('client_keyed_declared_file_journal', 'prepare_client_keyed_declared_file_activation_record_original'),
+  entry('client_keyed_declared_file_journal', 'prepare_client_keyed_declared_file_page_record_original'),
+  entry('client_keyed_declared_file_journal', 'prepare_client_keyed_declared_file_raw_capture'),
+  entry('client_keyed_native_raw_response', 'prepare_client_keyed_native_raw_response'),
 ].map(owner => Object.freeze(owner)));
 export const keyedScanConstructionInventory = Object.freeze([
   entry('client_keyed_lookup_body', 'build_keyed_lookup_identity_bodies'),
@@ -71,6 +73,7 @@ const scanBuilders = new Set([
   'scan_client_keyed_native_page', 'scan_client_keyed_native_source',
 ]);
 const identity = ([module, name]: LifecycleOwner) => `${module}:${name}`;
+const measuredConsumers = new Set(measuredConstructionInventory.map(identity));
 const common = directory + 'client_keyed_protocol_construction.mbt';
 const dependencyCollection = 'with_keyed_dependency_collection';
 const dependencySettlement = 'settle_keyed_dependency_slot';
@@ -83,7 +86,12 @@ const dependencySlotOwners = new Map([
   [dependencySettlement, [dependencyCollection]],
   [dependencyObservation, [dependencyAdoption, dependencySettlement]],
 ]);
+const measured = 'with_measured_keyed_protocol_construction';
+const phase = 'with_keyed_protocol_phase';
+const measuredModule = directory + 'client_keyed_source_protocol.mbt';
+const measuredReserve = 'KeyedSourceProtocolFunding::reserve';
 const protocolOwners = new Set(['with_keyed_protocol_construction', dependencyCollection]);
+const protocolBuildScopes = new Set(['with_keyed_protocol_construction', measured]);
 const beginFinish = new Set(['grow_keyed_lookup_protocol_metadata', 'finish_keyed_lookup_protocol_metadata']);
 const privateTypes = new Set(['KeyedProtocolConstruction', 'KeyedProtocolBuilt', 'KeyedProtocolDependencies', 'SettledKeyedProtocolMetadata', 'KeyedBodyConstruction', 'KeyedDependencyCollectionKind', 'KeyedDependencyCollectionSlot']);
 const rawResource = new Set(['grow_execution_reservation_capacity', 'reduce_execution_reservation_capacity',
@@ -110,6 +118,7 @@ const bodyGrowthOwners = new Map([
   [...entry('client_keyed_protocol_construction', dependencyCollection), 'same-lookup completion and adopted slot observation'],
   [...entry('client_keyed_protocol_construction', 'grow_keyed_body_construction'), 'latched original scan grow port'],
   [...entry('client_keyed_lookup_identity', 'finish_keyed_lookup_protocol_metadata'), 'pre-admitted extent walk'],
+  [...entry('client_keyed_source_protocol', measuredReserve), 'measured documents and reusable workspace on the original lookup'],
   [...entry('client_keyed_lookup_body', 'build_keyed_lookup_identity_bodies'), 'original supplied-input/output predecessor'],
   [...entry('client_keyed_native_page', 'build_client_keyed_native_captured_page'), 'original RowRun/capture/output predecessor'],
   [...entry('client_keyed_native_sources', 'keyed_lookup_source_metadata_state'), 'retained Source state'],
@@ -205,7 +214,7 @@ export function resourceLifecycleProblems(sources: Iterable<readonly [module: st
     const issue = (rule: string, index: number, fn = at(index)) => problems.push({module, function: fn?.name,
       rule, offset: list[index]?.begin ?? 0});
     for (let i = 0; i < list.length; i++) {
-      if (list[i].kind === 'word' && (protocolOwners.has(list[i].value) || list[i].value === 'with_keyed_body_construction') &&
+      if (list[i].kind === 'word' && (protocolOwners.has(list[i].value) || list[i].value === measured || list[i].value === 'with_keyed_body_construction') &&
           list[i + 1]?.value === '(' && !parsed.declarations.has(i)) {
         const end = close(list, i + 1, '(', ')');
         scopes.push([i, end, list[i].value]);
@@ -228,7 +237,8 @@ export function resourceLifecycleProblems(sources: Iterable<readonly [module: st
       }
       if (expected.has(id)) {
         found.add(id);
-        const wrapper = serialDependencyConsumers.has(id) ? dependencyCollection : 'with_keyed_protocol_construction';
+        const wrapper = serialDependencyConsumers.has(id) ? dependencyCollection :
+          measuredConsumers.has(id) ? measured : 'with_keyed_protocol_construction';
         if (!scopes.some(([start, end, kind]) => start > fn.body && end < fn.end &&
             kind === wrapper)) issue('missing-managed-construction', fn.body, fn);
       }
@@ -246,9 +256,20 @@ export function resourceLifecycleProblems(sources: Iterable<readonly [module: st
       }
       if (token.kind !== 'word' || parsed.declarations.has(i)) continue;
       const functionName = fn?.name ?? '';
-      if (beginFinish.has(token.value) && !(module === common && (protocolOwners.has(functionName) ||
-          (fn?.name === dependencySettlement && token.value === 'finish_keyed_lookup_protocol_metadata')))) {
+      const beginsMeasured = module === measuredModule && functionName === measured &&
+        token.value === 'grow_keyed_lookup_protocol_metadata';
+      const finishesPhase = module === common && [phase, dependencySettlement].includes(functionName) &&
+        token.value === 'finish_keyed_lookup_protocol_metadata';
+      if (beginFinish.has(token.value) &&
+          !(module === common && protocolOwners.has(functionName) || beginsMeasured || finishesPhase)) {
         issue('manual-protocol-phase', i);
+      }
+      if (token.value === phase && !(module === common && functionName === 'with_keyed_protocol_construction' ||
+          module === measuredModule && functionName === measured)) {
+        issue('manual-protocol-phase', i);
+      }
+      if (token.value === measured && !(measuredConsumers.has(id) && list[i + 1]?.value === '(')) {
+        issue('unclassified-measured-protocol-construction', i);
       }
       if (token.value === dependencyCollection && !serialDependencyConsumers.has(id) ||
           token.value === 'complete_unmeasured_keyed_dependencies' &&
@@ -329,12 +350,15 @@ export function resourceLifecycleProblems(sources: Iterable<readonly [module: st
       if (token.value === 'keyed_lookup_body_grow' && !inScope(i) && !bodyGrowthOwners.has(id)) issue('unclassified-body-growth', i);
       if (token.value === 'keyed_protocol_built' &&
           !scopes.some(([start, end, kind]) => i > start && i < end &&
-            kind === 'with_keyed_protocol_construction')) issue('unsettled-builder-escape', i);
+            protocolBuildScopes.has(kind))) issue('unsettled-builder-escape', i);
       if (privateTypes.has(token.value)) {
         const declaration = ['struct', 'enum'].includes(list[i - 1]?.value) &&
           module === common;
         const owner = module === common && [...protocolOwners, ...dependencySlotOwners.keys(), 'keyed_protocol_built', 'validate_completed_keyed_dependencies', 'with_keyed_body_construction', 'grow_keyed_body_construction'].includes(functionName) ||
-          module === directory + 'client_keyed_lookup_identity.mbt' && beginFinish.has(functionName);
+          module === common && functionName === phase ||
+          module === directory + 'client_keyed_lookup_identity.mbt' && beginFinish.has(functionName) ||
+          module === measuredModule && (functionName === measured ||
+            fn === undefined && token.value === 'KeyedProtocolConstruction');
         const serialPhase = module === serialDependencyModule && token.value === 'KeyedProtocolConstruction' &&
           (fn === undefined || ['begin_keyed_dependency_serial_cursor', 'complete_unmeasured_keyed_dependencies',
             'close_keyed_dependency_collection'].includes(fn?.name));

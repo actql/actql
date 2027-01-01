@@ -81,6 +81,19 @@ test('managed lifecycle guard rejects raw builders and nominal exit forgery', ()
     .some(issue => issue.rule === 'missing-managed-construction'));
 });
 
+test('managed lifecycle guard keeps measured construction and its phase on their original owners', () => {
+  for (const [body, rule] of [
+    ['with_measured_keyed_protocol_construction(lookup, 1, 4, 4, 1, 0, build, accept)', 'unclassified-measured-protocol-construction'],
+    ['let start = with_measured_keyed_protocol_construction', 'unclassified-measured-protocol-construction'],
+    ['with_keyed_protocol_phase(phase, 4, 4, build, accept)', 'manual-protocol-phase'],
+  ]) {
+    const extra: FixtureSource[] = [['src/run_publication_host/new_measured_caller.mbt',
+      'fn added(lookup : ClientKeyedLookupInput) -> Unit { ' + body + ' }']];
+    assert(problems(guardedConstruction(''), extra).some(issue =>
+      issue.function === 'added' && issue.rule === rule));
+  }
+});
+
 test('managed lifecycle guard rejects direct byte updates regardless of local alias', () => {
   for (const operator of ['=', '+=', '-=']) {
     assert(problems(guardedConstruction(`let original = lookup; original.retained_bytes ${operator} 1L`))
