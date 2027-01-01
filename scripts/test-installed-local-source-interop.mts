@@ -111,6 +111,9 @@ const selectedSibling = laterSourceAcceptance && extra.length === 3 && extra[0] 
 const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
 const deferredModelSourceFanIn = selection === '--project-model-source-fan-in-sdk' &&
   extra.length === 1 && extra[0] === 'one-source-two-predecessor-models';
+const repeatedSourceResultEntry = selection === '--model-unit-imports' &&
+  extra.length === 2 && extra[0] === 'repeated-source-result' &&
+  (extra[1] === 'cli' || extra[1] === 'sdk') ? extra[1] : undefined;
 const modelCancellationSdkOnly = selection === '--model-send-cancellation' &&
   extra.length === 1 && extra[0] === 'sdk';
 const sharedLookupSdkOnly = (selection === '--project-shared-lookup-two-direct-inputs' ||
@@ -120,7 +123,8 @@ if (internalResult || laterSourceAcceptance || laterRegisteredQueryAcceptance ||
 }
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeModelApprovalEntry !== undefined ||
   engineAcceptanceOutput !== undefined || internalResult !== undefined || modelCancellationSdkOnly ||
-  sharedLookupSdkOnly || deferredModelSourceFanIn || selectedSibling !== undefined) &&
+  sharedLookupSdkOnly || deferredModelSourceFanIn || selectedSibling !== undefined ||
+  repeatedSourceResultEntry !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
@@ -7923,6 +7927,7 @@ type ModelUnitImportCase = {
   inProcess?: 'result-import' | 'same-unit';
   acceptance?: EngineAcceptance;
   selectedSibling?: 'events' | 'labels';
+  repeatedSourceResult?: true;
 };
 
 const selectedSiblingValues = {events: 'events-only', labels: 'labels-only'} as const;
@@ -7957,8 +7962,59 @@ function selectedSiblingModelProgram(selected: keyof typeof selectedSiblingValue
   };
 }
 
+function repeatedSourceResultModelProgram() {
+  const [terminal] = valuesModelJsonResult.stages;
+  const fields = ['id', 'text'];
+  const capture = {
+    id: 'capture', inputs: {events: {connector: 'local', resource: 'events', view: 'records'}},
+    steps: [{from: 'events', filter: {eq: [{field: 'id'}, {literal: 1}]}},
+      {select: [{id: 'name'}, {text: 'name'}], as: 'source_rows'}],
+    results: {rows: {from: 'source_rows', fields}},
+  };
+  // Both named ports refer to the same checked Result. The joined Unit
+  // exports its own Result, which the Model Unit again uses at two ports.
+  const inputs = (stage: string) => ({
+    left_rows: {result: {stage, result: 'rows'}},
+    right_rows: {result: {stage, result: 'rows'}},
+  });
+  const combine = [
+    {from: 'left_rows', join: {with: 'right_rows', kind: 'inner', cardinality: 'one_to_one',
+      max_output_rows: 1, on: [{left: 'id', right: 'id'}],
+      select: {id: 'left.id', left_text: 'left.text', right_text: 'right.text'}},
+      as: 'matched'},
+    {from: 'matched', derive: {text: {concat_strict: [{field: 'left_text'}, {literal: '/'}, {field: 'right_text'}]}},
+      as: 'extended'},
+    {from: 'extended', select: fields, as: 'input'},
+  ];
+  return {...valuesModelJsonResult, id: 'repeated-source-whole-result', stages: [
+    capture,
+    {id: 'joined', inputs: inputs('capture'), steps: combine, results: {rows: {from: 'input', fields}}},
+    {...terminal, inputs: inputs('joined'), steps: [...combine, ...terminal.steps.slice(1)]},
+  ]};
+}
+
+function checkRepeatedSourceResultPlan(explanation: {
+  context: WireExplanationContext;
+  plan: {provider_io: number; logical_map: {steps: {step_id: string; key: {stage_ordinal: number}}[]}};
+}) {
+  assert.equal(explanation.plan.provider_io, 0);
+  assert.deepEqual(explanation.context.items.flatMap(item => item.kind === 'source'
+    ? [[item.source_view.connector, item.source_view.resource]] : []), [['local', 'events']]);
+  const stages = new Map(explanation.plan.logical_map.steps.map(step => [step.step_id, step.key.stage_ordinal]));
+  const transfers = explanation.context.stage_result_links ?? [];
+  assert.equal(transfers.length, 4);
+  for (const producer of [0, 1]) {
+    const matching = transfers.filter(link => stages.get(link.producer.step_id) === producer);
+    assert.equal(matching.length, 2);
+    assert.deepEqual(matching[0].producer, matching[1].producer);
+    assert(matching.every(link => stages.get(link.consumer.step_id) === producer + 1));
+    assert.notEqual(matching[0].consumer.port_id, matching[1].consumer.port_id);
+  }
+}
+
 function modelUnitImportProgram({input, intermediates, store, checkOnly, inProcess, acceptance,
-  selectedSibling}: ModelUnitImportCase) {
+  selectedSibling, repeatedSourceResult}: ModelUnitImportCase) {
+  if (repeatedSourceResult) return repeatedSourceResultModelProgram();
   if (selectedSibling) return selectedSiblingModelProgram(selectedSibling);
   const csv = input === 'csv';
   const seedName = acceptance?.sameUnit ? 'captured_input' : 'input';
@@ -8912,12 +8968,14 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const valuesStoreOnly = units?.store ?? (cases === 'values-store' || readOnlyEffect);
   const acceptance = units?.acceptance;
   const sibling = units?.selectedSibling;
+  const repeatedSourceResult = units?.repeatedSourceResult;
   const scenario = readOnlyEffect ? 'direct-project-https' : 'direct-project';
   const profile = adoptedDirectModelProfile(scenario);
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const unitName = units && (acceptance
     ? 'engine-' + engineAcceptanceLabel(acceptance, units.store).replaceAll('/', '-')
     : sibling ? `selected-sibling-${units.entry}-${sibling}`
+    : repeatedSourceResult ? `repeated-source-result-${units.entry}`
     : `model-units-${units.entry}-${units.input}-${units.intermediates}-${units.inProcess ?? units.checkOnly ?? (units.emptySeed ? 'empty-result' : units.store ? 'store' : 'result')}`);
   const authorityName = lookupAuthority &&
     `lookup-authority-${lookupAuthority.entry}-${lookupAuthority.lookup}-${lookupAuthority.denied ? 'deny' : 'allow'}`;
@@ -9059,7 +9117,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : lookup && !declared ? 'lookup-file-store' : large || variant === 'listing' ? 'file-store'
           : variant === 'unused-declared' ? 'declared' : sdkOpen || signed64 ? 'csv-file-store' : variant;
         const before = modelSends;
-        modelInput = sibling ? selectedSiblingValues[sibling]
+        modelInput = repeatedSourceResult ? 'first/first/first/first'
+          : sibling ? selectedSiblingValues[sibling]
           : twoDirectLookup ? 'label-for-first' : variant === 'values-file-store' ? 'alpha' : 'first';
         const csvSuffix = typeof csvVariant === 'number' ? `-text-${csvVariant}x`
           : csvVariant === 'structure' ? '-structure' : '';
@@ -9279,6 +9338,18 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           return bySource;
         };
         let siblingBeforeApproval: ReturnType<typeof selectedSiblingProgress> | undefined;
+        let repeatedSourceReceipt: unknown[] | undefined;
+        let repeatedSourceAtPublication: unknown[] | undefined;
+        const singleSourceReceipt = (runId: string) => {
+          const {run, revision} = retainedRun(runId);
+          assert(typeof run.source_progress === 'string');
+          const progress: unknown[][] = JSON.parse(run.source_progress);
+          assert.equal(progress.length, 1);
+          const [receipt] = progress;
+          assert.deepEqual(receipt.slice(0, 3), [0, 0, null]);
+          assert(assertSourceReceived(receipt, receipt.length === 6 ? 'stored' : 'absent') <= revision);
+          return receipt;
+        };
         // The signing and cold processes cannot obtain the selected row again.
         const withdrawInput = async (runId: string) => {
           if (csvModelEntry !== undefined || twoStageValuesResult) {
@@ -9299,6 +9370,12 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert(!storeEvidence().some(([namespace]) => namespace === 'public_index'));
             siblingBeforeApproval = selectedSiblingProgress(runId);
             await rename(join(project, 'data/labels.csv'), join(project, 'held-labels'));
+          }
+          if (repeatedSourceResult) {
+            assert.equal(modelSends, before);
+            assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
+            assert(!storeEvidence().some(([namespace]) => namespace === 'public_index'));
+            repeatedSourceReceipt = singleSourceReceipt(runId);
           }
           if (lookup) originals = lookupOriginals();
           if (sharedLookup) beforeFirstModelApproval = {modelSends, effectReceipts: await checkUnwritten()};
@@ -10237,6 +10314,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             const modelExplain = await native('explain', '--format', format, '--program-file', basename(program), '--explanation-json');
             explainedPlan = modelExplain.value;
             assert.equal(modelExplain.value.plan.provider_io, 0);
+            if (repeatedSourceResult) checkRepeatedSourceResultPlan(explainedPlan);
             if (store || valuesResult) {
               const {plan, facts} = modelExplain.value;
               assert.equal(plan.version, store ? 'actql-effectful-static-plan-view/0.1' : 'actql-plan-view/0.1');
@@ -10337,6 +10415,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert.deepEqual(await readdir(destination), []);
             report.push({projectModelApprovalCheck: unitName});
             continue;
+          }
+          if (repeatedSourceResult) {
+            const explained = await sdk('explain-adopted-source', basename(program));
+            checkRepeatedSourceResultPlan(explained.value);
           }
           submitted = await sdk('submit', program);
           if (acceptance && !acceptance.internalResult) {
@@ -10618,8 +10700,19 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
         }
         const terminalSourceRetirement = deferredSourceStage === undefined ? undefined : assertSourceRetired(runId);
-        const beforeColdStore = signedStore || acceptance || lookupResult || independentLookup || sibling
-          ? storeEvidence() : undefined;
+        const beforeColdStore = signedStore || acceptance || lookupResult || independentLookup || sibling ||
+          repeatedSourceResult ? storeEvidence() : undefined;
+        if (repeatedSourceResult) {
+          assert(repeatedSourceReceipt && beforeColdStore);
+          repeatedSourceAtPublication = singleSourceReceipt(runId);
+          assert.equal(repeatedSourceAtPublication.at(-1), repeatedSourceReceipt.at(-1));
+          if (repeatedSourceAtPublication.length === repeatedSourceReceipt.length) {
+            assert.deepEqual(repeatedSourceAtPublication, repeatedSourceReceipt);
+          }
+          assert.deepEqual(modelWork(), {entries: 1, settlements: 1});
+          assert.equal(beforeColdStore.filter(([namespace]) => namespace === 'public_index').length, 1);
+          await checkUnwritten();
+        }
         if (sibling) {
           assert(beforeColdStore && siblingBeforeApproval);
           assert.deepEqual(modelWork(), {entries: 1, settlements: 1});
@@ -10700,6 +10793,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.equal(modelSends - before, 1);
           assert.equal(restGets, 0);
         }
+        if (repeatedSourceAtPublication) assert.deepEqual(singleSourceReceipt(runId), repeatedSourceAtPublication);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
         let planPid: number | undefined;
         let engineTasks: ReturnType<typeof checkEngineRunPlan> | ReturnType<typeof checkEngineInternalTasks> | undefined;
@@ -10818,6 +10912,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             additionalSourceGets: restGets - getsBeforeColdRead,
           } : {}),
           ...(planPid === undefined ? {} : {planPid}),
+          ...(repeatedSourceResult ? {case: 'repeated-source-result', sourceSha, originalSource: repeatedSourceReceipt,
+            publicationSource: repeatedSourceAtPublication, resultCid: expectedContentCid,
+            modelEntries: 1, settlements: 1, publications: 1, additionalAcquisitions: 0} : {}),
           ...(sibling ? {case: 'selected-sibling-result', sourceSha, selectedSource: sibling,
             originalSources: siblingBeforeApproval, resultCid: expectedContentCid,
             modelEntries: 1, settlements: 1, publications: 1, additionalAcquisitions: 0} : {}),
@@ -11811,6 +11908,10 @@ try {
       }
     }
     if (failures.length) throw new AggregateError(failures, 'Installed cancellation of entered Model POST');
+  } else if (repeatedSourceResultEntry) {
+    await checkProjectModelApproval('all', [], undefined, {
+      entry: repeatedSourceResultEntry, input: 'csv', intermediates: 1, store: false, repeatedSourceResult: true,
+    });
   } else if (selection === '--model-unit-imports') {
     await checkModelUnitImportMatrix('standalone');
   } else if (selection === '--model-csv-publication-in-process') {
