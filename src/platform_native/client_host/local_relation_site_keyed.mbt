@@ -19,6 +19,7 @@ fn native_local_site_keyed_selection(
 ] {
   match @host.select_client_installed_keyed_source(prepared) {
     Ok(None) => Ok(None)
+    Err(AmbiguousKeyedJoin) => Err(InstalledRun(Unsupported))
     Err(issue) => Err(KeyedSource(Acquisition(issue)))
     Ok(Some(acquisition)) =>
       catalog.keyed_plan(acquisition).map(value => Some(value))
