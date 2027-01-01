@@ -48,10 +48,21 @@ fn ClientKeyedFileListings::borrow_next(
       decision.direct_read_index() is Some(direct) else {
       return Err(ForeignLeft)
     }
-    let schema = @environment.source_request_schema(
-      @acquisition.selected_contract(decision.reader()),
+    let selected = decision.reader()
+    let carriers = @environment.source_request_carriers(
+      @acquisition.catalog_owner(selected),
     )
-    if !checked_file_listing_schema(schema) {
+    let view = @environment.source_request_member(
+      @acquisition.selected_contract(selected),
+    )
+    guard @environment.source_view_carrier(carriers, view) is Some(response) else {
+      return Err(ForeignLeft)
+    }
+    let carrier = @environment.carrier_schema_value(
+      @environment.source_view_carrier_schema(response),
+    )
+    let rows = @carrier.relation_rows(carrier).bind(@carrier.complete_schema)
+    if !(rows is Some(schema) && checked_file_listing_schema(schema)) {
       if !charge_keyed_lookup_input_work(self.lookup, 1) {
         return Err(LookupLimit("work"))
       }
