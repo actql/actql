@@ -211,6 +211,9 @@ test "Model preparation spends its work quantum and returns before waiting or di
       advance_model_execution(active, quantum).unwrap() is Stopped(_, _, _),
     )
     assert_eq(sends.val, 0)
+    assert_false(cleanup_model_execution(active).unwrap())
+    assert_eq(active.state.physical_cleanup_index, 1)
+    assert_true(@resources.capacity_reservation_open(original.grant.capacity))
     assert_true(cleanup_model_execution(active).unwrap())
     assert_false(@resources.capacity_reservation_open(original.grant.capacity))
     assert_true(@relation.cleanup_prepared_infer_rows(original.rows))

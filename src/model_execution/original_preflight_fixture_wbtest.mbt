@@ -55,7 +55,7 @@ fn original_preflight_fixture(
   let unsigned = unsigned.replace(old="TASK", new=task_cid)
   let identity = "sha256:" + @sha.hex(@utf8.encode(unsigned))
   let execution = @publication_host.read_client_infer_occurrence_model_execution(
-    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
+    occurrence,
     @utf8.encode(
       unsigned.replace(
         old="\"version\":",
@@ -67,15 +67,8 @@ fn original_preflight_fixture(
     100000,
   ).unwrap()
   let sequence_limits = @publication_host.client_standard_values_sequence_limits()
-  let plan = @publication_host.issue_prepared_client_composed_infer_plan_graph(
-    @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap(),
-    execution,
-    "sha256:" + "b".repeat(64),
-    "sha256:" + "c".repeat(64),
-    sequence_limits,
-    100000,
-    10000,
-    100,
+  let plan = @publication_host.issue_installed_client_composed_infer_plan_graph(
+    occurrence, execution, sequence_limits, 100000, 10000, 100,
   ).unwrap()
   let manifests = @publication_host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),
@@ -259,10 +252,9 @@ fn original_preflight_fixture(
   while !@relation.advance_completed_relation_identity_scan(scan, 1).unwrap().0 {
     ()
   }
-  let call_scope = @publication_host.issue_prepared_client_infer_call_scope(
-    prepared,
+  let call_scope = @publication_host.issue_client_infer_occurrence_call_scope(
+    occurrence,
     plan,
-    infer_step,
     input,
     @relation.finish_completed_relation_identity_scan(scan).unwrap(),
     100000,
